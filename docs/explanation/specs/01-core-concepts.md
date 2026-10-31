@@ -68,6 +68,7 @@ webhook-delivered.
 ```text
 project.created                       launch.started
 launch.finished (reason: explicit|implicit-batch|heartbeat|timeout)
+launch.closed   (explicit close of a finished launch)
 result.ingested (result summary)       case.first_seen
 case.status_changed (kind: regression|new_failure|recovered|flaky)
 defect.created|updated|state_changed   attachment.stored

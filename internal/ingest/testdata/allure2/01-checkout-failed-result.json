@@ -1,0 +1,28 @@
+{
+  "uuid": "9a0f6c3e-2222-4bbb-9002-000000000002",
+  "historyId": "hist-checkout-1",
+  "testCaseId": "tc-checkout-1",
+  "name": "guest can check out",
+  "fullName": "ShopTests.guest can check out",
+  "status": "failed",
+  "stage": "finished",
+  "statusDetails": {
+    "message": "expected 'OK' got 'CARD_DECLINED'",
+    "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)"
+  },
+  "start": 1767139202000,
+  "stop": 1767139203400,
+  "labels": [
+    { "name": "suite", "value": "Shop tests" },
+    { "name": "severity", "value": "blocker" },
+    { "name": "ALLURE_ID", "value": "77" }
+  ],
+  "parameters": [],
+  "steps": [
+    { "name": "add item to cart", "status": "passed" },
+    { "name": "pay", "status": "failed" }
+  ],
+  "attachments": [
+    { "name": "screenshot", "source": "screenshot-1-attachment.png", "type": "image/png" }
+  ]
+}

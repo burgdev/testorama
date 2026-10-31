@@ -1,0 +1,9 @@
+{
+  "name": "github",
+  "type": "github",
+  "buildName": "ci-tests",
+  "buildOrder": 42,
+  "reportName": "ci-tests#42",
+  "reportUrl": "https://ci.example.com/job/ci-tests/42/allure/",
+  "buildUrl": "https://ci.example.com/job/ci-tests/42/"
+}

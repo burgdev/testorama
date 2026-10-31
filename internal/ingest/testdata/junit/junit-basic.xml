@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="pytest run" time="0.042">
+  <testsuite name="tests/test_api.py" timestamp="2026-01-02T03:04:05" hostname="ci-runner-1">
+    <properties>
+      <property name="branch" value="feature/login"/>
+      <property name="env" value="staging"/>
+    </properties>
+    <testcase classname="tests.test_api" name="test_health" time="0.001"/>
+    <testcase classname="tests.test_api" name="test_login" time="0.012">
+      <failure message="assert 401 == 200" type="AssertionError">assert 401 == 200
+ +  where 401 = response.status_code</failure>
+    </testcase>
+    <testcase classname="tests.test_api" name="test_signup" time="0.003">
+      <error message="connection refused" type="ConnectionError">Elasticsearch is not reachable</error>
+    </testcase>
+    <testcase classname="tests.test_api" name="test_deprecated_flag" time="0.000">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,319 @@
+// Package server wires the HTTP API (v1 paths are canonical, spec 02):
+//
+//	POST /api/v1/projects/{p}/launches                 create launch (external_ref required)
+//	POST /api/v1/projects/{p}/launches/{l}/uploads     zip | multipart (live transports)
+//	POST /api/v1/projects/{p}/launches/{l}/results     one/many result JSONs (live)
+//	POST /api/v1/projects/{p}/launches/{l}/finish      explicit finish
+//	POST /api/v1/projects/{p}/launches/{l}/close       finished → closed
+//	DELETE /api/v1/projects/{p}/launches/{l}/storage   manual delete (disk hygiene, M0)
+//	POST /api/v1/projects/{p}/uploads                  batch; auto-resolve launch by ref; auto-finish unless ?live=1
+//	GET  /api/v1/uploads/{id}                          batch status (per-file results)
+//	GET  /api/v1/health                                liveness + disk alarm state
+//	GET  /files/{ref…}                                 storage read path (this spec's serving contract)
+//
+// Auth (project-scoped ingest keys) is spec 08 and lands with that change.
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/ops"
+	"github.com/burgdev/testorama/internal/storage"
+)
+
+// Server owns the HTTP surface.
+type Server struct {
+	cfg     *config.Config
+	db      *db.DB
+	store   storage.Storage
+	svc     *ingest.Service
+	checker *ops.Checker
+	log     *slog.Logger
+	mux     *http.ServeMux
+}
+
+// New builds the server and its routes. checker may be nil (disk cap off).
+func New(cfg *config.Config, d *db.DB, st storage.Storage, svc *ingest.Service, checker *ops.Checker) *Server {
+	s := &Server{cfg: cfg, db: d, store: st, svc: svc, checker: checker,
+		log: slog.Default(), mux: http.NewServeMux()}
+	s.routes()
+	return s
+}
+
+// Handler returns the root handler.
+func (s *Server) Handler() http.Handler { return s.mux }
+
+func (s *Server) routes() {
+	m := s.mux
+	m.HandleFunc("POST /api/v1/projects/{project}/launches", s.handleLaunchCreate)
+	m.HandleFunc("POST /api/v1/projects/{project}/launches/{launch}/uploads", s.handleLaunchUpload)
+	m.HandleFunc("POST /api/v1/projects/{project}/launches/{launch}/results", s.handleResultPost)
+	m.HandleFunc("POST /api/v1/projects/{project}/launches/{launch}/finish", s.handleFinish)
+	m.HandleFunc("POST /api/v1/projects/{project}/launches/{launch}/close", s.handleClose)
+	m.HandleFunc("DELETE /api/v1/projects/{project}/launches/{launch}/storage", s.handleStorageDelete)
+	m.HandleFunc("POST /api/v1/projects/{project}/uploads", s.handleProjectUpload)
+	m.HandleFunc("GET /api/v1/uploads/{id}", s.handleBatchStatus)
+	m.HandleFunc("GET /api/v1/health", s.handleHealth)
+	m.HandleFunc("GET /files/{ref...}", s.handleFiles)
+}
+
+// --- shared plumbing ---------------------------------------------------------
+
+func (s *Server) writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		s.log.Error("write response", "err", err)
+	}
+}
+
+func (s *Server) writeErr(w http.ResponseWriter, err error) {
+	var apiErr *ingest.APIError
+	if e, ok := err.(*ingest.APIError); ok {
+		apiErr = e
+	} else {
+		// Opaque 500 with a correlation id: the real error (driver/SQL/path
+		// text included) is logged internally, never leaked (spec 02).
+		corr := ids.New()[:12]
+		s.log.Error("internal error", "correlationId", corr, "err", err.Error())
+		apiErr = &ingest.APIError{Status: 500, Code: "internal",
+			Message: "internal error; quote correlation id " + corr + " when reporting this"}
+	}
+	s.writeJSON(w, apiErr.Status, apiErr)
+}
+
+// limited wraps an upload handler with the request-body cap (TESTORAMA_MAX_BODY).
+func (s *Server) limited(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, s.cfg.Limits.MaxBodyBytes)
+		h(w, r)
+	}
+}
+
+// decodeUpload turns a request body into batch files: multipart (curl-style
+// directory upload), zip, or raw JSON result(s). Enforces the PoC hardening
+// limits: part count, per-file size, zip-slip sanitization, zip-bomb guard.
+func (s *Server) decodeUpload(w http.ResponseWriter, r *http.Request) (files []ingest.FileInput, form formParams, ok bool) {
+	form = readFormParams(r)
+	ct := r.Header.Get("Content-Type")
+	switch {
+	case strings.HasPrefix(ct, "multipart/"):
+		files, ok = s.decodeMultipart(w, r, &form)
+		return files, form, ok
+	case strings.HasPrefix(ct, "application/zip"), ct == "application/octet-stream":
+		files, ok = s.decodeZip(w, r)
+		return files, form, ok
+	case strings.HasPrefix(ct, "application/json"), ct == "":
+		files, ok = s.decodeJSONResults(w, r)
+		return files, form, ok
+	default:
+		s.writeJSON(w, http.StatusUnsupportedMediaType, &ingest.APIError{
+			Status: 415, Code: "unsupported-media-type",
+			Message: "upload must be multipart/form-data, application/zip, or application/json"})
+		return nil, form, false
+	}
+}
+
+type formParams struct {
+	launchRef string
+	title     string
+}
+
+func readFormParams(r *http.Request) formParams {
+	return formParams{
+		launchRef: firstNonEmptyStr(r.Header.Get("X-Launch-Ref"), r.URL.Query().Get("launch_ref")),
+		title:     r.URL.Query().Get("title"),
+	}
+}
+
+func (s *Server) decodeMultipart(w http.ResponseWriter, r *http.Request, form *formParams) ([]ingest.FileInput, bool) {
+	mr, err := r.MultipartReader()
+	if err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-multipart", Message: err.Error()})
+		return nil, false
+	}
+	var files []ingest.FileInput
+	var parts int64
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			status, code := 400, "bad-multipart"
+			var maxBytes *http.MaxBytesError
+			if errors.As(err, &maxBytes) {
+				// The capped request body ran out mid-stream: 413, not 400.
+				status, code = 413, "body-too-large"
+			}
+			s.writeJSON(w, status, &ingest.APIError{Status: status, Code: code, Message: err.Error()})
+			return nil, false
+		}
+		parts++
+		if parts > s.cfg.Limits.MaxMultipartParts {
+			s.writeJSON(w, 413, &ingest.APIError{
+				Status: 413, Code: "too-many-parts",
+				Message: fmt.Sprintf("multipart exceeds %d parts", s.cfg.Limits.MaxMultipartParts)})
+			return nil, false
+		}
+		name := part.FormName()
+		if filename := part.FileName(); filename != "" {
+			name = sanitizeUploadName(filename)
+		} else {
+			// Form fields ride along (launch_ref, title).
+			val, err := io.ReadAll(io.LimitReader(part, 1<<20))
+			part.Close()
+			if err == nil {
+				switch strings.ToLower(name) {
+				case "launch_ref", "external_ref":
+					if form.launchRef == "" {
+						form.launchRef = strings.TrimSpace(string(val))
+					}
+				case "title":
+					if form.title == "" {
+						form.title = strings.TrimSpace(string(val))
+					}
+				}
+			}
+			continue
+		}
+		content, err := io.ReadAll(io.LimitReader(part, s.cfg.Limits.MaxFileBytes+1))
+		part.Close()
+		if err != nil {
+			var maxBytes *http.MaxBytesError
+			if errors.As(err, &maxBytes) {
+				s.writeJSON(w, 413, &ingest.APIError{
+					Status: 413, Code: "body-too-large",
+					Message: fmt.Sprintf("upload exceeds body limit of %d bytes", s.cfg.Limits.MaxBodyBytes)})
+				return nil, false
+			}
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "read-part", Message: err.Error()})
+			return nil, false
+		}
+		if int64(len(content)) > s.cfg.Limits.MaxFileBytes {
+			s.writeJSON(w, 413, &ingest.APIError{
+				Status: 413, Code: "file-too-large",
+				Message: fmt.Sprintf("%s exceeds per-file limit of %d bytes", name, s.cfg.Limits.MaxFileBytes)})
+			return nil, false
+		}
+		files = append(files, ingest.FileInput{Name: name, Content: content})
+	}
+	return files, true
+}
+
+func (s *Server) decodeZip(w http.ResponseWriter, r *http.Request) ([]ingest.FileInput, bool) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		s.writeJSON(w, 413, &ingest.APIError{
+			Status: 413, Code: "body-too-large",
+			Message: fmt.Sprintf("upload exceeds body limit of %d bytes", s.cfg.Limits.MaxBodyBytes)})
+		return nil, false
+	}
+	zr, err := newZipBytes(body)
+	if err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-zip", Message: err.Error()})
+		return nil, false
+	}
+	var files []ingest.FileInput
+	var total int64
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		name := sanitizeUploadName(f.Name)
+		// Zip guards (spec 02): no ../, no absolute paths (sanitize), zip-bomb
+		// guard — total uncompressed ≤ factor × body cap.
+		if int64(f.UncompressedSize64) > s.cfg.Limits.MaxFileBytes {
+			s.writeJSON(w, 413, &ingest.APIError{
+				Status: 413, Code: "file-too-large",
+				Message: fmt.Sprintf("%s exceeds per-file limit", name)})
+			return nil, false
+		}
+		rc, err := f.Open()
+		if err != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-zip", Message: err.Error()})
+			return nil, false
+		}
+		content, err := io.ReadAll(io.LimitReader(rc, s.cfg.Limits.MaxFileBytes+1))
+		rc.Close()
+		if err != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-zip", Message: err.Error()})
+			return nil, false
+		}
+		if int64(len(content)) > s.cfg.Limits.MaxFileBytes {
+			s.writeJSON(w, 413, &ingest.APIError{
+				Status: 413, Code: "file-too-large",
+				Message: fmt.Sprintf("%s exceeds per-file limit", name)})
+			return nil, false
+		}
+		total += int64(len(content))
+		if total > s.cfg.Limits.MaxBodyBytes*s.cfg.Limits.ZipBombFactor {
+			s.writeJSON(w, 413, &ingest.APIError{
+				Status: 413, Code: "zip-bomb",
+				Message: "total uncompressed size exceeds the allowed multiple of the body cap"})
+			return nil, false
+		}
+		files = append(files, ingest.FileInput{Name: name, Content: content})
+	}
+	return files, true
+}
+
+func (s *Server) decodeJSONResults(w http.ResponseWriter, r *http.Request) ([]ingest.FileInput, bool) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		s.writeJSON(w, 413, &ingest.APIError{
+			Status: 413, Code: "body-too-large",
+			Message: fmt.Sprintf("upload exceeds body limit of %d bytes", s.cfg.Limits.MaxBodyBytes)})
+		return nil, false
+	}
+	// One result object or an array of them: name each file from its uuid.
+	// The names carry the -result.json suffix the parser dispatch keys on —
+	// the per-result lane is defined by result JSON bodies (spec 02).
+	var one map[string]any
+	if json.Unmarshal(body, &one) == nil && one != nil {
+		name, _ := one["uuid"].(string)
+		if name == "" {
+			name = fmt.Sprintf("anon-%d", nowMillis())
+		}
+		return []ingest.FileInput{{Name: name + "-result.json", Content: body}}, true
+	}
+	var many []json.RawMessage
+	if err := json.Unmarshal(body, &many); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json",
+			Message: "body must be a result JSON object or an array of them"})
+		return nil, false
+	}
+	files := make([]ingest.FileInput, 0, len(many))
+	for i, raw := range many {
+		name := fmt.Sprintf("anon-%d-%d", nowMillis(), i)
+		var probe struct {
+			UUID string `json:"uuid"`
+		}
+		if json.Unmarshal(raw, &probe) == nil && probe.UUID != "" {
+			name = probe.UUID
+		}
+		files = append(files, ingest.FileInput{Name: name + "-result.json", Content: raw})
+	}
+	return files, true
+}
+
+func firstNonEmptyStr(ss ...string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func nowMillis() int64 { return timeNow().UnixMilli() }

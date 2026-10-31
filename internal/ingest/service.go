@@ -1,0 +1,1486 @@
+// Package ingest implements the data-plane pipeline (spec 02, order is
+// normative):
+//
+//	receive → sanity (name/size guards) → store RAW unchanged →
+//	parse+normalize (format@version recorded) → transform hooks (M0: no-op
+//	interface + chain recording) → case resolution (spec 01 stable keys) →
+//	DB upserts (counters, aggregates) + events
+//
+// Raw storage commits immediately (append-only); DB indexing commits per
+// batch. Parse errors are per-file (others proceed); a fail-closed transform
+// aborts the whole batch (409, nothing indexed).
+package ingest
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"path"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/events"
+	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/storage"
+)
+
+// DiskUsage reports filesystem pressure for the disk-cap alarm (spec 02/03).
+type DiskUsage struct {
+	UsedRatio float64
+	UsedBytes uint64
+	Total     uint64
+}
+
+// OverCap reports whether usage exceeds the configured cap ratio.
+func (u DiskUsage) OverCap(ratio float64) bool { return u.UsedRatio >= ratio }
+
+// DiskChecker is the disk-cap probe; nil disables the check.
+type DiskChecker interface {
+	CheckDisk(ctx context.Context) (DiskUsage, error)
+}
+
+// Options configures a Service.
+type Options struct {
+	// AutoCreateProjects creates the project row on first sight.
+	AutoCreateProjects bool
+	// Transforms is the declared chain, in order (M0: empty or Noop).
+	Transforms []Transform
+	// Disk is the disk-cap checker; nil disables the 507 alarm path.
+	Disk DiskChecker
+	// DiskCapRatio is the alarm threshold (default 0.9).
+	DiskCapRatio float64
+}
+
+// Service runs the ingest pipeline against the DB and storage.
+type Service struct {
+	db  *db.DB
+	st  storage.Storage
+	opt Options
+	log *slog.Logger
+}
+
+// NewService builds a Service.
+func NewService(d *db.DB, st storage.Storage, opt Options) *Service {
+	if opt.DiskCapRatio <= 0 {
+		opt.DiskCapRatio = 0.90
+	}
+	return &Service{db: d, st: st, opt: opt, log: slog.Default()}
+}
+
+// FileInput is one uploaded file (multipart part, zip entry, or JSON body).
+type FileInput struct {
+	Name    string // sanitized relative path within the batch
+	Content []byte
+}
+
+// BatchRequest is one upload from any transport mode.
+type BatchRequest struct {
+	Project     string // project slug
+	LaunchID    string // explicit launch (live transports); "" → resolve by ref
+	ExternalRef string // X-Launch-Ref / form / executor.buildOrder
+	Title       string
+	Live        bool // ?live=1 (project-level batches auto-finish otherwise)
+	Files       []FileInput
+}
+
+// FileOutcome statuses.
+const (
+	OutcomeStored      = "stored"
+	OutcomeNoop        = "noop"
+	OutcomeQuarantined = "quarantined"
+	OutcomeError       = "error"
+	OutcomeIndexed     = "indexed"
+)
+
+// FileOutcome reports per-file status (partial-success responses).
+type FileOutcome struct {
+	Filename string `json:"filename"`
+	Status   string `json:"status"`
+	Version  int    `json:"version"`
+	Hash     string `json:"hash,omitempty"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+// BatchResult summarizes an accepted batch.
+type BatchResult struct {
+	BatchID     string        `json:"batchId"`
+	ProjectID   string        `json:"projectId"`
+	LaunchID    string        `json:"launchId"`
+	LaunchTitle string        `json:"launchTitle,omitempty"`
+	ExternalRef string        `json:"externalRef,omitempty"`
+	Lifecycle   string        `json:"lifecycle"`
+	Verdict     string        `json:"verdict"`
+	Counts      model.Counts  `json:"counters"`
+	Created     bool          `json:"created"` // launch newly created by this batch
+	Files       []FileOutcome `json:"files"`
+}
+
+// APIError is an HTTP-mappable ingest error.
+type APIError struct {
+	Status   int    `json:"status"`
+	Code     string `json:"error"`
+	Message  string `json:"message"`
+	Guidance string `json:"guidance,omitempty"`
+	// BatchID surfaces the quarantine batch on 409 launch-closed responses
+	// so agents can ack what was parked (spec 02).
+	BatchID string `json:"batchId,omitempty"`
+
+	retryLaunch bool // Postgres first-sighting race: reload launch and redo once
+}
+
+func (e *APIError) Error() string { return e.Code + ": " + e.Message }
+
+func apiErr(status int, code, msg, guidance string) *APIError {
+	return &APIError{Status: status, Code: code, Message: msg, Guidance: guidance}
+}
+
+// internalErr hides the underlying cause behind an opaque 500 with a
+// correlation id: the real error (driver/SQL/path text included) is logged
+// internally, never leaked to the response (spec 02 error hygiene).
+func (s *Service) internalErr(err error) *APIError {
+	corr := ids.New()[:12]
+	s.log.Error("ingest internal error", "correlationId", corr, "err", err.Error())
+	return apiErr(500, "internal",
+		"internal error; quote correlation id "+corr+" when reporting this", "")
+}
+
+// errConcurrentCreate marks a lost first-sighting race (project, launch,
+// case, or raw-version allocation): the unique index won on another writer
+// (spec 01 failure table — serialized writer for SQLite; unique index +
+// retry for Postgres).
+var errConcurrentCreate = errors.New("entity created concurrently")
+
+// errTransformAbort marks a fail-closed transform rejection: the batch is
+// mapped to 409 with nothing indexed (raw storage stays — append-only).
+var errTransformAbort = errors.New("transform fail-closed")
+
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "UNIQUE constraint") || // SQLite
+		strings.Contains(msg, "duplicate key") || // Postgres
+		strings.Contains(msg, "23505") // SQLSTATE unique_violation
+}
+
+// stagedFile is a batch file after registry comparison and raw staging.
+type stagedFile struct {
+	input       FileInput
+	hash        string
+	version     int    // 0 = noop (identical re-upload)
+	prevVersion int    // registry version before this batch (0 = none)
+	prevKey     string // registry storage key (noop keeps it)
+	key         string // storage key when version > 0
+	replaced    bool   // superseded earlier version → reindex
+}
+
+func (st stagedFile) registryVersion() int {
+	if st.version == 0 {
+		return st.prevVersion
+	}
+	return st.version
+}
+
+func (st stagedFile) registryKey() string {
+	if st.version == 0 {
+		return st.prevKey
+	}
+	return st.key
+}
+
+// parsedFile is one batch file's parse outcome. Parsing is pure and runs
+// before the write transaction; staging decides which results get indexed.
+type parsedFile struct {
+	results []model.Result
+	props   []model.Property
+	err     error // parse failure → quarantine, batch proceeds
+}
+
+// IngestBatch runs the full pipeline for one upload request.
+func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (*BatchResult, *APIError) {
+	if req.Project == "" {
+		return nil, apiErr(400, "project-required", "project is required", "")
+	}
+	if len(req.Files) == 0 {
+		return nil, apiErr(400, "empty-batch", "upload contains no files", "")
+	}
+	for _, f := range req.Files {
+		if err := sanitizeName(f.Name); err != nil {
+			return nil, apiErr(400, "bad-filename", err.Error(), "")
+		}
+	}
+	// Last occurrence wins for duplicate filenames within one batch: the
+	// registry is one row per (batch, filename, version).
+	req.Files = dedupeFiles(req.Files)
+
+	// Disk floor (spec 02 failure table: disk full → 507, never silent drop).
+	if s.opt.Disk != nil {
+		usage, derr := s.opt.Disk.CheckDisk(ctx)
+		if derr == nil && usage.OverCap(s.opt.DiskCapRatio) {
+			s.alarmDiskFull(ctx, usage)
+			return nil, apiErr(507, "disk-full",
+				"storage disk over configured cap; ingest paused",
+				"free disk space or adjust TESTORAMA_DISK_CAP; alarm visible at /api/v1/health")
+		}
+	}
+
+	projectNew := false
+	exists, err := s.projectExists(ctx, req.Project)
+	if err != nil {
+		return nil, s.internalErr(err)
+	}
+	if !exists {
+		if !s.opt.AutoCreateProjects {
+			return nil, apiErr(404, "project-not-found",
+				fmt.Sprintf("project %q does not exist", req.Project),
+				"create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS")
+		}
+		projectNew = true
+	}
+
+	launch, launchNew, aerr := s.resolveLaunch(ctx, req.Project, req)
+	if aerr != nil {
+		return nil, aerr
+	}
+	// Normative implicit batch finish: project-level uploads only.
+	autoFinish := !req.Live && req.LaunchID == ""
+
+	res, aerr := s.process(ctx, processParams{
+		projectID: req.Project, projectNew: projectNew,
+		launch: launch, launchNew: launchNew, autoFinish: autoFinish, req: req,
+	})
+	if aerr != nil && aerr.retryLaunch {
+		// Concurrent first sighting won a unique index (Postgres path —
+		// SQLite is serialized): reload EVERYTHING the race may have settled
+		// (project and launch) and redo the batch once.
+		if exists, perr := s.projectExists(ctx, req.Project); perr != nil {
+			return nil, s.internalErr(perr)
+		} else {
+			projectNew = !exists
+		}
+		launch, launchNew, aerr = s.resolveLaunch(ctx, req.Project, req)
+		if aerr != nil {
+			return nil, aerr
+		}
+		res, aerr = s.process(ctx, processParams{
+			projectID: req.Project, projectNew: projectNew,
+			launch: launch, launchNew: launchNew, autoFinish: autoFinish, req: req,
+		})
+	}
+	return res, aerr
+}
+
+type processParams struct {
+	projectID  string
+	projectNew bool
+	launch     launchRow
+	launchNew  bool
+	autoFinish bool
+	req        BatchRequest
+}
+
+// resolveLaunch implements the normative launch resolution: explicit launch
+// id, or external_ref via (project, external_ref) identity; unresolvable →
+// 400 with guidance.
+func (s *Service) resolveLaunch(ctx context.Context, projectID string, req BatchRequest) (launchRow, bool, *APIError) {
+	if req.LaunchID != "" {
+		l, err := s.loadLaunch(ctx, req.LaunchID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return launchRow{}, false, apiErr(404, "launch-not-found",
+				fmt.Sprintf("launch %q does not exist", req.LaunchID), "")
+		}
+		if err != nil {
+			return launchRow{}, false, s.internalErr(err)
+		}
+		if l.ProjectID != projectID {
+			return launchRow{}, false, apiErr(404, "launch-not-found",
+				fmt.Sprintf("launch %q is not in project %q", req.LaunchID, projectID), "")
+		}
+		return l, false, nil
+	}
+
+	ref := strings.TrimSpace(req.ExternalRef)
+	if ref == "" {
+		// Out-of-order tolerance: executor.json may ride in the batch itself —
+		// peek it for the CI-job + build-order default (spec 02).
+		for _, f := range req.Files {
+			if path.Base(f.Name) == "executor.json" {
+				if _, r, _ := ParseExecutor(f.Content); r != "" {
+					ref = r
+					break
+				}
+			}
+		}
+	}
+	if ref == "" {
+		return launchRow{}, false, apiErr(400, "external-ref-required",
+			"upload cannot be resolved to a launch: no X-Launch-Ref header, no prior launch, and no executor.json build order",
+			"send X-Launch-Ref: <job#build>, create the launch first via POST /api/v1/projects/{p}/launches, or include executor.json with buildName/buildOrder")
+	}
+	l, err := s.loadLaunchByRef(ctx, projectID, ref)
+	if errors.Is(err, sql.ErrNoRows) {
+		return launchRow{
+			ID: launchIDFor(projectID, ref), ProjectID: projectID,
+			ExternalRef: ref, Lifecycle: string(model.LifecycleLive),
+			Title: firstNonEmpty(req.Title, ref),
+		}, true, nil
+	}
+	if err != nil {
+		return launchRow{}, false, s.internalErr(err)
+	}
+	return l, false, nil
+}
+
+// launchRow is the working set of a launch during ingest.
+type launchRow struct {
+	ID          string
+	ProjectID   string
+	ExternalRef string
+	Lifecycle   string
+	Title       string
+}
+
+func (s *Service) loadLaunch(ctx context.Context, id string) (launchRow, error) {
+	var l launchRow
+	var ref sql.NullString
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT id, project_id, external_ref, lifecycle, title FROM launches WHERE id = ?`), id).
+		Scan(&l.ID, &l.ProjectID, &ref, &l.Lifecycle, &l.Title)
+	if err != nil {
+		return l, err
+	}
+	l.ExternalRef = ref.String
+	return l, nil
+}
+
+func (s *Service) loadLaunchByRef(ctx context.Context, projectID, ref string) (launchRow, error) {
+	var l launchRow
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT id, project_id, external_ref, lifecycle, title FROM launches
+		 WHERE project_id = ? AND external_ref = ?`), projectID, ref).
+		Scan(&l.ID, &l.ProjectID, &l.ExternalRef, &l.Lifecycle, &l.Title)
+	return l, err
+}
+
+func (s *Service) projectExists(ctx context.Context, id string) (bool, error) {
+	var one int
+	err := s.db.Read.QueryRowContext(ctx,
+		s.db.Rebind(`SELECT 1 FROM projects WHERE id = ?`), id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// process runs steps 1–6 of the pipeline for one resolved batch. The
+// raw-version allocation and RAW storage happen INSIDE the write
+// transaction, behind the launch-row lock — two concurrent identical
+// uploads collapse to an idempotent no-op, two concurrent changed-content
+// uploads get sequential versions, and the stored bytes always match the
+// registry hash (TOCTOU closed).
+func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *APIError) {
+	now := nowMillis()
+
+	// A closed launch rejects and quarantines (spec 01 failure table: 409).
+	if p.launch.Lifecycle == string(model.LifecycleClosed) {
+		outcomes := s.quarantineAll(ctx, p.projectID, p.launch.ID, p.req.Files, "launch closed")
+		batchID := s.recordQuarantineBatch(ctx, p.projectID, p.launch.ID, p.req.Files, outcomes, now)
+		e := apiErr(409, "launch-closed",
+			fmt.Sprintf("launch %s is closed; results are rejected", p.launch.ID),
+			"files were quarantined under the launch prefix; create a new launch")
+		e.BatchID = batchID
+		return nil, e
+	}
+
+	// --- 1. Parse + normalize per file (pure; per-file errors quarantine at
+	// staging). Files that turn out to be noop re-uploads are dropped there.
+	parsed := make([]parsedFile, len(p.req.Files))
+	for i := range p.req.Files {
+		parsed[i].results, parsed[i].props, parsed[i].err = parseFile(p.req.Files[i])
+	}
+
+	// --- 2–4. Staging (registry compare + RAW store), transform hooks and
+	// the batch DB commit run in one write transaction.
+	batchID := ids.New()
+	commit, cerr := s.commitBatch(ctx, commitParams{
+		projectID: p.projectID, projectNew: p.projectNew,
+		launch: p.launch, launchNew: p.launchNew, autoFinish: p.autoFinish,
+		batchID: batchID, files: p.req.Files, parsed: parsed, now: now,
+	})
+	// Quarantine events queue during the transaction (the standalone outbox
+	// write would deadlock on the single SQLite writer): emit them now,
+	// regardless of the commit outcome (storage is append-only).
+	for _, e := range commit.quarantineEvents {
+		s.emitStandalone(ctx, e)
+	}
+	if cerr != nil {
+		if errors.Is(cerr, errConcurrentCreate) {
+			race := apiErr(503, "ingest-race",
+				"concurrent first sighting; the batch is retried", "")
+			race.retryLaunch = true
+			return nil, race
+		}
+		if errors.Is(cerr, errTransformAbort) {
+			return nil, apiErr(409, "transform-fail-closed", cerr.Error(),
+				"the batch was rejected; nothing was indexed — retry as a unit")
+		}
+		return nil, s.internalErr(cerr)
+	}
+
+	// --- 5. Attachments: content-addressed blobs, put-if-absent (spec 03).
+	// Refs are immutable and the registry dedupes, so best-effort post-commit
+	// is safe; attachment.stored fires for dedup hits and new blobs alike.
+	s.storeAttachments(ctx, p.projectID, p.launch.ID, commit.staged, parsed, commit.results)
+
+	// --- 6. Response view (fresh counters from the commit).
+	view, verr := s.loadLaunchView(ctx, p.launch.ID)
+	if verr != nil {
+		return nil, s.internalErr(verr)
+	}
+	return &BatchResult{
+		BatchID: batchID, ProjectID: p.projectID, LaunchID: p.launch.ID,
+		LaunchTitle: view.Title, ExternalRef: p.launch.ExternalRef,
+		Lifecycle: view.Lifecycle, Verdict: view.Verdict,
+		Counts: view.Counts, Created: p.launchNew, Files: commit.outcomes,
+	}, nil
+}
+
+// parseFile dispatches one file to its parser. Context files contribute
+// launch properties; categories.json is raw-only.
+func parseFile(f FileInput) ([]model.Result, []model.Property, error) {
+	base := path.Base(f.Name)
+	switch {
+	case IsAllure2Result(base):
+		r, err := ParseAllure2Result(f.Name, f.Content)
+		if err != nil {
+			return nil, nil, err
+		}
+		return []model.Result{r}, nil, nil
+	case IsJUnit(base):
+		out, err := ParseJUnit(f.Name, f.Content)
+		if err != nil {
+			return nil, nil, err
+		}
+		// Suite timestamp (UTC when offset-less) anchors ordering for JUnit
+		// results that carry no absolute times (spec 02).
+		for j := range out.Results {
+			r := &out.Results[j]
+			if r.StartMs == 0 && out.StartedMs > 0 {
+				r.StartMs = out.StartedMs
+				r.StopMs = out.StartedMs + r.DurationMs
+			}
+		}
+		return out.Results, out.LaunchProps, nil
+	case base == allureEnvPropsFile:
+		return nil, ParseEnvironmentProperties(f.Content), nil
+	case base == allureExecutorFile:
+		_, _, props := ParseExecutor(f.Content)
+		return nil, props, nil
+	default:
+		// Attachments and unknown files: raw storage only.
+		return nil, nil, nil
+	}
+}
+
+// commitParams bundles the batch-transaction inputs.
+type commitParams struct {
+	projectID  string
+	projectNew bool
+	launch     launchRow
+	launchNew  bool
+	autoFinish bool
+	batchID    string
+	files      []FileInput
+	parsed     []parsedFile // parallel to files
+	now        int64
+}
+
+// batchCommit carries the commit's outputs back to process: per-file
+// outcomes, staged registry state (attachments), and quarantine events
+// queued during the transaction — the standalone outbox write would wait on
+// the single SQLite writer mid-transaction, so they emit after it ends.
+type batchCommit struct {
+	outcomes         []FileOutcome
+	staged           []stagedFile
+	results          []model.Result
+	quarantineEvents []events.Event
+}
+
+//nolint:gocyclo // the pipeline order is normative; splitting hides it
+func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit, error) {
+	var out batchCommit
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return out, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
+
+	// Entity first-sighting goes first: a lost race aborts BEFORE any raw
+	// bytes are staged (no orphan storage writes for the loser).
+	if p.projectNew {
+		if _, err := tx.ExecContext(ctx, q(
+			`INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)`),
+			p.projectID, p.projectID, p.now); err != nil {
+			if isUniqueViolation(err) {
+				return out, fmt.Errorf("insert project: %w", errConcurrentCreate)
+			}
+			return out, fmt.Errorf("insert project: %w", err)
+		}
+		if err := s.emit(ctx, tx, events.New(events.ProjectCreated, p.projectID, "",
+			map[string]any{"project": p.projectID})); err != nil {
+			return out, err
+		}
+	}
+	if p.launchNew {
+		if _, err := tx.ExecContext(ctx, q(`
+			INSERT INTO launches (id, project_id, external_ref, title, lifecycle,
+				created_at, normalizer, transform_chain)
+			VALUES (?, ?, ?, ?, 'live', ?, '', ?)`),
+			p.launch.ID, p.projectID, nullString(p.launch.ExternalRef), p.launch.Title,
+			p.now, chainJSON(s.opt.Transforms)); err != nil {
+			if isUniqueViolation(err) {
+				return out, fmt.Errorf("insert launch: %w", errConcurrentCreate)
+			}
+			return out, fmt.Errorf("insert launch: %w", err)
+		}
+		if err := s.emit(ctx, tx, events.New(events.LaunchStarted, p.projectID, p.launch.ID,
+			map[string]any{"externalRef": p.launch.ExternalRef, "title": p.launch.Title})); err != nil {
+			return out, err
+		}
+	}
+
+	// Serialize same-launch writers BEFORE reading the run-file registry:
+	// Postgres takes the launch-row lock (SELECT … FOR UPDATE), SQLite has
+	// the single serialized writer (spec 01). This is what makes the
+	// version allocation below race-free by construction.
+	seq, err := s.currentSeq(ctx, tx, p.launch.ID)
+	if err != nil {
+		return out, err
+	}
+
+	// --- 1. Registry comparison + RAW storage first, unchanged
+	// (append-only), with the version allocated INSIDE this transaction:
+	// concurrent identical uploads collapse to a noop, concurrent
+	// changed-content uploads get sequential versions (never a silent
+	// overwrite), and bytes always match the registry hash.
+	out.staged = make([]stagedFile, len(p.files))
+	for i := range p.files {
+		f := p.files[i]
+		sum := sha256.Sum256(f.Content)
+		st := stagedFile{input: f, hash: hex.EncodeToString(sum[:])}
+		prevVer, prevHash, prevKey, rerr := s.latestRegistryTx(ctx, tx, p.launch.ID, f.Name)
+		if rerr != nil {
+			return out, fmt.Errorf("registry read: %w", rerr)
+		}
+		st.prevVersion, st.prevKey = prevVer, prevKey
+		switch {
+		case prevVer == 0:
+			st.version = 1
+			st.key = rawKey(p.projectID, p.launch.ID, f.Name, 1)
+		case prevHash == st.hash:
+			st.version = 0 // idempotent no-op: counters unchanged (spec 02)
+		default:
+			// Changed content: new immutable raw version (-v2, …), never
+			// double-counted — superseded results are replaced at commit.
+			st.version = prevVer + 1
+			st.key = rawKey(p.projectID, p.launch.ID, f.Name, st.version)
+			st.replaced = true
+		}
+		if st.version > 0 {
+			if _, perr := s.st.Put(ctx, st.key, strings.NewReader(string(f.Content))); perr != nil {
+				return out, fmt.Errorf("store raw: %w", perr)
+			}
+		}
+		out.staged[i] = st
+	}
+
+	// Parse failures quarantine: raw already staged above (append-only); a
+	// quarantined replacement keeps the prior version indexed (hides
+	// nothing) and an identical re-upload of a quarantined version reports
+	// noop — the deterministic parser would fail identically.
+	for i := range p.parsed {
+		if p.parsed[i].err == nil {
+			continue
+		}
+		st := out.staged[i]
+		if e := s.quarantineStore(ctx, p.projectID, p.launch.ID,
+			st.input.Name, st.input.Content, "parse error"); e != nil {
+			out.quarantineEvents = append(out.quarantineEvents, *e)
+		}
+	}
+
+	// Indexed result set: staged non-noop files that parsed cleanly.
+	var launchProps []model.Property
+	var resultIDs []string
+	occurrence := map[string]int{} // filename → result count (deterministic ids)
+	for i := range out.staged {
+		st := &out.staged[i]
+		if st.version == 0 || p.parsed[i].err != nil {
+			continue
+		}
+		for j := range p.parsed[i].results {
+			src := p.parsed[i].results[j].Source
+			occurrence[src]++
+			out.results = append(out.results, p.parsed[i].results[j])
+			resultIDs = append(resultIDs, resultIDFor(p.launch.ID, src, occurrence[src]))
+		}
+		launchProps = append(launchProps, p.parsed[i].props...)
+	}
+	if n := firstNormalizer(out.results); n != "" {
+		if _, err := tx.ExecContext(ctx, q(
+			`UPDATE launches SET normalizer = ? WHERE id = ? AND normalizer = ''`),
+			n, p.launch.ID); err != nil {
+			return out, fmt.Errorf("set normalizer: %w", err)
+		}
+	}
+
+	// --- 2. Transform hooks (spec 02 order: raw committed above,
+	// append-only). Fail-closed aborts before anything is indexed; a
+	// fail-open skip is recorded on the batch row (transform_skipped).
+	skipped, terr := applyChain(ctx, s.opt.Transforms, out.results)
+	if terr != nil {
+		return out, fmt.Errorf("%w: %w", errTransformAbort, terr)
+	}
+
+	// --- 3. Batch + run-file registry rows: one row per upload attempt,
+	// bound to this batch; the partial unique index keeps one stored row
+	// per immutable version (racing writers land on the retry path).
+	if _, err := tx.ExecContext(ctx, q(`
+		INSERT INTO upload_batches (id, project_id, launch_id, live, transform_skipped, created_at, completed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		p.batchID, p.projectID, p.launch.ID, boolInt(!p.autoFinish),
+		boolInt(len(skipped) > 0), p.now, p.now); err != nil {
+		return out, fmt.Errorf("insert batch: %w", err)
+	}
+	out.outcomes = make([]FileOutcome, len(p.files))
+	for i := range out.staged {
+		st := out.staged[i]
+		oc := FileOutcome{Filename: st.input.Name, Version: st.registryVersion(), Hash: st.hash}
+		switch {
+		case st.version == 0:
+			oc.Status = OutcomeNoop
+			if p.parsed[i].err != nil {
+				oc.Detail = "identical re-upload of a quarantined version"
+			}
+		case p.parsed[i].err != nil:
+			oc.Status = OutcomeQuarantined
+			oc.Detail = "unparsable; quarantined"
+		default:
+			oc.Status = OutcomeStored
+		}
+		out.outcomes[i] = oc
+		if _, err := tx.ExecContext(ctx, q(`
+			INSERT INTO upload_files (id, batch_id, launch_id, project_id, filename, version,
+				content_hash, size, storage_key, status, detail, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			ids.New(), p.batchID, p.launch.ID, p.projectID, st.input.Name,
+			st.registryVersion(), st.hash, len(st.input.Content),
+			st.registryKey(), oc.Status, oc.Detail, p.now); err != nil {
+			if isUniqueViolation(err) {
+				// Another writer stored this version first: redo the batch —
+				// the retry converges to a noop or the next version.
+				return out, fmt.Errorf("insert upload_file: %w", errConcurrentCreate)
+			}
+			return out, fmt.Errorf("insert upload_file: %w", err)
+		}
+	}
+
+	// Launch properties (file/executor provenance; known keys stay).
+	for _, prop := range launchProps {
+		if _, err := tx.ExecContext(ctx, q(`
+			INSERT INTO launch_properties (launch_id, key, value, source)
+			VALUES (?, ?, ?, ?) ON CONFLICT (launch_id, key, source) DO NOTHING`),
+			p.launch.ID, prop.Key, prop.Value, prop.Source); err != nil {
+			return out, fmt.Errorf("insert launch_property %s: %w", prop.Key, err)
+		}
+	}
+
+	// Replaced files: drop the superseded version's indexed rows (counters
+	// recompute below — never double-counted). A replacement that FAILED to
+	// parse keeps the prior version indexed (quarantine hides nothing).
+	for i := range out.staged {
+		if out.staged[i].replaced && p.parsed[i].err == nil {
+			if _, err := tx.ExecContext(ctx, q(
+				`DELETE FROM test_results WHERE launch_id = ? AND filename = ?`),
+				p.launch.ID, out.staged[i].input.Name); err != nil {
+				return out, fmt.Errorf("delete superseded results: %w", err)
+			}
+		}
+	}
+
+	// --- 4. Results + cases + labels (retry chain: latest seq wins per case).
+	caseIDs := map[string]string{}    // stable key → case id
+	prevLatest := map[string]string{} // case id → current latest result id
+	for i := range out.results {
+		r := &out.results[i]
+		key, kind := r.StableKey()
+		caseID, ok := caseIDs[key]
+		if !ok {
+			caseID, err = s.ensureCase(ctx, tx, p.projectID, p.launch.ID, r, key, kind, p.now)
+			if err != nil {
+				return out, err
+			}
+			caseIDs[key] = caseID
+		}
+		// Cross-batch retry chain: prevLatest is seeded from the DB — the
+		// latest result of the case within THIS launch — so per-result live
+		// lanes retry correctly across requests (spec 01 retry semantics).
+		if _, seen := prevLatest[caseID]; !seen {
+			prev, perr := s.latestResultForCase(ctx, tx, p.launch.ID, caseID)
+			if perr != nil {
+				return out, perr
+			}
+			if prev != "" {
+				prevLatest[caseID] = prev
+			}
+		}
+		resultID := resultIDs[i]
+		seq++
+		dur := r.DurationMs
+		if dur == 0 && r.StopMs >= r.StartMs && r.StartMs > 0 {
+			dur = r.StopMs - r.StartMs
+		}
+		if _, err := tx.ExecContext(ctx, q(`
+			INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status,
+				name, full_name, stage, message, trace, start_ms, stop_ms, duration_ms,
+				retry_of, is_latest, flaky, flaky_hint, history_id, test_case_id, stable_key,
+				parameters_json, steps_json, links_json, attachments_json, normalizer, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			resultID, p.launch.ID, p.projectID, caseID, r.Source, seq, string(r.Status),
+			r.Name, r.FullName, r.Stage, r.Message, r.Trace, r.StartMs, r.StopMs, dur,
+			prevLatest[caseID], boolInt(r.FlakyHint), r.HistoryID, r.TestCaseID, key,
+			paramsJSON(r.Parameters), stepsJSON(r.Steps), linksJSON(r.Links),
+			attachmentsJSON(r.Attachments), r.Normalizer, p.now); err != nil {
+			return out, fmt.Errorf("insert result %s: %w", resultID, err)
+		}
+		if prev := prevLatest[caseID]; prev != "" {
+			// The new result's retry_of already points at prev (INSERT above);
+			// prev just loses its latest flag (spec 01 retry semantics).
+			if _, err := tx.ExecContext(ctx, q(
+				`UPDATE test_results SET is_latest = 0 WHERE id = ?`), prev); err != nil {
+				return out, fmt.Errorf("clear latest: %w", err)
+			}
+		}
+		prevLatest[caseID] = resultID
+		for _, lb := range r.Labels {
+			if _, err := tx.ExecContext(ctx, q(`
+				INSERT INTO test_labels (result_id, name, value) VALUES (?, ?, ?)
+				ON CONFLICT (result_id, name, value) DO NOTHING`),
+				resultID, lb.Name, lb.Value); err != nil {
+				return out, fmt.Errorf("insert label: %w", err)
+			}
+		}
+		if err := s.emit(ctx, tx, events.New(events.ResultIngested, p.projectID, p.launch.ID,
+			map[string]any{"resultId": resultID, "caseId": caseID,
+				"status": string(r.Status), "name": r.Name,
+				"normalizer": r.Normalizer})); err != nil {
+			return out, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, q(`UPDATE launches SET result_seq = ? WHERE id = ?`),
+		seq, p.launch.ID); err != nil {
+		return out, err
+	}
+
+	// Counters + verdict (de-duplicated; flaky = retries disagree).
+	counts, started, ended, err := s.recount(ctx, tx, p.launch.ID)
+	if err != nil {
+		return out, err
+	}
+	if _, err := tx.ExecContext(ctx, q(`
+		UPDATE launches SET cnt_passed=?, cnt_failed=?, cnt_broken=?, cnt_skipped=?,
+			cnt_unknown=?, cnt_total=?, cnt_flaky=?, verdict=?, started_at=?, ended_at=?
+		WHERE id = ?`),
+		counts.Passed, counts.Failed, counts.Broken, counts.Skipped,
+		counts.Unknown, counts.Total, counts.Flaky, string(counts.Verdict()),
+		nullableInt(started), nullableInt(ended), p.launch.ID); err != nil {
+		return out, fmt.Errorf("update counters: %w", err)
+	}
+
+	// Normative implicit batch finish (project-level uploads, unless ?live=1).
+	if p.autoFinish && p.launch.Lifecycle == string(model.LifecycleLive) {
+		if _, err := tx.ExecContext(ctx, q(`
+			UPDATE launches SET lifecycle='finished', finish_reason=?, finished_at=? WHERE id=?`),
+			events.ReasonImplicitBatch, p.now, p.launch.ID); err != nil {
+			return out, fmt.Errorf("implicit finish: %w", err)
+		}
+		if err := s.emit(ctx, tx, events.New(events.LaunchFinished, p.projectID, p.launch.ID,
+			map[string]any{"reason": events.ReasonImplicitBatch})); err != nil {
+			return out, err
+		}
+	}
+	return out, tx.Commit()
+}
+
+// ensureCase resolves the stable-key chain to a test_cases row and reports
+// whether the case was first seen now (spec 01).
+func (s *Service) ensureCase(ctx context.Context, tx *sql.Tx, projectID, launchID string,
+	r *model.Result, key, kind string, now int64) (string, error) {
+	var id string
+	err := tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT id FROM test_cases WHERE project_id = ? AND stable_key = ?`),
+		projectID, key).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("select case: %w", err)
+	}
+	id = caseIDFor(projectID, key)
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name,
+			first_seen_launch_id, first_seen_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+		id, projectID, key, kind, r.FullName, r.Name, launchID, now); err != nil {
+		if isUniqueViolation(err) {
+			// Concurrent first-sighting won the unique index (spec 01: retry).
+			return "", fmt.Errorf("insert case: %w", errConcurrentCreate)
+		}
+		return "", fmt.Errorf("insert case: %w", err)
+	}
+	if err := s.emit(ctx, tx, events.New(events.CaseFirstSeen, projectID, launchID,
+		map[string]any{"caseId": id, "stableKey": key, "keyKind": kind})); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func (s *Service) currentSeq(ctx context.Context, tx *sql.Tx, launchID string) (int64, error) {
+	// FOR UPDATE on Postgres serializes concurrent batch transactions on the
+	// same launch row — the PG analogue of SQLite's single serialized writer
+	// (spec 01). SQLite has no FOR UPDATE (its single writer already serializes).
+	seqSQL := `SELECT result_seq FROM launches WHERE id = ?`
+	if s.db.Dialect == db.DialectPostgres {
+		seqSQL += " FOR UPDATE"
+	}
+	var seq int64
+	err := tx.QueryRowContext(ctx, s.db.Rebind(seqSQL), launchID).Scan(&seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return seq, err
+}
+
+// recount derives the de-duplicated launch counters: latest seq per case
+// wins, flaky when a case's retries disagreed (or a parser flaky hint),
+// verdict per the normative order (spec 01).
+func (s *Service) recount(ctx context.Context, tx *sql.Tx, launchID string) (model.Counts, int64, int64, error) {
+	var counts model.Counts
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(
+		`SELECT case_id, status, flaky_hint, start_ms, stop_ms
+		 FROM test_results WHERE launch_id = ? ORDER BY seq`), launchID)
+	if err != nil {
+		return counts, 0, 0, err
+	}
+	defer rows.Close()
+	type attempt struct {
+		status model.Status
+		flaky  bool
+	}
+	byCase := map[string][]attempt{}
+	var caseOrder []string
+	started, ended := int64(0), int64(0)
+	for rows.Next() {
+		var caseID, status string
+		var flakyHint int
+		var startMs, stopMs int64
+		if err := rows.Scan(&caseID, &status, &flakyHint, &startMs, &stopMs); err != nil {
+			return counts, 0, 0, err
+		}
+		if _, ok := byCase[caseID]; !ok {
+			caseOrder = append(caseOrder, caseID)
+		}
+		byCase[caseID] = append(byCase[caseID], attempt{status: model.Status(status), flaky: flakyHint != 0})
+		if startMs > 0 && (started == 0 || startMs < started) {
+			started = startMs
+		}
+		if stopMs > ended {
+			ended = stopMs
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return counts, 0, 0, err
+	}
+	for _, caseID := range caseOrder {
+		attempts := byCase[caseID]
+		latest := attempts[len(attempts)-1] // ORDER BY seq: last wins
+		switch latest.status {
+		case model.StatusPassed:
+			counts.Passed++
+		case model.StatusFailed:
+			counts.Failed++
+		case model.StatusBroken:
+			counts.Broken++
+		case model.StatusSkipped:
+			counts.Skipped++
+		case model.StatusUnknown:
+			counts.Unknown++
+		}
+		counts.Total++
+		seen := map[model.Status]bool{}
+		for _, a := range attempts {
+			seen[a.status] = true
+		}
+		if len(seen) > 1 || latest.flaky {
+			counts.Flaky++
+		}
+	}
+	return counts, started, ended, nil
+}
+
+// LaunchView renders a launch for API responses (lifecycle + verdict, never
+// a bare "status" — spec 01 vocabulary).
+type LaunchView struct {
+	ID           string       `json:"id"`
+	ProjectID    string       `json:"projectId"`
+	ExternalRef  string       `json:"externalRef,omitempty"`
+	Title        string       `json:"title,omitempty"`
+	Lifecycle    string       `json:"lifecycle"`
+	Verdict      string       `json:"verdict"`
+	FinishReason string       `json:"finishReason,omitempty"`
+	Counts       model.Counts `json:"counters"`
+	CreatedAt    int64        `json:"createdAt"`
+	StartedAt    int64        `json:"startedAt,omitempty"`
+	EndedAt      int64        `json:"endedAt,omitempty"`
+	FinishedAt   int64        `json:"finishedAt,omitempty"`
+}
+
+// loadLaunchView loads one launch for display (the method name diverges
+// from the LaunchView type on purpose — no type/method collision).
+func (s *Service) loadLaunchView(ctx context.Context, id string) (*LaunchView, error) {
+	var v LaunchView
+	var ref, reason, verdict sql.NullString
+	var started, ended, finished sql.NullInt64
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT id, project_id, external_ref, title, lifecycle, verdict, finish_reason,
+			created_at, started_at, ended_at, finished_at,
+			cnt_passed, cnt_failed, cnt_broken, cnt_skipped, cnt_unknown, cnt_total, cnt_flaky
+		FROM launches WHERE id = ?`), id).
+		Scan(&v.ID, &v.ProjectID, &ref, &v.Title, &v.Lifecycle, &verdict, &reason,
+			&v.CreatedAt, &started, &ended, &finished,
+			&v.Counts.Passed, &v.Counts.Failed, &v.Counts.Broken, &v.Counts.Skipped,
+			&v.Counts.Unknown, &v.Counts.Total, &v.Counts.Flaky)
+	if err != nil {
+		return nil, err
+	}
+	v.ExternalRef, v.FinishReason = ref.String, reason.String
+	v.StartedAt, v.EndedAt, v.FinishedAt = started.Int64, ended.Int64, finished.Int64
+	if verdict.Valid && verdict.String != "" {
+		v.Verdict = verdict.String
+	} else if v.Counts.Total == 0 {
+		v.Verdict = "" // no results yet: no verdict derived
+	} else {
+		v.Verdict = string(model.VerdictSkipped)
+	}
+	return &v, nil
+}
+
+// latestRegistryTx returns the newest stored registry row for (launch,
+// filename), read inside the batch transaction behind the launch-row lock
+// (noop rows are shadows of the stored version and are skipped): version 0
+// means no prior upload.
+func (s *Service) latestRegistryTx(ctx context.Context, tx *sql.Tx, launchID, filename string) (version int, hash, key string, err error) {
+	err = tx.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT version, content_hash, storage_key FROM upload_files
+		WHERE launch_id = ? AND filename = ? AND status != 'noop'
+		ORDER BY version DESC LIMIT 1`), launchID, filename).
+		Scan(&version, &hash, &key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", "", nil
+	}
+	return version, hash, key, err
+}
+
+// latestResultForCase returns the current latest result id of a case within
+// the launch (DB, not just this batch) — the retry_of anchor for cross-batch
+// retries on per-result live lanes (spec 01 retry semantics).
+func (s *Service) latestResultForCase(ctx context.Context, tx *sql.Tx, launchID, caseID string) (string, error) {
+	var id string
+	err := tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT id FROM test_results WHERE launch_id = ? AND case_id = ? ORDER BY seq DESC LIMIT 1`),
+		launchID, caseID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+// attLink is a persisted attachment reference resolved to its result.
+type attLink struct {
+	resultID   string
+	resultFile string
+	name       string
+	mime       string
+}
+
+// storeAttachments writes content-addressed blobs (put-if-absent) and
+// attachment ref rows. Same-batch refs link directly; attachments that
+// arrive apart from their result — in an earlier or a later batch — link by
+// source name within the launch scope (out-of-order tolerance, spec 02).
+func (s *Service) storeAttachments(ctx context.Context, projectID, launchID string,
+	staged []stagedFile, parsed []parsedFile, results []model.Result) {
+	now := nowMillis()
+	byBase := map[string]int{} // base name → staged index
+	for i := range staged {
+		byBase[path.Base(staged[i].input.Name)] = i
+	}
+
+	// Results carrying attachment refs: same-batch bytes, or a file that
+	// landed in an EARLIER batch (registry lookup by source name).
+	for ri := range results {
+		r := &results[ri]
+		for _, att := range r.Attachments {
+			base := path.Base(att.Source)
+			var content []byte
+			var hash string
+			if i, ok := byBase[base]; ok {
+				content, hash = staged[i].input.Content, staged[i].hash
+			} else if c, h, ok := s.attachmentFromRegistry(ctx, launchID, att.Source); ok {
+				content, hash = c, h
+			} else {
+				continue // may arrive in a later batch
+			}
+			resultID, err := s.resultIDForFile(ctx, launchID, r.Source)
+			if err != nil {
+				continue
+			}
+			s.storeAttachmentBlob(ctx, projectID, launchID, content, hash,
+				att.Name, att.Type, resultID, r.Source, now)
+		}
+	}
+
+	// Attachment files arriving AFTER their result: link by source name
+	// within the launch scope (raw-only files with no parsed results).
+	for i := range staged {
+		st := &staged[i]
+		base := path.Base(st.input.Name)
+		if len(parsed[i].results) > 0 || parsed[i].err != nil || st.version == 0 ||
+			IsAllure2Context(base) {
+			continue
+		}
+		for _, link := range s.resultsReferencingAttachment(ctx, launchID, base) {
+			s.storeAttachmentBlob(ctx, projectID, launchID, st.input.Content, st.hash,
+				link.name, link.mime, link.resultID, link.resultFile, now)
+		}
+	}
+}
+
+// storeAttachmentBlob puts the content-addressed blob (rewrite-always
+// put-if-absent, spec 03), links it to the result, and emits
+// attachment.stored for new blobs and dedup hits alike.
+func (s *Service) storeAttachmentBlob(ctx context.Context, projectID, launchID string,
+	content []byte, hash, name, declaredMime, resultID, resultFile string, now int64) {
+	_, existed, err := s.st.PutIfAbsent(ctx, blobKey(hash), strings.NewReader(string(content)))
+	if err != nil {
+		return
+	}
+	mime := effectiveMime(content, declaredMime)
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO attachments (id, project_id, launch_id, result_id, name, mime, size, hash, ref, stored_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (result_id, name, hash) DO NOTHING`),
+		ids.New(), projectID, launchID, resultID, name, mime,
+		len(content), hash, blobKey(hash), now); err != nil {
+		return
+	}
+	s.emitStandalone(ctx, events.New(events.AttachmentStored, projectID, launchID,
+		map[string]any{"name": name, "hash": hash,
+			"ref": blobKey(hash), "dedup": existed, "resultFile": resultFile}))
+}
+
+// resultIDForFile resolves the latest result row for a source filename.
+func (s *Service) resultIDForFile(ctx context.Context, launchID, filename string) (string, error) {
+	var id string
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT id FROM test_results WHERE launch_id = ? AND filename = ? ORDER BY seq DESC LIMIT 1`),
+		launchID, filename).Scan(&id)
+	return id, err
+}
+
+// resultsReferencingAttachment scans the launch's results for declared
+// attachment refs matching base (late-attachment linking).
+func (s *Service) resultsReferencingAttachment(ctx context.Context, launchID, base string) []attLink {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT id, filename, attachments_json FROM test_results WHERE launch_id = ?`), launchID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var links []attLink
+	for rows.Next() {
+		var id, filename, refs string
+		if err := rows.Scan(&id, &filename, &refs); err != nil {
+			return nil
+		}
+		var atts []model.AttachmentInput
+		if json.Unmarshal([]byte(refs), &atts) != nil {
+			continue
+		}
+		for _, a := range atts {
+			if path.Base(a.Source) == base {
+				links = append(links, attLink{resultID: id, resultFile: filename, name: a.Name, mime: a.Type})
+			}
+		}
+	}
+	return links
+}
+
+// attachmentFromRegistry reads back a previously uploaded file's bytes by
+// name within the launch (the attachment arrived before its result).
+func (s *Service) attachmentFromRegistry(ctx context.Context, launchID, source string) (content []byte, hash string, ok bool) {
+	var storageKey string
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT content_hash, storage_key FROM upload_files
+		WHERE launch_id = ? AND filename = ? AND status != 'noop'
+		ORDER BY version DESC LIMIT 1`), launchID, source).Scan(&hash, &storageKey)
+	if err != nil {
+		return nil, "", false
+	}
+	rc, err := s.st.Get(ctx, storageKey)
+	if err != nil {
+		return nil, "", false
+	}
+	defer rc.Close()
+	content, err = io.ReadAll(rc)
+	if err != nil {
+		return nil, "", false
+	}
+	return content, hash, true
+}
+
+// emitStandalone writes an event outside the batch transaction (attachments,
+// alarms, quarantine during processing).
+func (s *Service) emitStandalone(ctx context.Context, e events.Event) {
+	payload, err := jsonMarshal(e.Payload)
+	if err != nil {
+		return
+	}
+	_, _ = s.db.Write.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO event_outbox (id, event_type, project_id, launch_id, actor, payload, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		e.ID, e.Type, e.ProjectID, e.LaunchID, e.Actor, payload, e.CreatedAt)
+}
+
+// alarmDiskFull records the disk-pressure event (spec 02/03: ingest pauses
+// with an alarm event rather than silently filling the disk).
+func (s *Service) alarmDiskFull(ctx context.Context, usage DiskUsage) {
+	s.emitStandalone(ctx, events.New(events.StorageDiskAlarm, "", "",
+		map[string]any{"usedRatio": usage.UsedRatio,
+			"usedBytes": usage.UsedBytes, "totalBytes": usage.Total}))
+}
+
+// quarantineFile stores an unparsable file under the launch quarantine
+// prefix and emits ingest.quarantine (retried next batch — spec 02).
+func (s *Service) quarantineFile(ctx context.Context, projectID, launchID, name string, content []byte, reason string) {
+	if e := s.quarantineStore(ctx, projectID, launchID, name, content, reason); e != nil {
+		s.emitStandalone(ctx, *e)
+	}
+}
+
+// quarantineStore parks a rejected file under the launch quarantine prefix
+// and returns the ingest.quarantine event for the caller to emit. Called
+// from inside the batch transaction: the standalone outbox write would wait
+// on the single SQLite writer mid-transaction, so emission is deferred.
+func (s *Service) quarantineStore(ctx context.Context, projectID, launchID, name string, content []byte, reason string) *events.Event {
+	key := quarantineKey(projectID, launchID, name)
+	if _, err := s.st.Put(ctx, key, strings.NewReader(string(content))); err != nil {
+		return nil
+	}
+	e := events.New(events.IngestQuarantine, projectID, launchID,
+		map[string]any{"filename": name, "reason": reason, "quarantineKey": key})
+	return &e
+}
+
+// quarantineAll quarantines every file of a rejected batch (closed launch).
+func (s *Service) quarantineAll(ctx context.Context, projectID, launchID string, files []FileInput, reason string) []FileOutcome {
+	outcomes := make([]FileOutcome, 0, len(files))
+	for _, f := range files {
+		sum := sha256.Sum256(f.Content)
+		hash := hex.EncodeToString(sum[:])
+		s.quarantineFile(ctx, projectID, launchID, f.Name, f.Content, reason)
+		outcomes = append(outcomes, FileOutcome{Filename: f.Name, Status: OutcomeQuarantined, Hash: hash, Detail: reason})
+	}
+	return outcomes
+}
+
+// recordQuarantineBatch persists the batch + file registry for a rejected
+// upload so GET /api/v1/uploads/{id} explains what happened. Each file gets
+// the NEXT version slot: quarantine rows never collide with — and never
+// hide — prior stored versions, which stay listed under their own batches.
+func (s *Service) recordQuarantineBatch(ctx context.Context, projectID, launchID string,
+	files []FileInput, outcomes []FileOutcome, now int64) string {
+	batchID := ids.New()
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return batchID
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
+	// Serialize against concurrent writers/batches (launch-row lock on PG).
+	if _, err := s.currentSeq(ctx, tx, launchID); err != nil {
+		return batchID
+	}
+	if _, err := tx.ExecContext(ctx, q(`
+		INSERT INTO upload_batches (id, project_id, launch_id, live, transform_skipped, created_at, completed_at)
+		VALUES (?, ?, ?, 0, 0, ?, ?)`), batchID, projectID, launchID, now, now); err != nil {
+		return batchID
+	}
+	for i, f := range files {
+		sum := sha256.Sum256(f.Content)
+		prevVer, _, _, err := s.latestRegistryTx(ctx, tx, launchID, f.Name)
+		if err != nil {
+			return batchID
+		}
+		if _, err := tx.ExecContext(ctx, q(`
+			INSERT INTO upload_files (id, batch_id, launch_id, project_id, filename, version,
+				content_hash, size, storage_key, status, detail, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'quarantined', ?, ?)`),
+			ids.New(), batchID, launchID, projectID, f.Name, prevVer+1,
+			hex.EncodeToString(sum[:]), len(f.Content),
+			quarantineKey(projectID, launchID, f.Name), outcomes[i].Detail, now); err != nil {
+			return batchID
+		}
+	}
+	_ = tx.Commit()
+	return batchID
+}
+
+// BatchView is the status payload for GET /api/v1/uploads/{id}.
+type BatchView struct {
+	ID        string        `json:"id"`
+	ProjectID string        `json:"projectId"`
+	LaunchID  string        `json:"launchId"`
+	CreatedAt int64         `json:"createdAt"`
+	Files     []FileOutcome `json:"files"`
+}
+
+// BatchView loads one upload batch with its per-file results.
+func (s *Service) BatchView(ctx context.Context, id string) (*BatchView, error) {
+	var v BatchView
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT id, project_id, launch_id, created_at FROM upload_batches WHERE id = ?`),
+		id).Scan(&v.ID, &v.ProjectID, &v.LaunchID, &v.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		SELECT filename, version, status, detail, content_hash FROM upload_files
+		WHERE batch_id = ? ORDER BY filename, version`), id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f FileOutcome
+		if err := rows.Scan(&f.Filename, &f.Version, &f.Status, &f.Detail, &f.Hash); err != nil {
+			return nil, err
+		}
+		v.Files = append(v.Files, f)
+	}
+	return &v, rows.Err()
+}
+
+// CreateLaunch is the explicit launch-create API (POST …/launches).
+// external_ref is normative: omitted → 400 with guidance (spec 02). The
+// bool reports whether the launch was newly created (idempotent re-create
+// returns the existing view with false → 200, not 201).
+func (s *Service) CreateLaunch(ctx context.Context, projectID, externalRef, title string) (*LaunchView, bool, *APIError) {
+	externalRef = strings.TrimSpace(externalRef)
+	if externalRef == "" {
+		return nil, false, apiErr(400, "external-ref-required",
+			"launch creation requires external_ref",
+			"pass external_ref (CI job + build order, e.g. ci-tests#42); it is the launch identity (project, external_ref)")
+	}
+	if exists, err := s.projectExists(ctx, projectID); err != nil {
+		return nil, false, s.internalErr(err)
+	} else if !exists && !s.opt.AutoCreateProjects {
+		return nil, false, apiErr(404, "project-not-found",
+			fmt.Sprintf("project %q does not exist", projectID), "")
+	}
+	if l, err := s.loadLaunchByRef(ctx, projectID, externalRef); err == nil {
+		v, verr := s.loadLaunchView(ctx, l.ID)
+		if verr != nil {
+			return nil, false, s.internalErr(verr)
+		}
+		return v, false, nil // idempotent create
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, s.internalErr(err)
+	}
+	l := launchRow{
+		ID: launchIDFor(projectID, externalRef), ProjectID: projectID,
+		ExternalRef: externalRef, Lifecycle: string(model.LifecycleLive),
+		Title: firstNonEmpty(title, externalRef),
+	}
+	now := nowMillis()
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, false, s.internalErr(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
+	if exists, _ := s.projectExists(ctx, projectID); !exists {
+		if _, err := tx.ExecContext(ctx, q(
+			`INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)`),
+			projectID, projectID, now); err != nil {
+			if isUniqueViolation(err) {
+				// Concurrent create won the project row; ours is the same.
+				_ = tx.Rollback()
+			} else {
+				return nil, false, s.internalErr(fmt.Errorf("insert project: %w", err))
+			}
+		} else if err := s.emit(ctx, tx, events.New(events.ProjectCreated, projectID, "",
+			map[string]any{"project": projectID})); err != nil {
+			return nil, false, s.internalErr(err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, q(`
+		INSERT INTO launches (id, project_id, external_ref, title, lifecycle, created_at)
+		VALUES (?, ?, ?, ?, 'live', ?)`),
+		l.ID, projectID, nullString(l.ExternalRef), l.Title, now); err != nil {
+		if isUniqueViolation(err) {
+			// Concurrent create won the (project, external_ref) identity:
+			// fall through to the idempotent read.
+			_ = tx.Rollback()
+		} else {
+			return nil, false, s.internalErr(fmt.Errorf("insert launch: %w", err))
+		}
+	} else if err := s.emit(ctx, tx, events.New(events.LaunchStarted, projectID, l.ID,
+		map[string]any{"externalRef": l.ExternalRef, "title": l.Title})); err != nil {
+		return nil, false, s.internalErr(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, false, s.internalErr(err)
+	}
+	v, verr := s.loadLaunchView(ctx, l.ID)
+	if verr != nil {
+		return nil, false, s.internalErr(verr)
+	}
+	return v, true, nil
+}
+
+// FinishLaunch is the explicit finish API: live → finished (idempotent on
+// finished; closed rejects with 409). The endpoint body is {executor?,
+// status?} (spec 02): status is an informational agent hint — deliberately
+// NOT finish_reason — while executor context is stored as launch properties
+// (source "executor"). finish_reason defaults to explicit and must be in
+// the normative enum explicit|implicit-batch|heartbeat|timeout (else 400).
+func (s *Service) FinishLaunch(ctx context.Context, projectID, launchID, finishReason string, executor json.RawMessage) (*LaunchView, *APIError) {
+	if finishReason == "" {
+		finishReason = events.ReasonExplicit
+	}
+	switch finishReason {
+	case events.ReasonExplicit, events.ReasonImplicitBatch, events.ReasonHeartbeat, events.ReasonTimeout:
+	default:
+		return nil, apiErr(400, "invalid-finish-reason",
+			fmt.Sprintf("finish_reason must be one of explicit|implicit-batch|heartbeat|timeout, got %q", finishReason), "")
+	}
+	var props []model.Property
+	if len(executor) > 0 {
+		if !json.Valid(executor) {
+			return nil, apiErr(400, "bad-executor", "executor must be a JSON object", "")
+		}
+		_, _, props = ParseExecutor(executor)
+	}
+	l, err := s.loadLaunch(ctx, launchID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && l.ProjectID != projectID) {
+		return nil, apiErr(404, "launch-not-found",
+			fmt.Sprintf("launch %q does not exist in project %q", launchID, projectID), "")
+	}
+	if err != nil {
+		return nil, s.internalErr(err)
+	}
+	switch l.Lifecycle {
+	case string(model.LifecycleClosed):
+		return nil, apiErr(409, "launch-closed", "launch is closed", "")
+	case string(model.LifecycleFinished):
+		// Idempotent explicit finish.
+	default:
+		now := nowMillis()
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+			UPDATE launches SET lifecycle='finished', finish_reason=?, finished_at=? WHERE id=?`),
+			finishReason, now, launchID); err != nil {
+			return nil, s.internalErr(err)
+		}
+		s.emitStandalone(ctx, events.New(events.LaunchFinished, projectID, launchID,
+			map[string]any{"reason": finishReason}))
+	}
+	if len(props) > 0 {
+		s.storeExecutorProps(ctx, launchID, props)
+	}
+	v, verr := s.loadLaunchView(ctx, launchID)
+	if verr != nil {
+		return nil, s.internalErr(verr)
+	}
+	return v, nil
+}
+
+// storeExecutorProps persists finish-body executor context as launch
+// properties (idempotent; known keys keep their first value).
+func (s *Service) storeExecutorProps(ctx context.Context, launchID string, props []model.Property) {
+	for _, prop := range props {
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+			INSERT INTO launch_properties (launch_id, key, value, source)
+			VALUES (?, ?, ?, ?) ON CONFLICT (launch_id, key, source) DO NOTHING`),
+			launchID, prop.Key, prop.Value, prop.Source); err != nil {
+			s.log.Error("store executor props", "launch", launchID, "err", err.Error())
+			return
+		}
+	}
+}
+
+// CloseLaunch moves finished → closed (API action; snapshots treat closed as
+// non-derivable state per spec 03).
+func (s *Service) CloseLaunch(ctx context.Context, projectID, launchID string) (*LaunchView, *APIError) {
+	l, err := s.loadLaunch(ctx, launchID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && l.ProjectID != projectID) {
+		return nil, apiErr(404, "launch-not-found",
+			fmt.Sprintf("launch %q does not exist in project %q", launchID, projectID), "")
+	}
+	if err != nil {
+		return nil, s.internalErr(err)
+	}
+	if l.Lifecycle != string(model.LifecycleClosed) {
+		now := nowMillis()
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+			UPDATE launches SET lifecycle='closed', finished_at=COALESCE(finished_at, ?) WHERE id=?`),
+			now, launchID); err != nil {
+			return nil, s.internalErr(err)
+		}
+		s.emitStandalone(ctx, events.New(events.LaunchClosedEvent, projectID, launchID, nil))
+	}
+	v, verr := s.loadLaunchView(ctx, launchID)
+	if verr != nil {
+		return nil, s.internalErr(verr)
+	}
+	return v, nil
+}
+
+func (s *Service) emit(ctx context.Context, tx *sql.Tx, e events.Event) error {
+	payload, err := jsonMarshal(e.Payload)
+	if err != nil {
+		return fmt.Errorf("marshal event %s: %w", e.Type, err)
+	}
+	_, err = tx.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO event_outbox (id, event_type, project_id, launch_id, actor, payload, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		e.ID, e.Type, e.ProjectID, e.LaunchID, e.Actor, payload, e.CreatedAt)
+	if err != nil {
+		return fmt.Errorf("insert event %s: %w", e.Type, err)
+	}
+	return nil
+}

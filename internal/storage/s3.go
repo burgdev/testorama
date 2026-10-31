@@ -1,0 +1,251 @@
+package storage
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+)
+
+// S3 is the S3-compatible backend (AWS, R2, MinIO, B2, …): multipart
+// upload for large objects (transfermanager defaults), sha256 computed
+// client-side (ETag ≠ hash), List used only by rebuild/GC scans (spec 03).
+type S3 struct {
+	client   *s3.Client
+	uploader *transfermanager.Client
+	bucket   string
+	// prefix is prepended to every key ("testorama" in s3://bucket/testorama).
+	prefix string
+}
+
+// openS3 parses "bucket/prefix?region=…&endpoint=…&pathstyle=1" and builds the
+// client from the default AWS credential/config chain plus those overrides.
+func openS3(rest string) (*S3, error) {
+	raw := rest
+	if i := strings.IndexByte(rest, '?'); i >= 0 {
+		raw = rest[:i]
+	}
+	raw = strings.TrimSuffix(raw, "/")
+	if raw == "" {
+		return nil, fmt.Errorf("storage: s3 URL needs bucket[/prefix]")
+	}
+	bucket, prefix, _ := strings.Cut(raw, "/")
+
+	var q url.Values
+	if i := strings.IndexByte(rest, '?'); i >= 0 {
+		var err error
+		q, err = url.ParseQuery(rest[i+1:])
+		if err != nil {
+			return nil, fmt.Errorf("storage: parse s3 query: %w", err)
+		}
+	}
+	cfg, err := awsconfig.LoadDefaultConfig(context.Background(),
+		awsconfig.WithRegion(q.Get("region")))
+	if err != nil {
+		return nil, fmt.Errorf("storage: aws config: %w", err)
+	}
+	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
+		if ep := q.Get("endpoint"); ep != "" {
+			o.BaseEndpoint = aws.String(ep)
+		}
+		if q.Get("pathstyle") == "1" {
+			o.UsePathStyle = true
+		}
+	})
+	return &S3{
+		client:   client,
+		uploader: transfermanager.New(client),
+		bucket:   bucket,
+		prefix:   prefix,
+	}, nil
+}
+
+// key maps a layout key to the object key in the bucket.
+func (s *S3) key(key string) (string, error) {
+	if err := ValidateKey(key); err != nil {
+		return "", err
+	}
+	if s.prefix == "" {
+		return key, nil
+	}
+	return s.prefix + "/" + key, nil
+}
+
+// upload streams the spooled file into the bucket.
+func (s *S3) upload(ctx context.Context, key string, f *os.File) error {
+	objKey, err := s.key(key)
+	if err != nil {
+		return err
+	}
+	if _, err := s.uploader.UploadObject(ctx, &transfermanager.UploadObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(objKey),
+		Body:   f,
+	}); err != nil {
+		return fmt.Errorf("storage: s3 put %q: %w", key, err)
+	}
+	return nil
+}
+
+// Put uploads content, hashing client-side via a spooled temp file.
+func (s *S3) Put(ctx context.Context, key string, r io.Reader) (Object, error) {
+	f, hash, size, err := spoolHash(r)
+	if err != nil {
+		return Object{}, err
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	if err := s.upload(ctx, key, f); err != nil {
+		return Object{}, err
+	}
+	return Object{Key: key, Size: size, Hash: hash}, nil
+}
+
+// PutIfAbsent uploads the content unconditionally and reports whether an
+// object was already present. Presence is never trusted to skip the upload:
+// a corrupt or truncated object under a content-addressed key is repaired
+// by the unconditional Put (spec 03 — sweep race closed by construction).
+func (s *S3) PutIfAbsent(ctx context.Context, key string, r io.Reader) (Object, bool, error) {
+	existed, err := s.Exists(ctx, key)
+	if err != nil {
+		return Object{}, false, err
+	}
+	obj, err := s.Put(ctx, key, r)
+	if err != nil {
+		return Object{}, false, err
+	}
+	return obj, existed, nil
+}
+
+// Get downloads the object.
+func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	objKey, err := s.key(key)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(objKey),
+	})
+	var noKey *s3types.NoSuchKey
+	if errors.As(err, &noKey) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("storage: s3 get %q: %w", key, err)
+	}
+	return out.Body, nil
+}
+
+// Exists checks presence via HeadObject.
+func (s *S3) Exists(ctx context.Context, key string) (bool, error) {
+	objKey, err := s.key(key)
+	if err != nil {
+		return false, err
+	}
+	_, err = s.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(objKey),
+	})
+	var notFound *s3types.NotFound
+	if errors.As(err, &notFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("storage: s3 head %q: %w", key, err)
+	}
+	return true, nil
+}
+
+// Delete removes the object; missing keys are not an error.
+func (s *S3) Delete(ctx context.Context, key string) error {
+	objKey, err := s.key(key)
+	if err != nil {
+		return err
+	}
+	_, err = s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(objKey),
+	})
+	var noKey *s3types.NoSuchKey
+	if errors.As(err, &noKey) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("storage: s3 delete %q: %w", key, err)
+	}
+	return nil
+}
+
+// List returns object keys under prefix in lexical order.
+func (s *S3) List(ctx context.Context, prefix string) ([]Object, error) {
+	prefix = strings.TrimSuffix(prefix, "/")
+	if prefix != "" {
+		if err := ValidateKey(prefix); err != nil {
+			return nil, err
+		}
+	}
+	fullPrefix := prefix
+	if s.prefix != "" {
+		fullPrefix = s.prefix + "/" + prefix
+	}
+	p := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
+		Bucket: aws.String(s.bucket),
+		Prefix: aws.String(fullPrefix),
+	})
+	var objs []Object
+	for p.HasMorePages() {
+		page, err := p.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("storage: s3 list %q: %w", prefix, err)
+		}
+		for _, o := range page.Contents {
+			key := aws.ToString(o.Key)
+			if s.prefix != "" {
+				key = strings.TrimPrefix(key, s.prefix+"/")
+			}
+			objs = append(objs, Object{Key: key, Size: aws.ToInt64(o.Size)})
+		}
+	}
+	sort.Slice(objs, func(i, j int) bool { return objs[i].Key < objs[j].Key })
+	return objs, nil
+}
+
+// spoolHash streams r into a synced temp file, hashing as it goes, and
+// returns the file rewound to its start.
+func spoolHash(r io.Reader) (f *os.File, hash string, size int64, err error) {
+	tmp, err := os.CreateTemp("", "testorama-s3-spool-*")
+	if err != nil {
+		return nil, "", 0, fmt.Errorf("storage: spool: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			tmp.Close()
+			os.Remove(tmp.Name())
+		}
+	}()
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(tmp, h), r)
+	if err != nil {
+		return nil, "", 0, fmt.Errorf("storage: spool copy: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return nil, "", 0, fmt.Errorf("storage: spool sync: %w", err)
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return nil, "", 0, fmt.Errorf("storage: spool seek: %w", err)
+	}
+	return tmp, hex.EncodeToString(h.Sum(nil)), n, nil
+}

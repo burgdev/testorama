@@ -1,0 +1,202 @@
+package ingest
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/burgdev/testorama/internal/model"
+)
+
+// Storage keys (spec 03 layout; paths are opaque to clients).
+
+func rawKey(projectID, launchID, name string, version int) string {
+	if version <= 1 {
+		return fmt.Sprintf("p/%s/l/%s/raw/%s", projectID, launchID, name)
+	}
+	// Changed content → new immutable raw version, suffix -v2, -v3, … —
+	// URL-safe for the /files/{ref} serving path (spec 02/03).
+	return fmt.Sprintf("p/%s/l/%s/raw/%s-v%d", projectID, launchID, name, version)
+}
+
+func quarantineKey(projectID, launchID, name string) string {
+	return fmt.Sprintf("p/%s/l/%s/quarantine/%s", projectID, launchID, name)
+}
+
+func blobKey(hash string) string { return "blobs/" + hash }
+
+// Deterministic ids: launches derive from (project, external_ref), cases from
+// (project, stable key), results from (launch, filename, occurrence) — so a
+// future rebuild of the index from raw storage lands on identical ids
+// (spec 03 rebuild parity).
+
+func launchIDFor(projectID, externalRef string) string {
+	return "l" + hash24(projectID+"\x00"+externalRef)
+}
+
+func caseIDFor(projectID, stableKey string) string {
+	return "c" + hash24(projectID+"\x00"+stableKey)
+}
+
+func resultIDFor(launchID, filename string, occurrence int) string {
+	return "r" + hash24(fmt.Sprintf("%s\x00%s\x00%d", launchID, filename, occurrence))
+}
+
+func hash24(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:12]) // 24 hex chars
+}
+
+// sanitizeName enforces safe relative paths for uploaded file names
+// (zip guards, spec 02: no ../, no absolute paths).
+func sanitizeName(name string) error {
+	if name == "" {
+		return fmt.Errorf("empty file name")
+	}
+	if len(name) > 512 {
+		return fmt.Errorf("file name too long")
+	}
+	clean := path.Clean(strings.ReplaceAll(name, "\\", "/"))
+	if strings.HasPrefix(clean, "/") || clean == ".." || strings.HasPrefix(clean, "../") {
+		return fmt.Errorf("unsafe file name %q", name)
+	}
+	if clean == "." {
+		return fmt.Errorf("empty file name %q", name)
+	}
+	return nil
+}
+
+// SQL value helpers.
+
+func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
+
+func nullableInt(i int64) sql.NullInt64 { return sql.NullInt64{Int64: i, Valid: i != 0} }
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// JSON helpers (portable TEXT columns; empty slices as '[]').
+
+func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
+
+func paramsJSON(ps []model.Param) string {
+	if len(ps) == 0 {
+		return "[]"
+	}
+	b, _ := json.Marshal(ps)
+	return string(b)
+}
+
+func stepsJSON(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func linksJSON(ls []model.Link) string {
+	if len(ls) == 0 {
+		return "[]"
+	}
+	b, _ := json.Marshal(ls)
+	return string(b)
+}
+
+// attachmentsJSON persists a result's declared attachment refs so late
+// attachment batches can link by source name (spec 02 out-of-order).
+func attachmentsJSON(atts []model.AttachmentInput) string {
+	if len(atts) == 0 {
+		return "[]"
+	}
+	b, _ := json.Marshal(atts)
+	return string(b)
+}
+
+// dedupeFiles keeps the last occurrence of duplicate filenames within one
+// batch: the run-file registry is one row per (batch, filename, version).
+func dedupeFiles(files []FileInput) []FileInput {
+	if len(files) < 2 {
+		return files
+	}
+	idx := map[string]int{}
+	out := make([]FileInput, 0, len(files))
+	for _, f := range files {
+		if i, ok := idx[f.Name]; ok {
+			out[i] = f
+			continue
+		}
+		idx[f.Name] = len(out)
+		out = append(out, f)
+	}
+	return out
+}
+
+// effectiveMime applies the magic-byte fallback when the declared type is
+// empty or a generic bucket (spec 02: declared type wins, fallback magic
+// bytes).
+func effectiveMime(content []byte, declared string) string {
+	switch strings.ToLower(strings.TrimSpace(declared)) {
+	case "", "application/octet-stream", "binary/octet-stream", "application/binary":
+		if m := sniffMime(content); m != "" {
+			return m
+		}
+	}
+	return declared
+}
+
+// sniffMime detects common content types by magic bytes.
+func sniffMime(b []byte) string {
+	switch {
+	case len(b) >= 8 && bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")):
+		return "image/png"
+	case len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF:
+		return "image/jpeg"
+	case len(b) >= 6 && (bytes.HasPrefix(b, []byte("GIF87a")) || bytes.HasPrefix(b, []byte("GIF89a"))):
+		return "image/gif"
+	case len(b) >= 12 && bytes.Equal(b[:4], []byte("RIFF")) && bytes.Equal(b[8:12], []byte("WEBP")):
+		return "image/webp"
+	case len(b) >= 4 && bytes.HasPrefix(b, []byte("%PDF")):
+		return "application/pdf"
+	case len(b) >= 4 && bytes.Equal(b[:4], []byte("PK\x03\x04")):
+		return "application/zip"
+	}
+	// No binary magic: treat NUL-free leading bytes as text.
+	if n := len(b); n > 0 {
+		probe := n
+		if probe > 512 {
+			probe = 512
+		}
+		if !bytes.ContainsRune(b[:probe], 0) {
+			return "text/plain; charset=utf-8"
+		}
+	}
+	return ""
+}
+
+// chainJSON records the declared transform chain per launch (spec 02).
+func chainJSON(ts []Transform) string {
+	b, _ := json.Marshal(chainFrom(ts))
+	return string(b)
+}
+
+// firstNormalizer picks the batch's format@version for the launch row.
+func firstNormalizer(results []model.Result) string {
+	for _, r := range results {
+		if r.Normalizer != "" {
+			return r.Normalizer
+		}
+	}
+	return ""
+}
+
+func nowMillis() int64 { return time.Now().UnixMilli() }

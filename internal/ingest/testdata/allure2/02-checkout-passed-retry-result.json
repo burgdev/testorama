@@ -1,0 +1,24 @@
+{
+  "uuid": "9a0f6c3e-3333-4ccc-9003-000000000003",
+  "historyId": "hist-checkout-1",
+  "testCaseId": "tc-checkout-1",
+  "name": "guest can check out",
+  "fullName": "ShopTests.guest can check out",
+  "retry": true,
+  "status": "passed",
+  "stage": "finished",
+  "statusDetails": {},
+  "start": 1767139204000,
+  "stop": 1767139205200,
+  "labels": [
+    { "name": "suite", "value": "Shop tests" },
+    { "name": "severity", "value": "blocker" },
+    { "name": "ALLURE_ID", "value": "77" }
+  ],
+  "parameters": [],
+  "steps": [
+    { "name": "add item to cart", "status": "passed" },
+    { "name": "pay", "status": "passed" }
+  ],
+  "attachments": []
+}

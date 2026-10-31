@@ -1,0 +1,225 @@
+package ingest
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/burgdev/testorama/internal/model"
+)
+
+// TestParseAllure2Result checks the allure2 normalizer against the committed
+// PoC-shaped fixture: statuses, malformed-label skipping, attachments,
+// executor external_ref, and environment.properties hardening (spec 02).
+func TestParseAllure2Result(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "allure2", "00-login-passed-result.json"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	r, err := ParseAllure2Result("00-login-passed-result.json", data)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if r.Status != model.StatusPassed {
+		t.Errorf("status = %q, want passed", r.Status)
+	}
+	if r.TestCaseID != "tc-login-1" || r.HistoryID != "hist-login-1" {
+		t.Errorf("ids: testCaseId=%q historyId=%q", r.TestCaseID, r.HistoryID)
+	}
+	// Hardening (PoC lesson): the value-less "story" label must be skipped.
+	for _, l := range r.Labels {
+		if l.Name == "story" {
+			t.Errorf("malformed label survived normalization: %+v", l)
+		}
+	}
+	if len(r.Labels) != 3 { // suite, severity, epic
+		t.Errorf("labels = %+v, want 3 clean labels", r.Labels)
+	}
+	if len(r.Attachments) != 1 || r.Attachments[0].Source != "screenshot-1-attachment.png" {
+		t.Errorf("attachments = %+v", r.Attachments)
+	}
+	if r.Normalizer != Allure2Normalizer {
+		t.Errorf("normalizer = %q, want %q", r.Normalizer, Allure2Normalizer)
+	}
+	if r.StartMs == 0 || r.StopMs <= r.StartMs {
+		t.Errorf("timing: start=%d stop=%d", r.StartMs, r.StopMs)
+	}
+	// Stable-key chain: ALLURE_ID/testCaseId wins (spec 01).
+	key, kind := r.StableKey()
+	if key != "tc:tc-login-1" || kind != model.KeyTestCaseID {
+		t.Errorf("stable key = (%q, %s), want (tc:tc-login-1, %s)", key, kind, model.KeyTestCaseID)
+	}
+}
+
+// TestParseAllure2UnknownStatusTolerated maps an alien status to unknown
+// instead of failing (missing fields defaulted — PoC hardening).
+func TestParseAllure2UnknownStatusTolerated(t *testing.T) {
+	raw := []byte(`{"name":"weird","fullName":"weird test","status":"cancelled"}`)
+	r, err := ParseAllure2Result("x-result.json", raw)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if r.Status != model.StatusUnknown {
+		t.Errorf("status = %q, want unknown", r.Status)
+	}
+}
+
+// TestParseExecutor checks the PoC-proven external_ref default
+// (CI job + build order) and executor-derived launch properties.
+func TestParseExecutor(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "allure2", "executor.json"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	_, ref, props := ParseExecutor(data)
+	if want := "ci-tests#42"; ref != want {
+		t.Errorf("external_ref = %q, want %q", ref, want)
+	}
+	seen := map[string]string{}
+	for _, p := range props {
+		seen[p.Key+"|"+p.Source] = p.Value
+	}
+	if seen["executor.name|executor"] != "github" {
+		t.Errorf("executor props = %v", seen)
+	}
+	if seen["build.order|executor"] != "42" {
+		t.Errorf("build.order missing: %v", seen)
+	}
+}
+
+// TestParseEnvironmentProperties skips malformed lines (PoC lesson).
+func TestParseEnvironmentProperties(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "allure2", "environment.properties"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	props := ParseEnvironmentProperties(data)
+	got := map[string]string{}
+	for _, p := range props {
+		got[p.Key] = p.Value
+	}
+	for k, want := range map[string]string{"branch": "main", "env": "staging", "platform": "linux", "device": "thinkpad-x1"} {
+		if got[k] != want {
+			t.Errorf("prop %s = %q, want %q", k, got[k], want)
+		}
+	}
+	if len(props) != 4 {
+		t.Errorf("props = %v, want exactly 4 (malformed line skipped)", props)
+	}
+}
+
+// TestParseJUnitBasic pins the normative dialect mapping: failure→failed,
+// error→broken, skipped→skipped, else passed; suite properties become launch
+// properties; the offset-less timestamp is UTC.
+func TestParseJUnitBasic(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "junit", "junit-basic.xml"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	out, err := ParseJUnit("junit-basic.xml", data)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(out.Results) != 4 {
+		t.Fatalf("results = %d, want 4", len(out.Results))
+	}
+	want := []model.Status{model.StatusPassed, model.StatusFailed, model.StatusBroken, model.StatusSkipped}
+	for i, r := range out.Results {
+		if r.Status != want[i] {
+			t.Errorf("result %d (%s): status = %q, want %q", i, r.Name, r.Status, want[i])
+		}
+		if r.Normalizer != JUnitNormalizer {
+			t.Errorf("normalizer = %q", r.Normalizer)
+		}
+	}
+	if out.Results[1].Message == "" || out.Results[2].Message == "" {
+		t.Errorf("failure/error messages not extracted: %+v", out.Results)
+	}
+	propMap := map[string]string{}
+	for _, p := range out.LaunchProps {
+		propMap[p.Key] = p.Value
+	}
+	if propMap["branch"] != "feature/login" || propMap["env"] != "staging" {
+		t.Errorf("launch props = %v", out.LaunchProps)
+	}
+	// Offset-less "2026-01-02T03:04:05" parsed as UTC.
+	if out.StartedMs == 0 {
+		t.Errorf("suite timestamp not parsed")
+	}
+	// JUnit never emits unknown and carries no CI metadata (spec 02).
+	if out.ExternalRef != "" {
+		t.Errorf("external_ref = %q, want empty", out.ExternalRef)
+	}
+	// Stable key falls back to hash(fullName).
+	key, kind := out.Results[0].StableKey()
+	if kind != model.KeyFullNameHash || key == "" {
+		t.Errorf("stable key = (%q, %s), want full-name-hash", key, kind)
+	}
+}
+
+// TestParseJUnitSurefireFlaky maps Surefire flakyFailure/rerunFailure to
+// passed+flaky (spec 02 dialect table).
+func TestParseJUnitSurefireFlaky(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "junit", "junit-surefire.xml"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	out, err := ParseJUnit("junit-surefire.xml", data)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(out.Results) != 2 {
+		t.Fatalf("results = %d, want 2", len(out.Results))
+	}
+	r := out.Results[0] // the flakyFailure case
+	if r.Status != model.StatusPassed || !r.FlakyHint {
+		t.Errorf("flaky case: status=%q flakyHint=%v, want passed+flaky", r.Status, r.FlakyHint)
+	}
+	if out.Results[1].FlakyHint {
+		t.Errorf("clean case flagged flaky")
+	}
+}
+
+// TestParseJUnitNested walks nested suites and flattens the suite path.
+func TestParseJUnitNested(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "junit", "junit-nested.xml"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	out, err := ParseJUnit("junit-nested.xml", data)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(out.Results) != 3 {
+		t.Fatalf("results = %d, want 3", len(out.Results))
+	}
+	if out.Results[0].Labels[0].Value != "unit / auth" {
+		t.Errorf("suite label = %q, want nested path", out.Results[0].Labels[0].Value)
+	}
+	if out.Results[0].FullName != "auth token.refreshes before expiry" {
+		t.Errorf("fullName = %q", out.Results[0].FullName)
+	}
+	if out.LaunchProps[0].Key != "node" {
+		t.Errorf("launch props = %v", out.LaunchProps)
+	}
+}
+
+// TestVerdictDerivation pins the normative verdict order (spec 01).
+func TestVerdictDerivation(t *testing.T) {
+	cases := []struct {
+		counts model.Counts
+		want   model.Verdict
+	}{
+		{model.Counts{Failed: 1, Passed: 5}, model.VerdictFailed},
+		{model.Counts{Broken: 1, Unknown: 2, Passed: 5}, model.VerdictBroken},
+		{model.Counts{Unknown: 1, Passed: 5}, model.VerdictUnknown},
+		{model.Counts{Passed: 5, Skipped: 2}, model.VerdictPassed},
+		{model.Counts{Skipped: 2}, model.VerdictSkipped},
+		{model.Counts{}, model.VerdictSkipped},
+	}
+	for _, c := range cases {
+		if got := c.counts.Verdict(); got != c.want {
+			t.Errorf("verdict(%+v) = %q, want %q", c.counts, got, c.want)
+		}
+	}
+}

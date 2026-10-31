@@ -1,0 +1,290 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/storage"
+)
+
+// handleProjectUpload is the canonical default path (spec 02): batch upload
+// that auto-resolves the launch by external_ref and auto-finishes it unless
+// ?live=1.
+func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
+	s.limited(func(w http.ResponseWriter, r *http.Request) {
+		project := r.PathValue("project")
+		files, form, ok := s.decodeUpload(w, r)
+		if !ok {
+			return
+		}
+		res, err := s.svc.IngestBatch(r.Context(), ingest.BatchRequest{
+			Project:     project,
+			ExternalRef: form.launchRef,
+			Title:       form.title,
+			Live:        r.URL.Query().Get("live") == "1",
+			Files:       files,
+		})
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, res)
+	})(w, r)
+}
+
+// handleLaunchUpload serves live transports (explicit launch id).
+func (s *Server) handleLaunchUpload(w http.ResponseWriter, r *http.Request) {
+	s.limited(func(w http.ResponseWriter, r *http.Request) {
+		project := r.PathValue("project")
+		launch := r.PathValue("launch")
+		files, _, ok := s.decodeUpload(w, r)
+		if !ok {
+			return
+		}
+		res, err := s.svc.IngestBatch(r.Context(), ingest.BatchRequest{
+			Project:  project,
+			LaunchID: launch,
+			Files:    files,
+		})
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, res)
+	})(w, r)
+}
+
+// handleResultPost is the per-result lane (live): one/many result JSONs.
+func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
+	s.limited(func(w http.ResponseWriter, r *http.Request) {
+		project := r.PathValue("project")
+		launch := r.PathValue("launch")
+		files, _, ok := s.decodeUpload(w, r)
+		if !ok {
+			return
+		}
+		res, err := s.svc.IngestBatch(r.Context(), ingest.BatchRequest{
+			Project:  project,
+			LaunchID: launch,
+			Files:    files,
+		})
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, res)
+	})(w, r)
+}
+
+// handleLaunchCreate is the explicit launch create (external_ref required).
+// Idempotent: a re-create of the same (project, external_ref) answers 200
+// with the existing launch, not 201.
+func (s *Server) handleLaunchCreate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ExternalRef string `json:"external_ref"`
+		Title       string `json:"title"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	view, created, err := s.svc.CreateLaunch(r.Context(), r.PathValue("project"), body.ExternalRef, body.Title)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if created {
+		s.writeJSON(w, http.StatusCreated, view)
+	} else {
+		s.writeJSON(w, http.StatusOK, view)
+	}
+}
+
+// handleFinish is the explicit finish (agents finish on CI step end). The
+// body is {executor?, status?} per spec 02: status is an informational
+// agent hint — NOT finish_reason (the verdict is derived normatively, so it
+// is accepted and ignored) — while executor context is stored on the
+// launch. An optional finish_reason must be in the normative enum.
+func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Executor     json.RawMessage `json:"executor"`
+		Status       string          `json:"status"`        // informational; ignored (spec 02: not finish_reason)
+		FinishReason string          `json:"finish_reason"` // optional; validated against the enum
+	}
+	_ = body.Status
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil &&
+		!errors.Is(err, io.EOF) {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	view, err := s.svc.FinishLaunch(r.Context(), r.PathValue("project"), r.PathValue("launch"),
+		body.FinishReason, body.Executor)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, view)
+}
+
+// handleClose moves a launch to closed (API action; uploads then 409+quarantine).
+func (s *Server) handleClose(w http.ResponseWriter, r *http.Request) {
+	view, err := s.svc.CloseLaunch(r.Context(), r.PathValue("project"), r.PathValue("launch"))
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, view)
+}
+
+// handleBatchStatus reports per-file outcomes of a batch (agent acks).
+func (s *Server) handleBatchStatus(w http.ResponseWriter, r *http.Request) {
+	view, err := s.svc.BatchView(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if view == nil {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "batch-not-found",
+			Message: "no such upload batch"})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, view)
+}
+
+// handleStorageDelete is the M0 manual delete: drops the launch's stored
+// objects (raw + derived + quarantine) while the DB index keeps history.
+// Content-addressed blobs are shared and are NOT deleted.
+func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
+	prefix := fmt.Sprintf("p/%s/l/%s", r.PathValue("project"), r.PathValue("launch"))
+	objs, err := s.store.List(r.Context(), prefix)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	deleted := 0
+	for _, o := range objs {
+		if strings.HasPrefix(o.Key, prefix+"/") {
+			if derr := s.store.Delete(r.Context(), o.Key); derr == nil {
+				deleted++
+			}
+		}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"prefix": prefix, "deleted": deleted})
+}
+
+// handleHealth reports liveness, DB reachability and the disk alarm state.
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{"status": "ok", "db": "ok"}
+	if err := s.db.Read.PingContext(r.Context()); err != nil {
+		out["status"] = "degraded"
+		out["db"] = "unreachable" // no driver/DSN text in responses (spec 02)
+		s.log.Error("health: db ping", "err", err.Error())
+	}
+	if s.checker != nil {
+		if _, err := s.checker.CheckDisk(r.Context()); err != nil {
+			out["disk"] = map[string]any{"error": err.Error()}
+		} else {
+			st := s.checker.State(s.cfg.DiskCapRatio)
+			out["disk"] = st
+			if st.Over {
+				out["status"] = "degraded"
+			}
+		}
+	}
+	code := http.StatusOK
+	if out["status"] != "ok" {
+		code = http.StatusServiceUnavailable
+	}
+	s.writeJSON(w, code, out)
+}
+
+// handleFiles is this spec's file-serving contract (spec 03): GET /files/{ref}
+// streams stored bytes. Disposition is attachment except for the strict
+// image/video/zip-report allowlist (spec 02 security notes).
+func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
+	ref := r.PathValue("ref")
+	if err := validateFileRef(ref); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-ref", Message: err.Error()})
+		return
+	}
+	rc, err := s.store.Get(r.Context(), ref)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "not-found", Message: "no such object"})
+		} else {
+			s.writeErr(w, err)
+		}
+		return
+	}
+	defer rc.Close()
+	mime, inline := serveType(ref, r.URL.Query().Get("type"))
+	w.Header().Set("Content-Type", mime)
+	if inline {
+		w.Header().Set("Content-Disposition", "inline")
+	} else {
+		w.Header().Set("Content-Disposition", "attachment")
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if _, err := io.Copy(w, rc); err != nil {
+		s.log.Error("serve file", "ref", ref, "err", err)
+	}
+}
+
+// serveType maps a storage key to its content type and inline-ability.
+// hint (from ?type=, the attachment's declared mime) may only unlock inline
+// for the strict image/video allowlist — everything else stays attachment.
+func serveType(ref string, hint string) (mime string, inline bool) {
+	if hint != "" && inlineAllowed(hint) {
+		return hint, true
+	}
+	lower := strings.ToLower(ref)
+	switch {
+	case strings.HasSuffix(lower, ".png"):
+		return "image/png", true
+	case strings.HasSuffix(lower, ".jpg"), strings.HasSuffix(lower, ".jpeg"):
+		return "image/jpeg", true
+	case strings.HasSuffix(lower, ".gif"):
+		return "image/gif", true
+	case strings.HasSuffix(lower, ".webp"):
+		return "image/webp", true
+	case strings.HasSuffix(lower, ".svg"):
+		return "image/svg+xml", false // SVG can execute script — never inline
+	case strings.HasSuffix(lower, ".mp4"):
+		return "video/mp4", true
+	case strings.HasSuffix(lower, ".webm"):
+		return "video/webm", true
+	case strings.HasSuffix(lower, ".zip"):
+		return "application/zip", true // zip-report type (spec 02 allowlist)
+	case strings.HasSuffix(lower, ".json"):
+		return "application/json", false
+	case strings.HasSuffix(lower, ".xml"):
+		return "application/xml", false
+	case strings.HasSuffix(lower, ".txt"), strings.HasSuffix(lower, ".log"):
+		return "text/plain; charset=utf-8", false
+	default:
+		return "application/octet-stream", false
+	}
+}
+
+func inlineAllowed(mime string) bool {
+	switch strings.ToLower(strings.TrimSpace(mime)) {
+	case "image/png", "image/jpeg", "image/gif", "image/webp",
+		"video/mp4", "video/webm", "application/zip": // zip-report (spec 02)
+		return true
+	}
+	return false
+}
+
+func validateFileRef(ref string) error {
+	for _, seg := range strings.Split(ref, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf("invalid ref")
+		}
+	}
+	return nil
+}

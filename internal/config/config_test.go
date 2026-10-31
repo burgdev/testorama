@@ -1,0 +1,68 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestFromEnvRejectsMalformedInts pins fail-loudly config: a malformed
+// integer knob is an error, not a silent fallback to the default (matching
+// TESTORAMA_DISK_CAP's behavior).
+func TestFromEnvRejectsMalformedInts(t *testing.T) {
+	cases := []struct{ key, value string }{
+		{"TESTORAMA_MAX_BODY", "lots"},
+		{"TESTORAMA_MAX_FILE", "50MB"},
+		{"TESTORAMA_MAX_PARTS", "many"},
+		{"TESTORAMA_ZIP_FACTOR", "10x"},
+	}
+	// Valid values for the other knobs so the malformed one is the sole cause.
+	valid := map[string]string{
+		"TESTORAMA_MAX_BODY":   "100",
+		"TESTORAMA_MAX_FILE":   "50",
+		"TESTORAMA_MAX_PARTS":  "20000",
+		"TESTORAMA_ZIP_FACTOR": "10",
+	}
+	for _, tc := range cases {
+		t.Run(tc.key, func(t *testing.T) {
+			for k, v := range valid {
+				t.Setenv(k, v)
+			}
+			t.Setenv(tc.key, tc.value)
+			if _, err := FromEnv(); err == nil {
+				t.Errorf("%s=%q accepted, want a loud error", tc.key, tc.value)
+			} else if !strings.Contains(err.Error(), tc.key) {
+				t.Errorf("error does not name the bad knob %s: %v", tc.key, err)
+			}
+		})
+	}
+}
+
+// TestFromEnvAcceptsValidInts covers the happy path (including the new
+// parts/zip-factor knobs) and rejects non-positive values.
+func TestFromEnvAcceptsValidInts(t *testing.T) {
+	t.Setenv("TESTORAMA_MAX_BODY", "1")
+	t.Setenv("TESTORAMA_MAX_FILE", "2")
+	t.Setenv("TESTORAMA_MAX_PARTS", "7")
+	t.Setenv("TESTORAMA_ZIP_FACTOR", "3")
+	c, err := FromEnv()
+	if err != nil {
+		t.Fatalf("FromEnv: %v", err)
+	}
+	if c.Limits.MaxBodyBytes != 1<<20 || c.Limits.MaxFileBytes != 2<<20 ||
+		c.Limits.MaxMultipartParts != 7 || c.Limits.ZipBombFactor != 3 {
+		t.Fatalf("limits = %+v", c.Limits)
+	}
+
+	t.Setenv("TESTORAMA_MAX_PARTS", "0")
+	if _, err := FromEnv(); err == nil {
+		t.Fatal("TESTORAMA_MAX_PARTS=0 accepted, want positive-limits error")
+	}
+}
+
+// TestFromEnvRejectsMalformedDiskCap keeps the DISK_CAP contract visible.
+func TestFromEnvRejectsMalformedDiskCap(t *testing.T) {
+	t.Setenv("TESTORAMA_DISK_CAP", "1.5")
+	if _, err := FromEnv(); err == nil {
+		t.Fatal("TESTORAMA_DISK_CAP=1.5 accepted, want error")
+	}
+}
