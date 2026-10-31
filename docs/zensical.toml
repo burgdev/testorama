@@ -6,9 +6,9 @@
 [project]
 site_name = "Testorama"
 site_description = "Self-hosted, Allure-native test results platform"
-site_url = "https://burgdev.github.io/Testorama/"   # adjust if hosted elsewhere; needed for social cards/sitemap
-repo_url = "https://github.com/burgdev/Testorama"
-repo_name = "burgdev/Testorama"
+site_url = "https://burgdev.github.io/testorama/"   # adjust if hosted elsewhere; needed for social cards/sitemap
+repo_url = "https://github.com/burgdev/testorama"
+repo_name = "burgdev/testorama"
 edit_uri = "edit/main/docs/"          # "edit on GitHub" button → docs/ on main
 
 # Config lives in docs/, so docs_dir is "."; output → docs/_site
