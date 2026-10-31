@@ -32,7 +32,7 @@ Research date: 2026-10. License and product claims verified against the linked s
 | Database | implicit | v2.3: **SQLite + Postgres, both from day one** — portable SQL, sqlc, goose (§3.1); no ORM lock-in | Postgres + object storage is the industry-canonical answer for this data |
 | Language | Go recommended | v2.3: **Go confirmed**, Rust comparison documented (§3.2); one binary = server + agent + publish (§3.3) | workload is I/O-bound; iteration speed and contributor pool win |
 | Grouping model | implicit | v2.3: **projects + launches + auto-created test cases; branch/env/platform = launch properties** (§9.1) | flexibility via the PoC's property system — no hardcoded dimensions |
-| DB access (ADR) | implicit | **No ORM**: hand-written portable SQL (both dialects) + sqlc for static queries + squirrel for the RSQL compiler; both-dialect parity tests are the guardrail. Flip condition: relation-heavy compile-time-known query domain (→ ent) | dominant query is a user grammar (RSQL→SQL), dialect diffs must be explicit+tested, hot path is batch upserts, rebuild determinism needs fewest layers |
+| DB access (ADR) | implicit | **No ORM**: hand-written portable SQL (both dialects); **sqlc for static queries** (adopted from add-auth-config onward); **internal parameterized-fragment emitter for dynamic RSQL** (no external builder — squirrel is Unsupported, the whole builder ecosystem is in maintenance mode); both-dialect parity tests are the guardrail. Flip condition: relation-heavy compile-time-known query domain (→ ent) | dominant query is a user grammar (RSQL→SQL), dialect diffs must be explicit+tested, hot path is batch upserts, rebuild determinism needs fewest layers |
 | Observability | PoC `/metrics` | v2.3: Prometheus **product** metrics + OTel SDK for the app itself; **no** OTel-test-transport in v1 (§11) | two planes: cheap, standard, no NIH |
 | API versioning | none planned | v2.4: **Stripe-style pinned date versions** (§4.1): `/api/v1` stable + per-API-key pinned `Testorama-Version` + header override, request upgraders / response shapers, golden fixtures | nearly free if built in from M0; expensive to retrofit once agents/CI-steps/plugins depend on whatever endpoints return |
 | Scripting | implicit | v2.5: **JS Actions lane (Zitadel-style)** — admin-authored scripts on the same hooks, executed in-process by an embedded JS engine with hard guards (§8.4) | instantly-editable company glue without building a plugin; Zitadel proved the pattern in Go (V1), and its V2 externalization validates our sidecar lane |
@@ -202,9 +202,14 @@ fork is the plugin lane (in-process JS vs polyglot RPC), and §8 keeps both open
 **SQLite and Postgres both, from day one** — same schema, same migrations, env switch
 (`TESTORAMA_DB=sqlite://data/t.sqlite3 | postgres://…`).
 
-* **No ORM lock-in:** hand-written SQL, compile-time-checked via **sqlc** (or squirrel for
-  dynamic RSQL queries — the PoC's RSQL→SQL compiler carries over). Migrations with **goose**
-  (or golang-migrate); schema kept as portable SQL (no PG-only types on the core path).
+* **No ORM lock-in:** hand-written portable SQL; **sqlc** for static queries (compile-time
+  checked, adopted from add-auth-config onward); the RSQL→SQL compiler emits its own
+  parameterized fragments (no external query builder — squirrel is Unsupported). Migrations
+  with **goose**; schema kept as portable SQL (no PG-only types on the core path).
+* **Engines: SQLite + Postgres are the supported pair** (parity-tested). MySQL: deliberately
+  not a v1 promise — different upsert syntax (ON DUPLICATE KEY), no partial indexes, no
+  RETURNING, InnoDB lock semantics — each dialect is a permanent parity-test lane; the
+  portable-SQL discipline keeps the door open if demand appears.
 * **Drivers:** `modernc.org/sqlite` (pure Go, CGO-free → keeps the static cross-compiled binary);
   `pgx/v5` via its stdlib adapter for Postgres. MySQL technically possible via the same
   `database/sql` layer — not a v1 promise.
