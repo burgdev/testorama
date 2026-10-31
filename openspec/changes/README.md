@@ -5,7 +5,7 @@ integration tests focused).
 
  1. bootstrap-project          (done)
  2. add-core-data-plane      (done, archived)
- 3. add-query-live-api
+ 3. add-query-live-api       (implemented+fixed; test-verify in flight)
  4. add-api-versioning         (early: endpoints born versioned)
  5. add-auth-config
  6. add-case-layer
