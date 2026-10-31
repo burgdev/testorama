@@ -1,0 +1,512 @@
+package triage
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/ingest"
+)
+
+// Service owns the triage/defect/mute domain (spec 12 minus tracker
+// sync): the queue (suggestions), the defect state machine with both
+// verified paths, N:M + scope links, and mutes. All mutations run in one
+// transaction each, emit registry events (defect.*), append triage action
+// rows, and call the optional audit hook.
+type Service struct {
+	db  *db.DB
+	cfg Settings
+	log *slog.Logger
+	// Audit is the optional audit-log hook (server wires the shared
+	// writer; nil in tests that do not assert audit rows).
+	Audit func(ctx context.Context, actor, action, target string, before, after any)
+}
+
+// NewService builds the service.
+func NewService(d *db.DB, cfg Settings) *Service {
+	return &Service{db: d, cfg: cfg, log: slog.Default()}
+}
+
+func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
+
+var nowFunc = time.Now
+
+// --- domain types ------------------------------------------------------------
+
+// Defect states (spec 01/12: new → known → fixed → verified, + invalid).
+const (
+	StateNew      = "new"
+	StateKnown    = "known"
+	StateFixed    = "fixed"
+	StateVerified = "verified"
+	StateInvalid  = "invalid"
+)
+
+// Categories (suite-wide vocabulary, spec 01).
+const (
+	CatProduct = "product"
+	CatTest    = "test"
+	CatEnv     = "env"
+	CatKnown   = "known"
+)
+
+// Suggestion states.
+const (
+	SuggOpen      = "open"
+	SuggConfirmed = "confirmed"
+	SuggDismissed = "dismissed"
+)
+
+// Defect is one triage entity.
+type Defect struct {
+	ID               string `json:"id"`
+	ProjectID        string `json:"projectId"`
+	Title            string `json:"title"`
+	State            string `json:"state"`
+	Category         string `json:"category"`
+	Fingerprint      string `json:"fingerprint,omitempty"`
+	Message          string `json:"message,omitempty"`
+	CreatedBy        string `json:"createdBy"`
+	CreatedAt        int64  `json:"createdAt"`
+	UpdatedAt        int64  `json:"updatedAt"`
+	FixedAt          *int64 `json:"fixedAt,omitempty"`
+	VerifiedAt       *int64 `json:"verifiedAt,omitempty"`
+	Occurrences      int64  `json:"occurrences"`
+	LastOccurrenceAt *int64 `json:"lastOccurrenceAt,omitempty"`
+	Tracker          string `json:"-"` // projection fields (add-tracker-integrations)
+	CaseCount        int64  `json:"caseCount,omitempty"`
+	ScopeCount       int64  `json:"scopeCount,omitempty"`
+}
+
+// Suggestion is one triage-queue entry.
+type Suggestion struct {
+	ID            string `json:"id"`
+	ProjectID     string `json:"projectId"`
+	Kind          string `json:"kind"` // fingerprint | scope
+	Fingerprint   string `json:"fingerprint,omitempty"`
+	DefectID      string `json:"defectId,omitempty"` // scope suggestions: the defect to link
+	CaseID        string `json:"caseId"`
+	ResultID      string `json:"resultId"`
+	Category      string `json:"category"`
+	State         string `json:"state"`
+	SampleStatus  string `json:"sampleStatus"`
+	SampleMessage string `json:"sampleMessage"`
+	SampleTrace   string `json:"sampleTrace,omitempty"`
+	Occurrences   int64  `json:"occurrences"`
+	FirstSeenAt   int64  `json:"firstSeenAt"`
+	LastSeenAt    int64  `json:"lastSeenAt"`
+	ResolvedAt    *int64 `json:"resolvedAt,omitempty"`
+	ResolvedBy    string `json:"resolvedBy,omitempty"`
+}
+
+// Mute is one suppression row.
+type Mute struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	CaseID    string `json:"caseId"`
+	CaseName  string `json:"caseName,omitempty"`
+	Scope     string `json:"scope,omitempty"`
+	Reason    string `json:"reason"`
+	Until     *int64 `json:"until,omitempty"`
+	DefectID  string `json:"defectId,omitempty"`
+	CreatedBy string `json:"createdBy"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+// DefectScope is one scope rule of a defect.
+type DefectScope struct {
+	ID         string `json:"id"`
+	DefectID   string `json:"defectId"`
+	ScopeType  string `json:"type"`  // label | rsql | project
+	ScopeValue string `json:"value"` // "name" or "name=value" | RSQL over props | project id
+}
+
+// Scope types.
+const (
+	ScopeLabel   = "label"
+	ScopeRSQL    = "rsql"
+	ScopeProject = "project"
+)
+
+// --- helpers -------------------------------------------------------------------
+
+func badReq(format string, a ...any) *ingest.APIError {
+	return &ingest.APIError{Status: 400, Code: "bad-request", Message: fmt.Sprintf(format, a...)}
+}
+
+func notFound(what, id string) *ingest.APIError {
+	return &ingest.APIError{Status: 404, Code: what + "-not-found",
+		Message: fmt.Sprintf("no such %s: %s", what, id)}
+}
+
+func conflict(format string, a ...any) *ingest.APIError {
+	return &ingest.APIError{Status: 409, Code: "conflict", Message: fmt.Sprintf(format, a...)}
+}
+
+// allowedTransitions is the normative machine (spec 01/12). Manual
+// override adds → verified and → invalid from any state (spec 12: "manual
+// verify/void always allowed") — see Transition's manual flag.
+var allowedTransitions = map[string]map[string]bool{
+	StateNew:      {StateKnown: true, StateInvalid: true},
+	StateKnown:    {StateFixed: true, StateInvalid: true},
+	StateFixed:    {StateVerified: true, StateKnown: true, StateInvalid: true},
+	StateVerified: {StateKnown: true, StateInvalid: true},
+	StateInvalid:  {StateNew: true},
+}
+
+func validCategory(c string) bool {
+	switch c {
+	case CatProduct, CatTest, CatEnv, CatKnown:
+		return true
+	}
+	return false
+}
+
+func validState(s string) bool {
+	_, ok := allowedTransitions[s]
+	return ok
+}
+
+// transitionAllowed reports whether from → to is legal; verified/invalid
+// from any state are manual overrides (the machine plus overrides).
+func transitionAllowed(from, to string) bool {
+	if to == StateVerified || to == StateInvalid {
+		return true // manual verify/void always allowed (spec 12)
+	}
+	return allowedTransitions[from][to]
+}
+
+func (s *Service) auditf(ctx context.Context, actor, action, target string, before, after any) {
+	if s.Audit == nil {
+		return
+	}
+	if actor == "" {
+		actor = ActorSystem
+	}
+	s.Audit(ctx, actor, action, target, before, after)
+}
+
+// triageRow appends one action row to the shared triage log (the 00002
+// table, rebuilt NULLabel in 00006: actor, defect, result, note). Empty
+// refs are written as NULL (never ”).
+func triageRow(tx *sql.Tx, projectID, defectID, resultID, actor, note string) error {
+	_, err := tx.ExecContext(context.Background(),
+		`INSERT INTO triage (id, project_id, defect_id, result_id, actor, note, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		ids.New(), projectID, nilIfEmpty(defectID), nilIfEmpty(resultID), actor, note, nowMillis())
+	return err
+}
+
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// --- suggestions: queue views ---------------------------------------------------
+
+// ListSuggestions returns queue entries filtered by project, state, kind,
+// category (state defaults to open — the morning queue).
+func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, category string, limit, offset int) ([]Suggestion, int64, error) {
+	if state == "" {
+		state = SuggOpen
+	}
+	where := []string{"project_id = ?"}
+	args := []any{project}
+	if state != "all" {
+		where = append(where, "state = ?")
+		args = append(args, state)
+	}
+	if kind != "" {
+		where = append(where, "kind = ?")
+		args = append(args, kind)
+	}
+	if category != "" {
+		where = append(where, "category = ?")
+		args = append(args, category)
+	}
+	w := strings.Join(where, " AND ")
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM triage_suggestions WHERE `+w), args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count suggestions: %w", err)
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), case_id, result_id,
+		category, state, sample_status, sample_message, sample_trace, occurrences, first_seen_at, last_seen_at,
+		resolved_at, COALESCE(resolved_by,'')
+		FROM triage_suggestions WHERE ` + w + `
+		ORDER BY last_seen_at DESC, id LIMIT ? OFFSET ?`
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list suggestions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Suggestion
+	for rows.Next() {
+		var sg Suggestion
+		var resolved sql.NullInt64
+		if err := rows.Scan(&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID,
+			&sg.ResultID, &sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
+			&sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy); err != nil {
+			return nil, 0, fmt.Errorf("scan suggestion: %w", err)
+		}
+		if resolved.Valid {
+			v := resolved.Int64
+			sg.ResolvedAt = &v
+		}
+		out = append(out, sg)
+	}
+	return out, total, rows.Err()
+}
+
+// GetSuggestion loads one queue entry.
+func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Suggestion, error) {
+	var sg Suggestion
+	var resolved sql.NullInt64
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), case_id, result_id,
+		category, state, sample_status, sample_message, sample_trace, occurrences, first_seen_at, last_seen_at,
+		resolved_at, COALESCE(resolved_by,'')
+		FROM triage_suggestions WHERE project_id = ? AND id = ?`), project, id).Scan(
+		&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID, &sg.ResultID,
+		&sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
+		&sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("suggestion", id)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get suggestion: %w", err)
+	}
+	if resolved.Valid {
+		v := resolved.Int64
+		sg.ResolvedAt = &v
+	}
+	return &sg, nil
+}
+
+// ConfirmOutcome reports what a confirm did (bulk calls reuse it).
+type ConfirmOutcome struct {
+	SuggestionID string  `json:"suggestionId"`
+	DefectID     string  `json:"defectId"`
+	Attached     bool    `json:"attached"` // true = attached to an existing defect instead of creating
+	Defect       *Defect `json:"defect,omitempty"`
+}
+
+// ConfirmSuggestion resolves a fingerprint suggestion by creating the
+// defect (state known — a human just confirmed it), linking the case,
+// attaching the triggering occurrence, and (policy) muting the case.
+// Scope suggestions confirm by LINKING the case to the suggested defect —
+// never by silent auto-attach at ingest, but a human confirm is explicit.
+func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, category, title, note string) (*ConfirmOutcome, error) {
+	sg, err := s.GetSuggestion(ctx, project, id)
+	if err != nil {
+		return nil, err
+	}
+	if sg.State != SuggOpen {
+		return nil, conflict("suggestion %s is %s, not open", id, sg.State)
+	}
+	if category != "" && !validCategory(category) {
+		return nil, badReq("invalid category %q (product|test|env|known)", category)
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	seq := ids.NewEventSequencer()
+	now := nowMillis()
+
+	out := &ConfirmOutcome{SuggestionID: id}
+	if sg.Kind == "scope" {
+		// Human confirms the scope suggestion: link case → defect.
+		if err := s.linkCaseTx(ctx, tx, seq, project, sg.DefectID, sg.CaseID, actor); err != nil {
+			return nil, err
+		}
+		out.DefectID = sg.DefectID
+		d, err := s.defectTx(ctx, tx, project, sg.DefectID)
+		if err != nil {
+			return nil, err
+		}
+		out.Defect = d
+	} else {
+		if category == "" {
+			category = sg.Category
+		}
+		if title == "" {
+			title = defectTitle(sg)
+		}
+		// Idempotence guard: an active defect with this fingerprint may
+		// have appeared since the suggestion opened — attach instead of
+		// forking a second defect (over-split beats over-merge, but a
+		// duplicate of the SAME fingerprint is never wanted).
+		existing, err := s.activeDefectByFingerprintTx(ctx, tx, project, sg.Fingerprint)
+		if err != nil {
+			return nil, err
+		}
+		if existing != nil {
+			if err := s.attachTx(ctx, tx, seq, existing, sg.ResultID, sg.CaseID, sg.ProjectID, launchOfResult(ctx, tx, sg.ResultID), actor); err != nil {
+				return nil, err
+			}
+			if err := s.linkCaseTx(ctx, tx, seq, project, existing.ID, sg.CaseID, actor); err != nil {
+				return nil, err
+			}
+			out.Attached, out.DefectID, out.Defect = true, existing.ID, existing
+		} else {
+			d := &Defect{ID: ids.New(), ProjectID: project, Title: title, State: StateKnown,
+				Category: category, Fingerprint: sg.Fingerprint, Message: sg.SampleMessage,
+				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, created_by, created_at, updated_at, occurrences)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+				d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, boundText(d.Message, 2000), d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
+				return nil, fmt.Errorf("create defect: %w", err)
+			}
+			if err := emit(tx, seq, EventDefectCreated, project, "", actor, map[string]any{
+				"defectId": d.ID, "title": d.Title, "category": d.Category, "state": d.State,
+			}); err != nil {
+				return nil, err
+			}
+			if err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, launchOfResult(ctx, tx, sg.ResultID), actor); err != nil {
+				return nil, err
+			}
+			if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {
+				return nil, err
+			}
+			out.DefectID, out.Defect = d.ID, d
+		}
+		if err := s.muteCaseForDefectTx(ctx, tx, project, out.DefectID, sg.CaseID, actor); err != nil {
+			return nil, err
+		}
+	}
+
+	// Resolve the suggestion.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE triage_suggestions SET state = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+		 WHERE id = ? AND state = 'open'`, SuggConfirmed, now, actor, now, id); err != nil {
+		return nil, fmt.Errorf("resolve suggestion: %w", err)
+	}
+	if note == "" {
+		note = "confirmed"
+	}
+	if err := triageRow(tx, project, out.DefectID, sg.ResultID, actor, note); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	s.auditf(ctx, actor, "suggestion.confirm", "triage.suggestion:"+id, sg.State, SuggConfirmed)
+	return out, nil
+}
+
+// DismissSuggestion closes a suggestion without action.
+func (s *Service) DismissSuggestion(ctx context.Context, actor, project, id, note string) error {
+	sg, err := s.GetSuggestion(ctx, project, id)
+	if err != nil {
+		return err
+	}
+	if sg.State != SuggOpen {
+		return conflict("suggestion %s is %s, not open", id, sg.State)
+	}
+	now := nowMillis()
+	res, err := s.db.Write.ExecContext(ctx,
+		`UPDATE triage_suggestions SET state = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+		 WHERE id = ? AND project_id = ? AND state = 'open'`, SuggDismissed, now, actor, now, id, project)
+	if err != nil {
+		return fmt.Errorf("dismiss suggestion: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return conflict("suggestion %s is no longer open", id)
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if note == "" {
+		note = "dismissed"
+	}
+	if err := triageRow(tx, project, sg.DefectID, sg.ResultID, actor, note); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.auditf(ctx, actor, "suggestion.dismiss", "triage.suggestion:"+id, SuggOpen, SuggDismissed)
+	return nil
+}
+
+// BulkSuggestions applies one action to many suggestions.
+func (s *Service) BulkSuggestions(ctx context.Context, actor, project, action, category, note string, ids []string) (confirmed, dismissed, failed int, err error) {
+	if len(ids) == 0 {
+		return 0, 0, 0, badReq("ids must not be empty")
+	}
+	if len(ids) > 500 {
+		return 0, 0, 0, badReq("bulk cap is 500 ids per call")
+	}
+	switch action {
+	case "confirm", "dismiss":
+	default:
+		return 0, 0, 0, badReq("action must be confirm or dismiss, got %q", action)
+	}
+	for _, id := range ids {
+		var aerr error
+		if action == "confirm" {
+			_, aerr = s.ConfirmSuggestion(ctx, actor, project, id, category, "", note)
+		} else {
+			aerr = s.DismissSuggestion(ctx, actor, project, id, note)
+		}
+		switch {
+		case aerr == nil:
+			if action == "confirm" {
+				confirmed++
+			} else {
+				dismissed++
+			}
+		default:
+			failed++
+			s.log.Warn("bulk suggestion action failed", "id", id, "err", aerr.Error())
+		}
+	}
+	return confirmed, dismissed, failed, nil
+}
+
+func defectTitle(sg *Suggestion) string {
+	base := sg.SampleMessage
+	if i := strings.IndexByte(base, '\n'); i >= 0 {
+		base = base[:i]
+	}
+	if base == "" {
+		base = sg.SampleStatus + " result"
+	}
+	return boundText(base, 180)
+}
+
+// boundText truncates to at most n bytes on a rune boundary — the result
+// is always valid UTF-8 (a split rune would poison every downstream
+// compare/render, and SQLite/JSON round-trips of invalid UTF-8 are
+// driver-dependent).
+func boundText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	cut := n
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
+}

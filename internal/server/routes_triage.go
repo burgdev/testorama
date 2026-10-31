@@ -1,0 +1,480 @@
+// Triage API routes (spec 12, tracker-free tier): the triage queue
+// (suggestions), defect CRUD + state machine + N:M/scope links, mutes,
+// and prefill-link templates. Handlers are thin adapters over
+// internal/triage; scope enforcement lives in the auth middleware route
+// table (internal/auth/routes.go), mirroring routes_query.
+package server
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/triage"
+)
+
+func (s *Server) routesTriage(m *http.ServeMux) {
+	p := "/api/v1/projects/{project}"
+
+	m.HandleFunc("GET "+p+"/triage/queue", s.handleQueueList)
+	m.HandleFunc("POST "+p+"/triage/queue/bulk", s.handleQueueBulk)
+	m.HandleFunc("POST "+p+"/triage/queue/{id}/confirm", s.handleQueueConfirm)
+	m.HandleFunc("POST "+p+"/triage/queue/{id}/dismiss", s.handleQueueDismiss)
+
+	m.HandleFunc("GET "+p+"/defects", s.handleDefectsList)
+	m.HandleFunc("POST "+p+"/defects", s.handleDefectCreate)
+	m.HandleFunc("POST "+p+"/defects/bulk", s.handleDefectsBulk)
+	m.HandleFunc("GET "+p+"/defects/{id}", s.handleDefectGet)
+	m.HandleFunc("POST "+p+"/defects/{id}/transition", s.handleDefectTransition)
+	m.HandleFunc("POST "+p+"/defects/{id}/links", s.handleDefectLinkAdd)
+	m.HandleFunc("DELETE "+p+"/defects/{id}/links/{case}", s.handleDefectLinkDelete)
+	m.HandleFunc("POST "+p+"/defects/{id}/scopes", s.handleDefectScopeAdd)
+	m.HandleFunc("DELETE "+p+"/defects/{id}/scopes/{sid}", s.handleDefectScopeDelete)
+
+	m.HandleFunc("GET "+p+"/mutes", s.handleMutesList)
+	m.HandleFunc("POST "+p+"/mutes", s.handleMutesCreate)
+	m.HandleFunc("DELETE "+p+"/mutes/{id}", s.handleMutesLift)
+
+	m.HandleFunc("GET "+p+"/links", s.handleLinksList)
+	m.HandleFunc("GET "+p+"/cases/{case}/prefill", s.handlePrefill)
+}
+
+func actorOf(r *http.Request) string {
+	if p := auth.PrincipalFromContext(r.Context()); p != nil {
+		return p.Actor()
+	}
+	return triage.ActorSystem
+}
+
+// --- triage queue -------------------------------------------------------------
+
+func (s *Server) handleQueueList(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, offset := pageOpts(q.Get("limit"), q.Get("offset"))
+	items, total, err := s.tri.ListSuggestions(r.Context(), r.PathValue("project"),
+		q.Get("state"), q.Get("kind"), q.Get("category"), limit, offset)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data": items, "page": map[string]any{"limit": limit, "offset": offset, "total": total},
+	})
+}
+
+func (s *Server) handleQueueConfirm(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Category string `json:"category"`
+		Title    string `json:"title"`
+		Note     string `json:"note"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+			return
+		}
+	}
+	out, err := s.tri.ConfirmSuggestion(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), body.Category, body.Title, body.Note)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": out})
+}
+
+func (s *Server) handleQueueDismiss(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Note string `json:"note"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+			return
+		}
+	}
+	if err := s.tri.DismissSuggestion(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), body.Note); err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleQueueBulk(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Ids      []string `json:"ids"`
+		Action   string   `json:"action"`
+		Category string   `json:"category"`
+		Note     string   `json:"note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	confirmed, dismissed, failed, err := s.tri.BulkSuggestions(r.Context(), actorOf(r),
+		r.PathValue("project"), body.Action, body.Category, body.Note, body.Ids)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"confirmed": confirmed, "dismissed": dismissed, "failed": failed}})
+}
+
+// --- defects --------------------------------------------------------------------
+
+func (s *Server) handleDefectsList(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, offset := pageOpts(q.Get("limit"), q.Get("offset"))
+	items, total, err := s.tri.ListDefects(r.Context(), r.PathValue("project"),
+		q.Get("state"), q.Get("category"), q.Get("q"), q.Get("case"), limit, offset)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data": items, "page": map[string]any{"limit": limit, "offset": offset, "total": total},
+	})
+}
+
+func (s *Server) handleDefectGet(w http.ResponseWriter, r *http.Request) {
+	d, links, scopes, occs, mutes, err := s.tri.GetDefect(r.Context(),
+		r.PathValue("project"), r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	if links == nil {
+		links = []*triage.DefectLinkView{}
+	}
+	if scopes == nil {
+		scopes = []*triage.DefectScope{}
+	}
+	if occs == nil {
+		occs = []triage.Occurrence{}
+	}
+	if mutes == nil {
+		mutes = []*triage.Mute{}
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"defect": d, "links": links, "scopes": scopes, "occurrences": occs, "mutes": mutes}})
+}
+
+func (s *Server) handleDefectCreate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Title       string   `json:"title"`
+		Category    string   `json:"category"`
+		Fingerprint string   `json:"fingerprint"`
+		Cases       []string `json:"cases"`
+		Scopes      []string `json:"scopes"`
+		Note        string   `json:"note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	d, err := s.tri.CreateDefect(r.Context(), actorOf(r), r.PathValue("project"), body.Title,
+		body.Category, body.Fingerprint, body.Cases, body.Scopes, body.Note)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": d})
+}
+
+func (s *Server) handleDefectTransition(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		To   string `json:"to"`
+		Note string `json:"note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	d, err := s.tri.Transition(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), body.To, body.Note)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": d})
+}
+
+func (s *Server) handleDefectsBulk(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Ids      []string `json:"ids"`
+		Action   string   `json:"action"`
+		To       string   `json:"to"`
+		Category string   `json:"category"`
+		Note     string   `json:"note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	applied, failed, err := s.tri.BulkDefects(r.Context(), actorOf(r), r.PathValue("project"),
+		body.Action, body.To, body.Category, body.Note, body.Ids)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"applied": applied, "failed": failed}})
+}
+
+func (s *Server) handleDefectLinkAdd(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		CaseIds []string `json:"caseIds"`
+		CaseID  string   `json:"caseId"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	if len(body.CaseIds) == 0 && body.CaseID != "" {
+		body.CaseIds = []string{body.CaseID}
+	}
+	project, id := r.PathValue("project"), r.PathValue("id")
+	for _, c := range body.CaseIds {
+		if err := s.tri.AddLink(r.Context(), actorOf(r), project, id, c); err != nil {
+			s.writeErr(w, asAPIErr(err))
+			return
+		}
+	}
+	d, _, _, _, _, err := s.tri.GetDefect(r.Context(), project, id)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": d})
+}
+
+func (s *Server) handleDefectLinkDelete(w http.ResponseWriter, r *http.Request) {
+	if err := s.tri.RemoveLink(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), r.PathValue("case")); err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDefectScopeAdd(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Type  string `json:"type"`
+		Value string `json:"value"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	if err := s.tri.AddScope(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), body.Type, body.Value); err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDefectScopeDelete(w http.ResponseWriter, r *http.Request) {
+	if err := s.tri.RemoveScope(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), r.PathValue("sid")); err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- mutes ----------------------------------------------------------------------
+
+func (s *Server) handleMutesList(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, offset := pageOpts(q.Get("limit"), q.Get("offset"))
+	items, total, err := s.tri.ListMutes(r.Context(), r.PathValue("project"), q.Get("case"),
+		q.Get("all") != "1", limit, offset)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	if items == nil {
+		items = []*triage.Mute{}
+	}
+	// Triage-owned endpoint the UI joins case views on: the case view's
+	// `muted` bool (query layer) stays zero-coupling; reason/until/defect
+	// live here (documented decision — see triage doc.go).
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data": items, "page": map[string]any{"limit": limit, "offset": offset, "total": total}})
+}
+
+func (s *Server) handleMutesCreate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		CaseIds []string `json:"caseIds"`
+		CaseID  string   `json:"caseId"`
+		Reason  string   `json:"reason"`
+		Scope   string   `json:"scope"`
+		Until   *int64   `json:"until"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	if len(body.CaseIds) == 0 && body.CaseID != "" {
+		body.CaseIds = []string{body.CaseID}
+	}
+	created, err := s.tri.CreateMute(r.Context(), actorOf(r), r.PathValue("project"),
+		body.Reason, body.Scope, body.Until, body.CaseIds)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": created})
+}
+
+func (s *Server) handleMutesLift(w http.ResponseWriter, r *http.Request) {
+	if err := s.tri.LiftMute(r.Context(), actorOf(r), r.PathValue("project"), r.PathValue("id")); err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- prefill links ----------------------------------------------------------------
+
+func (s *Server) handleLinksList(w http.ResponseWriter, r *http.Request) {
+	tpls := s.linkTemplates()
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": tpls})
+}
+
+func (s *Server) handlePrefill(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("template")
+	if name == "" {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "template-required",
+			Message: "the template parameter names the links.yaml entry to render"})
+		return
+	}
+	var tpl *triage.LinkTemplate
+	for _, t := range s.linkTemplates() {
+		if t.Name == name {
+			tt := t
+			tpl = &tt
+			break
+		}
+	}
+	if tpl == nil {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "template-not-found",
+			Message: "no link template named " + name})
+		return
+	}
+	ns, aerr := s.prefillNS(r)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	if tpl.Scope == "defect" && ns.Defect == nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "defect-required",
+			Message: "template " + name + " has defect scope; pass ?defect=<id>"})
+		return
+	}
+	title, body, url, _ := tpl.Render(*ns)
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"name": tpl.Name, "url": url, "title": title, "body": body}})
+}
+
+// prefillNS assembles the substitution namespaces from the case's latest
+// result (default) or ?launch=, plus the optional ?defect=.
+func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError) {
+	project, caseID := r.PathValue("project"), r.PathValue("case")
+	ctx := r.Context()
+
+	var ns triage.RenderNS
+	// The case itself: 404 only when the case does not exist. A case whose
+	// results were pruned/retention-swept still renders — empty fields and
+	// raw placeholders, never a 404.
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT full_name, name, COALESCE(stable_key,'') FROM test_cases WHERE id = ? AND project_id = ?`),
+		caseID, project).Scan(&ns.Test.FullName, &ns.Test.Name, &ns.Test.StableKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, &ingest.APIError{Status: 404, Code: "case-not-found", Message: "no such case: " + caseID}
+	}
+	if err != nil {
+		return nil, asAPIErr(err)
+	}
+	// Latest retained result (retry-aware: is_latest=1); absent → zero
+	// fields — the render proceeds on the case alone.
+	var resultID, status, message, resultLaunch string
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT r.id, r.status, r.message, r.launch_id FROM test_results r
+			 WHERE r.case_id = ? AND r.is_latest = 1
+			 ORDER BY COALESCE(r.created_at, 0) DESC LIMIT 1`),
+		caseID).Scan(&resultID, &status, &message, &resultLaunch); err == nil {
+		_ = resultID // namespaces only need status/message here
+		ns.Test.Status, ns.Test.Message = status, message
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, asAPIErr(err)
+	}
+	// An explicit ?launch= wins over the result's own launch.
+	launchID := r.URL.Query().Get("launch")
+	if launchID == "" {
+		launchID = resultLaunch
+	}
+	if launchID != "" {
+		l := struct {
+			ID          string
+			URL         string
+			ExternalRef string
+			Title       string
+		}{ID: launchID, URL: s.launchURL(launchID)}
+		_ = s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT COALESCE(external_ref,''), COALESCE(title,'') FROM launches WHERE id = ?`),
+			launchID).Scan(&l.ExternalRef, &l.Title)
+		ns.Launch = &l
+		ns.Props = triage.LaunchProps(ctx, s.db.Read, s.db.Rebind, launchID)
+	}
+	if d := r.URL.Query().Get("defect"); d != "" {
+		def, _, _, _, _, derr := s.tri.GetDefect(ctx, project, d)
+		if derr != nil {
+			return nil, asAPIErr(derr)
+		}
+		dd := struct {
+			ID          string
+			Title       string
+			Category    string
+			State       string
+			Fingerprint string
+		}{ID: def.ID, Title: def.Title, Category: def.Category, State: def.State, Fingerprint: def.Fingerprint}
+		ns.Defect = &dd
+	}
+	return &ns, nil
+}
+
+func (s *Server) launchURL(id string) string {
+	base := s.cfg.BaseURL
+	for len(base) > 0 && base[len(base)-1] == '/' {
+		base = base[:len(base)-1]
+	}
+	return base + "/launches/" + id
+}
+
+// --- helpers -----------------------------------------------------------------------
+
+func pageOpts(limitRaw, offsetRaw string) (int, int) {
+	limit, offset := 50, 0
+	if n, err := strconv.Atoi(limitRaw); err == nil && n > 0 && n <= 200 {
+		limit = n
+	}
+	if n, err := strconv.Atoi(offsetRaw); err == nil && n > 0 {
+		offset = n
+	}
+	return limit, offset
+}
+
+func asAPIErr(err error) *ingest.APIError {
+	if e, ok := err.(*ingest.APIError); ok {
+		return e
+	}
+	return &ingest.APIError{Status: 500, Code: "internal", Message: err.Error()}
+}

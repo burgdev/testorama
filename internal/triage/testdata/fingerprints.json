@@ -1,0 +1,228 @@
+{
+  "comment": "Fingerprint normalizer fixtures (spec 12): every group's inputs must hash to the SAME fingerprint (same case+signature under noisy variation); every distinct-group pair for the same stable key must differ. Language-agnostic: js, python, java, go, rust, csharp, generic.",
+  "groups": [
+    {
+      "name": "js assertion, varying values and paths",
+      "lang": "js",
+      "stable_key": "tc-checkout-1",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'",
+          "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)\n    at runTest (runner.js:100)"
+        },
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'",
+          "trace": "AssertionError: expected \"OK\" got \"CARD_DECLINED\"\n    at ShopTests.checkout (shop.spec.ts:99)\n    at runTest (runner.js:205)"
+        },
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'\nretry 3 of 5 after 1200ms",
+          "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:7)\n    at runTest (runner.js:3)"
+        }
+      ]
+    },
+    {
+      "name": "js assertion, vendor frames interleaved",
+      "lang": "js",
+      "stable_key": "tc-checkout-1",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'",
+          "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)\n    at Object.run (/repo/node_modules/playwright/index.js:881)\n    at runTest (runner.js:100)"
+        },
+        {
+          "message": "expected 'OK' got 'CARD_DECLINED'",
+          "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)\n    at async run (/other/project/node_modules/@playwright/test/lib/runTest.js:51234)\n    at runTest (runner.js:100)"
+        }
+      ]
+    },
+    {
+      "name": "python pytest, ids and timings vary",
+      "lang": "python",
+      "stable_key": "hist-py-login",
+      "status": "broken",
+      "inputs": [
+        {
+          "message": "ConnectionError: HTTPConnectionPool(host='api.local', port=8080): Max retries exceeded with: Connection refused ('127.0.0.1', 8080)",
+          "trace": "Traceback (most recent call last):\n  File \"/app/tests/test_login.py\", line 17, in test_login\n    resp = client.post('/login')\n  File \"/usr/lib/python3.11/site-packages/requests/sessions.py\", line 701, in post\n    return self.request(\"POST\", url, data=data, **kwargs)\nrequests.exceptions.ConnectionError: HTTPConnectionPool(host='api.local', port=8081): Max retries exceeded"
+        },
+        {
+          "message": "ConnectionError: HTTPConnectionPool(host='api.local', port=8080): Max retries exceeded with: Connection refused ('127.0.0.2', 8080)",
+          "trace": "Traceback (most recent call last):\n  File \"/app/tests/test_login.py\", line 17, in test_login\n    resp = client.post('/login')\n  File \"/usr/lib/python3.11/site-packages/requests/sessions.py\", line 745, in post\n    return self.request(\"POST\", url, data=data, **kwargs)\nrequests.exceptions.ConnectionError: HTTPConnectionPool(host='api.local', port=8082): Max retries exceeded"
+        }
+      ]
+    },
+    {
+      "name": "java junit, addresses and threads vary",
+      "lang": "java",
+      "stable_key": "tc-java-cart",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "java.lang.NullPointerException: Cannot invoke \"Cart.total()\" because \"cart\" is null",
+          "trace": "at com.acme.shop.CartTest.checkoutTotal(CartTest.java:88)\n\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)\n\tat org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:727)\n\tat com.acme.shop.Runner.lambda$run$3(Runner.java:41)"
+        },
+        {
+          "message": "java.lang.NullPointerException: Cannot invoke \"Cart.total()\" because \"cart\" is null",
+          "trace": "at com.acme.shop.CartTest.checkoutTotal(CartTest.java:90)\n\tat java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)\n\tat org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)\n\tat com.acme.shop.Runner.lambda$run$3(Runner.java:42)"
+        }
+      ]
+    },
+    {
+      "name": "go panic, goroutine ids and pointers vary",
+      "lang": "go",
+      "stable_key": "hash-fullname::GoTests/TestPay",
+      "status": "broken",
+      "inputs": [
+        {
+          "message": "panic: runtime error: invalid memory address or nil pointer dereference",
+          "trace": "panic: runtime error: invalid memory address or nil pointer dereference\n[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x10f2f3a]\n\ngoroutine 42 [running]:\ntestorama/shop.TestPay(0xc0000a6010)\n\t/app/shop/pay_test.go:27 +0x1a3\ncreated by testing.tRunner in goroutine 7"
+        },
+        {
+          "message": "panic: runtime error: invalid memory address or nil pointer dereference",
+          "trace": "panic: runtime error: invalid memory address or nil pointer dereference\n[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x10f3010]\n\ngoroutine 91 [running]:\ntestorama/shop.TestPay(0xc0001200a0)\n\t/app/shop/pay_test.go:27 +0x1a3\ncreated by testing.tRunner in goroutine 12"
+        }
+      ]
+    },
+    {
+      "name": "rust backtrace, release paths vary",
+      "lang": "rust",
+      "stable_key": "hist-rust-serial",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "assertion failed: `(left == right)`\n  left: `\"ok\"`,\n right: `\"timeout\"`",
+          "trace": "at src/serial.rs:88:9\n   0: serial::tests::poll_status\n             at ./src/serial.rs:88\n   1: core::ops::function::FnOnce::call_once\n   2: <cargo/test/runner.rs:12>"
+        },
+        {
+          "message": "assertion failed: `(left == right)`\n  left: `\"ok\"`,\n right: `\"timeout\"`",
+          "trace": "at src/serial.rs:91:9\n   0: serial::tests::poll_status\n             at ./src/serial.rs:91\n   1: core::ops::function::FnOnce::call_once\n   2: <cargo/test/runner.rs:19>"
+        }
+      ]
+    },
+    {
+      "name": "csharp nunit, threads vary",
+      "lang": "csharp",
+      "stable_key": "tc-nunit-search",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "Expected: OK\nBut was:  TIMEOUT",
+          "trace": "at ShopTests.SearchTests.CanSearch() in /src/ShopTests/SearchTests.cs:line 55\nat NUnit.Framework.Internal.Reflect.InvokeMethod(MethodInfo method, Object fixture, Object[] args)\n   2 test(s) failed after 1234 ms\n   at ShopTests.Runner.Run(String test)"
+        },
+        {
+          "message": "Expected: OK\nBut was:  TIMEOUT",
+          "trace": "at ShopTests.SearchTests.CanSearch() in /src/ShopTests/SearchTests.cs:line 58\nat NUnit.Framework.Internal.Reflect.InvokeMethod(MethodInfo method, Object fixture, Object[] args)\n   1 test(s) failed after 3421 ms\n   at ShopTests.Runner.Run(String test)"
+        }
+      ]
+    },
+    {
+      "name": "generic http flake, uuids and timestamps vary",
+      "lang": "generic",
+      "stable_key": "tc-api-flake",
+      "status": "broken",
+      "inputs": [
+        {
+          "message": "GET /api/v1/cart returned 503 at 2025-01-30T08:12:44Z (request 6f1c2ab8-1234-4d5e-9f01-aabbccddeeff)",
+          "trace": "GET /api/v1/cart returned 503 at 2025-01-30T08:12:44Z\nrequest=6f1c2ab8-1234-4d5e-9f01-aabbccddeeff shard=3\nretry budget exhausted after 4 attempts"
+        },
+        {
+          "message": "GET /api/v1/cart returned 503 at 2025-02-01T19:03:02Z (request 00aa11bb-4321-4d5e-9f01-001122334455)",
+          "trace": "GET /api/v1/cart returned 503 at 2025-02-01T19:03:02Z\nrequest=00aa11bb-4321-4d5e-9f01-001122334455 shard=7\nretry budget exhausted after 9 attempts"
+        }
+      ]
+    }
+  ],
+  "distinct_pairs": [
+    {
+      "comment": "same case, different root cause (different message first line) must split",
+      "stable_key": "tc-checkout-1",
+      "status": "failed",
+      "a": {
+        "message": "expected 'OK' got 'CARD_DECLINED'",
+        "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)"
+      },
+      "b": {
+        "message": "page.waitForSelector: Timeout 30000ms exceeded waiting for selector 'button.pay'",
+        "trace": "TimeoutError: page.waitForSelector: Timeout 30000ms exceeded\n    at ShopTests.checkout (shop.spec.ts:42)"
+      }
+    },
+    {
+      "comment": "same signature text, different case (stable key) must split — spec 12: case stable key + signature",
+      "stable_key": "tc-checkout-1",
+      "stable_key_b": "tc-checkout-2",
+      "status": "failed",
+      "a": {
+        "message": "expected 'OK' got 'CARD_DECLINED'",
+        "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)"
+      },
+      "b": {
+        "message": "expected 'OK' got 'CARD_DECLINED'",
+        "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at OtherTests.checkout (other.spec.ts:9)"
+      }
+    },
+    {
+      "comment": "same case+message, different status must split (status is part of the signature)",
+      "stable_key": "tc-checkout-1",
+      "status": "failed",
+      "status_b": "broken",
+      "a": {
+        "message": "expected 'OK' got 'CARD_DECLINED'",
+        "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)"
+      },
+      "b": {
+        "message": "expected 'OK' got 'CARD_DECLINED'",
+        "trace": "AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)"
+      }
+    }
+  ],
+  "config_cases": [
+    {
+      "comment": "N=1 keeps only the first distinct trace line: two traces differing only in later frames must match",
+      "trace_lines": 1,
+      "stable_key": "tc-n1",
+      "status": "failed",
+      "a": {
+        "message": "boom",
+        "trace": "at own.Code.first (code.ts:1)\nat own.Code.second (code.ts:2)"
+      },
+      "b": {
+        "message": "boom",
+        "trace": "at own.Code.first (code.ts:1)\nat totally.Different (other.ts:9)"
+      },
+      "match": true
+    },
+    {
+      "comment": "default N=3: differing third frame must NOT match",
+      "trace_lines": 0,
+      "stable_key": "tc-n3",
+      "status": "failed",
+      "a": {
+        "message": "boom",
+        "trace": "at own.A (a.ts:1)\nat own.B (b.ts:2)\nat own.C (c.ts:3)"
+      },
+      "b": {
+        "message": "boom",
+        "trace": "at own.A (a.ts:1)\nat own.B (b.ts:2)\nat different.X (x.ts:9)"
+      },
+      "match": false
+    },
+    {
+      "comment": "custom exclude regex can widen the net: excluding the frame that differs makes two traces match",
+      "trace_lines": 0,
+      "exclude": ["own\\.B"],
+      "stable_key": "tc-excl",
+      "status": "failed",
+      "a": {
+        "message": "boom",
+        "trace": "at own.A (a.ts:1)\nat own.B (b.ts:2)\nat own.C (c.ts:3)"
+      },
+      "b": {
+        "message": "boom",
+        "trace": "at own.A (a.ts:1)\nat own.B (b.ts:22)\nat own.C (c.ts:3)"
+      },
+      "match": true
+    }
+  ]
+}

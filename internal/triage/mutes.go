@@ -1,0 +1,271 @@
+package triage
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/ids"
+)
+
+// Mutes (spec 12: reason + expiry, manual + defect-driven). A mute row IS
+// the active suppression: lifting deletes the row — the query layer's
+// `muted` case-view expression reads (case_id, until) only, so deletion
+// is the one zero-coupling lift that composes with existing case views.
+// Lift history lives in the triage action log + audit rows.
+
+func scanMute(sc interface{ Scan(...any) error }) (*Mute, error) {
+	var m Mute
+	var until sql.NullInt64
+	if err := sc.Scan(&m.ID, &m.ProjectID, &m.CaseID, &m.CaseName, &m.Scope, &m.Reason,
+		&until, &m.DefectID, &m.CreatedBy, &m.CreatedAt); err != nil {
+		return nil, err
+	}
+	if until.Valid {
+		v := until.Int64
+		m.Until = &v
+	}
+	return &m, nil
+}
+
+// ListMutes returns mutes by project; caseID filters to one case;
+// active=true (default) keeps only unexpired rows. Paginated like the
+// other list endpoints (limit/offset).
+func (s *Service) ListMutes(ctx context.Context, project, caseID string, active bool, limit, offset int) ([]*Mute, int64, error) {
+	where := []string{"m.project_id = ?"}
+	args := []any{project}
+	if caseID != "" {
+		where = append(where, "m.case_id = ?")
+		args = append(args, caseID)
+	}
+	if active {
+		where = append(where, "(m.until IS NULL OR m.until > ?)")
+		args = append(args, nowMillis())
+	}
+	w := strings.Join(where, " AND ")
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM mutes m JOIN test_cases c ON c.id = m.case_id WHERE `+w), args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count mutes: %w", err)
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT m.id, m.project_id, m.case_id, COALESCE(c.full_name,''), COALESCE(m.scope,''), m.reason,
+		 m.until, COALESCE(m.defect_id,''), COALESCE(m.created_by,''), m.created_at
+		 FROM mutes m JOIN test_cases c ON c.id = m.case_id
+		 WHERE `+w+` ORDER BY m.created_at DESC, m.id LIMIT ? OFFSET ?`), append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list mutes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*Mute
+	for rows.Next() {
+		m, err := scanMute(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if out == nil {
+		out = []*Mute{}
+	}
+	return out, total, nil
+}
+
+// CreateMute is the manual path (one or many cases, reason + optional
+// expiry unix-ms).
+func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope string, until *int64, caseIDs []string) ([]*Mute, error) {
+	if len(caseIDs) == 0 {
+		return nil, badReq("caseIds must not be empty")
+	}
+	if len(caseIDs) > 500 {
+		return nil, badReq("mute cap is 500 cases per call")
+	}
+	if strings.TrimSpace(reason) == "" {
+		return nil, badReq("reason must not be empty (spec: mutes carry a reason)")
+	}
+	if until != nil && *until <= nowMillis() {
+		return nil, badReq("until must be in the future (unix ms)")
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var created []*Mute
+	for _, caseID := range caseIDs {
+		var exists bool
+		if err := tx.QueryRowContext(ctx,
+			`SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`, caseID, project).Scan(&exists); err != nil {
+			if err == sql.ErrNoRows {
+				return nil, notFound("case", caseID)
+			}
+			return nil, err
+		}
+		m := &Mute{ID: ids.New(), ProjectID: project, CaseID: caseID, Scope: scope,
+			Reason: reason, Until: until, CreatedBy: actor, CreatedAt: nowMillis()}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO mutes (id, project_id, case_id, scope, reason, until, defect_id, created_by, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)`,
+			m.ID, m.ProjectID, m.CaseID, m.Scope, m.Reason, nullableInt(m.Until), m.CreatedBy, m.CreatedAt); err != nil {
+			return nil, fmt.Errorf("create mute: %w", err)
+		}
+		if err := triageRow(tx, project, "", "", actor, "mute case "+caseID+": "+reason); err != nil {
+			return nil, err
+		}
+		created = append(created, m)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	s.auditf(ctx, actor, "mute.create", "mutes", nil, map[string]any{"cases": len(caseIDs), "reason": reason})
+	return created, nil
+}
+
+// LiftMute removes one mute (manual lift).
+func (s *Service) LiftMute(ctx context.Context, actor, project, id string) error {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var caseID string
+	err = tx.QueryRowContext(ctx,
+		`SELECT case_id FROM mutes WHERE id = ? AND project_id = ?`, id, project).Scan(&caseID)
+	if err == sql.ErrNoRows {
+		return notFound("mute", id)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM mutes WHERE id = ?`, id); err != nil {
+		return err
+	}
+	if err := triageRow(tx, project, "", "", actor, "lift mute "+id); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.auditf(ctx, actor, "mute.lift", "mute:"+id, caseID, nil)
+	return nil
+}
+
+// muteCaseForDefectTx creates a defect-driven mute for one case. The
+// (case_id, defect_id) unique index (migration 00006) plus ON CONFLICT DO
+// NOTHING make it idempotent even under a dual-consumer race — two
+// consumers replaying the same event cannot mint duplicate mute rows
+// (no expiry — lifetime is the defect's: lifted on fixed/invalid/verified).
+func (s *Service) muteCaseForDefectTx(ctx context.Context, tx *sql.Tx, project, defectID, caseID, actor string) error {
+	if !s.cfg.AutoMuteKnown {
+		return nil
+	}
+	reason := "defect " + defectID + " known (auto-mute)"
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO mutes (id, project_id, case_id, scope, reason, until, defect_id, created_by, created_at)
+		 VALUES (?, ?, ?, '', ?, NULL, ?, ?, ?)
+		 ON CONFLICT DO NOTHING`,
+		ids.New(), project, caseID, reason, defectID, actor, nowMillis()); err != nil {
+		return fmt.Errorf("defect mute: %w", err)
+	}
+	return nil
+}
+
+// liftDefectMutesTx deletes every mute a defect drove (fixed/invalid/
+// verified), writing one triage action row per lifted mute (lift history).
+func liftDefectMutesTx(ctx context.Context, tx *sql.Tx, defectID, reason string) error {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT id, project_id, case_id FROM mutes WHERE defect_id = ?`, defectID)
+	if err != nil {
+		return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
+	}
+	type lifted struct{ id, project, caseID string }
+	var all []lifted
+	for rows.Next() {
+		var l lifted
+		if err := rows.Scan(&l.id, &l.project, &l.caseID); err != nil {
+			rows.Close()
+			return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
+		}
+		all = append(all, l)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
+	}
+	rows.Close()
+	for _, l := range all {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM mutes WHERE id = ?`, l.id); err != nil {
+			return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
+		}
+		if err := triageRow(tx, l.project, defectID, "", ActorSystem,
+			"mute lifted (case "+l.caseID+"): "+reason); err != nil {
+			return fmt.Errorf("lift defect mutes (%s): %w", reason, err)
+		}
+	}
+	return nil
+}
+
+// ExpireMutes is the consumer sweep's expiry pass: every expired mute is
+// lifted (row deleted) WITH a triage action row recording the lift — the
+// raw DELETE it replaces wrote no history at all.
+func (s *Service) ExpireMutes(ctx context.Context) (int, error) {
+	now := nowMillis()
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(
+		`SELECT id, project_id, case_id, reason FROM mutes WHERE until IS NOT NULL AND until <= ?`), now)
+	if err != nil {
+		return 0, fmt.Errorf("expire mutes: %w", err)
+	}
+	type exp struct{ id, project, caseID, reason string }
+	var expired []exp
+	for rows.Next() {
+		var e exp
+		if err := rows.Scan(&e.id, &e.project, &e.caseID, &e.reason); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		expired = append(expired, e)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+	for _, e := range expired {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM mutes WHERE id = ?`, e.id); err != nil {
+			return 0, fmt.Errorf("expire mutes: %w", err)
+		}
+		if err := triageRow(tx, e.project, "", "", ActorSystem,
+			"mute expired (case "+e.caseID+"): "+boundText(e.reason, 200)); err != nil {
+			return 0, fmt.Errorf("expire mutes: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	if n := len(expired); n > 0 {
+		s.auditf(ctx, ActorSystem, "mute.expire", "mutes", nil, map[string]any{"count": n})
+	}
+	return len(expired), nil
+}
+
+func nullableInt(v *int64) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}

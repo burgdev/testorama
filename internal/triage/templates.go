@@ -1,0 +1,227 @@
+package triage
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/ingest"
+	"go.yaml.in/yaml/v3"
+)
+
+// Prefill-link templates (spec 12 "Prefill-link tier"): the zero-integration
+// path — link templates with test/defect-scope placeholders open the
+// tracker's new-issue URL with title/body prefilled; the human submits.
+// The marker `<!-- testorama-defect:{id} -->` is mandatory whenever a
+// defect is in scope (idempotent matching primitive, survives renames).
+//
+// The PoC's template engine was not ported with the config dir; this is
+// the minimal substitution per the spec-12 settings example: namespaces
+// {test.*} {defect.*} {launch.*} {props.*}, the |first_line filter, and
+// {title}/{body} refs inside url templates (query-encoded).
+
+// MarkerPrefix is the mandatory marker's stable prefix.
+const MarkerPrefix = "<!-- testorama-defect:"
+
+// LinkTemplate is one links.yaml entry.
+type LinkTemplate struct {
+	Name  string `json:"name"`
+	Title string `json:"title,omitempty"`
+	Body  string `json:"body,omitempty"`
+	URL   string `json:"url"`
+	Scope string `json:"scope,omitempty"` // test | defect (informational grouping)
+}
+
+// LoadLinksFile reads a links.yaml directly (the no-manager path — the
+// config manager surfaces the same file as DirConfig.Links).
+func LoadLinksFile(path string) ([]LinkTemplate, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("links: %w", err)
+	}
+	var list []map[string]any
+	if err := yaml.Unmarshal(raw, &list); err != nil {
+		return nil, fmt.Errorf("links: %s: %w", path, err)
+	}
+	return ParseTemplates(list)
+}
+
+// ParseTemplates converts opaque links.yaml entries ([]map[string]any from
+// the config dir) into templates. Accepted keys: name, url (alias
+// url_template), title, body, scope; unknown keys are loud (spec 09
+// validation-on-load posture).
+func ParseTemplates(raw []map[string]any) ([]LinkTemplate, error) {
+	var out []LinkTemplate
+	for i, m := range raw {
+		t := LinkTemplate{}
+		for k, v := range m {
+			s, ok := v.(string)
+			if !ok {
+				s = fmt.Sprintf("%v", v)
+			}
+			switch k {
+			case "name":
+				t.Name = s
+			case "url", "url_template":
+				t.URL = s
+			case "title", "title_template":
+				t.Title = s
+			case "body", "body_template":
+				t.Body = s
+			case "scope":
+				t.Scope = s
+			default:
+				return nil, badReq("links.yaml entry %d: unknown key %q (name, url, title, body, scope)", i, k)
+			}
+		}
+		if t.Name == "" || t.URL == "" {
+			return nil, badReq("links.yaml entry %d: name and url are required", i)
+		}
+		if t.Scope != "" && t.Scope != "test" && t.Scope != "defect" {
+			return nil, badReq("links.yaml entry %q: scope must be test or defect", t.Name)
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// RenderNS carries the substitution namespaces.
+type RenderNS struct {
+	Test struct {
+		FullName  string
+		Name      string
+		Message   string
+		Status    string
+		StableKey string
+	}
+	Defect *struct {
+		ID          string
+		Title       string
+		Category    string
+		State       string
+		Fingerprint string
+	}
+	Launch *struct {
+		ID          string
+		URL         string
+		ExternalRef string
+		Title       string
+	}
+	Props map[string]string
+}
+
+var placeholderRe = regexp.MustCompile(`\{([a-zA-Z0-9_.]+)(\|first_line)?\}`)
+
+// Render substitutes one template. Inside the URL, EVERY substituted
+// value — {title}, {body}, and all namespace placeholders — is
+// percent-encoded: a substituted value is data and must never inject
+// URL structure (branch=x&y stays one query-parameter value, never a
+// second parameter; # cannot mint a fragment). Title and body render
+// raw (they are the values, not the URL).
+func (t LinkTemplate) Render(ns RenderNS) (title, body, urlOut string, aerr *ingest.APIError) {
+	title = substitute(t.Title, ns, false)
+	body = substitute(t.Body, ns, false)
+	if ns.Defect != nil && !strings.Contains(body, MarkerPrefix) {
+		// Marker injection (spec 12: mandatory in created-issue templates —
+		// prefill links are the hand-created-issue path it must catch).
+		marker := fmt.Sprintf("%s%s -->", MarkerPrefix, ns.Defect.ID)
+		if body != "" {
+			body += "\n"
+		}
+		body += marker
+	}
+	urlOut = t.URL
+	// {title}/{body} first: the encoded result cannot contain '{' (it is
+	// %7B), so it can never re-enter placeholder substitution.
+	urlOut = strings.ReplaceAll(urlOut, "{title}", url.QueryEscape(title))
+	urlOut = strings.ReplaceAll(urlOut, "{body}", url.QueryEscape(body))
+	urlOut = substitute(urlOut, ns, true)
+	return title, body, urlOut, nil
+}
+
+// substitute replaces {namespace.key} placeholders (optional |first_line
+// filter). Unknown placeholders stay literal (visible, debuggable). With
+// encode=true every resolved value is percent-encoded (URL context).
+func substitute(tpl string, ns RenderNS, encode bool) string {
+	return placeholderRe.ReplaceAllStringFunc(tpl, func(m string) string {
+		g := placeholderRe.FindStringSubmatch(m)
+		key, filter := g[1], g[2] == "|first_line"
+		val, ok := lookupNS(key, ns)
+		if !ok {
+			return m // unknown placeholder stays literal (visible, debuggable)
+		}
+		if filter {
+			val = firstLineOf(val)
+		}
+		if encode {
+			return url.QueryEscape(val)
+		}
+		return val
+	})
+}
+
+func lookupNS(key string, ns RenderNS) (string, bool) {
+	parts := strings.SplitN(key, ".", 2)
+	if len(parts) != 2 {
+		return "", false
+	}
+	switch parts[0] {
+	case "test":
+		switch parts[1] {
+		case "full_name":
+			return ns.Test.FullName, true
+		case "name":
+			return ns.Test.Name, true
+		case "message":
+			return ns.Test.Message, true
+		case "status":
+			return ns.Test.Status, true
+		case "stable_key":
+			return ns.Test.StableKey, true
+		}
+	case "defect":
+		if ns.Defect == nil {
+			return "", false
+		}
+		switch parts[1] {
+		case "id":
+			return ns.Defect.ID, true
+		case "title":
+			return ns.Defect.Title, true
+		case "category":
+			return ns.Defect.Category, true
+		case "state":
+			return ns.Defect.State, true
+		case "fingerprint":
+			return ns.Defect.Fingerprint, true
+		}
+	case "launch":
+		if ns.Launch == nil {
+			return "", false
+		}
+		switch parts[1] {
+		case "id":
+			return ns.Launch.ID, true
+		case "url":
+			return ns.Launch.URL, true
+		case "external_ref":
+			return ns.Launch.ExternalRef, true
+		case "title":
+			return ns.Launch.Title, true
+		}
+	case "props":
+		if v, ok := ns.Props[parts[1]]; ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+func firstLineOf(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return strings.TrimSpace(s[:i])
+	}
+	return strings.TrimSpace(s)
+}

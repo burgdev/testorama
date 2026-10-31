@@ -1,0 +1,776 @@
+package triage
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/ingest"
+)
+
+// Defect CRUD, the state machine (with both verified paths), N:M + scope
+// links, mutes, and the attach primitive the consumer shares with
+// confirm. See service.go for the domain overview.
+
+// activeDefectStates: states eligible for fingerprint matching. A voided
+// (invalid) defect never matches again — its failures re-enter the queue.
+var activeDefectStates = "('" + StateNew + "','" + StateKnown + "','" + StateFixed + "','" + StateVerified + "')"
+
+const defectCols = `id, project_id, title, state, category, COALESCE(fingerprint,''), COALESCE(message,''),
+	COALESCE(created_by,''), created_at, updated_at, fixed_at, verified_at, occurrences, last_occurrence_at`
+
+func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
+	var d Defect
+	var fixedAt, verifiedAt, lastOcc sql.NullInt64
+	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.Message,
+		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc); err != nil {
+		return nil, err
+	}
+	if fixedAt.Valid {
+		v := fixedAt.Int64
+		d.FixedAt = &v
+	}
+	if verifiedAt.Valid {
+		v := verifiedAt.Int64
+		d.VerifiedAt = &v
+	}
+	if lastOcc.Valid {
+		v := lastOcc.Int64
+		d.LastOccurrenceAt = &v
+	}
+	return &d, nil
+}
+
+// scanDefectCounts scans defect columns plus the trailing link/scope
+// counts of the list SELECT (Scan is once-per-row).
+func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
+	var d Defect
+	var fixedAt, verifiedAt, lastOcc sql.NullInt64
+	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.Message,
+		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc,
+		&d.CaseCount, &d.ScopeCount); err != nil {
+		return nil, err
+	}
+	if fixedAt.Valid {
+		v := fixedAt.Int64
+		d.FixedAt = &v
+	}
+	if verifiedAt.Valid {
+		v := verifiedAt.Int64
+		d.VerifiedAt = &v
+	}
+	if lastOcc.Valid {
+		v := lastOcc.Int64
+		d.LastOccurrenceAt = &v
+	}
+	return &d, nil
+}
+
+// ListDefects returns queue/list views by project, state, category, title
+// substring, and/or case (explicit links OR attached occurrences).
+func (s *Service) ListDefects(ctx context.Context, project, state, category, q, caseID string, limit, offset int) ([]Defect, int64, error) {
+	where := []string{"project_id = ?"}
+	args := []any{project}
+	if state == "open" {
+		where = append(where, "state IN ('new','known')")
+	} else if state != "" && state != "all" {
+		if !validState(state) {
+			return nil, 0, badReq("invalid state %q", state)
+		}
+		where = append(where, "state = ?")
+		args = append(args, state)
+	}
+	if category != "" {
+		if !validCategory(category) {
+			return nil, 0, badReq("invalid category %q", category)
+		}
+		where = append(where, "category = ?")
+		args = append(args, category)
+	}
+	if q != "" {
+		where = append(where, "title LIKE ?")
+		args = append(args, "%"+q+"%")
+	}
+	if caseID != "" {
+		where = append(where, `(id IN (SELECT defect_id FROM defect_links WHERE case_id = ?)
+			OR id IN (SELECT defect_id FROM defect_occurrences WHERE case_id = ?))`)
+		args = append(args, caseID, caseID)
+	}
+	w := strings.Join(where, " AND ")
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM defects WHERE `+w), args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count defects: %w", err)
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT `+defectCols+`,
+			(SELECT COUNT(*) FROM defect_links dl WHERE dl.defect_id = defects.id),
+			(SELECT COUNT(*) FROM defect_scopes ds WHERE ds.defect_id = defects.id)
+		FROM defects WHERE `+w+` ORDER BY updated_at DESC, id LIMIT ? OFFSET ?`), append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list defects: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Defect
+	for rows.Next() {
+		d, err := scanDefectCounts(rows)
+		if err != nil {
+			return nil, 0, fmt.Errorf("scan defect: %w", err)
+		}
+		out = append(out, *d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if out == nil {
+		out = []Defect{}
+	}
+	return out, total, nil
+}
+
+// GetDefect loads one defect with links, scopes, mutes and recent
+// occurrences.
+func (s *Service) GetDefect(ctx context.Context, project, id string) (*Defect, []*DefectLinkView, []*DefectScope, []Occurrence, []*Mute, error) {
+	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT `+defectCols+` FROM defects WHERE project_id = ? AND id = ?`), project, id)
+	d, serr := scanDefect(row)
+	if errors.Is(serr, sql.ErrNoRows) {
+		return nil, nil, nil, nil, nil, notFound("defect", id)
+	}
+	if serr != nil {
+		return nil, nil, nil, nil, nil, fmt.Errorf("get defect: %w", serr)
+	}
+	links, err := s.listLinks(ctx, id)
+	if err != nil {
+		return nil, nil, nil, nil, nil, err
+	}
+	scopes, err := s.listScopes(ctx, id)
+	if err != nil {
+		return nil, nil, nil, nil, nil, err
+	}
+	occs, err := s.listOccurrences(ctx, id, 50)
+	if err != nil {
+		return nil, nil, nil, nil, nil, err
+	}
+	mutes, err := s.listDefectMutes(ctx, project, id)
+	if err != nil {
+		return nil, nil, nil, nil, nil, err
+	}
+	d.CaseCount = int64(len(links))
+	d.ScopeCount = int64(len(scopes))
+	return d, links, scopes, occs, mutes, nil
+}
+
+// DefectLinkView is one N:M case link with display fields.
+type DefectLinkView struct {
+	CaseID    string `json:"caseId"`
+	FullName  string `json:"fullName"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+// Occurrence is one attached failed/broken result.
+type Occurrence struct {
+	ResultID  string `json:"resultId"`
+	CaseID    string `json:"caseId"`
+	LaunchID  string `json:"launchId"`
+	Status    string `json:"status"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+func (s *Service) listLinks(ctx context.Context, defectID string) ([]*DefectLinkView, error) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT dl.case_id, COALESCE(c.full_name,''), dl.created_at
+		 FROM defect_links dl JOIN test_cases c ON c.id = dl.case_id
+		 WHERE dl.defect_id = ? ORDER BY dl.created_at`), defectID)
+	if err != nil {
+		return nil, fmt.Errorf("list links: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*DefectLinkView
+	for rows.Next() {
+		var v DefectLinkView
+		if err := rows.Scan(&v.CaseID, &v.FullName, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, &v)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) listScopes(ctx context.Context, defectID string) ([]*DefectScope, error) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT id, defect_id, scope_type, scope_value FROM defect_scopes WHERE defect_id = ? ORDER BY id`), defectID)
+	if err != nil {
+		return nil, fmt.Errorf("list scopes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*DefectScope
+	for rows.Next() {
+		var v DefectScope
+		if err := rows.Scan(&v.ID, &v.DefectID, &v.ScopeType, &v.ScopeValue); err != nil {
+			return nil, err
+		}
+		out = append(out, &v)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) listOccurrences(ctx context.Context, defectID string, limit int) ([]Occurrence, error) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT o.result_id, o.case_id, o.launch_id, COALESCE(r.status,''), o.created_at
+		 FROM defect_occurrences o LEFT JOIN test_results r ON r.id = o.result_id
+		 WHERE o.defect_id = ? ORDER BY o.created_at DESC LIMIT ?`), defectID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list occurrences: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Occurrence
+	for rows.Next() {
+		var o Occurrence
+		if err := rows.Scan(&o.ResultID, &o.CaseID, &o.LaunchID, &o.Status, &o.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) listDefectMutes(ctx context.Context, project, defectID string) ([]*Mute, error) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT m.id, m.project_id, m.case_id, COALESCE(c.full_name,''), COALESCE(m.scope,''), m.reason,
+		 m.until, COALESCE(m.defect_id,''), COALESCE(m.created_by,''), m.created_at
+		 FROM mutes m JOIN test_cases c ON c.id = m.case_id
+		 WHERE m.project_id = ? AND m.defect_id = ? ORDER BY m.created_at`), project, defectID)
+	if err != nil {
+		return nil, fmt.Errorf("list defect mutes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*Mute
+	for rows.Next() {
+		m, err := scanMute(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// defectTx loads one defect inside a transaction.
+func (s *Service) defectTx(ctx context.Context, tx *sql.Tx, project, id string) (*Defect, error) {
+	row := tx.QueryRowContext(ctx,
+		`SELECT `+defectCols+` FROM defects WHERE project_id = ? AND id = ?`, project, id)
+	d, err := scanDefect(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("defect", id)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load defect: %w", err)
+	}
+	return d, nil
+}
+
+// activeDefectByFingerprintTx finds the defect a failure signature should
+// attach to (oldest active one wins; known preferred over fixed so a
+// known defect keeps receiving while an older fixed one waits to verify).
+func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint string) (*Defect, error) {
+	row := tx.QueryRowContext(ctx,
+		`SELECT `+defectCols+` FROM defects
+		 WHERE project_id = ? AND fingerprint = ? AND state IN `+activeDefectStates+`
+		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at
+		 LIMIT 1`, project, fingerprint)
+	d, err := scanDefect(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("match defect: %w", err)
+	}
+	return d, nil
+}
+
+// launchOfResult resolves the launch of a result (best effort, "" on miss).
+func launchOfResult(ctx context.Context, tx *sql.Tx, resultID string) string {
+	var launch string
+	_ = tx.QueryRowContext(ctx, `SELECT launch_id FROM test_results WHERE id = ?`, resultID).Scan(&launch)
+	return launch
+}
+
+// attachTx records one result occurrence on a defect (idempotent by
+// (defect_id, result_id)), bumps the counter once, reopens fixed/verified
+// defects on recurrence, and (policy) mutes newly-hit cases of known
+// defects. Reopen is the spec-12 recurrence rule: a failure signature
+// that returns after fixed/verified re-enters triage as known.
+func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
+	d *Defect, resultID, caseID, projectID, launchID, actor string) error {
+	now := nowMillis()
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, launch_id, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (defect_id, result_id) DO NOTHING`,
+		d.ID, resultID, projectID, caseID, launchID, now)
+	if err != nil {
+		return fmt.Errorf("attach occurrence: %w", err)
+	}
+	added, _ := res.RowsAffected()
+	if added > 0 {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE defects SET occurrences = occurrences + 1, last_occurrence_at = ?, updated_at = ?
+			 WHERE id = ?`, now, now, d.ID); err != nil {
+			return fmt.Errorf("bump occurrences: %w", err)
+		}
+		d.Occurrences++
+		d.LastOccurrenceAt = &now
+	}
+	if d.State == StateFixed || d.State == StateVerified {
+		if err := s.transitionTx(ctx, tx, seq, d, StateKnown, ActorSystem,
+			"reopened by a recurring occurrence after "+d.State, true); err != nil {
+			return err
+		}
+	}
+	if d.State == StateKnown && s.cfg.AutoMuteKnown {
+		if err := s.muteCaseForDefectTx(ctx, tx, projectID, d.ID, caseID, ActorSystem); err != nil {
+			return err
+		}
+	}
+	// Suppress re-triage: resolve any open suggestion this occurrence
+	// would re-create (the defect exists now).
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE triage_suggestions SET state = 'confirmed', defect_id = ?, resolved_at = ?, resolved_by = 'system', updated_at = ?
+		 WHERE project_id = ? AND kind = 'fingerprint' AND state = 'open' AND fingerprint = ?`,
+		d.ID, now, now, projectID, d.Fingerprint); err != nil {
+		return fmt.Errorf("suppress open suggestions: %w", err)
+	}
+	return nil
+}
+
+// linkCaseTx adds one N:M case link (idempotent).
+func (s *Service) linkCaseTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer, project, defectID, caseID, actor string) error {
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO defect_links (defect_id, case_id, created_at) VALUES (?, ?, ?)
+		 ON CONFLICT (defect_id, case_id) DO NOTHING`, defectID, caseID, nowMillis())
+	if err != nil {
+		// FK violation surfaces as a driver error; give it a shape.
+		if isForeignKeyErr(err) {
+			return badReq("unknown case %s", caseID)
+		}
+		return fmt.Errorf("link case: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		if err := emit(tx, seq, EventDefectUpdated, project, "", actor, map[string]any{
+			"defectId": defectID, "change": "link", "caseId": caseID,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func isForeignKeyErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	return strings.Contains(s, "FOREIGN KEY") || strings.Contains(s, "foreign key") ||
+		strings.Contains(s, "violates foreign key")
+}
+
+// --- create / transition / bulk ----------------------------------------------------
+
+// CreateDefect is the manual-creation path (state new; tracker-free).
+func (s *Service) CreateDefect(ctx context.Context, actor, project, title, category, fingerprint string,
+	caseIDs, scopeSpecs []string, note string) (*Defect, error) {
+	if strings.TrimSpace(title) == "" {
+		return nil, badReq("title must not be empty")
+	}
+	if category == "" {
+		category = CatProduct
+	}
+	if !validCategory(category) {
+		return nil, badReq("invalid category %q (product|test|env|known)", category)
+	}
+	scopes, aerr := parseScopes(scopeSpecs)
+	if aerr != nil {
+		return nil, aerr
+	}
+	var projExists bool
+	if err := s.db.Read.QueryRowContext(ctx,
+		`SELECT 1 FROM projects WHERE id = ?`, project).Scan(&projExists); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, notFound("project", project)
+		}
+		return nil, fmt.Errorf("check project: %w", err)
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	seq := ids.NewEventSequencer()
+	now := nowMillis()
+	d := &Defect{ID: ids.New(), ProjectID: project, Title: boundText(title, 300), State: StateNew,
+		Category: category, Fingerprint: fingerprint, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO defects (id, project_id, title, state, category, fingerprint, created_by, created_at, updated_at, occurrences)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
+		return nil, fmt.Errorf("create defect: %w", err)
+	}
+	if err := emit(tx, seq, EventDefectCreated, project, "", actor, map[string]any{
+		"defectId": d.ID, "title": d.Title, "category": d.Category, "state": d.State,
+	}); err != nil {
+		return nil, err
+	}
+	for _, cs := range caseIDs {
+		if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, cs, actor); err != nil {
+			return nil, err
+		}
+	}
+	for _, sc := range scopes {
+		if err := addScopeTx(ctx, tx, d.ID, sc); err != nil {
+			return nil, err
+		}
+	}
+	if err := triageRow(tx, project, d.ID, "", actor, firstNonEmpty(note, "created")); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	s.auditf(ctx, actor, "defect.create", "defect:"+d.ID, nil, d)
+	return d, nil
+}
+
+// Transition moves a defect through the machine. Effects (spec 12):
+//   - known: policy mutes for explicitly linked cases
+//   - fixed: fixed_at set, defect-driven mutes lifted
+//   - verified: verified_at set; defect-driven mutes lifted TOO — manual
+//     verify is allowed from any state (known included, skipping fixed),
+//     so the fixed-time lift cannot be assumed to have run
+//   - invalid: defect-driven mutes lifted (a voided defect suppresses nothing)
+func (s *Service) Transition(ctx context.Context, actor, project, id, to, note string) (*Defect, error) {
+	if !validState(to) {
+		return nil, badReq("invalid target state %q (new|known|fixed|verified|invalid)", to)
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	seq := ids.NewEventSequencer()
+	d, err := s.defectTx(ctx, tx, project, id)
+	if err != nil {
+		return nil, err
+	}
+	if !transitionAllowed(d.State, to) {
+		return nil, conflict("transition %s → %s is not allowed (machine: new→known→fixed→verified, +invalid; reopen: fixed/verified→known)",
+			d.State, to)
+	}
+	from := d.State // snapshot before transitionTx mutates d.State
+	if err := s.transitionTx(ctx, tx, seq, d, to, actor, note, false); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	// Audit AFTER commit: the writer shares the serialized write pool, so an
+	// in-tx audit would self-deadlock on the single connection.
+	s.auditf(ctx, actor, "defect.transition", "defect:"+d.ID, from, to)
+	return d, nil
+}
+
+// transitionTx applies one validated transition's writes + effects.
+// systemActor marks consumer-driven transitions (reopen) for the log.
+func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
+	d *Defect, to, actor, note string, systemActor bool) error {
+	from := d.State
+	now := nowMillis()
+	switch to {
+	case StateFixed:
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE defects SET state = ?, fixed_at = ?, updated_at = ? WHERE id = ?`, to, now, now, d.ID); err != nil {
+			return fmt.Errorf("transition: %w", err)
+		}
+		v := now
+		d.FixedAt = &v
+		// Defect-driven mutes lift on fixed (spec: mutes it drove are
+		// lifted and affected cases re-evaluate on the next run).
+		if err := liftDefectMutesTx(ctx, tx, d.ID, "defect-fixed"); err != nil {
+			return err
+		}
+	case StateVerified:
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE defects SET state = ?, verified_at = ?, updated_at = ? WHERE id = ?`, to, now, now, d.ID); err != nil {
+			return fmt.Errorf("transition: %w", err)
+		}
+		v := now
+		d.VerifiedAt = &v
+		// Manual verify is allowed from ANY state — it can skip fixed, so
+		// the fixed-time lift may never have run. Verified defects drive no
+		// mutes either way; lift here like fixed/invalid do.
+		if err := liftDefectMutesTx(ctx, tx, d.ID, "defect-verified"); err != nil {
+			return err
+		}
+	case StateKnown:
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
+			return fmt.Errorf("transition: %w", err)
+		}
+	default:
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
+			return fmt.Errorf("transition: %w", err)
+		}
+		if to == StateInvalid {
+			if err := liftDefectMutesTx(ctx, tx, d.ID, "defect-invalid"); err != nil {
+				return err
+			}
+		}
+	}
+	d.State = to
+	d.UpdatedAt = now
+	if err := emit(tx, seq, EventDefectStateChanged, d.ProjectID, "", actor, map[string]any{
+		"defectId": d.ID, "from": from, "to": to,
+	}); err != nil {
+		return err
+	}
+	if note == "" {
+		note = from + " → " + to
+	}
+	if err := triageRow(tx, d.ProjectID, d.ID, "", actor, note); err != nil {
+		return err
+	}
+	_ = systemActor // reopen path logs through the triage row only
+	return nil
+}
+
+// BulkDefects applies transitions or category reassignment to many
+// defects (the queue's bulk assign).
+func (s *Service) BulkDefects(ctx context.Context, actor, project, action, to, category, note string, ids []string) (applied, failed int, err error) {
+	if len(ids) == 0 {
+		return 0, 0, badReq("ids must not be empty")
+	}
+	if len(ids) > 500 {
+		return 0, 0, badReq("bulk cap is 500 ids per call")
+	}
+	switch action {
+	case "transition":
+		for _, id := range ids {
+			if _, aerr := s.Transition(ctx, actor, project, id, to, note); aerr != nil {
+				failed++
+				s.log.Warn("bulk defect transition failed", "id", id, "err", aerr.Error())
+				continue
+			}
+			applied++
+		}
+	case "category":
+		if !validCategory(category) {
+			return 0, 0, badReq("invalid category %q", category)
+		}
+		tx, terr := s.db.Write.BeginTx(ctx, nil)
+		if terr != nil {
+			return 0, 0, terr
+		}
+		defer func() { _ = tx.Rollback() }()
+		for _, id := range ids {
+			res, xerr := tx.ExecContext(ctx,
+				`UPDATE defects SET category = ?, updated_at = ? WHERE id = ? AND project_id = ?`,
+				category, nowMillis(), id, project)
+			if xerr != nil {
+				return 0, 0, xerr
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				applied++
+				if err := triageRow(tx, project, id, "", actor, firstNonEmpty(note, "category → "+category)); err != nil {
+					return 0, 0, err
+				}
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, 0, err
+		}
+		s.auditf(ctx, actor, "defect.bulk", "defects", nil, map[string]any{"action": action, "count": applied})
+	default:
+		return 0, 0, badReq("action must be transition or category, got %q", action)
+	}
+	return applied, failed, nil
+}
+
+// --- links & scopes -----------------------------------------------------------
+
+// AddLink links one case (N:M).
+func (s *Service) AddLink(ctx context.Context, actor, project, defectID, caseID string) error {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	seq := ids.NewEventSequencer()
+	if _, err := s.defectTx(ctx, tx, project, defectID); err != nil {
+		return err
+	}
+	if err := s.linkCaseTx(ctx, tx, seq, project, defectID, caseID, actor); err != nil {
+		return err
+	}
+	if err := triageRow(tx, project, defectID, "", actor, "link case "+caseID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.auditf(ctx, actor, "defect.link", "defect:"+defectID, nil, caseID)
+	return nil
+}
+
+// RemoveLink drops one case link.
+func (s *Service) RemoveLink(ctx context.Context, actor, project, defectID, caseID string) error {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := s.defectTx(ctx, tx, project, defectID); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx,
+		`DELETE FROM defect_links WHERE defect_id = ? AND case_id = ?`, defectID, caseID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return notFound("link", caseID)
+	}
+	seq := ids.NewEventSequencer()
+	if err := emit(tx, seq, EventDefectUpdated, project, "", actor, map[string]any{
+		"defectId": defectID, "change": "unlink", "caseId": caseID,
+	}); err != nil {
+		return err
+	}
+	if err := triageRow(tx, project, defectID, "", actor, "unlink case "+caseID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.auditf(ctx, actor, "defect.unlink", "defect:"+defectID, caseID, nil)
+	return nil
+}
+
+// parseScopes parses ["label:severity=blocker", "rsql:branch==main", "project:acme"].
+func parseScopes(specs []string) ([]DefectScope, *ingest.APIError) {
+	var out []DefectScope
+	for _, sp := range specs {
+		i := strings.IndexByte(sp, ':')
+		if i <= 0 || i == len(sp)-1 {
+			return nil, badReq("scope %q must be type:value (label:… | rsql:… | project:…)", sp)
+		}
+		typ, val := sp[:i], strings.TrimSpace(sp[i+1:])
+		sc := DefectScope{ScopeType: typ, ScopeValue: val}
+		switch typ {
+		case ScopeLabel:
+			if val == "" {
+				return nil, badReq("label scope needs name or name=value")
+			}
+		case ScopeRSQL:
+			if _, err := MatchProps(val, map[string]string{}); err != nil {
+				return nil, badReq("rsql scope %q: %v", val, err)
+			}
+		case ScopeProject:
+			if val == "" {
+				return nil, badReq("project scope needs a project id")
+			}
+		default:
+			return nil, badReq("scope type %q must be label|rsql|project", typ)
+		}
+		out = append(out, sc)
+	}
+	return out, nil
+}
+
+func addScopeTx(ctx context.Context, tx *sql.Tx, defectID string, sc DefectScope) error {
+	_, err := tx.ExecContext(ctx,
+		`INSERT INTO defect_scopes (id, defect_id, scope_type, scope_value) VALUES (?, ?, ?, ?)`,
+		ids.New(), defectID, sc.ScopeType, sc.ScopeValue)
+	return err
+}
+
+// AddScope attaches one scope rule to a defect.
+func (s *Service) AddScope(ctx context.Context, actor, project, defectID, typ, value string) error {
+	scopes, aerr := parseScopes([]string{typ + ":" + value})
+	if aerr != nil {
+		return aerr
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := s.defectTx(ctx, tx, project, defectID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO defect_scopes (id, defect_id, scope_type, scope_value) VALUES (?, ?, ?, ?)`,
+		ids.New(), defectID, scopes[0].ScopeType, scopes[0].ScopeValue); err != nil {
+		return fmt.Errorf("add scope: %w", err)
+	}
+	seq := ids.NewEventSequencer()
+	if err := emit(tx, seq, EventDefectUpdated, project, "", actor, map[string]any{
+		"defectId": defectID, "change": "scope", "scope": typ + ":" + value,
+	}); err != nil {
+		return err
+	}
+	if err := triageRow(tx, project, defectID, "", actor, "add scope "+typ+":"+value); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.auditf(ctx, actor, "defect.scope", "defect:"+defectID, nil, typ+":"+value)
+	return nil
+}
+
+// RemoveScope drops one scope rule.
+func (s *Service) RemoveScope(ctx context.Context, actor, project, defectID, scopeID string) error {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := s.defectTx(ctx, tx, project, defectID); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx,
+		`DELETE FROM defect_scopes WHERE id = ? AND defect_id = ?`, scopeID, defectID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return notFound("scope", scopeID)
+	}
+	if err := triageRow(tx, project, defectID, "", actor, "remove scope "+scopeID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.auditf(ctx, actor, "defect.unscope", "defect:"+defectID, scopeID, nil)
+	return nil
+}
+
+func firstNonEmpty(ss ...string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
