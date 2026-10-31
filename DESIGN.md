@@ -97,15 +97,21 @@ passed/amber/failed hues. **Syntax/ANSI + decorative 1–5:** inherit Allure val
 
 ## Fonts
 
-**App chrome: our own pairing — IBM Plex Sans (UI) + JetBrains Mono (code, ids, hashes).**
-Rationale: fonts are not coupled to the viewer variable system, so an own typeface is pure
-brand expression at zero compatibility cost; IBM Plex Sans brings real dev-tool character
-and excellent tabular figures (`font-variant-numeric: tabular-nums` on all tables) for our
-data density. Self-hosted subset woff2 in the SPA bundle (no external font fetches —
-air-gap friendly, ~100 KB gz). **Embedded viewer keeps its bundled PTRootUI** (Allure's
-surface). Plugin mounts inherit the host surface's font via the bridge. One family pair
-per surface; never mix within a surface. Docs site keeps the Zensical theme's own
-typography.
+**One pairing everywhere — IBM Plex Sans (UI) + JetBrains Mono (code, ids, hashes) —
+across the web app, the embedded/served Allure reports, and the docs site.** We control
+all three surfaces, so a single type system is the strongest brand position; IBM Plex Sans
+brings real dev-tool character and excellent tabular figures
+(`font-variant-numeric: tabular-nums` on all tables). Self-hosted latin-subset woff2
+(~136 KB total; no external font fetches — air-gap friendly):
+
+* **Web app**: subset bundled in the SPA (Vite asset).
+* **Embedded/served reports**: `brand.css` (the same file that rebinds the brand palette
+  slots) also overrides the shell's font stack — the report reads as Testorama; PTRootUI
+  stays in the vendored bundle only as an unused fallback (strip-at-vendor is optional).
+  Covered by the golden fetch-contract test.
+* **Docs site**: `docs/assets/fonts.css` (`extra_css`) with the same woff2s in
+  `docs/assets/fonts/`.
+* Plugin mounts inherit the host surface's font via the bridge.
 
 ## Web components & the embedded viewer
 

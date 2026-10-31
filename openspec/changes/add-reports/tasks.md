@@ -1,7 +1,8 @@
 ## 1. Vendored viewer
 
 - [ ] 1.1 Vendor pinned @allurereport/web-awesome dist + VENDORED.md (version, upgrade
-      checklist); serve at /report-viewer/{launchId}/ (immutable per vendored version)
+      checklist); serve at /report-viewer/{launchId}/ (immutable per vendored version);
+      inject brand.css (brand palette slots + unified font stack per DESIGN.md)
 - [ ] 1.2 Golden fetch-contract fixture (headless recording) + CI gate
 
 ## 2. Synthesizer

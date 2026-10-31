@@ -13,6 +13,9 @@ edit_uri = "edit/main/docs/"          # "edit on GitHub" button → docs/ on mai
 
 # Config lives in docs/, so docs_dir is "."; output → docs/_site
 docs_dir = "."
+
+# Self-hosted unified typography (DESIGN.md)
+extra_css = ["assets/fonts.css"]
 site_dir = "_site"
 
 # Fail builds on warnings even without --strict (Zensical ≥ 0.0.53)
