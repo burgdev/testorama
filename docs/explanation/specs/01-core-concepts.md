@@ -42,7 +42,10 @@ phase. The API never exposes a bare `status` field on launches.
   adapters; the JUnit parser never emits it — 02.)
 * Case flaky rollup (specified now, computed by aggregates in M1): `flaky%` = launches with the
   flaky flag / launches with ≥ 1 result, trailing window (default 30 launches or 90 d, per
-  project config). Rebuild recomputes identically (03 golden test).
+  project config). **The window is anchored to the case's `last_seen`, not wall-clock now** —
+  recomputes are pure functions of stored rows (rebuild parity, no time-slide pseudo-drift);
+  a stale case keeps its last window instead of decaying. Rebuild recomputes identically
+  (03 golden test).
 
 ## Grouping (two metadata axes, no hardcoded dimensions)
 
