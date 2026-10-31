@@ -2,13 +2,19 @@
 // against a synthetic registry, echo/unsupported headers through the real
 // server, and the golden fixture gate — a fixed scenario replayed per
 // supported version and canonically compared (sorted keys, normalized
-// floats, volatile fields scrubbed). A diff without a new dated version
-// fails the build; the red-probe test proves the gate actually reds.
+// floats, volatile fields scrubbed). The scenario spans the JSON surface,
+// both CSV export variants (streaming under the cap, async 202 + job over
+// it — the gate env pins the cap at one row to hit both with the fixture),
+// and the health/projects envelopes; text/csv responses pin the header
+// line + row count (values embed volatile ids/timestamps). A diff without
+// a new dated version fails the build; the red-probe test proves the gate
+// actually reds.
 package server_test
 
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -22,6 +28,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/burgdev/testorama/internal/apiversion"
 	"github.com/burgdev/testorama/internal/config"
@@ -269,7 +276,11 @@ var gateScrub = map[string]bool{
 	"id": true, "launchId": true, "batchId": true, "caseId": true, "firstSeenLaunchId": true,
 	"createdAt": true, "updatedAt": true, "finishedAt": true, "heartbeatAt": true,
 	"lastSeen": true, "firstSeen": true,
-	"next": true, // keyset cursor encodes volatile timestamps
+	"lastLaunchAt": true, // projects list embeds the newest launch timestamp
+	"next":         true, // keyset cursor encodes volatile timestamps
+	// async export job envelopes embed the volatile job id in several
+	// fields; the envelope shape (not the id) is the contract
+	"job": true, "statusUrl": true, "downloadUrl": true,
 }
 
 // gateStep is one scenario request. The scenario is fixed: identical input
@@ -277,16 +288,23 @@ var gateScrub = map[string]bool{
 type gateStep struct {
 	name    string
 	method  string
-	path    string // {launch}/{batch}/{case} instantiated from captures
+	path    string // {launch}/{batch}/{case}/{export} instantiated from captures
 	query   string
 	headers map[string]string
 	body    []byte
 	files   func(t *testing.T) map[string][]byte // multipart when set
 	capture func(t *testing.T, body map[string]any, vars map[string]string)
+	// waitFor, when set, retries the request (bounded) until it returns
+	// true on the decoded body — for the async export job's terminal state.
+	waitFor func(body map[string]any) bool
+	// postProcess mutates the canonicalized gate response after the step,
+	// for fields that are legitimately racy at response time.
+	postProcess func(t *testing.T, resp *gateResp)
 }
 
 func gateScenario() []gateStep {
 	return []gateStep{
+		{name: "health", method: "GET", path: "/api/v1/health"},
 		{name: "create-launch", method: "POST", path: "/api/v1/projects/gateproj/launches",
 			body: []byte(`{"external_ref":"gate-1","title":"Fixture gate"}`),
 			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
@@ -333,6 +351,37 @@ func gateScenario() []gateStep {
 			}},
 		{name: "cases", method: "GET", path: "/api/v1/projects/gateproj/cases"},
 		{name: "case-history", method: "GET", path: "/api/v1/projects/gateproj/cases/{case}/results"},
+		// CSV variant, streaming path: one launch ≤ the gate's one-row cap,
+		// so this answers 200 text/csv (header line + row count pinned).
+		{name: "launches-list-csv", method: "GET", path: "/api/v1/projects/gateproj/launches",
+			query: "format=csv"},
+		// CSV variant, async path: three results > the cap → 202 + job
+		// envelope; the job id is volatile (scrubbed) and the job state
+		// observed at 202 time is scheduling-dependent (queued/running/done)
+		// — blank it; the polled terminal state is pinned by the next step.
+		{name: "launch-results-csv-202", method: "GET", path: "/api/v1/projects/gateproj/launches/{launch}/results",
+			query: "format=csv",
+			postProcess: func(t *testing.T, resp *gateResp) {
+				if d, ok := resp.Body.(map[string]any); ok {
+					if data, ok := d["data"].(map[string]any); ok {
+						data["status"] = "<job-state-at-202-is-racy>"
+					}
+				}
+			},
+			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
+				data, _ := body["data"].(map[string]any)
+				if id, _ := data["job"].(string); id != "" {
+					vars["{export}"] = id
+				} else {
+					t.Fatal("launch-results-csv-202: no job id in 202 body")
+				}
+			}},
+		{name: "export-status", method: "GET", path: "/api/v1/exports/{export}",
+			waitFor: func(body map[string]any) bool {
+				data, _ := body["data"].(map[string]any)
+				return data != nil && data["status"] == "done"
+			}},
+		{name: "export-download", method: "GET", path: "/api/v1/exports/{export}/download"},
 		{name: "properties", method: "GET", path: "/api/v1/projects/gateproj/properties"},
 		{name: "facets", method: "GET", path: "/api/v1/projects/gateproj/facets", query: "facet=status"},
 		{name: "suggest", method: "GET", path: "/api/v1/query/suggest",
@@ -340,6 +389,7 @@ func gateScenario() []gateStep {
 		{name: "filter-create", method: "POST", path: "/api/v1/projects/gateproj/filters",
 			body: []byte(`{"name":"Gate fails","filter":"status==failed"}`)},
 		{name: "filter-list", method: "GET", path: "/api/v1/projects/gateproj/filters"},
+		{name: "projects-list", method: "GET", path: "/api/v1/projects"},
 		{name: "close", method: "POST", path: "/api/v1/projects/gateproj/launches/{launch}/close"},
 		{name: "upload-after-close-409", method: "POST", path: "/api/v1/projects/gateproj/uploads",
 			headers: map[string]string{"X-Launch-Ref": "gate-1"},
@@ -363,6 +413,27 @@ func gateBody(raw []byte) (any, error) {
 	return apiversion.Canonicalize(v, nil), nil
 }
 
+// csvSummary pins a text/csv response's contract without its volatile
+// values: the header line (column names and their order — a header or
+// format change reds the gate) plus the data-row count. Row values embed
+// per-run ids and clock timestamps, so they deliberately stay out. Types
+// are JSON-shaped ([]any / int64) so golden round-trips DeepEqual cleanly.
+func csvSummary(raw []byte) (any, error) {
+	r := csv.NewReader(bytes.NewReader(raw))
+	records, err := r.ReadAll()
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return nil, fmt.Errorf("csv: empty body (no header line)")
+	}
+	hdr := make([]any, len(records[0]))
+	for i, c := range records[0] {
+		hdr[i] = c
+	}
+	return map[string]any{"csvHeader": hdr, "dataRows": int64(len(records) - 1)}, nil
+}
+
 type gateResp struct {
 	Status int `json:"status"`
 	Body   any `json:"body"`
@@ -377,7 +448,7 @@ type goldenDoc struct {
 // version, returning the canonical response set.
 func runGateScenario(t *testing.T, e *env, version string) map[string]*gateResp {
 	t.Helper()
-	vars := map[string]string{"{launch}": "", "{batch}": "", "{case}": ""}
+	vars := map[string]string{"{launch}": "", "{batch}": "", "{case}": "", "{export}": ""}
 	steps := map[string]*gateResp{}
 	for _, st := range gateScenario() {
 		path := st.path
@@ -390,43 +461,76 @@ func runGateScenario(t *testing.T, e *env, version string) map[string]*gateResp 
 		if st.query != "" {
 			u += "?" + st.query
 		}
-		var rdr io.Reader
+		var payload []byte
 		if st.body != nil {
-			rdr = bytes.NewReader(st.body)
+			payload = st.body
 		}
 		if st.files != nil {
 			body, ct := multipartBody(t, st.files(t))
-			rdr = bytes.NewReader(body)
+			payload = body
 			if st.headers == nil {
 				st.headers = map[string]string{}
 			}
 			st.headers["Content-Type"] = ct
 		}
-		req, err := http.NewRequest(st.method, u, rdr)
-		if err != nil {
-			t.Fatalf("%s: %v", st.name, err)
+		// One attempt, or many while waitFor is unsatisfied (async export
+		// job): every retry rebuilds the request so the body reader is fresh.
+		var resp *http.Response
+		var raw []byte
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			var rdr io.Reader
+			if payload != nil {
+				rdr = bytes.NewReader(payload)
+			}
+			req, err := http.NewRequest(st.method, u, rdr)
+			if err != nil {
+				t.Fatalf("%s: %v", st.name, err)
+			}
+			req.Header.Set(apiversion.HeaderVersion, version)
+			for k, v := range st.headers {
+				req.Header.Set(k, v)
+			}
+			resp, err = e.client.Do(req)
+			if err != nil {
+				t.Fatalf("%s: %v", st.name, err)
+			}
+			raw, _ = io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if st.waitFor == nil {
+				break
+			}
+			var probe map[string]any
+			if json.Unmarshal(raw, &probe) == nil && st.waitFor(probe) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: never reached the awaited state; last body: %.200s", st.name, raw)
+			}
+			time.Sleep(50 * time.Millisecond)
 		}
-		req.Header.Set(apiversion.HeaderVersion, version)
-		for k, v := range st.headers {
-			req.Header.Set(k, v)
-		}
-		resp, err := e.client.Do(req)
-		if err != nil {
-			t.Fatalf("%s: %v", st.name, err)
-		}
-		raw, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
 
 		// Every scenario response is served at the requested version.
 		if got := resp.Header.Get(apiversion.HeaderVersion); got != version {
 			t.Errorf("%s: echo = %q, want %q", st.name, got, version)
 		}
 
-		body, cerr := gateBody(raw)
+		// JSON bodies canonicalize; text/csv bodies pin header line + row
+		// count (row values embed volatile ids/timestamps).
+		var body any
+		var cerr error
+		if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/csv") {
+			body, cerr = csvSummary(raw)
+		} else {
+			body, cerr = gateBody(raw)
+		}
 		if cerr != nil {
 			t.Fatalf("%s: canonicalize: %v (raw: %.200s)", st.name, cerr, raw)
 		}
 		steps[st.name] = &gateResp{Status: resp.StatusCode, Body: body}
+		if st.postProcess != nil {
+			st.postProcess(t, steps[st.name])
+		}
 		if st.capture != nil {
 			var decoded map[string]any
 			if err := json.Unmarshal(raw, &decoded); err != nil {
@@ -501,6 +605,12 @@ func loadGateGolden(t *testing.T, path string) map[string]*gateResp {
 	return want
 }
 
+// gateExportOpts pins the CSV export cap at one row so the small gate
+// fixture crosses it on the results list (3 rows > cap → async 202 + job)
+// while the launch list (1 row ≤ cap) takes the streaming path — both CSV
+// export variants without inflating the fixture.
+func gateExportOpts(c *config.Config, _ *ingest.Options) { c.ExportCapRows = 1 }
+
 // TestAPIVersionFixtureGate is the CI contract (spec 10): the fixed
 // scenario replays against every supported version and the canonically
 // compared response set must match the committed golden. Any response
@@ -510,7 +620,7 @@ func TestAPIVersionFixtureGate(t *testing.T) {
 	reg := apiversion.Default()
 	for _, version := range reg.Codes() {
 		t.Run(version, func(t *testing.T) {
-			e := newEnv(t, nil)
+			e := newEnv(t, gateExportOpts)
 			got := runGateScenario(t, e, version)
 			path := gateGoldenPath(version)
 			if *updateGolden {
@@ -552,7 +662,7 @@ func TestAPIVersionFixtureGate(t *testing.T) {
 // committed golden. The injection lives in the test, so production code is
 // never actually changed — the "revert" is automatic.
 func TestAPIVersionFixtureGateRedsOnShapeChange(t *testing.T) {
-	e := newEnv(t, nil)
+	e := newEnv(t, gateExportOpts)
 	got := runGateScenario(t, e, "latest")
 
 	// Inject 1: field rename (data → items) in the list envelope.
@@ -567,6 +677,13 @@ func TestAPIVersionFixtureGateRedsOnShapeChange(t *testing.T) {
 	if d, ok := got["launch-detail"].Body.(map[string]any); ok {
 		d["unexpectedField"] = true
 	}
+	// Inject 3: CSV header change (id → guid column rename) in the
+	// streaming CSV step — the header line is part of the pinned contract.
+	if d, ok := got["launches-list-csv"].Body.(map[string]any); ok {
+		if h, ok := d["csvHeader"].([]any); ok && len(h) > 0 {
+			h[0] = "guid"
+		}
+	}
 
 	if _, err := os.Stat(gateGoldenPath("latest")); err != nil {
 		t.Skipf("golden not generated yet (run -update-golden first): %v", err)
@@ -577,7 +694,7 @@ func TestAPIVersionFixtureGateRedsOnShapeChange(t *testing.T) {
 		t.Fatal("injected shape change was NOT detected — the fixture gate is toothless")
 	}
 	joined := strings.Join(diffs, "\n")
-	for _, step := range []string{"launches-list", "launch-detail"} {
+	for _, step := range []string{"launches-list", "launch-detail", "launches-list-csv"} {
 		if !strings.Contains(joined, step) {
 			t.Errorf("expected the gate to flag %s; diffs:\n%s", step, joined)
 		}

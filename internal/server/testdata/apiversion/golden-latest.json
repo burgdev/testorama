@@ -201,6 +201,41 @@
         "verdict": ""
       }
     },
+    "export-download": {
+      "status": 200,
+      "body": {
+        "csvHeader": [
+          "id",
+          "case_id",
+          "stable_key",
+          "status",
+          "name",
+          "full_name",
+          "duration_ms",
+          "start_ms",
+          "stop_ms",
+          "retry_of",
+          "is_latest",
+          "flaky",
+          "seq",
+          "filename",
+          "created_at"
+        ],
+        "dataRows": 1
+      }
+    },
+    "export-status": {
+      "status": 200,
+      "body": {
+        "data": {
+          "downloadUrl": "<scrubbed:downloadUrl>",
+          "error": "",
+          "id": "<scrubbed:id>",
+          "rows": 1,
+          "status": "done"
+        }
+      }
+    },
     "facets": {
       "status": 200,
       "body": {
@@ -265,6 +300,13 @@
         "startedAt": 1767139200000,
         "title": "Fixture gate",
         "verdict": "passed"
+      }
+    },
+    "health": {
+      "status": 200,
+      "body": {
+        "db": "ok",
+        "status": "ok"
       }
     },
     "heartbeat": {
@@ -391,6 +433,18 @@
         }
       }
     },
+    "launch-results-csv-202": {
+      "status": 202,
+      "body": {
+        "data": {
+          "downloadUrl": "<scrubbed:downloadUrl>",
+          "guidance": "result set exceeds the streaming cap; poll the job then download",
+          "job": "<scrubbed:job>",
+          "status": "<job-state-at-202-is-racy>",
+          "statusUrl": "<scrubbed:statusUrl>"
+        }
+      }
+    },
     "launch-upload-noop": {
       "status": 200,
       "body": {
@@ -493,6 +547,46 @@
           "offset": 0,
           "total": 1
         }
+      }
+    },
+    "launches-list-csv": {
+      "status": 200,
+      "body": {
+        "csvHeader": [
+          "id",
+          "external_ref",
+          "title",
+          "lifecycle",
+          "verdict",
+          "finish_reason",
+          "created_at",
+          "started_at",
+          "ended_at",
+          "finished_at",
+          "passed",
+          "failed",
+          "broken",
+          "skipped",
+          "unknown",
+          "total",
+          "flaky",
+          "result_seq"
+        ],
+        "dataRows": 1
+      }
+    },
+    "projects-list": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "createdAt": "<scrubbed:createdAt>",
+            "id": "<scrubbed:id>",
+            "lastLaunchAt": "<scrubbed:lastLaunchAt>",
+            "launches": 1,
+            "name": "gateproj"
+          }
+        ]
       }
     },
     "properties": {
