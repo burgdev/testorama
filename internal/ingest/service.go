@@ -24,6 +24,7 @@ import (
 	"path"
 	"strings"
 
+	testcase "github.com/burgdev/testorama/internal/case"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
@@ -60,10 +61,11 @@ type Options struct {
 
 // Service runs the ingest pipeline against the DB and storage.
 type Service struct {
-	db  *db.DB
-	st  storage.Storage
-	opt Options
-	log *slog.Logger
+	db    *db.DB
+	st    storage.Storage
+	opt   Options
+	log   *slog.Logger
+	cases *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
 }
 
 // NewService builds a Service.
@@ -71,7 +73,8 @@ func NewService(d *db.DB, st storage.Storage, opt Options) *Service {
 	if opt.DiskCapRatio <= 0 {
 		opt.DiskCapRatio = 0.90
 	}
-	return &Service{db: d, st: st, opt: opt, log: slog.Default()}
+	return &Service{db: d, st: st, opt: opt, log: slog.Default(),
+		cases: testcase.NewMaintainer(d, nil)}
 }
 
 // FileInput is one uploaded file (multipart part, zip entry, or JSON body).
@@ -527,6 +530,18 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	defer func() { _ = tx.Rollback() }()
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
 
+	// Outbox ids are monotonic WITHIN this transaction (nonce+seq suffix,
+	// ids.EventSequencer): several events minted in the same millisecond
+	// would otherwise order 50/50 on their random suffixes, so consumers
+	// replaying by id could not rely on emission order. The re-minting
+	// lives here, at the outbox write path — the global id format is
+	// unchanged and standalone events keep plain time-ordered ids.
+	evSeq := ids.NewEventSequencer()
+	emit := func(e events.Event) error {
+		e.ID = evSeq.Next()
+		return s.emit(ctx, tx, e)
+	}
+
 	// Entity first-sighting goes first: a lost race aborts BEFORE any raw
 	// bytes are staged (no orphan storage writes for the loser).
 	if p.projectNew {
@@ -538,7 +553,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			}
 			return out, fmt.Errorf("insert project: %w", err)
 		}
-		if err := s.emit(ctx, tx, events.New(events.ProjectCreated, p.projectID, "",
+		if err := emit(events.New(events.ProjectCreated, p.projectID, "",
 			map[string]any{"project": p.projectID})); err != nil {
 			return out, err
 		}
@@ -555,7 +570,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			}
 			return out, fmt.Errorf("insert launch: %w", err)
 		}
-		if err := s.emit(ctx, tx, events.New(events.LaunchStarted, p.projectID, p.launch.ID,
+		if err := emit(events.New(events.LaunchStarted, p.projectID, p.launch.ID,
 			map[string]any{"externalRef": p.launch.ExternalRef, "title": p.launch.Title})); err != nil {
 			return out, err
 		}
@@ -710,8 +725,24 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// Replaced files: drop the superseded version's indexed rows (counters
 	// recompute below — never double-counted). A replacement that FAILED to
 	// parse keeps the prior version indexed (quarantine hides nothing).
+	replacedCases := map[string]bool{} // case layer recomputes deletions too
 	for i := range out.staged {
 		if out.staged[i].replaced && p.parsed[i].err == nil {
+			rows, derr := tx.QueryContext(ctx, q(
+				`SELECT DISTINCT case_id FROM test_results WHERE launch_id = ? AND filename = ?`),
+				p.launch.ID, out.staged[i].input.Name)
+			if derr != nil {
+				return out, fmt.Errorf("select superseded cases: %w", derr)
+			}
+			for rows.Next() {
+				var cid string
+				if err := rows.Scan(&cid); err != nil {
+					_ = rows.Close()
+					return out, fmt.Errorf("scan superseded case: %w", err)
+				}
+				replacedCases[cid] = true
+			}
+			_ = rows.Close()
 			if _, err := tx.ExecContext(ctx, q(
 				`DELETE FROM test_results WHERE launch_id = ? AND filename = ?`),
 				p.launch.ID, out.staged[i].input.Name); err != nil {
@@ -728,7 +759,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		key, kind := r.StableKey()
 		caseID, ok := caseIDs[key]
 		if !ok {
-			caseID, err = s.ensureCase(ctx, tx, p.projectID, p.launch.ID, r, key, kind, p.now)
+			caseID, err = s.ensureCase(ctx, tx, emit, p.projectID, p.launch.ID, r, key, kind, p.now)
 			if err != nil {
 				return out, err
 			}
@@ -782,7 +813,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				return out, fmt.Errorf("insert label: %w", err)
 			}
 		}
-		if err := s.emit(ctx, tx, events.New(events.ResultIngested, p.projectID, p.launch.ID,
+		if err := emit(events.New(events.ResultIngested, p.projectID, p.launch.ID,
 			map[string]any{"resultId": resultID, "caseId": caseID,
 				"status": string(r.Status), "name": r.Name,
 				"normalizer": r.Normalizer})); err != nil {
@@ -816,18 +847,41 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			events.ReasonImplicitBatch, p.now, p.launch.ID); err != nil {
 			return out, fmt.Errorf("implicit finish: %w", err)
 		}
-		if err := s.emit(ctx, tx, events.New(events.LaunchFinished, p.projectID, p.launch.ID,
+		if err := emit(events.New(events.LaunchFinished, p.projectID, p.launch.ID,
 			map[string]any{"reason": events.ReasonImplicitBatch})); err != nil {
 			return out, err
 		}
 	}
+
+	// Case-layer maintenance (add-case-layer): recompute every case this
+	// batch touched (ingested or superseded) inside the same transaction —
+	// the identical function the rebuild replay and nightly reconcile use,
+	// with case.status_changed events committed atomically (spec 01/03).
+	// After an implicit finish this single call covers the finish hook too.
+	affectedSet := make(map[string]bool, len(caseIDs)+len(replacedCases))
+	for _, caseID := range caseIDs {
+		affectedSet[caseID] = true
+	}
+	for cid := range replacedCases {
+		affectedSet[cid] = true
+	}
+	affected := make([]string, 0, len(affectedSet))
+	for caseID := range affectedSet {
+		affected = append(affected, caseID)
+	}
+	if err := s.cases.Maintain(ctx, tx, p.projectID, p.launch.ID, affected, p.now,
+		testcase.ReasonIngest, emit); err != nil {
+		return out, err
+	}
+
 	return out, tx.Commit()
 }
 
 // ensureCase resolves the stable-key chain to a test_cases row and reports
-// whether the case was first seen now (spec 01).
-func (s *Service) ensureCase(ctx context.Context, tx *sql.Tx, projectID, launchID string,
-	r *model.Result, key, kind string, now int64) (string, error) {
+// whether the case was first seen now (spec 01). emit writes outbox rows
+// through the caller's transaction sequencer (in-tx monotonic ids).
+func (s *Service) ensureCase(ctx context.Context, tx *sql.Tx, emit func(events.Event) error,
+	projectID, launchID string, r *model.Result, key, kind string, now int64) (string, error) {
 	var id string
 	err := tx.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT id FROM test_cases WHERE project_id = ? AND stable_key = ?`),
@@ -850,7 +904,7 @@ func (s *Service) ensureCase(ctx context.Context, tx *sql.Tx, projectID, launchI
 		}
 		return "", fmt.Errorf("insert case: %w", err)
 	}
-	if err := s.emit(ctx, tx, events.New(events.CaseFirstSeen, projectID, launchID,
+	if err := emit(events.New(events.CaseFirstSeen, projectID, launchID,
 		map[string]any{"caseId": id, "stableKey": key, "keyKind": kind})); err != nil {
 		return "", err
 	}
@@ -1333,6 +1387,13 @@ func (s *Service) CreateLaunch(ctx context.Context, projectID, externalRef, titl
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
+	// Same in-tx monotonic id discipline as commitBatch (one sequencer per
+	// transaction; see the comment there).
+	evSeq := ids.NewEventSequencer()
+	emit := func(e events.Event) error {
+		e.ID = evSeq.Next()
+		return s.emit(ctx, tx, e)
+	}
 	if exists, _ := s.projectExists(ctx, projectID); !exists {
 		if _, err := tx.ExecContext(ctx, q(
 			`INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)`),
@@ -1343,7 +1404,7 @@ func (s *Service) CreateLaunch(ctx context.Context, projectID, externalRef, titl
 			} else {
 				return nil, false, s.internalErr(fmt.Errorf("insert project: %w", err))
 			}
-		} else if err := s.emit(ctx, tx, events.New(events.ProjectCreated, projectID, "",
+		} else if err := emit(events.New(events.ProjectCreated, projectID, "",
 			map[string]any{"project": projectID})); err != nil {
 			return nil, false, s.internalErr(err)
 		}
@@ -1359,7 +1420,7 @@ func (s *Service) CreateLaunch(ctx context.Context, projectID, externalRef, titl
 		} else {
 			return nil, false, s.internalErr(fmt.Errorf("insert launch: %w", err))
 		}
-	} else if err := s.emit(ctx, tx, events.New(events.LaunchStarted, projectID, l.ID,
+	} else if err := emit(events.New(events.LaunchStarted, projectID, l.ID,
 		map[string]any{"externalRef": l.ExternalRef, "title": l.Title})); err != nil {
 		return nil, false, s.internalErr(err)
 	}
@@ -1418,6 +1479,11 @@ func (s *Service) FinishLaunch(ctx context.Context, projectID, launchID, finishR
 		}
 		s.emitStandalone(ctx, events.New(events.LaunchFinished, projectID, launchID,
 			map[string]any{"reason": finishReason}))
+		// Case-layer finish hook (add-case-layer): fold any results that
+		// arrived before the explicit finish into the aggregates now that
+		// the retry set is final. Best-effort — the nightly reconcile is
+		// the drift backstop.
+		s.maintainLaunchCases(ctx, projectID, launchID, now, testcase.ReasonFinish)
 	}
 	if len(props) > 0 {
 		s.storeExecutorProps(ctx, launchID, props)
@@ -1427,6 +1493,49 @@ func (s *Service) FinishLaunch(ctx context.Context, projectID, launchID, finishR
 		return nil, s.internalErr(verr)
 	}
 	return v, nil
+}
+
+// maintainLaunchCases recomputes aggregates for every case of one launch at
+// finish (add-case-layer hook). Runs in its own transaction and is
+// best-effort: a failure logs and leaves any drift to the nightly reconcile.
+func (s *Service) maintainLaunchCases(ctx context.Context, projectID, launchID string, now int64, reason string) {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		s.log.Error("case aggregate tx", "launch", launchID, "err", err.Error())
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, s.db.Rebind(
+		`SELECT DISTINCT case_id FROM test_results WHERE launch_id = ?`), launchID)
+	if err != nil {
+		s.log.Error("case aggregate select", "launch", launchID, "err", err.Error())
+		return
+	}
+	var caseIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			s.log.Error("case aggregate scan", "launch", launchID, "err", err.Error())
+			return
+		}
+		caseIDs = append(caseIDs, id)
+	}
+	_ = rows.Close()
+	// Same in-tx monotonic id discipline as commitBatch (one sequencer per
+	// transaction; see the comment there).
+	evSeq := ids.NewEventSequencer()
+	if err := s.cases.Maintain(ctx, tx, projectID, launchID, caseIDs, now, reason,
+		func(e events.Event) error {
+			e.ID = evSeq.Next()
+			return s.emit(ctx, tx, e)
+		}); err != nil {
+		s.log.Error("case aggregate maintain", "launch", launchID, "err", err.Error())
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.log.Error("case aggregate commit", "launch", launchID, "err", err.Error())
+	}
 }
 
 // storeExecutorProps persists finish-body executor context as launch

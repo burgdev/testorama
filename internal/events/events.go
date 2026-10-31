@@ -19,6 +19,7 @@ const (
 	LaunchFinished    = "launch.finished" // reason: explicit|implicit-batch|heartbeat|timeout
 	ResultIngested    = "result.ingested"
 	CaseFirstSeen     = "case.first_seen"
+	CaseStatusChanged = "case.status_changed" // kind: regression|new_failure|recovered|flaky (canonical order, spec 01)
 	AttachmentStored  = "attachment.stored"
 	IngestQuarantine  = "ingest.quarantine"
 	StorageDiskAlarm  = "storage.disk_alarm"

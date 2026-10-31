@@ -1,0 +1,115 @@
+// reconcile: the case-layer drift guard entrypoint (openspec add-case-layer,
+// spec 03 aggregate drift guard). Recomputes every case's aggregates, diffs
+// them against the maintained rows, records the run — and reports drift
+// without rewriting anything.
+//
+// Contract: one-shot mode prints the report and exits 0 on clean / 1 on
+// drift (schedulers and CI can alert on the exit code); --repair re-runs
+// maintenance on the drifted cases first (the upgrade backfill for
+// pre-case-layer deployments and the sanctioned fix for drift) and exits 1
+// when repairs were applied or drift remains; --watch runs the nightly
+// loop (interval from --interval or TESTORAMA_RECONCILE_INTERVAL) and keeps
+// running across transient errors. Dispatched from main.go's `reconcile`
+// case.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	testcase "github.com/burgdev/testorama/internal/case"
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/db"
+)
+
+func reconcileCmd(args []string) error {
+	fs := flag.NewFlagSet("reconcile", flag.ContinueOnError)
+	watch := fs.Bool("watch", false, "run continuously on the reconcile interval (the nightly job)")
+	repair := fs.Bool("repair", false, "before reporting, re-run maintenance on drifted cases (the upgrade backfill: run once when upgrading a pre-case-layer deployment; exit 1 when repairs were applied)")
+	interval := fs.Duration("interval", 0, "reconcile interval for --watch (default $TESTORAMA_RECONCILE_INTERVAL or 24h)")
+	epsilon := fs.Float64("epsilon", testcase.DefaultEpsilon, "drift tolerance for the flaky ratio")
+	detail := fs.Int("detail", 50, "drift entries printed and persisted per run")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("reconcile takes no positional arguments")
+	}
+
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	d, err := db.Open(ctx, cfg.DBURL)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if err := d.Migrate(ctx); err != nil {
+		return err
+	}
+
+	iv := *interval
+	if iv == 0 {
+		if iv, err = testcase.IntervalFromEnv(); err != nil {
+			return err
+		}
+	}
+	m := testcase.NewMaintainer(d, slog.Default())
+
+	if *repair {
+		if *watch {
+			return fmt.Errorf("--repair is a one-shot mode and cannot be combined with --watch (the watch loop is report-only by design)")
+		}
+		rep, repaired, rerr := m.Repair(ctx, *epsilon, *detail)
+		if rerr != nil {
+			return rerr
+		}
+		printReconcileReport(rep)
+		if repaired > 0 {
+			fmt.Printf("repair: rewrote %d case aggregates (no events fired; updated_reason='repair')\n", repaired)
+			return fmt.Errorf("reconcile --repair: %d case aggregates backfilled — re-run to confirm clean", repaired)
+		}
+		if rep.Status == "drift" {
+			return fmt.Errorf("case aggregate drift persists after repair: %d of %d cases", rep.CasesDrifted, rep.CasesChecked)
+		}
+		return nil
+	}
+
+	if !*watch {
+		rep, rerr := m.Reconcile(ctx, *epsilon, *detail)
+		if rerr != nil {
+			return rerr
+		}
+		printReconcileReport(rep)
+		if rep.Status == "drift" {
+			return fmt.Errorf("case aggregate drift: %d of %d cases (report-only; aggregates not rewritten)",
+				rep.CasesDrifted, rep.CasesChecked)
+		}
+		return nil
+	}
+	fmt.Fprintf(os.Stderr, "testorama: reconcile watch (interval %s, epsilon %g)\n", iv, *epsilon)
+	return m.RunLoop(ctx, iv, *epsilon)
+}
+
+func printReconcileReport(rep *testcase.Report) {
+	fmt.Printf("reconcile %s: %d cases checked, %d drifted (epsilon %g, %.3fs)\n",
+		rep.Status, rep.CasesChecked, rep.CasesDrifted, rep.Epsilon,
+		float64(rep.FinishedAt-rep.StartedAt)/1000)
+	if rep.MaxFlakyPctDelta > 0 {
+		fmt.Printf("  max flaky_pct delta: %g\n", rep.MaxFlakyPctDelta)
+	}
+	for _, d := range rep.Drift {
+		b, _ := json.Marshal(d)
+		fmt.Printf("  drift: %s\n", string(b))
+	}
+}

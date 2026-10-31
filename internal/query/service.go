@@ -781,7 +781,12 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 	}
 	sel := "WITH n(now) AS (SELECT ?) SELECT " + caseCols + ", " +
 		caseFields["current_status"].expr + ", " + caseFields["last_seen"].expr + ", " +
-		caseFields["runs"].expr + ", " + caseFields["flaky"].expr + ", " + caseFields["muted"].expr
+		caseFields["runs"].expr + ", " + caseFields["flaky"].expr + ", " + caseFields["muted"].expr + ", " +
+		// add-case-layer: percentiles from the maintained aggregate columns
+		// (same nearest-rank values the maintenance computed from the
+		// per-launch latest durations — no per-request result scan).
+		"COALESCE((SELECT a.duration_p50 FROM case_aggregates a WHERE a.case_id = c.id), 0), " +
+		"COALESCE((SELECT a.duration_p95 FROM case_aggregates a WHERE a.case_id = c.id), 0)"
 	if len(exprs) > 0 {
 		sel += ", " + strings.Join(exprs, ", ")
 	}
@@ -813,7 +818,8 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 			ptrs[i] = &extra[i]
 		}
 		targets := []any{&it.ID, &it.StableKey, &it.KeyKind, &it.Name, &it.FullName,
-			&it.FirstSeenLaunchID, &it.FirstSeen, &cur, &lastSeen, &it.Runs, &flaky, &muted}
+			&it.FirstSeenLaunchID, &it.FirstSeen, &cur, &lastSeen, &it.Runs, &flaky, &muted,
+			&it.P50, &it.P95}
 		targets = append(targets, ptrs...)
 		if err := rows.Scan(targets...); err != nil {
 			return nil, nil, "", s.internalQ(err)
@@ -832,17 +838,6 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 	if err := rows.Err(); err != nil {
 		return nil, nil, "", s.internalQ(err)
 	}
-	// Percentiles from the per-case latest-result duration sets.
-	if len(items) > 0 {
-		ids := make([]string, len(items))
-		for i, it := range items {
-			ids[i] = it.ID
-		}
-		p50, p95 := s.casePercentiles(ctx, ids)
-		for i := range items {
-			items[i].P50, items[i].P95 = p50[items[i].ID], p95[items[i].ID]
-		}
-	}
 	var next string
 	if paging && hasMore && len(items) > 0 {
 		next = encodeCursor(fingerprint, cursorValsFromRow(cols, cursorExtras, items[len(items)-1].ID))
@@ -850,59 +845,10 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 	return items, cols, next, nil
 }
 
-// casePercentiles computes p50/p95 over each case's latest-result
-// durations. One batched IN (...) + GROUP BY-free scan per chunk of case
-// ids replaces the per-case query round-trip; ranks stay Go-side
-// (nearest-rank over the sorted duration set).
-func (s *Service) casePercentiles(ctx context.Context, caseIDs []string) (map[string]int64, map[string]int64) {
-	p50 := map[string]int64{}
-	p95 := map[string]int64{}
-	const chunk = 500 // bound the IN list for both dialects
-	durs := map[string][]int64{}
-	for start := 0; start < len(caseIDs); start += chunk {
-		end := start + chunk
-		if end > len(caseIDs) {
-			end = len(caseIDs)
-		}
-		ids := caseIDs[start:end]
-		args := make([]any, len(ids))
-		for i, id := range ids {
-			args[i] = id
-		}
-		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-			`SELECT case_id, duration_ms FROM test_results WHERE is_latest = 1 AND case_id IN (`+
-				placeholders(len(ids))+`)`), args...)
-		if err != nil {
-			s.log.Error("case percentiles", "err", err.Error())
-			continue
-		}
-		for rows.Next() {
-			var id string
-			var d int64
-			if err := rows.Scan(&id, &d); err == nil {
-				durs[id] = append(durs[id], d)
-			}
-		}
-		_ = rows.Close()
-	}
-	for id, ds := range durs {
-		sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
-		p50[id] = percentile(ds, 50)
-		p95[id] = percentile(ds, 95)
-	}
-	return p50, p95
-}
-
-func percentile(sorted []int64, p int) int64 {
-	if len(sorted) == 0 {
-		return 0
-	}
-	idx := (p*len(sorted) + 99) / 100 // nearest-rank
-	if idx >= len(sorted) {
-		idx = len(sorted) - 1
-	}
-	return sorted[idx]
-}
+// casePercentiles and the Go-side nearest-rank helper lived here before the
+// case layer (add-case-layer): percentiles now come from the maintained
+// case_aggregates columns (internal/case), computed with the same
+// nearest-rank formula at maintenance time.
 
 // ListCases serves GET /projects/{p}/cases.
 func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*ListResult[CaseItem], *ingest.APIError) {

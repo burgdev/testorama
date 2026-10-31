@@ -1291,6 +1291,10 @@ func TestCasePercentilesBatchEquivalence(t *testing.T) {
 	now := time.Now().UnixMilli()
 
 	// cases: c-multi [100,200,300,400], c-one [50], c-pair [10,20], c-none []
+	// One launch per result — the data model allows one is_latest row per
+	// (case, launch), and the case layer (add-case-layer) maintains aggregates
+	// from that shape; direct seeding bypasses ingest, so maintenance runs
+	// explicitly afterwards.
 	sets := map[string][]int64{
 		"multi": {100, 200, 300, 400},
 		"one":   {50},
@@ -1298,8 +1302,10 @@ func TestCasePercentilesBatchEquivalence(t *testing.T) {
 		"none":  nil,
 	}
 	names := []string{"multi", "one", "pair", "none"}
+	var seededCases []string
 	for i, name := range names {
 		caseID := "cs_" + name
+		seededCases = append(seededCases, caseID)
 		launchID := "lc_pct_" + name
 		if _, err := e.dbh.Write.ExecContext(context.Background(),
 			`INSERT INTO launches (id, project_id, external_ref, lifecycle, created_at, cnt_total)
@@ -1314,15 +1320,22 @@ func TestCasePercentilesBatchEquivalence(t *testing.T) {
 		}
 		for j, d := range sets[name] {
 			resID := fmt.Sprintf("rs_%s_%d", name, j)
+			resLaunch := fmt.Sprintf("lc_pct_%s_%d", name, j)
+			if _, err := e.dbh.Write.ExecContext(context.Background(),
+				`INSERT INTO launches (id, project_id, external_ref, lifecycle, created_at, cnt_total)
+				 VALUES (?, 'pct', ?, 'finished', ?, 0)`, resLaunch, fmt.Sprintf("%s-%d", name, j), now+int64(i)+int64(j)); err != nil {
+				t.Fatal(err)
+			}
 			if _, err := e.dbh.Write.ExecContext(context.Background(),
 				`INSERT INTO test_results (id, case_id, launch_id, project_id, stable_key, status, duration_ms,
 				 start_ms, is_latest, flaky, seq, filename, created_at)
 				 VALUES (?, ?, ?, 'pct', ?, 'passed', ?, ?, 1, 0, ?, 'seed.json', ?)`,
-				resID, caseID, launchID, "sk-"+name, d, now+int64(j), j+1, now+int64(j)); err != nil {
+				resID, caseID, resLaunch, "sk-"+name, d, now+int64(j), 1, now+int64(i)+int64(j)); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
+	maintainDirect(t, e, "pct", "", seededCases, nil)
 
 	status, _, body := getJSON(t, e, "/api/v1/projects/pct/cases?order=name:asc")
 	if status != 200 {

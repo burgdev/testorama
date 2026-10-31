@@ -6,21 +6,12 @@ package main
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
-	"net/http"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
-	"github.com/burgdev/testorama/internal/ingest"
-	"github.com/burgdev/testorama/internal/ops"
-	"github.com/burgdev/testorama/internal/server"
-	"github.com/burgdev/testorama/internal/storage"
 	"github.com/burgdev/testorama/internal/version"
 )
 
@@ -35,10 +26,16 @@ func main() {
 		err = serve(os.Args[2:])
 	case "migrate":
 		err = migrateCmd(os.Args[2:])
+	case "reconcile":
+		err = reconcileCmd(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println(version.String())
 	case "openapi":
 		err = openapiCmd(os.Args[2:])
+	case "doctor":
+		err = doctorCmd(os.Args[2:])
+	case "config":
+		err = configCmd(os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -58,86 +55,26 @@ func usage() {
 usage:
   testorama serve    [--addr :8080]   run the HTTP server
   testorama migrate                    apply database migrations and exit
+  testorama reconcile [--watch|--repair]  recompute + diff case aggregates (report-only; exit 1 on drift)
+                                       --repair backfills drifted/pre-migration cases first (upgrade step: run once; exit 1 when repairs were applied)
   testorama openapi                    print the OpenAPI document for the v1 API
+  testorama doctor                     deployment health checks (bind guard, storage, migrations, config drift)
+  testorama config export [--effective]  write the effective config (secrets never exported)
+  testorama config import <file>          validate + merge an exported config file
   testorama version                    print version
 
 configuration (environment):
   TESTORAMA_ADDR          listen address (default ":8080")
   TESTORAMA_DB            sqlite://path | postgres://dsn
   TESTORAMA_STORAGE       fs://dir | s3://bucket/prefix?region=…&endpoint=…
+  TESTORAMA_AUTH          none | single-admin | keys (default keys)
+  TESTORAMA_ADMIN_TOKEN   admin bearer token (default: bootstrap token printed once at first boot)
+  TESTORAMA_CONFIG_DIR    config dir (YAML, hot-reloaded; spec 09 layout)
   TESTORAMA_MAX_BODY      max upload body in MB (default 100)
   TESTORAMA_DISK_CAP      disk-cap alarm ratio, (0,1] (default 0.9)
+  TESTORAMA_RECONCILE_INTERVAL  nightly case reconcile interval (Go duration; default 24h, 0 disables)
+  TESTORAMA_CASE_DURATION_CAP   distinct-duration entries kept per case (default 10000; must match across serve/reconcile/rebuild — exceeding it quantizes durations to power-of-ten ms buckets, percentiles read low by <1 bucket)
 `)
-}
-
-func serve(args []string) error {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	addr := fs.String("addr", "", "listen address (overrides TESTORAMA_ADDR)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	cfg, err := config.FromEnv()
-	if err != nil {
-		return err
-	}
-	if *addr != "" {
-		cfg.Addr = *addr
-	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	d, err := db.Open(ctx, cfg.DBURL)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
-		return err
-	}
-
-	st, err := storage.Open(cfg.StorageURL)
-	if err != nil {
-		return err
-	}
-
-	var checker *ops.Checker
-	if fsys, ok := st.(*storage.FS); ok {
-		checker = ops.NewChecker(fsys.Root())
-	} // s3 backend: no local volume to cap-check; alarm stays off
-
-	svc := ingest.NewService(d, st, ingest.Options{
-		AutoCreateProjects: cfg.AutoCreateProjects,
-		Transforms:         nil, // M0: empty chain — the hook interface ships, no transforms yet
-		Disk:               checker,
-		DiskCapRatio:       cfg.DiskCapRatio,
-	})
-
-	srv := server.New(cfg, d, st, svc, checker)
-	httpSrv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           srv.Handler(),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-
-	errCh := make(chan error, 1)
-	go func() {
-		fmt.Fprintf(os.Stderr, "testorama: listening on %s (db=%s storage=%s)\n",
-			cfg.Addr, dbScheme(cfg.DBURL), dbScheme(cfg.StorageURL))
-		errCh <- httpSrv.ListenAndServe()
-	}()
-
-	select {
-	case err := <-errCh:
-		if !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		return httpSrv.Shutdown(shutdownCtx)
-	}
-	return nil
 }
 
 func migrateCmd(args []string) error {

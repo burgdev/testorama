@@ -88,15 +88,22 @@ var resultFields = map[string]fieldDef{
 // Go-side only (filtering on them is rejected with guidance — they need
 // full duration sets that SQL paging cannot bound).
 var caseFields = map[string]fieldDef{
-	"name":           {expr: "c.name", kind: kString},
-	"full_name":      {expr: "c.full_name", kind: kString},
-	"stable_key":     {expr: "c.stable_key", kind: kString},
-	"key_kind":       {expr: "c.key_kind", kind: kVocab, vocab: keyKindVocab},
-	"first_seen":     {expr: "c.first_seen_at", kind: kDateMs},
-	"current_status": {expr: "(SELECT rs.status FROM test_results rs WHERE rs.case_id = c.id AND rs.is_latest = 1 ORDER BY rs.created_at DESC, rs.seq DESC LIMIT 1)", kind: kVocab, vocab: statusVocab, nullable: true},
-	"last_seen":      {expr: "(SELECT MAX(rl.created_at) FROM test_results rl WHERE rl.case_id = c.id)", kind: kDateMs, nullable: true},
-	"runs":           {expr: "(SELECT COUNT(*) FROM test_results rc WHERE rc.case_id = c.id AND rc.is_latest = 1)", kind: kNumber},
-	"flaky":          {expr: "EXISTS(SELECT 1 FROM test_results r1 JOIN test_results r2 ON r2.case_id = r1.case_id AND r2.launch_id = r1.launch_id AND r2.status <> r1.status WHERE r1.case_id = c.id)", kind: kBool},
+	"name":       {expr: "c.name", kind: kString},
+	"full_name":  {expr: "c.full_name", kind: kString},
+	"stable_key": {expr: "c.stable_key", kind: kString},
+	"key_kind":   {expr: "c.key_kind", kind: kVocab, vocab: keyKindVocab},
+	"first_seen": {expr: "c.first_seen_at", kind: kDateMs},
+	// add-case-layer: case stats read the maintained case_aggregates columns.
+	// The COALESCE fallbacks are CONSTANTS ('' / 0), not live computation:
+	// cases that predate the aggregate layer (or lost their row) read as
+	// empty/zero until `testorama reconcile --repair` backfills real values
+	// — the one-shot upgrade step (see internal/case doc). For maintained
+	// rows the semantics are byte-identical to the former per-request
+	// expressions.
+	"current_status": {expr: "COALESCE((SELECT a.current_status FROM case_aggregates a WHERE a.case_id = c.id), '')", kind: kVocab, vocab: statusVocab, nullable: true},
+	"last_seen":      {expr: "COALESCE((SELECT a.last_seen FROM case_aggregates a WHERE a.case_id = c.id), 0)", kind: kDateMs, nullable: true},
+	"runs":           {expr: "COALESCE((SELECT a.runs FROM case_aggregates a WHERE a.case_id = c.id), 0)", kind: kNumber},
+	"flaky":          {expr: "COALESCE((SELECT a.flaky_ever FROM case_aggregates a WHERE a.case_id = c.id), 0) > 0", kind: kBool},
 	"muted":          {expr: "EXISTS(SELECT 1 FROM mutes mu WHERE mu.case_id = c.id AND (mu.until IS NULL OR mu.until > (SELECT now FROM n)))", kind: kBool},
 	"id":             {expr: "c.id", kind: kString},
 }
