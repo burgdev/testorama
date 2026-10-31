@@ -60,6 +60,11 @@ add), test selection/ML.
 * APIs are born versioned (Stripe-style pins); docs are generated, not hand-copied.
 * Boring ops: one binary, one config dir, one job registry — cron optional.
 
+## Future (specced, post-1.0)
+
+Terminal dashboard (`testorama dash`): launch tables, drill-down, live SSE in a
+terminal — nobody in the space has a TUI; optional SSH serving (`ssh dash@host`).
+
 ## Non-goals (v1)
 
 Test runner/orchestration · manual test-case editor · ML triage · server-side report

@@ -34,3 +34,6 @@ docs/explanation/architecture.md + docs/explanation/specs/.
 6. **Final catch-up review: claude opus/sonnet** — one pass over the accumulated
    changes once quota allows (no per-change claude reviews; glm-5.2 retired)
 7. Visual verification (claude with vision) for UI changes
+
+Post-1.0 explorations (specced, not scheduled): add-tui-dashboard (terminal
+dashboard over the API; Bubble Tea; SSH-serve as follow-up).
