@@ -26,9 +26,10 @@ run *args: build
 docker tag="testorama:dev":
     docker build -t {{tag}} .
 
-# Docs: preview the Zensical site (uv-managed dev dependency)
-docs:
-    uv run zensical serve -f docs/mkdocs.yml
+# Docs: preview the Zensical site (uv-managed dev dependency).
+# Optional port arg (just docs 8123); default picks a free port automatically.
+docs port="":
+    @port="{{port}}";     if [ -z "$port" ]; then port=$(uv run python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); fi;     echo "docs: serving on http://127.0.0.1:$port";     uv run zensical serve -f docs/mkdocs.yml --dev-addr 127.0.0.1:$port
 
 # Docs: strict build (CI gate, add-documentation-site)
 docs-build:
