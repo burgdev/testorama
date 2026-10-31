@@ -1,0 +1,17 @@
+## 1. Aggregates
+
+- [ ] 1.1 Aggregate tables + incremental update on result ingest / launch finish
+- [ ] 1.2 Flaky rollup (spec-01 definition), duration stats, regression/recovered detection
+      feeding case.status_changed kinds
+
+## 2. Reconcile
+
+- [ ] 2.1 Nightly reconcile job (full recompute + diff + drift metric/warning)
+- [ ] 2.2 Rebuild integration: aggregates recompute deterministically (ties into storage-ops
+      parity test)
+
+## 3. Tests & commit
+
+- [ ] 3.1 Integration: aggregate correctness on a scripted scenario (incl. retries,
+      late results), reconcile drift detection, event kinds end-to-end
+- [ ] 3.2 Dual review, fix, commit

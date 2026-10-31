@@ -1,0 +1,17 @@
+## 1. Query API
+
+- [ ] 1.1 RSQL tokenizer/parser/SQL compiler (property joins, types, dates, in/out lists)
+- [ ] 1.2 Endpoints: launches/results/cases/properties/facets/suggest + saved filters CRUD
+- [ ] 1.3 Paging (limit/offset + keyset cursor), group_by/top-N, CSV streaming export
+
+## 2. Live events
+
+- [ ] 2.1 SSE handler: multiplexed topics, outbox replay, resume:reset, proxy headers
+- [ ] 2.2 Finish detection loop (heartbeat timeout, implicit batch finish wiring)
+- [ ] 2.3 Live delta endpoint (?since= ETag polling fallback)
+
+## 3. Tests & commit
+
+- [ ] 3.1 Integration: RSQL semantics matrix (incl. negation/absent), CSV export size,
+      SSE resume across reconnect, finish reasons end-to-end with real uploads
+- [ ] 3.2 Dual review, fix, commit
