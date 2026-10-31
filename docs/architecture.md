@@ -1,9 +1,24 @@
-# testorama — architecture
+# testorama — architecture (v2)
 
 Self-hosted, Allure-native test-results platform: aggregation + query + live launches + reports + plugins.
-This doc defines the target architecture for v1 and the migration from the Python PoC (`lib/testorama`).
+Evolved from the v1 doc after design review (see §0). PoC: `lib/testorama` (Python/Litestar) — concept
+source, not a schema/architecture constraint.
 
-Research date: 2026-10. Sources cited inline; license claims verified against the repositories' LICENSE files.
+Research date: 2026-10. License and product claims verified against the linked sources.
+
+---
+
+## 0. Decision log v1 → v2
+
+| Topic | v1 | v2 (this doc) | Why |
+|---|---|---|---|
+| Report generation | allure3 embedded in-process (TS) | **Decoupled**: CI build step, optional renderer sidecar, or fully dynamic data mode | Backend language becomes free; user's Jenkins already generates reports |
+| Report integration | generate per launch | **Three modes**: link-only / artifact / dynamic (§2) | "just link" must stay a first-class mode |
+| Backend language | TypeScript | **Go recommended** (TS documented as close second, §3) | Polyglot plugins via RPC free the core; smallest/fastest container |
+| Plugins | in-process TS + iframe UI | **Polyglot**: out-of-process RPC plugins (any language) + in-process fast lane + iframe UI (§8) | Company plugins are often closed, company-language, must not force publication |
+| License | "AGPL-3.0 repo" (as-is) | **AGPL-3.0 core + plugin-API exception + Apache-2.0 plugin SDK**; alternatives compared (§11) | Goal: SaaS contributes back; internal use + closed plugins stay free |
+| Config | DB-backed (PoC) | **Config-as-code**: file/git first, DB as runtime overlay; S3 = source of truth, DB rebuildable (§6) | Config in git, test data in S3, reproducible infra |
+| History extras | server-side history.json | same + **cross-branch / merged-launch history** as the first backend-only report extension (§2.3) | Differentiator "only possible with our backend" |
 
 ---
 
@@ -11,268 +26,326 @@ Research date: 2026-10. Sources cited inline; license claims verified against th
 
 ### Paid reference: Allure TestOps (qameta.io)
 
-Production architecture (docs.qameta.io/server/architecture-and-planning): stateless TestOps service +
-**PostgreSQL** (execution data), **RabbitMQ** (async processing), **S3-compatible storage** (artifacts),
-**Redis** (sessions). Feature set:
+Production architecture (docs.qameta.io/server/architecture-and-planning): stateless service +
+**PostgreSQL** (execution data), **RabbitMQ** (async), **S3-compatible storage** (artifacts),
+**Redis** (sessions). Features: live launches (agent `allurectl` watches allure-results, uploads
+per test in real time), test cases as stable entities (`Allure ID`/`testCaseId`, auto+manual),
+test plans, milestones, **defects** (triage queues, automation rules, tracker links),
+dashboards/widgets, teams/roles, SSO, retention, webhooks, integrations (Jira, CI, Slack/Teams).
 
-* Launches with live view, close/rerun, history; upload via `allurectl` agent that **watches
-  allure-results and uploads per test in real time** (help.qameta.io upload flow; qameta.io/blog/allure-ctl).
-* Test cases as stable entities (auto + manual, `Allure ID` / `testCaseId`), smart test cases
-  (docs auto-update from runs), project trees, tags/labels/layers/custom fields.
-* Test plans, milestones, environments, parameters, retries.
-* **Defects**: link failures to issues, triage queues, automation rules (docs.qameta.io deep dive).
-* Dashboards/widgets, teams & roles, SSO, retention policies, public API, webhooks,
-  integrations (Jira, Jenkins/GitLab/GitHub/CircleCI agents, Slack/MS Teams).
-
-### Open source (what exists today)
+### Open source
 
 | Project | License | What it is | Gap we fill |
 |---|---|---|---|
-| [Allure Report 3](https://github.com/allure-framework/allure3) | Apache-2.0 (verified) | TS rewrite of the report: plugin system (Awesome UI), `allure watch` real-time local report, JSONL history, npm `allure` CLI | Local single-run report, no server, no cross-run query |
-| [Allure Report Storage](https://github.com/allure-framework/allure-report-storage) | Apache-2.0 (verified) | Self-hosted publisher: finished HTML reports + history links; Docker (SQLite+disk) or Worker (D1+R2), optional S3 | Stores reports, not rows; no query API, no dashboards, no live |
-| [ReportPortal](https://github.com/reportportal/reportportal) | Apache-2.0 + 2 paid features (verified) | TestOps platform: live log streaming, AI triage, analytics | ~8 JVM services + Postgres + RabbitMQ + MinIO; GBs of RAM — opposite of "small container" |
-| [allure-docker-service](https://github.com/fescobar/allure-docker-service) | MIT | allure2-in-a-box: `send-results` → `generate-report`, projects, keep-history | No cross-run query, no test-case layer, no live, no plugins |
-| [sorry-cypress](https://github.com/sorry-cypress/sorry-cypress) | MIT | Cypress dashboard alternative (MongoDB); Currents.dev is its SaaS sibling | Cypress-only, no allure |
-| Kiwi TCMS / TestLink | FOSS test management | Manual-first TMS | Not automation-native, no allure ingestion |
+| [Allure Report 3](https://github.com/allure-framework/allure3) | Apache-2.0 | TS report: plugin system (Awesome UI), `allure watch`, JSONL history, npm `allure` CLI | Local single-run report, no server, no cross-run query |
+| [Allure Report Storage](https://github.com/allure-framework/allure-report-storage) | Apache-2.0 | Publishes finished HTML reports + history; SQLite+disk or D1+R2, optional S3 | Stores reports, not rows; no query, no live |
+| [ReportPortal](https://github.com/reportportal/reportportal) | Apache-2.0 + 2 paid features | Live log streaming, AI triage, analytics | ~8 JVM services + PG + RabbitMQ + MinIO; GBs RAM |
+| [allure-docker-service](https://github.com/fescobar/allure-docker-service) | MIT | allure2-in-a-box, keep-history | No cross-run query, no cases, no live, no plugins |
+| [sorry-cypress](https://github.com/sorry-cypress/sorry-cypress) | MIT | Cypress dashboard (MongoDB) | Cypress-only |
+| Kiwi TCMS / TestLink | FOSS TMS | Manual-first test management | Not automation-native |
 
-### Positioning
-
-**testorama = Allure-native, single-container TestOps-lite.**
-Ingest any allure-results (or JUnit/CTRF) from any framework → queryable per-test history → live
-launch view → on-finish Allure 3 report rendered in-process → plugins (issues, notifications, …).
-Better than every OSS aggregation option (query + history + live + auth + retention + S3 + plugins),
-~80% of TestOps' daily-use surface without its operational weight.
+**Positioning:** Allure-native, single-container TestOps-lite — ingest anything → queryable
+per-test history → live launches → reports in any of three integration modes → polyglot plugins.
+Better than every OSS aggregation option; ~80% of TestOps' daily-use surface at ~1% ops cost.
 
 ---
 
-## 2. Stack decision: TypeScript (Node or Bun)
+## 2. Report integration: three modes (never write a viewer)
 
-1. **Allure 3 is TypeScript** (github.com/allure-framework/allure3): the generator (`allure` npm
-   CLI, Apache-2.0) runs in-process in the same runtime — **no JVM** (allure2 is Java), no shelling
-   out, shared model code for parsing/normalizing allure results.
-2. One language for server, UI, agent, and **plugins** (plugin authors get one target).
-3. Small container: Bun or node:slim image ≈ 100–150 MB, idle RAM well under 100 MB for our workload
-   (SQLite + file I/O + SSE). Allure 3 needs only Node.js itself.
-4. SQLite first-class: `better-sqlite3` (sync, WAL) or `libsql`; **Drizzle ORM** with one schema that
-   also runs on Postgres → the SaaS scale-out path without a rewrite.
-5. SSE for live updates (proxy-friendly, trivial with Fastify/Hono); PoC already proved polling
-   `/api/v1/changes` works — SSE is the same idea, push instead of poll.
+The Allure report UI just renders generated data files (`widgets/*.json` — e.g.
+`widgets/default/tree.json` — plus test-case, attachment, global files; `singleFile` mode inlines
+them — verified from plugin-awesome source & issues). That gives us three integration modes:
 
-Python (the PoC: Litestar) stays a valid fallback, but then report generation means spawning the
-Java allure2 or the npm allure3 CLI as a subprocess — bigger image, two runtimes. TS wins on the
-embed axis; porting the PoC's concepts (RSQL engine, schema, link templates) is days, not months.
+### 2.1 Link-only (PoC mode, keep forever)
 
-**Keep from the PoC (assets, not throwaway):** RSQL/FIQL query engine + chip filter UI (a genuine
-differentiator — nobody in OSS has it), property discovery + config, link templates & settings
-namespaces, `(group, build_order)` idempotent run identity → becomes `(project, launch)`,
-CSV + Prometheus `/metrics`, JUnit parser, no-build Vue dashboard (evolve to Vite when needed).
+Launch carries `report_url` to wherever CI already published a report (Jenkins, file server,
+Report Storage). testorama indexes results for query/history, links out for viewing.
+Zero rendering, zero coupling. Plugins can still decorate the link row (icons, badge counts).
+
+### 2.2 Artifact mode (decoupled render)
+
+A report is an artifact of a launch, produced by *any* of:
+* **CI build step** — the job that runs tests also runs the renderer and uploads both
+  `allure-results` **and** the generated report dir to storage (`testorama publish`). This is the
+  PoC's existing Jenkins flow, formalized. The core needs no Node, no Java — ever.
+* **Renderer sidecar** (optional small image, only if a team wants server-side rendering of every
+  launch): consumes results from storage, runs the npm `allure` CLI, writes the report back.
+  Can be globally absent; enabled per project.
+* The backend serves stored reports immutable at `/r/{launchId}/` with deep links per test.
+
+### 2.3 Dynamic mode (the "backend-only" extensions)
+
+Serve the report UI shell **once** and synthesize its data files per request from storage/DB.
+Because the data files are plain JSON, any backend language can write them. This unlocks what a
+static report cannot do — the differentiators that are "only possible with our backend":
+
+* **Cross-branch / cross-env history** injected into the trend & history widgets
+  (history.json / JSONL synthesized from DB aggregates, not from one branch's runs).
+* **Merged launches** (same logical run across CI matrix shards) rendered as one report.
+* **Live-ish report** during a run (regenerate data files on demand while viewers watch).
+* **Extra tabs**: extend the served UI by injecting a small script/iframe overlay at serve time
+  (script injection into the shell, not a fork). An upstream `@allurereport/plugin-awesome`
+  extension stays the preferred path; injection is the escape hatch. Keep a contract test suite
+  pinning the data layout per Awesome version (it is an internal contract — treat as such).
+
+Default deployment = **integrated artifact mode with optional extensions**; link-only and dynamic
+are configuration choices per project (`report.mode: link | artifact | dynamic`).
 
 ---
 
-## 3. System overview
+## 3. Stack & language
+
+With rendering decoupled (§2), the core backend is just: HTTP API + SSE, ingestion/parsing,
+SQLite/Postgres, S3, background jobs, plugin host. Any of Go/TS/Python/Rust can do this.
+
+| Criterion | Go | TypeScript (Node/Bun) | Python | Rust |
+|---|---|---|---|---|
+| Image / footprint | **~20–40 MB static binary**, no runtime; <30 MB RAM idle | ~100–180 MB image | ~80–150 MB | smallest+fastest, slowest to build |
+| Plugin lanes | in-process (compiled-in) + **native gRPC host** (hashicorp go-plugin) | in-process JS (trivial, huge author base) + gRPC lanes possible | in-process via pluggy | in-process + tonic gRPC |
+| Dev speed for a solo/small team | high (stdlib covers HTTP/S3/SQLite) | highest for full-stack (one language incl. UI) | high, but weakest runtime | lower |
+| Allure synergy | none needed (§2) | can embed allure3 in-process | can reuse PoC code | none |
+
+**Recommendation: Go core.**
+* Single static binary (CGO-free via `modernc.org/sqlite`) → the smallest, most self-hostable
+  artifact; trivial cross-compilation; lowest idle resources — matches "small container, low
+  resources" without compromise.
+* hashicorp go-plugin (Terraform/Vault/Nomad pattern, battle-tested) gives a **first-class
+  out-of-process, any-language plugin host** — this is the hard part of the plugin story, solved.
+* SSE, multipart upload, S3 SDKs, fsnotify hot-reload: all mature in Go.
+
+**Close second: TypeScript** — choose it instead if (a) you expect most plugins to be written by
+web teams in JS (in-process JS plugins are the lowest-friction lane of all), or (b) you want the
+renderer embedded rather than decoupled. A TS core can still host gRPC/HTTP sidecar plugins, so
+the plugin contract below stays identical either way — **the contract, not the language, is the
+commitment.**
+
+Python: keep the PoC running as ingest reference and for the port; `pluggy` is a fine in-process
+hook system, but the runtime is the weakest fit for an always-on small container. Rust: only if
+you want the project to be Rust.
+
+**UI:** SPA (Vue or React) served by the backend, plus iframe plugin mounts (§8). The PoC's
+no-build Vue approach can carry into early versions; move to Vite when it hurts.
+
+### How much does image size / speed actually matter?
+
+Judge honestly: for a always-on self-hosted daemon, **idle RAM and operational simplicity matter
+more than image MBs** (a 150 MB vs 30 MB image changes nobody's life; 512 MB vs 32 MB RSS on a
+CI box changes some). Go wins both anyway; don't let it veto ecosystem fit — the plugin lane
+decision (in-process JS vs polyglot RPC) is the real fork in the road, and §8 keeps both open.
+
+---
+
+## 4. System overview
 
 ```text
-                CI job / developer machine
-   ┌───────────────────────────────────────────────────────┐
-   │  tests + any allure adapter  →  allure-results/ dir   │
-   │      │ (per-test, as each test finishes)   │ (end)    │
-   │      ▼                                     ▼          │
-   │  testorama agent                zip/multipart batch    │
-   │  (watch dir → POST file)        (final files, retry)   │
-   └──────┼────────────────────────────────────┼───────────┘
-          ▼                                    ▼
-┌───────────────────── testorama (one container) ─────────────────────┐
-│  API  (Fastify or Hono)                                            │
-│    POST /api/v1/projects/:p/launches/:l/results      (live ingest) │
-│    POST /api/v1/projects/:p/uploads  (zip|multipart) (batch ingest)│
-│    GET  /api/v1/{launches|results|cases|properties}  RSQL query    │
-│    GET  /api/v1/events   (SSE: launch/result streams)              │
-│    GET  /r/:launchId/    (served Allure 3 report, immutable)       │
-│    /plugins/:name/...    (plugin mounts)                           │
-│  Ingest pipeline                                                   │
-│    format registry (allure2, allure3, junit, ctrf, …)              │
-│    → normalizer → case resolution (testCaseId/historyId)           │
-│    → DB writer + storage writer → event bus                        │
-│  Report service                                                    │
-│    allure3 in-process: raw files from storage + synthesized        │
-│    history (from DB aggregates) → static report → storage          │
-│  Plugin host (see §7)                                              │
-│  Storage abstraction:  fs://data (default)  |  s3://bucket (any)   │
-│  DB:  SQLite (default, WAL)  →  Postgres (same Drizzle schema)     │
-└────────────────────────────────────────────────────────────────────┘
+              CI job / dev machine
+  ┌────────────────────────────────────────────────────────┐
+  │ tests + any allure adapter → allure-results/           │
+  │   │ per-test (agent watches dir, POSTs file)           │
+  │   │ end-of-run: batch zip  ──  optional: render report │
+  │   │                    (`allure` CLI step) and publish │
+  └───┼──────────────────────────────┼─────────────────────┘
+      ▼                              ▼ results (+ optional report artifact)
+┌─────────────────── testorama core (Go, one static binary) ───────────────────┐
+│ API: ingest (launches/results/attachments) · RSQL query · SSE /events        │
+│      admin (users/keys/retention) · /r/{launch} report serving               │
+│      /plugins/{name}/... mounts                                              │
+│ Ingest: format registry (allure2/3, junit, ctrf…) → normalizer →             │
+│         case resolution (testCaseId/historyId) → DB + storage writers        │
+│ Aggregates: per-case stats, flaky, duration trends → history.json synthesis  │
+│ Plugin host: in-process lane + RPC lane (gRPC/HTTP sidecars, any language)   │
+│ Storage: fs://data (default) | s3:// (any provider)  — source of truth       │
+│ DB: SQLite (default) | Postgres — rebuildable index (§6)                     │
+└──────────────────────────────────────────────────────────────────────────────┘
+        optional renderer sidecar (Node + npm `allure`) — per deployment
 ```
 
-Deployment tiers — same image, env switches:
+Deployment tiers — same binary, env switches:
 
 | Tier | Setup | Resources |
 |---|---|---|
-| T0 self-host | 1 container: app + SQLite + `data/` volume | ~150 MB image, <100 MB RAM |
-| T1 team | compose: app ×1–2 + Postgres + MinIO/S3/R2 | grows with users |
-| T2 SaaS | K8s: stateless replicas, managed PG, S3, Redis pub/sub for SSE fanout, render queue | horizontal |
+| T0 self-host | 1 binary/container + SQLite + `data/` volume | ~30 MB image, <50 MB RAM |
+| T1 team | compose: core + Postgres + MinIO/S3/R2 (+ renderer sidecar) | grows with users |
+| T2 SaaS | K8s: stateless replicas, managed PG, S3, Redis pub/sub SSE fanout, render queue | horizontal |
 
-This mirrors exactly what qameta built for TestOps (PG + RabbitMQ + S3 + Redis) and what
-allure-report-storage chose as its defaults (SQLite + disk, optional S3) — validated pattern,
-minus the mandatory microservices.
+(Mirrors TestOps' PG+RabbitMQ+S3+Redis shape — validated pattern, without mandatory microservices.)
 
 ---
 
-## 4. Where results live: DB vs storage (the core decision)
+## 5. Data: DB vs storage — the core decision
 
-**Both — split by mutability, exactly like TestOps and ReportPortal do in production:**
+**Split by mutability; S3 is the source of truth, DB is a rebuildable index.**
 
-1. **Raw files → object storage (immutable).** Every uploaded byte — `*-result.json`,
-   attachments (screenshots, traces, videos), `executor.json`, `environment.properties`,
-   JUnit XML, the uploaded zip — stored content-addressed under
-   `p/{project}/l/{launchId}/raw/…`. Deduplicated by hash (Playwright traces repeat heavily).
-   Retention: TTL per project (e.g. raw 90d, attachments 30d) with refcounted GC; aggregates
-   survive forever. Today the PoC's `run_files` table keeps only `(kind, filename, content_hash)`
-   and **discards the bytes** — closing that gap is the first migration task (user requirement:
-   PoC content definitely goes to storage).
-2. **Indexed, queryable rows → DB.** Launches, flattened result rows (status, duration, message,
-   storage ref), test-case entities, labels/params, per-case aggregate stats (for flaky detection
-   and duration trends), defects/issues, users/keys/settings/plugins.
-   **Never** put attachment bytes or rendered reports in SQLite/Postgres — keeps the DB small
-   (backup = copy one file), keeps blobs on cheap storage with range requests.
-   Steps tree: keep raw JSON in storage; DB stores the flattened result row (+ optionally a
-   compressed `steps` column for drill-down without a storage round-trip).
-3. **History becomes server-side.** testorama is the source of truth for allure history: it
-   synthesizes `history.json` (allure2) / JSONL (allure3) from DB aggregates at render time.
-   No more CI-side history juggling; trend data is queryable in SQL, not trapped in report files.
+1. **Raw files → object storage, immutable, content-addressed**
+   (`p/{project}/l/{launchId}/raw/…`): every `*-result.json`, attachment (screenshots, traces,
+   videos), `executor.json`, `environment.properties`, JUnit XML, uploaded zips, rendered reports
+   (`…/report/`). Dedup by hash; TTL/retention per project with refcounted GC.
+   ⚠️ The PoC discards bytes today (`run_files` keeps only hashes) — closing this is task #1.
+2. **DB = queryable index only**: launches, flattened result rows, test-case entities,
+   labels/params, aggregate stats (flaky %, duration p50/p95), defects/issues, users, keys.
+   **Never blobs** — DB stays small; backup = copy file; **whole DB is rebuildable** (§6).
+   Steps tree stays in raw JSON (optionally a compressed column for drill-down).
+3. **History is ours**: synthesize `history.json`/JSONL from aggregates at render/publish time —
+   single-branch, cross-branch, or merged-launch (§2.3). Trend data is queryable SQL, not
+   trapped in report files.
+4. **Idempotency** (proven in PoC): upsert keyed `(launch, filename)` + content hash — safe
+   re-uploads, live re-publishes, agent retries.
 
-Idempotency (proven in the PoC): upsert keyed by `(launch, filename)` + content hash — re-uploads,
-live re-publishes and agent retries are all safe.
+Not rebuildable from raw (defect triage state, saved views, annotations): nightly **state-snapshot
+export** to S3 JSON (§6) — that also is the backup story.
 
 ---
 
-## 5. Live updates during a run
+## 6. Config-as-code and rebuildability
 
-Adapters never change — they keep writing `allure-results/`. testorama adds three ingestion modes:
-
-1. **Agent (primary, live):** `testorama-agent` (npm bin, also usable as GitHub Action / Jenkins
-   step) watches the results dir (chokidar) and POSTs each file the moment it appears, debounced
-   and batched (same model as TestOps' `allurectl` — "upload the test results in real time from a
-   build job"; qameta's own blog warns against drowning the server with per-file HTTP, hence
-   batching). Carries launch context: project, launch id or `(group, build_order)`.
-2. **Batch upload (zero-agent):** zip/multipart POST at end of run — the PoC path.
-3. **Shared volume (zero-agent, live):** bind-mount the results dir into the container;
-   server-side watcher ingests as files appear.
-
-Server side:
-
-* Ingest → event bus → **SSE channels**: `launch.{id}` (counters, new results, status flips),
-  `project.{id}` (launch feed). Replaces the PoC's 10s `/api/v1/changes` polling.
-* **Live launch view = our own UI** reading the DB (status grid, arrivals in real time, current
-  failure list) — this is precisely what TestOps does; the static Allure report is *not* the live
-  view. Optional extension later: agent streams stdout for ReportPortal-style live logs.
-* Launch finish = `executor.json` arrival, explicit `POST …/finish`, or heartbeat timeout →
-  freeze counts, update case aggregates, enqueue report render, fire plugin hooks + webhooks.
+* **Sources & precedence:** defaults < `config/` dir (YAML, in git: `testorama.yaml`,
+  `projects/*.yaml`, `retention.yaml`, `link-templates.yaml`, `property-config.yaml`, …) < env
+  (`TESTORAMA_*`) < DB runtime overrides (explicitly marked as such in the admin UI).
+* The config dir is **watched** (hot-reload), validated on load; bad file = keep last-good + alert.
+* **Export:** `testorama config export > config/testorama.yaml` writes the effective config back
+  in the same schema (the PoC already has YAML/JSON export-import — keep that format as the file
+  format, git-friendly).
+* **Rebuildability contract:** `testorama rebuild --storage s3://bucket` re-ingests all raw
+  prefixes into a fresh DB. Combined with the git config dir, a full environment is reproducible:
+  **git (config) + S3 (raw + report artifacts + state snapshots) = everything.** The DB is a cache.
+* State snapshots (§5.4) to S3 nightly: `s3://…/state/{date}/defects.json`, `saved_views.json`, …
 
 ---
 
-## 6. Reports without writing a viewer
+## 7. Live updates during a run
 
-* On launch finish: pull raw result files from storage (original bytes), synthesize history from
-  DB aggregates, run **Allure 3 in-process** (npm `allure` package — TS, Apache-2.0, Node-only),
-  write static report to storage, serve immutable at `/r/{launchId}/`.
-* The report is an *artifact of a launch*, opened from (or iframed in) testorama's UI. Deep links
-  per test keep working (PoC already resolves allure uids via report history files).
-* Compatibility extras, cheap because we hold the raw bytes: export `history.json` for teams that
-  still run local allure; publish to qameta's Report Storage API if someone wants that view too.
-* Optional "live report" for teams that insist on the Allure UI mid-run: re-render a launch's
-  report on a timer *only while viewers are watching* (cache + debounce) — secondary to the SSE grid.
+Adapters never change — they keep writing `allure-results/`. Ingestion modes:
 
----
+1. **Agent (live):** `testorama-agent` (npm bin / GH Action / Jenkins step) watches the dir
+   (chokidar), POSTs each file as it appears, debounced+batched — allurectl's model
+   ("upload results in real time"; qameta's blog: don't drown the server with per-file HTTP).
+2. **Batch upload (zero-agent):** zip/multipart at end of run (PoC path).
+3. **Shared volume (zero-agent, live):** bind-mount the results dir; server-side watcher.
 
-## 7. Plugin system
-
-Two planes; **mount-first**, as requested.
-
-### Server plugins (per mount, trusted)
-
-npm packages or local dirs, listed in `TESTORAMA_PLUGINS=issue-tracker,flaky-annotator`:
-
-* Register an **encapsulated HTTP sub-app** at `/plugins/{name}/api/…` (Fastify/Hono plugin
-  semantics: own routes, own hooks, isolated 404/error namespace).
-* **Event hooks**: `result.ingested`, `launch.started/finished`, `case.statusChanged` (regression,
-  new failure, flaky), `attachment.stored`, plus cron scheduling.
-* **Own tables** `plugin_{name}_*` via a migration hook; **own settings namespace** rendered in
-  the admin UI (schema declared, not hand-built forms).
-* Installation: volume-mounted dir or npm install at boot — the core image stays slim; plugins
-  are opt-in.
-
-### UI plugins (per mount, sandboxed)
-
-Manifest-declared mounts + **iframe + postMessage RPC bridge** (Grafana-apps model): the host
-provides an auth-scoped API client, theming, and event subscriptions; the plugin can be any stack.
-Mount points: dashboard widget, launch tab, test-case tab, settings page. A server plugin may
-ship its UI manifest in the same package → one install adds both.
-
-### Reference plugins (showcase the platform)
-
-* **issue-tracker** (the requested "issue collection and resolving"): failure fingerprint →
-  match/search existing issues (GitHub/GitLab/Jira) → suggest or auto-link, bi-directional status
-  sync, TestOps-style defect triage queue with state machine (new → known → fixed → verified).
-  Builds directly on the PoC's link templates (create-issue URLs) + tracker tokens from settings.
-* **notifier**: Slack/MS Teams launch summaries (parity with TestOps notifications).
-* **flaky-annotator**: marks unstable cases in PR comments / commit statuses.
-* **rerun-failed**: generate a "rerun only these" plan (allure test plans / `--rerunfailed`).
+Server: ingest → event bus → **SSE** `launch.{id}` (counters, new results, status flips) and
+`project.{id}` feeds (replaces the PoC's 10s polling). **Live view = our own UI** reading the DB
+(status grid streaming, current failure list) — same as TestOps; the Allure report is not the
+live view. Launch finish = `executor.json` arrival | explicit finish | heartbeat timeout →
+freeze counts, update aggregates, fire hooks/webhooks, (optionally) trigger render.
+Optional later: agent streams stdout for ReportPortal-style live logs.
 
 ---
 
-## 8. Data model (v1 sketch)
+## 8. Plugin system (polyglot, closed plugins allowed)
+
+Three lanes behind **one manifest + one versioned API contract**. The contract — not the host
+language — is the commitment, so the backend language can change later without breaking plugins.
+
+### 8.1 RPC lane (any language, default for company plugins)
+
+Out-of-process plugins as **local sidecar processes** speaking gRPC — the
+[hashicorp go-plugin](https://github.com/hashicorp/go-plugin) pattern (Terraform, Vault, Nomad):
+host spawns, health-checks, restarts, negotiates versions over a protobuf contract; plugins in
+Go, TS, Python, Java, Rust, C#… equally first-class.
+* Simpler variant for low-ceremony shops: **HTTP/JSON lane** — plugin is any service (even an
+  existing internal one) registered by URL; host calls hooks, plugin calls back a scoped host API.
+* Sandbox/crash isolation for free; closed-source company plugins trivially.
+
+### 8.2 In-process lane (fast path, host language)
+
+Loaded at boot (config-listed packages): direct DB access, sub-app mounts
+(`/plugins/{name}/api/…`), full-speed hooks. Per the host choice: Go (compiled-in or the
+`plugin` build tag route), TS dynamic-import, or Python `pluggy`-style entry points.
+
+### 8.3 UI lane (any stack, sandboxed)
+
+Manifest-declared mounts + **iframe + postMessage bridge** (Grafana model): dashboard widget,
+launch tab, test-case tab, settings page. Host provides auth-scoped API client, theming, events.
+
+### 8.4 Contract contents
+
+Versioned event hooks: `result.ingested`, `launch.started/finished`, `case.statusChanged`
+(regression/new-failure/flaky), `attachment.stored`, cron. Capabilities: register plugin tables
+(namespaced) or plugin state in S3, register settings schema (rendered in admin UI), register UI
+manifests, add link templates/defect providers. **Plugin SDK published under Apache-2.0** (§11)
+so closed plugins have zero license friction.
+
+### 8.5 Reference plugins
+
+* **issue-tracker** ("issue collection and resolving"): failure fingerprint → search/match issues
+  (GitHub/GitLab/Jira) → suggest/auto-link, bi-directional status sync, defect triage queue with
+  state machine (new → known → fixed → verified). Builds on PoC link templates.
+* **notifier** (Slack/Teams launch summaries), **flaky-annotator** (PR comments),
+  **rerun-failed** (test plans / `--rerunfailed` selection).
+
+---
+
+## 9. Data model (v1 sketch)
 
 ```text
 projects
-launches          id, project, started_by, status(live|finished|closed), build info,
-                  executor json, started/finished, counters, report_ref
+launches          id, project, status(live|finished|closed), build info, executor json,
+                  started/finished, counters, report_ref, report_mode
 launch_properties (launch_id, key, value)            ← environment.properties etc.
 test_cases        id, project, stable_key (testCaseId, historyId fallback),
                   full_name, current_status, stats (flaky%, duration p50/p95, last_seen)
 test_results      id, launch_id, case_id, uuid, status, message, stage, start/stop,
                   retry_of, storage_ref, steps_json?
-test_labels       (result_id, name, value)            ← severity, story, host, …
+test_labels       (result_id, name, value)
 attachments       hash PK, size, mime, refcount
 defects           id, project, fingerprint, title, state, tracker, tracker_key
 defect_links      (defect_id, case_id | result_id)
-users, api_keys, settings, saved_filters, link_templates   ← carried over from PoC
-plugin_{name}_*                                             ← plugin-owned
+users, api_keys, settings, saved_filters, link_templates      ← from PoC
+plugin_{name}_*                                              ← plugin-owned
 ```
 
-Indexes shaped around the two hot queries the PoC already answers well: "results of test X across
-devices/properties" (`test_results.case_id + launch_properties` joins) and "launch feed with
-filters" (launch counters + RSQL over properties).
+Hot queries (proven in PoC): "results of test X across devices/properties"
+(`test_results.case_id` ⨝ `launch_properties`), launch feed with RSQL filters over properties.
 
 ---
 
-## 9. Licensing (verified)
+## 10. Licensing (verified 2026-10)
 
-| Component | License | Using it in testorama (AGPL-3.0 repo) |
-|---|---|---|
-| Allure Report 2 (allure2) | Apache-2.0 — verified (raw LICENSE) | OK; we don't even need it (Allure 3 is TS) |
-| Allure Report 3 + Awesome UI | Apache-2.0 — verified (repo) | OK to embed/run in-process; keep NOTICE attributions in the image |
-| Allure Report Storage | Apache-2.0 — verified | OK; optional publish target |
-| allure-results JSON format | open de-facto standard, documented at allurereport.org | Unrestricted to read/write; qameta explicitly frames Report as an open standard ("with or without Allure TestOps") |
-| Adapters (allure-js/python/java/go…) | Apache-2.0 family (spot-check each at adoption) | We only consume their output files anyway |
-| ReportPortal | Apache-2.0 (+2 paid features) | OK as reference; do not copy their UI wholesale without attribution discipline |
-| sorry-cypress / allure-docker-service | MIT | OK with attribution |
+Goals: **(a)** SaaS/hosted competitors must contribute back; **(b)** internal/corporate use
+completely free, no disclosure burden; **c)** company plugins may stay closed; **(d)** plugin
+ecosystem friction near zero.
 
-* AGPL-3.0 testorama + Apache-2.0 dependencies: one-way compatible, fine; ship third-party
-  LICENSE/NOTICE files in the image and repo.
-* **Trademark**: "Allure" is qameta's brand. Keep the product name *testorama*, describe it as
-  "Allure-compatible / works with allure-results"; do not brand outputs as "Allure X". Nominative
-  use in docs is fine.
+**Recommendation: AGPL-3.0 core + plugin-API exception + Apache-2.0 plugin SDK & proto contract.**
+
+* AGPL-3.0 network copyleft = the strongest practical "SaaS contributes back" mechanism (§13).
+* **Plugin exception** (Grafana precedent): Grafana relicensed core → AGPLv3 in 2021 while
+  keeping "plugins, agents, and certain libraries" Apache-licensed; a proprietary plugin market
+  exists on an AGPL core (grafana.com/blog/grafana-loki-tempo-relicensing-to-agplv3,
+  grafana.com/licensing). We encode it explicitly: linking/using the documented plugin API and
+  proto contract does **not** make a plugin a derivative work of the core; the SDK + `.proto`
+  files are Apache-2.0. Closed company plugins: explicitly fine.
+* Internal use: AGPL's network clause technically triggers source-offer to interacting users —
+  inside a company that's the company's own employees/machines; no external obligation. State
+  this in the FAQ.
+* Housekeeping: CLA + DCO for contributions, trademark policy (name "testorama"; "Allure" is
+  qameta's brand — nominative use only, never brand outputs as "Allure X").
+
+Alternatives compared:
+
+| License | SaaS contribution back | Internal use | Closed plugins | Notes |
+|---|---|---|---|---|
+| **AGPL-3.0 + exception (rec.)** | ✅ strongest | ✅ (FAQ'd) | ✅ explicit | Grafana precedent; dual-license option later |
+| FSL-1.1 (Sentry) | ❌ (bans competing SaaS only) | ✅ | ✅ | Converts to Apache/MIT after 2 yrs; friendlier but no give-back |
+| BSL 1.1 (HashiCorp) | ⚠️ via paid license | ⚠️ non-production default | ✅ | Wrong default for a dev tool; converts after 4 yrs |
+| Elastic License v2 | ❌ (restricts offering as service) | ✅ | ✅ | No give-back, non-OSI |
+| SSPL 13 | ✅✅ | ❌ | ✅ | Non-OSI, toxic to adopters |
+| Apache-2.0 | ❌ | ✅ | ✅ | v1 default; zero protection — rejected given goals |
+
+Third-party components (verified): allure2, allure3 (incl. plugin-awesome), allure-report-storage,
+ReportPortal = Apache-2.0; sorry-cypress, allure-docker-service = MIT. All compatible with an
+AGPL core (one-way), ship with NOTICE attributions. The allure-results JSON format is an open
+de-facto standard (qameta frames Report as an open standard "with or without TestOps").
 
 ---
 
-## 10. Roadmap
+## 11. Roadmap
 
-* **M0 — core platform (TS port + close the storage gap):** monorepo (`apps/server`, `apps/agent`,
-  `packages/core` model+ingest+query, `packages/ui`), storage abstraction (fs + S3), raw bytes
-  persisted, SQLite schema above, allure2/3+junit ingest, RSQL query API, SSE, agent CLI,
-  on-finish allure3 report render.
-* **M1 — test-case layer:** stable cases, history aggregates, flaky & duration trends, synthesized
-  history.json, dashboards/widgets, users + API keys (+ optional OIDC).
-* **M2 — plugins:** server mounts + UI manifests + settings/migrations; ship `issue-tracker`
-  (GitHub/GitLab/Jira) with defect triage; `notifier`.
-* **M3 — scale & TestOps-lite:** Postgres/S3 tier, retention policies, teams/roles, webhooks,
-  test plans & milestones, rerun-failed plans, manual runs via API (no rich editor).
+* **M0 — core:** Go core (or TS per §3 decision): ingest allure2/3 + junit, storage abstraction
+  with raw bytes persisted, SQLite schema, RSQL query API, SSE, agent CLI, `publish` command
+  (results + optional report artifact), link-only mode.
+* **M1 — case layer & history:** stable cases, aggregates, flaky & duration trends, history.json
+  synthesis, dashboards/widgets, users + API keys (+ OIDC opt).
+* **M2 — plugins:** manifest + RPC lane (go-plugin/HTTP) + UI lane + SDK (Apache-2.0);
+  ship `issue-tracker` + `notifier`.
+* **M3 — scale & TestOps-lite:** Postgres/S3 tier, retention, teams/roles, webhooks,
+  dynamic report mode + cross-branch history, test plans/milestones, rerun-failed.
