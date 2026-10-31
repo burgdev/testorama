@@ -1,6 +1,6 @@
 # Result formats
 
-What testorama reads today, field by field: **Allure2** result directories
+What Testorama reads today, field by field: **Allure2** result directories
 (normalizer `allure2@1`) and **JUnit** XML (normalizer `junit@1`). Both are
 auto-detected from file names inside any upload — you never declare the
 format. Everything else in an upload (logs, screenshots, unknown files) is
@@ -70,7 +70,7 @@ of the Ant/JUnit4/5, Surefire/Failsafe, pytest, Jest, and Cypress dialects
 | `testsuite/@timestamp` | ordering anchor | used when a case carries no times; offset-less stamps read as UTC |
 | suite name | `suite` label | nested suites join as `parent / child` |
 
-JUnit carries **no CI metadata**: nothing in the XML tells testorama which
+JUnit carries **no CI metadata**: nothing in the XML tells Testorama which
 launch the run belongs to, so the upload must carry `X-Launch-Ref` (or the
 launch must exist) — the executor.json fallback does not exist for this
 format.

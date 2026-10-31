@@ -10,12 +10,12 @@ a report viewer (architecture §2).
 
 ## Modes (per project: `report.mode: link | embedded`)
 
-**Reorientation (user decision, 2026-10-31):** testorama does NOT build reports. The
+**Reorientation (user decision, 2026-10-31):** Testorama does NOT build reports. The
 integrated report view is the **Allure 3 Awesome UI vendored into our web app** — we ship the
 pinned shell as static assets and **synthesize the data files it fetches** (widgets, tree,
 test-cases, attachments, history) from storage/DB per launch. Allure 2 could be embedded the
 same way but is deprecated upstream — not supported; we re-vendor Awesome with every
-testorama release (results JSON spec is stable; the fetch contract is pinned per vendored
+Testorama release (results JSON spec is stable; the fetch contract is pinned per vendored
 build). CI-step rendering and a renderer sidecar are REMOVED from scope; render hooks become
 a future plugin concern only.
 
@@ -30,7 +30,7 @@ shell immutable, synthesized data files `no-store` with ETag from launch counter
 Launch carries `report_url` plus **named links** (`launch.links`: label + URL list — an
 Allure build, a Playwright/pytest-html report, a video bundle, a Jira ticket, anything a
 user wants one click away). Links are **opaque user input**: any http(s) URL, any format,
-never fetched/parsed/validated by testorama (optional dead-link HEAD check stays off by
+never fetched/parsed/validated by Testorama (optional dead-link HEAD check stays off by
 default). External links are rendered as links (noopener), **never iframed** — only our own
 vendored viewer and plugin mounts get embedded. A user artifact can alternatively be
 **uploaded as a launch attachment** — zips/HTML land in storage and ride the ENTIRE
@@ -58,7 +58,7 @@ per vendored version) and mounted inside our web UI (iframe; route
 * Caching: ETag from (launch counters + case stats hash); live launches re-synthesize on
   demand (data comes straight from the DB — no report build to invalidate).
 * Guardrails (unchanged from the former dynamic mode): **pin & vendor** one Awesome build per
-  testorama release; **golden contract test** records every fetch of that exact build
+  Testorama release; **golden contract test** records every fetch of that exact build
   (headless fixture run) and asserts the synthesizer covers the set; per-launch fallback to a
   clear "report unavailable" view if synthesis misses; branding via Awesome's own options
   (logo/theme/reportName) applied at synthesis time.

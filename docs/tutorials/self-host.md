@@ -1,4 +1,4 @@
-# Self-host testorama (single box)
+# Self-host Testorama (single box)
 
 From zero to a durable single-box deployment (deployment tier T0): one
 container, one volume, SQLite. This is the right shape until you outgrow it —

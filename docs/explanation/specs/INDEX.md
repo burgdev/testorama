@@ -1,4 +1,4 @@
-# testorama — spec suite index
+# Testorama — spec suite index
 
 Working index for the spec suite described in `_work/architecture.md` §0.1.
 Each spec = one capability, reviewable in one sitting, building on the ones above it.

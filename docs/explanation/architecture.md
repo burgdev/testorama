@@ -1,4 +1,4 @@
-# testorama — architecture (v2.6, working draft)
+# Testorama — architecture (v2.6, working draft)
 
 Self-hosted, Allure-native test-results platform: aggregation + query + live launches + reports + plugins.
 Evolved from v1 after design review, independently **reviewed by Claude Opus** (folded into v2.1),
@@ -109,7 +109,7 @@ Two supported modes, one sanctioned input, one opt-in dynamic mode. Per project:
 ### 2.1 Link-only (PoC mode, keep forever)
 
 Launch carries `report_url` to wherever CI already published (Jenkins, file server, Report
-Storage). testorama indexes results for query/history, links out for viewing.
+Storage). Testorama indexes results for query/history, links out for viewing.
 
 ### 2.2 Artifact mode (decoupled render)
 
@@ -122,7 +122,7 @@ A report is an artifact of a launch, produced by:
 
 ### 2.3 The sanctioned input: server-side history synthesis (kept)
 
-We own cross-run history: before/at render time testorama **synthesizes `history.json` (allure2)
+We own cross-run history: before/at render time Testorama **synthesizes `history.json` (allure2)
 / JSONL (allure3)** from DB aggregates — single-branch, cross-branch, or merged-shard — and feeds
 it to the renderer as an *input*. This is a documented input contract (low risk) and delivers the
 "history is ours" differentiator inside genuine Allure reports.
@@ -141,8 +141,8 @@ our backend can inject (cross-branch history, merged shards).
 
 Guardrails that answer the "unversioned internal contract" objection (why v2.1 cut it):
 
-* **Freeze = version**: vendor the exact build (semver-pinned, shipped with testorama); it
-  changes only when testorama upgrades it, on our schedule.
+* **Freeze = version**: vendor the exact build (semver-pinned, shipped with Testorama); it
+  changes only when Testorama upgrades it, on our schedule.
 * **Golden contract test**: on each re-vendor, run the vendored build headless against a fixture,
   record every network fetch (file list + shapes) and assert the synthesizer covers it. The
   recorded fetch set *is* the contract — versioned together with the build.
@@ -236,7 +236,7 @@ cover the trend queries at any realistic self-host scale.
 | Error handling / verbosity | some `if err != nil` noise | richer types, more boilerplate elsewhere |
 | Plugin host (WASM/gRPC) | wazero (pure Go), grpc-go — embeds in the static binary | wasmtime (cgo/native), tonic — equally capable |
 
-**Verdict: Go** (also your preference). Nothing in testorama is CPU-bound enough to pay Rust's
+**Verdict: Go** (also your preference). Nothing in Testorama is CPU-bound enough to pay Rust's
 iteration tax; Rust's wins (size ceiling, no GC) don't matter for an I/O-bound daemon at this
 scale. Revisit only if a hot path emerges (e.g. massive in-process fingerprinting — which the
 WASM lane would handle anyway).
@@ -446,7 +446,7 @@ in-process is realistic). Not a plugin *distribution* mechanism.
 ### 8.3 WASM lane — explained
 
 **What it is:** plugins compiled to a WebAssembly module (`.wasm` file) and executed **inside
-the testorama process** by an embedded runtime — in Go that's **wazero** (pure-Go WASM runtime,
+the Testorama process** by an embedded runtime — in Go that's **wazero** (pure-Go WASM runtime,
 no cgo, still one static binary) or **Extism**, a thin framework on top of wazero that adds
 plugin manifests, host functions, and language PDKs.
 
@@ -455,7 +455,7 @@ plugin manifests, host functions, and language PDKs.
 1. Plugin author writes a normal program in **Go, Rust, TS/JS, Python, C#, Java, Ruby, PHP, Zig…**
    (Extism PDKs exist for all of these), exports a function per hook — e.g.
    `transform_results(json_string) -> json_string` — and compiles to `scrubber.wasm`.
-2. testorama registers the module (config: path/URL + content hash + declared hooks). On each
+2. Testorama registers the module (config: path/URL + content hash + declared hooks). On each
    ingest batch the host **instantiates** (pooled — instantiation is the only real cost, ~µs-ms),
    writes the JSON payload into the module's memory, calls the export, reads the result back.
 3. **Sandbox by construction:** the module gets CPU + a memory cap, and *nothing else*. No file
@@ -565,7 +565,7 @@ names/payloads are identical across lanes, so a later lane is additive, never a 
 * **Tracker-adapter plugins (API tier):** a specialization of the plugin contract with four
   capabilities — `search`, `create`, `read`, `updateState` — plus a settings schema: base URL,
   **token (server-side settings only, never exposed to templates/JS contexts)**, project
-  mapping (testorama project → tracker project), **title/body templates** (same template
+  mapping (Testorama project → tracker project), **title/body templates** (same template
   engine as link templates), state mapping, policies (auto-create vs suggest-only).
 
 **Generic flow (any tracker):** failure → fingerprint match → existing defect? attach result +
@@ -576,7 +576,7 @@ poll/webhook → state mapping → defect state machine → `case.statusChanged`
 #### 8.9.1 Data ownership & sync — local projection, tracker authoritative
 
 * **The tracker stays authoritative for the issue** (title, description, discussion, lifecycle).
-  **testorama's DB is authoritative for everything around it**: the defect entity (fingerprint,
+  **Testorama's DB is authoritative for everything around it**: the defect entity (fingerprint,
   category, triage state), links to cases/results/scopes, occurrence history, analytics.
 * **Why a local projection, not fetch-per-request:**
   * a launch view with 40 failures must not fan out 40 tracker API calls (latency + rate limits);
@@ -601,7 +601,7 @@ poll/webhook → state mapping → defect state machine → `case.statusChanged`
      `testorama` + test name in title) → suggestions in triage UI, human confirms.
   Plus manual: paste an issue URL → adapter parses (project, iid) → link.
 * **The state machine is local and extends the tracker's**: tracker state maps *into* it
-  (opened→known, closed→fixed), but `verified` is testorama's own — the next green run of a
+  (opened→known, closed→fixed), but `verified` is Testorama's own — the next green run of a
   linked case confirms it and auto-unmutes. No tracker can answer that.
 
 #### 8.9.2 Linking granularity — multiple tests, categories, scopes
@@ -721,7 +721,7 @@ What each piece actually buys (stated honestly):
 * Internal use: AGPL's network clause reaches a company's own employees/machines — no external
   obligation; state in FAQ. Self-hosted AGPL *applications* carry far less procurement friction
   than AGPL libraries.
-* Housekeeping: CLA with relicensing grant + DCO, trademark policy (name "testorama";
+* Housekeeping: CLA with relicensing grant + DCO, trademark policy (name "Testorama";
   "Allure" is qameta's brand — nominative use only).
 
 Alternatives: FSL-1.1 (bans competing SaaS, converts to Apache/MIT in 2 yrs, **but no
@@ -744,10 +744,10 @@ Two planes — don't conflate them:
 **Product plane (numbers *about tests*, for users' Grafana):** Prometheus exposition at
 `/metrics` (kept from the PoC): ingest counters, upload outcomes, per-project/per-status run
 gauges, per-case rollups — **cardinality controlled** by the PoC's promoted-property mechanism
-(`property_config.metric`). Grafana owns time-series panels + alerting; testorama owns drill-down.
+(`property_config.metric`). Grafana owns time-series panels + alerting; Testorama owns drill-down.
 CSV/JSON export on query endpoints stays for ad-hoc spreadsheets.
 
-**Self plane (numbers *about testorama*, for operators):** **OpenTelemetry SDK embedded in the Go
+**Self plane (numbers *about Testorama*, for operators):** **OpenTelemetry SDK embedded in the Go
 server** — traces + metrics + logs via OTLP, cheap and standard: spans for the ingest pipeline,
 render jobs, and (important once sidecars exist) every **plugin hook call** with
 plugin/hook/duration/outcome attributes. The Prometheus endpoint doubles as scrape target for

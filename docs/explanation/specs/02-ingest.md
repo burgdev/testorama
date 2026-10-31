@@ -4,7 +4,7 @@ Status: draft v1 · Depends on: 01 · Feeds: 03 (storage writes), 05 (live event
 
 ## Scope
 
-Everything that gets result data into testorama: transport modes, file formats, normalization,
+Everything that gets result data into Testorama: transport modes, file formats, normalization,
 idempotency, the transform pipeline, attachments, size limits, agent protocol.
 
 ## Transport modes (defaults per architecture §7)
@@ -28,7 +28,7 @@ Out-of-order arrival tolerated (results before launch create / executor.json at 
 ## Formats (registry; v1 = allure2 + junit)
 
 **allure2** directory (the results format is shared with Allure 3 — the generations differ
-in report UI and history shape, not in adapter output; testorama ingests both unchanged and
+in report UI and history shape, not in adapter output; Testorama ingests both unchanged and
 is **allure3-ready by design**, synthesizing v3 JSONL history for the embedded viewer and
 v2 history.json for external consumers): `*-result.json` (uuid, name, fullName, status, statusDetails.message/
 trace, stage, steps, parameters, labels, links, start/stop, historyId, testCaseId),

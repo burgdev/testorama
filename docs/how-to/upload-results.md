@@ -1,6 +1,6 @@
 # Upload results
 
-Send test results to testorama over HTTP — from a CI job, a script, or any
+Send test results to Testorama over HTTP — from a CI job, a script, or any
 tool that can POST. All lanes end in the same idempotent pipeline; pick the
 one that matches how your results exist on disk.
 

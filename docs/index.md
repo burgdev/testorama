@@ -1,4 +1,4 @@
-# testorama
+# Testorama
 
 Self-hosted, Allure-native test results platform: aggregate every run, query
 anything, watch launches live, keep Allure reports — with a plugin system for

@@ -1,4 +1,4 @@
-# testorama
+# Testorama
 
 Self-hosted, Allure-native test results platform: aggregate every run, query anything,
 watch launches live, embed Allure reports, extend with plugins. One small Go binary —
@@ -6,9 +6,9 @@ SQLite by default, Postgres + S3 when you grow.
 
 * [PRODUCT.md](PRODUCT.md) — what it is, for whom, positioning, principles
 * [DESIGN.md](DESIGN.md) — design system: brand tokens, logo rules, UX principles
-* [Docs](https://burgdev.github.io/testorama/) — quickstart, how-tos, reference
+* [Docs](https://burgdev.github.io/Testorama/) — quickstart, how-tos, reference
 * [Architecture & specs](docs/explanation/) — decision log + the 13-part spec suite
 * Status: implementation tracked as [OpenSpec changes](openspec/changes/README.md)
 
 AGPL-3.0 core (plugin exception, Apache-2.0 SDK). "Allure" is qameta's trademark;
-testorama is Allure-compatible, not affiliated.
+Testorama is Allure-compatible, not affiliated.

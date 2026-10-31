@@ -4,7 +4,7 @@ Status: draft v1 · Depends on: 04, 09 · Two planes (architecture §11): produc
 
 ## Scope
 
-What testorama exposes about *tests* (users' Grafana) and about *itself* (operators):
+What Testorama exposes about *tests* (users' Grafana) and about *itself* (operators):
 Prometheus metrics, OTel, health, audit surface. Explicitly **not** in scope: OTel as a
 test-result transport (no semantic conventions exist; exporter plugin later).
 

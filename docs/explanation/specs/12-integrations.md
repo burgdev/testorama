@@ -12,9 +12,9 @@ matching & sync, link granularity, plus the notifier/rerun/flaky-annotator plugi
 | Data | Authority |
 |---|---|
 | Issue content (title, description, discussion, lifecycle) | **Tracker** |
-| Defect entity (fingerprint, category, triage state) | **testorama** |
-| Links (defect↔case N:M, result occurrences, scopes) | **testorama** |
-| `verified` state (next green run) | **testorama only** — no tracker can say it |
+| Defect entity (fingerprint, category, triage state) | **Testorama** |
+| Links (defect↔case N:M, result occurrences, scopes) | **Testorama** |
+| `verified` state (next green run) | **Testorama only** — no tracker can say it |
 
 Local projection fields on `defects`: `tracker, tracker_key, tracker_state, tracker_synced_at`
 (stale flag in UI). Never fetch-per-render; lists/analytics read local only.
@@ -75,7 +75,7 @@ manifest `schedules` (07; default every 5 m); closed defect gets one final read 
 cases flagged/muted per policy; `fixed` → unmute. **`fixed → verified` (normative):** with
 explicit case links — every linked case has a green run after `fixed_at` → auto-verified;
 scope-only defects (no explicit links) — no scope-matching failure for `verify_window`
-(default 7 d) → auto-verified; manual verify/void always allowed. (testorama-only transition.)
+(default 7 d) → auto-verified; manual verify/void always allowed. (Testorama-only transition.)
 
 ## Prefill-link tier (no plugin, no token — core)
 

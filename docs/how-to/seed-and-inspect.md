@@ -35,7 +35,7 @@ first sight, `2+` after changed content under the same name. Unknown batch id
 
 ## Read quarantined meaning
 
-Quarantine is testorama's *never silently drop, never half-index* answer:
+Quarantine is Testorama's *never silently drop, never half-index* answer:
 
 - **Parse failure** (one bad `*-result.json` inside a good batch): that file
   is stored under the launch's `quarantine/` prefix with

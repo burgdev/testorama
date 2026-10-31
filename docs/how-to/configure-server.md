@@ -1,6 +1,6 @@
 # Configure the server
 
-Set every knob of the testorama server with environment variables — the
+Set every knob of the Testorama server with environment variables — the
 single static binary has no config file yet (config-as-code lands with the
 `add-auth-config` change). This page lists what exists today, from
 `internal/config` and the CLI.

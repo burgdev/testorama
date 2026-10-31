@@ -1,14 +1,14 @@
-# testorama docs — native Zensical config
+# Testorama docs — native Zensical config
 # Build:   just docs-build  (uv run zensical build -f docs/zensical.toml --strict)
 # Preview: just docs       (uv run zensical serve -f docs/zensical.toml)
 # Reference configs: maplibre/martin, mkdocstrings, beartype (zensical.toml on GitHub)
 
 [project]
-site_name = "testorama"
+site_name = "Testorama"
 site_description = "Self-hosted, Allure-native test results platform"
-site_url = "https://burgdev.github.io/testorama/"   # adjust if hosted elsewhere; needed for social cards/sitemap
-repo_url = "https://github.com/burgdev/testorama"
-repo_name = "burgdev/testorama"
+site_url = "https://burgdev.github.io/Testorama/"   # adjust if hosted elsewhere; needed for social cards/sitemap
+repo_url = "https://github.com/burgdev/Testorama"
+repo_name = "burgdev/Testorama"
 edit_uri = "edit/main/docs/"          # "edit on GitHub" button → docs/ on main
 
 # Config lives in docs/, so docs_dir is "."; output → docs/_site

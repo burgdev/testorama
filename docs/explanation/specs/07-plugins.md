@@ -47,7 +47,7 @@ data:{…}}` (webhook framing). SSE framing (05) = `{id, event, data}` — **one
 once as Go types and **generated into the SDK as JSON Schema** — normative for the wire
 format.
 Consumers must be idempotent (documented; delivery ids enable dedup). Host API callbacks
-(plugin→testorama) use a **scoped plugin token** (least privilege: declared scopes in manifest,
+(plugin→Testorama) use a **scoped plugin token** (least privilege: declared scopes in manifest,
 e.g. `defects:write project:acme`).
 
 **Backpressure (normative):** sync transforms share a per-batch budget (default 10 s across

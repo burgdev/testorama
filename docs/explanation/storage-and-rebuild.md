@@ -1,6 +1,6 @@
 # Storage and rebuild
 
-Why testorama's data plane is shaped the way it is: what gets written where,
+Why Testorama's data plane is shaped the way it is: what gets written where,
 why nothing is ever overwritten, and what that buys you when things go wrong.
 This is the plain-language version of design spec 03; see also
 [Self-host](../tutorials/self-host.md) for the on-disk view.
@@ -59,7 +59,7 @@ stored.
 ## The disk cap: fail loudly, not silently
 
 A CI results box filling its disk is the classic quiet death (SQLite
-corrupts, uploads 500 spuriously). testorama watches the storage volume and
+corrupts, uploads 500 spuriously). Testorama watches the storage volume and
 at `TESTORAMA_DISK_CAP` (default 90%):
 
 - ingest pauses — every upload answers `507 disk-full` with guidance,

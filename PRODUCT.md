@@ -1,4 +1,4 @@
-# PRODUCT.md — what testorama is and is not
+# PRODUCT.md — what Testorama is and is not
 
 One-liner: **self-hosted, Allure-native test results platform** — aggregate every run,
 query anything, watch launches live, embed Allure reports, extend with plugins. One small
@@ -23,7 +23,7 @@ ReportPortal solves it with ~8 JVM services. Self-hosters get nothing in between
 
 ## Positioning
 
-| | testorama | Allure TestOps | ReportPortal | allure-docker-service |
+| | Testorama | Allure TestOps | ReportPortal | allure-docker-service |
 |---|---|---|---|---|
 | Self-host footprint | 1 binary (~30 MB) | service + PG + RabbitMQ + S3 + Redis | ~8 JVM services | report-in-a-box |
 | Queryable per-test history | ✅ | ✅ | ✅ | ❌ |

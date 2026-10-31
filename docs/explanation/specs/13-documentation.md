@@ -83,23 +83,18 @@ docs/
 
 ## Brand tokens (docs + web UI)
 
-**Authoritative source: `/DESIGN.md` at the repo root** (mirror below — update both
-together; a future tooling pass may wire a true single-source include).
+**Authoritative source: `/DESIGN.md` at the repo root.** The system is three-layered and
+shares the **Allure web-components variable vocabulary** (`--palette-*` → `--color-*`,
+`[data-theme="dark"]` switching) so the SPA, the embedded viewer, and plugin UIs speak one
+language: brand ramp (teal/spring/lime/olive from the logo) + teal-tinted neutrals
+(never pure black/white) + **Allure-true status hues** (statuses are never brand-colored,
+brand is never status-colored). Full semantic tables, typography/spacing/motion scales,
+web-component adoption and viewer-branding rules live in DESIGN.md — keep this section a
+pointer plus primitives:
 
-| Token | Hex | Use |
-|---|---|---|
-| `brand.teal` | `#046C73` | light-scheme primary, links, social-card bg |
-| `brand.spring` | `#27CA85` | dark-scheme primary, dark-scheme links |
-| `brand.lime` | `#BDF62E` | dark-scheme accent, highlights on dark |
-| `brand.olive` | `#86b709` | light-scheme accent |
-| `status.passed` | `#16a34a` | result status only |
-| `status.failed` | `#dc2626` | result status only |
-| `status.broken` | `#d97706` | result status only |
-| `status.skipped` | `#6b7280` | result status only |
-
-Status colors follow Allure semantics and stay distinct from brand greens. Logo usage
-rules: mono (currentColor) mark in adaptive chrome; color mark on controlled surfaces
-(favicon self-adapts via in-SVG `prefers-color-scheme`).
+* Brand: `teal-600 #046C73` · `spring-500 #27CA85` · `lime-400 #BDF62E` · `olive-600 #86B709`
+* Status hues: failed red · broken amber · passed green · skipped slate · unknown violet
+  (day/night steps per Allure palette; AA-audited on our neutrals)
 
 ## Style guide (enforced in review checklist)
 
