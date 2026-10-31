@@ -54,10 +54,29 @@ row. Identical traces across matrix shards cost one blob. Refs are **not** refco
      is closed by construction; grace covers the residue.
   3. Per-blob delete time = **max retention over all referrers** (a blob referenced by a
      30-day launch and a keep-forever launch is kept forever).
-* Retention per project: raw TTL (default 90 d); **attachment TTL (default 30 d) is the floor**
-  for a blob — a blob dies with its last referrer, never before that referrer's own keep-window
-  (delete time = max over referrers of referrer retention, defaulting to attachment TTL);
-  reports TTL (default 30 d, regenerate-able); aggregates/DB rows: forever (they're tiny).
+* **Retention is a layered ladder** (per project; config validated monotonic — each layer
+  expires no earlier than the layer above it):
+
+  | Layer (purge what/when) | Default | Notes |
+  |---|---|---|
+  | `attachments.large` — blobs over `max_size` | 7 d | videos/traces; tombstone keeps metadata |
+  | `attachments` — all blobs | 30 d | floor: blob dies with its last referrer (max over referrers) |
+  | `raw.passed` — raw of passed/skipped results | 14 d | failures matter longer than successes |
+  | `raw.failed` — raw of failed/broken/unknown results | 180 d | debugging window |
+  | `result_rows` — result rows | with their raw + 30 d grace | launch keeps counters/verdict/properties + "raw pruned" tombstones |
+  | `launch_rows` — launch metadata rows | 365 d | counters already live in aggregates |
+  | aggregates / case stats | **forever** | tiny; power trends, flaky, history synthesis |
+
+  Rendered reports (artifact mode) are **self-contained** — they stay fully usable until their
+  own `reports` TTL (30 d) even after the raw beneath them is purged.
+* **Transparent compression (storage layer)**: blobs are zstd-compressed before Put
+  (level 3 hot), `content-encoding: zstd` in object metadata, GET decompresses transparently.
+  **Hashing/dedup is over uncompressed bytes** — refs and rebuild stay stable. A cold-recompress
+  pass rewrites blobs older than `compress_after` (default 14 d) at max level under the same
+  key. Expected: allure JSON/traces/logs 5–15x; screenshots/videos ~1x (already compressed —
+  that is what `attachments.large` pruning is for). S3 offers NO transparent compression
+  (verified 2026-10) — enable Intelligent-Tiering on the raw prefix instead (not Glacier:
+  rebuild reads must stay cheap).
 * Crude **disk cap** + manual delete land before full GC in M0 (a pilot box must not fill silently).
 * GC runs in maintenance windows (config), rate-limited deletes, dry-run mode.
 

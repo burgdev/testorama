@@ -1,7 +1,10 @@
 ## 1. GC & retention
 
 - [ ] 1.1 Mark-and-sweep GC (lock, re-check, grace, max-retention-over-referrers, dry-run)
-- [ ] 1.2 Retention config (raw TTL, attachment floor, report TTL) + referrer windows
+- [ ] 1.2 Layered retention ladder (attachments.large / attachments / raw.passed / raw.failed /
+      result_rows / launch_rows) with monotonic validation, status-aware purge walk + tombstones
+- [ ] 1.3 Transparent zstd compression at the Storage boundary (uncompressed-hash addressing,
+      encoding metadata, decompress-on-get) + cold-recompress pass (compress_after)
 
 ## 2. Snapshots & rebuild
 

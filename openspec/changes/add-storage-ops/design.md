@@ -11,5 +11,10 @@ all semantics incl. the rebuild-exclusion list; architecture §12 put full GC po
 
 ## Decisions
 
+- Retention = the spec-03 ladder; the purge driver walks results (status-aware) to their raw
+  and blob refs; monotonicity validated at config load.
+- Compression at the Storage interface boundary (both backends), content-addressed by
+  uncompressed sha256; the cold pass rewrites in place under the same key.
+
 Single maintenance job under DB lock; dry-run mode; rebuild = deterministic-first replay
 (consume derived/ when chain hash matches).

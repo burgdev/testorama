@@ -8,6 +8,25 @@ re-check and a grace period; blob delete time is max retention over referrers.
 - **WHEN** GC runs while a concurrent upload references an old unreferenced blob
 - **THEN** the blob survives (put-if-absent re-write + pre-delete re-check)
 
+### Requirement: Layered retention ladder
+Retention SHALL be configurable as a monotonic ladder (large attachments, attachments,
+passed raw, failed raw, result rows, launch rows; aggregates forever); purged layers leave
+tombstones so launch views and rendered reports stay coherent.
+
+#### Scenario: Passed raw expires first
+- **WHEN** a launch is older than the passed-raw TTL but younger than the failed-raw TTL
+- **THEN** its passed results' raw files are purged, failed raw remains, and the launch view
+  shows counters plus "raw pruned" markers for the passed results
+
+### Requirement: Transparent compression
+Stored blobs SHALL be transparently zstd-compressed (content-addressed by uncompressed hash,
+decompressed on read) with an optional cold-recompress pass for aged blobs; identical
+behavior on fs and S3 backends.
+
+#### Scenario: Compressed round-trip
+- **WHEN** an attachment is stored and later fetched through the storage abstraction
+- **THEN** the fetched bytes equal the original and the stored object is zstd-compressed
+
 ### Requirement: Rebuild
 `testorama rebuild` SHALL reconstruct the DB from storage (raw-internal timestamp order,
 deterministic-first transform replay, newest state snapshot) and emit a rebuild.report;

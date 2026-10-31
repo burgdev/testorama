@@ -6,10 +6,12 @@ mark-and-sweep GC with grace, retention, state snapshots, and the rebuild comman
 
 ## What Changes
 
-GC (lock + pre-delete re-check + put-if-absent interplay), per-project retention (raw/
-attachment floor/report TTL), nightly + manual state snapshots with the authoritative
-rebuild-exclusion list, `testorama rebuild` with rebuild.report and the rebuild-parity
-golden test.
+GC (lock + pre-delete re-check + put-if-absent interplay), the **layered retention ladder**
+(attachments.large, attachments, raw.passed, raw.failed, result rows, launch rows; aggregates
+forever — tombstones keep reports useful), **transparent zstd compression** (hash over
+uncompressed bytes, cold-recompress pass, fs + S3 identical), nightly + manual state snapshots
+with the authoritative rebuild-exclusion list, `testorama rebuild` with rebuild.report and the
+rebuild-parity golden test.
 
 ## Capabilities
 
