@@ -18,8 +18,8 @@ synthesizer SHALL satisfy every recorded path/shape, CI-enforced on every re-ven
 - **THEN** the golden contract test fails before release
 
 ### Requirement: Link-only mode
-Projects MAY use link-only mode pointing at externally hosted reports (incl. allure2 CLI
-builds); embedded and link modes coexist per project.
+The system SHALL support link-only mode pointing at externally hosted reports (incl.
+allure2 CLI builds); embedded and link modes coexist per project.
 
 #### Scenario: Allure 2 report via link
 - **WHEN** a project sets report.mode=link with a report_url to an allure2 build
