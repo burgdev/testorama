@@ -22,3 +22,11 @@ integration tests focused).
 
 Splits and sequencing per the Opus change-set review (2026-10-31); authoritative design:
 docs/explanation/architecture.md + docs/explanation/specs/.
+
+## Per-change pipeline (model assignments)
+
+1. Implementation agent: **pi / zai glm-5.3** (high thinking)
+2. Review #1 (complexity-dependent): **claude opus** (or sonnet for small changes)
+3. Review #2 (fresh context): **pi / zai glm-5.3**
+4. Test agent (integration-first, runs + extends tests): **pi / zai glm-5.3**
+5. Orchestrator commits after reviews pass; visual verification (claude, vision) for UI changes
