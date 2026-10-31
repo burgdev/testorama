@@ -10,14 +10,16 @@ mutes, issue links) on infrastructure you own.
 
 ## Start here
 
-<div class="grid" markdown>
+<div class="grid cards" markdown>
 
-**[Quickstart :material-rocket-launch:](tutorials/quickstart.md)**
-Build the server, upload an Allure results bundle, and see your first launch
-with live counters. Ten minutes, one binary.
+-   **[Quickstart](tutorials/quickstart.md)**
 
-**[Self-host guide :material-server:](tutorials/self-host.md)**
-One container, one volume. Backups, upgrades, and what lives where on disk.
+    Build the server, upload an Allure results bundle, and see your first launch
+    with live counters. Ten minutes, one binary.
+
+-   **[Self-host guide](tutorials/self-host.md)**
+
+    One container, one volume. Backups, upgrades, and what lives where on disk.
 
 </div>
 

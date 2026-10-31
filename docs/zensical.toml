@@ -15,7 +15,7 @@ edit_uri = "edit/main/docs/"          # "edit on GitHub" button → docs/ on mai
 docs_dir = "."
 
 # Self-hosted unified typography (DESIGN.md)
-extra_css = ["assets/fonts.css"]
+extra_css = ["assets/fonts.css", "assets/brand.css"]
 site_dir = "_site"
 
 # Fail builds on warnings even without --strict (Zensical ≥ 0.0.53)
@@ -131,6 +131,12 @@ custom_checkbox = true
 # LLM/AI-agent index of the docs (llms.txt / llms-full.txt) — free, built-in
 [project.plugins.llmstxt]
 full_output = "llms-full.txt"
+
+[project.plugins.llmstxt.sections]
+"Getting started" = ["index.md", "tutorials/*.md"]
+"How-to guides" = ["how-to/*.md"]
+"Reference" = ["reference/*.md"]
+"Explanation" = ["explanation/*.md"]
 
 # Social/OG cards — built-in since 0.0.67 (free here; was Insiders-only in Material)
 [project.plugins.social]

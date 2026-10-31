@@ -1,0 +1,44 @@
+/* Testorama brand palette overrides — deterministic scheme-scoped CSS vars.
+   The theme carries hex values in data-md-color-* attributes but does not emit
+   palette CSS vars for custom hexes; these rules guarantee the brand colors
+   render. Values from DESIGN.md (brand ramp). */
+
+:root {
+  --tor-teal-600: #046c73;
+  --tor-teal-700: #03565c;
+  --tor-spring-500: #27ca85;
+  --tor-spring-600: #1fa96c;
+  --tor-lime-400: #bdf62e;
+  --tor-olive-600: #86b709;
+}
+
+/* Light scheme (default): teal primary, olive accent */
+:root:not([data-md-color-scheme="slate"]) {
+  --md-primary-fg-color: var(--tor-teal-600);
+  --md-primary-fg-color--light: var(--tor-teal-700);
+  --md-primary-fg-color--dark: var(--tor-teal-700);
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: #ffffff;
+  --md-accent-fg-color: var(--tor-olive-600);
+  --md-accent-fg-color--light: var(--tor-olive-600);
+  --md-accent-fg-color--dark: var(--tor-olive-600);
+  --md-typeset-a-color: var(--tor-teal-600);
+}
+
+/* Dark scheme (slate): spring primary, lime accent */
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: var(--tor-spring-500);
+  --md-primary-fg-color--light: var(--tor-spring-600);
+  --md-primary-fg-color--dark: var(--tor-spring-500);
+  --md-accent-fg-color: var(--tor-lime-400);
+  --md-accent-fg-color--light: var(--tor-lime-400);
+  --md-accent-fg-color--dark: var(--tor-lime-400);
+  --md-typeset-a-color: var(--tor-spring-500);
+}
+
+/* Focus ring in brand color (both schemes) */
+.md-typeset a:focus,
+.md-nav__link:focus,
+.md-tabs__link:focus {
+  outline-color: var(--md-primary-fg-color);
+}
