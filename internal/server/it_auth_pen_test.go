@@ -1,0 +1,434 @@
+// TEST-VERIFY pen-test round (change add-auth-config), e2e: adversarial
+// SSE topic encodings over the real server, real-frame cross-project leak
+// check on the live stream, cross-project 404-no-leak for upload batches
+// and /files refs, per-key vs per-IP rate-bucket isolation under a junk
+// burst, corrupt admin-digest repair across a restart, and DSN-credential
+// redaction through the export API.
+package server_test
+
+import (
+	"bufio"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/server"
+	"github.com/burgdev/testorama/internal/storage"
+)
+
+// --- SSE bypass shapes over the real server ---------------------------------------
+
+func TestSSEBypassShapesIntegration(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	_, token := e.createKey(keyBody("scoped", []string{"alpha"}, nil, ""))
+
+	shapes := []struct {
+		label string
+		query string
+		want  int
+	}{
+		{"launch after own project", "/api/v1/events?topics=project.alpha,launch.victim-id", 403},
+		{"launch before own project", "/api/v1/events?topics=launch.victim-id,project.alpha", 403},
+		{"percent-encoded comma", "/api/v1/events?topics=project.alpha%2Claunch.victim-id", 403},
+		{"leading space", "/api/v1/events?topics=%20launch.victim-id", 403},
+		{"trailing space", "/api/v1/events?topics=launch.victim-id%20", 403},
+		{"plus-encoded space", "/api/v1/events?topics=+launch.victim-id", 403},
+		{"repeated param, launch second", "/api/v1/events?topics=project.alpha&topics=launch.victim-id", 403},
+		{"star mixed with launch", "/api/v1/events?topics=*%2Claunch.victim-id", 403},
+		{"bare star", "/api/v1/events?topics=*", 403},
+		{"whitespace-only topics", "/api/v1/events?topics=%20%20", 403},
+		{"repeated param, foreign project second", "/api/v1/events?topics=project.alpha&topics=project.beta", 404},
+	}
+	for _, s := range shapes {
+		status, _, body := e.call("GET", s.query, token, nil, nil)
+		if status != s.want {
+			t.Errorf("%s: %s = %d, want %d: %v", s.label, s.query, status, s.want, body)
+			continue
+		}
+		if raw, _ := json.Marshal(body); strings.Contains(string(raw), "victim-id") {
+			t.Errorf("%s: denial echoes the probed launch id (existence oracle): %v", s.label, body)
+		}
+	}
+	// The own-project stream still opens (the denials did not break the
+	// happy path).
+	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/events?topics=project.alpha", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("own-project stream = %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	buf := make([]byte, 16)
+	if n, _ := resp.Body.Read(buf); n == 0 {
+		t.Fatal("stream produced no immediate bytes")
+	}
+}
+
+// --- real frames: a scoped stream must not carry foreign frames -------------------
+
+// penFrame is one parsed SSE data frame (this file's local reader; the
+// sseConn machinery in it_live_test.go is bound to the env type).
+type penFrame struct{ event, data string }
+
+// penSubscribe opens an authenticated SSE stream and forwards data frames.
+func penSubscribe(t *testing.T, ts *httptest.Server, client *http.Client, path, token string) <-chan penFrame {
+	t.Helper()
+	req, err := http.NewRequest("GET", ts.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		t.Fatalf("subscribe %s = %d, want 200", path, resp.StatusCode)
+	}
+	frames := make(chan penFrame, 256)
+	go func() {
+		defer close(frames)
+		br := bufio.NewReader(resp.Body)
+		var ev string
+		for {
+			line, err := br.ReadString('\n')
+			if err != nil {
+				return
+			}
+			line = strings.TrimRight(line, "\r\n")
+			switch {
+			case strings.HasPrefix(line, "event: "):
+				ev = strings.TrimPrefix(line, "event: ")
+			case strings.HasPrefix(line, "data: "):
+				frames <- penFrame{event: ev, data: strings.TrimPrefix(line, "data: ")}
+				ev = ""
+			}
+		}
+	}()
+	t.Cleanup(func() { resp.Body.Close() })
+	return frames
+}
+
+func TestSSEScopedStreamDeliversNoForeignFramesIntegration(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	_, token := e.createKey(keyBody("scoped", []string{"own"}, nil, ""))
+
+	// Seed one foreign launch first so its id is known for the case-variant
+	// trap below.
+	_, _, b1 := e.admin("POST", "/api/v1/projects/beta/launches",
+		strings.NewReader(`{"external_ref":"iso-beta#1"}`))
+	betaLaunch, _ := b1["id"].(string)
+	if betaLaunch == "" {
+		t.Fatalf("beta seed launch missing id: %v", b1)
+	}
+
+	// Stream A: the key's own project. Stream B: a case-variant launch
+	// topic (LAUNCH.<beta-id>) — the middleware correctly does not treat it
+	// as a launch topic, and the live manager matches topics case-exactly,
+	// so it must deliver NOTHING even while beta events flow.
+	streamA := penSubscribe(t, e.ts, e.client, "/api/v1/events?topics=project.own", token)
+	streamB := penSubscribe(t, e.ts, e.client,
+		"/api/v1/events?topics=LAUNCH."+betaLaunch, token)
+
+	// Generate traffic on both sides of the isolation line.
+	for i, p := range []string{"own", "beta", "own", "beta"} {
+		ref := "iso-" + p + "#" + time.Now().Format("150405.000000000") + string(rune('a'+i))
+		if status, _, body := e.admin("POST", "/api/v1/projects/"+p+"/launches",
+			strings.NewReader(`{"external_ref":"`+ref+`"}`)); status != http.StatusCreated {
+			t.Fatalf("seed launch %s = %d: %v", p, status, body)
+		}
+	}
+
+	var got []penFrame
+	var bFrames int
+	deadline := time.After(2200 * time.Millisecond) // outbox tail polls at 200ms
+collect:
+	for {
+		select {
+		case <-deadline:
+			break collect
+		case f, ok := <-streamA:
+			if ok {
+				got = append(got, f)
+			}
+		case _, ok := <-streamB:
+			if ok {
+				bFrames++
+			}
+		}
+	}
+
+	// A carried the key's own frames…
+	own := 0
+	for _, f := range got {
+		var d map[string]any
+		if err := json.Unmarshal([]byte(f.data), &d); err != nil {
+			t.Fatalf("unparsable frame data: %q", f.data)
+		}
+		if d["project"] != "own" {
+			t.Fatalf("foreign frame on scoped stream: event=%s data=%s", f.event, f.data)
+		}
+		if f.event == "launch.started" {
+			own++
+		}
+	}
+	if own == 0 {
+		t.Fatal("scoped stream delivered no own-project launch.started frames (fixture broken?)")
+	}
+	// …and the case-variant launch stream carried nothing at all.
+	if bFrames != 0 {
+		t.Fatalf("case-variant launch topic delivered %d frames (case-insensitive matching leak?)", bFrames)
+	}
+}
+
+// --- cross-project 404-no-leak: upload batches and /files refs ---------------------
+
+func TestCrossProjectUploadsAndFileRefsNoLeakIntegration(t *testing.T) {
+	e := newAuthEnv(t, nil)
+
+	// Seed a launch + uploaded file in each project via the admin token.
+	seed := func(project, ref string) (batchID, launchID string) {
+		t.Helper()
+		payload, contentType := multipartBody(t, map[string][]byte{"probe.txt": []byte("probe " + project)})
+		req, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/projects/"+project+"/uploads?live=1",
+			strings.NewReader(string(payload)))
+		req.Header.Set("Content-Type", contentType)
+		req.Header.Set("Authorization", "Bearer "+adminToken)
+		req.Header.Set("X-Launch-Ref", ref)
+		resp, err := e.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var body map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&body)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("seed upload %s = %d: %v", project, resp.StatusCode, body)
+		}
+		batchID, _ = body["batchId"].(string)
+		launchID, _ = body["launchId"].(string)
+		if batchID == "" || launchID == "" {
+			t.Fatalf("seed upload response missing ids: %v", body)
+		}
+		return batchID, launchID
+	}
+	alphaBatch, alphaLaunch := seed("alpha", "iso-alpha#1")
+	betaBatch, betaLaunch := seed("beta", "iso-beta#1")
+
+	_, token := e.createKey(keyBody("alpha-only", []string{"alpha"}, nil, ""))
+
+	// Foreign batch status vs genuinely-unknown batch: identical 404s.
+	s1, _, b1 := e.call("GET", "/api/v1/uploads/"+betaBatch, token, nil, nil)
+	s2, _, b2 := e.call("GET", "/api/v1/uploads/no-such-batch-anywhere", token, nil, nil)
+	if s1 != 404 || s2 != 404 || b1["error"] != "batch-not-found" || b2["error"] != "batch-not-found" {
+		t.Fatalf("uploads isolation: %d/%d %v %v", s1, s2, b1, b2)
+	}
+	if fmt.Sprint(b1) != fmt.Sprint(b2) {
+		t.Fatalf("foreign batch 404 differs from unknown batch 404: %v vs %v", b1, b2)
+	}
+	// Own batch is readable (the positive control).
+	if s, _, _ := e.call("GET", "/api/v1/uploads/"+alphaBatch, token, nil, nil); s != 200 {
+		t.Fatalf("own batch status = %d", s)
+	}
+
+	// Foreign /files ref vs never-existing project ref: identical 404s
+	// (message echoes only the caller's probed project name).
+	f1, _, fb1 := e.call("GET", "/files/p/beta/l/"+betaLaunch+"/raw/probe.txt", token, nil, nil)
+	f2, _, fb2 := e.call("GET", "/files/p/beta-never-existed/l/x/raw/probe.txt", token, nil, nil)
+	if f1 != 404 || f2 != 404 || fb1["error"] != "project-not-found" || fb2["error"] != "project-not-found" {
+		t.Fatalf("files isolation: %d/%d %v %v", f1, f2, fb1, fb2)
+	}
+	delete(fb1, "message")
+	delete(fb2, "message")
+	if fmt.Sprint(fb1) != fmt.Sprint(fb2) {
+		t.Fatalf("foreign ref 404 differs from nonexistent ref 404: %v vs %v", fb1, fb2)
+	}
+	// Own file ref is readable; the admin token reads the foreign one too.
+	if s, _, _ := e.call("GET", "/files/p/alpha/l/"+alphaLaunch+"/raw/probe.txt", token, nil, nil); s != 200 {
+		t.Fatalf("own file ref = %d", s)
+	}
+	if s, _, _ := e.call("GET", "/files/p/beta/l/"+betaLaunch+"/raw/probe.txt", adminToken, nil, nil); s != 200 {
+		t.Fatalf("admin foreign file ref = %d", s)
+	}
+}
+
+// --- per-key vs per-IP rate buckets -------------------------------------------------
+
+func TestRateBucketIsolationJunkBurstIntegration(t *testing.T) {
+	e := newAuthEnv(t, func(c *config.Config) {
+		c.RateIngestPerMin = 3
+		c.RateReadPerMin = 1000
+	})
+	_, keyA := e.createKey(keyBody("key-a", []string{"ci"}, nil, ""))
+	_, keyB := e.createKey(keyBody("key-b", []string{"ci"}, nil, ""))
+
+	// Junk burst from this test client's IP (same IP as the valid keys):
+	// 60 invalid tokens, comfortably below the 120/min pre-IP cap so the
+	// burst itself never 429s.
+	junk401, junk429 := 0, 0
+	for i := 0; i < 60; i++ {
+		status, _, _ := e.call("GET", "/api/v1/projects/ci/launches",
+			"tor_junkburstnotarealkey0123456789", nil, nil)
+		switch status {
+		case 401:
+			junk401++
+		case 429:
+			junk429++
+		default:
+			t.Fatalf("junk request = %d, want 401", status)
+		}
+	}
+	if junk429 != 0 {
+		t.Fatalf("junk burst of 60 hit the per-IP cap (cap misconfigured?): 429=%d", junk429)
+	}
+
+	write := func(token, ref string) int {
+		status, _, _ := e.call("POST", "/api/v1/projects/ci/launches", token,
+			strings.NewReader(`{"external_ref":"`+ref+`"}`), nil)
+		return status
+	}
+	// keyA still has its FULL per-key quota after 60 same-IP junk requests:
+	// unauthenticated traffic never consumes a key bucket.
+	for i := 0; i < 3; i++ {
+		if s := write(keyA, "a"+strings.Repeat("x", i+1)); s != 201 {
+			t.Fatalf("keyA write %d after junk burst = %d (junk ate the key bucket?)", i, s)
+		}
+	}
+	// keyA's ingest bucket boundary is real…
+	if s := write(keyA, "a4"); s != 429 {
+		t.Fatalf("keyA 4th write = %d, want 429", s)
+	}
+	// …and keyB — same IP, same project — is untouched by keyA's burst.
+	if s := write(keyB, "b1"); s != 201 {
+		t.Fatalf("keyB write after keyA exhaustion = %d (buckets not isolated per key?)", s)
+	}
+	if s, _, _ := e.call("GET", "/api/v1/projects/ci/launches", keyB, nil, nil); s != 200 {
+		t.Fatalf("keyB read = %d", s)
+	}
+}
+
+// --- corrupt admin digest repaired across a restart ---------------------------------
+
+func TestAdminTokenCorruptDigestReMintsIntegration(t *testing.T) {
+	e := newAuthEnv(t, nil) // env admin token set: no settings row exists
+
+	// Simulate a pre-digest-fix rotation that stored the RAW token at rest.
+	const corrupt = "tor_pre-digest-fix-raw-value-stored-by-old-bug"
+	if _, err := e.dbh.Write.Exec(
+		`INSERT INTO settings (name, value, secret, updated_at, updated_by)
+		 VALUES ('auth.admin_token', ?, 1, 0, 'legacy-rotation')`, corrupt); err != nil {
+		t.Fatal(err)
+	}
+
+	// Restart simulation: fresh server, same DB, NO env admin token. The
+	// corrupt digest must not lock out the admin surface — bootstrap
+	// re-mints and repairs the row (printed once to stderr).
+	objDir := filepath.Join(t.TempDir(), "objects")
+	st, _ := storage.NewFS(objDir)
+	svc := ingest.NewService(e.dbh, st, ingest.Options{AutoCreateProjects: true})
+	cfg2 := &config.Config{
+		Addr: ":0", DBURL: "sqlite://restarted", StorageURL: "fs://" + objDir, DiskCapRatio: 0.9,
+		AutoCreateProjects: true, AuthMode: config.AuthKeys, AdminToken: "",
+		KeyPepper: "integration-pepper",
+	}
+	srv2 := server.New(cfg2, e.dbh, st, svc, nil)
+	ts2 := httptest.NewServer(srv2.Handler())
+	defer ts2.Close()
+
+	var stored string
+	if err := e.dbh.Read.QueryRow(
+		`SELECT value FROM settings WHERE name = 'auth.admin_token'`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored == corrupt {
+		t.Fatal("corrupt raw value still at rest after restart (permanent lockout next boot)")
+	}
+	if len(stored) != 64 {
+		t.Fatalf("repaired digest = %d chars, want 64-hex: %q", len(stored), stored)
+	}
+	if _, err := hex.DecodeString(stored); err != nil {
+		t.Fatalf("repaired digest not hex (bootstrap would fail next boot): %v", err)
+	}
+	if stored == hex.EncodeToString([]byte(adminToken)) {
+		t.Fatal("re-mint reused a known token instead of fresh entropy")
+	}
+
+	// The server is functional: unknown tokens get a clean 401 (bootstrap
+	// did not crash auth), and the newly minted admin token (printed once,
+	// not knowable here) is the only thing that would unlock admin — its
+	// digest is the repaired row.
+	req, _ := http.NewRequest("GET", ts2.URL+"/api/v1/admin/keys", nil)
+	req.Header.Set("Authorization", "Bearer tor_someunknownadmintoken000000000000")
+	resp, err := ts2.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 401 {
+		t.Fatalf("post-repair admin surface = %d, want 401 for unknown tokens", resp.StatusCode)
+	}
+}
+
+// --- export redacts DSN credentials through the API ---------------------------------
+
+func TestConfigExportRedactsDSNCredentialsIntegration(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "testorama.yaml"),
+		[]byte("auth:\n  mode: keys\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := newAuthEnv(t, nil)
+	st, _ := storage.NewFS(filepath.Join(dir, "objects"))
+	svc := ingest.NewService(e.dbh, st, ingest.Options{AutoCreateProjects: true})
+	cfg := &config.Config{
+		Addr:         ":0",
+		DBURL:        "postgres://testorama:dsn-supersecret@db.internal:5432/testorama",
+		StorageURL:   "s3://reports?region=eu-west-1&secret_key=STORAGEKEYEXAMPLE",
+		DiskCapRatio: 0.9, AutoCreateProjects: true, AuthMode: config.AuthKeys,
+		AdminToken: adminToken, KeyPepper: "integration-pepper", EnvSet: map[string]bool{},
+	}
+	mgr, err := config.NewManager(cfg, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := server.NewWithOptions(cfg, e.dbh, st, svc, nil, server.Options{Manager: mgr})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	req, _ := http.NewRequest("GET", ts.URL+"/api/v1/admin/config/export", nil)
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	out := string(raw)
+	if strings.Contains(out, "dsn-supersecret") || strings.Contains(out, "STORAGEKEYEXAMPLE") {
+		t.Fatalf("export leaked DSN/storage credentials:\n%s", out)
+	}
+	if !strings.Contains(out, "postgres://testorama:REDACTED@db.internal:5432/testorama") {
+		t.Fatalf("db DSN shape not preserved for drift triage:\n%s", out)
+	}
+	if !strings.Contains(out, "secret_key=REDACTED") {
+		t.Fatalf("storage secret param not masked:\n%s", out)
+	}
+}

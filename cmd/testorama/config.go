@@ -1,0 +1,99 @@
+// config export / import (spec 09): export writes the EFFECTIVE config in
+// the git-friendly schema (secrets never in output; DB overrides excluded
+// unless --effective); import validates, refuses secrets, reports a diff
+// and merges into the config dir. Both audit-logged when the DB is up.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/db"
+	dbqueries "github.com/burgdev/testorama/internal/db/queries"
+)
+
+func configCmd(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: testorama config export [--effective] | config import <file>")
+	}
+	switch args[0] {
+	case "export":
+		return configExportCmd(args[1:])
+	case "import":
+		return configImportCmd(args[1:])
+	default:
+		return fmt.Errorf("unknown config subcommand %q (export | import)", args[0])
+	}
+}
+
+func configExportCmd(args []string) error {
+	fs := flag.NewFlagSet("config export", flag.ContinueOnError)
+	effective := fs.Bool("effective", false, "include DB runtime overrides (marked '# overridden:db')")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+	mgr, err := config.NewManager(cfg, cfg.ConfigDir, nil)
+	if err != nil {
+		return err
+	}
+	if *effective {
+		// DB overrides complete the chain for the effective view.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if d, derr := db.Open(ctx, mgr.Effective().DBURL); derr == nil {
+			defer d.Close()
+			_ = mgr.SetOverrides(config.NewSettings(d, nil))
+		}
+	}
+	os.Stdout.Write(config.ExportYAML(mgr.Current(), *effective))
+	return nil
+}
+
+func configImportCmd(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: testorama config import <file>")
+	}
+	raw, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+	mgr, err := config.NewManager(cfg, cfg.ConfigDir, nil)
+	if err != nil {
+		return err
+	}
+	diff, err := config.ImportFile(cfg.ConfigDir, raw, mgr.Current())
+	if err != nil {
+		return fmt.Errorf("config import: %w", err)
+	}
+	if len(diff) == 0 {
+		fmt.Println("config import: no effective changes")
+	} else {
+		fmt.Println("config import: changes for the next reload/restart:")
+		for _, line := range diff {
+			fmt.Println("  " + line)
+		}
+	}
+	// Best-effort audit row (the DB may be down; import is still valid).
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if d, derr := db.Open(ctx, mgr.Effective().DBURL); derr == nil {
+		defer d.Close()
+		w := auth.NewAuditWriter(dbqueries.NewRebind(d.Write, d.Rebind))
+		w.Record(ctx, auth.AuditEntry{Actor: "admin", Action: auth.AuditConfigImport,
+			Target: args[0], After: map[string]any{"diff": diff}})
+	}
+	return nil
+}

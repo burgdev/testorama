@@ -1,0 +1,139 @@
+package auth
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
+
+	dbqueries "github.com/burgdev/testorama/internal/db/queries"
+	"github.com/burgdev/testorama/internal/ids"
+)
+
+// Audit actions (spec 08 audit log coverage: key admin, config changes,
+// settings changes; triage/mutes/merges and plugin lifecycle join later).
+const (
+	AuditKeyCreate          = "key.create"
+	AuditKeyRevoke          = "key.revoke"
+	AuditConfigReload       = "config.reload"
+	AuditConfigReloadReject = "config.reload.rejected"
+	AuditSettingsSet        = "settings.set"
+	AuditSettingsDelete     = "settings.delete"
+	AuditConfigExport       = "config.export"
+	AuditConfigImport       = "config.import"
+	AuditAdminBootstrap     = "admin.bootstrap"
+)
+
+// auditBound caps the before/after snapshots (spec 08: bounded) — 4 KiB
+// each, truncated with an explicit marker so truncation is visible.
+const auditBound = 4 << 10
+
+// AuditWriter appends rows to audit_log. Best-effort by design: an audit
+// failure must not fail the audited operation — it logs loudly instead.
+type AuditWriter struct {
+	w   *dbqueries.Queries
+	log *slog.Logger
+}
+
+// NewAuditWriter binds the writer to the write pool.
+func NewAuditWriter(d *dbqueries.Queries) *AuditWriter {
+	return &AuditWriter{w: d, log: slog.Default()}
+}
+
+// AuditEntry is one audit record; Before/After are JSON-snapshotted and
+// bounded by the writer.
+type AuditEntry struct {
+	Actor    string // admin | key:<id> | user:<id> | system
+	Action   string
+	Target   string
+	Before   any
+	After    any
+	SourceIP string
+}
+
+// Record appends the entry (never returns an error — best effort).
+func (a *AuditWriter) Record(ctx context.Context, e AuditEntry) {
+	err := a.w.InsertAudit(ctx, dbqueries.InsertAuditParams{
+		ID: ids.New(), Actor: e.Actor, Action: e.Action, Target: e.Target,
+		OldValue: boundJSON(e.Before), NewValue: boundJSON(e.After),
+		SourceIp: e.SourceIP, CreatedAt: Now().UnixMilli(),
+	})
+	if err != nil {
+		a.log.Error("audit: write failed", "action", e.Action, "err", err.Error())
+	}
+}
+
+// boundJSON marshals v and truncates to the audit bound with a marker.
+func boundJSON(v any) string {
+	if v == nil {
+		return ""
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return `{"error":"unserializable"}`
+	}
+	if len(b) <= auditBound {
+		return string(b)
+	}
+	return string(b[:auditBound]) + `…<truncated>`
+}
+
+// AuditRow is the wire shape of one audit row (admin query surface).
+type AuditRow struct {
+	ID        string `json:"id"`
+	Actor     string `json:"actor"`
+	Action    string `json:"action"`
+	Target    string `json:"target"`
+	Before    string `json:"before,omitempty"`
+	After     string `json:"after,omitempty"`
+	SourceIP  string `json:"source_ip"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+// List queries the audit log (admin surface; newest first).
+func (a *AuditWriter) List(ctx context.Context, limit, offset int64) ([]AuditRow, error) {
+	rows, err := a.w.ListAudit(ctx, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AuditRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, AuditRow{
+			ID: r.ID, Actor: r.Actor, Action: r.Action, Target: r.Target,
+			Before: r.OldValue, After: r.NewValue, SourceIP: r.SourceIp, CreatedAt: r.CreatedAt,
+		})
+	}
+	return out, nil
+}
+
+// Prune deletes audit rows older than the retention window (spec 09
+// retention.audit_days, default 180) and reports how many went. Best-effort
+// like every audit path: a prune failure logs loudly, never fails the
+// caller's sweep. Called from the serve retention tick.
+func (a *AuditWriter) Prune(ctx context.Context, days int) int64 {
+	if days <= 0 {
+		days = DefaultAuditDays
+	}
+	cutoff := Now().AddDate(0, 0, -days).UnixMilli()
+	n, err := a.w.PruneAuditBefore(ctx, cutoff)
+	if err != nil {
+		a.log.Error("audit: prune failed", "err", err.Error())
+		return 0
+	}
+	if n > 0 {
+		a.log.Info("audit: pruned rows past retention", "days", days, "rows", n)
+	}
+	return n
+}
+
+// DefaultAuditDays is the audit retention window when retention.yaml does
+// not set audit_days (spec 09 defaults).
+const DefaultAuditDays = 180
+
+// SourceIP extracts the host part of RemoteAddr (no port in audit rows).
+func SourceIP(remoteAddr string) string {
+	if i := strings.LastIndexByte(remoteAddr, ':'); i > 0 {
+		return remoteAddr[:i]
+	}
+	return remoteAddr
+}

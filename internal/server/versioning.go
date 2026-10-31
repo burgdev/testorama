@@ -52,20 +52,45 @@ func NewWithVersions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inge
 }
 
 // versioned wraps the mux with the resolution middleware. Non-/api/v1
-// paths (the /files read path) are not versioned and pass through.
+// paths (the /files read path) are not versioned and pass through. The
+// KEY PIN resolver completes the spec-10 resolution order:
+// header > key pin > project default > latest.
 func (s *Server) versioned(h http.Handler) http.Handler {
-	return versionMiddleware(s.log, s.versions, s.apiDefault, h)
+	return versionMiddlewarePin(s.log, s.versions, s.apiDefault, s.keyPin, h)
 }
 
 // versionMiddleware is the standalone resolution step so it can be unit
 // tested without a full server.
 func versionMiddleware(log *slog.Logger, reg *apiversion.Registry, deflt string, next http.Handler) http.Handler {
+	return versionMiddlewarePin(log, reg, deflt, nil, next)
+}
+
+// versionMiddlewarePin adds the key-pin stage of the resolution order
+// (spec 08/10): with no Testorama-Version header, a key-pinned version —
+// resolved by pinFn from the request's API key — outranks the project
+// default. pinFn may be nil (pre-auth / unauthenticated paths). Pin
+// flooring follows the removed-version policy (floored header, never a
+// silent brick); only explicit revocation disables a key.
+func versionMiddlewarePin(log *slog.Logger, reg *apiversion.Registry, deflt string,
+	pinFn func(*http.Request) string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isAPIPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		res, err := reg.Resolve(r.Header.Get(apiversion.HeaderVersion), deflt)
+		var res apiversion.Resolution
+		var err error
+		if h := strings.TrimSpace(r.Header.Get(apiversion.HeaderVersion)); h != "" {
+			res, err = reg.Resolve(h, "") // header is explicit: it wins, unknown → 400
+		} else if pinFn != nil {
+			if pin := pinFn(r); pin != "" {
+				res, err = reg.ResolvePin(pin) // key pin: removed → floor + floored header
+			} else {
+				res, err = reg.Resolve("", deflt)
+			}
+		} else {
+			res, err = reg.Resolve("", deflt)
+		}
 		var uns *apiversion.UnsupportedError
 		if errors.As(err, &uns) {
 			h := w.Header()

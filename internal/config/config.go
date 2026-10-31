@@ -1,11 +1,12 @@
-// Package config resolves server configuration from the environment.
-//
-// Every knob is an environment variable so the single static binary works
-// with zero flags; see docs/explanation/specs/09 (config-as-code comes later).
+// Package config resolves server configuration: environment (the zero-
+// flags deployment path), config dir (YAML, spec 09), and their precedence
+// resolution — defaults < config dir < env < DB runtime overrides — plus
+// the hot-reload manager, the runtime settings service and export/import.
 package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -64,7 +65,37 @@ type Config struct {
 	// default "" = serve latest; spec 10 resolution order: header > key pin
 	// > project default > latest).
 	APIVersion string
-	Limits     Limits
+	// AuthMode is the deployment-time auth mode (TESTORAMA_AUTH, spec 08:
+	// none | single-admin | keys; production default "keys"). The zero
+	// value means "unset" — hand-built configs (tests/dev) fall back to
+	// none; FromEnv always fills the default.
+	AuthMode string
+	// AdminToken is the admin bearer token (TESTORAMA_ADMIN_TOKEN). When
+	// empty, the first boot mints a bootstrap token and prints it once
+	// (spec 08 failure table).
+	AdminToken string
+	// KeyPepper is the API-key hashing pepper (TESTORAMA_KEY_PEPPER or
+	// auth.key_pepper in the config dir). Empty in keys mode = ephemeral
+	// random pepper + loud warning (keys don't survive restarts).
+	KeyPepper string
+	// ConfigDir is the config-as-code directory (TESTORAMA_CONFIG_DIR,
+	// spec 09 layout); empty = env-only configuration.
+	ConfigDir string
+	// BaseURL is the externally visible service URL (links, webhooks).
+	BaseURL string
+	// AnonymousRead enables single-admin mode's optional anonymous viewer
+	// (auth.anonymous_read in the config dir).
+	AnonymousRead bool
+	// RateIngestPerMin / RateReadPerMin are the per-key rate caps
+	// (TESTORAMA_RATE_INGEST / TESTORAMA_RATE_READ; spec 09 defaults
+	// 100 / 600; 0 disables).
+	RateIngestPerMin int
+	RateReadPerMin   int
+	Limits           Limits
+	// EnvSet names the environment variables explicitly set for this
+	// resolution — the precedence resolver skips config-dir values for
+	// these keys (env wins over dir, spec 09).
+	EnvSet map[string]bool
 }
 
 const (
@@ -73,6 +104,43 @@ const (
 	defaultMaxParts  = 20000
 	defaultZipFactor = 10
 )
+
+// Auth mode values (spec 08).
+const (
+	AuthNone        = "none"
+	AuthSingleAdmin = "single-admin"
+	AuthKeys        = "keys"
+)
+
+// ValidAuthMode reports whether m is a known deployment-time auth mode.
+func ValidAuthMode(m string) bool {
+	switch m {
+	case AuthNone, AuthSingleAdmin, AuthKeys:
+		return true
+	}
+	return false
+}
+
+// envKeys are the knobs the precedence resolver overlays with config-dir
+// values when the environment did not set them (spec 09: one env var never
+// overrides only part of a file's domain — env switches are coarse).
+var envKeys = []string{
+	"TESTORAMA_ADDR", "TESTORAMA_DB", "TESTORAMA_STORAGE", "TESTORAMA_AUTH",
+	"TESTORAMA_ADMIN_TOKEN", "TESTORAMA_KEY_PEPPER", "TESTORAMA_BASE_URL",
+	"TESTORAMA_MAX_BODY", "TESTORAMA_MAX_FILE", "TESTORAMA_MAX_PARTS",
+	"TESTORAMA_ZIP_FACTOR", "TESTORAMA_API_VERSION",
+}
+
+// collectEnvSet records which of the overlay-relevant env vars are set.
+func collectEnvSet() map[string]bool {
+	set := map[string]bool{}
+	for _, k := range envKeys {
+		if strings.TrimSpace(os.Getenv(k)) != "" {
+			set[k] = true
+		}
+	}
+	return set
+}
 
 // FromEnv resolves configuration from the process environment.
 func FromEnv() (*Config, error) {
@@ -120,6 +188,18 @@ func FromEnv() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	rateIngest, err := envInt("TESTORAMA_RATE_INGEST", 100)
+	if err != nil {
+		return nil, err
+	}
+	rateRead, err := envInt("TESTORAMA_RATE_READ", 600)
+	if err != nil {
+		return nil, err
+	}
+	authMode := envOr("TESTORAMA_AUTH", AuthKeys)
+	if !ValidAuthMode(authMode) {
+		return nil, fmt.Errorf("config: TESTORAMA_AUTH must be one of none|single-admin|keys, got %q", authMode)
+	}
 	c := &Config{
 		Addr:               envOr("TESTORAMA_ADDR", ":8080"),
 		DBURL:              envOr("TESTORAMA_DB", "sqlite://data/testorama.db"),
@@ -134,6 +214,14 @@ func FromEnv() (*Config, error) {
 		ExportJobTTL:       exportTTL,
 		MaxExportJobs:      maxExportJobs,
 		APIVersion:         envOr("TESTORAMA_API_VERSION", ""),
+		AuthMode:           authMode,
+		AdminToken:         envOr("TESTORAMA_ADMIN_TOKEN", ""),
+		KeyPepper:          envOr("TESTORAMA_KEY_PEPPER", ""),
+		ConfigDir:          envOr("TESTORAMA_CONFIG_DIR", ""),
+		BaseURL:            envOr("TESTORAMA_BASE_URL", ""),
+		RateIngestPerMin:   rateIngest,
+		RateReadPerMin:     rateRead,
+		EnvSet:             collectEnvSet(),
 		Limits: Limits{
 			MaxBodyBytes:      int64(maxBodyMB) * 1024 * 1024,
 			MaxFileBytes:      int64(maxFileMB) * 1024 * 1024,
@@ -208,4 +296,28 @@ func envBool(key string, def bool) bool {
 		return b
 	}
 	return def
+}
+
+// ValidateLoopbackBind enforces the spec-08 guard: auth mode `none` is a
+// dev/localhost convenience and MUST refuse to start on a non-loopback
+// bind — no accidental open box. An empty host (":8080") binds every
+// interface and is rejected too.
+func ValidateLoopbackBind(mode, addr string) error {
+	if mode != AuthNone {
+		return nil
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("config: cannot parse bind address %q: %w", addr, err)
+	}
+	if host == "" {
+		return fmt.Errorf("config: auth mode none refuses a non-loopback bind: %q listens on all interfaces; set TESTORAMA_ADDR=127.0.0.1:8080 or use auth mode keys/single-admin", addr)
+	}
+	if host == "localhost" {
+		return nil
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return nil
+	}
+	return fmt.Errorf("config: auth mode none refuses a non-loopback bind %q; bind 127.0.0.1/localhost or use auth mode keys/single-admin", addr)
 }

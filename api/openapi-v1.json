@@ -33,6 +33,54 @@
         ],
         "type": "object"
       },
+      "AuditList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "one audit row",
+              "properties": {
+                "action": {
+                  "description": "key.create, key.revoke, config.reload, settings.set, …",
+                  "type": "string"
+                },
+                "actor": {
+                  "description": "admin | key:\u003cid\u003e | system",
+                  "type": "string"
+                },
+                "after": {
+                  "description": "bounded JSON snapshot",
+                  "type": "string"
+                },
+                "before": {
+                  "description": "bounded JSON snapshot",
+                  "type": "string"
+                },
+                "created_at": {
+                  "description": "epoch ms",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "id": {
+                  "description": "",
+                  "type": "string"
+                },
+                "source_ip": {
+                  "description": "",
+                  "type": "string"
+                },
+                "target": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "BatchResult": {
         "description": "Batch acceptance summary",
         "properties": {
@@ -264,6 +312,44 @@
           "stableKey": {
             "description": "",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ConfigStatus": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "last_error": {
+                "description": "rejection reason when drift",
+                "type": "string"
+              },
+              "loaded_at": {
+                "description": "RFC3339",
+                "type": "string"
+              },
+              "pending_boot": {
+                "items": {
+                  "description": "boot-critical changes awaiting restart",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "sources": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "key path → default|dir|env|db",
+                "type": "object"
+              },
+              "status": {
+                "description": "ok | drift",
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -520,6 +606,154 @@
               }
             },
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "KeyCreate": {
+        "description": "Create-key body (scopes XOR role; both empty = the spec-08 default results:write read:*)",
+        "properties": {
+          "expires_at": {
+            "description": "RFC3339 expiry; empty = no expiry",
+            "type": "string"
+          },
+          "name": {
+            "description": "key name (audit rows, last-used reports)",
+            "type": "string"
+          },
+          "pinned_api_version": {
+            "description": "pin this key to an API version (resolution: header \u003e key pin \u003e default \u003e latest)",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "description": "project ids; empty = all projects (admin-issued)",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "role": {
+            "description": "viewer | triager | editor | admin — expands to the normative scope set",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "description": "resource:action grants, e.g. results:write read:* *",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "KeyCreated": {
+        "description": "Created key — token exists exactly once, in this response",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/KeyView"
+          },
+          "token": {
+            "description": "tor_… plaintext, shown once; store it now",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "KeyList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/KeyView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "KeyRevoked": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "id": {
+                "description": "",
+                "type": "string"
+              },
+              "revoked": {
+                "description": "",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "KeyView": {
+        "description": "API key (never the hash, never the token)",
+        "properties": {
+          "created_at": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_by": {
+            "description": "",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "epoch ms; absent = no expiry",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "key_version": {
+            "description": "cache invalidation version",
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_used_at": {
+            "description": "epoch ms, best effort",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "pinned_api_version": {
+            "description": "",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "display hint tor_xxxx",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "description": "",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revoked": {
+            "description": "",
+            "type": "boolean"
+          },
+          "scopes": {
+            "items": {
+              "description": "",
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -952,6 +1186,71 @@
         },
         "type": "object"
       },
+      "SettingList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SettingView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SettingSet": {
+        "description": "Upsert-setting body",
+        "properties": {
+          "name": {
+            "description": "setting name, [a-zA-Z0-9._-]",
+            "type": "string"
+          },
+          "secret": {
+            "description": "store write-only (forced for token/secret/password-shaped names)",
+            "type": "boolean"
+          },
+          "value": {
+            "description": "value; secrets land write-only",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "SettingView": {
+        "description": "Setting view — secret-typed settings never render their value",
+        "properties": {
+          "has_value": {
+            "description": "",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "secret": {
+            "description": "",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_by": {
+            "description": "",
+            "type": "string"
+          },
+          "value": {
+            "description": "only for non-secrets",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "StorageDeleted": {
         "description": "Manual storage delete result",
         "properties": {
@@ -998,6 +1297,313 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/v1/admin/audit": {
+      "get": {
+        "parameters": [
+          {
+            "description": "page size (default 100, max 1000)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page offset",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Query the audit log (key admin, config reloads, settings changes)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/config/export": {
+      "get": {
+        "parameters": [
+          {
+            "description": "1 = include DB runtime overrides (marked)",
+            "in": "query",
+            "name": "effective",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Export the effective config as testorama.yaml (secrets never exported; ?effective=1 marks DB overrides)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/config/reload": {
+      "post": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Trigger a config-dir reload (invalid files keep the last good config + raise the alarm)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/config/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Config load status (drift alarm, pending-restart boot keys, layer sources)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/keys": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List API keys (no hashes, no tokens)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create an API key (scopes, projects, pinned API version; the plaintext token returns exactly once)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/keys/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRevoked"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Revoke an API key with immediate effect (rotation: create-new → switch → revoke)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Get one API key",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/events": {
       "get": {
         "parameters": [
@@ -2684,6 +3290,107 @@
         "summary": "Autocomplete for RSQL filter authoring",
         "tags": [
           "query"
+        ]
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List runtime settings (secret-typed values are write-only: never rendered)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Upsert a runtime setting (locked env vars win; secret-typed values are stored write-only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/settings/{name}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Delete a runtime setting",
+        "tags": [
+          "admin"
         ]
       }
     },

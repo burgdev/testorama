@@ -1,0 +1,202 @@
+package auth
+
+import (
+	"net/http"
+	"sort"
+	"strings"
+)
+
+// RouteKind tells the middleware how a route's project is resolved.
+type RouteKind int
+
+const (
+	// KindProject: project is the {project} path segment.
+	KindProject RouteKind = iota
+	// KindUploadStatus: project resolved by DB lookup of the batch id
+	// (unknown batches pass through — the handler's own 404 answers).
+	KindUploadStatus
+	// KindEvents: SSE stream — project comes from ?topics=project.<id>.
+	KindEvents
+	// KindSuggest: project from the ?project= query param when present.
+	KindSuggest
+	// KindProjectList: GET /api/v1/projects — the handler filters the list
+	// to the principal's projects (trivial, display-only handler change).
+	KindProjectList
+	// KindGlobal: no project context (admin surface) — scope check only.
+	KindGlobal
+	// KindCapability: unguessable-id path (exports) — scope check only.
+	KindCapability
+	// KindPublic: no auth at all (liveness probe).
+	KindPublic
+)
+
+// Route is one protected endpoint: the required scope plus how its project
+// resolves. This table IS the enforcement surface — handlers never
+// scope-check (spec 08: single middleware enforcement).
+type Route struct {
+	Method string
+	Scope  Scope
+	Kind   RouteKind
+}
+
+// routeSpec matches path segments: literals or "{name}" params.
+type routeSpec struct {
+	segs   []string // literal segment or "{project}"/"{launch}"/"{id}"
+	method string
+	route  Route
+}
+
+// param names used in segs.
+const (
+	pProject = "{project}"
+	pID      = "{id}"
+)
+
+// specs mirrors the mounted ServeMux patterns (server.go routes(),
+// routesQuery, routesLive, routesAdmin). Unknown /api/v1 paths deny by
+// default; unknown /files refs fall to the capability rule.
+var specs = buildSpecs()
+
+func buildSpecs() []routeSpec {
+	spSegs := func(method string, scope Scope, kind RouteKind, segs []string) routeSpec {
+		return routeSpec{method: method, segs: segs, route: Route{Method: method, Scope: scope, Kind: kind}}
+	}
+	sp := func(method string, scope Scope, kind RouteKind, segs ...string) routeSpec {
+		return spSegs(method, scope, kind, segs)
+	}
+	api := []string{"api", "v1"}
+	proj := func(rest ...string) []string {
+		return append(append(append([]string{}, api...), "projects", pProject), rest...)
+	}
+	launch := func(rest ...string) []string {
+		return append(append(proj(), "launches", "{launch}"), rest...)
+	}
+	return []routeSpec{
+		sp(http.MethodGet, Scope{}, KindPublic, "api", "v1", "health"),
+
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, proj("launches")), // CI lane: create launch by external_ref
+		spSegs(http.MethodGet, Scope{"launches", "read"}, KindProject, proj("launches")),
+		spSegs(http.MethodGet, Scope{"launches", "read"}, KindProject, launch()),
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("uploads")),
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, launch("results")),
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("results")),
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("finish")), // agent finishes its CI launch
+		spSegs(http.MethodPost, Scope{"launches", "write"}, KindProject, launch("close")), // management: finished → closed
+		spSegs(http.MethodDelete, Scope{"launches", "write"}, KindProject, launch("storage")),
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("heartbeat")), // agent liveness
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, proj("uploads")),
+
+		spSegs(http.MethodGet, Scope{"cases", "read"}, KindProject, proj("cases")),
+		spSegs(http.MethodGet, Scope{"cases", "read"}, KindProject, proj("cases", "{case}", "results")),
+		spSegs(http.MethodGet, Scope{"properties", "read"}, KindProject, proj("properties")),
+		spSegs(http.MethodGet, Scope{"facets", "read"}, KindProject, proj("facets")),
+
+		spSegs(http.MethodGet, Scope{"filters", "read"}, KindProject, proj("filters")),
+		spSegs(http.MethodPost, Scope{"filters", "write"}, KindProject, proj("filters")),
+		spSegs(http.MethodGet, Scope{"filters", "read"}, KindProject, proj("filters", "{fid}")),
+		spSegs(http.MethodPut, Scope{"filters", "write"}, KindProject, proj("filters", "{fid}")),
+		spSegs(http.MethodDelete, Scope{"filters", "write"}, KindProject, proj("filters", "{fid}")),
+
+		sp(http.MethodGet, Scope{"projects", "read"}, KindProjectList, "api", "v1", "projects"),
+		sp(http.MethodGet, Scope{"uploads", "read"}, KindUploadStatus, "api", "v1", "uploads", pID),
+		sp(http.MethodGet, Scope{"exports", "read"}, KindCapability, "api", "v1", "exports", pID),
+		sp(http.MethodGet, Scope{"exports", "read"}, KindCapability, "api", "v1", "exports", pID, "download"),
+		sp(http.MethodGet, Scope{"query", "read"}, KindSuggest, "api", "v1", "query", "suggest"),
+		sp(http.MethodGet, Scope{"events", "read"}, KindEvents, "api", "v1", "events"),
+
+		// admin surface (spec 08/09)
+		sp(http.MethodPost, Scope{"keys", "write"}, KindGlobal, "api", "v1", "admin", "keys"),
+		sp(http.MethodGet, Scope{"keys", "read"}, KindGlobal, "api", "v1", "admin", "keys"),
+		sp(http.MethodGet, Scope{"keys", "read"}, KindGlobal, "api", "v1", "admin", "keys", pID),
+		sp(http.MethodDelete, Scope{"keys", "write"}, KindGlobal, "api", "v1", "admin", "keys", pID),
+		sp(http.MethodGet, Scope{"settings", "read"}, KindGlobal, "api", "v1", "settings"),
+		sp(http.MethodPut, Scope{"settings", "write"}, KindGlobal, "api", "v1", "settings"),
+		sp(http.MethodDelete, Scope{"settings", "write"}, KindGlobal, "api", "v1", "settings", "{name}"),
+		sp(http.MethodGet, Scope{"audit", "read"}, KindGlobal, "api", "v1", "admin", "audit"),
+		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "admin", "config", "export"),
+		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "admin", "config", "status"),
+		sp(http.MethodPost, Scope{"config", "write"}, KindGlobal, "api", "v1", "admin", "config", "reload"),
+	}
+}
+
+// ResolveRoute matches (method, path) against the table. Returns the route,
+// the captured {project} segment when the shape carries one, and whether a
+// rule matched. Runs BEFORE the mux (the middleware wraps inside
+// versioning), so matching is done on split path segments, not PathValue.
+func ResolveRoute(method, path string) (Route, string, bool) {
+	if path == "/api/v1" || strings.HasPrefix(path, "/api/v1/") {
+		segs := splitPath(path)
+		for _, spec := range specs {
+			if spec.method != method || len(spec.segs) != len(segs) {
+				continue
+			}
+			project := ""
+			match := true
+			for i, want := range spec.segs {
+				switch want {
+				case pProject:
+					project = segs[i]
+				case "{launch}", "{case}", "{fid}", pID, "{name}":
+					// opaque ids — matched, not captured here
+				default:
+					if want != segs[i] {
+						match = false
+					}
+				}
+				if !match {
+					break
+				}
+			}
+			if match {
+				return spec.route, project, true
+			}
+		}
+	}
+	return Route{}, "", false
+}
+
+// FilesRoute resolves the /files/{ref…} read path: refs scoped as
+// p/{project}/… are project-isolated; other refs (content-addressed,
+// shared blobs) behave as capability URLs.
+func FilesRoute(ref string) (Route, string) {
+	segs := splitPath("/" + ref)
+	if len(segs) >= 2 && segs[0] == "p" {
+		return Route{Method: http.MethodGet, Scope: Scope{"files", "read"}, Kind: KindProject}, segs[1]
+	}
+	return Route{Method: http.MethodGet, Scope: Scope{"files", "read"}, Kind: KindCapability}, ""
+}
+
+func splitPath(p string) []string {
+	p = strings.Trim(p, "/")
+	if p == "" {
+		return nil
+	}
+	return strings.Split(p, "/")
+}
+
+// IsAPIPath reports whether p is inside the versioned /api/v1 tree.
+func IsAPIPath(p string) bool { return p == "/api/v1" || strings.HasPrefix(p, "/api/v1/") }
+
+// APIRouteSpecs renders the middleware's route table as normalized
+// "METHOD /api/v1/…" patterns with every {param} wildcard collapsed to a
+// bare "{}" marker — the comparable shape for the drift test that pins
+// this table against the mounted ServeMux patterns (routes_mux_drift_test
+// pins mux → OpenAPI; the specs parity test pins mux ↔ this table). Every
+// /api/v1 route the mux mounts MUST appear here — the middleware 404s
+// unknown paths BEFORE the mux answers — and every entry here must be
+// mounted, or it is a dead enforcement rule.
+func APIRouteSpecs() []string {
+	out := make([]string, 0, len(specs))
+	for _, sp := range specs {
+		segs := make([]string, len(sp.segs))
+		for i, s := range sp.segs {
+			if len(s) > 1 && s[0] == '{' && s[len(s)-1] == '}' {
+				s = "{}"
+			}
+			segs[i] = s
+		}
+		out = append(out, sp.method+" /"+strings.Join(segs, "/"))
+	}
+	sort.Strings(out)
+	return out
+}

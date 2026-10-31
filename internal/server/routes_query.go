@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/query"
 )
@@ -144,6 +145,21 @@ func (s *Server) handleProjectsList(w http.ResponseWriter, r *http.Request) {
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
+	}
+	// Display-only filter (the middleware owns enforcement): a
+	// project-scoped key only sees its own projects in the listing.
+	if p := auth.PrincipalFromContext(r.Context()); p != nil && !p.AllProjects() {
+		allowed := map[string]bool{}
+		for _, pr := range p.Projects {
+			allowed[pr] = true
+		}
+		filtered := make([]query.ProjectItem, 0, len(items))
+		for _, it := range items {
+			if allowed[it.ID] {
+				filtered = append(filtered, it)
+			}
+		}
+		items = filtered
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
 }

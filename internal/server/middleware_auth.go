@@ -1,0 +1,122 @@
+// Auth wiring (spec 08): builds the enforcement middleware, the key store,
+// the settings-backed admin bootstrap, and mounts the chain so auth wraps
+// INSIDE versioning (the version middleware consults the key pin before
+// the scope check runs — resolution order: header > key pin > project
+// default > latest, spec 10).
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"net/http"
+	"os"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/config"
+)
+
+// Options tunes server construction (tests / cmd serve). Zero value = the
+// plain New() behavior.
+type Options struct {
+	// Manager owns config precedence + hot reload; nil = static config
+	// (limited() falls back to s.cfg).
+	Manager *config.Manager
+}
+
+// initAuth resolves the auth mode, bootstraps the admin token, builds the
+// key store + limiter and the single enforcement middleware.
+func (s *Server) initAuth() {
+	mode := s.cfg.AuthMode
+	if mode == "" {
+		// Hand-built Config (tests/dev); config.FromEnv fills the
+		// production default "keys".
+		mode = config.AuthNone
+	}
+	s.settings = config.NewSettings(s.db, s.settingsAuditHook)
+	if mode == config.AuthNone {
+		s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{Mode: mode, Log: s.log})
+		return
+	}
+
+	digest, err := auth.BootstrapAdmin(context.Background(), s.cfg.AdminToken, s.settings,
+		func(token string) {
+			// Printed exactly once, at first boot (spec 08).
+			fmt.Fprintf(os.Stderr, "testorama: bootstrap admin token (shown ONCE — store it now): %s\n", token)
+			s.audit.Record(context.Background(), auth.AuditEntry{
+				Actor: "system", Action: auth.AuditAdminBootstrap, Target: "auth.admin_token",
+			})
+		})
+	if err != nil {
+		// A failed bootstrap keeps auth strict: no admin principal, keys
+		// still work. Loud, not fatal.
+		s.log.Error("auth: admin bootstrap failed", "err", err.Error())
+	}
+
+	pepper := []byte(s.cfg.KeyPepper)
+	if len(pepper) == 0 {
+		// Ephemeral pepper: keys stop validating after a restart. Loud.
+		buf := make([]byte, 32)
+		if _, err := rand.Read(buf); err == nil {
+			pepper = buf
+			s.log.Warn("auth: ephemeral key pepper generated (keys will not survive a restart); set TESTORAMA_KEY_PEPPER or auth.key_pepper")
+		}
+	}
+	s.keys = auth.NewKeyStore(s.db, pepper)
+	s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{
+		Mode:                 mode,
+		AdminHash:            digest,
+		Store:                s.keys,
+		Limiter:              auth.NewRateLimiter(s.cfg.RateIngestPerMin, s.cfg.RateReadPerMin),
+		AnonymousRead:        s.cfg.AnonymousRead,
+		ResolveUploadProject: s.resolveUploadProject,
+		Log:                  s.log,
+	})
+}
+
+// settingsAuditHook bridges settings changes into the audit writer.
+func (s *Server) settingsAuditHook(actor, action, target, ip string, before, after any) {
+	s.audit.Record(context.Background(), auth.AuditEntry{
+		Actor: actor, Action: action, Target: target, Before: before, After: after, SourceIP: ip,
+	})
+}
+
+// resolveUploadProject maps a batch id to its project for the middleware's
+// project isolation on GET /api/v1/uploads/{id} (hand SQL — core data-plane
+// table, not part of the sqlc keys/settings pilot).
+func (s *Server) resolveUploadProject(ctx context.Context, id string) (string, bool) {
+	var project string
+	err := s.db.Read.QueryRowContext(ctx,
+		s.db.Rebind("SELECT project_id FROM upload_batches WHERE id = ?"), id).Scan(&project)
+	if err != nil {
+		return "", false
+	}
+	return project, true
+}
+
+// authed wraps the mux with the enforcement middleware.
+func (s *Server) authed(h http.Handler) http.Handler {
+	if s.authmw == nil {
+		return h
+	}
+	return s.authmw.Wrap(h)
+}
+
+// keyPin resolves the request key's pinned API version for the versioning
+// middleware ("" = no usable key / no pin). Revocation is immediate: the
+// store cache drops revoked keys, so the pin vanishes with them.
+func (s *Server) keyPin(r *http.Request) string {
+	if s.keys == nil {
+		return ""
+	}
+	return s.keys.PinnedVersion(auth.TokenFromRequest(r))
+}
+
+// limits reads the hot-reloadable upload limits through the manager when
+// one is wired (config reload applies limits live; spec 09 hot reload).
+func (s *Server) limits() config.Limits {
+	if s.cfgMgr != nil {
+		return s.cfgMgr.Effective().Limits
+	}
+	return s.cfg.Limits
+}

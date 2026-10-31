@@ -1,0 +1,21 @@
+# sqlc pilot (add-auth-config): static SQL for the auth/config-ops domain
+# lives here and generates into internal/db/queries; generated code is
+# committed (CI does not need sqlc). Dynamic SQL (query compile, ingest)
+# stays hand-written — this is deliberately a pilot, not a mandate.
+#
+# Queries are written with `?` placeholders and the SQLite engine; the
+# generated database/sql code is dialect-portable because the callers wrap
+# the pool in dbqueries.Rebind{DB} (Postgres gets $n rebinding, matching
+# the hand-SQL convention in internal/query and internal/ingest).
+version: "2"
+sql:
+  - engine: "sqlite"
+    schema: "internal/db/migrations"
+    queries: "internal/db/queries"
+    gen:
+      go:
+        package: "dbqueries"
+        out: "internal/db/queries"
+        sql_package: "database/sql"
+        emit_pointers_for_null_types: true
+        query_parameter_limit: 5

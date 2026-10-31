@@ -23,10 +23,13 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/burgdev/testorama/internal/apiversion"
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
+	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/live"
@@ -48,12 +51,27 @@ type Server struct {
 	lv         *live.Manager        // SSE stream + finisher (spec 05)
 	versions   *apiversion.Registry // dated-version registry (spec 10)
 	apiDefault string               // project-default version ("" = latest)
+
+	// Auth & config-ops (specs 08/09) — wired in middleware_auth.go.
+	authmw   *auth.Middleware  // the ONLY scope-check point
+	keys     *auth.KeyStore    // nil in none mode
+	settings *config.Settings  // runtime settings (secret write-only)
+	audit    *auth.AuditWriter // append-only audit log
+	cfgMgr   *config.Manager   // config precedence + hot reload (optional)
 }
 
 // New builds the server and its routes. checker may be nil (disk cap off).
 func New(cfg *config.Config, d *db.DB, st storage.Storage, svc *ingest.Service, checker *ops.Checker) *Server {
+	return NewWithOptions(cfg, d, st, svc, checker, Options{})
+}
+
+// NewWithOptions is the full constructor: Options wires the config manager
+// (hot reload); zero Options keep the historical New() behavior.
+func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *ingest.Service,
+	checker *ops.Checker, opts Options) *Server {
 	s := &Server{cfg: cfg, db: d, store: st, svc: svc, checker: checker,
 		log: slog.Default(), mux: http.NewServeMux()}
+	s.audit = auth.NewAuditWriter(dbqueries.NewRebind(d.Write, d.Rebind))
 	s.q = query.NewService(d, query.ExportOptions{
 		Cap:     cfg.ExportCapRows,
 		TTL:     cfg.ExportJobTTL,
@@ -66,14 +84,34 @@ func New(cfg *config.Config, d *db.DB, st storage.Storage, svc *ingest.Service, 
 		SweepInterval:    cfg.SweepInterval,
 	})
 	s.lv.Start(context.Background())
+	s.cfgMgr = opts.Manager
+	if opts.Manager != nil {
+		// Rejected-reload ops alarm (spec 09): the event_outbox entry makes
+		// the rejection visible on the SSE stream / webhook replay — the
+		// audit row alone is invisible to dashboards. Registered on the
+		// MANAGER so one emission point covers watcher-triggered and
+		// API-triggered reloads alike (no double events).
+		opts.Manager.OnReload(func(old, fresh *config.Snapshot) {
+			if fresh.Err == nil {
+				return
+			}
+			actx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			live.EmitAlarm(actx, s.db, s.log, "config.reload_rejected",
+				map[string]any{"error": fresh.Err.Error(), "kept": "last-good"})
+		})
+	}
+	s.initAuth()
 	s.initVersioning()
 	s.routes()
 	return s
 }
 
 // Handler returns the root handler: the whole /api/v1 tree wrapped in the
-// version-resolution middleware (spec 10); /files passes through unversioned.
-func (s *Server) Handler() http.Handler { return s.versioned(s.mux) }
+// version-resolution middleware (spec 10) with the AUTH MIDDLEWARE INSIDE
+// it (the version resolver consults the key pin before scopes are
+// checked); /files is protected by the same auth layer, unversioned.
+func (s *Server) Handler() http.Handler { return s.versioned(s.authed(s.mux)) }
 
 func (s *Server) routes() {
 	m := s.mux
@@ -89,6 +127,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /files/{ref...}", s.handleFiles)
 	s.routesQuery(m)
 	s.routesLive(m)
+	s.routesAdmin(m)
 }
 
 // --- shared plumbing ---------------------------------------------------------
@@ -116,10 +155,11 @@ func (s *Server) writeErr(w http.ResponseWriter, err error) {
 	s.writeJSON(w, apiErr.Status, apiErr)
 }
 
-// limited wraps an upload handler with the request-body cap (TESTORAMA_MAX_BODY).
+// limited wraps an upload handler with the request-body cap (hot-reloaded
+// TESTORAMA_MAX_BODY / limits.max_body_mb when a manager is wired).
 func (s *Server) limited(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, s.cfg.Limits.MaxBodyBytes)
+		r.Body = http.MaxBytesReader(w, r.Body, s.limits().MaxBodyBytes)
 		h(w, r)
 	}
 }

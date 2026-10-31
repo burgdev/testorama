@@ -46,6 +46,7 @@ func apiRoutes() []apiRoute {
 	ingest := []string{"ingest"}
 	query := []string{"query"}
 	live := []string{"live"}
+	admin := []string{"admin"}
 	return []apiRoute{
 		{Method: "POST", Path: "/api/v1/projects/{project}/launches", Summary: "Create a launch (external_ref required; idempotent re-create answers 200)",
 			Tags: ingest, BodyRef: "LaunchCreate", RespRef: "Launch", Status: 201},
@@ -111,6 +112,24 @@ func apiRoutes() []apiRoute {
 			Headers: []apiParam{{"Last-Event-ID", "resume marker from a prior stream"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/launches/{launch}/heartbeat", Summary: "Record launch activity for the timeout finisher (crashed-agent detection)",
 			Tags: live, RespRef: "Heartbeat"},
+
+		// admin surface (specs 08/09) — admin-surface scopes (keys:read/write,
+		// settings:read/write, audit:read, config:read/write); the middleware
+		// resolves (principal, project, action) for these like every route.
+		{Method: "POST", Path: "/api/v1/admin/keys", Summary: "Create an API key (scopes, projects, pinned API version; the plaintext token returns exactly once)",
+			Tags: admin, BodyRef: "KeyCreate", RespRef: "KeyCreated", Status: 201},
+		{Method: "GET", Path: "/api/v1/admin/keys", Summary: "List API keys (no hashes, no tokens)", Tags: admin, RespRef: "KeyList"},
+		{Method: "GET", Path: "/api/v1/admin/keys/{id}", Summary: "Get one API key", Tags: admin, RespRef: "KeyView"},
+		{Method: "DELETE", Path: "/api/v1/admin/keys/{id}", Summary: "Revoke an API key with immediate effect (rotation: create-new → switch → revoke)", Tags: admin, RespRef: "KeyRevoked"},
+		{Method: "GET", Path: "/api/v1/settings", Summary: "List runtime settings (secret-typed values are write-only: never rendered)", Tags: admin, RespRef: "SettingList"},
+		{Method: "PUT", Path: "/api/v1/settings", Summary: "Upsert a runtime setting (locked env vars win; secret-typed values are stored write-only)", Tags: admin, BodyRef: "SettingSet", RespRef: "SettingView"},
+		{Method: "DELETE", Path: "/api/v1/settings/{name}", Summary: "Delete a runtime setting", Tags: admin, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/admin/audit", Summary: "Query the audit log (key admin, config reloads, settings changes)", Tags: admin, RespRef: "AuditList",
+			Query: []apiParam{{"limit", "page size (default 100, max 1000)"}, {"offset", "page offset"}}},
+		{Method: "GET", Path: "/api/v1/admin/config/export", Summary: "Export the effective config as testorama.yaml (secrets never exported; ?effective=1 marks DB overrides)", Tags: admin,
+			Query: []apiParam{{"effective", "1 = include DB runtime overrides (marked)"}}},
+		{Method: "GET", Path: "/api/v1/admin/config/status", Summary: "Config load status (drift alarm, pending-restart boot keys, layer sources)", Tags: admin, RespRef: "ConfigStatus"},
+		{Method: "POST", Path: "/api/v1/admin/config/reload", Summary: "Trigger a config-dir reload (invalid files keep the last good config + raise the alarm)", Tags: admin, RespRef: "ConfigStatus"},
 	}
 }
 
@@ -438,5 +457,44 @@ func buildSchemas() map[string]any {
 		"Heartbeat": obj("", map[string]any{
 			"data": obj("", map[string]any{"launchId": str(""), "heartbeatAt": num("epoch ms")}),
 		}),
+		"KeyCreate": obj("Create-key body (scopes XOR role; both empty = the spec-08 default results:write read:*)", map[string]any{
+			"name":               str("key name (audit rows, last-used reports)"),
+			"projects":           arr(str("project ids; empty = all projects (admin-issued)")),
+			"scopes":             arr(str("resource:action grants, e.g. results:write read:* *")),
+			"role":               str("viewer | triager | editor | admin — expands to the normative scope set"),
+			"pinned_api_version": str("pin this key to an API version (resolution: header > key pin > default > latest)"),
+			"expires_at":         str("RFC3339 expiry; empty = no expiry"),
+		}, "name"),
+		"KeyCreated": obj("Created key — token exists exactly once, in this response", map[string]any{
+			"data": ref("KeyView"), "token": str("tor_… plaintext, shown once; store it now"),
+		}),
+		"KeyView": obj("API key (never the hash, never the token)", map[string]any{
+			"id": str(""), "name": str(""), "prefix": str("display hint tor_xxxx"),
+			"projects": arr(str("")), "scopes": arr(str("")),
+			"pinned_api_version": str(""), "expires_at": num("epoch ms; absent = no expiry"),
+			"revoked": boo(""), "created_by": str(""), "created_at": num(""),
+			"last_used_at": num("epoch ms, best effort"), "key_version": num("cache invalidation version"),
+		}),
+		"KeyList":    obj("", map[string]any{"data": arr(ref("KeyView"))}),
+		"KeyRevoked": obj("", map[string]any{"data": obj("", map[string]any{"id": str(""), "revoked": boo("")})}),
+		"SettingSet": obj("Upsert-setting body", map[string]any{
+			"name": str("setting name, [a-zA-Z0-9._-]"), "value": str("value; secrets land write-only"),
+			"secret": boo("store write-only (forced for token/secret/password-shaped names)"),
+		}, "name", "value"),
+		"SettingView": obj("Setting view — secret-typed settings never render their value", map[string]any{
+			"name": str(""), "secret": boo(""), "has_value": boo(""), "value": str("only for non-secrets"),
+			"updated_at": num(""), "updated_by": str(""),
+		}),
+		"SettingList": obj("", map[string]any{"data": arr(ref("SettingView"))}),
+		"AuditList": obj("", map[string]any{"data": arr(obj("one audit row", map[string]any{
+			"id": str(""), "actor": str("admin | key:<id> | system"), "action": str("key.create, key.revoke, config.reload, settings.set, …"),
+			"target": str(""), "before": str("bounded JSON snapshot"), "after": str("bounded JSON snapshot"),
+			"source_ip": str(""), "created_at": num("epoch ms"),
+		}))}),
+		"ConfigStatus": obj("", map[string]any{"data": obj("", map[string]any{
+			"status": str("ok | drift"), "last_error": str("rejection reason when drift"),
+			"loaded_at": str("RFC3339"), "pending_boot": arr(str("boot-critical changes awaiting restart")),
+			"sources": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "key path → default|dir|env|db"},
+		})}),
 	}
 }

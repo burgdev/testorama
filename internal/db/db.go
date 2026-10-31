@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -147,6 +148,25 @@ func (d *DB) Migrate(ctx context.Context) error {
 		return fmt.Errorf("db: migrate up: %w", err)
 	}
 	return nil
+}
+
+// LatestEmbeddedMigration returns the largest migration number compiled
+// into the binary (doctor compares it with the applied goose version).
+func LatestEmbeddedMigration() int {
+	ents, err := migrationsFS.ReadDir("migrations")
+	if err != nil {
+		return 0
+	}
+	latest := 0
+	for _, e := range ents {
+		name := e.Name()
+		if i := strings.IndexByte(name, '_'); i > 0 {
+			if n, err := strconv.Atoi(name[:i]); err == nil && n > latest {
+				latest = n
+			}
+		}
+	}
+	return latest
 }
 
 // Close closes both pools.
