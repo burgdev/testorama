@@ -1,19 +1,18 @@
 ## Why
 
-Allure report integration without writing a viewer (docs/specs/06): link-only and artifact
-modes with server-side history synthesis, immutable serving, and renderer hooks (sidecar +
-CI-step locus). Dynamic vendored-shell mode is deliberately deferred (spec 06 guardrails
-make it a later, opt-in addition).
+Report viewing without building anything (docs/specs/06, reoriented 2026-10-31): embed the
+vendored Allure 3 Awesome UI in our web app and synthesize the data files it fetches from
+storage/DB — including cross-branch history. No `allure generate` in CI, no renderer sidecar.
 
 ## What Changes
 
-report.mode per project (link|artifact), history.json/JSONL synthesis from aggregates
-(branch/baseline/merged policies), `testorama publish` upload path for rendered reports,
-/r/{launchId} immutable serving with deep links + uid mapping cache, render hooks
-(allure3 renderer plugin list + postprocess) with CI-side fetch semantics, hooks_skipped
-flagging.
+Vendor the pinned Awesome build (per-release re-vendor with golden fetch-contract test),
+serve it at /report-viewer/{launchId}/, synthesize widgets/tree/test-case/attachment data per
+launch (history policies: branch/baseline/merged), mount it in the web UI (launch Report tab,
+iframe), link-only mode for external/v2 reports, per-launch ETag caching + live
+re-synthesis, "report unavailable" fallback, branding via Awesome options at synthesis time.
 
 ## Capabilities
 
 ### New Capabilities
-- `reports`: report modes, history synthesis, serving, renderer hooks
+- `reports`: embedded viewer, data synthesis, history policies, link mode

@@ -1,7 +1,10 @@
 ## 1. Agent
 
-- [ ] 1.1 agent cmd: watch (fsnotify+poll fallback), debounce/batching, launch ref handling,
-      heartbeats, explicit finish, retry/backoff, offline queue
+- [ ] 1.0 scripts/ci-upload.sh: minimal bash watcher+uploader (curl+zip only): poll dir,
+      batched zip upload, X-Launch-Ref, finish on exit, retry/backoff, --once mode for
+      non-watch batch; documented in the CI how-tos; tested via bats or e2e shell test
+- [ ] 1.1 agent cmd (advanced option): watch (fsnotify+poll fallback), debounce/batching,
+      launch ref handling, heartbeats, explicit finish, retry/backoff, offline queue
 - [ ] 1.2 publish hardening: zip/multipart streaming, resume on failure, exit codes for CI
 
 ## 2. Volume watcher & packaging

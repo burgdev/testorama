@@ -6,7 +6,8 @@ and CI step packaging (GitHub Action + Jenkins docs).
 
 ## What Changes
 
-`testorama agent` (dir watch, debounced batched POSTs, heartbeat, explicit finish),
+**`scripts/ci-upload.sh` — a tiny zero-dependency watch+upload script (bash + curl + zip,
+~200 lines) as the DEFAULT CI path** (the full Go agent binary stays the advanced option),
 shared-volume watcher mode with dir→(project, external_ref) mapping, GitHub Action
 packaging, Jenkins pipeline step docs, retry/backoff semantics.
 

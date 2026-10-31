@@ -18,6 +18,8 @@ the UI). Design: impeccable skill principles, Allure-inspired status colors.
 - **Charts**: vue-echarts (MIT wrapper, ECharts Apache-2.0) for trends/flaky/duration.
 - **State/router**: Pinia + vue-router (history mode; Go serves the SPA fallback).
 - **Live**: EventSource composable with auto-reconnect + ETag polling fallback.
+- **Embedded report**: the launch Report tab mounts the vendored Awesome viewer via iframe
+  (add-reports owns the viewer + synthesizer; the SPA only routes/embeds).
 - Our own design-token/theme layer sits on top (impeccable pass) so the component lib is
   swappable later.
 

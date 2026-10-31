@@ -8,7 +8,16 @@ Allure report integration in its three modes: link-only, artifact, dynamic (vend
 server-side history synthesis; serving & deep links; branding; renderer hooks. We never write
 a report viewer (architecture §2).
 
-## Modes (per project: `report.mode: link | artifact | dynamic`)
+## Modes (per project: `report.mode: link | embedded`)
+
+**Reorientation (user decision, 2026-10-31):** testorama does NOT build reports. The
+integrated report view is the **Allure 3 Awesome UI vendored into our web app** — we ship the
+pinned shell as static assets and **synthesize the data files it fetches** (widgets, tree,
+test-cases, attachments, history) from storage/DB per launch. Allure 2 could be embedded the
+same way but is deprecated upstream — not supported; we re-vendor Awesome with every
+testorama release (results JSON spec is stable; the fetch contract is pinned per vendored
+build). CI-step rendering and a renderer sidecar are REMOVED from scope; render hooks become
+a future plugin concern only.
 
 **Serving surface (normative):** `/r/{launchId}/…` = report viewer mount (this spec);
 `/files/{ref}` = raw blobs/attachments (spec 03). Cache semantics per mode: **artifact** =
@@ -19,44 +28,29 @@ shell immutable, synthesized data files `no-store` with ETag from launch counter
 ### link (PoC mode, forever)
 
 Launch carries `report_url` to an externally published report (Jenkins, file server, qameta
-Report Storage). testorama links out; optionally indexes nothing extra. Zero coupling.
+Report Storage, or an allure2 CLI build). testorama links out; indexes nothing extra.
+Zero coupling — this is how Allure 2 reports stay usable.
 
-### artifact (default for integrated setups)
+### embedded (default for integrated setups)
 
-A rendered report is a launch artifact, produced by either:
+The vendored Awesome shell is served at `/report-viewer/{launchId}/` (static, immutable
+per vendored version) and mounted inside our web UI (iframe; route
+`launch → Report` tab). Its data files are **synthesized per launch by the backend**:
 
-* **CI build step** — the job runs `testorama publish` which (a) uploads results, (b)
-  optionally runs the renderer (`allure` CLI, pinned version from config) with our synthesized
-  history, (c) uploads the report dir to storage `…/report/`.
-* **Renderer sidecar** (optional small Node image, per-project enable) — consumes results from
-  storage at launch finish, renders, writes back. For teams that don't want render-in-CI.
-
-Serving: `GET /r/{launchId}/…` immutable, cache headers, deep links `#testresult/{uid}` /
-`#testcase/{id}` resolved via the stored report's history file (PoC `report_uid_map`,
-server-side now). Report files = derived cache (03): deletable, re-renderable.
-
-### dynamic (opt-in, vendored shell — architecture §2.4)
-
-Prebuilt **vendored Awesome shell** (semver-pinned, shipped with testorama) served by the
-backend; the data files it fetches (`widgets/…/tree.json`, test-case files, attachments;
-singleFile inlines them) are **synthesized per request from storage/DB**, enabling:
-
-* live report during a run (data files regenerate on demand while viewers watch),
-* cross-branch / merged-shard history injected into trend + history widgets,
-* baseline comparisons that a per-branch CI report cannot show.
-
-Guardrails (what makes this shippable despite the internal contract):
-
-1. **Freeze = version**: the shell changes only when testorama re-vendors, deliberately.
-2. **Golden contract test**: per re-vendor, headless-run the build against a fixture, record
-   every network fetch (file list + shapes); the synthesizer must cover the recorded set.
-   The recording *is* the contract, versioned with the shell.
-3. **Per-launch fallback**: synthesis gap → serve the artifact-mode report (or link) instead,
-   with a UI notice; never a broken report.
-4. **Branding without forking**: renderer options `logo`, `theme` (light/dark/auto),
-   `reportName`, `reportLanguage` (first-class Awesome options) set per project at render /
-   synthesis time. Extra tabs = a small owned patch set on the vendored build (iframe slot for
-   plugin-provided tabs), maintained as a vendor branch — escape hatch, default off.
+* `widgets/…` + tree + test-case JSONs from the DB (counters, aggregates, labels, steps from
+  raw when present) — including **synthesized history** per the project's policy below, so
+  trends work cross-branch/baseline/merged without any CI-side history juggling.
+* Attachments served by ref from storage (decompress-on-get); missing/pruned → explicit
+  placeholder objects, never fabricated.
+* Caching: ETag from (launch counters + case stats hash); live launches re-synthesize on
+  demand (data comes straight from the DB — no report build to invalidate).
+* Guardrails (unchanged from the former dynamic mode): **pin & vendor** one Awesome build per
+  testorama release; **golden contract test** records every fetch of that exact build
+  (headless fixture run) and asserts the synthesizer covers the set; per-launch fallback to a
+  clear "report unavailable" view if synthesis misses; branding via Awesome's own options
+  (logo/theme/reportName) applied at synthesis time.
+* Allure 2: NOT embedded (deprecated upstream). v2-generated static reports remain usable via
+  `link` mode like any external report.
 
 ## History synthesis (the sanctioned input — works in ALL modes)
 
