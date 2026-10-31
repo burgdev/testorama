@@ -1,0 +1,6 @@
+bin/
+docs/
+openspec/
+.git/
+.github/
+**/*_test.go

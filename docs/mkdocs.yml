@@ -1,0 +1,35 @@
+# Zensical site config (mkdocs-compatible; see docs/README.md)
+site_name: testorama
+site_description: Self-hosted, Allure-native test results platform
+repo_url: https://github.com/burgdev/testorama
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: {icon: material/brightness-7, name: Switch to dark}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: {icon: material/brightness-4, name: Switch to light}
+nav:
+  - index.md
+  - Tutorials: tutorials/quickstart.md
+  - How-to: how-to/index.md
+  - Reference: reference/index.md
+  - Explanation:
+      - Architecture: explanation/architecture.md
+      - Spec suite:
+          - Index: explanation/specs/INDEX.md
+          - 01 core-concepts: explanation/specs/01-core-concepts.md
+          - 02 ingest: explanation/specs/02-ingest.md
+          - 03 storage: explanation/specs/03-storage.md
+          - 04 query: explanation/specs/04-query.md
+          - 05 live: explanation/specs/05-live.md
+          - 06 reports: explanation/specs/06-reports.md
+          - 07 plugins: explanation/specs/07-plugins.md
+          - 08 auth-tenancy: explanation/specs/08-auth-tenancy.md
+          - 09 config-ops: explanation/specs/09-config-ops.md
+          - 10 api-versioning: explanation/specs/10-api-versioning.md
+          - 11 observability: explanation/specs/11-observability.md
+          - 12 integrations: explanation/specs/12-integrations.md
+          - 13 documentation: explanation/specs/13-documentation.md
