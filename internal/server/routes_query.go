@@ -1,0 +1,446 @@
+// Query API routes (spec 04) — registered by Server.routesQuery; handlers
+// are thin adapters over internal/query.
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/query"
+)
+
+func (s *Server) routesQuery(m *http.ServeMux) {
+	m.HandleFunc("GET /api/v1/projects", s.handleProjectsList)
+	m.HandleFunc("GET /api/v1/projects/{project}/launches", s.handleLaunchesList)
+	m.HandleFunc("GET /api/v1/projects/{project}/launches/{launch}", s.handleLaunchDetail)
+	m.HandleFunc("GET /api/v1/projects/{project}/launches/{launch}/results", s.handleLaunchResults)
+	m.HandleFunc("GET /api/v1/projects/{project}/cases", s.handleCasesList)
+	m.HandleFunc("GET /api/v1/projects/{project}/cases/{case}/results", s.handleCaseHistory)
+	m.HandleFunc("GET /api/v1/projects/{project}/properties", s.handleProperties)
+	m.HandleFunc("GET /api/v1/projects/{project}/facets", s.handleFacets)
+	m.HandleFunc("GET /api/v1/query/suggest", s.handleSuggest)
+	m.HandleFunc("GET /api/v1/projects/{project}/filters", s.handleFiltersList)
+	m.HandleFunc("POST /api/v1/projects/{project}/filters", s.handleFilterCreate)
+	m.HandleFunc("GET /api/v1/projects/{project}/filters/{id}", s.handleFilterGet)
+	m.HandleFunc("PUT /api/v1/projects/{project}/filters/{id}", s.handleFilterUpdate)
+	m.HandleFunc("DELETE /api/v1/projects/{project}/filters/{id}", s.handleFilterDelete)
+	m.HandleFunc("GET /api/v1/exports/{id}", s.handleExportStatus)
+	m.HandleFunc("GET /api/v1/exports/{id}/download", s.handleExportDownload)
+}
+
+// --- shared param parsing ------------------------------------------------------
+
+// parseListOpts reads the shared list params (limit/offset/order/after/
+// filter/group_by/top/format/start range) with the spec-04 guards.
+func parseListOpts(r *http.Request) (query.ListOpts, *ingest.APIError) {
+	q := r.URL.Query()
+	o := query.ListOpts{
+		Filter:    q.Get("filter"),
+		After:     q.Get("after"),
+		GroupBy:   q.Get("group_by"),
+		Format:    strings.ToLower(q.Get("format")),
+		StartFrom: q.Get("start_from"),
+		StartTo:   q.Get("start_to"),
+		Order:     q["order"],
+	}
+	limit := query.DefaultLimit
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return o, &ingest.APIError{Status: 400, Code: "bad-limit",
+				Message: fmt.Sprintf("invalid limit %q (want a positive integer)", v)}
+		}
+		if n > query.MaxLimit {
+			n = query.MaxLimit
+		}
+		limit = n
+	}
+	offset := 0
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return o, &ingest.APIError{Status: 400, Code: "bad-offset",
+				Message: fmt.Sprintf("invalid offset %q (want a non-negative integer)", v)}
+		}
+		offset = n
+	}
+	if v := q.Get("top"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return o, &ingest.APIError{Status: 400, Code: "bad-top",
+				Message: fmt.Sprintf("invalid top %q (want a positive integer)", v)}
+		}
+		o.Top = n
+	}
+	o.Limit, o.Offset = limit, offset
+	return o, nil
+}
+
+// nextLink rebuilds the request URL with the keyset cursor (offset dropped).
+func nextLink(r *http.Request, after string) string {
+	v := r.URL.Query()
+	v.Del("offset")
+	v.Set("after", after)
+	return r.URL.Path + "?" + v.Encode()
+}
+
+func writeListMeta(w http.ResponseWriter, r *http.Request, items any, total int64, limit, offset int, after string) {
+	next := ""
+	if after != "" {
+		next = nextLink(r, after)
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data":  items,
+		"page":  map[string]any{"limit": limit, "offset": offset, "total": total},
+		"links": map[string]any{"next": next},
+	})
+}
+
+func writeJSONRaw(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// quoteETag wraps a bare marker in DQUOTEs — entity-tags are opaque-tags
+// and MUST be quoted on the wire (RFC 7232 §2.3).
+func quoteETag(v string) string { return `"` + v + `"` }
+
+// etagMatch compares a client-supplied candidate (?since= or If-None-Match)
+// against the current etag. Accepts the quoted form, weak prefixes
+// (W/"…"), comma-separated lists, and `*` (RFC 7232 §3.2); bare values
+// still match for ?since= clients passing the ETag verbatim.
+func etagMatch(candidate, etag string) bool {
+	if candidate == "" || etag == "" {
+		return false
+	}
+	for _, part := range strings.Split(candidate, ",") {
+		t := strings.TrimSpace(part)
+		t = strings.TrimPrefix(t, "W/")
+		if t == "*" {
+			return true
+		}
+		if len(t) >= 2 && t[0] == '"' && t[len(t)-1] == '"' {
+			t = t[1 : len(t)-1]
+		}
+		if t == etag {
+			return true
+		}
+	}
+	return false
+}
+
+// --- projects -------------------------------------------------------------------
+
+func (s *Server) handleProjectsList(w http.ResponseWriter, r *http.Request) {
+	items, aerr := s.q.Projects(r.Context(), r.URL.Query().Get("q"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
+}
+
+// --- launches ---------------------------------------------------------------------
+
+func (s *Server) handleLaunchesList(w http.ResponseWriter, r *http.Request) {
+	project := r.PathValue("project")
+	o, aerr := parseListOpts(r)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	if o.Format == "csv" {
+		s.exportOrStreamCSV(w, r, "launches-"+project+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
+			return s.q.WriteLaunchesCSV(ctx, jw, project, o)
+		}, func(ctx context.Context) (int64, *ingest.APIError) {
+			return s.q.LaunchCount(ctx, project, o)
+		})
+		return
+	}
+	res, aerr := s.q.ListLaunches(r.Context(), project, o)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	if res.Groups != nil {
+		writeJSONRaw(w, http.StatusOK, map[string]any{
+			"data":    res.Groups,
+			"page":    map[string]any{"limit": res.Limit, "total": res.Total},
+			"groupBy": res.GroupKeys,
+		})
+		return
+	}
+	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+}
+
+func (s *Server) handleLaunchDetail(w http.ResponseWriter, r *http.Request) {
+	since := r.URL.Query().Get("since")
+	if since == "" {
+		since = r.Header.Get("If-None-Match")
+	}
+	d, etag, aerr := s.q.GetLaunchDetail(r.Context(), r.PathValue("project"), r.PathValue("launch"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	if etag != "" {
+		w.Header().Set("ETag", quoteETag(etag))
+		if etagMatch(since, etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": d})
+}
+
+func (s *Server) handleLaunchResults(w http.ResponseWriter, r *http.Request) {
+	project, launch := r.PathValue("project"), r.PathValue("launch")
+	o, aerr := parseListOpts(r)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	if o.Format == "csv" {
+		s.exportOrStreamCSV(w, r, "results-"+launch+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
+			return s.q.WriteResultsCSV(ctx, jw, project, launch, o)
+		}, func(ctx context.Context) (int64, *ingest.APIError) {
+			return s.q.ResultCount(ctx, project, launch, o)
+		})
+		return
+	}
+	res, aerr := s.q.ListResults(r.Context(), project, launch, o)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+}
+
+// --- cases ------------------------------------------------------------------------
+
+func (s *Server) handleCasesList(w http.ResponseWriter, r *http.Request) {
+	project := r.PathValue("project")
+	o, aerr := parseListOpts(r)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	if o.Format == "csv" {
+		s.exportOrStreamCSV(w, r, "cases-"+project+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
+			return s.q.WriteCasesCSV(ctx, jw, project, o)
+		}, func(ctx context.Context) (int64, *ingest.APIError) {
+			return s.q.CaseCount(ctx, project, o)
+		})
+		return
+	}
+	res, aerr := s.q.ListCases(r.Context(), project, o)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+}
+
+func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {
+	o, aerr := parseListOpts(r)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	res, aerr := s.q.CaseHistory(r.Context(), r.PathValue("project"), r.PathValue("case"), o)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+}
+
+// --- properties / facets / suggest ---------------------------------------------------
+
+func (s *Server) handleProperties(w http.ResponseWriter, r *http.Request) {
+	items, aerr := s.q.Properties(r.Context(), r.PathValue("project"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
+}
+
+func (s *Server) handleFacets(w http.ResponseWriter, r *http.Request) {
+	facet := r.URL.Query().Get("facet")
+	if facet == "" {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "facet-required",
+			Message: "the facet parameter names the key to histogram"})
+		return
+	}
+	o, aerr := parseListOpts(r)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	res, aerr := s.q.Facets(r.Context(), r.PathValue("project"), facet, o)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": res})
+}
+
+func (s *Server) handleSuggest(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	sugs, aerr := s.q.Suggest(r.Context(), r.URL.Query().Get("project"), q)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{"q": q, "suggestions": sugs}})
+}
+
+// --- saved filters --------------------------------------------------------------------
+
+type filterBody struct {
+	Name        string `json:"name"`
+	Filter      string `json:"filter"`
+	Description string `json:"description"`
+	Favorite    bool   `json:"favorite"`
+}
+
+func (s *Server) handleFiltersList(w http.ResponseWriter, r *http.Request) {
+	items, aerr := s.q.ListFilters(r.Context(), r.PathValue("project"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	if items == nil {
+		items = []query.SavedFilter{}
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
+}
+
+func (s *Server) handleFilterCreate(w http.ResponseWriter, r *http.Request) {
+	var body filterBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	f, aerr := s.q.CreateFilter(r.Context(), r.PathValue("project"), body.Name, body.Filter, body.Description, body.Favorite)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": f})
+}
+
+func (s *Server) handleFilterGet(w http.ResponseWriter, r *http.Request) {
+	f, aerr := s.q.GetFilter(r.Context(), r.PathValue("project"), r.PathValue("id"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": f})
+}
+
+func (s *Server) handleFilterUpdate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name        *string `json:"name"`
+		Filter      *string `json:"filter"`
+		Description *string `json:"description"`
+		Favorite    *bool   `json:"favorite"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	f, aerr := s.q.UpdateFilter(r.Context(), r.PathValue("project"), r.PathValue("id"),
+		body.Name, body.Filter, body.Description, body.Favorite)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": f})
+}
+
+func (s *Server) handleFilterDelete(w http.ResponseWriter, r *http.Request) {
+	if aerr := s.q.DeleteFilter(r.Context(), r.PathValue("project"), r.PathValue("id")); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- CSV export & async jobs -------------------------------------------------------------
+
+// exportOrStreamCSV streams directly under the cap, else starts an async
+// export job and answers 202 with status + download links (spec 04). The
+// job is detached: it must outlive the request, so it runs on
+// context.Background().
+func (s *Server) exportOrStreamCSV(w http.ResponseWriter, r *http.Request, filename string,
+	write func(ctx context.Context, jw io.Writer) (int, *ingest.APIError), count func(ctx context.Context) (int64, *ingest.APIError)) {
+	if count != nil {
+		total, aerr := count(r.Context())
+		if aerr != nil {
+			s.writeErr(w, aerr)
+			return
+		}
+		if total > int64(s.q.ExportCap()) {
+			j, jerr := s.q.NewExportJob(filename, func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
+				return write(ctx, jw)
+			})
+			if jerr != nil {
+				s.writeErr(w, jerr)
+				return
+			}
+			_, status, _, _ := j.View()
+			writeJSONRaw(w, http.StatusAccepted, map[string]any{"data": map[string]any{
+				"job":         j.ID,
+				"status":      status,
+				"statusUrl":   "/api/v1/exports/" + j.ID,
+				"downloadUrl": "/api/v1/exports/" + j.ID + "/download",
+				"guidance":    "result set exceeds the streaming cap; poll the job then download",
+			}})
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	n, aerr := write(r.Context(), w)
+	if aerr != nil {
+		// Headers already sent; the stream aborts mid-body. Log only.
+		s.log.Error("csv stream failed", "file", filename, "rows", n, "err", aerr.Error())
+	}
+}
+
+func (s *Server) handleExportStatus(w http.ResponseWriter, r *http.Request) {
+	j, ok := s.q.ExportStatus(r.PathValue("id"))
+	if !ok {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "export-not-found", Message: "no such export job"})
+		return
+	}
+	_, status, rows, errMsg := j.View()
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"id": j.ID, "status": status, "rows": rows, "error": errMsg,
+		"downloadUrl": "/api/v1/exports/" + j.ID + "/download",
+	}})
+}
+
+func (s *Server) handleExportDownload(w http.ResponseWriter, r *http.Request) {
+	body, contentType, filename, ok := s.q.ExportBytes(r.PathValue("id"))
+	if !ok {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "export-not-ready",
+			Message: "export not found or not finished; poll the job status"})
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	if _, err := w.Write(body); err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		s.log.Error("export download", "err", err)
+	}
+}

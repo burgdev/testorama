@@ -1,0 +1,91 @@
+// Last-Event-ID resume (spec 05): replay id > Last-Event-ID from the
+// outbox filtered by the session's topics; beyond the retained window the
+// client gets a `resume: reset` signal and refetches state.
+package live
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+)
+
+// ResumeReset is the SSE frame signalling an unrecoverable resume position.
+// Data: {"action":"reset","reason":"..."} — clients must refetch state.
+func ResumeResetFrame(reason string) Frame {
+	return Frame{Event: "resume", Data: mustJSON(map[string]any{
+		"action": "reset", "reason": reason,
+	})}
+}
+
+// CheckResumeWindow reports whether lastEventID is older than the retained
+// outbox window (reset required). An empty outbox with any client id also
+// resets: everything that id referred to has been pruned.
+func (m *Manager) CheckResumeWindow(ctx context.Context, lastEventID string) (bool, error) {
+	if lastEventID == "" {
+		return false, nil
+	}
+	var minID sql.NullString
+	err := m.db.Read.QueryRowContext(ctx, m.db.Rebind(
+		`SELECT MIN(id) FROM event_outbox`)).Scan(&minID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	if !minID.Valid {
+		return true, nil // empty outbox: id predates everything we have
+	}
+	return lastEventID < minID.String, nil
+}
+
+// ReplayRow is one replayable outbox row.
+type ReplayRow struct {
+	ID, Type, ProjectID, LaunchID, Actor, Payload string
+}
+
+// Replay loads outbox rows after lastEventID (ascending), topic-filtered by
+// the subscriber. The handler updates sub.since with the last sent id.
+func (m *Manager) Replay(ctx context.Context, sub *subscriber, lastEventID string) ([]Frame, error) {
+	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
+		`SELECT id, event_type, project_id, launch_id, actor, payload
+		 FROM event_outbox WHERE id > ? ORDER BY id LIMIT 5000`), lastEventID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var frames []Frame
+	for rows.Next() {
+		var e ReplayRow
+		if err := rows.Scan(&e.ID, &e.Type, &e.ProjectID, &e.LaunchID, &e.Actor, &e.Payload); err != nil {
+			return nil, err
+		}
+		f, ferr := e.frame()
+		if ferr != nil {
+			continue
+		}
+		if sub.matches(f) {
+			frames = append(frames, f)
+		}
+	}
+	return frames, rows.Err()
+}
+
+// frame converts an outbox row to its SSE wire frame (payload fields merged
+// with type/project/launch/actor routing context).
+func (e ReplayRow) frame() (Frame, error) {
+	data := payloadMap(e.Payload)
+	data["type"] = e.Type
+	if e.Actor != "" {
+		data["actor"] = e.Actor
+	}
+	if e.ProjectID != "" {
+		data["project"] = e.ProjectID
+	}
+	if e.LaunchID != "" {
+		data["launch"] = e.LaunchID
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return Frame{}, err
+	}
+	return Frame{ID: e.ID, Event: e.Type, Data: raw, ProjectID: e.ProjectID, LaunchID: e.LaunchID}, nil
+}

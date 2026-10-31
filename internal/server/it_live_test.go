@@ -1,0 +1,439 @@
+// Integration tests for the live API (spec 05): multiplexed SSE stream,
+// Last-Event-ID resume across reconnect, resume:reset on window overflow,
+// launch.progress coalescing, topic filtering, and heartbeat-timeout finish
+// detection — against the real server + SQLite.
+package server_test
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/ingest"
+)
+
+// liveOpts tunes the manager loops for fast tests.
+func liveOpts(c *config.Config, _ *ingest.Options) {
+	c.SSEPollInterval = 30 * time.Millisecond
+	c.SweepInterval = 50 * time.Millisecond
+	c.HeartbeatTimeout = 250 * time.Millisecond
+}
+
+// sseFrame is one parsed SSE frame.
+type sseFrame struct {
+	id, event, data string
+	at              time.Time
+}
+
+type sseConn struct {
+	frames chan sseFrame
+	resp   *http.Response
+	close  func()
+}
+
+// openSSE connects to /api/v1/events and parses frames in the background.
+func openSSE(t *testing.T, e *env, topics, lastEventID string) *sseConn {
+	t.Helper()
+	u := e.ts.URL + "/api/v1/events"
+	if topics != "" {
+		u += "?topics=" + topics
+	}
+	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Accept", "text/event-stream")
+	if lastEventID != "" {
+		req.Header.Set("Last-Event-ID", lastEventID)
+	}
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatalf("sse connect: %v", err)
+	}
+	if resp.StatusCode != 200 {
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		t.Fatalf("sse connect: status %d %s", resp.StatusCode, body)
+	}
+	frames := make(chan sseFrame, 1024)
+	done := make(chan struct{})
+	c := &sseConn{frames: frames, resp: resp,
+		close: func() {
+			_ = resp.Body.Close()
+			<-done
+		}}
+	go func() {
+		defer close(done)
+		defer close(frames)
+		r := bufio.NewReader(resp.Body)
+		var id, event string
+		var data []string
+		for {
+			line, rerr := r.ReadString('\n')
+			if rerr != nil {
+				return
+			}
+			line = strings.TrimRight(line, "\r\n")
+			if line == "" {
+				if event != "" || id != "" || len(data) > 0 {
+					select {
+					case frames <- sseFrame{id: id, event: event, data: strings.Join(data, "\n"), at: time.Now()}:
+					default:
+					}
+				}
+				id, event, data = "", "", nil
+				continue
+			}
+			if strings.HasPrefix(line, ":") {
+				continue
+			}
+			switch {
+			case strings.HasPrefix(line, "id: "):
+				id = strings.TrimPrefix(line, "id: ")
+			case strings.HasPrefix(line, "event: "):
+				event = strings.TrimPrefix(line, "event: ")
+			case strings.HasPrefix(line, "data: "):
+				data = append(data, strings.TrimPrefix(line, "data: "))
+			}
+		}
+	}()
+	return c
+}
+
+// wait reads frames until one matches event (dataSub must be contained in
+// data, if set). Returns the match; fails the test on timeout.
+func (c *sseConn) wait(t *testing.T, d time.Duration, event, dataSub string) sseFrame {
+	t.Helper()
+	deadline := time.After(d)
+	for {
+		select {
+		case f, ok := <-c.frames:
+			if !ok {
+				t.Fatalf("sse stream closed while waiting for %q", event)
+			}
+			if f.event == event && (dataSub == "" || strings.Contains(f.data, dataSub)) {
+				return f
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for SSE event %q (data~%q)", event, dataSub)
+		}
+	}
+}
+
+func (c *sseConn) drain(d time.Duration) []sseFrame {
+	var out []sseFrame
+	deadline := time.After(d)
+	for {
+		select {
+		case f, ok := <-c.frames:
+			if !ok {
+				return out
+			}
+			out = append(out, f)
+		case <-deadline:
+			return out
+		}
+	}
+}
+
+func TestSSEStreamAndResume(t *testing.T) {
+	e := newEnv(t, liveOpts)
+	conn := openSSE(t, e, "", "")
+
+	// First ingest AFTER subscribing: the canonical event names (spec 01
+	// registry) arrive with our routing context.
+	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
+		allureFixture(t), map[string]string{"X-Launch-Ref": "live-1"})
+	fProject := conn.wait(t, 5*time.Second, "project.created", "")
+	if fProject.id == "" {
+		t.Fatal("outbox frames must carry ids")
+	}
+	conn.wait(t, 5*time.Second, "launch.started", "")
+	conn.wait(t, 5*time.Second, "result.ingested", "")
+	fin := conn.wait(t, 5*time.Second, "launch.finished", "implicit-batch")
+	// View-only activity badge rides lifecycle events (no per-event DB read);
+	// it is emitted after the batch, so it lands right after launch.finished.
+	act := conn.wait(t, 5*time.Second, "project.activity", "launchId")
+	if !strings.Contains(act.data, "started") {
+		t.Fatalf("first activity frame should be the started transition: %s", act.data)
+	}
+	if !strings.Contains(fin.data, `"launch"`) || !strings.Contains(fin.data, `"project"`) {
+		t.Fatalf("launch.finished data lacks routing context: %s", fin.data)
+	}
+
+	// Drop the connection mid-stream, ingest while disconnected, reconnect
+	// with Last-Event-ID: replay must cover everything missed (filtered by
+	// this session's topics — all here).
+	body := uploadFiles(t, e, "/api/v1/projects/acme/uploads?live=1",
+		allureFixture(t), map[string]string{"X-Launch-Ref": "resume-2"})
+	liveB, _ := body["launchId"].(string)
+	uploadFiles(t, e, "/api/v1/projects/acme/launches/"+liveB+"/uploads",
+		junitFixture(t, "junit-basic.xml"), nil)
+	conn.close()
+
+	conn2 := openSSE(t, e, "", fin.id)
+	replayed := conn2.wait(t, 5*time.Second, "result.ingested", liveB)
+	if replayed.id == "" || replayed.id <= fin.id {
+		t.Fatalf("replayed frame id %q must exceed Last-Event-ID %q", replayed.id, fin.id)
+	}
+	// The junit batch's result arrives in replay too.
+	conn2.wait(t, 5*time.Second, "result.ingested", "")
+
+	// Live tail continues after replay.
+	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
+		minimalFixture(t), map[string]string{"X-Launch-Ref": "resume-3"})
+	conn2.wait(t, 5*time.Second, "launch.started", "resume-3")
+	conn2.close()
+}
+
+func TestSSEHeaders(t *testing.T) {
+	e := newEnv(t, liveOpts)
+	conn := openSSE(t, e, "", "")
+	defer conn.close()
+	h := conn.resp.Header
+	if ct := h.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
+		t.Fatalf("content type: %q", ct)
+	}
+	if v := h.Get("X-Accel-Buffering"); v != "no" {
+		t.Fatalf("X-Accel-Buffering: %q", v)
+	}
+	if v := h.Get("Cache-Control"); v != "no-store" {
+		t.Fatalf("Cache-Control: %q", v)
+	}
+	// The keepalive comment must not parse as an event.
+	time.Sleep(50 * time.Millisecond)
+}
+
+func TestSSEResumeReset(t *testing.T) {
+	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
+		liveOpts(c, o)
+		c.EventWindow = 8 // tiny window: prune kicks in past 10 rows
+	})
+	conn := openSSE(t, e, "", "")
+	// First ingest after subscribing; its project.created id is our stale
+	// resume marker.
+	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
+		allureFixture(t), map[string]string{"X-Launch-Ref": "reset-0"})
+	first := conn.wait(t, 5*time.Second, "project.created", "")
+	conn.close()
+
+	// Generate well past the window; the sweep prunes to the newest 8.
+	for i := 1; i < 3; i++ {
+		uploadFiles(t, e, "/api/v1/projects/acme/uploads",
+			allureFixture(t), map[string]string{"X-Launch-Ref": fmt.Sprintf("reset-%d", i)})
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		var n int
+		if err := e.dbh.Read.QueryRowContext(context.Background(),
+			`SELECT COUNT(*) FROM event_outbox`).Scan(&n); err == nil && n <= 8 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Reconnecting with an id older than the window → resume: reset.
+	conn2 := openSSE(t, e, "", first.id)
+	reset := conn2.wait(t, 5*time.Second, "resume", "reset")
+	if !strings.Contains(reset.data, "refetch") && !strings.Contains(reset.data, "window") {
+		t.Fatalf("reset reason: %s", reset.data)
+	}
+	conn2.close()
+}
+
+func TestSSETopicFiltering(t *testing.T) {
+	e := newEnv(t, liveOpts)
+	a := seedLaunch(t, e, "acme", "topic-a", true) // live launch
+
+	conn := openSSE(t, e, "launch."+a, "")
+	defer conn.close()
+
+	// Events for a different launch must not arrive on this stream.
+	uploadFiles(t, e, "/api/v1/projects/acme/uploads?live=1",
+		minimalFixture(t), map[string]string{"X-Launch-Ref": "topic-b"})
+	time.Sleep(300 * time.Millisecond)
+	for _, f := range conn.drain(200 * time.Millisecond) {
+		if strings.Contains(f.data, `"type"`) && !strings.Contains(f.data, a) {
+			t.Fatalf("foreign launch event leaked into topic stream: %s", f.data)
+		}
+	}
+
+	// Events for the subscribed launch do arrive.
+	uploadFiles(t, e, "/api/v1/projects/acme/launches/"+a+"/uploads",
+		junitFixture(t, "junit-basic.xml"), nil)
+	conn.wait(t, 5*time.Second, "result.ingested", a)
+}
+
+func TestSSEProgressCoalescing(t *testing.T) {
+	// Slow finisher so the live launch survives the 1s coalescing window;
+	// fast poll so diffs are detected quickly.
+	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
+		liveOpts(c, o)
+		c.HeartbeatTimeout = 10 * time.Second
+	})
+	a := seedLaunch(t, e, "acme", "prog-1", true)
+
+	conn := openSSE(t, e, "launch."+a, "")
+	defer conn.close()
+
+	// Three distinct batches (<1s apart) must coalesce to ≤1/s progress
+	// frames; identical re-uploads would be no-ops, so use distinct files.
+	for _, name := range []string{"junit-basic.xml", "junit-nested.xml", "junit-surefire.xml"} {
+		uploadFiles(t, e, "/api/v1/projects/acme/launches/"+a+"/uploads",
+			junitFixture(t, name), nil)
+		time.Sleep(120 * time.Millisecond)
+	}
+
+	var progress []sseFrame
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, f := range conn.drain(200 * time.Millisecond) {
+			if f.event == "launch.progress" {
+				progress = append(progress, f)
+			}
+		}
+		if len(progress) >= 2 {
+			break // enough evidence (gap + coalesced content checked below)
+		}
+	}
+	if len(progress) == 0 {
+		t.Fatal("no launch.progress frame arrived")
+	}
+	for i := 1; i < len(progress); i++ {
+		if gap := progress[i].at.Sub(progress[i-1].at); gap < 900*time.Millisecond {
+			t.Fatalf("progress frames %.0fms apart — coalescing broken", gap.Seconds()*1000)
+		}
+	}
+	// The (possibly coalesced) frame carries the latest counter state.
+	last := progress[len(progress)-1]
+	var data struct {
+		Total int64 `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(last.data), &data); err != nil {
+		t.Fatalf("progress payload: %v (%s)", err, last.data)
+	}
+	if data.Total < 3 { // seed batch (2 cases) + distinct junit batches (dedup may merge)
+		t.Fatalf("coalesced progress total %d is stale: %s", data.Total, last.data)
+	}
+}
+
+func TestHeartbeatTimeoutFinish(t *testing.T) {
+	e := newEnv(t, liveOpts)
+	conn := openSSE(t, e, "", "")
+	defer conn.close()
+
+	id := seedLaunch(t, e, "acme", "stale-1", true) // live, then abandoned
+
+	// The finisher closes it with reason timeout + launch.finished event.
+	fin := conn.wait(t, 5*time.Second, "launch.finished", "timeout")
+	if !strings.Contains(fin.data, id) {
+		t.Fatalf("launch.finished for wrong launch: %s", fin.data)
+	}
+
+	status, _, body := getJSON(t, e, "/api/v1/projects/acme/launches/"+id)
+	if status != 200 {
+		t.Fatalf("detail after timeout finish: %d", status)
+	}
+	data := listData(t, body)
+	if data["lifecycle"] != "finished" || data["finishReason"] != "timeout" {
+		t.Fatalf("launch state after timeout: %v", data)
+	}
+}
+
+func TestHeartbeatKeepsLaunchAlive(t *testing.T) {
+	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
+		liveOpts(c, o)
+		c.HeartbeatTimeout = 600 * time.Millisecond // generous under race overhead
+	})
+	id := seedLaunch(t, e, "acme", "alive-1", true)
+
+	// Heartbeats every 100ms for ~2.5x the timeout keep it live.
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		req, _ := http.NewRequest(http.MethodPost,
+			e.ts.URL+"/api/v1/projects/acme/launches/"+id+"/heartbeat", nil)
+		if resp, body := e.do(t, req); resp.StatusCode != 200 {
+			t.Fatalf("heartbeat: %d %v", resp.StatusCode, body)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	status, _, body := getJSON(t, e, "/api/v1/projects/acme/launches/"+id)
+	if status != 200 || listData(t, body)["lifecycle"] != "live" {
+		t.Fatalf("heartbeat launch should still be live: %d %v", status, body)
+	}
+
+	// Stop heartbeating → the timeout finisher closes it.
+	deadline = time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		status, _, body = getJSON(t, e, "/api/v1/projects/acme/launches/"+id)
+		if status == 200 && listData(t, body)["finishReason"] == "timeout" {
+			return
+		}
+		time.Sleep(60 * time.Millisecond)
+	}
+	t.Fatal("launch without heartbeats was not finished by the timeout loop")
+
+	// Heartbeat on a missing launch → 404.
+	req, _ := http.NewRequest(http.MethodPost,
+		e.ts.URL+"/api/v1/projects/acme/launches/nope/heartbeat", nil)
+	if resp, _ := e.do(t, req); resp.StatusCode != 404 {
+		t.Fatalf("heartbeat on missing launch: %d", resp.StatusCode)
+	}
+}
+
+// TestHeartbeatRejectedOnFinishedLaunch: heartbeats on a finished/closed
+// launch → 409 (spec 05 closed-launch posture) and the property is NOT
+// written — no zombie activity signals on terminal launches.
+func TestHeartbeatRejectedOnFinishedLaunch(t *testing.T) {
+	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
+		liveOpts(c, o)
+		c.HeartbeatTimeout = 10 * time.Second // no race with the finisher
+	})
+	id := seedLaunch(t, e, "acme", "fin-hb", true) // live
+
+	// Explicit finish, then heartbeat → 409, no property write.
+	req, _ := http.NewRequest(http.MethodPost,
+		e.ts.URL+"/api/v1/projects/acme/launches/"+id+"/finish", nil)
+	if resp, body := e.do(t, req); resp.StatusCode != 200 {
+		t.Fatalf("explicit finish: %d %v", resp.StatusCode, body)
+	}
+	beat := func() (int, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost,
+			e.ts.URL+"/api/v1/projects/acme/launches/"+id+"/heartbeat", nil)
+		resp, body := e.do(t, req)
+		return resp.StatusCode, body
+	}
+	status, body := beat()
+	if status != 409 {
+		t.Fatalf("heartbeat on finished launch: want 409, got %d %v", status, body)
+	}
+	if code, _ := body["error"].(string); code != "launch-not-live" {
+		t.Fatalf("409 code: %v", body)
+	}
+	var n int
+	if err := e.dbh.Read.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM launch_properties WHERE launch_id = ? AND key = '_heartbeat_at'`, id).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatal("rejected heartbeat must not write the _heartbeat_at property")
+	}
+
+	// Closed launches reject the same way.
+	req, _ = http.NewRequest(http.MethodPost,
+		e.ts.URL+"/api/v1/projects/acme/launches/"+id+"/close", nil)
+	if resp, _ := e.do(t, req); resp.StatusCode != 200 {
+		t.Fatalf("close: %d", resp.StatusCode)
+	}
+	if status, _ := beat(); status != 409 {
+		t.Fatalf("heartbeat on closed launch: want 409, got %d", status)
+	}
+}

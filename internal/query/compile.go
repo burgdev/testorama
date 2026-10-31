@@ -62,7 +62,7 @@ func guardInLists(n node) error {
 	case *cmpNode:
 		if (t.op == OpIn || t.op == OpOut) && len(t.values) > inListLimit {
 			return &ingest.APIError{Status: 413, Code: "in-list-too-large",
-				Message: fmt.Sprintf("=in=/=out= list for %q has %d values (limit %d)", t.field, len(t.values), inListLimit),
+				Message:  fmt.Sprintf("=in=/=out= list for %q has %d values (limit %d)", t.field, len(t.values), inListLimit),
 				Guidance: "split into =out= chunks or use the facets endpoint"}
 		}
 	}
@@ -275,8 +275,8 @@ func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 			op = "NOT IN"
 		}
 		return fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value %s (%s))",
-			op, placeholders(len(args))),
+				"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value %s (%s))",
+				op, placeholders(len(args))),
 			append([]any{def.prop}, args...), nil
 	}
 
@@ -303,27 +303,27 @@ func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 		switch cmp.op {
 		case OpEq:
 			return fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value LIKE ?)"),
+					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value LIKE ?)"),
 				[]any{def.prop, v + "%"}, nil
 		case OpNe:
 			return fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value NOT LIKE ?)"),
+					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value NOT LIKE ?)"),
 				[]any{def.prop, v + "%"}, nil
 		case OpGe:
 			return fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value >= ?)"),
+					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value >= ?)"),
 				[]any{def.prop, v}, nil
 		case OpGt:
 			return fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value >= ?)"),
+					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value >= ?)"),
 				[]any{def.prop, next}, nil
 		case OpLe:
 			return fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value < ?)"),
+					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value < ?)"),
 				[]any{def.prop, next}, nil
 		case OpLt:
 			return fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value < ?)"),
+					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value < ?)"),
 				[]any{def.prop, v}, nil
 		}
 	}
@@ -377,16 +377,17 @@ func contains(list []string, v string) bool {
 // Order parsing ---------------------------------------------------------------
 
 type orderCol struct {
-	field   string
-	expr    string
-	dir     string // "ASC" | "DESC"
-	numeric bool
-	dateMs  bool
+	field    string
+	expr     string
+	dir      string // "ASC" | "DESC"
+	numeric  bool
+	dateMs   bool
+	nullable bool // emit an explicit NULLS clause (dialect parity)
 }
 
 // parseOrder validates `?order=field:dir` values (repeatable, multi-sort)
 // against the resolver and appends the mandatory id tiebreaker.
-func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orderCol, string, error) {
+func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orderCol, string, *ingest.APIError) {
 	if len(raw) == 0 {
 		raw = []string{defField + ":" + defDir}
 	}
@@ -395,7 +396,10 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 	for _, item := range raw {
 		parts := strings.SplitN(item, ":", 2)
 		field := strings.TrimSpace(parts[0])
-		dir := strings.ToUpper(strings.TrimSpace(parts[1]))
+		dir := "ASC"
+		if len(parts) == 2 {
+			dir = strings.ToUpper(strings.TrimSpace(parts[1]))
+		}
 		switch dir {
 		case "ASC", "DESC":
 		case "":
@@ -404,9 +408,7 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("invalid order direction %q for field %q (want asc|desc)", parts[1], field)}
 		}
-		if field == "id" && len(parts) == 1 {
-			dir = "DESC"
-		}
+		// Bare `order=id` (no direction) means id ASC explicitly.
 		def, ok := resolve(field)
 		if !ok {
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
@@ -421,7 +423,8 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 		}
 		specs = append(specs, field+":"+strings.ToLower(dir))
 		cols = append(cols, orderCol{field: field, expr: def.expr, dir: dir,
-			numeric: def.kind == kNumber || def.kind == kBool, dateMs: def.kind == kDateMs})
+			numeric: def.kind == kNumber || def.kind == kBool, dateMs: def.kind == kDateMs,
+			nullable: def.nullable})
 	}
 	// Deterministic total order: id tiebreaker inherits the last direction.
 	lastDir := cols[len(cols)-1].dir
@@ -429,6 +432,10 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 	return cols, strings.Join(specs, "|"), nil
 }
 
+// orderClause renders the ORDER BY. Nullable columns carry an explicit
+// NULLS FIRST (ASC) / NULLS LAST (DESC) so both dialects place NULLs like
+// SQLite's default — Postgres defaults differ and would silently break the
+// keyset walk (tupleWhere matches SQLite's placement).
 func orderClause(cols []orderCol, idExpr string) string {
 	parts := make([]string, 0, len(cols))
 	for _, c := range cols {
@@ -436,7 +443,15 @@ func orderClause(cols []orderCol, idExpr string) string {
 		if c.field == "id" {
 			expr = idExpr
 		}
-		parts = append(parts, expr+" "+c.dir)
+		part := expr + " " + c.dir
+		if c.nullable {
+			if c.dir == "ASC" {
+				part += " NULLS FIRST"
+			} else {
+				part += " NULLS LAST"
+			}
+		}
+		parts = append(parts, part)
 	}
 	return strings.Join(parts, ", ")
 }
@@ -455,7 +470,7 @@ func encodeCursor(fingerprint string, vals []*string) string {
 
 // decodeCursor validates the fingerprint and shape; value coercion happens
 // per column during tuple construction.
-func decodeCursor(after, fingerprint string, n int) ([]*string, error) {
+func decodeCursor(after, fingerprint string, n int) ([]*string, *ingest.APIError) {
 	if after == "" {
 		return nil, nil
 	}
@@ -469,7 +484,7 @@ func decodeCursor(after, fingerprint string, n int) ([]*string, error) {
 	}
 	if p.F != fingerprint {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-cursor",
-			Message: "cursor was built for a different order/filter; drop ?after= and restart paging"}
+			Message: "cursor was built for a different order; drop ?after= and restart paging"}
 	}
 	if len(p.V) != n {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-cursor",
@@ -479,9 +494,10 @@ func decodeCursor(after, fingerprint string, n int) ([]*string, error) {
 }
 
 // tupleWhere builds the keyset comparison for the ordered columns. NULL
-// handling follows SQLite's default (NULLs first ASC / last DESC).
+// handling matches the explicit NULLS FIRST (ASC) / NULLS LAST (DESC)
+// placement orderClause emits on every dialect. Args are appended in
+// placeholder order (head comparisons before the tail).
 func tupleWhere(cols []orderCol, vals []*string, idExpr string, args *[]any) string {
-	// Coerce and compare head column, recurse on the tail for ties.
 	var rec func(i int) string
 	rec = func(i int) string {
 		col := cols[i]
@@ -498,8 +514,8 @@ func tupleWhere(cols []orderCol, vals []*string, idExpr string, args *[]any) str
 			}
 			return fmt.Sprintf("(%s %s ?)", expr, cmp)
 		}
-		tail := rec(i + 1)
 		if vals[i] == nil {
+			tail := rec(i + 1)
 			if col.dir == "ASC" { // NULLs first: non-NULLs sort after
 				return fmt.Sprintf("((%s IS NULL AND %s) OR %s IS NOT NULL)", expr, tail, expr)
 			}
@@ -514,6 +530,12 @@ func tupleWhere(cols []orderCol, vals []*string, idExpr string, args *[]any) str
 			cmp = "<"
 		}
 		*args = append(*args, v, v)
+		tail := rec(i + 1)
+		if col.dir == "DESC" && col.nullable {
+			// NULLS LAST: comparisons never match NULL, so the NULL rows —
+			// which sort after every non-NULL — must be unioned in explicitly.
+			return fmt.Sprintf("(%s %s ? OR (%s = ? AND %s) OR %s IS NULL)", expr, cmp, expr, tail, expr)
+		}
 		return fmt.Sprintf("(%s %s ? OR (%s = ? AND %s))", expr, cmp, expr, tail)
 	}
 	return rec(0)

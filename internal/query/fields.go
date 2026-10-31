@@ -6,6 +6,7 @@ package query
 import (
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -14,11 +15,11 @@ type fieldKind int
 
 const (
 	kString fieldKind = iota
-	kNumber // numeric column; literals must parse as numbers
-	kDateMs // unix-ms column; date literals expand to day bounds
-	kBool   // 0/1 column; true/false/1/0 literals
-	kVocab  // string column with a closed vocabulary
-	kProp   // launch property (string storage; numeric/date discovery per literal)
+	kNumber           // numeric column; literals must parse as numbers
+	kDateMs           // unix-ms column; date literals expand to day bounds
+	kBool             // 0/1 column; true/false/1/0 literals
+	kVocab            // string column with a closed vocabulary
+	kProp             // launch property (string storage; numeric/date discovery per literal)
 	kPropNum
 )
 
@@ -95,16 +96,21 @@ var caseFields = map[string]fieldDef{
 	"current_status": {expr: "(SELECT rs.status FROM test_results rs WHERE rs.case_id = c.id AND rs.is_latest = 1 ORDER BY rs.created_at DESC, rs.seq DESC LIMIT 1)", kind: kVocab, vocab: statusVocab, nullable: true},
 	"last_seen":      {expr: "(SELECT MAX(rl.created_at) FROM test_results rl WHERE rl.case_id = c.id)", kind: kDateMs, nullable: true},
 	"runs":           {expr: "(SELECT COUNT(*) FROM test_results rc WHERE rc.case_id = c.id AND rc.is_latest = 1)", kind: kNumber},
-	"flaky":          {expr: "EXISTS(SELECT 1 FROM test_results rf WHERE rf.case_id = c.id AND rf.flaky = 1)", kind: kBool},
-	"muted":          {expr: "EXISTS(SELECT 1 FROM mutes mu WHERE mu.case_id = c.id AND (mu.until IS NULL OR mu.until > (SELECT now FROM q_now)))", kind: kBool},
+	"flaky":          {expr: "EXISTS(SELECT 1 FROM test_results r1 JOIN test_results r2 ON r2.case_id = r1.case_id AND r2.launch_id = r1.launch_id AND r2.status <> r1.status WHERE r1.case_id = c.id)", kind: kBool},
+	"muted":          {expr: "EXISTS(SELECT 1 FROM mutes mu WHERE mu.case_id = c.id AND (mu.until IS NULL OR mu.until > (SELECT now FROM n)))", kind: kBool},
 	"id":             {expr: "c.id", kind: kString},
 }
 
 // resolveLaunch returns the def for a launch-context field: built-in first,
-// then property fallback (any key addressable, spec 04).
+// then property fallback (any key addressable, spec 04). Internal
+// `_`-prefixed keys (e.g. _heartbeat_at) are hidden — same posture as
+// properties/suggest, and unknown-field 400s follow.
 func resolveLaunch(name string) (fieldDef, bool) {
 	if d, ok := launchFields[name]; ok {
 		return d, true
+	}
+	if strings.HasPrefix(name, "_") {
+		return fieldDef{}, false
 	}
 	return fieldDef{prop: name, kind: kProp}, true
 }

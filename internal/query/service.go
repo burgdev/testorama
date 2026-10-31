@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/csv"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"sort"
 	"strconv"
@@ -24,11 +26,13 @@ import (
 
 // Guard-rail constants (spec 04 failure table).
 const (
-	DefaultLimit    = 50
-	MaxLimit        = 1000
-	MaxOffset       = 100000
-	MaxGroupKeys    = 10000
-	DefaultExportCap = 100000
+	DefaultLimit      = 50
+	MaxLimit          = 1000
+	MaxOffset         = 100000
+	MaxGroupKeys      = 10000
+	DefaultExportCap  = 100000
+	DefaultExportTTL  = 15 * time.Minute
+	DefaultExportJobs = 2
 )
 
 // ListOpts carries the shared list-endpoint query params.
@@ -45,23 +49,39 @@ type ListOpts struct {
 	StartTo   string
 }
 
-// Service serves the read API.
-type Service struct {
-	db  *db.DB
-	log *slog.Logger
-
-	exportCap int
-
-	mu    sync.Mutex
-	jobs  map[string]*ExportJob
+// ExportOptions tunes CSV exports; zero values take the defaults
+// (100k row cap, 15m job TTL, 2 live jobs).
+type ExportOptions struct {
+	Cap     int           // row cap; beyond it exports go async
+	TTL     time.Duration // export job lifetime (creation → eviction)
+	MaxJobs int           // live (non-evicted) export jobs; beyond → 429
 }
 
-// NewService builds the query service. exportCap <= 0 → default 100k.
-func NewService(d *db.DB, exportCap int) *Service {
-	if exportCap <= 0 {
-		exportCap = DefaultExportCap
+// Service serves the read API.
+type Service struct {
+	db        *db.DB
+	log       *slog.Logger
+	exportCap int
+	exportTTL time.Duration
+	maxJobs   int
+
+	mu   sync.Mutex
+	jobs map[string]*ExportJob
+}
+
+// NewService builds the query service.
+func NewService(d *db.DB, eo ExportOptions) *Service {
+	if eo.Cap <= 0 {
+		eo.Cap = DefaultExportCap
 	}
-	return &Service{db: d, log: slog.Default(), exportCap: exportCap, jobs: map[string]*ExportJob{}}
+	if eo.TTL <= 0 {
+		eo.TTL = DefaultExportTTL
+	}
+	if eo.MaxJobs <= 0 {
+		eo.MaxJobs = DefaultExportJobs
+	}
+	return &Service{db: d, log: slog.Default(), exportCap: eo.Cap,
+		exportTTL: eo.TTL, maxJobs: eo.MaxJobs, jobs: map[string]*ExportJob{}}
 }
 
 // Envelope --------------------------------------------------------------------
@@ -75,9 +95,9 @@ type pageLinks struct {
 	Next string `json:"next,omitempty"`
 }
 type envelope struct {
-	Data   any        `json:"data"`
-	Page   *pageInfo  `json:"page,omitempty"`
-	Links  *pageLinks `json:"links,omitempty"`
+	Data  any        `json:"data"`
+	Page  *pageInfo  `json:"page,omitempty"`
+	Links *pageLinks `json:"links,omitempty"`
 }
 
 func listEnvelope(items any, total int64, limit, offset int, next string) envelope {
@@ -91,7 +111,53 @@ func listEnvelope(items any, total int64, limit, offset int, next string) envelo
 	return e
 }
 
-// Launch types ----------------------------------------------------------------
+func (s *Service) internalQ(err error) *ingest.APIError {
+	corr := ids.New()[:12]
+	s.log.Error("query internal error", "correlationId", corr, "err", err.Error())
+	return &ingest.APIError{Status: 500, Code: "internal",
+		Message: "internal error; quote correlation id " + corr + " when reporting this"}
+}
+
+func toAPIErr(err error) *ingest.APIError {
+	var ae *ingest.APIError
+	if errors.As(err, &ae) {
+		return ae
+	}
+	var fe *FilterError
+	if errors.As(err, &fe) {
+		return apiErrFilter(fe)
+	}
+	return &ingest.APIError{Status: 500, Code: "internal", Message: err.Error()}
+}
+
+func notFound(what, id string) *ingest.APIError {
+	return &ingest.APIError{Status: 404, Code: what + "-not-found", Message: "no such " + what + ": " + id}
+}
+
+// parseFilterAST parses + validates the filter, injecting start_from/start_to
+// sugar (spec 04) as start predicates.
+func parseFilterAST(o ListOpts) (node, *ingest.APIError) {
+	ast, err := ParseFilter(o.Filter)
+	if err != nil {
+		return nil, toAPIErr(err)
+	}
+	var extra []node
+	if o.StartFrom != "" {
+		extra = append(extra, &cmpNode{field: "start", op: OpGe, values: []string{o.StartFrom}})
+	}
+	if o.StartTo != "" {
+		extra = append(extra, &cmpNode{field: "start", op: OpLe, values: []string{o.StartTo}})
+	}
+	if len(extra) > 0 {
+		if ast != nil {
+			extra = append([]node{ast}, extra...)
+		}
+		ast = &andNode{children: extra}
+	}
+	return ast, nil
+}
+
+// Launches --------------------------------------------------------------------
 
 // LaunchItem is one row of the launches list.
 type LaunchItem struct {
@@ -112,10 +178,10 @@ type LaunchItem struct {
 
 // LaunchGroup is one group_by bucket.
 type LaunchGroup struct {
-	Group       map[string]string `json:"group"`
-	Launches    int64             `json:"launches"`
-	Counters    model.Counts      `json:"counters"`
-	SuccessRatio float64          `json:"successRatio"`
+	Group        map[string]string `json:"group"`
+	Launches     int64             `json:"launches"`
+	Counters     model.Counts      `json:"counters"`
+	SuccessRatio float64           `json:"successRatio"`
 }
 
 const launchCols = `l.id, l.project_id, l.external_ref, l.title, l.lifecycle, l.finish_reason,
@@ -123,7 +189,7 @@ const launchCols = `l.id, l.project_id, l.external_ref, l.title, l.lifecycle, l.
 	l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
 	l.cnt_total, l.cnt_flaky, l.result_seq`
 
-func scanLaunch(scanner interface{ Scan(...any) error }, extra []any) (LaunchItem, error) {
+func scanLaunchInto(scanner interface{ Scan(...any) error }, extra []any) (LaunchItem, error) {
 	var it LaunchItem
 	var ref, reason, verdict sql.NullString
 	var started, ended, finished sql.NullInt64
@@ -151,41 +217,6 @@ type LaunchListResult struct {
 	GroupKeys []string
 }
 
-func (s *Service) internalQ(err error) *ingest.APIError {
-	corr := ids.New()[:12]
-	s.log.Error("query internal error", "correlationId", corr, "err", err.Error())
-	return &ingest.APIError{Status: 500, Code: "internal",
-		Message: "internal error; quote correlation id " + corr + " when reporting this"}
-}
-
-// parseFilterAST parses + validates the filter, injecting start_from/start_to
-// sugar (spec 04) as start predicates.
-func parseFilterAST(o ListOpts) (node, *ingest.APIError) {
-	ast, err := ParseFilter(o.Filter)
-	if err != nil {
-		fe, ok := err.(*FilterError)
-		if !ok {
-			return nil, &ingest.APIError{Status: 400, Code: "bad-filter", Message: err.Error()}
-		}
-		return nil, apiErrFilter(fe)
-	}
-	var extra []node
-	if o.StartFrom != "" {
-		extra = append(extra, &cmpNode{field: "start", op: OpGe, values: []string{o.StartFrom}})
-	}
-	if o.StartTo != "" {
-		extra = append(extra, &cmpNode{field: "start", op: OpLe, values: []string{o.StartTo}})
-	}
-	if len(extra) > 0 {
-		all := append(extra, ast)
-		if ast != nil {
-			all = append([]node{ast}, extra...)
-		}
-		ast = &andNode{children: all}
-	}
-	return ast, nil
-}
-
 func compileLaunchWhere(project string, ast node) (string, []any, *ingest.APIError) {
 	where := "l.project_id = ?"
 	args := []any{project}
@@ -202,36 +233,11 @@ func compileLaunchWhere(project string, ast node) (string, []any, *ingest.APIErr
 	return where, args, nil
 }
 
-func toAPIErr(err error) *ingest.APIError {
-	var ae *ingest.APIError
-	if errorsAs(err, &ae) {
-		return ae
-	}
-	if fe, ok := err.(*FilterError); ok {
-		return apiErrFilter(fe)
-	}
-	return &ingest.APIError{Status: 500, Code: "internal", Message: err.Error()}
-}
-
-func errorsAs(err error, target **ingest.APIError) bool {
-	if e, ok := err.(*ingest.APIError); ok {
-		*target = e
-		return true
-	}
-	return false
-}
-
-func notFound(what, id string) *ingest.APIError {
-	return &ingest.APIError{Status: 404, Code: what + "-not-found", Message: "no such " + what + ": " + id}
-}
-
-// Launches --------------------------------------------------------------------
-
-// ListLaunches serves GET /projects/{p}/launches (list, group_by, cursor, CSV).
+// ListLaunches serves GET /projects/{p}/launches (list, group_by, cursor).
 func (s *Service) ListLaunches(ctx context.Context, project string, o ListOpts) (*LaunchListResult, *ingest.APIError) {
 	if o.Offset > MaxOffset {
 		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
-			Message: fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
+			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
 			Guidance: "use the ?after= keyset cursor for deep paging"}
 	}
 	ast, aerr := parseFilterAST(o)
@@ -244,14 +250,9 @@ func (s *Service) ListLaunches(ctx context.Context, project string, o ListOpts) 
 	}
 
 	if o.GroupBy != "" {
-		groups, keys, aerr := s.launchGroups(ctx, project, where, args, o)
-		if aerr != nil {
-			return nil, aerr
-		}
-		return &LaunchListResult{Groups: groups, GroupKeys: keys, Total: int64(len(groups)), Limit: o.Limit}, nil
+		return s.launchGroups(ctx, where, args, o)
 	}
 
-	// Total for the envelope.
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		"SELECT COUNT(*) FROM launches l WHERE "+where), args...).Scan(&total); err != nil {
@@ -266,62 +267,1649 @@ func (s *Service) ListLaunches(ctx context.Context, project string, o ListOpts) 
 	if aerr != nil {
 		return nil, aerr
 	}
+	fullWhere := where
 	qargs := append([]any{}, args...)
 	if curVals != nil {
-		qargs = append(qargs, toAny(curVals)...)
-		where += " AND " + tupleWhere(cols, curVals, "l.id", &qargs)
+		fullWhere += " AND " + tupleWhere(cols, curVals, "l.id", &qargs)
 	}
-	qargs = append(qargs, o.Limit+1, o.Offset)
 
 	var exprs []string
 	for _, c := range cols[:len(cols)-1] {
 		exprs = append(exprs, c.expr)
 	}
+	items, next, aerr := s.pageLaunches(ctx, fullWhere, qargs, cols, exprs, fingerprint, o.Limit, o.Offset)
+	if aerr != nil {
+		return nil, aerr
+	}
+	return &LaunchListResult{Items: items, Total: total, NextAfter: next,
+		Limit: o.Limit, Offset: o.Offset}, nil
+}
+
+// pageLaunches runs the paged launches query (limit+1 lookahead) and encodes
+// the keyset cursor from the last returned row.
+func (s *Service) pageLaunches(ctx context.Context, where string, baseArgs []any,
+	cols []orderCol, exprs []string, fingerprint string, limit, offset int) ([]LaunchItem, string, *ingest.APIError) {
 	query := "SELECT " + launchCols
 	if len(exprs) > 0 {
 		query += ", " + strings.Join(exprs, ", ")
 	}
+	qargs := append([]any{}, baseArgs...)
 	query += " FROM launches l WHERE " + where + " ORDER BY " + orderClause(cols, "l.id") +
 		" LIMIT ? OFFSET ?"
+	qargs = append(qargs, limit+1, offset)
 
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(query), qargs...)
 	if err != nil {
-		return nil, s.internalQ(err)
+		return nil, "", s.internalQ(err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	res := &LaunchListResult{Limit: o.Limit, Offset: o.Offset, Total: total}
+	items := []LaunchItem{}
+	var cursorExtras []any
+	hasMore := false
 	for rows.Next() {
 		extra := make([]any, len(exprs))
 		ptrs := make([]any, len(exprs))
 		for i := range extra {
 			ptrs[i] = &extra[i]
 		}
-		it, err := scanLaunch(rows, ptrs)
+		it, err := scanLaunchInto(rows, ptrs)
 		if err != nil {
-			return nil, s.internalQ(err)
+			return nil, "", s.internalQ(err)
 		}
-		res.Items = append(res.Items, it)
-		if len(res.Items) == o.Limit+1 {
+		if len(items) == limit {
+			hasMore = true
 			break
 		}
-		_ = extra // values consumed below on last row
+		items = append(items, it)
+		cursorExtras = extra
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", s.internalQ(err)
+	}
+	if !hasMore || len(items) == 0 {
+		return items, "", nil
+	}
+	last := items[len(items)-1]
+	return items, encodeCursor(fingerprint, cursorValsFromRow(cols, cursorExtras, last.ID)), nil
+}
+
+// launchGroups serves group_by (+top N) with the 10k-cardinality guard.
+func (s *Service) launchGroups(ctx context.Context, where string, args []any, o ListOpts) (*LaunchListResult, *ingest.APIError) {
+	keys := strings.Split(o.GroupBy, ",")
+	if len(keys) > 3 {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
+			Message: "at most 3 group_by keys are supported"}
+	}
+	var ctes []string
+	var cteArgs []any
+	sels := make([]string, 0, len(keys)+1)
+	groupByCols := make([]string, 0, len(keys))
+	for i, k := range keys {
+		k = strings.TrimSpace(k)
+		if k == "" {
+			return nil, &ingest.APIError{Status: 400, Code: "bad-group-by", Message: "empty group_by key"}
+		}
+		def, ok := launchFields[k]
+		builtin := ok && def.kind != kProp && def.kind != kPropNum
+		if !builtin {
+			propKey := k
+			if ok {
+				propKey = def.prop
+			}
+			ctes = append(ctes, fmt.Sprintf(
+				"g%d AS (SELECT DISTINCT launch_id, value FROM launch_properties WHERE key = ?)", i))
+			cteArgs = append(cteArgs, propKey)
+			sels = append(sels, fmt.Sprintf("g%d.value AS gv%d", i, i))
+			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
+		} else {
+			sels = append(sels, def.expr+" AS gv"+strconv.Itoa(i))
+			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
+		}
+	}
+	// gcols projects the group value next to the launch columns.
+	gsel := strings.Join(sels, ", ")
+	base := "SELECT l.*, " + gsel + " FROM launches l"
+	for i := range ctes {
+		base += fmt.Sprintf(" JOIN g%d ON g%d.launch_id = l.id", i, i)
+	}
+	base += " WHERE " + where
+	cteSQL := strings.Join(ctes, ", ")
+	if cteSQL != "" {
+		cteSQL += ", "
+	}
+	topCTE := fmt.Sprintf("WITH %stop AS (%s)", cteSQL, base)
+
+	// Cardinality guard: distinct group keys over the filtered set.
+	guardSQL := topCTE + " SELECT COUNT(*) FROM (SELECT DISTINCT " + strings.Join(groupByCols, ", ") + " FROM top)"
+	var distinct int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(guardSQL), append(append([]any{}, cteArgs...), args...)...).Scan(&distinct); err != nil {
+		return nil, s.internalQ(err)
+	}
+	if distinct > MaxGroupKeys {
+		return nil, &ingest.APIError{Status: 400, Code: "group-by-cardinality",
+			Message:  fmt.Sprintf("group_by has %d distinct keys (limit %d)", distinct, MaxGroupKeys),
+			Guidance: "use the facets endpoint for high-cardinality key histograms"}
+	}
+
+	mainArgs := append(append([]any{}, cteArgs...), args...)
+	rankedFilter := ""
+	if o.Top > 0 {
+		rankedFilter = " WHERE rn <= ?"
+		mainArgs = append(mainArgs, o.Top)
+	}
+	mainSQL := topCTE + fmt.Sprintf(`,
+ranked AS (SELECT top.*, ROW_NUMBER() OVER (PARTITION BY %s ORDER BY created_at DESC, id DESC) AS rn FROM top),
+agg AS (SELECT %s, COUNT(*) AS launches,
+	SUM(cnt_passed) p, SUM(cnt_failed) f, SUM(cnt_broken) b, SUM(cnt_skipped) s,
+	SUM(cnt_unknown) u, SUM(cnt_total) t, SUM(cnt_flaky) fl,
+	AVG(CASE WHEN cnt_total > 0 THEN CAST(cnt_passed AS REAL) / cnt_total END) sr
+	FROM ranked%s GROUP BY %s)
+SELECT %s, launches, p, f, b, s, u, t, fl, COALESCE(sr, 0) FROM agg ORDER BY launches DESC, %s`,
+		strings.Join(groupByCols, ", "), strings.Join(groupByCols, ", "),
+		rankedFilter, strings.Join(groupByCols, ", "),
+		strings.Join(groupByCols, ", "), strings.Join(groupByCols, ", "))
+
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(mainSQL), mainArgs...)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	res := &LaunchListResult{GroupKeys: keys, Limit: o.Limit, Total: distinct}
+	for rows.Next() {
+		vals := make([]sql.NullString, len(keys))
+		var g LaunchGroup
+		g.Group = map[string]string{}
+		scanVals := make([]any, 0, len(keys)+9)
+		for i := range vals {
+			scanVals = append(scanVals, &vals[i])
+		}
+		scanVals = append(scanVals, &g.Launches, &g.Counters.Passed, &g.Counters.Failed,
+			&g.Counters.Broken, &g.Counters.Skipped, &g.Counters.Unknown, &g.Counters.Total,
+			&g.Counters.Flaky, &g.SuccessRatio)
+		if err := rows.Scan(scanVals...); err != nil {
+			return nil, s.internalQ(err)
+		}
+		for i, k := range keys {
+			g.Group[strings.TrimSpace(k)] = vals[i].String
+		}
+		res.Groups = append(res.Groups, g)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, s.internalQ(err)
 	}
-	if len(res.Items) == o.Limit+1 {
-		res.Items = res.Items[:o.Limit]
-		res.NextAfter = "pending" // replaced by handler with real cursor
-		res.LastRowExtras = nil
+	return res, nil
+}
+
+// Launch detail ----------------------------------------------------------------
+
+// ReportRef surfaces the stored report URL (from executor.json provenance).
+type ReportRef struct {
+	Name string `json:"name,omitempty"`
+	URL  string `json:"url,omitempty"`
+}
+
+// LaunchDetail is the full single-launch view.
+type LaunchDetail struct {
+	LaunchItem
+	Properties map[string]string `json:"properties"`
+	ReportRef  *ReportRef        `json:"reportRef,omitempty"`
+}
+
+// LaunchETag returns the latest event_outbox id for the launch (the ETag /
+// ?since= marker for the polling fallback, spec 05).
+func (s *Service) LaunchETag(ctx context.Context, launchID string) (string, error) {
+	var etag string
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COALESCE(MAX(id), '') FROM event_outbox WHERE launch_id = ?`), launchID).Scan(&etag)
+	return etag, err
+}
+
+// GetLaunchDetail loads one launch. Conditional-GET matching (ETag /
+// If-None-Match quoting, RFC 7232) is applied by the handler.
+func (s *Service) GetLaunchDetail(ctx context.Context, project, launch string) (*LaunchDetail, string, *ingest.APIError) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		"SELECT "+launchCols+" FROM launches l WHERE l.id = ? AND l.project_id = ?"), launch, project)
+	if err != nil {
+		return nil, "", s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return nil, "", notFound("launch", launch)
+	}
+	it, err := scanLaunchInto(rows, nil)
+	if err != nil {
+		return nil, "", s.internalQ(err)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", s.internalQ(err)
+	}
+
+	propRows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT key, value FROM launch_properties WHERE launch_id = ? ORDER BY key, source`), launch)
+	if err != nil {
+		return nil, "", s.internalQ(err)
+	}
+	defer func() { _ = propRows.Close() }()
+	props := map[string]string{}
+	for propRows.Next() {
+		var k, v string
+		if err := propRows.Scan(&k, &v); err != nil {
+			return nil, "", s.internalQ(err)
+		}
+		props[k] = v // last source wins per key
+	}
+	public := map[string]string{}
+	for k, v := range props {
+		if !strings.HasPrefix(k, "_") {
+			public[k] = v
+		}
+	}
+	d := &LaunchDetail{LaunchItem: it, Properties: public}
+	if url := props["report.url"]; url != "" {
+		d.ReportRef = &ReportRef{Name: props["build.name"], URL: url}
+	}
+	etag, err := s.LaunchETag(ctx, launch)
+	if err != nil {
+		return nil, "", s.internalQ(err)
+	}
+	return d, etag, nil
+}
+
+// Results ---------------------------------------------------------------------
+
+// ResultItem is one test result row.
+type ResultItem struct {
+	ID        string `json:"id"`
+	CaseID    string `json:"caseId"`
+	StableKey string `json:"stableKey"`
+	Status    string `json:"status"`
+	Name      string `json:"name,omitempty"`
+	FullName  string `json:"fullName,omitempty"`
+	Stage     string `json:"stage,omitempty"`
+	Message   string `json:"message,omitempty"`
+	Duration  int64  `json:"duration"`
+	StartMs   int64  `json:"startMs"`
+	StopMs    int64  `json:"stopMs"`
+	RetryOf   string `json:"retryOf,omitempty"`
+	IsLatest  bool   `json:"isLatest"`
+	Flaky     bool   `json:"flaky"`
+	FlakyHint bool   `json:"flakyHint"`
+	Seq       int64  `json:"seq"`
+	Filename  string `json:"filename,omitempty"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+const resultCols = `r.id, r.case_id, r.stable_key, r.status, r.name, r.full_name, r.stage, r.message,
+	r.duration_ms, r.start_ms, r.stop_ms, r.retry_of, r.is_latest, r.flaky, r.flaky_hint,
+	r.seq, r.filename, r.created_at`
+
+func scanResultInto(sc interface{ Scan(...any) error }, extra []any) (ResultItem, error) {
+	var it ResultItem
+	targets := []any{&it.ID, &it.CaseID, &it.StableKey, &it.Status, &it.Name, &it.FullName,
+		&it.Stage, &it.Message, &it.Duration, &it.StartMs, &it.StopMs, &it.RetryOf,
+		&it.IsLatest, &it.Flaky, &it.FlakyHint, &it.Seq, &it.Filename, &it.CreatedAt}
+	targets = append(targets, extra...)
+	if err := sc.Scan(targets...); err != nil {
+		return it, err
+	}
+	return it, nil
+}
+
+// ListResult is the generic paged list result (cursor + total).
+type ListResult[T any] struct {
+	Items     []T
+	Total     int64
+	NextAfter string
+	Limit     int
+	Offset    int
+}
+
+// resultsWhere builds the shared results WHERE (launch existence check
+// aside): used by ListResults and the export count (async-job sizing).
+func resultsWhere(project, launch string, ast node) (string, []any, *ingest.APIError) {
+	where := "r.launch_id = ? AND r.project_id = ?"
+	args := []any{launch, project}
+	if ast != nil {
+		fsql, fargs, cerr := compileFilter(ast, resolveResult)
+		if cerr != nil {
+			return "", nil, toAPIErr(cerr)
+		}
+		if fsql != "" {
+			where += " AND (" + fsql + ")"
+			args = append(args, fargs...)
+		}
+	}
+	return where, args, nil
+}
+
+// ListResults serves GET /launches/{l}/results (paged, filter incl. launch.*).
+func (s *Service) ListResults(ctx context.Context, project, launch string, o ListOpts) (*ListResult[ResultItem], *ingest.APIError) {
+	if o.Offset > MaxOffset {
+		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
+			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
+			Guidance: "use the ?after= keyset cursor for deep paging"}
+	}
+	var one int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM launches WHERE id = ? AND project_id = ?`), launch, project).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("launch", launch)
+	}
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+
+	ast, aerr := parseFilterAST(o)
+	if aerr != nil {
+		return nil, aerr
+	}
+	where, args, aerr := resultsWhere(project, launch, ast)
+	if aerr != nil {
+		return nil, aerr
+	}
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		"SELECT COUNT(*) FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE "+where),
+		args...).Scan(&total); err != nil {
+		return nil, s.internalQ(err)
+	}
+	cols, fingerprint, aerr := parseOrder(o.Order, resolveResult, "seq", "asc")
+	if aerr != nil {
+		return nil, aerr
+	}
+	curVals, aerr := decodeCursor(o.After, fingerprint, len(cols))
+	if aerr != nil {
+		return nil, aerr
+	}
+	fullWhere := where
+	qargs := append([]any{}, args...)
+	if curVals != nil {
+		fullWhere += " AND " + tupleWhere(cols, curVals, "r.id", &qargs)
+	}
+	var exprs []string
+	for _, c := range cols[:len(cols)-1] {
+		exprs = append(exprs, c.expr)
+	}
+	query := "SELECT " + resultCols
+	if len(exprs) > 0 {
+		query += ", " + strings.Join(exprs, ", ")
+	}
+	query += " FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE " + fullWhere +
+		" ORDER BY " + orderClause(cols, "r.id") + " LIMIT ? OFFSET ?"
+	qargs = append(qargs, o.Limit+1, o.Offset)
+
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(query), qargs...)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	res := &ListResult[ResultItem]{Items: []ResultItem{}, Limit: o.Limit, Offset: o.Offset, Total: total}
+	var cursorExtras []any
+	hasMore := false
+	for rows.Next() {
+		extra := make([]any, len(exprs))
+		ptrs := make([]any, len(exprs))
+		for i := range extra {
+			ptrs[i] = &extra[i]
+		}
+		it, err := scanResultInto(rows, ptrs)
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		if len(res.Items) == o.Limit {
+			hasMore = true
+			break
+		}
+		res.Items = append(res.Items, it)
+		cursorExtras = extra
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	if hasMore && len(res.Items) > 0 {
+		res.NextAfter = encodeCursor(fingerprint, cursorValsFromRow(cols, cursorExtras, res.Items[len(res.Items)-1].ID))
 	}
 	return res, nil
 }
 
-func toAny(vals []*string) []any {
-	out := make([]any, len(vals))
-	for i, v := range vals {
-		out[i] = v
+// Cases -----------------------------------------------------------------------
+
+// CaseItem is one stable case with cross-launch stats.
+type CaseItem struct {
+	ID                string `json:"id"`
+	StableKey         string `json:"stableKey"`
+	KeyKind           string `json:"keyKind"`
+	Name              string `json:"name,omitempty"`
+	FullName          string `json:"fullName,omitempty"`
+	FirstSeenLaunchID string `json:"firstSeenLaunchId,omitempty"`
+	FirstSeen         int64  `json:"firstSeen"`
+	CurrentStatus     string `json:"currentStatus,omitempty"`
+	LastSeen          int64  `json:"lastSeen,omitempty"`
+	Runs              int64  `json:"runs"`
+	Flaky             bool   `json:"flaky"`
+	Muted             bool   `json:"muted"`
+	P50               int64  `json:"durationP50,omitempty"`
+	P95               int64  `json:"durationP95,omitempty"`
+}
+
+const caseCols = `c.id, c.stable_key, c.key_kind, c.name, c.full_name, c.first_seen_launch_id,
+	c.first_seen_at` // + current_status, last_seen, runs, flaky, muted (exprs appended)
+
+func resolveHistoryField(name string) (fieldDef, bool) {
+	if name == "created" {
+		return fieldDef{expr: "l.created_at", kind: kDateMs}, true
+	}
+	return resolveResult(name)
+}
+
+// caseWhere builds the shared cases WHERE + args (the n(now) CTE feeds
+// the muted expression); used by caseQuery and the export count.
+func caseWhere(nowMs int64, project string, o ListOpts) (string, []any, *ingest.APIError) {
+	ast, aerr := parseFilterAST(o)
+	if aerr != nil {
+		return "", nil, aerr
+	}
+	var walkErr *ingest.APIError
+	var walk func(n node) *ingest.APIError
+	walk = func(n node) *ingest.APIError {
+		switch t := n.(type) {
+		case *andNode:
+			for _, ch := range t.children {
+				if e := walk(ch); e != nil {
+					return e
+				}
+			}
+		case *orNode:
+			for _, ch := range t.children {
+				if e := walk(ch); e != nil {
+					return e
+				}
+			}
+		case *cmpNode:
+			if t.field == "duration_p50" || t.field == "duration_p95" {
+				return &ingest.APIError{Status: 400, Code: "unsupported-field",
+					Message:  "filtering by " + t.field + " is not supported yet (computed Go-side)",
+					Guidance: "filter by duration on the results endpoint, or export to CSV"}
+			}
+		}
+		return nil
+	}
+	if ast != nil {
+		walkErr = walk(ast)
+	}
+	if walkErr != nil {
+		return "", nil, walkErr
+	}
+	where := "c.project_id = ?"
+	args := []any{nowMs, project} // first arg feeds the n(now) CTE
+	if ast != nil {
+		fsql, fargs, err := compileFilter(ast, resolveCase)
+		if err != nil {
+			return "", nil, toAPIErr(err)
+		}
+		if fsql != "" {
+			where += " AND (" + fsql + ")"
+			args = append(args, fargs...)
+		}
+	}
+	return where, args, nil
+}
+
+func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, paging bool) ([]CaseItem, []orderCol, string, *ingest.APIError) {
+	nowMs := time.Now().UnixMilli()
+	where, args, aerr := caseWhere(nowMs, project, o)
+	if aerr != nil {
+		return nil, nil, "", aerr
+	}
+	cols, fingerprint, aerr := parseOrder(o.Order, resolveCase, "name", "asc")
+	if aerr != nil {
+		return nil, nil, "", aerr
+	}
+	curVals, aerr := decodeCursor(o.After, fingerprint, len(cols))
+	if aerr != nil {
+		return nil, nil, "", aerr
+	}
+	fullWhere := where
+	qargs := append([]any{}, args...)
+	if curVals != nil {
+		fullWhere += " AND " + tupleWhere(cols, curVals, "c.id", &qargs)
+	}
+	var exprs []string
+	for _, c := range cols[:len(cols)-1] {
+		exprs = append(exprs, c.expr)
+	}
+	sel := "WITH n(now) AS (SELECT ?) SELECT " + caseCols + ", " +
+		caseFields["current_status"].expr + ", " + caseFields["last_seen"].expr + ", " +
+		caseFields["runs"].expr + ", " + caseFields["flaky"].expr + ", " + caseFields["muted"].expr
+	if len(exprs) > 0 {
+		sel += ", " + strings.Join(exprs, ", ")
+	}
+	sel += " FROM test_cases c WHERE " + fullWhere + " ORDER BY " + orderClause(cols, "c.id")
+	if paging {
+		sel += " LIMIT ? OFFSET ?"
+		qargs = append(qargs, o.Limit+1, o.Offset)
+	} else {
+		sel += " LIMIT ?"
+		qargs = append(qargs, s.exportCap+1)
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(sel), qargs...)
+	if err != nil {
+		return nil, nil, "", s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var items = []CaseItem{}
+	var cursorExtras []any
+	hasMore := false
+	for rows.Next() {
+		var it CaseItem
+		var cur sql.NullString
+		var lastSeen sql.NullInt64
+		var flaky, muted int
+		nExtra := len(exprs)
+		extra := make([]any, nExtra)
+		ptrs := make([]any, nExtra)
+		for i := range extra {
+			ptrs[i] = &extra[i]
+		}
+		targets := []any{&it.ID, &it.StableKey, &it.KeyKind, &it.Name, &it.FullName,
+			&it.FirstSeenLaunchID, &it.FirstSeen, &cur, &lastSeen, &it.Runs, &flaky, &muted}
+		targets = append(targets, ptrs...)
+		if err := rows.Scan(targets...); err != nil {
+			return nil, nil, "", s.internalQ(err)
+		}
+		it.CurrentStatus, it.LastSeen, it.Flaky, it.Muted = cur.String, lastSeen.Int64, flaky == 1, muted == 1
+		if paging && len(items) == o.Limit {
+			hasMore = true
+			break
+		}
+		items = append(items, it)
+		cursorExtras = extra
+		if !paging && len(items) >= s.exportCap {
+			break
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, "", s.internalQ(err)
+	}
+	// Percentiles from the per-case latest-result duration sets.
+	if len(items) > 0 {
+		ids := make([]string, len(items))
+		for i, it := range items {
+			ids[i] = it.ID
+		}
+		p50, p95 := s.casePercentiles(ctx, ids)
+		for i := range items {
+			items[i].P50, items[i].P95 = p50[items[i].ID], p95[items[i].ID]
+		}
+	}
+	var next string
+	if paging && hasMore && len(items) > 0 {
+		next = encodeCursor(fingerprint, cursorValsFromRow(cols, cursorExtras, items[len(items)-1].ID))
+	}
+	return items, cols, next, nil
+}
+
+// casePercentiles computes p50/p95 over each case's latest-result
+// durations. One batched IN (...) + GROUP BY-free scan per chunk of case
+// ids replaces the per-case query round-trip; ranks stay Go-side
+// (nearest-rank over the sorted duration set).
+func (s *Service) casePercentiles(ctx context.Context, caseIDs []string) (map[string]int64, map[string]int64) {
+	p50 := map[string]int64{}
+	p95 := map[string]int64{}
+	const chunk = 500 // bound the IN list for both dialects
+	durs := map[string][]int64{}
+	for start := 0; start < len(caseIDs); start += chunk {
+		end := start + chunk
+		if end > len(caseIDs) {
+			end = len(caseIDs)
+		}
+		ids := caseIDs[start:end]
+		args := make([]any, len(ids))
+		for i, id := range ids {
+			args[i] = id
+		}
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT case_id, duration_ms FROM test_results WHERE is_latest = 1 AND case_id IN (`+
+				placeholders(len(ids))+`)`), args...)
+		if err != nil {
+			s.log.Error("case percentiles", "err", err.Error())
+			continue
+		}
+		for rows.Next() {
+			var id string
+			var d int64
+			if err := rows.Scan(&id, &d); err == nil {
+				durs[id] = append(durs[id], d)
+			}
+		}
+		_ = rows.Close()
+	}
+	for id, ds := range durs {
+		sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
+		p50[id] = percentile(ds, 50)
+		p95[id] = percentile(ds, 95)
+	}
+	return p50, p95
+}
+
+func percentile(sorted []int64, p int) int64 {
+	if len(sorted) == 0 {
+		return 0
+	}
+	idx := (p*len(sorted) + 99) / 100 // nearest-rank
+	if idx >= len(sorted) {
+		idx = len(sorted) - 1
+	}
+	return sorted[idx]
+}
+
+// ListCases serves GET /projects/{p}/cases.
+func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*ListResult[CaseItem], *ingest.APIError) {
+	if o.Offset > MaxOffset {
+		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
+			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
+			Guidance: "use the ?after= keyset cursor for deep paging"}
+	}
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM test_cases WHERE project_id = ?`), project).Scan(&total); err != nil {
+		return nil, s.internalQ(err)
+	}
+	items, _, next, aerr := s.caseQuery(ctx, project, o, true)
+	if aerr != nil {
+		return nil, aerr
+	}
+	return &ListResult[CaseItem]{Items: items, Total: total, NextAfter: next, Limit: o.Limit, Offset: o.Offset}, nil
+}
+
+// HistoryItem is one result row with its launch context.
+type HistoryItem struct {
+	ResultItem
+	Launch struct {
+		ID          string `json:"id"`
+		ExternalRef string `json:"externalRef,omitempty"`
+		Title       string `json:"title,omitempty"`
+		Lifecycle   string `json:"lifecycle"`
+		Verdict     string `json:"verdict,omitempty"`
+		CreatedAt   int64  `json:"createdAt"`
+	} `json:"launch"`
+}
+
+// CaseHistory serves GET /projects/{p}/cases/{id}/results — the full
+// cross-launch history (PoC's core query).
+func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o ListOpts) (*ListResult[HistoryItem], *ingest.APIError) {
+	if o.Offset > MaxOffset {
+		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
+			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
+			Guidance: "use the ?after= keyset cursor for deep paging"}
+	}
+	var one int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`), caseID, project).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("case", caseID)
+	}
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	ast, aerr := parseFilterAST(o)
+	if aerr != nil {
+		return nil, aerr
+	}
+	where := "r.case_id = ? AND r.project_id = ?"
+	args := []any{caseID, project}
+	if ast != nil {
+		fsql, fargs, cerr := compileFilter(ast, resolveHistoryField)
+		if cerr != nil {
+			return nil, toAPIErr(cerr)
+		}
+		if fsql != "" {
+			where += " AND (" + fsql + ")"
+			args = append(args, fargs...)
+		}
+	}
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		"SELECT COUNT(*) FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE "+where),
+		args...).Scan(&total); err != nil {
+		return nil, s.internalQ(err)
+	}
+	if len(o.Order) == 0 {
+		o.Order = []string{"created:desc", "seq:asc"}
+	}
+	cols, fingerprint, aerr := parseOrder(o.Order, resolveHistoryField, "created", "desc")
+	if aerr != nil {
+		return nil, aerr
+	}
+	curVals, aerr := decodeCursor(o.After, fingerprint, len(cols))
+	if aerr != nil {
+		return nil, aerr
+	}
+	fullWhere := where
+	qargs := append([]any{}, args...)
+	if curVals != nil {
+		fullWhere += " AND " + tupleWhere(cols, curVals, "r.id", &qargs)
+	}
+	var exprs []string
+	for _, c := range cols[:len(cols)-1] {
+		exprs = append(exprs, c.expr)
+	}
+	query := "SELECT " + resultCols + ", l.id, l.external_ref, l.title, l.lifecycle, l.verdict, l.created_at"
+	if len(exprs) > 0 {
+		query += ", " + strings.Join(exprs, ", ")
+	}
+	query += " FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE " + fullWhere +
+		" ORDER BY " + orderClause(cols, "r.id") + " LIMIT ? OFFSET ?"
+	qargs = append(qargs, o.Limit+1, o.Offset)
+
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(query), qargs...)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	res := &ListResult[HistoryItem]{Items: []HistoryItem{}, Limit: o.Limit, Offset: o.Offset, Total: total}
+	var cursorExtras []any
+	hasMore := false
+	for rows.Next() {
+		var it HistoryItem
+		nExtra := len(exprs)
+		extra := make([]any, nExtra)
+		ptrs := make([]any, nExtra)
+		for i := range extra {
+			ptrs[i] = &extra[i]
+		}
+		rscan := []any{&it.ID, &it.CaseID, &it.StableKey, &it.Status, &it.Name, &it.FullName,
+			&it.Stage, &it.Message, &it.Duration, &it.StartMs, &it.StopMs, &it.RetryOf,
+			&it.IsLatest, &it.Flaky, &it.FlakyHint, &it.Seq, &it.Filename, &it.CreatedAt,
+			&it.Launch.ID, &it.Launch.ExternalRef, &it.Launch.Title, &it.Launch.Lifecycle,
+			&it.Launch.Verdict, &it.Launch.CreatedAt}
+		rscan = append(rscan, ptrs...)
+		if err := rows.Scan(rscan...); err != nil {
+			return nil, s.internalQ(err)
+		}
+		if len(res.Items) == o.Limit {
+			hasMore = true
+			break
+		}
+		res.Items = append(res.Items, it)
+		cursorExtras = extra
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	if hasMore && len(res.Items) > 0 {
+		res.NextAfter = encodeCursor(fingerprint, cursorValsFromRow(cols, cursorExtras, res.Items[len(res.Items)-1].ID))
+	}
+	return res, nil
+}
+
+// Properties & facets -----------------------------------------------------------
+
+// FacetValue is one {value, count} histogram bucket.
+type FacetValue struct {
+	Value string `json:"value"`
+	Count int64  `json:"count"`
+}
+
+// PropKeyInfo summarizes one property key.
+type PropKeyInfo struct {
+	Key       string       `json:"key"`
+	Distinct  int64        `json:"distinct"`
+	Launches  int64        `json:"launches"`
+	TopValues []FacetValue `json:"topValues"`
+}
+
+// Properties lists distinct keys + value samples + run counts. Launches
+// is COUNT(DISTINCT launch_id) per key, so a launch carrying the key from
+// several sources (or with several values) counts once.
+func (s *Service) Properties(ctx context.Context, project string) ([]PropKeyInfo, *ingest.APIError) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		WITH per_key AS (
+			SELECT p2.key, COUNT(DISTINCT p2.launch_id) AS launches
+			FROM launch_properties p2
+			JOIN launches l2 ON l2.id = p2.launch_id
+			WHERE l2.project_id = ? AND p2.key NOT LIKE '\_%' ESCAPE '\'
+			GROUP BY p2.key
+		)
+		SELECT p.key, p.value, COUNT(DISTINCT p.launch_id), per_key.launches
+		FROM launch_properties p
+		JOIN launches l ON l.id = p.launch_id
+		JOIN per_key ON per_key.key = p.key
+		WHERE l.project_id = ? AND p.key NOT LIKE '\_%' ESCAPE '\'
+		GROUP BY p.key, p.value, per_key.launches ORDER BY p.key`), project, project)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	order := []string{}
+	byKey := map[string]*PropKeyInfo{}
+	for rows.Next() {
+		var k, v string
+		var c, keyLaunches int64
+		if err := rows.Scan(&k, &v, &c, &keyLaunches); err != nil {
+			return nil, s.internalQ(err)
+		}
+		info, ok := byKey[k]
+		if !ok {
+			info = &PropKeyInfo{Key: k, Launches: keyLaunches}
+			byKey[k] = info
+			order = append(order, k)
+		}
+		info.TopValues = append(info.TopValues, FacetValue{Value: v, Count: c})
+		info.Distinct++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	out := make([]PropKeyInfo, 0, len(order))
+	for _, k := range order {
+		info := byKey[k]
+		sort.SliceStable(info.TopValues, func(i, j int) bool { return info.TopValues[i].Count > info.TopValues[j].Count })
+		if len(info.TopValues) > 5 {
+			info.TopValues = info.TopValues[:5]
+		}
+		out = append(out, *info)
+	}
+	return out, nil
+}
+
+// FacetResult is the histogram for one facet key.
+type FacetResult struct {
+	Facet   string       `json:"facet"`
+	Values  []FacetValue `json:"values"`
+	Missing int64        `json:"missing"`
+	Total   int64        `json:"total"`
+}
+
+// Facets computes the value histogram of one key over the filtered set.
+func (s *Service) Facets(ctx context.Context, project, facet string, o ListOpts) (*FacetResult, *ingest.APIError) {
+	ast, aerr := parseFilterAST(o)
+	if aerr != nil {
+		return nil, aerr
+	}
+	where, args, aerr := compileLaunchWhere(project, ast)
+	if aerr != nil {
+		return nil, aerr
+	}
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		"SELECT COUNT(*) FROM launches l WHERE "+where), args...).Scan(&total); err != nil {
+		return nil, s.internalQ(err)
+	}
+	res := &FacetResult{Facet: facet, Total: total, Values: []FacetValue{}}
+	def, ok := launchFields[facet]
+	builtin := ok && def.kind != kProp && def.kind != kPropNum
+	var q string
+	var qargs []any
+	if builtin {
+		q = fmt.Sprintf(`SELECT %s, COUNT(*) FROM launches l WHERE %s AND %s IS NOT NULL
+			GROUP BY %s ORDER BY 2 DESC LIMIT 50`, def.expr, where, def.expr, def.expr)
+		qargs = args
+	} else {
+		propKey := facet
+		if ok {
+			propKey = def.prop
+		}
+		if strings.HasPrefix(propKey, "_") {
+			// Internal keys stay hidden here like in properties/suggest.
+			return nil, &ingest.APIError{Status: 400, Code: "bad-facet",
+				Message: fmt.Sprintf("facet %q is not available; internal keys are hidden", facet)}
+		}
+		q = fmt.Sprintf(`SELECT fv.value, COUNT(*)
+			FROM launches l
+			JOIN (SELECT DISTINCT launch_id, value FROM launch_properties WHERE key = ?) fv
+			  ON fv.launch_id = l.id
+			WHERE %s GROUP BY fv.value ORDER BY 2 DESC LIMIT 50`, where)
+		qargs = append([]any{propKey}, args...)
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), qargs...)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var covered int64
+	for rows.Next() {
+		var v string
+		var c int64
+		if err := rows.Scan(&v, &c); err != nil {
+			return nil, s.internalQ(err)
+		}
+		res.Values = append(res.Values, FacetValue{Value: v, Count: c})
+		covered += c
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	if total > covered {
+		res.Missing = total - covered
+	}
+	return res, nil
+}
+
+// Projects --------------------------------------------------------------------
+
+// ProjectItem is one row of GET /api/v1/projects.
+type ProjectItem struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	CreatedAt   int64  `json:"createdAt"`
+	Launches    int64  `json:"launches"`
+	LastLaunch  int64  `json:"lastLaunchAt,omitempty"`
+}
+
+// Projects lists (and substring-searches) projects.
+func (s *Service) Projects(ctx context.Context, q string) ([]ProjectItem, *ingest.APIError) {
+	sqlStr := `SELECT p.id, p.name, p.description, p.created_at, COUNT(l.id), COALESCE(MAX(l.created_at), 0)
+		FROM projects p LEFT JOIN launches l ON l.project_id = p.id`
+	var args []any
+	if q != "" {
+		sqlStr += " WHERE p.id LIKE ? OR p.name LIKE ?"
+		args = append(args, "%"+q+"%", "%"+q+"%")
+	}
+	sqlStr += " GROUP BY p.id ORDER BY p.id"
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(sqlStr), args...)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []ProjectItem{}
+	for rows.Next() {
+		var it ProjectItem
+		var last int64
+		if err := rows.Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.Launches, &last); err != nil {
+			return nil, s.internalQ(err)
+		}
+		it.LastLaunch = last
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// Suggest ---------------------------------------------------------------------
+
+// Suggestion is one autocomplete hint.
+type Suggestion struct {
+	Kind  string `json:"kind"` // key | operator | value | saved-filter
+	Value string `json:"value"`
+	Label string `json:"label,omitempty"`
+	Count int64  `json:"count,omitempty"`
+}
+
+// allOps is the operator set; numeric/date keys narrow it (no in/out).
+var allOps = []string{"==", "!=", "=gt=", "=ge=", "=lt=", "=le=", "=in=", "=out="}
+var narrowOps = []string{"==", "!=", "=gt=", "=ge=", "=lt=", "=le="}
+
+// Suggest is the partial-RSQL autocomplete (keys → operators → top-10 values).
+func (s *Service) Suggest(ctx context.Context, project, q string) ([]Suggestion, *ingest.APIError) {
+	tail, _ := splitTail(q)
+	key, rest, hasOp := cutOp(tail)
+	if !hasOp {
+		return s.suggestKeys(ctx, project, tail)
+	}
+	if key != "" && !validFieldName(key) {
+		return nil, nil
+	}
+	def, ok := resolveLaunch(key)
+	if !ok || key == "" {
+		return nil, nil
+	}
+	// Complete operator?
+	if _, valPrefix, complete := matchCompleteOp(rest); complete {
+		return s.suggestValues(ctx, project, key, def, valPrefix)
+	}
+	if partialOp(rest) {
+		return s.suggestOperators(key, def, rest), nil
+	}
+	return nil, nil
+}
+
+// splitTail returns the text after the last top-level boundary (; , ( space).
+func splitTail(q string) (string, bool) {
+	depth := 0
+	inQuote := byte(0)
+	last := -1
+	for i := 0; i < len(q); i++ {
+		c := q[i]
+		if inQuote != 0 {
+			if c == '\\' {
+				i++
+			} else if c == inQuote {
+				inQuote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			inQuote = c
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ';', ',', ' ':
+			if depth == 0 {
+				last = i
+			}
+		}
+	}
+	if last >= 0 {
+		return q[last+1:], true
+	}
+	return q, false
+}
+
+// cutOp splits "key==prefix" into key, rest (from the first = or !).
+func cutOp(tail string) (key, rest string, hasOp bool) {
+	for i := 0; i < len(tail); i++ {
+		if tail[i] == '=' || tail[i] == '!' {
+			return tail[:i], tail[i:], true
+		}
+	}
+	return tail, "", false
+}
+
+func matchCompleteOp(rest string) (op, valPrefix string, complete bool) {
+	for _, o := range allOps {
+		if strings.HasPrefix(rest, o) {
+			return o, rest[len(o):], true
+		}
+	}
+	return "", "", false
+}
+
+// partialOp reports whether rest can still become a valid operator prefix.
+func partialOp(rest string) bool {
+	for _, o := range allOps {
+		if len(rest) < len(o) {
+			// compare char-by-char allowing the rest to be a prefix of o
+			if strings.HasPrefix(o, rest) {
+				return true
+			}
+			continue
+		}
+	}
+	for _, o := range allOps {
+		if strings.HasPrefix(o, rest) || strings.HasPrefix(rest, o) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) suggestKeys(ctx context.Context, project, prefix string) ([]Suggestion, *ingest.APIError) {
+	var out []Suggestion
+	for _, name := range sortedLaunchFieldNames() {
+		if strings.HasPrefix(name, prefix) {
+			def := launchFields[name]
+			label := def.label
+			if label == "" {
+				label = name
+			}
+			out = append(out, Suggestion{Kind: "key", Value: name, Label: label})
+		}
+	}
+	if project != "" {
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+			SELECT DISTINCT p.key FROM launch_properties p
+			JOIN launches l ON l.id = p.launch_id
+			WHERE l.project_id = ? AND p.key NOT LIKE '\_%' ESCAPE '\'`), project)
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var k string
+			if err := rows.Scan(&k); err != nil {
+				return nil, s.internalQ(err)
+			}
+			if strings.HasPrefix(k, prefix) {
+				out = append(out, Suggestion{Kind: "key", Value: k, Label: k + " (property)"})
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, s.internalQ(err)
+		}
+		// Saved-filter favorites surface inline in key position (spec 04).
+		for _, f := range s.listFiltersSync(ctx, project) {
+			if f.Favorite && (prefix == "" || strings.HasPrefix(strings.ToLower(f.Name), strings.ToLower(prefix))) {
+				out = append(out, Suggestion{Kind: "saved-filter", Value: f.Name, Label: f.Filter})
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Value < out[j].Value })
+	if len(out) > 20 {
+		out = out[:20]
+	}
+	return out, nil
+}
+
+func sortedLaunchFieldNames() []string {
+	names := make([]string, 0, len(launchFields))
+	for n := range launchFields {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func (s *Service) suggestOperators(key string, def fieldDef, partial string) []Suggestion {
+	ops := allOps
+	if def.kind == kNumber || def.kind == kDateMs || def.kind == kPropNum {
+		ops = narrowOps
+	}
+	var out []Suggestion
+	for _, o := range ops {
+		if strings.HasPrefix(o, partial) {
+			out = append(out, Suggestion{Kind: "operator", Value: o, Label: key + o})
+		}
 	}
 	return out
+}
+
+func (s *Service) suggestValues(ctx context.Context, project, key string, def fieldDef, prefix string) ([]Suggestion, *ingest.APIError) {
+	if project == "" {
+		return nil, nil
+	}
+	var out []Suggestion
+	if def.kind == kProp || def.kind == kPropNum {
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+			SELECT p.value, COUNT(DISTINCT p.launch_id) FROM launch_properties p
+			JOIN launches l ON l.id = p.launch_id
+			WHERE l.project_id = ? AND p.key = ? AND p.value LIKE ?
+			GROUP BY p.value ORDER BY 2 DESC LIMIT 10`), project, def.prop, prefix+"%")
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var v string
+			var c int64
+			if err := rows.Scan(&v, &c); err != nil {
+				return nil, s.internalQ(err)
+			}
+			out = append(out, Suggestion{Kind: "value", Value: v, Count: c})
+		}
+		return out, nil
+	}
+	// Built-in columns: only simple column expressions.
+	if def.expr == "" || strings.ContainsAny(def.expr, "()") {
+		return nil, nil
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(fmt.Sprintf(
+		`SELECT %s, COUNT(*) FROM launches l WHERE l.project_id = ? AND %s IS NOT NULL AND CAST(%s AS TEXT) LIKE ?
+		GROUP BY %s ORDER BY 2 DESC LIMIT 10`, def.expr, def.expr, def.expr, def.expr)),
+		project, prefix+"%")
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var v string
+		var c int64
+		if err := rows.Scan(&v, &c); err != nil {
+			return nil, s.internalQ(err)
+		}
+		out = append(out, Suggestion{Kind: "value", Value: v, Count: c})
+	}
+	return out, nil
+}
+
+// Saved filters -----------------------------------------------------------------
+
+// SavedFilter is one named RSQL filter (spec 04 saved filters).
+type SavedFilter struct {
+	ID          string `json:"id"`
+	ProjectID   string `json:"projectId"`
+	Name        string `json:"name"`
+	Filter      string `json:"filter"`
+	Description string `json:"description,omitempty"`
+	Favorite    bool   `json:"favorite"`
+	CreatedAt   int64  `json:"createdAt"`
+	UpdatedAt   int64  `json:"updatedAt"`
+}
+
+const savedFilterCols = `id, project_id, name, filter, description, favorite, created_at, updated_at`
+
+// scanFilterInto reads one saved_filters row.
+func scanFilterInto(sc interface{ Scan(...any) error }) (*SavedFilter, error) {
+	var f SavedFilter
+	var favorite int
+	if err := sc.Scan(&f.ID, &f.ProjectID, &f.Name, &f.Filter, &f.Description,
+		&favorite, &f.CreatedAt, &f.UpdatedAt); err != nil {
+		return nil, err
+	}
+	f.Favorite = favorite == 1
+	return &f, nil
+}
+
+// ValidateFilter parses + compiles a filter against the launch registry.
+func ValidateFilter(f string) *ingest.APIError {
+	ast, err := ParseFilter(f)
+	if err != nil {
+		return toAPIErr(err)
+	}
+	if ast == nil {
+		return nil
+	}
+	if _, _, cerr := compileFilter(ast, resolveLaunch); cerr != nil {
+		return toAPIErr(cerr)
+	}
+	return nil
+}
+
+// CreateFilter validates and stores a saved filter.
+func (s *Service) CreateFilter(ctx context.Context, project, name, filter, description string, favorite bool) (*SavedFilter, *ingest.APIError) {
+	if strings.TrimSpace(name) == "" {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body", Message: "name is required"}
+	}
+	if aerr := ValidateFilter(filter); aerr != nil {
+		return nil, aerr
+	}
+	now := time.Now().UnixMilli()
+	f := &SavedFilter{ID: ids.New(), ProjectID: project, Name: name, Filter: filter,
+		Description: description, Favorite: favorite, CreatedAt: now, UpdatedAt: now}
+	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+		f.ID, f.ProjectID, f.Name, f.Filter, f.Description, boolInt(f.Favorite), f.CreatedAt, f.UpdatedAt)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	return f, nil
+}
+
+// UpdateFilter merges changes into an existing saved filter.
+func (s *Service) UpdateFilter(ctx context.Context, project, id string, name, filter, description *string, favorite *bool) (*SavedFilter, *ingest.APIError) {
+	f, ok := s.getFilterRow(ctx, project, id)
+	if !ok {
+		return nil, notFound("filter", id)
+	}
+	if name != nil {
+		if strings.TrimSpace(*name) == "" {
+			return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body", Message: "name cannot be empty"}
+		}
+		f.Name = *name
+	}
+	if filter != nil {
+		if aerr := ValidateFilter(*filter); aerr != nil {
+			return nil, aerr
+		}
+		f.Filter = *filter
+	}
+	if description != nil {
+		f.Description = *description
+	}
+	if favorite != nil {
+		f.Favorite = *favorite
+	}
+	f.UpdatedAt = time.Now().UnixMilli()
+	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`UPDATE saved_filters SET name = ?, filter = ?, description = ?, favorite = ?, updated_at = ?
+		 WHERE id = ? AND project_id = ?`),
+		f.Name, f.Filter, f.Description, boolInt(f.Favorite), f.UpdatedAt, f.ID, f.ProjectID)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	return f, nil
+}
+
+// DeleteFilter removes a saved filter.
+func (s *Service) DeleteFilter(ctx context.Context, project, id string) *ingest.APIError {
+	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM saved_filters WHERE id = ? AND project_id = ?`), id, project)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return notFound("filter", id)
+	}
+	return nil
+}
+
+// GetFilter loads one saved filter.
+func (s *Service) GetFilter(ctx context.Context, project, id string) (*SavedFilter, *ingest.APIError) {
+	f, ok := s.getFilterRow(ctx, project, id)
+	if !ok {
+		return nil, notFound("filter", id)
+	}
+	return f, nil
+}
+
+// ListFilters lists a project's saved filters.
+func (s *Service) ListFilters(ctx context.Context, project string) ([]SavedFilter, *ingest.APIError) {
+	return s.listFiltersSync(ctx, project), nil
+}
+
+func (s *Service) listFiltersSync(ctx context.Context, project string) []SavedFilter {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT `+savedFilterCols+` FROM saved_filters WHERE project_id = ? ORDER BY created_at, id`), project)
+	if err != nil {
+		s.log.Error("list filters", "err", err.Error())
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	var out []SavedFilter
+	for rows.Next() {
+		f, err := scanFilterInto(rows)
+		if err != nil {
+			continue
+		}
+		out = append(out, *f)
+	}
+	return out
+}
+
+func (s *Service) getFilterRow(ctx context.Context, project, id string) (*SavedFilter, bool) {
+	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT `+savedFilterCols+` FROM saved_filters WHERE id = ? AND project_id = ?`), id, project)
+	f, err := scanFilterInto(row)
+	if err != nil {
+		return nil, false
+	}
+	return f, true
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// CSV export --------------------------------------------------------------------
+
+// ExportCap reports the configured row cap.
+func (s *Service) ExportCap() int { return s.exportCap }
+
+// NewExportJob starts an async CSV export job (writes into memory, capped
+// by exportCap rows) and returns it immediately. The write runs detached
+// from any request (context.Background) — jobs must outlive their request.
+// Rejected with 429-style guidance when the live-job cap is reached.
+func (s *Service) NewExportJob(filename string, write func(ctx context.Context, jw io.Writer) (int, *ingest.APIError)) (*ExportJob, *ingest.APIError) {
+	return s.createExport(filename, "text/csv; charset=utf-8", func(j *ExportJob) error {
+		n, aerr := write(context.Background(), &j.buf)
+		j.mu.Lock()
+		j.rows = n
+		j.mu.Unlock()
+		if aerr != nil {
+			return errors.New(aerr.Error())
+		}
+		return nil
+	})
+}
+
+// ExportJob is an async CSV export (beyond the cap, spec 04). State is
+// mutex-guarded: the builder goroutine writes, the HTTP handlers read.
+// Jobs live until downloaded or evicted by the TTL (spec 04 export
+// lifecycle: bounded memory, buffers freed once served).
+type ExportJob struct {
+	ID       string `json:"id"`
+	Filename string `json:"-"`
+
+	mu          sync.Mutex
+	status      string // queued | running | done | failed
+	rows        int
+	errMsg      string
+	buf         bytes.Buffer
+	contentType string
+	expiresAt   time.Time
+}
+
+// setStatus transitions the job state under lock.
+func (j *ExportJob) setStatus(status, errMsg string, rows int) {
+	j.mu.Lock()
+	j.status, j.errMsg = status, errMsg
+	j.rows = rows
+	j.mu.Unlock()
+}
+
+// View returns the JSON-facing snapshot (safe from any goroutine).
+func (j *ExportJob) View() (id, status string, rows int, errMsg string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.ID, j.status, j.rows, j.errMsg
+}
+
+// bytes returns the finished CSV body (zero ok until done).
+func (j *ExportJob) bytes() (body []byte, contentType, filename string, ok bool) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.status != "done" {
+		return nil, "", "", false
+	}
+	return j.buf.Bytes(), j.contentType, j.Filename, true
+}
+
+// createExport registers the job and runs it detached. The job map is
+// bounded: expired jobs are evicted first, then the live-job cap is
+// enforced (429 guidance — download or wait, then retry).
+func (s *Service) createExport(filename, contentType string, run func(j *ExportJob) error) (*ExportJob, *ingest.APIError) {
+	now := time.Now()
+	s.mu.Lock()
+	s.sweepExpiredLocked(now)
+	if len(s.jobs) >= s.maxJobs {
+		s.mu.Unlock()
+		return nil, &ingest.APIError{Status: 429, Code: "export-jobs-full",
+			Message:  fmt.Sprintf("export job limit reached (%d live jobs)", s.maxJobs),
+			Guidance: "download the finished exports or wait for them to expire, then retry"}
+	}
+	j := &ExportJob{ID: ids.New(), Filename: filename, contentType: contentType,
+		status: "queued", expiresAt: now.Add(s.exportTTL)}
+	s.jobs[j.ID] = j
+	s.mu.Unlock()
+	go func() {
+		j.setStatus("running", "", 0)
+		if err := run(j); err != nil {
+			j.setStatus("failed", err.Error(), j.rows)
+			return
+		}
+		j.setStatus("done", "", j.rows)
+	}()
+	return j, nil
+}
+
+// sweepExpiredLocked evicts jobs past their TTL (their buffers become
+// unreachable → freed); caller holds s.mu.
+func (s *Service) sweepExpiredLocked(now time.Time) {
+	for id, j := range s.jobs {
+		if now.After(j.expiresAt) {
+			delete(s.jobs, id)
+		}
+	}
+}
+
+// ExportStatus returns the job view (expired jobs read as not found).
+func (s *Service) ExportStatus(id string) (*ExportJob, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweepExpiredLocked(time.Now())
+	j, ok := s.jobs[id]
+	return j, ok
+}
+
+// ExportBytes returns the finished CSV body and deletes the job
+// (delete-after-download: the buffer is freed once served).
+func (s *Service) ExportBytes(id string) ([]byte, string, string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweepExpiredLocked(time.Now())
+	j, ok := s.jobs[id]
+	if !ok {
+		return nil, "", "", false
+	}
+	body, contentType, filename, done := j.bytes()
+	if done {
+		delete(s.jobs, id)
+	}
+	return body, contentType, filename, done
+}
+
+// LaunchCount runs the shared filter/count for export sizing.
+func (s *Service) LaunchCount(ctx context.Context, project string, o ListOpts) (int64, *ingest.APIError) {
+	ast, aerr := parseFilterAST(o)
+	if aerr != nil {
+		return 0, aerr
+	}
+	where, args, aerr := compileLaunchWhere(project, ast)
+	if aerr != nil {
+		return 0, aerr
+	}
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		"SELECT COUNT(*) FROM launches l WHERE "+where), args...).Scan(&total); err != nil {
+		return 0, s.internalQ(err)
+	}
+	return total, nil
+}
+
+// ResultCount runs the shared results filter/count for export sizing
+// (async-job decision, spec 04: any list endpoint over the cap → job).
+func (s *Service) ResultCount(ctx context.Context, project, launch string, o ListOpts) (int64, *ingest.APIError) {
+	var one int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM launches WHERE id = ? AND project_id = ?`), launch, project).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, notFound("launch", launch)
+	}
+	if err != nil {
+		return 0, s.internalQ(err)
+	}
+	ast, aerr := parseFilterAST(o)
+	if aerr != nil {
+		return 0, aerr
+	}
+	where, args, aerr := resultsWhere(project, launch, ast)
+	if aerr != nil {
+		return 0, aerr
+	}
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		"SELECT COUNT(*) FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE "+where),
+		args...).Scan(&total); err != nil {
+		return 0, s.internalQ(err)
+	}
+	return total, nil
+}
+
+// CaseCount runs the shared cases filter/count for export sizing.
+func (s *Service) CaseCount(ctx context.Context, project string, o ListOpts) (int64, *ingest.APIError) {
+	where, args, aerr := caseWhere(time.Now().UnixMilli(), project, o)
+	if aerr != nil {
+		return 0, aerr
+	}
+	var total int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		"WITH n(now) AS (SELECT ?) SELECT COUNT(*) FROM test_cases c WHERE "+where),
+		args...).Scan(&total); err != nil {
+		return 0, s.internalQ(err)
+	}
+	return total, nil
+}
+
+// WriteLaunchesCSV streams the filtered launch set as CSV (no paging).
+func (s *Service) WriteLaunchesCSV(ctx context.Context, w io.Writer, project string, o ListOpts) (int, *ingest.APIError) {
+	ast, aerr := parseFilterAST(o)
+	if aerr != nil {
+		return 0, aerr
+	}
+	where, args, aerr := compileLaunchWhere(project, ast)
+	if aerr != nil {
+		return 0, aerr
+	}
+	cols, _, aerr := parseOrder(o.Order, resolveLaunch, "created", "desc")
+	if aerr != nil {
+		return 0, aerr
+	}
+	qargs := append([]any{}, args...)
+	query := "SELECT " + launchCols + " FROM launches l WHERE " + where +
+		" ORDER BY " + orderClause(cols, "l.id") + " LIMIT ?"
+	qargs = append(qargs, s.exportCap+1)
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(query), qargs...)
+	if err != nil {
+		return 0, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{"id", "external_ref", "title", "lifecycle", "verdict", "finish_reason",
+		"created_at", "started_at", "ended_at", "finished_at",
+		"passed", "failed", "broken", "skipped", "unknown", "total", "flaky", "result_seq"})
+	n := 0
+	for rows.Next() {
+		if n >= s.exportCap {
+			break
+		}
+		it, err := scanLaunchInto(rows, nil)
+		if err != nil {
+			return n, s.internalQ(err)
+		}
+		_ = cw.Write([]string{it.ID, it.ExternalRef, it.Title, it.Lifecycle, it.Verdict, it.FinishReason,
+			iso(it.CreatedAt), iso(it.StartedAt), iso(it.EndedAt), iso(it.FinishedAt),
+			strconv.FormatInt(it.Counters.Passed, 10), strconv.FormatInt(it.Counters.Failed, 10),
+			strconv.FormatInt(it.Counters.Broken, 10), strconv.FormatInt(it.Counters.Skipped, 10),
+			strconv.FormatInt(it.Counters.Unknown, 10), strconv.FormatInt(it.Counters.Total, 10),
+			strconv.FormatInt(it.Counters.Flaky, 10), strconv.FormatInt(it.ResultSeq, 10)})
+		n++
+	}
+	cw.Flush()
+	return n, nil
+}
+
+// WriteResultsCSV streams a launch's filtered results as CSV.
+func (s *Service) WriteResultsCSV(ctx context.Context, w io.Writer, project, launch string, o ListOpts) (int, *ingest.APIError) {
+	q := *(&o)
+	q.Limit = s.exportCap
+	q.After = "" // exports bypass paging
+	q.Offset = 0
+	res, aerr := s.ListResults(ctx, project, launch, q)
+	if aerr != nil {
+		return 0, aerr
+	}
+	return writeResultsItems(w, res.Items), nil
+}
+
+func writeResultsItems(w io.Writer, items []ResultItem) int {
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{"id", "case_id", "stable_key", "status", "name", "full_name",
+		"duration_ms", "start_ms", "stop_ms", "retry_of", "is_latest", "flaky", "seq", "filename", "created_at"})
+	for _, it := range items {
+		_ = cw.Write([]string{it.ID, it.CaseID, it.StableKey, it.Status, it.Name, it.FullName,
+			strconv.FormatInt(it.Duration, 10), strconv.FormatInt(it.StartMs, 10),
+			strconv.FormatInt(it.StopMs, 10), it.RetryOf, boolStr(it.IsLatest), boolStr(it.Flaky),
+			strconv.FormatInt(it.Seq, 10), it.Filename, iso(it.CreatedAt)})
+	}
+	cw.Flush()
+	return len(items)
+}
+
+// WriteCasesCSV streams the stable-case set as CSV (with percentiles).
+func (s *Service) WriteCasesCSV(ctx context.Context, w io.Writer, project string, o ListOpts) (int, *ingest.APIError) {
+	items, _, _, aerr := s.caseQuery(ctx, project, o, false)
+	if aerr != nil {
+		return 0, aerr
+	}
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{"id", "stable_key", "key_kind", "name", "full_name", "current_status",
+		"runs", "flaky", "muted", "first_seen", "last_seen", "duration_p50", "duration_p95"})
+	for _, it := range items {
+		_ = cw.Write([]string{it.ID, it.StableKey, it.KeyKind, it.Name, it.FullName, it.CurrentStatus,
+			strconv.FormatInt(it.Runs, 10), boolStr(it.Flaky), boolStr(it.Muted),
+			iso(it.FirstSeen), iso(it.LastSeen),
+			strconv.FormatInt(it.P50, 10), strconv.FormatInt(it.P95, 10)})
+	}
+	cw.Flush()
+	return len(items), nil
+}
+
+func iso(ms int64) string {
+	if ms == 0 {
+		return ""
+	}
+	return time.UnixMilli(ms).UTC().Format(time.RFC3339)
+}
+
+func boolStr(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
 }

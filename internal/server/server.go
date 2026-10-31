@@ -15,6 +15,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,7 +28,9 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/live"
 	"github.com/burgdev/testorama/internal/ops"
+	"github.com/burgdev/testorama/internal/query"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
@@ -40,12 +43,26 @@ type Server struct {
 	checker *ops.Checker
 	log     *slog.Logger
 	mux     *http.ServeMux
+	q       *query.Service // read API (spec 04)
+	lv      *live.Manager  // SSE stream + finisher (spec 05)
 }
 
 // New builds the server and its routes. checker may be nil (disk cap off).
 func New(cfg *config.Config, d *db.DB, st storage.Storage, svc *ingest.Service, checker *ops.Checker) *Server {
 	s := &Server{cfg: cfg, db: d, store: st, svc: svc, checker: checker,
 		log: slog.Default(), mux: http.NewServeMux()}
+	s.q = query.NewService(d, query.ExportOptions{
+		Cap:     cfg.ExportCapRows,
+		TTL:     cfg.ExportJobTTL,
+		MaxJobs: cfg.MaxExportJobs,
+	})
+	s.lv = live.New(d, live.Options{
+		PollInterval:     cfg.SSEPollInterval,
+		Window:           cfg.EventWindow,
+		HeartbeatTimeout: cfg.HeartbeatTimeout,
+		SweepInterval:    cfg.SweepInterval,
+	})
+	s.lv.Start(context.Background())
 	s.routes()
 	return s
 }
@@ -65,6 +82,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/uploads/{id}", s.handleBatchStatus)
 	m.HandleFunc("GET /api/v1/health", s.handleHealth)
 	m.HandleFunc("GET /files/{ref...}", s.handleFiles)
+	s.routesQuery(m)
+	s.routesLive(m)
 }
 
 // --- shared plumbing ---------------------------------------------------------

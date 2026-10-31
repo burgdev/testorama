@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -216,4 +217,65 @@ func contains(s, sub string) bool {
 		}
 		return false
 	})()
+}
+
+// TestPostgresNullableCursorPaging pins the PG-dialect NULL contract of the
+// keyset cursor: Postgres defaults to NULLS LAST on ASC / FIRST on DESC —
+// the opposite of SQLite — so the emitted NULLS FIRST/LAST clauses and the
+// NULL-aware tuple predicate must place NULLs identically on both engines.
+func TestPostgresNullableCursorPaging(t *testing.T) {
+	e := newPGEnv(t)
+	if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+		`INSERT INTO projects (id, name, description, created_at) VALUES (?, 'pgnull', '', ?)`),
+		"pgnull", time.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().UnixMilli()
+	finished := []*int64{nil, int64Ptr(0), int64Ptr(0), int64Ptr(1000), int64Ptr(1000), int64Ptr(2000), nil, int64Ptr(3000)}
+	for i, f := range finished {
+		id := fmt.Sprintf("pgn_%04d", i)
+		ref := fmt.Sprintf("pgn-%d", i)
+		var fin any
+		if f != nil {
+			fin = *f
+		}
+		if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
+			`INSERT INTO launches (id, project_id, external_ref, lifecycle, verdict, created_at, finished_at, cnt_total)
+			 VALUES (?, 'pgnull', ?, 'finished', 'passed', ?, ?, 0)`),
+			id, ref, base+int64(i), fin); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	walk := func(dir string) []string {
+		t.Helper()
+		var refs []string
+		path := "/api/v1/projects/pgnull/launches?limit=2&order=finished:" + dir + "&order=id:" + dir
+		for {
+			status, _, body := getJSON(t, e, path)
+			if status != 200 {
+				t.Fatalf("walk %s: %d %v", dir, status, body)
+			}
+			for _, m := range listItems(t, body) {
+				refs = append(refs, m["externalRef"].(string))
+			}
+			links, _ := body["links"].(map[string]any)
+			next, _ := links["next"].(string)
+			if next == "" {
+				return refs
+			}
+			path = next
+		}
+	}
+
+	asc := walk("asc")
+	wantAsc := []string{"pgn-0", "pgn-6", "pgn-1", "pgn-2", "pgn-3", "pgn-4", "pgn-5", "pgn-7"} // NULLs first
+	if strings.Join(asc, ",") != strings.Join(wantAsc, ",") {
+		t.Fatalf("postgres asc walk:\ngot  %v\nwant %v", asc, wantAsc)
+	}
+	desc := walk("desc")
+	wantDesc := []string{"pgn-7", "pgn-5", "pgn-4", "pgn-3", "pgn-2", "pgn-1", "pgn-6", "pgn-0"} // NULLs last
+	if strings.Join(desc, ",") != strings.Join(wantDesc, ",") {
+		t.Fatalf("postgres desc walk:\ngot  %v\nwant %v", desc, wantDesc)
+	}
 }
