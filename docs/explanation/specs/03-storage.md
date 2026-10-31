@@ -69,6 +69,12 @@ row. Identical traces across matrix shards cost one blob. Refs are **not** refco
 
   Rendered reports (artifact mode) are **self-contained** — they stay fully usable until their
   own `reports` TTL (30 d) even after the raw beneath them is purged.
+* **Attachment pattern rules (per project, first-match-wins)**: beyond size/TTL layers,
+  `attachments.rules` matches on attachment name (glob) or declared type (`type:video/*`):
+  `keep` — exempt from all attachment-layer pruning, lives as long as its result row does
+  (e.g. `*.log`, `trace-*`); `purge_after: <dur>` — pruned earlier than the ladder default
+  (e.g. `type:video/*` after 1 d). Unmatched attachments follow the ladder below. Rules live
+  in `projects/*.yaml` (spec 09); invalid patterns rejected at config load.
 * **Transparent compression, ON by default (storage layer)**: compressible blobs are
   zstd-compressed at Put time (`storage.compression: on|off`, `compression_level` default 3 —
   zstd decompression speed is level-independent, so reads stay cheap at any level).

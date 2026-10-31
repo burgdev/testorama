@@ -18,6 +18,17 @@ tombstones so launch views and rendered reports stay coherent.
 - **THEN** its passed results' raw files are purged, failed raw remains, and the launch view
   shows counters plus "raw pruned" markers for the passed results
 
+### Requirement: Attachment pattern rules per project
+Attachment pruning SHALL honor per-project first-match-wins rules on name globs and type
+prefixes: `keep` exempts an attachment from attachment-layer pruning until its result row
+itself expires; `purge_after` prunes earlier than the ladder default; unmatched attachments
+follow the ladder.
+
+#### Scenario: Logs kept, videos dropped early
+- **WHEN** a project configures `*.log` as keep and `type:video/*` as purge_after 1d
+- **THEN** after one day video attachments are tombstoned while log attachments survive
+  attachment-layer pruning until their result rows expire
+
 ### Requirement: Transparent compression on by default
 Compressible blobs SHALL be zstd-compressed at write time (config: enabled + level),
 content-addressed by uncompressed hash, transparently decompressed on read (including report

@@ -12,7 +12,9 @@ all semantics incl. the rebuild-exclusion list; architecture §12 put full GC po
 ## Decisions
 
 - Retention = the spec-03 ladder; the purge driver walks results (status-aware) to their raw
-  and blob refs; monotonicity validated at config load.
+  and blob refs; monotonicity validated at config load. Attachment pattern rules (per project,
+  first-match-wins: `keep` = exempt until its result row expires; `purge_after` shortens) are
+  evaluated before ladder TTLs; globs on names, `type:` prefixes on declared mime.
 - Compression at the Storage interface boundary (both backends), content-addressed by
   uncompressed sha256. **Default-on at write time** (level 3) with a type-aware skip-list —
   zstd decompress speed is level-independent, so tiered/cold recompression buys only ~20–30%

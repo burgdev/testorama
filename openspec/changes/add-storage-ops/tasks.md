@@ -3,6 +3,8 @@
 - [ ] 1.1 Mark-and-sweep GC (lock, re-check, grace, max-retention-over-referrers, dry-run)
 - [ ] 1.2 Layered retention ladder (attachments.large / attachments / raw.passed / raw.failed /
       result_rows / launch_rows) with monotonic validation, status-aware purge walk + tombstones
+- [ ] 1.2b Per-project attachment pattern rules (name globs + `type:` prefixes, first-match
+      keep / purge_after, config validation, tombstones; `testorama storage cat <ref>` helper)
 - [ ] 1.3 Transparent zstd compression at the Storage boundary, default-on (uncompressed-hash
       addressing, encoding+size metadata, decompress-on-get, type-aware skip-list incl. config
       extension, on/off + level knobs)
