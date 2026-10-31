@@ -1,0 +1,119 @@
+# Spec 03 — Storage
+
+Status: draft v1 · Depends on: 01, 02 · Feeds: 06 (reports), 09 (ops/rebuild)
+
+## Scope
+
+Object storage layout, content addressing, the storage abstraction, GC/retention, rebuild
+semantics, state snapshots. The DB is *not* this spec's concern except where invariants couple
+them (GC, rebuild).
+
+## Invariant (the whole spec in one line)
+
+**Storage is the source of truth and is immutable; the DB is a rebuildable index; nothing
+non-derivable is stored only in the DB (it goes to nightly state snapshots).**
+
+## Layout
+
+```text
+p/{project}/l/{launchId}/raw/…        uploaded bytes, unchanged (result jsons, zips, executor.json, env props…)
+p/{project}/l/{launchId}/derived/…    post-transform normalized views (versioned by chain hash)
+p/{project}/l/{launchId}/report/…     rendered report artifacts (derived cache, NOT source of truth)
+blobs/{sha256}/…                      content-addressed attachments (cross-launch dedup)
+state/{yyyy-mm-dd}/…                  nightly snapshots of non-derivable DB state (05/09)
+tmp/…                                 staging; atomic rename into final paths
+```
+
+Paths are opaque to clients; **this spec owns the file-serving contract**: `GET /files/{ref}`
+(read-scoped) and pre-signed variants for S3 — specs 04/06 reference refs only.
+
+## Abstraction
+
+`Storage` interface: `Put(stream, len) (hash, ref)`, `Get(ref)`, `List(prefix)`, `Delete(ref)`,
+`Exists`. Two backends, same interface:
+
+* **fs** (default): data dir, atomic writes (tmp+rename), fsync on close; works on a volume.
+* **s3**: any S3-compatible (AWS, R2, MinIO, B2…); multipart above 8 MB; ETag ≠ hash → we
+  compute sha256 client-side; List used only by rebuild/GC scans.
+
+Chosen by `TESTORAMA_STORAGE=fs://data | s3://…`. No mixed mode in v1 (one backend per install).
+
+## Attachments & dedup
+
+Attachment uploaded → hash computed → `blobs/{sha256}` written if absent; launch keeps a ref
+row. Identical traces across matrix shards cost one blob. Refs are **not** refcounts (see GC).
+
+## GC & retention
+
+* **Mark-and-sweep with grace period** — never a mutable refcount column as truth:
+  1. Mark: derive the referenced-hash set from the DB index (one scan).
+  2. Sweep (**under the maintenance lock**): list `blobs/`, **re-check the reference set
+     immediately before each delete**, delete unreferenced **and older than grace** (default
+     7 d). Ingest's dedup path uses **put-if-absent** (never skip-on-exists), so a concurrent
+     ingest referencing an old blob re-writes it rather than trusting presence — the sweep race
+     is closed by construction; grace covers the residue.
+  3. Per-blob delete time = **max retention over all referrers** (a blob referenced by a
+     30-day launch and a keep-forever launch is kept forever).
+* Retention per project: raw TTL (default 90 d); **attachment TTL (default 30 d) is the floor**
+  for a blob — a blob dies with its last referrer, never before that referrer's own keep-window
+  (delete time = max over referrers of referrer retention, defaulting to attachment TTL);
+  reports TTL (default 30 d, regenerate-able); aggregates/DB rows: forever (they're tiny).
+* Crude **disk cap** + manual delete land before full GC in M0 (a pilot box must not fill silently).
+* GC runs in maintenance windows (config), rate-limited deletes, dry-run mode.
+
+## Rebuild
+
+`testorama rebuild --storage s3://bucket [--project p] [--from 2026-01-01]`:
+
+1. Fresh DB (or per-project namespace), migrations applied.
+2. Walk `raw/` in **timestamp order — the timestamp comes from inside the raw bytes**
+   (result `start`/`stop`, executor.json build timestamps), never from listing order.
+3. Replay ingest pipeline per batch: parse (record `normalizer@version`) → **deterministic-first
+   transform replay**: if a `derived/` record exists whose recorded chain hash matches, consume
+   the stored derived view; only if missing, re-call transforms (wasm/js by content hash —
+   guaranteed replayable; sidecar best-effort, flagged in `rebuild.report` when plugin
+   version/config changed) → upsert. (The 07 async-worker path writes the chain record
+   **before DB commit**, same as the inline path — replay determinism holds either way.)
+4. Import newest state snapshot for non-derivable state; replay the event log? — **no**: state
+   snapshots + raw re-derivation are the two sources; snapshots are authoritative for
+   non-derivables (mutes, triage, links, launch `lifecycle`/finish set by API action).
+5. Emit `rebuild.report`: rows in/out, chain-replay mismatches, aggregates drift delta.
+
+Golden test in CI: `rebuild(everything) == steady-state incremental` (Opus risk #3 guard).
+
+## State snapshots
+
+Nightly (config): `defects.json`, `defect_links.json`, `defect_scopes.json`, `mutes.json`,
+`triage.json`, `launch_lifecycle.json`, `saved_filters.json`, `settings_runtime.json`,
+`api_keys.meta.json` (never secrets — keys are hashed in DB, rotation policy in 08/09).
+Snapshots are JSON, gzipped, immutable per date, pruned to N (default 30). **Audit history is
+not snapshotted** (operational state, own retention — 08/09); **secrets are never
+snapshotted** (re-provisioned post-restore — 09 secrets lifecycle).
+
+**Rebuild exclusion list (authoritative — referenced by 08/09; what a rebuild does NOT
+restore):** (1) **secrets** — re-provisioned post-restore (09); (2) **audit history** —
+DB-only, 180 d retention (08); (3) **non-derivable state newer than the last snapshot** —
+≤ 24 h window by default, tightenable via `snapshot_interval` (09). Everything else
+re-derives from raw + newest snapshot.
+
+## Failure modes
+
+| Failure | Behavior |
+|---|---|
+| S3 flake mid-Put | Retries; partial object never visible (tmp+rename / multipart abort) |
+| Blob deleted while still referenced | Prevented by lock + pre-delete re-check + put-if-absent dedup; if ever detected (missing blob on read) → tombstone + alarm, never a 500 loop |
+| Rebuild after last nightly snapshot | Non-derivable actions newer than the snapshot are lost (≤24 h window) — **documented accepted risk** (09 runbook); paranoid installs: `snapshot_interval: 1h` or snapshot-on-significant-action |
+| Rebuild across a normalizer upgrade | Case keys may shift — expected, reported in `rebuild.report`; pinning `normalizer@version` per record documents what changed |
+| Two maintenance jobs racing GC | Single-instance lock (SQLite table / PG advisory lock) |
+| Snapshot write fails | Alarm; last-good retained; rebuild uses previous snapshot (bounded staleness) |
+
+## Security notes
+
+Storage bucket is private; access only through the app (or pre-signed URLs with expiry for
+direct attachment download at scale). No executable content is ever interpreted from storage.
+
+## Open questions
+
+1. Cold tiering (glacier-class for raw > 1 y)? Config knob, deferred.
+2. Per-project storage backend (mixed fs+S3)? Deferred — one backend per install.
+3. Client-side encryption for attachments? Deferred; server-side (S3 SSE) supported day one.

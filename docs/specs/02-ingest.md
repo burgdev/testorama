@@ -1,0 +1,129 @@
+# Spec 02 — Ingest
+
+Status: draft v1 · Depends on: 01 · Feeds: 03 (storage writes), 05 (live events), 07 (transform hooks)
+
+## Scope
+
+Everything that gets result data into testorama: transport modes, file formats, normalization,
+idempotency, the transform pipeline, attachments, size limits, agent protocol.
+
+## Transport modes (defaults per architecture §7)
+
+| Mode | Live? | Install | Use |
+|---|---|---|---|
+| **Batch upload** `POST /api/v1/projects/{p}/uploads` (zip or multipart) | no | none (curl) | default; end-of-run |
+| **Shared-volume watcher** (server watches bind-mounted dirs) | yes | none (mount) | single-node CI (Jenkins/compose) |
+| **Agent** `testorama agent` (single static binary, npm shim, GH Action, Jenkins step) | yes | one binary | distributed CI (GH Actions, cloud runners) |
+| **Per-result POST** `POST …/launches/{l}/results` | yes | any | manual/API integrations |
+
+All modes end in the same pipeline; all are idempotent.
+
+## Idempotency (PoC-proven)
+
+Upsert keyed by `(launch_id, filename)` + content hash. Identical re-upload → 200, no-op.
+Changed content for same filename → new **immutable version under `raw/`** (suffix `#v2`, …),
+counters recomputed — never duplicate-counted. `derived/` is exclusively transform output (03).
+Out-of-order arrival tolerated (results before launch create / executor.json at end).
+
+## Formats (registry; v1 = allure2 + junit)
+
+**allure2** directory: `*-result.json` (uuid, name, fullName, status, statusDetails.message/
+trace, stage, steps, parameters, labels, links, start/stop, historyId, testCaseId),
+`*-attachment.*`, `executor.json` (CI context), `environment.properties`, category definitions.
+Parser hardening from PoC: malformed labels skipped (not fatal), missing fields defaulted.
+
+**junit** XML: `<testsuites>`/`<testsuite>` roots, nested suites, Ant/JUnit4/5, Surefire/
+Failsafe, pytest, Jest, Cypress dialects; `<failure>`→failed, `<error>`→broken,
+`<skipped>`→skipped, Surefire `<flakyFailure>/<rerunFailure>` → passed+flaky;
+`<properties>` → launch properties; suite `timestamp` (UTC when offset-less) for ordering.
+No CI metadata in JUnit → caller must pass `external_ref` (CLI does from env).
+
+Later (registry, no core change): allure3 results, CTRF, TRX, Go test2json.
+
+## Pipeline (order is normative)
+
+```text
+receive → virus-ish sanity (zip guards) → store RAW (03) unchanged
+  → parse+normalize (format@version, recorded per record)
+  → transform hooks in declared order: [wasm/js-action/sidecar]   (sync, batched)
+       (phase-gated: M0 ships the hook step as a no-op placeholder — interface day one,
+        lanes land per roadmap §8.7; nothing in M0 depends on a transform existing)
+       policy per step: fail-open (pass through) | fail-closed (reject batch, 409)
+       chain recorded: [{kind, id, version/config-hash}]
+  → case resolution (01 stable keys)
+  → DB upserts (counters, aggregates) + events (05)
+```
+
+Transforms mutate the **normalized** view; raw bytes stay unchanged (rebuild replays the chain,
+spec 03). A transform may add properties/labels — they land in the same tables (marked
+`source: transform:<id>` so UI can show provenance).
+
+## Attachments
+
+Stored content-addressed (03) with the result's storage ref; type sniffed (declared type wins,
+fallback magic bytes); size caps per file + per upload; videos/traces count against retention
+first. `attachment.stored` event (dedup hit or new).
+
+## Limits & hardening (PoC lessons, now spec'd)
+
+Request body ≤ 100 MB (`TESTORAMA_MAX_BODY`, default 100), multipart parts ≤ 20 000,
+per-file ≤ 50 MB default, zip entry paths sanitized (no `../`, no absolute), zip bomb guard
+(total uncompressed ≤ 10× body cap), UTF-8 enforced with replacement on malformed JSON strings
+*after* raw storage (raw keeps bytes).
+
+## Agent protocol
+
+Watches `--results-dir` (chokidar-style: fsnotify + **polling fallback** on network mounts),
+debounce 500 ms, batch ≤ 50 files / 2 s; `POST /uploads` batches with `X-Launch-Ref` header
+(or explicit launch create first); ack contains per-file status; agent retries with backoff;
+on finish (CI step end) sends `POST …/finish` with `executor` context. Agent pins its API
+version (spec 10). Heartbeat every 60 s while watching (keeps launch `live`).
+
+## API (v1, canonical paths; versioning per spec 10)
+
+```text
+POST /api/v1/projects/{p}/launches                    {external_ref?, metadata…} → launch
+POST /api/v1/projects/{p}/launches/{l}/uploads        zip|multipart (results+attachments)
+POST /api/v1/projects/{p}/launches/{l}/results        one/many result JSONs (live)
+POST /api/v1/projects/{p}/launches/{l}/finish         {executor?, status?} (explicit finish)
+POST /api/v1/projects/{p}/uploads                     batch (auto-resolve launch by ref)
+GET  /api/v1/uploads/{id}                             batch status (per-file results)
+```
+
+Auth: project-scoped ingest key (spec 08). Commit granularity (normative): **raw storage
+commits immediately (append-only)**; **DB indexing commits per batch** — a fail-closed
+transform aborts the whole batch (409, nothing indexed, retried as a unit), while parse errors
+are per-file (other files in the batch proceed). Partial-success responses reflect that split.
+
+**Launch resolution (normative):** every upload MUST carry a resolvable `external_ref`
+(header `X-Launch-Ref`, explicit launch create, or `executor.buildOrder`); unresolvable →
+**400 with guidance**. The project-level `/uploads` endpoint (auto-resolve by ref) is the
+canonical default path; the explicit `…/launches/{l}/uploads` variant serves live agents.
+(01's NULL-ref WARN rule covers only API-created launches.)
+
+**Batch finish:** project-level `/uploads` **auto-finishes** the resolved launch when the
+request completes successfully, unless `?live=1` — live modes (agent/watcher) finish
+explicitly and heartbeat (05).
+
+## Failure modes
+
+| Failure | Behavior |
+|---|---|
+| Half-written result file (watcher mode) | Debounce + settle delay (default 300 ms quiet); parse failure → quarantine dir + `ingest.quarantine` event; retried next batch |
+| Same upload, two agents racing | Idempotent upsert; last-write-wins per file version |
+| Results for a `closed` launch | 409 + quarantine + `ingest.quarantine` event (01) |
+| Transform plugin down | Per declared policy: fail-open (flag `transform_skipped`) or fail-closed (409, retryable) |
+| Launch ref unknown on volume watch | Dir mapping config decides: auto-create (flag) or quarantine |
+| Disk full | 507, ingest paused, heartbeat alarm (never silently drop) |
+
+## Security notes
+
+Ingest keys are write-only (never read scopes). Zip entry names sanitized. No HTML execution
+anywhere in ingest (attachments served with `Content-Disposition: attachment` except
+image/video/zip-report types — strict allowlist). Executor URLs validated scheme http(s).
+
+## Open questions
+
+1. Should agent stream live **logs** (stdout tail) during run? Deferred (05 open question).
+2. CTRF before allure3? Registry makes order non-blocking; pick by user demand.
+3. Direct gRPC ingest lane for the agent (skip HTTP/JSON)? Only if profiling demands it.
