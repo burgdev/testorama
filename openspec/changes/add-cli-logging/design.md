@@ -14,7 +14,9 @@ add-observability), interactive TUI.
 - stdlib slog only (no zap; spec 11 keeps OTel as the shipping plane).
 - `pretty` = slog TextHandler + colorizer (level + key highlighting), auto on TTY unless
   overridden; `json` default for non-TTY/services. NO_COLOR and `TERM=dumb` respected.
-- CLI colors: minimal hand-rolled ANSI helpers (zero deps) gated on isatty; status
-  palette mirrors DESIGN.md tokens (passed/spring, failed/red, broken/amber,
-  skipped/gray) — semantic reuse, visually tuned for terminals.
+- CLI: **Charm stack (Lip Gloss + Bubbles, no full Bubble Tea runtime)** — Lip Gloss for
+  styled/colorized output, Bubbles spinner + table for long operations and data listings;
+  auto-degrade on non-TTY/NO_COLOR. Same status palette tokens as DESIGN.md. Full Bubble
+  Tea stays reserved for the TUI dashboard (add-tui-dashboard). Binary size bump accepted
+  (~5 MB, pure Go MIT deps) since the CLI is the human surface of a systems tool.
 - `--json` on doctor/reconcile/keys: same JSON the API would return.

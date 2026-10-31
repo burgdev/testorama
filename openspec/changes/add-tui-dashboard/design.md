@@ -15,6 +15,6 @@ the web UI, TUI report rendering (embedded viewer stays web), mouse-first design
 - Read-only v1 (views + navigation); triage actions (assign/mute) as a fast follow.
 - Colors from the shared token palette; degrade gracefully (NO_COLOR, dumb terminals,
   narrow widths); tmux-friendly.
-- Deps are pure Go (MIT); accept the binary size bump behind a build decision (separate
-  `dash` subcommand keeps `serve` image unchanged if we split binaries later).
+- Deps are pure Go (MIT); Charm stack shared with add-cli-logging (Lip Gloss + Bubbles
+  already in the binary — Bubble Tea itself adds ~2 MB on top).
 - SSH serving (wish) noted as the follow-up differentiator, not v1.

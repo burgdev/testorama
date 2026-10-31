@@ -52,6 +52,12 @@ add), test selection/ML.
 6. **Own your data** — raw bytes immutable in S3/fs, DB is a rebuildable index, config in
    git. `git + storage = everything`.
 
+## CLI alias
+
+The binary is `testorama`; the documented short alias is `testo` (shell alias or Docker
+symlink). Not renaming the binary (brand consistency); the alias is first-class in docs
+and the Docker image ships `/usr/local/bin/testo -> testorama`.
+
 ## Product principles
 
 * Storage-first: S3/filesystem is truth; every DB row is derivable.
