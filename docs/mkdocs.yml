@@ -2,6 +2,10 @@
 site_name: testorama
 site_description: Self-hosted, Allure-native test results platform
 repo_url: https://github.com/burgdev/testorama
+docs_dir: .
+site_dir: _site
+exclude_docs: |
+  mkdocs.yml
 theme:
   name: material
   palette:
@@ -13,11 +17,20 @@ theme:
       toggle: {icon: material/brightness-4, name: Switch to light}
 nav:
   - index.md
-  - Tutorials: tutorials/quickstart.md
-  - How-to: how-to/index.md
-  - Reference: reference/index.md
+  - Tutorials:
+      - Quickstart: tutorials/quickstart.md
+      - Self-host: tutorials/self-host.md
+  - How-to guides:
+      - Overview: how-to/index.md
+      - Upload results: how-to/upload-results.md
+      - Configure the server: how-to/configure-server.md
+      - Inspect uploads and health: how-to/seed-and-inspect.md
+  - Reference:
+      - Overview: reference/index.md
+      - Result formats: reference/formats.md
   - Explanation:
       - Architecture: explanation/architecture.md
+      - Storage and rebuild: explanation/storage-and-rebuild.md
       - Spec suite:
           - Index: explanation/specs/INDEX.md
           - 01 core-concepts: explanation/specs/01-core-concepts.md

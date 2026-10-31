@@ -1,0 +1,112 @@
+# Configure the server
+
+Set every knob of the testorama server with environment variables — the
+single static binary has no config file yet (config-as-code lands with the
+`add-auth-config` change). This page lists what exists today, from
+`internal/config` and the CLI.
+
+**Prerequisites:** a way to set env vars for the server process (`export`,
+`docker run -e`, a unit file). Restart the server to apply changes.
+
+## The full knob list
+
+| Name | Default | Effect |
+| --- | --- | --- |
+| `TESTORAMA_ADDR` | `:8080` | HTTP listen address (`serve --addr` overrides) |
+| `TESTORAMA_DB` | `sqlite://data/testorama.db` | Database: `sqlite://<path>` or a Postgres DSN `postgres://…` |
+| `TESTORAMA_STORAGE` | `fs://data` | Storage backend: `fs://<dir>` or `s3://bucket/prefix` with `?region=…&endpoint=…&pathstyle=1` |
+| `TESTORAMA_MAX_BODY` | `100` (MB) | Cap on one upload request body; over → `413 body-too-large` |
+| `TESTORAMA_MAX_FILE` | `50` (MB) | Cap on one file inside an upload (zip entry or multipart part) |
+| `TESTORAMA_MAX_PARTS` | `20000` | Cap on multipart part count per upload |
+| `TESTORAMA_ZIP_FACTOR` | `10` | Zip-bomb guard: total uncompressed content ≤ factor × body cap |
+| `TESTORAMA_DISK_CAP` | `0.9` | Disk alarm ratio for the storage volume, in `(0,1]`; at/over → ingest pauses with `507 disk-full` |
+| `TESTORAMA_AUTO_CREATE_PROJECTS` | `true` | Create the project row on first ingest; `false` → unknown project is `404 project-not-found` |
+
+Malformed numeric values (e.g. `TESTORAMA_MAX_BODY=big`) fail loudly at boot;
+a `TESTORAMA_DISK_CAP` outside `(0,1]` does too. Never a silent fallback.
+
+## Run with a different address and database
+
+```console
+$ TESTORAMA_ADDR=:9000 \
+    TESTORAMA_DB=sqlite:///var/lib/testorama/testorama.db \
+    ./bin/testorama serve
+testorama: listening on :9000 (db=sqlite storage=fs)
+```
+
+`testorama serve --addr :9000` does the same as `TESTORAMA_ADDR` and wins if
+both are set. SQLite keeps a WAL next to the DB file (`testorama.db-wal`);
+back up both together (see [Self-host](../tutorials/self-host.md)).
+
+## Use Postgres instead of SQLite
+
+```console
+$ TESTORAMA_DB='postgres://user:pass@db.local:5432/testorama?sslmode=require' \
+    ./bin/testorama serve
+testorama: listening on :8080 (db=postgres storage=fs)
+```
+
+Same behavior, more concurrent writers (SQLite serializes writers on one box;
+Postgres takes a launch-row lock per batch). Migrations run on boot for both.
+You can apply them ahead of deploys without serving:
+
+```console
+$ TESTORAMA_DB='postgres://…' ./bin/testorama migrate
+```
+
+## Store files in S3 (or MinIO, R2, B2…)
+
+```console
+$ TESTORAMA_STORAGE='s3://testorama-bucket/prod?region=eu-central-1' \
+    ./bin/testorama serve
+```
+
+Credentials come from the standard AWS chain (env, config files, IAM role).
+For self-hosted S3-compatible stores add `endpoint` and usually
+`pathstyle=1`:
+
+```console
+$ TESTORAMA_STORAGE='s3://testorama/minio?endpoint=http://minio.local:9000&pathstyle=1'
+```
+
+One backend per install (no mixed mode). Note: with the S3 backend there is
+no local volume, so the disk-cap alarm is off (no `disk` block in
+`/api/v1/health` output).
+
+## Size upload limits to your suites
+
+Big video/trace attachments are the usual reason to raise limits — raise the
+body cap, keep the zip guard tight:
+
+```console
+$ TESTORAMA_MAX_BODY=500 \
+    TESTORAMA_MAX_FILE=200 \
+    ./bin/testorama serve
+```
+
+What trips which limit (all answer `413`): a request body over the cap →
+`body-too-large`; one zip entry or multipart file over the per-file cap →
+`file-too-large`; more multipart parts than `TESTORAMA_MAX_PARTS` →
+`too-many-parts`; a zip whose uncompressed content exceeds
+`MAX_BODY × TESTORAMA_ZIP_FACTOR` → `zip-bomb`.
+
+## Make projects explicit
+
+CI-driven installs that must not conjure projects from typos:
+
+```console
+$ TESTORAMA_AUTO_CREATE_PROJECTS=false ./bin/testorama serve
+```
+
+Uploads (and launch creates) for unknown projects then fail with `404
+project-not-found`. Note there is no explicit create-project endpoint in
+this change — projects come into existence only via implicit creation, so
+this flag is for installs where every project is bootstrapped with the flag
+on (or directly in the DB), then locked down.
+
+## Check the running configuration
+
+The server logs its resolved backends at boot (`db=…`, `storage=…` in the
+`listening on` line). Runtime state is visible at
+[GET /api/v1/health](seed-and-inspect.md) — the `disk` block reflects the
+storage volume usage against `TESTORAMA_DISK_CAP`.

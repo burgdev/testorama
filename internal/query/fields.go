@@ -1,0 +1,170 @@
+// Field vocabularies and type coercion rules (spec 04 "RSQL/FIQL grammar"
+// built-in field lists). Any launch field not in the built-in map is
+// addressed as a launch property key verbatim (dotted keys included).
+package query
+
+import (
+	"regexp"
+	"strconv"
+	"time"
+)
+
+// fieldKind drives literal coercion and SQL shape.
+type fieldKind int
+
+const (
+	kString fieldKind = iota
+	kNumber // numeric column; literals must parse as numbers
+	kDateMs // unix-ms column; date literals expand to day bounds
+	kBool   // 0/1 column; true/false/1/0 literals
+	kVocab  // string column with a closed vocabulary
+	kProp   // launch property (string storage; numeric/date discovery per literal)
+	kPropNum
+)
+
+var statusVocab = []string{"passed", "failed", "broken", "skipped", "unknown"}
+var lifecycleVocab = []string{"live", "finished", "closed"}
+var keyKindVocab = []string{"testcase-id", "history-id", "full-name-hash"}
+
+// fieldDef resolves one filterable/orderable field to a SQL expression.
+type fieldDef struct {
+	expr  string    // SQL expression (no parameters except kProp)
+	kind  fieldKind // coercion kind
+	prop  string    // property key for kProp/kPropNum
+	vocab []string
+	// orderExpr overrides expr for ORDER BY when the two differ (properties
+	// need a scalar subquery; none today since kProp uses EXISTS for filter
+	// and a different shape for order).
+	nullable bool
+	label    string // display label for /query/suggest
+}
+
+func (f fieldDef) numeric() bool { return f.kind == kNumber }
+
+// Launch built-in fields (spec 04). Unknown keys fall back to properties.
+var launchFields = map[string]fieldDef{
+	"group":         {expr: "l.project_id", kind: kString, label: "project (group)"},
+	"external_ref":  {expr: "l.external_ref", kind: kString, nullable: true},
+	"build_name":    {prop: "build.name", kind: kProp, label: "build.name property"},
+	"build_order":   {prop: "build.order", kind: kPropNum, label: "build.order property"},
+	"lifecycle":     {expr: "l.lifecycle", kind: kVocab, vocab: lifecycleVocab},
+	"verdict":       {expr: "l.verdict", kind: kVocab, vocab: statusVocab, nullable: true},
+	"start":         {expr: "l.started_at", kind: kDateMs, nullable: true, label: "first result start"},
+	"finished":      {expr: "l.finished_at", kind: kDateMs, nullable: true},
+	"created":       {expr: "l.created_at", kind: kDateMs, label: "launch creation time"},
+	"passed":        {expr: "l.cnt_passed", kind: kNumber},
+	"failed":        {expr: "l.cnt_failed", kind: kNumber},
+	"broken":        {expr: "l.cnt_broken", kind: kNumber},
+	"skipped":       {expr: "l.cnt_skipped", kind: kNumber},
+	"unknown":       {expr: "l.cnt_unknown", kind: kNumber},
+	"total":         {expr: "l.cnt_total", kind: kNumber},
+	"flaky":         {expr: "l.cnt_flaky", kind: kNumber, label: "flaky case count"},
+	"success_ratio": {expr: "(CASE WHEN l.cnt_total > 0 THEN CAST(l.cnt_passed AS REAL) / l.cnt_total ELSE NULL END)", kind: kNumber, nullable: true},
+	"id":            {expr: "l.id", kind: kString},
+}
+
+// Result fields; `launch.<field>` resolves against the launch registry.
+var resultFields = map[string]fieldDef{
+	"status":     {expr: "r.status", kind: kVocab, vocab: statusVocab},
+	"name":       {expr: "r.name", kind: kString},
+	"full_name":  {expr: "r.full_name", kind: kString},
+	"duration":   {expr: "r.duration_ms", kind: kNumber},
+	"start":      {expr: "r.start_ms", kind: kDateMs},
+	"stop":       {expr: "r.stop_ms", kind: kDateMs},
+	"created":    {expr: "r.created_at", kind: kDateMs},
+	"seq":        {expr: "r.seq", kind: kNumber},
+	"filename":   {expr: "r.filename", kind: kString},
+	"stable_key": {expr: "r.stable_key", kind: kString},
+	"case_id":    {expr: "r.case_id", kind: kString},
+	"latest":     {expr: "r.is_latest", kind: kBool},
+	"flaky":      {expr: "r.flaky", kind: kBool},
+	"flaky_hint": {expr: "r.flaky_hint", kind: kBool},
+	"retry":      {expr: "(CASE WHEN r.retry_of != '' THEN 1 ELSE 0 END)", kind: kBool},
+	"id":         {expr: "r.id", kind: kString},
+}
+
+// Case fields. Computed columns use correlated subqueries; p50/p95 are
+// Go-side only (filtering on them is rejected with guidance — they need
+// full duration sets that SQL paging cannot bound).
+var caseFields = map[string]fieldDef{
+	"name":           {expr: "c.name", kind: kString},
+	"full_name":      {expr: "c.full_name", kind: kString},
+	"stable_key":     {expr: "c.stable_key", kind: kString},
+	"key_kind":       {expr: "c.key_kind", kind: kVocab, vocab: keyKindVocab},
+	"first_seen":     {expr: "c.first_seen_at", kind: kDateMs},
+	"current_status": {expr: "(SELECT rs.status FROM test_results rs WHERE rs.case_id = c.id AND rs.is_latest = 1 ORDER BY rs.created_at DESC, rs.seq DESC LIMIT 1)", kind: kVocab, vocab: statusVocab, nullable: true},
+	"last_seen":      {expr: "(SELECT MAX(rl.created_at) FROM test_results rl WHERE rl.case_id = c.id)", kind: kDateMs, nullable: true},
+	"runs":           {expr: "(SELECT COUNT(*) FROM test_results rc WHERE rc.case_id = c.id AND rc.is_latest = 1)", kind: kNumber},
+	"flaky":          {expr: "EXISTS(SELECT 1 FROM test_results rf WHERE rf.case_id = c.id AND rf.flaky = 1)", kind: kBool},
+	"muted":          {expr: "EXISTS(SELECT 1 FROM mutes mu WHERE mu.case_id = c.id AND (mu.until IS NULL OR mu.until > (SELECT now FROM q_now)))", kind: kBool},
+	"id":             {expr: "c.id", kind: kString},
+}
+
+// resolveLaunch returns the def for a launch-context field: built-in first,
+// then property fallback (any key addressable, spec 04).
+func resolveLaunch(name string) (fieldDef, bool) {
+	if d, ok := launchFields[name]; ok {
+		return d, true
+	}
+	return fieldDef{prop: name, kind: kProp}, true
+}
+
+// resolveResult resolves bare result fields plus `launch.<field>`.
+func resolveResult(name string) (fieldDef, bool) {
+	if len(name) > 7 && name[:7] == "launch." {
+		return resolveLaunch(name[7:])
+	}
+	d, ok := resultFields[name]
+	return d, ok
+}
+
+func resolveCase(name string) (fieldDef, bool) {
+	d, ok := caseFields[name]
+	return d, ok
+}
+
+// Date/number literal coercion -------------------------------------------------
+
+var dateOnlyRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// parseDateLiteral expands a date/datetime literal to unix-ms bounds.
+// Accepted: YYYY-MM-DD (→ day bounds), RFC3339, or a plain integer (ms).
+func parseDateLiteral(v string) (lo, hi int64, exact bool, err error) {
+	if dateOnlyRe.MatchString(v) {
+		t, perr := time.Parse("2006-01-02", v)
+		if perr != nil {
+			return 0, 0, false, filterErr(0, v, "invalid date %q", v)
+		}
+		return t.UnixMilli(), t.Add(24*time.Hour - time.Millisecond).UnixMilli(), false, nil
+	}
+	if t, perr := time.Parse(time.RFC3339, v); perr == nil {
+		return t.UnixMilli(), t.UnixMilli(), true, nil
+	}
+	if n, perr := strconv.ParseInt(v, 10, 64); perr == nil {
+		return n, n, true, nil
+	}
+	return 0, 0, false, filterErr(0, v, "invalid date/datetime %q (want YYYY-MM-DD, RFC3339, or unix ms)", v)
+}
+
+func parseNumberLiteral(field, v string) (float64, error) {
+	n, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return 0, filterErr(0, v, "field %q needs a numeric value, got %q", field, v)
+	}
+	return n, nil
+}
+
+func parseBoolLiteral(field, v string) (int, error) {
+	switch v {
+	case "true", "1":
+		return 1, nil
+	case "false", "0":
+		return 0, nil
+	}
+	return 0, filterErr(0, v, "field %q needs a boolean value (true/false), got %q", field, v)
+}
+
+func isNumericLiteral(v string) bool {
+	_, err := strconv.ParseFloat(v, 64)
+	return err == nil
+}

@@ -28,7 +28,7 @@ docker tag="testorama:dev":
 
 # Docs: preview the Zensical site (docs change installs it in CI)
 docs:
-    @command -v zensical >/dev/null && zensical serve docs || echo "zensical not installed — see docs/README.md"
+    @command -v zensical >/dev/null && zensical serve -f docs/mkdocs.yml || echo "zensical not installed — see docs/README.md"
 
 # Everything CI runs
 ci: fmt lint test build
