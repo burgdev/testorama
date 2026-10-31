@@ -91,6 +91,41 @@ State snapshots: nightly (03). Restore = fresh install + config from git + rebui
 snapshot. RPO: snapshots nightly + WAL-ish event log? — events are derivable, so RPO is
 "last snapshot + raw" (acceptable: aggregates rebuild, triage loses ≤24 h — document it).
 
+## Background jobs (unified model)
+
+All recurring maintenance runs through ONE **job registry** inside `testorama serve` — no
+external cron needed, no separate worker binary in the default deployment:
+
+| Job | Default cadence | One-shot CLI |
+|---|---|---|
+| heartbeat-finisher sweep | 60 s | — (part of live loop) |
+| outbox prune (window) | 5 min | — |
+| reconcile (case aggregates) | 24 h (env) | `testorama reconcile` (+ `--repair`) |
+| audit prune (180 d) | 1 h | `testorama job run audit-prune` |
+| export-job TTL sweep | 5 min | — |
+| GC + retention ladder purge | maintenance window, default daily 02:00 | `testorama job run gc [--dry-run]` |
+| state snapshots | nightly | `testorama snapshot` |
+| link dead-check | OFF | `testorama job run link-check` |
+
+Rules:
+* Each job: name, interval (config/env), **DB lease** — a row in `jobs` (or PG advisory
+  lock) claimed with a heartbeat; a second `serve` against the same DB simply doesn't run
+  jobs. Accidental double-scheduling is impossible by construction.
+* `interval: 0` disables the in-process schedule; the CLI one-shot remains — ops teams that
+  prefer central scheduling (system cron, Kubernetes CronJob) run
+  `testorama job run <name>` on their own cadence. Both models are first-class.
+* Every run writes an audit row + emits a job-finished outbox event (operators can alert on
+  `job.gc.finished{deleted=...}`).
+
+**Growth path (no re-architecture):**
+* T0/T1: one `serve` does everything (jobs included, lease-guarded).
+* T2 multi-replica: same binary, **roles** — `TESTORAMA_ROLES=api` (no jobs) /
+  `=worker` (jobs only) / `=all` (default). Workers compete for the same DB leases; exactly
+  one runs each job. Heavy one-shots (rebuild, mass purge) stay CLI ops commands.
+* Later: if job volume ever outgrows leases (it won't for this workload), the outbox +
+  async-worker lane (already used for transforms/exports) is the natural queue — reserved,
+  not built.
+
 ## Limits (M0 defaults)
 
 Body 100 MB; multipart 20 000 parts; per-file 50 MB; SSE ring 1024; heartbeat timeout 15 min;

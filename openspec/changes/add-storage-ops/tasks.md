@@ -1,6 +1,12 @@
+## 0. Job registry
+
+- [ ] 0.1 Job registry in serve (name/interval/DB lease + heartbeat, audit row + job-finished
+      event per run, `testorama job run <name>` CLI, roles env api|worker|all)
+
 ## 1. GC & retention
 
-- [ ] 1.1 Mark-and-sweep GC (lock, re-check, grace, max-retention-over-referrers, dry-run)
+- [ ] 1.1 Mark-and-sweep GC as a registry job (lock, re-check, grace,
+      max-retention-over-referrers, dry-run, maintenance-window config)
 - [ ] 1.2 Layered retention ladder (attachments.large / attachments / raw.passed / raw.failed /
       result_rows / launch_rows) with monotonic validation, status-aware purge walk + tombstones
 - [ ] 1.2b Per-project attachment pattern rules (name globs + `type:` prefixes, first-match
