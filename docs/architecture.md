@@ -1,8 +1,8 @@
-# testorama — architecture (v2.1)
+# testorama — architecture (v2.2)
 
 Self-hosted, Allure-native test-results platform: aggregation + query + live launches + reports + plugins.
-Evolved from v1 after design review, then independently **reviewed by Claude Opus** — its accepted
-corrections are folded in here (see §0). PoC: `lib/testorama` (Python/Litestar) — concept source,
+Evolved from v1 after design review, independently **reviewed by Claude Opus** (folded into v2.1),
+then refined in the Go/plugin/report discussion (v2.2 — see §0). PoC: `lib/testorama` (Python/Litestar) — concept source,
 not a schema/architecture constraint.
 
 Research date: 2026-10. License and product claims verified against the linked sources.
@@ -22,6 +22,9 @@ Research date: 2026-10. License and product claims verified against the linked s
 | Storage GC | refcount column | refcount + TTL | **mark-and-sweep with grace period**, delete-time = max retention over referrers; no mutable refcount as truth (§5.3) | DB↔S3 has no atomicity; a wrong refcount deletes live blobs |
 | Live | polling | agent + batch + volume watch, SSE | defaults reordered (§7): **batch publish = default, shared-volume watcher = preferred live mode, npm agent = distributed CI**; SSE multiplexed single stream + Last-Event-ID; `executor.json` demoted as finish signal | Zero-install first; inotify hazards; some executors write it at start |
 | Auth / triage | M1 opt / M3 | M1 opt / M2 plugin | **pulled forward & made core**: minimal auth gate in M0; OIDC/SAML + project RBAC + triage queue + flaky-mute in M1 (§11) | Auth is a day-0 deployment gate for corporate self-hosters; triage is the daily driver, not a plugin |
+| Plugin capabilities | v2.1: sidecars framed as pull-ish | v2.2: sidecar contract = **push events + synchronous pipeline transforms + render hooks** (§8.1) | "pull-only" was the wrong frame; mutation needs an explicit sync contract, and events are host→plugin webhooks |
+| Report dynamic mode | v2.1: cut | v2.2: **restored as opt-in vendored-shell mode** (§2.4): pin & vendor one Awesome build, golden fetch-contract tests, brand via renderer options, artifact fallback | results JSON is the standard; freezing the UI build makes its internal data contract stable — with owned upgrade discipline |
+| UI plugins | iframe only | two lanes: **iframe mounts + web components via import map** (§8.4) | Grafana/Strapi-style panel extensions need more than iframes |
 
 ---
 
@@ -57,7 +60,8 @@ launch-vs-launch diff, milestone/release dashboards (M3+ at best).
 
 ## 2. Report integration (never write a viewer)
 
-Two supported modes + one sanctioned input. Per project: `report.mode: link | artifact`.
+Two supported modes, one sanctioned input, one opt-in dynamic mode. Per project:
+`report.mode: link | artifact | dynamic`.
 
 ### 2.1 Link-only (PoC mode, keep forever)
 
@@ -80,12 +84,38 @@ We own cross-run history: before/at render time testorama **synthesizes `history
 it to the renderer as an *input*. This is a documented input contract (low risk) and delivers the
 "history is ours" differentiator inside genuine Allure reports.
 
-**Cut (was v2 "dynamic mode"):** serving the Awesome shell and synthesizing its internal
-`widgets/*.json` outputs live, plus script-injection overlays — reverse-engineering an unversioned
-internal contract; breaks silently on every upstream renderer upgrade. Cross-branch trends,
-merged launches, live grid, triage: all live in **our SPA** (built anyway). Anything that must
-appear inside the Allure UI goes through the one sanctioned extension path: an upstream
-`@allurereport/plugin-awesome` plugin (data-source plugin), contributed upstream.
+**v2.1 cut this; v2.2 restores it in a hardened form (see §2.4):** the inputs *are* standardized
+(allure results JSON + history), and the Awesome UI build is only a consumer of data files — so
+**pinning/vendoring one shell build makes its internal contract stable**. Cross-branch trends,
+merged launches, live grid, triage still live in **our SPA**; the report remains a per-launch view.
+
+### 2.4 Opt-in: vendored-shell dynamic mode
+
+Serve the Awesome shell **prebuilt once** (vendored, version-pinned) and synthesize the data
+files it fetches (`widgets/…/tree.json`, test-case files, attachments; `singleFile` inlines them)
+from storage/DB — a live, query-backed report ("prebuilt Allure, live data"), including data only
+our backend can inject (cross-branch history, merged shards).
+
+Guardrails that answer the "unversioned internal contract" objection (why v2.1 cut it):
+
+* **Freeze = version**: vendor the exact build (semver-pinned, shipped with testorama); it
+  changes only when testorama upgrades it, on our schedule.
+* **Golden contract test**: on each re-vendor, run the vendored build headless against a fixture,
+  record every network fetch (file list + shapes) and assert the synthesizer covers it. The
+  recorded fetch set *is* the contract — versioned together with the build.
+* **Escape hatches**: per-launch fallback to artifact mode if synthesis misses; externally built
+  reports (any Allure version) remain first-class via link/artifact mode.
+* **Upgrade discipline**: re-vendor deliberately for fixes; if a v4 ecosystem lands, old launches
+  keep rendering with the vendored v3 shell (data compatibility is frozen per shell).
+
+Residual risk (accepted by opting in): you own a de facto fork — upstream fixes arrive only when
+you re-vendor; the shell is browser JS rendering our data (low server risk, non-zero).
+
+**Branding & extension:** branding needs no fork — Awesome renderer options already include
+`logo`, `theme` (light/dark/auto), `reportName`, `reportLanguage` — set per project at render /
+synthesis time. Extra tabs inside the vendored shell = a small **owned patch set** on top of the
+vendored build (e.g. an iframe slot for plugin-provided tabs), maintained like a vendor branch.
+The no-fork alternative stays: an upstream `@allurereport/plugin-awesome` extension.
 
 ---
 
@@ -247,13 +277,30 @@ is not the live view. Optional later: agent streams stdout for live logs (Report
 **The commitment is the HTTP/JSON (OpenAPI) contract, versioned** — any language, any process
 model, survives backend rewrites.
 
-### 8.1 RPC lane — self-registered sidecars (default for company plugins)
+**The commitment is the versioned HTTP/JSON (OpenAPI) contract** — any language, any process
+model, survives backend rewrites. And it is **not pull-only**: the host pushes to plugins,
+and plugins can mutate data and reports synchronously.
 
-A plugin is a **service** (its own container/process, anywhere reachable) that **registers**
-with testorama (manifest: name, capabilities, hook URLs, auth). Host calls plugin hooks over
-HTTP/JSON; plugin calls back a scoped host API. No fork/exec supervision inside the core (that's
-a CLI pattern, wrong for a long-running server). Optional **gRPC variant** of the same contract
-for typed/performant cases. Sandboxed by construction; closed-source trivially.
+### 8.1 Out-of-process lane — registered services (default for company plugins)
+
+A plugin registers a manifest (name, capabilities, hook URLs, auth, versions). Three hook classes:
+
+| Hook class | Direction & timing | Use |
+|---|---|---|
+| **Event hooks** (`result.ingested`, `launch.started/finished`, `case.statusChanged`, `attachment.stored`, cron) | host → plugin **webhook push**, async, at-least-once + retries + DLQ | reactions: notify, tracker sync, annotations |
+| **Pipeline transforms** (`transform_results(batch) → batch`, `transform_launch`) | host → plugin, **synchronous, inline in ingest**, batched, per-plugin timeout + fail-open/closed policy declared in the manifest | **mutate every uploaded JSON** before normalization: scrub secrets, add labels, rewrite names, enrich |
+| **Render hooks** (`allure3_renderer_plugins` registration, `postprocess_report(manifest)`) | at render time (renderer sidecar / CI step) | **add content to the generated report**: install company allure3 npm plugins (private registry), post-process the report dir before storage |
+
+Synchronous external calls in a hot path are a solved pattern (Kong external plugin server,
+Envoy/OPA sidecars): localhost HTTP is ~ms per batch; a down transform-plugin either passes
+through (fail-open) or queues/rejects (fail-closed) per its declared policy.
+
+**Transforms vs rebuildability (§5):** original raw bytes are always stored **unmodified**; the
+transform chain (plugin id + version + config hash) is recorded with each result; the transformed
+data is stored alongside raw (`derived/`) or replayed at rebuild — `rebuild` stays deterministic.
+
+Optional **gRPC variant** of the same contract for typed/performant cases. Crash isolation and
+closed-source friendliness by construction.
 
 ### 8.2 In-process lane (first-party fast path)
 
@@ -262,23 +309,39 @@ Compiled/loaded into the core at boot: direct DB access, sub-app mounts
 (Go: compiled in; TS if chosen: dynamic import — the one ecosystem where third-party
 in-process is realistic). Not a plugin *distribution* mechanism.
 
-### 8.3 WASM lane (later, compute hooks)
+### 8.3 WASM lane (compute transforms)
 
-Extism-style WASM modules for pure-compute hooks (fingerprinting, classification, transforms):
-real sandboxing, no supervision. Weak for I/O-heavy integrations (WASI networking immature) —
-not the lane for issue trackers.
+Extism-style WASM modules are the sweet spot for **per-JSON transforms** (scrub, fingerprint,
+classify, redact): in-process speed, real sandbox, no HTTP hop, language-flexible — the fast lane
+for the "change something on every uploaded JSON" case without trust or latency. WASI networking
+is immature, so integrations (trackers, chats) stay in §8.1.
 
-### 8.4 UI lane (any stack, sandboxed)
+### 8.4 UI lane — two lanes, any stack, with precedent
 
-Manifest-declared mounts + **iframe + postMessage bridge** (Grafana model): dashboard widget,
-launch tab, test-case tab, settings page. Host provides auth-scoped API client, theming, events.
+| System | Backend plugins | UI plugins | Isolation |
+|---|---|---|---|
+| Jenkins | in-process Java (.hpi), `ExtensionPoint` discovery | same jar: Stapler/Jelly views + fragments into fixed UI slots | none (in-process) |
+| WordPress | in-process PHP hooks (actions/filters) | same plugin, server-rendered + admin JS | none |
+| Grafana | out-of-process gRPC, signed | npm frontend package, **runtime module loading (SystemJS / import map)**, `plugin.json` manifest (app/panel/datasource) | weak (same-origin), signing = trust |
+| Directus / Strapi | in-process JS extensions / npm | hybrid package: admin bundle injected at runtime/build (Strapi "injection zones") | weak |
+| Backstage | separate packages, composed at build | compiled into the frontend monorepo | none (trusted repo) |
+
+**Recommendation — manifest + two lanes:**
+* **iframe + postMessage** for full pages/tabs (Grafana-app-like): strongest isolation, any
+  stack, theming via CSS tokens; best for company plugins.
+* **Web components via import map** for panel/widget extensions (Grafana/Strapi-style): native
+  UX, themed, runs same-origin — opt-in per plugin like Grafana's unsigned-plugins flag.
+
+Mounts: dashboard widget, launch tab, test-case tab, admin/settings page. Host provides a scoped
+API client, theming tokens, and the event bus (§7).
 
 ### 8.5 Contract contents
 
-Versioned hooks: `result.ingested`, `launch.started/finished`, `case.statusChanged`
-(regression/new-failure/flaky), `attachment.stored`, cron. Capabilities: plugin state
-(S3-namespaced or plugin tables), settings schema (rendered in admin UI), UI manifests,
-link-template/defect providers. **Plugin SDK + OpenAPI spec published under Apache-2.0** (§10).
+Versioned hooks across the three classes of §8.1 (`result.ingested`, `launch.started/finished`,
+`case.statusChanged`, `attachment.stored`, `transform_results`, render hooks, cron). Capabilities:
+plugin state (S3-namespaced or plugin tables), settings schema (rendered in admin UI), UI
+manifests (both lanes), link-template/defect providers. **Plugin SDK + OpenAPI spec published
+under Apache-2.0** (§10).
 
 ### 8.6 Reference plugins
 
@@ -355,6 +418,9 @@ without TestOps").
 
 ## 11. Roadmap
 
+Users/teams/RBAC: schema keys and API scoping are designed in from the start (§9) — the full
+UI/SSO ships only after the first usable version.
+
 * **M0 — core + day-0 deployability:** Go core: ingest **allure2 + JUnit only** (allure3/CTRF →
   M1), storage abstraction with **raw bytes persisted (task #1)**, SQLite schema + serialized
   writer, RSQL query API (keep if cheap to port; else fixed filters first), SSE multiplexed
@@ -365,7 +431,9 @@ without TestOps").
   **mute/quarantine with reason+expiry**, **core triage queue + defect matching**
   (categorize failures, recurring-failure auto-match), history.json synthesis, dashboards,
   OIDC/SAML + project RBAC, `testorama-agent` (distributed CI), allure3/CTRF formats.
-* **M2 — plugins:** versioned HTTP/JSON contract + registration + SDK (Apache-2.0) + UI lane +
-  gRPC variant; ship `issue-tracker` + `notifier`.
+* **M2 — plugins:** versioned HTTP/JSON contract (events + transforms + render hooks) +
+  registration + SDK (Apache-2.0) + UI lanes (iframe + import map) + gRPC variant; ship
+  `issue-tracker` + `notifier`.
 * **M3 — scale & TestOps-lite:** Postgres/S3 tier, retention + mark-and-sweep GC, teams/roles,
-  webhooks, renderer sidecar, test plans/milestones, rerun-failed, manual runs via API.
+  webhooks, renderer sidecar, **vendored-shell dynamic report mode (§2.4)**, test
+  plans/milestones, rerun-failed, manual runs via API.
