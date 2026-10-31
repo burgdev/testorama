@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/burgdev/testorama/internal/apiversion"
 )
 
 // Limits mirror spec 02 "Limits & hardening" (PoC lessons, normative).
@@ -58,7 +60,11 @@ type Config struct {
 	// jobs; beyond it export requests get 429 guidance
 	// (TESTORAMA_MAX_EXPORT_JOBS, default 2).
 	MaxExportJobs int
-	Limits        Limits
+	// APIVersion is the project-default API version (TESTORAMA_API_VERSION,
+	// default "" = serve latest; spec 10 resolution order: header > key pin
+	// > project default > latest).
+	APIVersion string
+	Limits      Limits
 }
 
 const (
@@ -127,6 +133,7 @@ func FromEnv() (*Config, error) {
 		ExportCapRows:      exportCap,
 		ExportJobTTL:       exportTTL,
 		MaxExportJobs:      maxExportJobs,
+		APIVersion:         envOr("TESTORAMA_API_VERSION", ""),
 		Limits: Limits{
 			MaxBodyBytes:      int64(maxBodyMB) * 1024 * 1024,
 			MaxFileBytes:      int64(maxFileMB) * 1024 * 1024,
@@ -140,6 +147,11 @@ func FromEnv() (*Config, error) {
 			return nil, fmt.Errorf("config: TESTORAMA_DISK_CAP must be in (0,1], got %q", v)
 		}
 		c.DiskCapRatio = r
+	}
+	// Unknown default versions fail startup loudly (spec 10); a removed
+	// version is accepted and floors at request time.
+	if err := apiversion.Default().ValidateDefault(c.APIVersion); err != nil {
+		return nil, fmt.Errorf("config: TESTORAMA_API_VERSION: %w", err)
 	}
 	if c.Limits.MaxBodyBytes <= 0 || c.Limits.MaxFileBytes <= 0 ||
 		c.Limits.MaxMultipartParts <= 0 || c.Limits.ZipBombFactor <= 0 {

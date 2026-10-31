@@ -37,6 +37,8 @@ func main() {
 		err = migrateCmd(os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Println(version.String())
+	case "openapi":
+		err = openapiCmd(os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -56,6 +58,7 @@ func usage() {
 usage:
   testorama serve    [--addr :8080]   run the HTTP server
   testorama migrate                    apply database migrations and exit
+  testorama openapi                    print the OpenAPI document for the v1 API
   testorama version                    print version
 
 configuration (environment):

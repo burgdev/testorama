@@ -1,0 +1,2764 @@
+{
+  "components": {
+    "schemas": {
+      "APIError": {
+        "description": "Error envelope",
+        "properties": {
+          "batchId": {
+            "description": "quarantine batch on 409 launch-closed",
+            "type": "string"
+          },
+          "error": {
+            "description": "machine-readable code",
+            "type": "string"
+          },
+          "guidance": {
+            "description": "how to fix it (when known)",
+            "type": "string"
+          },
+          "message": {
+            "description": "human-readable message",
+            "type": "string"
+          },
+          "status": {
+            "description": "HTTP status",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "error",
+          "message"
+        ],
+        "type": "object"
+      },
+      "BatchResult": {
+        "description": "Batch acceptance summary",
+        "properties": {
+          "batchId": {
+            "description": "batch id",
+            "type": "string"
+          },
+          "counters": {
+            "description": "Launch counters",
+            "properties": {
+              "broken": {
+                "description": "broken results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "failed": {
+                "description": "failed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "flaky": {
+                "description": "cases whose retries disagreed within the launch",
+                "format": "int64",
+                "type": "integer"
+              },
+              "passed": {
+                "description": "passed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "skipped": {
+                "description": "skipped results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "total results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "unknown": {
+                "description": "unknown results",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "created": {
+            "description": "launch newly created by this batch",
+            "type": "boolean"
+          },
+          "externalRef": {
+            "description": "",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "description": "",
+              "properties": {
+                "filename": {
+                  "description": "",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "",
+                  "type": "string"
+                },
+                "version": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "launchId": {
+            "description": "",
+            "type": "string"
+          },
+          "launchTitle": {
+            "description": "",
+            "type": "string"
+          },
+          "lifecycle": {
+            "description": "",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BatchView": {
+        "description": "Batch status with per-file outcomes",
+        "properties": {
+          "createdAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "description": "",
+              "properties": {
+                "detail": {
+                  "description": "",
+                  "type": "string"
+                },
+                "filename": {
+                  "description": "",
+                  "type": "string"
+                },
+                "hash": {
+                  "description": "",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "",
+                  "type": "string"
+                },
+                "version": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "batch id",
+            "type": "string"
+          },
+          "launchId": {
+            "description": "",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CaseList": {
+        "description": "Paged cases or grouped rows",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSummary"
+            },
+            "type": "array"
+          },
+          "groupBy": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
+      "CaseSummary": {
+        "description": "Case summary (stable identity across launches)",
+        "properties": {
+          "currentStatus": {
+            "description": "",
+            "type": "string"
+          },
+          "firstSeen": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "firstSeenLaunchId": {
+            "description": "",
+            "type": "string"
+          },
+          "flaky": {
+            "description": "",
+            "type": "boolean"
+          },
+          "fullName": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "keyKind": {
+            "description": "",
+            "type": "string"
+          },
+          "lastSeen": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "muted": {
+            "description": "",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "runs": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stableKey": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Counts": {
+        "description": "Launch counters",
+        "properties": {
+          "broken": {
+            "description": "broken results",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "failed results",
+            "format": "int64",
+            "type": "integer"
+          },
+          "flaky": {
+            "description": "cases whose retries disagreed within the launch",
+            "format": "int64",
+            "type": "integer"
+          },
+          "passed": {
+            "description": "passed results",
+            "format": "int64",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "skipped results",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "total results",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unknown": {
+            "description": "unknown results",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ExportAccepted": {
+        "description": "202 async export handshake",
+        "properties": {
+          "downloadUrl": {
+            "description": "",
+            "type": "string"
+          },
+          "guidance": {
+            "description": "",
+            "type": "string"
+          },
+          "job": {
+            "description": "job id",
+            "type": "string"
+          },
+          "status": {
+            "description": "",
+            "type": "string"
+          },
+          "statusUrl": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ExportJob": {
+        "description": "Async export job status",
+        "properties": {
+          "downloadUrl": {
+            "description": "",
+            "type": "string"
+          },
+          "error": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "job id",
+            "type": "string"
+          },
+          "rows": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "running | done | failed",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FacetResult": {
+        "description": "",
+        "properties": {
+          "facet": {
+            "description": "",
+            "type": "string"
+          },
+          "missing": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/FacetValue"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "FacetValue": {
+        "description": "",
+        "properties": {
+          "count": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FileOutcome": {
+        "description": "One file's ingest outcome",
+        "properties": {
+          "detail": {
+            "description": "failure detail",
+            "type": "string"
+          },
+          "filename": {
+            "description": "",
+            "type": "string"
+          },
+          "hash": {
+            "description": "content hash",
+            "type": "string"
+          },
+          "status": {
+            "description": "stored | noop | quarantined | …",
+            "type": "string"
+          },
+          "version": {
+            "description": "raw version allocated",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "FilterBody": {
+        "description": "",
+        "properties": {
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "favorite": {
+            "description": "",
+            "type": "boolean"
+          },
+          "filter": {
+            "description": "RSQL expression",
+            "type": "string"
+          },
+          "name": {
+            "description": "filter name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "FilterList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SavedFilter"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "FinishBody": {
+        "description": "Finish body",
+        "properties": {
+          "executor": {
+            "description": "executor.json context stored on the launch",
+            "type": "object"
+          },
+          "finish_reason": {
+            "description": "explicit | implicit-batch | heartbeat | timeout",
+            "type": "string"
+          },
+          "status": {
+            "description": "informational agent hint; not finish_reason",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Health": {
+        "description": "Health report",
+        "properties": {
+          "db": {
+            "description": "ok | unreachable",
+            "type": "string"
+          },
+          "disk": {
+            "description": "disk alarm state (when a checker is configured)",
+            "type": "object"
+          },
+          "status": {
+            "description": "ok | degraded",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Heartbeat": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "heartbeatAt": {
+                "description": "epoch ms",
+                "format": "int64",
+                "type": "integer"
+              },
+              "launchId": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "Launch": {
+        "description": "Launch view",
+        "properties": {
+          "counters": {
+            "description": "Launch counters",
+            "properties": {
+              "broken": {
+                "description": "broken results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "failed": {
+                "description": "failed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "flaky": {
+                "description": "cases whose retries disagreed within the launch",
+                "format": "int64",
+                "type": "integer"
+              },
+              "passed": {
+                "description": "passed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "skipped": {
+                "description": "skipped results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "total results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "unknown": {
+                "description": "unknown results",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "endedAt": {
+            "description": "epoch ms, last result stop",
+            "format": "int64",
+            "type": "integer"
+          },
+          "externalRef": {
+            "description": "CI-provided launch identity",
+            "type": "string"
+          },
+          "finishReason": {
+            "description": "explicit | implicit-batch | heartbeat | timeout",
+            "type": "string"
+          },
+          "finishedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "launch id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "description": "live | finished | closed",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "owning project",
+            "type": "string"
+          },
+          "startedAt": {
+            "description": "epoch ms, first result start",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "launch title",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "failed | broken | unknown | passed | skipped",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LaunchCreate": {
+        "description": "Create-launch body",
+        "properties": {
+          "external_ref": {
+            "description": "required launch identity (project, external_ref)",
+            "type": "string"
+          },
+          "title": {
+            "description": "optional title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "external_ref"
+        ],
+        "type": "object"
+      },
+      "LaunchDetail": {
+        "description": "Launch + public properties + report ref",
+        "properties": {
+          "properties": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "reportRef": {
+            "description": "stored report link from executor.json",
+            "properties": {
+              "name": {
+                "description": "",
+                "type": "string"
+              },
+              "url": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "LaunchList": {
+        "description": "Paged launches or grouped rows",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Launch"
+            },
+            "type": "array"
+          },
+          "groupBy": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
+      "Links": {
+        "description": "",
+        "properties": {
+          "next": {
+            "description": "keyset cursor URL; empty on last page",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PageInfo": {
+        "description": "",
+        "properties": {
+          "limit": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ProjectList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "description": {
+                  "description": "",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PropertyList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "distinct": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "key": {
+                  "description": "",
+                  "type": "string"
+                },
+                "launches": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "topValues": {
+                  "items": {
+                    "$ref": "#/components/schemas/FacetValue"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ResultItem": {
+        "description": "One test result row",
+        "properties": {
+          "caseId": {
+            "description": "",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "duration": {
+            "description": "ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "filename": {
+            "description": "",
+            "type": "string"
+          },
+          "flaky": {
+            "description": "",
+            "type": "boolean"
+          },
+          "flakyHint": {
+            "description": "",
+            "type": "boolean"
+          },
+          "fullName": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "isLatest": {
+            "description": "",
+            "type": "boolean"
+          },
+          "message": {
+            "description": "",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "retryOf": {
+            "description": "",
+            "type": "string"
+          },
+          "seq": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stableKey": {
+            "description": "case identity",
+            "type": "string"
+          },
+          "stage": {
+            "description": "",
+            "type": "string"
+          },
+          "startMs": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "",
+            "type": "string"
+          },
+          "stopMs": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ResultList": {
+        "description": "Paged results",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ResultItem"
+            },
+            "type": "array"
+          },
+          "links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
+      "ResultPost": {
+        "description": "One result JSON, or an array of them (per-result lane)",
+        "properties": {
+          "name": {
+            "description": "test name",
+            "type": "string"
+          },
+          "stage": {
+            "description": "finished | interrupted | …",
+            "type": "string"
+          },
+          "start": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "passed | failed | broken | skipped | unknown",
+            "type": "string"
+          },
+          "stop": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "uuid": {
+            "description": "result uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SavedFilter": {
+        "description": "",
+        "properties": {
+          "createdAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "favorite": {
+            "description": "",
+            "type": "boolean"
+          },
+          "filter": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "StorageDeleted": {
+        "description": "Manual storage delete result",
+        "properties": {
+          "deleted": {
+            "description": "objects deleted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prefix": {
+            "description": "deleted key prefix",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Suggest": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "q": {
+                "description": "",
+                "type": "string"
+              },
+              "suggestions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Self-hosted Allure-native test-results platform.\n\nAPI versioning is Stripe-style (spec 10): send Testorama-Version with any supported dated version to preview it; responses always echo the effective version. Clients must ignore unknown fields — additive changes ship without a version bump; shape changes cut a new dated version.",
+    "title": "Testorama API",
+    "version": "v1"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/api/v1/events": {
+      "get": {
+        "parameters": [
+          {
+            "description": "comma list: project.\u003cid\u003e, launch.\u003cid\u003e, * (all)",
+            "in": "query",
+            "name": "topics",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "resume marker from a prior stream",
+            "in": "header",
+            "name": "Last-Event-ID",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Event stream (text/event-stream)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Multiplexed SSE stream (topics, Last-Event-ID resume, proxy-hostile headers); version resolves at connection time",
+        "tags": [
+          "live"
+        ]
+      }
+    },
+    "/api/v1/exports/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Async export job status",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/exports/{id}/download": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV body (text/csv; async jobs answer 202 with a status object when over the streaming cap)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Download a finished export (CSV)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Liveness: DB reachability + disk alarm state",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/projects": {
+      "get": {
+        "parameters": [
+          {
+            "description": "name substring filter",
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List projects",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/cases": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter expression",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "offset page",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keyset cursor",
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "sort keys",
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "facet key to group over",
+            "in": "query",
+            "name": "group_by",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "json (default) or csv",
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseList"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV body (text/csv; async jobs answer 202 with a status object when over the streaming cap)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List case summaries (stable identity across launches)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/cases/{case}/results": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter expression",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "offset page",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keyset cursor",
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "A case's result history (retry chains, flakiness)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/facets": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the key to histogram (required)",
+            "in": "query",
+            "name": "facet",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter expression",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "values to return",
+            "in": "query",
+            "name": "top",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacetResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Value histogram of one property/facet key over the filtered launch set",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/filters": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List saved filters",
+        "tags": [
+          "query"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilter"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a saved filter",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/filters/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a saved filter",
+        "tags": [
+          "query"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilter"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Get one saved filter",
+        "tags": [
+          "query"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilter"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Update a saved filter (partial merge)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/launches": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter expression",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "offset page (keyset via after preferred)",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keyset cursor from links.next",
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "sort keys, e.g. created:desc",
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "facet key to group over",
+            "in": "query",
+            "name": "group_by",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "groups to return when group_by is set",
+            "in": "query",
+            "name": "top",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "json (default) or csv",
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "start_ms range lower bound (epoch ms or ISO-8601)",
+            "in": "query",
+            "name": "start_from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "start_ms range upper bound",
+            "in": "query",
+            "name": "start_to",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchList"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV body (text/csv; async jobs answer 202 with a status object when over the streaming cap)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List launches (RSQL filter, keyset cursor, group_by, CSV export)",
+        "tags": [
+          "query"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Launch"
+                }
+              }
+            },
+            "description": "Idempotent re-create: the existing launch"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Launch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a launch (external_ref required; idempotent re-create answers 200)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/launches/{launch}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ETag marker; matching answers 304",
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Launch detail with public properties and report ref (ETag / If-None-Match conditional GET)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/launches/{launch}/close": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Launch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Close a finished launch (further uploads quarantine with 409)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/launches/{launch}/finish": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Launch"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Explicitly finish a launch (body {executor?, status?, finish_reason?})",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/launches/{launch}/heartbeat": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Heartbeat"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Record launch activity for the timeout finisher (crashed-agent detection)",
+        "tags": [
+          "live"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/launches/{launch}/results": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter expression",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "offset page",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keyset cursor",
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "sort keys",
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "json (default) or csv",
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultList"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV body (text/csv; async jobs answer 202 with a status object when over the streaming cap)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "List the launch's results (filter, cursor, CSV export)",
+        "tags": [
+          "query"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultPost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Post one or many result JSONs to a live launch (per-result lane)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/launches/{launch}/storage": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDeleted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Manually delete the launch's stored objects (disk hygiene; content-addressed blobs are shared and kept)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/launches/{launch}/uploads": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultPost"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "application/zip": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Upload results/attachments to an explicit live launch (zip | multipart | JSON)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/properties": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Distinct launch-property keys with value samples and run counts",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/uploads": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 = keep the launch live for streaming agents",
+            "in": "query",
+            "name": "live",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "launch title when the launch is auto-created",
+            "in": "query",
+            "name": "title",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "external_ref of the launch to resolve (also multipart form field or ?launch_ref=)",
+            "in": "header",
+            "name": "X-Launch-Ref",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultPost"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "application/zip": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Batch upload: auto-resolve the launch by ref, auto-finish unless ?live=1",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/query/suggest": {
+      "get": {
+        "parameters": [
+          {
+            "description": "scope the suggestion vocabulary",
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "partial filter text",
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Autocomplete for RSQL filter authoring",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/uploads/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Upload batch status with per-file outcomes (agent acks)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "description": "Launch lifecycle and result uploads",
+      "name": "ingest"
+    },
+    {
+      "description": "Read API: filtering, paging, facets, saved filters, exports",
+      "name": "query"
+    },
+    {
+      "description": "SSE event stream and heartbeats",
+      "name": "live"
+    },
+    {
+      "description": "Health and operations",
+      "name": "ops"
+    }
+  ]
+}

@@ -37,3 +37,8 @@ docs-build:
 
 # Everything CI runs
 ci: fmt lint test build
+
+# Regenerate api/openapi-v1.json (the committed OpenAPI artifact, spec 10).
+# The golden test (internal/server/openapi_test.go) fails CI on drift.
+openapi:
+    go run ./cmd/testorama openapi > api/openapi-v1.json

@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/burgdev/testorama/internal/apiversion"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ids"
@@ -45,6 +46,8 @@ type Server struct {
 	mux     *http.ServeMux
 	q       *query.Service // read API (spec 04)
 	lv      *live.Manager  // SSE stream + finisher (spec 05)
+	versions    *apiversion.Registry // dated-version registry (spec 10)
+	apiDefault string               // project-default version ("" = latest)
 }
 
 // New builds the server and its routes. checker may be nil (disk cap off).
@@ -63,12 +66,14 @@ func New(cfg *config.Config, d *db.DB, st storage.Storage, svc *ingest.Service, 
 		SweepInterval:    cfg.SweepInterval,
 	})
 	s.lv.Start(context.Background())
+	s.initVersioning()
 	s.routes()
 	return s
 }
 
-// Handler returns the root handler.
-func (s *Server) Handler() http.Handler { return s.mux }
+// Handler returns the root handler: the whole /api/v1 tree wrapped in the
+// version-resolution middleware (spec 10); /files passes through unversioned.
+func (s *Server) Handler() http.Handler { return s.versioned(s.mux) }
 
 func (s *Server) routes() {
 	m := s.mux
