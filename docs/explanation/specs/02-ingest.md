@@ -27,7 +27,10 @@ Out-of-order arrival tolerated (results before launch create / executor.json at 
 
 ## Formats (registry; v1 = allure2 + junit)
 
-**allure2** directory: `*-result.json` (uuid, name, fullName, status, statusDetails.message/
+**allure2** directory (the results format is shared with Allure 3 — the generations differ
+in report UI and history shape, not in adapter output; testorama ingests both unchanged and
+is **allure3-ready by design**, synthesizing v3 JSONL history for the embedded viewer and
+v2 history.json for external consumers): `*-result.json` (uuid, name, fullName, status, statusDetails.message/
 trace, stage, steps, parameters, labels, links, start/stop, historyId, testCaseId),
 `*-attachment.*`, `executor.json` (CI context), `environment.properties`, category definitions.
 Parser hardening from PoC: malformed labels skipped (not fatal), missing fields defaulted.

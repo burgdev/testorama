@@ -37,8 +37,9 @@ add), test selection/ML.
 
 ## Core value props
 
-1. **Ingest anything** — allure2 today (+junit), allure3 next; any CI via a ~200-line
-   script or a static agent binary.
+1. **Ingest anything** — the Allure results format (v2/v3 share it — adapters unchanged
+   across generations; **allure3-ready today**), plus JUnit; any CI via a ~200-line script
+   or a static agent binary.
 2. **Ask anything** — RSQL filters over every launch dimension (branch/env/device/…),
    group-by, facets, CSV — the PoC-proven query UX.
 3. **Watch live** — SSE launch streams with resume; finish detection that tolerates dying

@@ -763,8 +763,8 @@ the events an exporter needs.
 Users/teams/RBAC: schema keys and API scoping are designed in from the start (§9) — the full
 UI/SSO ships only after the first usable version.
 
-* **M0 — core + day-0 deployability:** Go core: ingest **allure2 + JUnit only** (allure3/CTRF →
-  M1), storage abstraction with **raw bytes persisted (task #1)**, SQLite schema + serialized
+* **M0 — core + day-0 deployability:** Go core: ingest the **Allure results format (shared
+  v2/v3) + JUnit** (CTRF → later), storage abstraction with **raw bytes persisted (task #1)**, SQLite schema + serialized
   writer, RSQL query API (keep if cheap to port; else fixed filters first), SSE multiplexed
   stream, **shared-volume watcher (live)**, batch `publish` CLI, **minimal auth gate** (admin
   login + project-scoped ingest API keys + project scoping stub), **thin own UI** (live grid +
@@ -773,7 +773,7 @@ UI/SSO ships only after the first usable version.
 * **M1 — case layer + daily workflows:** stable cases, aggregates + reconcile, flaky stats and
   **mute/quarantine with reason+expiry**, **core triage queue + defect matching**
   (categorize failures, recurring-failure auto-match), history.json synthesis, dashboards,
-  OIDC/SAML + project RBAC, `testorama-agent` (distributed CI), allure3/CTRF formats.
+  OIDC/SAML + project RBAC, `testorama-agent` (distributed CI), CTRF formats.
 * **M2 — plugins & actions:** versioned HTTP/JSON contract (events + transforms + render hooks) +
   registration + SDK (Apache-2.0) + UI lanes (iframe + import map) + **JS Actions scripting
   lane**; ship bundled `tracker-gitlab`, `tracker-github` + `notifier`.
