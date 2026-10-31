@@ -33,8 +33,15 @@ user wants one click away). Links are **opaque user input**: any http(s) URL, an
 never fetched/parsed/validated by testorama (optional dead-link HEAD check stays off by
 default). External links are rendered as links (noopener), **never iframed** — only our own
 vendored viewer and plugin mounts get embedded. A user artifact can alternatively be
-**uploaded as a launch attachment** (zip/html land in storage, served via `/files` with the
-disposition allowlist) — upload-vs-link is the user's choice. Zero coupling — this is how
+**uploaded as a launch attachment** — zips/HTML land in storage and ride the ENTIRE
+attachment machinery: content-addressed dedup, compression skip-list (zips are already
+deflate-compressed), the retention ladder (a 500 MB report zip hits `attachments.large`),
+and per-project pattern rules (e.g. `report-*.zip purge_after: 7d` or `keep`). There is NO
+separate report cleaner — one retention system for everything. Security note: user-supplied
+HTML is **never rendered inline from our origin** (XSS) — the disposition allowlist serves
+it as a download; viewable reports belong to `link` mode or the embedded viewer. Browsing
+extracted zip reports in-app is a possible future lane (sandboxed origin/CSP required),
+deliberately not in v1. Zero coupling — this is how
 Allure 2 reports and any non-Allure artifact stay first-class.
 
 ### embedded (default for integrated setups)
