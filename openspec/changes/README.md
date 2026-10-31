@@ -12,7 +12,8 @@ integration tests focused).
  7. add-triage-defects         (M1 daily driver, core — never plugin-gated)
  8. add-reports
  9. add-ui-shell               (adds visual verification to the loop)
-10. add-agent-publishing
+10. add-cli-logging            (small; slots when a lane frees)
+11. add-agent-publishing
 11. add-observability
 12. add-storage-ops
 13. add-plugin-system
