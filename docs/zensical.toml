@@ -66,7 +66,7 @@ nav = [
 [project.theme]
 language = "en"
 custom_dir = "overrides"
-favicon = "assets/logo.svg"
+favicon = "assets/favicon.svg"
 # variant = "classic"   # uncomment for the pixel-identical legacy Material look
 features = [
   "content.action.edit", "content.action.view",
@@ -87,12 +87,16 @@ toggle.name = "Switch to light mode"
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"
 scheme = "default"
+primary = "#046C73"
+accent = "#86b709"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to dark mode"
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme: dark)"
 scheme = "slate"
+primary = "#27CA85"
+accent = "#BDF62E"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to system preference"
 
@@ -127,5 +131,5 @@ full_output = "llms-full.txt"
 
 # Social/OG cards — built-in since 0.0.67 (free here; was Insiders-only in Material)
 [project.plugins.social]
-cards_layout_options.background_color = "#ffffff"
-cards_layout_options.color = "#4051b5"
+cards_layout_options.background_color = "#046C73"
+cards_layout_options.color = "#BDF62E"

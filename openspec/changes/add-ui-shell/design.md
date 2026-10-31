@@ -21,7 +21,8 @@ the UI). Design: impeccable skill principles, Allure-inspired status colors.
 - **Embedded report**: the launch Report tab mounts the vendored Awesome viewer via iframe
   (add-reports owns the viewer + synthesizer; the SPA only routes/embeds).
 - Our own design-token/theme layer sits on top (impeccable pass) so the component lib is
-  swappable later.
+  swappable later. **Tokens source: spec 13 brand table** (teal/spring/lime/olive + status
+  palette); mono currentColor logo in adaptive chrome, color mark on controlled surfaces.
 
 ## Goals / Non-Goals
 
