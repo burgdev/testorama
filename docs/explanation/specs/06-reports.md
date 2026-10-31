@@ -27,9 +27,15 @@ shell immutable, synthesized data files `no-store` with ETag from launch counter
 
 ### link (PoC mode, forever)
 
-Launch carries `report_url` to an externally published report (Jenkins, file server, qameta
-Report Storage, or an allure2 CLI build). testorama links out; indexes nothing extra.
-Zero coupling — this is how Allure 2 reports stay usable.
+Launch carries `report_url` plus **named links** (`launch.links`: label + URL list — an
+Allure build, a Playwright/pytest-html report, a video bundle, a Jira ticket, anything a
+user wants one click away). Links are **opaque user input**: any http(s) URL, any format,
+never fetched/parsed/validated by testorama (optional dead-link HEAD check stays off by
+default). External links are rendered as links (noopener), **never iframed** — only our own
+vendored viewer and plugin mounts get embedded. A user artifact can alternatively be
+**uploaded as a launch attachment** (zip/html land in storage, served via `/files` with the
+disposition allowlist) — upload-vs-link is the user's choice. Zero coupling — this is how
+Allure 2 reports and any non-Allure artifact stay first-class.
 
 ### embedded (default for integrated setups)
 

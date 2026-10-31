@@ -14,7 +14,8 @@
 
 ## 3. UI + tests & commit
 
-- [ ] 3.1 SPA mount: launch Report tab (iframe), link-mode button
+- [ ] 3.1 SPA mount: launch Report tab (iframe), link-mode rendering incl. named
+      multi-links (label + URL, user-supplied, any format, noopener, never iframed)
 - [ ] 3.2 Integration: embedded render e2e on fixture launches (assert synthesized files
       against the golden set incl. history policies), ETag revalidation, fallback path,
       link mode; dual review, fix, commit
