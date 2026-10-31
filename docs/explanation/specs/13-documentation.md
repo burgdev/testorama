@@ -83,25 +83,13 @@ docs/
 
 ## Brand tokens (single source — docs + web UI)
 
-Derived from the logo's gradient spectrum; status colors follow Allure semantics and stay
-deliberately distinct from brand greens:
+Tokens are defined once in the repo-root `DESIGN.md` and embedded here:
 
-| Token | Hex | Use |
-|---|---|---|
-| `brand.teal` | `#046C73` | light-scheme primary, links, social-card bg |
-| `brand.spring` | `#27CA85` | dark-scheme primary, dark-scheme links |
-| `brand.lime` | `#BDF62E` | dark-scheme accent, highlights on dark |
-| `brand.olive` | `#86b709` | light-scheme accent |
-| `status.passed` | `#16a34a` | result status only |
-| `status.failed` | `#dc2626` | result status only |
-| `status.broken` | `#d97706` | result status only |
-| `status.skipped` | `#6b7280` | result status only |
+--8<-- "DESIGN.md:tokens"
 
-Logo usage rules: the **mono mark (currentColor)** is the default in adaptive UI chrome
-(headers, drawers); the **color mark** appears on controlled surfaces only — favicon
-(`assets/favicon.svg`, self-adapting via an in-SVG `prefers-color-scheme` query that lifts
-the deep-teal stop to spring green on dark), social cards, login/about pages with known
-backgrounds.
+Status colors follow Allure semantics and stay distinct from brand greens. Logo usage
+rules: mono (currentColor) mark in adaptive chrome; color mark on controlled surfaces
+(favicon self-adapts via in-SVG `prefers-color-scheme`).
 
 ## Style guide (enforced in review checklist)
 
