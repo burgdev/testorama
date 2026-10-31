@@ -1,5 +1,150 @@
-# Quickstart (10 minutes)
+# Run your first launch in 10 minutes
 
-!!! warning "Coming with the first release"
-    The server ships with OpenSpec change `add-core-data-plane`. This page is the
-    placeholder for the tested happy path (docs/specs/13: minimal happy path first).
+This tutorial takes you from a fresh clone to a finished launch with pass/fail
+counters, using only `go`, `curl`, and `zip`. You will:
+
+1. Build and start the server (SQLite + a local data directory — zero config).
+2. Create a launch.
+3. Upload a real Allure2 results directory as a zip.
+4. Read the launch counters and confirm idempotent re-upload.
+
+**Prerequisites:** Go 1.27+, `curl`, `zip`, a terminal. (All commands were run
+against the current `main`; every output shown is real.)
+
+## 1. Build and start the server
+
+From the repository root:
+
+```console
+$ just build          # or: go build -o bin/testorama ./cmd/testorama
+$ ./bin/testorama serve
+testorama: listening on :8080 (db=sqlite storage=fs)
+```
+
+That's the whole setup: with no environment set, the server uses SQLite at
+`data/testorama.db` and stores files under `data/` (both are gitignored —
+delete the directory to reset). Migrations run automatically on boot.
+
+Check it is alive:
+
+```console
+$ curl -s http://localhost:8080/api/v1/health
+{"db":"ok","disk":{"over":false,"usedRatio":0.86,"usedBytes":168537718784,"total":195722883072,"observed":true},"status":"ok"}
+```
+
+`status` is `ok` (or `degraded` with HTTP 503 when the DB is unreachable or
+disk usage crosses `TESTORAMA_DISK_CAP`).
+
+## 2. Create a launch
+
+A launch is one CI run. Its identity is `external_ref` — job name plus build
+number is the convention (e.g. `ci-tests#42`):
+
+```console
+$ curl -s -X POST http://localhost:8080/api/v1/projects/demo/launches \
+    -H 'Content-Type: application/json' \
+    -d '{"external_ref":"ci-tests#42","title":"Nightly #42"}'
+{"id":"lda32ac7f49378c440096ce74","projectId":"demo","externalRef":"ci-tests#42",
+ "title":"Nightly #42","lifecycle":"live","verdict":"",
+ "counters":{"passed":0,"failed":0,"broken":0,"skipped":0,"unknown":0,"total":0,"flaky":0},
+ "createdAt":1793464197516}
+```
+
+The response is the launch view: `lifecycle` starts `live`, `verdict` is empty
+until results arrive. Creating the same `external_ref` again is idempotent —
+you get the same launch back with HTTP 200 instead of 201.
+
+> You can skip this step entirely: a project-level upload with an
+> `X-Launch-Ref` header creates the launch on the fly. It is done explicitly
+> here so each step is visible.
+
+## 3. Upload an Allure2 results directory
+
+Zip the repo's Allure2 fixture (3 results, 1 attachment, executor context):
+
+```console
+$ cd internal/ingest/testdata/allure2
+$ zip -qr /tmp/results.zip .
+$ cd -
+```
+
+Upload it with the launch reference in the `X-Launch-Ref` header:
+
+```console
+$ curl -s -X POST http://localhost:8080/api/v1/projects/demo/uploads \
+    -H 'X-Launch-Ref: ci-tests#42' \
+    -H 'Content-Type: application/zip' \
+    --data-binary @/tmp/results.zip
+```
+
+```json
+{"batchId":"e221d87a6ddec7ab0a836673fe126824","projectId":"demo",
+ "launchId":"lda32ac7f49378c440096ce74","launchTitle":"Nightly #42",
+ "externalRef":"ci-tests#42","lifecycle":"finished","verdict":"passed",
+ "counters":{"passed":2,"failed":0,"broken":0,"skipped":0,"unknown":0,"total":2,"flaky":1},
+ "created":false,
+ "files":[
+   {"filename":"00-login-passed-result.json","status":"stored","version":1,"hash":"1a3f2f1c…"},
+   {"filename":"01-checkout-failed-result.json","status":"stored","version":1,"hash":"a34e9471…"},
+   {"filename":"02-checkout-passed-retry-result.json","status":"stored","version":1,"hash":"1af8316…"},
+   {"filename":"screenshot-1-attachment.png","status":"stored","version":1,"hash":"ebf4f635…"},
+   {"filename":"executor.json","status":"stored","version":1,"hash":"8d8ec625…"},
+   {"filename":"environment.properties","status":"stored","version":1,"hash":"8e3b2f29…"},
+   {"filename":"categories.json","status":"stored","version":1,"hash":"bfbaf334…"}]}
+```
+
+Read the response like a report:
+
+- **`counters`** — de-duplicated per test case: the fixture has one `login`
+  pass, one `checkout` fail and its passing retry; the retry chain collapses
+  to `passed: 2, total: 2`, and `flaky: 1` flags that checkout's attempts
+  disagreed.
+- **`lifecycle: finished`** — a project-level upload auto-finishes the launch
+  when it completes (append `?live=1` to keep it open for streaming uploads).
+- **`verdict: passed`** — derived from the counters
+  (`failed` > `broken` > `unknown` > `passed` > `skipped`).
+- **`files[].status`** — per-file outcome: `stored` (indexed), `noop`
+  (identical re-upload), or `quarantined` (unparsable, parked for retry).
+
+## 4. Confirm idempotency
+
+CI retries happen; uploads must not double-count. Re-run the exact same
+upload:
+
+```console
+$ curl -s -X POST http://localhost:8080/api/v1/projects/demo/uploads \
+    -H 'X-Launch-Ref: ci-tests#42' \
+    -H 'Content-Type: application/zip' \
+    --data-binary @/tmp/results.zip
+```
+
+Every file now reports `"status":"noop"` with `"version":1` (the version
+already stored), the counters are unchanged — `passed: 2, flaky: 1` — and the
+launch stays `finished`. Changed content under the same filename becomes a new
+immutable version (`-v2`) and the counters are recomputed; see
+[Upload results](../how-to/upload-results.md).
+
+## 5. Inspect the batch
+
+Each upload gets a batch id (the `batchId` above). Query it for the per-file
+record — useful when an agent needs to ack what landed:
+
+```console
+$ curl -s http://localhost:8080/api/v1/uploads/e221d87a6ddec7ab0a836673fe126824
+{"id":"e221d87a6ddec7ab0a836673fe126824","projectId":"demo",
+ "launchId":"lda32ac7f49378c440096ce74","createdAt":1793464197526,
+ "files":[{"filename":"00-login-passed-result.json","status":"stored","version":1,"hash":"1a3f2f1c…"},…]}
+```
+
+## What you saw, and what is next
+
+The server accepted an Allure2 bundle, resolved the launch by reference,
+indexed it into de-duplicated counters, and finished the launch — one HTTP
+call, idempotent by construction.
+
+- Keep the server running for other people: [Self-host](self-host.md)
+- All upload lanes (zip, multipart, per-result JSON, live mode):
+  [Upload results](../how-to/upload-results.md)
+- Every env knob (DB, storage, limits): [Configure the server](../how-to/configure-server.md)
+- How files are laid out and why uploads never overwrite:
+  [Storage and rebuild](../explanation/storage-and-rebuild.md)

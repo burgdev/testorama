@@ -4,7 +4,7 @@ One change = one implementation subagent sitting = one commit (review before com
 integration tests focused).
 
  1. bootstrap-project          (done)
- 2. add-core-data-plane      (implemented; test-verify in flight)
+ 2. add-core-data-plane      (done, archived)
  3. add-query-live-api
  4. add-api-versioning         (early: endpoints born versioned)
  5. add-auth-config
