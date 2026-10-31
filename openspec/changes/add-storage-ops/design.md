@@ -14,7 +14,9 @@ all semantics incl. the rebuild-exclusion list; architecture §12 put full GC po
 - Retention = the spec-03 ladder; the purge driver walks results (status-aware) to their raw
   and blob refs; monotonicity validated at config load.
 - Compression at the Storage interface boundary (both backends), content-addressed by
-  uncompressed sha256; the cold pass rewrites in place under the same key.
+  uncompressed sha256. **Default-on at write time** (level 3) with a type-aware skip-list —
+  zstd decompress speed is level-independent, so tiered/cold recompression buys only ~20–30%
+  more on aged data at the cost of rewrite machinery; deferred (possible future knob).
 
 Single maintenance job under DB lock; dry-run mode; rebuild = deterministic-first replay
 (consume derived/ when chain hash matches).

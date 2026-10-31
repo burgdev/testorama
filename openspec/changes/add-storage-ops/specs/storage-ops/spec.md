@@ -18,14 +18,20 @@ tombstones so launch views and rendered reports stay coherent.
 - **THEN** its passed results' raw files are purged, failed raw remains, and the launch view
   shows counters plus "raw pruned" markers for the passed results
 
-### Requirement: Transparent compression
-Stored blobs SHALL be transparently zstd-compressed (content-addressed by uncompressed hash,
-decompressed on read) with an optional cold-recompress pass for aged blobs; identical
-behavior on fs and S3 backends.
+### Requirement: Transparent compression on by default
+Compressible blobs SHALL be zstd-compressed at write time (config: enabled + level),
+content-addressed by uncompressed hash, transparently decompressed on read (including report
+viewing); types on the skip-list (already-compressed media) SHALL be stored uncompressed;
+behavior identical on fs and S3 backends.
 
 #### Scenario: Compressed round-trip
-- **WHEN** an attachment is stored and later fetched through the storage abstraction
+- **WHEN** a JSON result or trace attachment is stored and later fetched through the storage
+  abstraction (with compression enabled, the default)
 - **THEN** the fetched bytes equal the original and the stored object is zstd-compressed
+
+#### Scenario: Media skipped
+- **WHEN** a PNG screenshot or MP4 video is stored
+- **THEN** it is stored byte-identical without recompression (skip-list)
 
 ### Requirement: Rebuild
 `testorama rebuild` SHALL reconstruct the DB from storage (raw-internal timestamp order,

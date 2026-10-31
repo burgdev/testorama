@@ -69,14 +69,18 @@ row. Identical traces across matrix shards cost one blob. Refs are **not** refco
 
   Rendered reports (artifact mode) are **self-contained** — they stay fully usable until their
   own `reports` TTL (30 d) even after the raw beneath them is purged.
-* **Transparent compression (storage layer)**: blobs are zstd-compressed before Put
-  (level 3 hot), `content-encoding: zstd` in object metadata, GET decompresses transparently.
-  **Hashing/dedup is over uncompressed bytes** — refs and rebuild stay stable. A cold-recompress
-  pass rewrites blobs older than `compress_after` (default 14 d) at max level under the same
-  key. Expected: allure JSON/traces/logs 5–15x; screenshots/videos ~1x (already compressed —
-  that is what `attachments.large` pruning is for). S3 offers NO transparent compression
-  (verified 2026-10) — enable Intelligent-Tiering on the raw prefix instead (not Glacier:
-  rebuild reads must stay cheap).
+* **Transparent compression, ON by default (storage layer)**: compressible blobs are
+  zstd-compressed at Put time (`storage.compression: on|off`, `compression_level` default 3 —
+  zstd decompression speed is level-independent, so reads stay cheap at any level).
+  `content-encoding: zstd` + uncompressed-size in object metadata; GET decompresses
+  transparently (report viewing included). **Hashing/dedup is over uncompressed bytes** —
+  refs and rebuild stay stable regardless of encoding. A **type-aware skip-list** avoids
+  wasting CPU on already-compressed media (jpeg/png/gif/webp/avif, mp4/webm, zip, pdf, woff2;
+  config-extensible): JSON, traces, logs, XML, HTML/JS compress 5–15x. S3 offers NO
+  transparent compression (verified 2026-10) — enable Intelligent-Tiering on the raw prefix
+  instead (not Glacier: rebuild reads must stay cheap). A cold max-level re-squeeze pass
+  (~20–30% extra on aged data) is a possible future knob, deliberately NOT in v1 — one
+  write-time code path, no rewrite machinery.
 * Crude **disk cap** + manual delete land before full GC in M0 (a pilot box must not fill silently).
 * GC runs in maintenance windows (config), rate-limited deletes, dry-run mode.
 

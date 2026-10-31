@@ -3,8 +3,9 @@
 - [ ] 1.1 Mark-and-sweep GC (lock, re-check, grace, max-retention-over-referrers, dry-run)
 - [ ] 1.2 Layered retention ladder (attachments.large / attachments / raw.passed / raw.failed /
       result_rows / launch_rows) with monotonic validation, status-aware purge walk + tombstones
-- [ ] 1.3 Transparent zstd compression at the Storage boundary (uncompressed-hash addressing,
-      encoding metadata, decompress-on-get) + cold-recompress pass (compress_after)
+- [ ] 1.3 Transparent zstd compression at the Storage boundary, default-on (uncompressed-hash
+      addressing, encoding+size metadata, decompress-on-get, type-aware skip-list incl. config
+      extension, on/off + level knobs)
 
 ## 2. Snapshots & rebuild
 
