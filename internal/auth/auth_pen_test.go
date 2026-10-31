@@ -45,6 +45,12 @@ func TestSSETopicBypassShapesDeniedToProjectKeys(t *testing.T) {
 		{"space inside after prefix", "/api/v1/events?topics=launch.%20victim-id", 403},
 		{"repeated param smuggles launch", "/api/v1/events?topics=project.own&topics=launch.victim-id", 403},
 		{"star mixed with launch", "/api/v1/events?topics=*%2Claunch.victim-id", 403},
+		{"star then own project", "/api/v1/events?topics=*%2Cproject.own", 403},
+		{"own project then star", "/api/v1/events?topics=project.own,*", 403},
+		{"repeated param smuggles star", "/api/v1/events?topics=project.own&topics=*", 403},
+		{"empty entry beside own project", "/api/v1/events?topics=project.own,", 403},
+		{"empty topics value = global stream", "/api/v1/events?topics=", 403},
+		{"comma-only = global stream", "/api/v1/events?topics=,,", 403},
 		{"bare star = global stream", "/api/v1/events?topics=*", 403},
 		{"whitespace-only = global stream", "/api/v1/events?topics=%20%20", 403},
 		{"repeated param smuggles foreign project", "/api/v1/events?topics=project.own&topics=project.foreign", 404},
@@ -61,6 +67,34 @@ func TestSSETopicBypassShapesDeniedToProjectKeys(t *testing.T) {
 		// No existence oracle: the denial must not echo the probed id.
 		if strings.Contains(string(raw), "victim-id") {
 			t.Errorf("%s: body echoes the probed launch id: %s", d.label, raw)
+		}
+	}
+}
+
+// TestSSEStarShapesAllowedForUnrestrictedPrincipals pins the positive
+// side of the scoped-key denials: for an all-projects principal (admin
+// token, project-less global key) "*" alone, "*" mixed with a topic, no
+// topics, and empty topics are the documented global stream — 200, not
+// collateral damage from the scoped-key guards.
+func TestSSEStarShapesAllowedForUnrestrictedPrincipals(t *testing.T) {
+	mw, _, c := mwEnv(t, ModeKeys, nil)
+	global, _, err := storeOf(mw).Create(context.Background(),
+		NewKey{Name: "global"}, nil) // no project list → all projects
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{global, "tor_adminsecret"} {
+		for _, q := range []string{
+			"/api/v1/events?topics=*",
+			"/api/v1/events?topics=*%2Cproject.own",
+			"/api/v1/events?topics=project.own,*",
+			"/api/v1/events",
+			"/api/v1/events?topics=",
+		} {
+			if resp := c.do("GET", q, tok); resp.StatusCode != 200 {
+				t.Errorf("unrestricted principal %q on %s = %d, want 200",
+					tok[:4]+"…", q, resp.StatusCode)
+			}
 		}
 	}
 }

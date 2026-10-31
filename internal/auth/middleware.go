@@ -227,11 +227,27 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 	case KindEvents:
 		// Topics arrive comma-joined AND repeated (?topics=a,b&topics=c) —
 		// every part is checked, mirroring the SSE handler's parse.
+		//
+		// Scoped-key rule: a non-AllProjects principal may subscribe with
+		// explicit project.<id> topics ONLY. Every widening shape is denied
+		// per part — "*" (alone OR mixed with allowed topics: the live
+		// manager treats any set containing "*" as match-all, so
+		// "*,project.mine" would stream foreign frames) and empty entries
+		// (absent/blank topics = stream everything). The guard is
+		// structural, never keyed on "some explicit topic exists".
+		explicit := false
 		for _, raw := range r.URL.Query()["topics"] {
 			for _, topic := range splitTopics(raw) {
 				if topic == "" || topic == "*" {
+					if !p.AllProjects() {
+						writeAuthErr(w, http.StatusForbidden, "forbidden",
+							"the global event stream requires an unrestricted key",
+							"subscribe to explicit topics (?topics=project.<id>,…) scoped to your key's projects")
+						return false
+					}
 					continue
 				}
+				explicit = true
 				if pid, ok := topicProject(topic); ok && !p.AllowedProject(pid) {
 					writeNoLeakProject(w, pid)
 					return false
@@ -254,8 +270,9 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 				}
 			}
 		}
-		if !p.AllProjects() && !hasExplicitTopics(r) {
-			// A project-scoped key streaming "*" would read foreign events.
+		if !p.AllProjects() && !explicit {
+			// No topics parameter at all — for a scoped key that is the same
+			// widening as "*" (the stream handler treats empty as match-all).
 			writeAuthErr(w, http.StatusForbidden, "forbidden",
 				"the global event stream requires an unrestricted key",
 				"subscribe to explicit topics (?topics=project.<id>,…) scoped to your key's projects")
@@ -327,17 +344,6 @@ func topicProject(topic string) (string, bool) {
 func isLaunchTopic(topic string) bool {
 	const pref = "launch."
 	return len(topic) > len(pref) && topic[:len(pref)] == pref
-}
-
-func hasExplicitTopics(r *http.Request) bool {
-	for _, t := range r.URL.Query()["topics"] {
-		for _, part := range splitTopics(t) {
-			if part != "" && part != "*" {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func splitTopics(v string) []string {

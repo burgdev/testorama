@@ -45,6 +45,12 @@ func TestSSEBypassShapesIntegration(t *testing.T) {
 		{"plus-encoded space", "/api/v1/events?topics=+launch.victim-id", 403},
 		{"repeated param, launch second", "/api/v1/events?topics=project.alpha&topics=launch.victim-id", 403},
 		{"star mixed with launch", "/api/v1/events?topics=*%2Claunch.victim-id", 403},
+		{"star then own project", "/api/v1/events?topics=*%2Cproject.alpha", 403},
+		{"own project then star", "/api/v1/events?topics=project.alpha,*", 403},
+		{"repeated param, star second", "/api/v1/events?topics=project.alpha&topics=*", 403},
+		{"empty entry beside own project", "/api/v1/events?topics=project.alpha,", 403},
+		{"empty topics value", "/api/v1/events?topics=", 403},
+		{"comma-only topics", "/api/v1/events?topics=,,", 403},
 		{"bare star", "/api/v1/events?topics=*", 403},
 		{"whitespace-only topics", "/api/v1/events?topics=%20%20", 403},
 		{"repeated param, foreign project second", "/api/v1/events?topics=project.alpha&topics=project.beta", 404},
@@ -75,6 +81,40 @@ func TestSSEBypassShapesIntegration(t *testing.T) {
 	buf := make([]byte, 16)
 	if n, _ := resp.Body.Read(buf); n == 0 {
 		t.Fatal("stream produced no immediate bytes")
+	}
+}
+
+// TestSSEStarShapesAllowedForUnrestrictedPrincipalsIntegration: the
+// scoped-key star denials above must not break the documented global
+// stream for unrestricted principals — the admin token and a project-less
+// global key open "*" (alone and mixed), no-topics and empty-topics
+// streams.
+func TestSSEStarShapesAllowedForUnrestrictedPrincipalsIntegration(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	_, global := e.createKey(keyBody("global", nil, nil, "")) // no projects → all
+	for _, tok := range []string{adminToken, global} {
+		for _, q := range []string{
+			"/api/v1/events?topics=*",
+			"/api/v1/events?topics=*%2Cproject.alpha",
+			"/api/v1/events?topics=project.alpha,*",
+			"/api/v1/events",
+			"/api/v1/events?topics=",
+		} {
+			req, _ := http.NewRequest("GET", e.ts.URL+q, nil)
+			req.Header.Set("Authorization", "Bearer "+tok)
+			client := &http.Client{Timeout: 3 * time.Second}
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			status, ctype := resp.StatusCode, resp.Header.Get("Content-Type")
+			buf := make([]byte, 16)
+			n, _ := resp.Body.Read(buf)
+			resp.Body.Close()
+			if status != http.StatusOK || !strings.Contains(ctype, "text/event-stream") || n == 0 {
+				t.Errorf("unrestricted principal on %s = %d %q (bytes %d), want 200 event-stream", q, status, ctype, n)
+			}
+		}
 	}
 }
 

@@ -1,0 +1,46 @@
+Testorama — NOTICE
+==================
+
+Product: Testorama — a self-hosted test reporting and test management
+platform (Allure-compatible). Copyright the Testorama contributors.
+
+Licensing summary
+-----------------
+* Core: GNU Affero General Public License v3.0 only — see LICENSE.
+* Plugin exception: plugins and agents that communicate with Testorama
+  solely over its documented plugin API / protocol (separate process,
+  defined contract) and the Apache-2.0 SDK (sdk/go) are NOT considered
+  derivative works of the AGPL core; they may carry any license,
+  including proprietary ones. SaaS operators of a modified Testorama
+  core must offer their modified source to their users (AGPL §13).
+* Third-party components bundled or consumed by this distribution
+  remain under their own licenses, listed below. See the licenses/
+  directory for the full license texts.
+
+Third-party attributions
+------------------------
+1. @allurereport/web-components (npm, Apache-2.0)
+   The Allure web-components variable vocabulary (--palette-* /
+   --color-* CSS custom properties), the allureIcons icon set, fonts
+   (PTRootUI, JetBrainsMono) and the Preact web components imported
+   per DESIGN.md; status, chart and syntax hues stay Allure-true.
+   Vendored Allure Report 3 ("allure3") report assets, where bundled,
+   carry the same attribution.
+   https://www.npmjs.com/package/@allurereport/web-components
+   License: licenses/apache-2.0.txt
+
+2. IBM Plex Sans (fonts, SIL Open Font License 1.1)
+   Copyright © 2017 IBM Corp. Self-hosted woff2 builds in
+   docs/assets/fonts/ (weights 400–700).
+   License: licenses/ofl-1.1.txt
+
+3. JetBrains Mono (fonts, SIL Open Font License 1.1)
+   Copyright 2020 The JetBrains Mono Project Authors,
+   © JetBrains s.r.o. Self-hosted woff2 builds in
+   docs/assets/fonts/ (weights 400, 600).
+   License: licenses/ofl-1.1.txt
+
+Trademarks
+----------
+"Allure" is a trademark of qameta.io. Testorama is Allure-compatible
+and is not affiliated with, sponsored by, or endorsed by qameta.io.

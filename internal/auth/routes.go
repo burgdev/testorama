@@ -91,6 +91,27 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"properties", "read"}, KindProject, proj("properties")),
 		spSegs(http.MethodGet, Scope{"facets", "read"}, KindProject, proj("facets")),
 
+		// triage surface (spec 12) — triager role: read:* + defects:write +
+		// triage:write + mutes:write; viewer covers the reads via read:*
+		spSegs(http.MethodGet, Scope{"triage", "read"}, KindProject, proj("triage", "queue")),
+		spSegs(http.MethodPost, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "bulk")),
+		spSegs(http.MethodPost, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "{id}", "confirm")),
+		spSegs(http.MethodPost, Scope{"triage", "write"}, KindProject, proj("triage", "queue", "{id}", "dismiss")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "bulk")),
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "transition")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "links")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "links", "{case}")),
+		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "scopes")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "scopes", "{sid}")),
+		spSegs(http.MethodGet, Scope{"mutes", "read"}, KindProject, proj("mutes")),
+		spSegs(http.MethodPost, Scope{"mutes", "write"}, KindProject, proj("mutes")),
+		spSegs(http.MethodDelete, Scope{"mutes", "write"}, KindProject, proj("mutes", "{id}")),
+		spSegs(http.MethodGet, Scope{"links", "read"}, KindProject, proj("links")),
+		spSegs(http.MethodGet, Scope{"links", "read"}, KindProject, proj("cases", "{case}", "prefill")),
+
 		spSegs(http.MethodGet, Scope{"filters", "read"}, KindProject, proj("filters")),
 		spSegs(http.MethodPost, Scope{"filters", "write"}, KindProject, proj("filters")),
 		spSegs(http.MethodGet, Scope{"filters", "read"}, KindProject, proj("filters", "{fid}")),
@@ -136,7 +157,7 @@ func ResolveRoute(method, path string) (Route, string, bool) {
 				switch want {
 				case pProject:
 					project = segs[i]
-				case "{launch}", "{case}", "{fid}", pID, "{name}":
+				case "{launch}", "{case}", "{fid}", "{sid}", pID, "{name}":
 					// opaque ids — matched, not captured here
 				default:
 					if want != segs[i] {

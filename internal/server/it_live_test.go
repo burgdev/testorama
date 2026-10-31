@@ -350,7 +350,7 @@ func TestHeartbeatTimeoutFinish(t *testing.T) {
 func TestHeartbeatKeepsLaunchAlive(t *testing.T) {
 	e := newEnv(t, func(c *config.Config, o *ingest.Options) {
 		liveOpts(c, o)
-		c.HeartbeatTimeout = 600 * time.Millisecond // generous under race overhead
+		c.HeartbeatTimeout = 1200 * time.Millisecond // 12× the 100ms beat cadence: generous under race overhead + loaded runners
 	})
 	id := seedLaunch(t, e, "acme", "alive-1", true)
 

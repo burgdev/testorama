@@ -66,7 +66,8 @@ State machine `new → known → fixed → verified` (+ `invalid`), categories
 
 **This registry is canonical** — 05 (SSE framing) and 07 (webhook framing) add framing only,
 plus two non-hook view events (`launch.progress`, `project.activity`) that are never
-webhook-delivered.
+webhook-delivered, and one ops-internal alarm (`storage.disk_alarm`) that carries no
+project scope (unrestricted streams only).
 
 ```text
 project.created                       launch.started
@@ -75,6 +76,9 @@ launch.closed   (explicit close of a finished launch)
 result.ingested (result summary)       case.first_seen
 case.status_changed (kind: regression|new_failure|recovered|flaky)
 defect.created|updated|state_changed   attachment.stored
+ingest.quarantine (unparsable upload quarantined — 02 failure table)
+storage.disk_alarm (ops-internal: ingest paused on disk pressure, no
+project scope — 02/03)
 ```
 
 Event payloads are versioned (spec 10) and carry: entity ids, stable keys, launch properties

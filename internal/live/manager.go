@@ -60,9 +60,13 @@ type subscriber struct {
 
 func (s *subscriber) matches(f Frame) bool {
 	if len(s.topics) == 0 {
-		return true
+		return true // no topics = all (an all-projects shape; the auth
+		// middleware denies it to scoped keys before subscribing)
 	}
 	if _, ok := s.topics["*"]; ok {
+		// Match-all. Subscribe normalizes mixed sets, so "*" here means
+		// the set is exactly {"*"} — the global-stream shape the auth
+		// middleware only lets unrestricted principals request.
 		return true
 	}
 	if f.ProjectID != "" {
@@ -228,12 +232,27 @@ func (m *Manager) closeSubsLocked() {
 
 // Subscribe registers a subscriber (topics: project.<id> / launch.<id> / "*";
 // empty = all) seeded with the client's Last-Event-ID.
+//
+// "*" semantics are explicit: "*" (or an empty list) is match-all and is
+// only legitimate for an unrestricted principal — the auth middleware
+// rejects those shapes for scoped keys. A set MIXING "*" with explicit
+// topics ("*,project.mine") is a scoped subscription trying to widen
+// itself into a global stream (matches() treats any set holding "*" as
+// match-all); that is an error here and "*" is stripped at this boundary
+// so the subscriber matches ONLY the explicit topics. Defense in depth:
+// no caller bug or middleware regression can turn a mixed set into a
+// cross-project leak.
 func (m *Manager) Subscribe(topics []string, lastEventID string) *subscriber {
 	set := make(map[string]struct{}, len(topics))
 	for _, t := range topics {
 		if t != "" {
 			set[t] = struct{}{}
 		}
+	}
+	if _, star := set["*"]; star && len(set) > 1 {
+		m.log.Warn("live subscribe: '*' mixed with explicit topics; " +
+			"stripping '*' so the set cannot match all")
+		delete(set, "*")
 	}
 	sub := &subscriber{topics: set, since: lastEventID, ch: make(chan Frame, 1024), done: make(chan struct{})}
 	m.mu.Lock()
