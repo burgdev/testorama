@@ -160,6 +160,12 @@ by color alone (icon or label paired) · reduced-motion respected.
   dashes** in UI copy.
 * Category-reflex check: if the palette is guessable from "test tool" alone, rework.
 
+## Naming convention
+
+**Testorama** (capital T) when naming the product in prose, headings, titles, tables.
+**testorama** (lowercase) in every URL, path, code identifier, command, env var, and file
+name — rename tooling must never touch link targets or code spans.
+
 ## Voice & docs
 
 Diátaxis structure; imperative, task-oriented headings; runnable snippets; no marketing
