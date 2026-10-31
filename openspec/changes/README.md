@@ -26,7 +26,10 @@ docs/explanation/architecture.md + docs/explanation/specs/.
 ## Per-change pipeline (model assignments)
 
 1. Implementation agent: **pi / zai glm-5.3** (high thinking)
-2. Review #1 (complexity-dependent): **claude opus** (or sonnet for small changes)
-3. Review #2 (fresh context): **pi / zai glm-5.3**
+2. Review (single): **pi / zai glm-5.3 with MAX thinking** (fresh context)
+3. Fix round for review findings: **pi / zai glm-5.3**
 4. Test agent (integration-first, runs + extends tests): **pi / zai glm-5.3**
-5. Orchestrator commits after reviews pass; visual verification (claude, vision) for UI changes
+5. Orchestrator commits + archives the change
+6. **Final catch-up review: claude opus/sonnet** — one pass over the accumulated
+   changes once quota allows (no per-change claude reviews; glm-5.2 retired)
+7. Visual verification (claude with vision) for UI changes
