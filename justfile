@@ -26,9 +26,13 @@ run *args: build
 docker tag="testorama:dev":
     docker build -t {{tag}} .
 
-# Docs: preview the Zensical site (docs change installs it in CI)
+# Docs: preview the Zensical site (uv-managed dev dependency)
 docs:
-    @command -v zensical >/dev/null && zensical serve -f docs/mkdocs.yml || echo "zensical not installed — see docs/README.md"
+    uv run zensical serve -f docs/mkdocs.yml
+
+# Docs: strict build (CI gate, add-documentation-site)
+docs-build:
+    uv run zensical build -f docs/mkdocs.yml --strict
 
 # Everything CI runs
 ci: fmt lint test build

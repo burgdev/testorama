@@ -18,6 +18,11 @@ docs/_site/
 # node (vendored UI tooling, later)
 node_modules/
 
+# python (docs toolchain via uv; pyproject/uv.lock are tracked)
+.venv/
+__pycache__/
+*.pyc
+
 # editors/os
 .idea/
 .vscode/
