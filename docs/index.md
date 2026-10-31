@@ -1,25 +1,51 @@
 # Testorama
 
-Self-hosted, Allure-native test results platform: aggregate every run, query
-anything, watch launches live, keep Allure reports — with a plugin system for
-the rest.
+Self-hosted, Allure-native test results platform. Aggregate every run from any CI,
+query anything across runs, watch launches live, and read Allure reports inline,
+all from one small Go binary with SQLite and a data directory.
 
-**Start here:**
+Built for teams whose test results currently die inside per-job report artifacts:
+Testorama keeps the results, the history, and the workflow around them (triage,
+mutes, issue links) on infrastructure you own.
 
-- **[Quickstart](tutorials/quickstart.md)** — 10 minutes: build the server,
-  upload an Allure2 bundle, see the launch counters
-- **[Self-host](tutorials/self-host.md)** — one container, one volume,
-  backups and upgrades
-- **[How-to guides](how-to/index.md)** — upload lanes, launch references,
-  idempotency, server configuration, inspection and health
-- **[Reference](reference/index.md)** — HTTP API, result-format field
-  mappings, configuration knobs
-- **[Explanation](explanation/architecture.md)** — architecture, the
-  [storage and rebuild model](explanation/storage-and-rebuild.md), decisions
+## Start here
+
+<div class="grid" markdown>
+
+**[Quickstart :material-rocket-launch:](tutorials/quickstart.md)**
+Build the server, upload an Allure results bundle, and see your first launch
+with live counters. Ten minutes, one binary.
+
+**[Self-host guide :material-server:](tutorials/self-host.md)**
+One container, one volume. Backups, upgrades, and what lives where on disk.
+
+</div>
+
+## What you can do
+
+* **Ingest anything** — the Allure results format (v2 and v3 share it) plus JUnit,
+  from any CI: a curl-and-zip script, a static agent binary, or a shared volume.
+* **Ask anything** — filter launches by branch, environment, device, or any custom
+  property with RSQL queries; group, facet, and export to CSV.
+* **Watch live** — launches stream results over SSE while tests run; finish
+  detection tolerates dying agents.
+* **Read reports inline** — Allure 3's viewer embedded per launch, fed by
+  synthesized data including cross-branch history. No report build step anywhere.
+* **Triage that sticks** — fingerprint matching stops re-triage of known
+  failures; mutes carry a reason and an expiry; defects verify themselves when
+  tests go green.
+* **Own your data** — raw results immutable in S3 or local storage, the database
+  a rebuildable index, configuration in git.
+
+## Go deeper
+
+[How-to guides](how-to/index.md) cover upload lanes, launch references,
+idempotency semantics, and server configuration. The
+[reference](reference/index.md) section documents the HTTP API and result
+formats, and [explanation](explanation/architecture.md) covers the storage
+model, the decision log, and the full spec suite.
 
 !!! note "Status"
-    Pre-1.0 — implementation tracked via OpenSpec changes (`openspec/changes/`).
-    Shipped so far: bootstrap, ingest data plane (zip/multipart/JSON uploads,
-    Allure2 + JUnit), SQLite/fs defaults, health + disk cap. Query API, live
-    SSE, reports, auth keys, and the agent CLI land with their upcoming
-    changes.
+    Pre-1.0, under active development. Shipped so far: ingest data plane,
+    query API, live SSE, API versioning, auth keys, and the case layer.
+    Track progress in the [OpenSpec changes](https://github.com/burgdev/testorama/tree/main/openspec/changes).

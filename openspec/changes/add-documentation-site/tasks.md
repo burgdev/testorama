@@ -17,6 +17,16 @@
 - [ ] 2.2 /docs static route in binary (unauthenticated, config-disable)
 - [ ] 2.3 PR preview + release docs build; snippet smoke tests in CI
 
+## 2b. Design pass (impeccable, after all feature changes ship)
+
+- [ ] 2b.1 Full impeccable gates (context loader, product register, shape brief confirmed
+      by user) over the whole site: index hero refinement, page rhythm, admonition usage,
+      code-block styling, link affordances
+- [ ] 2b.2 Visual verification: screenshots (light + dark) of index, tutorial, reference
+      pages reviewed by a vision-capable reviewer against DESIGN.md tokens
+- [ ] 2b.3 Check bans (no hero-metric template, no identical card grids, no gradient
+      text), typography scale, and 65–75ch measure on prose pages
+
 ## 3. Review & commit
 
 - [ ] 3.1 Docs review pass (Diátaxis placement checklist) + link checker
