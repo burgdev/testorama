@@ -143,8 +143,18 @@ categorical ramp for non-status series, status hues only for status series.
 
 ## Iconography
 
-Lucide for app chrome; `allureIcons` only inside viewer-derived components (report
-surface). One icon per concept; no mixing within a surface.
+**Primary: `allureIcons`** (the ~85-icon set shipped by `@allurereport/web-components`:
+line-style UI icons plus tracker/service brand marks). **Fallback: Lucide** for concepts
+allureIcons lacks. Rationale: one visual language between app chrome and the embedded
+reports — notably the triage-state glyphs (`line-alerts-regressed / -fixed /
+-malfunctioned / -new`) map 1:1 to our defect/status-change kinds, and the bundled brand
+marks (github, gitlab, bitbucket, jenkins, circleci, azure, drone, playwright) serve the
+tracker-adapter UI directly.
+
+Rules: one icon per concept (allureIcons wins when it exists there); never two different
+icons for the same concept within a surface; docs site keeps Zensical's theme icons
+(theme surface). Vue consumption: import the raw SVGs from the package into a `TorIcon`
+wrapper component (tree-shakeable, no Preact runtime needed) — decided in `add-ui-shell`.
 
 ## Accessibility
 
