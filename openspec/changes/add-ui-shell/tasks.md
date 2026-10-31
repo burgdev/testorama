@@ -1,6 +1,9 @@
 ## 1. Shell & views
 
-- [ ] 1.1 Embedded SPA shell: vendored Vue, hash router, theme, fetch wrapper, layout
+- [ ] 1.0 Vite + Vue 3 + TS scaffold in web/ (Naive UI, Pinia, vue-router history mode,
+      vue-echarts, typed API client); `just web-dev` (HMR proxy) + `just web-build` →
+      go:embed into the binary; Node only needed for UI work, never at runtime
+- [ ] 1.1 SPA shell: layout, theme tokens (impeccable pass), fetch wrapper with key auth, router
 - [ ] 1.2 Launches view: table, chip filter + suggest, group-by/top-N, columns, CSV button
 - [ ] 1.3 Launch detail: properties, executor, results table with report deep links
 - [ ] 1.4 Live grid: SSE client + fallback, counters, arrivals feed, pause/resume

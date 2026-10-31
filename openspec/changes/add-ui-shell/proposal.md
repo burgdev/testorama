@@ -5,7 +5,7 @@ launch grid and query results, carrying the PoC's proven filter UX forward.
 
 ## What Changes
 
-Embedded SPA (no-build Vue, vendored runtime — PoC approach) served by the Go binary:
+Embedded SPA — **Vue 3 + TypeScript + Vite build pipeline** (user decision, supersedes the PoC's no-build approach), dist go:embed'ed into the Go binary:
 launches list with RSQL chip filter + group-by, launch detail (properties, results, report
 links), live launch grid over SSE with polling fallback, saved filters, dark/light theme.
 Design pass per the impeccable skill + web-design guidelines.
