@@ -1,0 +1,585 @@
+// Integration tests for API versioning (spec 10): resolution-order matrix
+// against a synthetic registry, echo/unsupported headers through the real
+// server, and the golden fixture gate — a fixed scenario replayed per
+// supported version and canonically compared (sorted keys, normalized
+// floats, volatile fields scrubbed). A diff without a new dated version
+// fails the build; the red-probe test proves the gate actually reds.
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/burgdev/testorama/internal/apiversion"
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/ops"
+	"github.com/burgdev/testorama/internal/server"
+	"github.com/burgdev/testorama/internal/storage"
+)
+
+// updateGolden regenerates the fixture goldens and the OpenAPI artifact:
+//
+//	go test ./internal/server -update-golden
+var updateGolden = flag.Bool("update-golden", false, "rewrite golden fixture/API files")
+
+// --- resolution matrix ---------------------------------------------------------
+
+// newVersionedEnv mirrors newEnv (it_test.go) but mounts a custom version
+// registry + project default so the resolution matrix can exercise dated,
+// removed and deprecated versions that the production registry does not
+// have yet. Own helper, own file: the shared one stays untouched.
+func newVersionedEnv(t *testing.T, reg *apiversion.Registry, deflt string) *env {
+	t.Helper()
+	dir := t.TempDir()
+	ctx := context.Background()
+	d, err := db.Open(ctx, "sqlite://"+filepath.Join(dir, "test.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	st, err := storage.NewFS(filepath.Join(dir, "objects"))
+	if err != nil {
+		t.Fatalf("open storage: %v", err)
+	}
+	cfg := &config.Config{
+		Addr:               ":0",
+		DBURL:              "sqlite://" + filepath.Join(dir, "test.db"),
+		StorageURL:         "fs://" + filepath.Join(dir, "objects"),
+		DiskCapRatio:       0.90,
+		AutoCreateProjects: true,
+		Limits: config.Limits{
+			MaxBodyBytes:      100 << 20,
+			MaxFileBytes:      50 << 20,
+			MaxMultipartParts: 20000,
+			ZipBombFactor:     10,
+		},
+	}
+	svc := ingest.NewService(d, st, ingest.Options{
+		AutoCreateProjects: true,
+		DiskCapRatio:       cfg.DiskCapRatio,
+		Disk:               ops.NewChecker(filepath.Join(dir, "objects")),
+	})
+	srv := server.NewWithVersions(cfg, d, st, svc, nil, reg, deflt)
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(func() {
+		ts.Close()
+		_ = d.Close()
+	})
+	return &env{ts: ts, dbh: d, store: st, svc: svc, client: ts.Client()}
+}
+
+// verGet issues one request against /api/v1/health with an optional
+// Testorama-Version header and returns the status + selected headers.
+func verGet(t *testing.T, e *env, version string) (int, http.Header) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/health", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if version != "" {
+		req.Header.Set(apiversion.HeaderVersion, version)
+	}
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode, resp.Header
+}
+
+func matrixRegistry() *apiversion.Registry {
+	return apiversion.New(
+		[]apiversion.Version{
+			{Code: "2024-03-01", Released: "2024-03-01"},
+			{Code: "2024-09-01", Released: "2024-09-01", Deprecated: true, Sunset: "2025-09-01"},
+		},
+		[]apiversion.Version{{Code: "2023-06-01", Released: "2023-06-01"}},
+	)
+}
+
+func TestAPIVersionResolutionOrderMatrix(t *testing.T) {
+	e := newVersionedEnv(t, matrixRegistry(), "2024-03-01")
+
+	// No header → project default.
+	code, h := verGet(t, e, "")
+	if code != 200 || h.Get(apiversion.HeaderVersion) != "2024-03-01" {
+		t.Fatalf("default: code=%d echo=%q", code, h.Get(apiversion.HeaderVersion))
+	}
+	// Header beats default.
+	code, h = verGet(t, e, "2024-09-01")
+	if code != 200 || h.Get(apiversion.HeaderVersion) != "2024-09-01" {
+		t.Fatalf("header beats default: code=%d echo=%q", code, h.Get(apiversion.HeaderVersion))
+	}
+	// Explicit latest header also wins.
+	code, h = verGet(t, e, "latest")
+	if code != 200 || h.Get(apiversion.HeaderVersion) != "latest" {
+		t.Fatalf("explicit latest: code=%d echo=%q", code, h.Get(apiversion.HeaderVersion))
+	}
+	// Unknown header → 400 + the supported list; no echo (no effective version).
+	code, h = verGet(t, e, "1999-01-01")
+	if code != 400 {
+		t.Fatalf("unknown header: code=%d", code)
+	}
+	if got := h.Get(apiversion.HeaderSupported); got != "2024-03-01, 2024-09-01, latest" {
+		t.Fatalf("Supported-Versions = %q", got)
+	}
+	if h.Get(apiversion.HeaderVersion) != "" {
+		t.Fatal("a rejected request must not echo an effective version")
+	}
+	// A header naming a removed version is rejected the same way (headers
+	// are explicit — no flooring).
+	code, h = verGet(t, e, "2023-06-01")
+	if code != 400 || h.Get(apiversion.HeaderSupported) == "" {
+		t.Fatalf("removed header: code=%d supported=%q", code, h.Get(apiversion.HeaderSupported))
+	}
+
+	// No header, no default → latest.
+	eLatest := newVersionedEnv(t, matrixRegistry(), "")
+	code, h = verGet(t, eLatest, "")
+	if code != 200 || h.Get(apiversion.HeaderVersion) != "latest" {
+		t.Fatalf("latest fallback: code=%d echo=%q", code, h.Get(apiversion.HeaderVersion))
+	}
+}
+
+func TestAPIVersionFloorAndDeprecationThroughServer(t *testing.T) {
+	// Project default pinned to a removed version floors to the oldest
+	// supported version and marks the response (spec 10 removal policy —
+	// this is the path key pins will take when add-auth-config lands).
+	e := newVersionedEnv(t, matrixRegistry(), "2023-06-01")
+	code, h := verGet(t, e, "")
+	if code != 200 || h.Get(apiversion.HeaderVersion) != "2024-03-01" ||
+		h.Get(apiversion.HeaderFloored) != "2023-06-01" {
+		t.Fatalf("floored default: code=%d headers=%v", code, h)
+	}
+
+	// Deprecated effective version signals deprecation + sunset.
+	code, h = verGet(t, e, "2024-09-01")
+	if code != 200 || h.Get(apiversion.HeaderDeprecated) != "2024-09-01" ||
+		h.Get(apiversion.HeaderSunset) != "2025-09-01" {
+		t.Fatalf("deprecation: code=%d headers=%v", code, h)
+	}
+}
+
+func TestAPIVersionEchoOnEveryAPIResponse(t *testing.T) {
+	e := newEnv(t, nil)
+	checks := []struct {
+		name string
+		run  func() (*http.Response, error)
+	}{
+		{"health", func() (*http.Response, error) { return e.client.Get(e.ts.URL + "/api/v1/health") }},
+		{"projects list", func() (*http.Response, error) { return e.client.Get(e.ts.URL + "/api/v1/projects") }},
+		{"launch create", func() (*http.Response, error) {
+			return e.client.Post(e.ts.URL+"/api/v1/projects/echoproj/launches",
+				"application/json", strings.NewReader(`{"external_ref":"echo-1"}`))
+		}},
+		{"handler 404 (batch)", func() (*http.Response, error) {
+			return e.client.Get(e.ts.URL + "/api/v1/uploads/nope")
+		}},
+		{"mux 404 (unknown path)", func() (*http.Response, error) {
+			return e.client.Get(e.ts.URL + "/api/v1/nope")
+		}},
+		{"handler 400 (bad json)", func() (*http.Response, error) {
+			return e.client.Post(e.ts.URL+"/api/v1/projects/echoproj/launches",
+				"application/json", strings.NewReader("{"))
+		}},
+		{"unsupported version 400 (no echo — no effective version)", func() (*http.Response, error) {
+			req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/health", nil)
+			req.Header.Set(apiversion.HeaderVersion, "1999-01-01")
+			return e.client.Do(req)
+		}},
+	}
+	for _, c := range checks {
+		resp, err := c.run()
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		_ = resp.Body.Close()
+		want := "latest"
+		if strings.Contains(c.name, "no echo") {
+			want = ""
+		}
+		if got := resp.Header.Get(apiversion.HeaderVersion); got != want {
+			t.Errorf("%s: echo = %q, want %q", c.name, got, want)
+		}
+	}
+
+	// The /files read path is not part of the versioned API: no echo.
+	resp, err := e.client.Get(e.ts.URL + "/files/nowhere")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.Header.Get(apiversion.HeaderVersion) != "" {
+		t.Error("/files must not carry the version echo header")
+	}
+}
+
+func TestAPIVersionUnknownHeaderBody(t *testing.T) {
+	e := newEnv(t, nil)
+	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/health", nil)
+	req.Header.Set(apiversion.HeaderVersion, "2020-01-01")
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != 400 {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if got := resp.Header.Get(apiversion.HeaderSupported); got != "latest" {
+		t.Fatalf("Supported-Versions = %q, want latest", got)
+	}
+	var body map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body["error"] != "unsupported-version" {
+		t.Fatalf("error code = %v", body["error"])
+	}
+	if g, _ := body["guidance"].(string); !strings.Contains(g, "latest") {
+		t.Fatalf("guidance should list supported versions: %v", body)
+	}
+}
+
+// --- golden fixture gate ---------------------------------------------------------
+
+// gateScrub is the explicit volatile-field list (spec 10): server-generated
+// ids and clock timestamps change between runs even with identical input;
+// fixture-stable values (startMs/stopMs, content hashes, counters, seqs)
+// stay in the golden to keep the gate sharp.
+var gateScrub = map[string]bool{
+	"id": true, "launchId": true, "batchId": true, "caseId": true, "firstSeenLaunchId": true,
+	"createdAt": true, "updatedAt": true, "finishedAt": true, "heartbeatAt": true,
+	"lastSeen": true, "firstSeen": true,
+	"next": true, // keyset cursor encodes volatile timestamps
+}
+
+// gateStep is one scenario request. The scenario is fixed: identical input
+// every run, replayed per supported version.
+type gateStep struct {
+	name    string
+	method  string
+	path    string // {launch}/{batch}/{case} instantiated from captures
+	query   string
+	headers map[string]string
+	body    []byte
+	files   func(t *testing.T) map[string][]byte // multipart when set
+	capture func(t *testing.T, body map[string]any, vars map[string]string)
+}
+
+func gateScenario() []gateStep {
+	return []gateStep{
+		{name: "create-launch", method: "POST", path: "/api/v1/projects/gateproj/launches",
+			body: []byte(`{"external_ref":"gate-1","title":"Fixture gate"}`),
+			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
+				if id, _ := body["id"].(string); id != "" {
+					vars["{launch}"] = id
+				} else {
+					t.Fatal("create-launch: no id")
+				}
+			}},
+		{name: "heartbeat", method: "POST", path: "/api/v1/projects/gateproj/launches/{launch}/heartbeat"},
+		{name: "batch-upload", method: "POST", path: "/api/v1/projects/gateproj/uploads", query: "live=1",
+			headers: map[string]string{"X-Launch-Ref": "gate-1"},
+			files:   func(t *testing.T) map[string][]byte { return allureFixture(t) },
+			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
+				if id, _ := body["batchId"].(string); id != "" {
+					vars["{batch}"] = id
+				} else {
+					t.Fatal("batch-upload: no batchId")
+				}
+			}},
+		{name: "upload-status", method: "GET", path: "/api/v1/uploads/{batch}"},
+		{name: "launch-upload-noop", method: "POST", path: "/api/v1/projects/gateproj/launches/{launch}/uploads",
+			files: func(t *testing.T) map[string][]byte { return allureFixture(t) }},
+		{name: "finish", method: "POST", path: "/api/v1/projects/gateproj/launches/{launch}/finish",
+			body: []byte(`{"finish_reason":"explicit"}`)},
+		{name: "launches-list", method: "GET", path: "/api/v1/projects/gateproj/launches"},
+		{name: "launch-detail", method: "GET", path: "/api/v1/projects/gateproj/launches/{launch}"},
+		{name: "launch-results", method: "GET", path: "/api/v1/projects/gateproj/launches/{launch}/results",
+			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
+				data, _ := body["data"].([]any)
+				if len(data) == 0 {
+					t.Fatal("launch-results: empty")
+				}
+				ids := make([]string, 0, len(data))
+				for _, d := range data {
+					if m, ok := d.(map[string]any); ok {
+						if id, _ := m["caseId"].(string); id != "" {
+							ids = append(ids, id)
+						}
+					}
+				}
+				sort.Strings(ids)
+				vars["{case}"] = ids[0]
+			}},
+		{name: "cases", method: "GET", path: "/api/v1/projects/gateproj/cases"},
+		{name: "case-history", method: "GET", path: "/api/v1/projects/gateproj/cases/{case}/results"},
+		{name: "properties", method: "GET", path: "/api/v1/projects/gateproj/properties"},
+		{name: "facets", method: "GET", path: "/api/v1/projects/gateproj/facets", query: "facet=status"},
+		{name: "suggest", method: "GET", path: "/api/v1/query/suggest",
+			query: "project=gateproj&q=" + url.QueryEscape("status==passed")},
+		{name: "filter-create", method: "POST", path: "/api/v1/projects/gateproj/filters",
+			body: []byte(`{"name":"Gate fails","filter":"status==failed"}`)},
+		{name: "filter-list", method: "GET", path: "/api/v1/projects/gateproj/filters"},
+		{name: "close", method: "POST", path: "/api/v1/projects/gateproj/launches/{launch}/close"},
+		{name: "upload-after-close-409", method: "POST", path: "/api/v1/projects/gateproj/uploads",
+			headers: map[string]string{"X-Launch-Ref": "gate-1"},
+			files:   func(t *testing.T) map[string][]byte { return minimalFixture(t) }},
+	}
+}
+
+// gateBody canonicalizes one response body: scrub volatile fields, normalize
+// numbers, re-key through the canonical pipeline so goldens round-trip.
+func gateBody(raw []byte) (any, error) {
+	canonical, err := apiversion.CanonicalJSON(raw, gateScrub)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(canonical))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	return apiversion.Canonicalize(v, nil), nil
+}
+
+type gateResp struct {
+	Status int `json:"status"`
+	Body   any `json:"body"`
+}
+
+type goldenDoc struct {
+	Version string               `json:"version"`
+	Steps   map[string]*gateResp `json:"steps"`
+}
+
+// runGateScenario replays the fixed scenario against e at the given
+// version, returning the canonical response set.
+func runGateScenario(t *testing.T, e *env, version string) map[string]*gateResp {
+	t.Helper()
+	vars := map[string]string{"{launch}": "", "{batch}": "", "{case}": ""}
+	steps := map[string]*gateResp{}
+	for _, st := range gateScenario() {
+		path := st.path
+		for k, v := range vars {
+			if v != "" {
+				path = strings.ReplaceAll(path, k, v)
+			}
+		}
+		u := e.ts.URL + path
+		if st.query != "" {
+			u += "?" + st.query
+		}
+		var rdr io.Reader
+		if st.body != nil {
+			rdr = bytes.NewReader(st.body)
+		}
+		if st.files != nil {
+			body, ct := multipartBody(t, st.files(t))
+			rdr = bytes.NewReader(body)
+			if st.headers == nil {
+				st.headers = map[string]string{}
+			}
+			st.headers["Content-Type"] = ct
+		}
+		req, err := http.NewRequest(st.method, u, rdr)
+		if err != nil {
+			t.Fatalf("%s: %v", st.name, err)
+		}
+		req.Header.Set(apiversion.HeaderVersion, version)
+		for k, v := range st.headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := e.client.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", st.name, err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+
+		// Every scenario response is served at the requested version.
+		if got := resp.Header.Get(apiversion.HeaderVersion); got != version {
+			t.Errorf("%s: echo = %q, want %q", st.name, got, version)
+		}
+
+		body, cerr := gateBody(raw)
+		if cerr != nil {
+			t.Fatalf("%s: canonicalize: %v (raw: %.200s)", st.name, cerr, raw)
+		}
+		steps[st.name] = &gateResp{Status: resp.StatusCode, Body: body}
+		if st.capture != nil {
+			var decoded map[string]any
+			if err := json.Unmarshal(raw, &decoded); err != nil {
+				t.Fatalf("%s: decode for capture: %v", st.name, err)
+			}
+			st.capture(t, decoded, vars)
+		}
+	}
+	return steps
+}
+
+func gateGoldenPath(version string) string {
+	return filepath.Join("testdata", "apiversion", "golden-"+version+".json")
+}
+
+// compareGate diffs a replay against a golden; returns per-step mismatches.
+func compareGate(got, want map[string]*gateResp) []string {
+	var out []string
+	for name, w := range want {
+		g, ok := got[name]
+		if !ok {
+			out = append(out, fmt.Sprintf("%s: missing from replay", name))
+			continue
+		}
+		if g.Status != w.Status {
+			out = append(out, fmt.Sprintf("%s: status %d != %d", name, g.Status, w.Status))
+			continue
+		}
+		if !reflect.DeepEqual(g.Body, w.Body) {
+			gj, _ := json.MarshalIndent(g.Body, "", "  ")
+			wj, _ := json.MarshalIndent(w.Body, "", "  ")
+			out = append(out, fmt.Sprintf("%s: body drift without a version bump\ngot:\n%.1200s\nwant:\n%.1200s",
+				name, gj, wj))
+		}
+	}
+	for name := range got {
+		if _, ok := want[name]; !ok {
+			out = append(out, fmt.Sprintf("%s: unexpected step in replay", name))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// loadGateGolden reads a golden file and re-canonicalizes its bodies through
+// the same pipeline as fresh responses (UseNumber + normalize), so both sides
+// of the DeepEqual carry identical Go types.
+func loadGateGolden(t *testing.T, path string) map[string]*gateResp {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read golden %s: %v", path, err)
+	}
+	var doc struct {
+		Version string `json:"version"`
+		Steps   map[string]struct {
+			Status int             `json:"status"`
+			Body   json.RawMessage `json:"body"`
+		} `json:"steps"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("golden %s: %v", path, err)
+	}
+	want := map[string]*gateResp{}
+	for name, st := range doc.Steps {
+		body, cerr := gateBody(st.Body)
+		if cerr != nil {
+			t.Fatalf("golden %s step %s: %v", path, name, cerr)
+		}
+		want[name] = &gateResp{Status: st.Status, Body: body}
+	}
+	return want
+}
+
+// TestAPIVersionFixtureGate is the CI contract (spec 10): the fixed
+// scenario replays against every supported version and the canonically
+// compared response set must match the committed golden. Any response
+// drift without a new dated version reds here. /api/v1/events (SSE) is
+// intentionally out: its frames are timing-dependent, not replayable.
+func TestAPIVersionFixtureGate(t *testing.T) {
+	reg := apiversion.Default()
+	for _, version := range reg.Codes() {
+		t.Run(version, func(t *testing.T) {
+			e := newEnv(t, nil)
+			got := runGateScenario(t, e, version)
+			path := gateGoldenPath(version)
+			if *updateGolden {
+				doc := goldenDoc{Version: version, Steps: got}
+				var buf bytes.Buffer
+				enc := json.NewEncoder(&buf)
+				enc.SetEscapeHTML(false)
+				enc.SetIndent("", "  ")
+				if err := enc.Encode(doc); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("golden updated: %s", path)
+				return
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Fatalf("no golden for version %q (generate with -update-golden): %v", version, err)
+			}
+			want := loadGateGolden(t, path)
+			if diffs := compareGate(got, want); len(diffs) > 0 {
+				for _, d := range diffs {
+					t.Errorf("fixture gate: %s", d)
+				}
+				t.Fatalf("response drift at version %q without a new dated version (spec 10); "+
+					"if the change is intentional, cut a dated version (or regenerate with -update-golden after review)", version)
+			}
+		})
+	}
+}
+
+// TestAPIVersionFixtureGateRedsOnShapeChange proves the gate detects
+// drift: an injected response shape change (a rename and an added field —
+// the classic accidental break) must produce mismatches against the
+// committed golden. The injection lives in the test, so production code is
+// never actually changed — the "revert" is automatic.
+func TestAPIVersionFixtureGateRedsOnShapeChange(t *testing.T) {
+	e := newEnv(t, nil)
+	got := runGateScenario(t, e, "latest")
+
+	// Inject 1: field rename (data → items) in the list envelope.
+	if d, ok := got["launches-list"].Body.(map[string]any); ok {
+		if v, seen := d["data"]; seen {
+			delete(d, "data")
+			d["items"] = v
+		}
+	}
+	// Inject 2: additive field in the detail envelope — still drift for a
+	// server that must pin exact shapes per version.
+	if d, ok := got["launch-detail"].Body.(map[string]any); ok {
+		d["unexpectedField"] = true
+	}
+
+	if _, err := os.Stat(gateGoldenPath("latest")); err != nil {
+		t.Skipf("golden not generated yet (run -update-golden first): %v", err)
+	}
+	want := loadGateGolden(t, gateGoldenPath("latest"))
+	diffs := compareGate(got, want)
+	if len(diffs) == 0 {
+		t.Fatal("injected shape change was NOT detected — the fixture gate is toothless")
+	}
+	joined := strings.Join(diffs, "\n")
+	for _, step := range []string{"launches-list", "launch-detail"} {
+		if !strings.Contains(joined, step) {
+			t.Errorf("expected the gate to flag %s; diffs:\n%s", step, joined)
+		}
+	}
+}

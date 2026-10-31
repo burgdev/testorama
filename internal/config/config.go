@@ -64,7 +64,7 @@ type Config struct {
 	// default "" = serve latest; spec 10 resolution order: header > key pin
 	// > project default > latest).
 	APIVersion string
-	Limits      Limits
+	Limits     Limits
 }
 
 const (

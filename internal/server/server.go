@@ -37,16 +37,16 @@ import (
 
 // Server owns the HTTP surface.
 type Server struct {
-	cfg     *config.Config
-	db      *db.DB
-	store   storage.Storage
-	svc     *ingest.Service
-	checker *ops.Checker
-	log     *slog.Logger
-	mux     *http.ServeMux
-	q       *query.Service // read API (spec 04)
-	lv      *live.Manager  // SSE stream + finisher (spec 05)
-	versions    *apiversion.Registry // dated-version registry (spec 10)
+	cfg        *config.Config
+	db         *db.DB
+	store      storage.Storage
+	svc        *ingest.Service
+	checker    *ops.Checker
+	log        *slog.Logger
+	mux        *http.ServeMux
+	q          *query.Service       // read API (spec 04)
+	lv         *live.Manager        // SSE stream + finisher (spec 05)
+	versions   *apiversion.Registry // dated-version registry (spec 10)
 	apiDefault string               // project-default version ("" = latest)
 }
 

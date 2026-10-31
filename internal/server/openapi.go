@@ -114,6 +114,23 @@ func apiRoutes() []apiRoute {
 	}
 }
 
+// OpenAPIRoute is the public view of one documented route (method +
+// pattern), for drift checks against the mounted mux.
+type OpenAPIRoute struct {
+	Method string
+	Path   string
+}
+
+// OpenAPIRoutes lists the documented v1 routes (method + mounted pattern).
+func OpenAPIRoutes() []OpenAPIRoute {
+	rts := apiRoutes()
+	out := make([]OpenAPIRoute, 0, len(rts))
+	for _, rt := range rts {
+		out = append(out, OpenAPIRoute{Method: rt.Method, Path: rt.Path})
+	}
+	return out
+}
+
 // OpenAPIv1 renders the OpenAPI 3.0 document for the v1 surface,
 // deterministically (maps marshal with sorted keys).
 func OpenAPIv1() ([]byte, error) {
