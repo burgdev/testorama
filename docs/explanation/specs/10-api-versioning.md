@@ -43,6 +43,14 @@ monthly/biannual cadence is the aspiration, not the day-one promise).
    connecting key/header (same order as §Version model) — it is a live channel, not a
    registered endpoint (05).
 
+**OpenAPI artifact:** generated from the in-code route table (single source) via
+`testorama openapi` / `just openapi` → committed `api/openapi-v1.json`, golden + mux-drift
+tested. The binary serves the **schema only**: `GET /api/v1/openapi.json` and the CLI
+subcommand return JSON — no Swagger UI/Redoc bundled in the server. Interactive rendering
+lives in the docs site (13). CI validates the document (kin-openapi `Validate`); the
+hand-rolled doc structs can swap to kin-openapi types if richer schema work appears —
+optional, not required.
+
 M0 ships only the canonical model + version echo header + registry skeleton — upgraders,
 shapers and fixtures carry no load until the first dated version exists (kept cheap by
 design, architecture §4.1).

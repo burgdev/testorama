@@ -62,7 +62,10 @@ docs/
   changelog page, not a blog).
 * API reference: **generate markdown pages from the versioned OpenAPI artifacts** (spec 10
   open question resolves to: generate, fixture-drift-checked) — hand-written API docs rot;
-  the generator is a small Go tool in-repo (`tools/docgen`).
+  the generator is a small Go tool in-repo (`tools/docgen`). The page set includes the raw
+  JSON download (and llms.txt covers AI agents). The Go binary serves **schema only** — no
+  Swagger UI anywhere in it; an interactive Redoc/Swagger embed is an optional docs-site CDN
+  include, added only if users ask.
 * Plugin reference: manifest schema + hook payload types rendered from the SDK packages
   (godoc-anchored snippets); handwritten narrative around them.
 

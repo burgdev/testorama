@@ -10,7 +10,10 @@
 
 ## 2. Generation & serving
 
-- [ ] 2.1 OpenAPI spec for v1 endpoints + tools/docgen + drift check in CI
+- [ ] 2.1 tools/docgen: reference/api pages rendered from api/openapi-v1.json (per-endpoint
+      markdown — params, responses, examples), raw JSON download link, drift check in CI;
+      binary/CLI remain schema-only (no swagger UI); optional Redoc CDN embed deferred until
+      user demand
 - [ ] 2.2 /docs static route in binary (unauthenticated, config-disable)
 - [ ] 2.3 PR preview + release docs build; snippet smoke tests in CI
 
