@@ -7,7 +7,7 @@ integration tests focused).
  2. add-core-data-plane      (done, archived)
  3. add-query-live-api       (done, archived)
  4. add-api-versioning         (done, archived; key-pin tier lands with add-auth-config)
- 5. add-auth-config
+ 5. add-auth-config           (done, archived)
  6. add-case-layer
  7. add-triage-defects         (M1 daily driver, core — never plugin-gated)
  8. add-reports
