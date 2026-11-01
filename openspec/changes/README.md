@@ -41,3 +41,9 @@ Post-1.0 explorations (specced, not scheduled): add-tui-dashboard (terminal
 dashboard over the API; Bubble Tea; SSH-serve as follow-up).
 
 Fast-follow queue: add-demo-examples (examples/python + just demo-*; builds in parallel — zone disjoint from all active lanes).
+
+Queue additions (approved):
+- add-ci-release            (DISPATCHED — disjoint zone: .github/workflows, cliff*, justfile release, version ldflags)
+- add-state-snapshots       (after add-storage-ops — shares internal/ops jobs registry)
+- add-storage-quotas        (after add-storage-ops — shares internal/storage + migrations 00008)
+
