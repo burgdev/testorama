@@ -1,7 +1,12 @@
-# Release automation (openspec: add-ci-release) — triggered by `just release`
-# pushing a vX.Y.Z tag. Full flow in docs/how-to/release.md:
-#   ci (just ci) → goreleaser (GitHub Release, cliff notes) →
-#   docker (ghcr vX.Y.Z/X.Y/latest) → docs (Zensical → Pages).
+# Release automation (openspec: add-ci-release, add-ci-build-labels) —
+# triggered by `just release` pushing a tag. Two shapes, split in the ci
+# guard below (docs/how-to/release.md):
+#   stable vX.Y.Z (full flow):
+#     ci (just ci) → goreleaser (GitHub Release, folded-changelog notes)
+#     → docker (ghcr vX.Y.Z/X.Y/latest) → docs (Zensical → Pages)
+#   prerelease vX.Y.Z-rc.N / -beta.N / -alpha.N:
+#     ci (just ci) → binaries on the workflow run (no GitHub Release,
+#     no X.Y/latest promotion, no docs deploy) → docker (ghcr <tag> only)
 # Edge images on main pushes come from docker.yml, not here.
 name: release
 
@@ -15,24 +20,35 @@ on:
 
 env:
   GORELEASER_VERSION: '2.19.0'
-  GIT_CLIFF_VERSION: '2.14.2'
   REGISTRY: ghcr.io
 
 jobs:
-  # Everything CI runs must pass before anything is published.
+  # Everything CI runs must pass before anything is published, and the
+  # tag shape decides which downstream jobs run.
   ci:
     runs-on: ubuntu-latest
+    outputs:
+      shape: ${{ steps.tag.outputs.shape }}
     steps:
-      # v1.2.3-rc1 also matches the v*.*.* trigger glob — reject non-strict
-      # tag shapes HERE, before any job spends a minute: cliff's tag_pattern
-      # and just release's guard both assume strict vX.Y.Z tags only.
-      - name: Guard — strict vX.Y.Z tags only
-        run: >-
-          printf '%s' "$GITHUB_REF_NAME" | grep -Eq
-          '^v[0-9]+\.[0-9]+\.[0-9]+$'
-          || { echo "::error::refusing to release '${GITHUB_REF_NAME}' —
-          only strict vX.Y.Z tags (no -rc/-beta suffixes); see
-          docs/how-to/release.md"; exit 1; }
+      # v1.2.3-weird also matches the v*.*.* trigger glob — accept only
+      # the two release shapes HERE, before any job spends a minute:
+      # strict stable vX.Y.Z and prerelease vX.Y.Z-(rc|beta|alpha).N
+      # (mirrored by the tag_pattern in cliff*.toml and just release).
+      - name: Guard — stable or prerelease tag shapes only
+        id: tag
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if printf '%s' "$tag" \
+              | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "shape=stable" >> "$GITHUB_OUTPUT"
+          elif printf '%s' "$tag" | grep -Eq \
+              '^v[0-9]+\.[0-9]+\.[0-9]+-(rc|beta|alpha)\.[0-9]+$'; then
+            echo "shape=prerelease" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::refusing '${tag}' — only vX.Y.Z or" \
+              "vX.Y.Z-(rc|beta|alpha).N tags (docs/how-to/release.md)"
+            exit 1
+          fi
       # v4.4.0
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -49,15 +65,18 @@ jobs:
       - name: just ci (fmt + lint + test + build)
         run: just ci
 
+  # STABLE ONLY — binaries, archives, checksums and the GitHub Release.
   goreleaser:
     # Binaries for linux/darwin × amd64/arm64 (+ windows/amd64), archives,
-    # checksums, GitHub Release with git-cliff-generated notes.
+    # checksums, GitHub Release. Prerelease tags take the `prerelease`
+    # job below instead — no GitHub Release object for rc/beta/alpha.
     needs: ci
+    if: needs.ci.outputs.shape == 'stable'
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the GitHub Release
     steps:
-      # v4.4.0 — full history + tags: git-cliff and goreleaser need them
+      # v4.4.0 — full history + tags: goreleaser needs them
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
@@ -66,23 +85,18 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version: '1.27'
-      - name: Install git-cliff + goreleaser
-        run: |
-          base=https://github.com
-          ver=${GIT_CLIFF_VERSION}
-          cliff=git-cliff-${ver}-x86_64-unknown-linux-gnu
-          url=$base/orhun/git-cliff/releases/download/v${ver}/${cliff}.tar.gz
-          curl -fsSL "$url" \
-            | sudo tar xz -C /usr/local/bin --strip-components=1 \
-              ${cliff}/git-cliff
-          gurl=$base/goreleaser/goreleaser/releases/download
-          grel=v${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz
-          curl -fsSL "$gurl/$grel" | sudo tar xz -C /usr/local/bin goreleaser
-      - name: Generate release notes (git-cliff, tag section only)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # labels via GitHub API
+      - name: Install goreleaser
         run: >-
-          git-cliff --config cliff.toml --latest --strip header
+          curl -fsSL
+          https://github.com/goreleaser/goreleaser/releases/download/v${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz
+          | sudo tar xz -C /usr/local/bin goreleaser
+      # Notes come from the committed, already-folded CHANGELOG.md (the
+      # `just release` commit): git-cliff's --latest here would be scoped
+      # since the last prerelease tag and miss the folded rc entries.
+      - name: Release notes (the X.Y.Z section of the folded CHANGELOG.md)
+        run: >-
+          python3 scripts/changelog-prerelease.py extract
+          --file CHANGELOG.md --version "${GITHUB_REF_NAME#v}"
           > release-notes.md
       - name: goreleaser release
         env:
@@ -91,13 +105,78 @@ jobs:
           goreleaser release --clean
           --release-notes release-notes.md
 
+  # PRERELEASE ONLY — build the same 5-target matrix and attach the
+  # binaries + checksums to THIS workflow run (gh run download, like the
+  # BUILD:cli PR builds). Deliberately NO GitHub Release object: the rc
+  # changelog section is the only place rc notes live, and the ghcr image
+  # vX.Y.Z-<pre>.N is the install path. No X.Y/latest promotion, no docs
+  # deploy — those belong to the stable cut.
+  prerelease:
+    needs: ci
+    if: needs.ci.outputs.shape == 'prerelease'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # v4.4.0 — full history + tags: goreleaser versions from the tag
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # v5.6.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27'
+      - name: Install goreleaser
+        run: >-
+          curl -fsSL
+          https://github.com/goreleaser/goreleaser/releases/download/v${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz
+          | sudo tar xz -C /usr/local/bin goreleaser
+      # build (not release): binaries only, versioned from the pushed
+      # tag — `testorama --version` prints vX.Y.Z-<pre>.N
+      - name: goreleaser build (5 targets)
+        run: goreleaser build --clean
+      - name: Stage binaries + checksums
+        run: |
+          mkdir -p dist-cli
+          find dist -type f \( -name testorama -o -name testorama.exe \) \
+            | while read -r bin; do
+                dir=$(dirname "$bin")
+                os=$(basename "$dir" | cut -d_ -f2)
+                arch=$(basename "$dir" | cut -d_ -f3 | sed 's/_v1//')
+                name="testorama_${os}_${arch}"
+                case "$os" in windows) name="$name.exe" ;; esac
+                cp "$bin" "dist-cli/$name"
+              done
+          cd dist-cli && sha256sum -- * > checksums.txt && cd ..
+          ls -l dist-cli
+      # v7.0.2 — 14 days like the BUILD:cli PR builds; the ghcr image is
+      # the durable install path if an RC outlives that
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: testorama-${{ github.ref_name }}
+          path: dist-cli/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Download instructions
+        run: |
+          echo "Prerelease binaries are attached to this run:"
+          echo "  gh run download ${GITHUB_RUN_ID} \
+          -n testorama-${GITHUB_REF_NAME} -D testorama-pre"
+          echo "Image: ${REGISTRY}/${GITHUB_REPOSITORY}:${GITHUB_REF_NAME}"
+
   docker:
-    # Multi-arch (linux/amd64+arm64) ghcr image: vX.Y.Z, X.Y, latest.
+    # Multi-arch (linux/amd64+arm64) ghcr image. Stable cuts get
+    # vX.Y.Z + X.Y + latest; prereleases get only their vX.Y.Z-<pre>.N
+    # tag (no promotion — `latest` never points at an RC).
     needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    env:
+      # 'true' only on stable cuts — gates the X.Y/latest promotion tags
+      PROMOTE: ${{ needs.ci.outputs.shape == 'stable' }}
     steps:
       # v4.4.0
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -113,7 +192,8 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # v6.2.0 — vX.Y.Z (raw tag), X.Y (semver major.minor), latest
+      # v6.2.0 — vX.Y.Z (raw tag) always; X.Y (semver major.minor) and
+      # latest only on stable cuts
       - id: meta
         uses: >-
           docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
@@ -121,8 +201,8 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ github.repository }}
           tags: |
             type=raw,value=${{ github.ref_name }}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=semver,pattern={{major}}.{{minor}},enable=${{ env.PROMOTE }}
+            type=raw,value=latest,enable=${{ env.PROMOTE }}
       # v7.4.0
       - uses: >-
           docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
@@ -136,8 +216,10 @@ jobs:
             VERSION=${{ github.ref_name }}
 
   docs:
-    # Docs deploy stays a separate job: pages-scoped permissions only.
+    # Docs deploy stays a separate job (pages-scoped permissions) and
+    # stable-only: prerelease cuts do not churn the public site.
     needs: ci
+    if: needs.ci.outputs.shape == 'stable'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -1,0 +1,250 @@
+# CLI snapshot builds for PRs (openspec: add-ci-build-labels):
+# a PR labeled BUILD:cli gets the full goreleaser build matrix
+# (linux/darwin x amd64/arm64 + windows/amd64 — the 5 release targets)
+# as a workflow-run artifact plus a marker-based PR comment with the
+# download instructions (wodore android.yml pattern: one comment per PR,
+# history of the last 5 builds, newest on top). Artifacts live 14 days
+# and are deleted when the PR closes. The label is a reviewer opt-in —
+# it never affects changelog content (see .github/labels.yml).
+name: build
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review # a draft PR labeled BUILD:cli builds on publish
+      - labeled
+      - closed
+
+# One build per PR: a new push supersedes (and cancels) the previous
+# run; the closed event takes over the group and cleans up.
+concurrency:
+  group: build-cli-${{ github.event.number }}
+  cancel-in-progress: true
+
+env:
+  GORELEASER_VERSION: '2.19.0'
+
+jobs:
+  cli:
+    name: CLI snapshot (BUILD:cli)
+    # not the closed event (that is the cleanup job) and only labeled,
+    # non-draft PRs — `labeled` fires for every label, the contains()
+    # gate is what actually selects BUILD:cli; `ready_for_review`
+    # builds a labeled draft the moment it is published.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action != 'closed' &&
+      !github.event.pull_request.draft &&
+      contains(github.event.pull_request.labels.*.name, 'BUILD:cli')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # marker-based comment upsert
+    steps:
+      # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # v5.6.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27'
+      - name: Install goreleaser
+        run: >-
+          curl -fsSL
+          https://github.com/goreleaser/goreleaser/releases/download/v${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz
+          | sudo tar xz -C /usr/local/bin goreleaser
+      - name: Short SHA (artifact name + comment)
+        run: echo "SHA8=${GITHUB_SHA::8}" >> "$GITHUB_ENV"
+      # --snapshot: no tag context, version string is disposable anyway
+      # (binaries report the goreleaser snapshot version, not a tag).
+      - name: goreleaser build --snapshot (5 targets)
+        run: goreleaser build --clean --snapshot
+      - name: Stage binaries + checksums
+        run: |
+          mkdir -p cli
+          find dist -type f \( -name testorama -o -name testorama.exe \) \
+            | while read -r bin; do
+                dir=$(dirname "$bin")
+                os=$(basename "$dir" | cut -d_ -f2)
+                arch=$(basename "$dir" | cut -d_ -f3 | sed 's/_v1//')
+                name="testorama_${os}_${arch}"
+                case "$os" in windows) name="$name.exe" ;; esac
+                cp "$bin" "cli/$name"
+              done
+          cd cli && sha256sum -- * > checksums.txt && cd ..
+          ls -l cli
+      # v7.0.2 — named per commit so the PR comment can point at it;
+      # deleted by the cleanup job when the PR closes (or after 14 days)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cli-${{ env.SHA8 }}
+          path: cli/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Comment binaries on the PR (single comment, last 5 builds)
+        # Upserts one marker-keyed comment per PR: newest build on top
+        # with the artifact table + gh download command, older builds
+        # compressed to one line each. History is serialized in a hidden
+        # HTML comment so the next run can rebuild it.
+        # v9.0.0
+        uses: >-
+          actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          SHA8: ${{ env.SHA8 }}
+        with:
+          script: |
+            const number = context.payload.pull_request.number;
+            const runId = context.runId;
+            const repo = context.repo.repo;
+            const owner = context.repo.owner;
+            const runUrl =
+              `${context.serverUrl}/${owner}/${repo}/actions/runs/${runId}`;
+            const sha = process.env.SHA8;
+            const stamp = new Date().toISOString()
+              .substring(0, 16).replace('T', ' ');
+
+            const marker = '<!-- testorama-cli-build -->';
+            const entry = { sha, runId, stamp };
+
+            const { data: comments } = await github.rest.issues
+              .listComments({
+                owner,
+                repo,
+                issue_number: number,
+                per_page: 100
+              });
+            const existing = comments.find(
+              c => c.user.login === 'github-actions[bot]' &&
+                c.body.includes(marker)
+            );
+
+            let history = [entry];
+            if (existing) {
+              const m = existing.body.match(
+                /<!-- testorama-cli-build-data (\[.*?\]) -->/s
+              );
+              if (m) {
+                try {
+                  const prior = JSON.parse(m[1]);
+                  history = [entry, ...prior.filter(e => e.sha !== sha)]
+                    .slice(0, 5);
+                } catch (e) {
+                  history = [entry];
+                }
+              }
+            }
+
+            const targets = [
+              ['linux/amd64', 'testorama_linux_amd64'],
+              ['linux/arm64', 'testorama_linux_arm64'],
+              ['darwin/amd64', 'testorama_darwin_amd64'],
+              ['darwin/arm64', 'testorama_darwin_arm64'],
+              ['windows/amd64', 'testorama_windows_amd64.exe']
+            ];
+            const table = [
+              '| Target | Binary |',
+              '| --- | --- |',
+              ...targets.map(([t, f]) => `| ${t} | \`${f}\` |`)
+            ].join('\n');
+
+            let lines = [
+              marker,
+              '### 📦 CLI snapshot builds',
+              '',
+              `**Latest** — \`${entry.sha}\` (${entry.stamp}) — `
+                + `[run ${runId}](${runUrl})`,
+              '',
+              table,
+              '',
+              '```',
+              `gh run download ${runId} -n cli-${entry.sha} `
+                + `-D testorama-cli`,
+              '```',
+              ''
+            ];
+            for (const e of history.slice(1)) {
+              const url =
+                `${context.serverUrl}/${owner}/${repo}`
+                + `/actions/runs/${e.runId}`;
+              lines.push(
+                `- \`${e.sha}\` (${e.stamp}) — [run](${url}): `
+                + `\`gh run download ${e.runId} -n cli-${e.sha}\``
+              );
+            }
+            if (history.length > 1) {
+              lines.push(
+                '',
+                `<sub>Latest ${history.length} builds — artifacts `
+                + 'expire after 14 days and are deleted when the PR '
+                + 'closes.</sub>'
+              );
+            }
+            lines.push(
+              `<!-- testorama-cli-build-data ${JSON.stringify(history)} -->`
+            );
+            const body = lines.join('\n');
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: number,
+                body
+              });
+            }
+
+  # PR closed/merged: delete this PR's cli-* artifacts (they are
+  # disposable snapshots — the released binaries come from release.yml).
+  cleanup:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # PR commit list — the SHAs ever built
+      actions: write # artifact deletion
+    steps:
+      # Match this PR by SHAs, not head_branch: branch names repeat
+      # across PRs (a collision would delete the OTHER PR's artifacts)
+      # and quotes in a branch name would break a jq string splice.
+      - name: Delete cli-* artifacts of this PR (by commit SHAs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Every BUILD:cli run built one of this PR's commits — delete
+          # exactly the cli-* artifacts whose workflow_run.head_sha is
+          # one of them (the sha list travels as a jq --argjson value,
+          # never spliced into a program).
+          shas=$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" \
+            --jq '.[].sha' | jq -Rsc 'split("\n")[:-1]')
+          echo "PR #${PR_NUMBER}: deleting cli-* artifacts of its commits"
+          gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/artifacts" \
+            --jq '.artifacts' \
+            | jq -r --argjson shas "$shas" \
+              '.[] | select(.name | startswith("cli-"))
+                 | select((.workflow_run.head_sha // "") as $s
+                     | ($shas | index($s)) != null)
+                 | .id' \
+            | while read -r id; do
+                [ -n "$id" ] && gh api --method DELETE \
+                  "repos/${GITHUB_REPOSITORY}/actions/artifacts/$id" \
+                  && echo "deleted artifact $id"
+              done

@@ -20,6 +20,14 @@
       goreleaser snapshot; actionlint or careful YAML review; SHA-pin any new
       actions (marocchino/sticky-pull-request-comment style approach or
       github-script — prefer github-script like wodore, zero new third-party)
-- [ ] 2.3 Review, fix, test-verify, commit — review/fix/test done (scratch
-      rc1→rc2→stable sequence green); the commit itself is deferred: the
-      orchestrator's zone rules forbid committing in the shared worktree
+- [x] 2.3 Review, fix, test-verify, commit — review/fix/test done (scratch
+      rc1→rc2→stable sequence green); fix round applied (7 findings:
+      41-char github-script pin replaced with the API-verified v9.0.0
+      commit SHA, ready_for_review added to build.yml+docker.yml, cleanup
+      switched from head_branch to this PR's commit SHAs via jq --argjson,
+      split_entries raises on malformed sections + blank-line mangle
+      test, heredoc transport newline-sanitized via just replace(),
+      release.md rebase-merge + unlabeled-staleness caveats, single
+      ::error:: annotation in the tag guard); the commit itself is
+      deferred: the orchestrator's zone rules forbid committing in the
+      shared worktree

@@ -22,10 +22,11 @@ owner = "burgdev"
 repo = "testorama"
 
 [git]
-# Only strict vX.Y.Z tags version the changelog — pre-release tags
-# (v1.2.3-rc1, testo/edge, …) stay invisible, and just release refuses
-# them outright (guard before the version math).
-tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+# Stable vX.Y.Z and prerelease vX.Y.Z-(rc|beta|alpha).N tags version the
+# changelog; anything else (testo/edge, …) stays invisible. Prerelease
+# sections are transient — just release notes each one and the stable
+# cut folds them into the stable section (scripts/changelog-prerelease.py).
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+(-(rc|beta|alpha)\\.[0-9]+)?$"
 sort_commits = "newest"
 # PR titles are prose (PR convention: imperative, capitalized), so no
 # conventional-commit parsing — grouping is 100% label-driven.

@@ -1,5 +1,6 @@
-# Label taxonomy — three orthogonal axes + two flags
-# (openspec: add-ci-release; details in docs/how-to/release.md)
+# Label taxonomy — three orthogonal axes + flags
+# (openspec: add-ci-release, add-ci-build-labels; details in
+# docs/how-to/release.md)
 #
 #   type:*     exactly one, REQUIRED on every PR — sets the changelog group
 #   BREAKING   optional flag (UPPERCASE — a modifier, not an axis value):
@@ -9,6 +10,9 @@
 #              = domain:api, …) and the operator callout (domain:db)
 #   INTERNAL   optional flag (UPPERCASE — a modifier, not an axis value) —
 #              PR is skipped from every changelog
+#   BUILD:*    optional CI trigger flags (UPPERCASE, orthogonal to the
+#              axes): BUILD:docker / BUILD:cli gate PR builds and the
+#              edge image — they never affect changelog content
 #
 # Seed a fresh repository with (gh >= 2.x):
 #   gh label create 'BREAKING' --description '…' --color d73a4a …
@@ -25,6 +29,20 @@ labels:
       Not changelog-worthy (internal housekeeping) — skipped from
       CHANGELOG.md and every changelogs/*.md
     color: "444444"
+
+  # --- CI build triggers (uppercase flags, orthogonal to the axes) ---
+  # Reviewer opt-ins, not changelog input: a BUILD:* label never changes
+  # an entry's group (the type:* axis owns that).
+  - name: BUILD:docker
+    description: >-
+      Build the container image on this PR (build-only check, no push)
+      and refresh the :edge image when it merges
+    color: 1f6feb
+  - name: BUILD:cli
+    description: >-
+      Build the 5-target CLI snapshot on this PR — binaries + checksums
+      land in a PR comment (14-day retention, deleted on close)
+    color: "39b0c4"
 
   # --- axis 1: type (required, exactly one) ---------------------------
   # Multiple type labels are priority-resolved (parser order = breaking >

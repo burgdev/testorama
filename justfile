@@ -173,32 +173,75 @@ demo-clean:
     @echo "demo: removed .demo/ and examples/python/.allure-results"
 
 ### release ### — one-command release prep, CI does the publishing
-# (openspec: add-ci-release; full guide in docs/how-to/release.md)
+# (openspec: add-ci-release, add-ci-build-labels; full guide in
+# docs/how-to/release.md)
 #
-# `just release [major|minor|patch]`:
+# `just release [major|minor|patch] [--pre rc|beta|alpha]`:
 #   1. computes the next version from the latest strict vX.Y.Z tag
-#      (v0.0.0 base; a pre-release tag like v1.2.3-rc1 as the latest tag
-#      aborts with a clear error — the release flow only cuts stable tags)
+#      (v0.0.0 base; prerelease tags never feed the version math).
+#      Without --pre that's the stable vX.Y.Z; with --pre it is
+#      vX.Y.Z-<pre>.N where N = max existing prerelease number of the
+#      TARGET version + 1 (v0.3.0-rc.1 → v0.3.0-rc.2; fresh target →
+#      v0.3.0-rc.1) — see docs/how-to/release.md > Prereleases.
 #   2. git-cliff rewrites CHANGELOG.md and every non-empty changelogs/*.md
 #      for the new tag (labels come from the GitHub API — export
-#      GITHUB_TOKEN first). A domain changelog with no matching PRs is
-#      not written, and an existing one that renders empty is removed —
-#      untouched domains stay out of the repo until their first PR.
+#      GITHUB_TOKEN first), then scripts/changelog-prerelease.py applies
+#      the prerelease lifecycle: a prerelease cut keeps its section with
+#      an auto pre-release note under the header; the stable cut folds
+#      all same-version prerelease sections into it (union of entries,
+#      dedup by PR number — the long-run changelog shows stable sections
+#      only). A domain changelog with no matching PRs is not written, and
+#      an existing one that renders empty is removed — untouched domains
+#      stay out of the repo until their first PR.
 #   3. warns when BREAKING-labeled PRs are merged below the chosen level
 #      (bump rules: 0.x → breaking means MINOR; 1.0+ → MAJOR)
-#   4. commits "Release vX.Y.Z" + creates the annotated tag — and NEVER
-#      pushes. Review, then: git push origin <branch> vX.Y.Z — the tag push
-#      triggers .github/workflows/release.yml (binaries, ghcr, GitHub
-#      Release with cliff notes, docs deploy).
-release level="patch":
+#   4. commits "Release <tag>" + creates the annotated tag — and NEVER
+#      pushes. Review, then: git push origin <branch> <tag> — the tag
+#      push triggers .github/workflows/release.yml. Stable cuts get the
+#      full flow (binaries + GitHub Release + ghcr vX.Y.Z/X.Y/latest +
+#      docs); prereleases get run-artifact binaries + the ghcr <tag>
+#      image ONLY — no GitHub Release object, no promotion, no docs.
+release *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    # just hands recipe args to shebang recipes via interpolation only.
+    # Route them through a quoted heredoc (body is never parsed as code)
+    # instead of interpolating into the script — a stray argument can't
+    # become shell syntax. Newlines are stripped from the interpolation
+    # first: a newline in an arg could smuggle a fake JUST_ARGS delimiter
+    # line and end the heredoc early, so replace() keeps the transport a
+    # single line (quotes and $() stay inert inside the quoted heredoc).
+    read -r -a argv <<'JUST_ARGS'
+    {{replace(args, "\n", " ")}}
+    JUST_ARGS
+    set -- "${argv[@]}"
+
+    die() { echo "release: $*" >&2; exit 1; }
 
     command -v git-cliff >/dev/null 2>&1 || { \
         echo "release: git-cliff is not installed — https://git-cliff.org (docs/how-to/release.md)"; exit 1; }
-    case "{{level}}" in
-        major|minor|patch) ;;
-        *) echo "release: level must be major, minor or patch (got '{{level}}')"; exit 1 ;;
+    command -v python3 >/dev/null 2>&1 || { \
+        echo "release: python3 is not installed — the changelog prerelease lifecycle needs it"; exit 1; }
+
+    # Arguments: an optional level (major|minor|patch, default patch) and
+    # an optional --pre <channel>. Order-free; unknown args abort.
+    level=""
+    pre=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --pre)
+                [ $# -ge 2 ] || die "--pre needs a channel: --pre rc|beta|alpha"
+                pre="$2"; shift 2 ;;
+            major|minor|patch)
+                [ -z "$level" ] || die "level given twice ('$level' and '$1')"
+                level="$1"; shift ;;
+            *) die "unrecognized argument '$1' — usage: just release [major|minor|patch] [--pre rc|beta|alpha]" ;;
+        esac
+    done
+    [ -n "$level" ] || level=patch
+    case "$pre" in
+        ""|rc|beta|alpha) ;;
+        *) die "--pre channel must be rc, beta or alpha (got '$pre')" ;;
     esac
     if [ -z "${GITHUB_TOKEN:-}" ]; then
         echo "release: GITHUB_TOKEN is not set — changelog labels are read from the GitHub API."
@@ -206,29 +249,36 @@ release level="patch":
         exit 1
     fi
 
-    # Latest vX.Y.Z tag = bump base (v0.0.0 before the first release).
-    # Strict-shape guard BEFORE the version math: a v1.2.3-rc1 as the
-    # latest tag would leak "3-rc1" into the arithmetic below and abort
-    # cryptically (and the tag_pattern in cliff*.toml would ignore it).
-    cur=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -1)
+    # Latest STRICT vX.Y.Z tag = bump base (v0.0.0 before the first
+    # release). Prerelease tags are filtered out here on purpose: they
+    # never feed the version math (and the tag_pattern in cliff*.toml
+    # renders their sections only during their own lifecycle).
+    cur=$(git tag --list | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } \
+        | sort -V | tail -1)
     [ -n "$cur" ] || cur=v0.0.0
-    if ! printf '%s' "$cur" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-        echo "release: latest tag '$cur' is not a strict vX.Y.Z tag —"
-        echo "         just release only cuts stable releases; remove or move pre-release tags first"
-        echo "         (docs/how-to/release.md)"
-        exit 1
-    fi
     git rev-parse -q --verify HEAD >/dev/null
     if ! git diff-index --quiet HEAD --; then
         echo "release: working tree has tracked changes — commit or stash first"; exit 1
     fi
     IFS=. read -r M m p <<<"${cur#v}"
 
-    next="v$((M+1)).0.0"
-    [ "{{level}}" = minor ] && next="v$M.$((m+1)).0"
-    [ "{{level}}" = patch ] && next="v$M.$m.$((p+1))"
-    if git rev-parse -q --verify "refs/tags/$next" >/dev/null; then
-        echo "release: tag $next already exists"; exit 1
+    base="v$((M+1)).0.0"
+    [ "$level" = minor ] && base="v$M.$((m+1)).0"
+    [ "$level" = patch ] && base="v$M.$m.$((p+1))"
+
+    if [ -n "$pre" ]; then
+        # Prerelease: N = max existing <base>-<pre>.* + 1 (1 when none).
+        if git rev-parse -q --verify "refs/tags/$base" >/dev/null; then
+            die "stable tag $base already exists — prereleases target the NEXT version; pick a higher level"
+        fi
+        last=$(git tag --list "$base-$pre.*" | sed "s|^$base-$pre\.||" \
+            | { sort -n | tail -1 || true; })
+        next="$base-$pre.$(( ${last:-0} + 1 ))"
+    else
+        next="$base"
+        if git rev-parse -q --verify "refs/tags/$next" >/dev/null; then
+            die "tag $next already exists"
+        fi
     fi
 
     # BREAKING-label gate: list BREAKING-labeled PRs merged since the base
@@ -250,18 +300,32 @@ release level="patch":
     fi
     required=minor
     [ "$M" -ge 1 ] && required=major
-    if [ -n "$breaking_prs" ] && [ "$(rank "{{level}}")" -lt "$(rank "$required")" ]; then
-        echo "release: ⚠️  BREAKING-labeled PRs merged but level '{{level}}' is below the required '$required':"
+    if [ -n "$breaking_prs" ] && [ "$(rank "$level")" -lt "$(rank "$required")" ]; then
+        echo "release: ⚠️  BREAKING-labeled PRs merged but level '$level' is below the required '$required':"
         echo "$breaking_prs"
         read -r -p "release: bump to $next anyway? [y/N] " ans
         [ "$ans" = "y" ] || { echo "release: aborted"; exit 1; }
     elif [ -n "$breaking_prs" ]; then
-        echo "release: BREAKING-labeled PRs included, level '{{level}}' covers the required '$required':"
+        echo "release: BREAKING-labeled PRs included, level '$level' covers the required '$required':"
         echo "$breaking_prs"
     fi
 
     echo "release: $cur → $next — regenerating CHANGELOG.md + changelogs/"
     git-cliff --config cliff.toml --tag "$next" -o CHANGELOG.md
+
+    # Prerelease lifecycle: a prerelease cut KEEPS its section (with the
+    # auto note) and folds any older prerelease tags that re-rendered;
+    # a stable cut folds everything into its own section — and when the
+    # unreleased range was empty (stable cut right after the last rc,
+    # no commits in between) cliff renders no new section at all, so
+    # the fold synthesizes it from the rc sections.
+    if [ -n "$pre" ]; then
+        fold_args=(--keep-version "${base#v}")
+    else
+        fold_args=(--fold-into "${next#v}")
+    fi
+    python3 scripts/changelog-prerelease.py fold --file CHANGELOG.md \
+        ${fold_args[@]+"${fold_args[@]}"}
 
     # Per-domain changelogs: each config filters to its domain:X label.
     # A render with no version sections (no matching PRs ever) leaves the
@@ -273,6 +337,13 @@ release level="patch":
         name=${pair%%:*}; dom=${pair##*:}
         git-cliff --config "cliff-$dom.toml" --tag "$next" -o "$tmp"
         if grep -Eq '^[[:space:]]*## ' "$tmp"; then
+            if [ -n "$pre" ]; then
+                python3 scripts/changelog-prerelease.py fold --file "$tmp" \
+                    --keep-version "${base#v}"
+            else
+                python3 scripts/changelog-prerelease.py fold --file "$tmp" \
+                    --fold-into "${next#v}"
+            fi
             mkdir -p changelogs && mv "$tmp" "changelogs/$name.md"
         else
             rm -f "changelogs/$name.md"
@@ -291,7 +362,11 @@ release level="patch":
     echo "release: $next committed and tagged (NOT pushed). Next steps:"
     echo "  1. review:    git show $next"
     echo "  2. publish:   git push origin $(git branch --show-current) $next"
-    echo "  3. CI:        release.yml builds binaries + ghcr image + GitHub Release + docs"
+    if [ -n "$pre" ]; then
+        echo "  3. CI:        release.yml — binaries on the run + ghcr image $next (no GitHub Release, no X.Y/latest promotion)"
+    else
+        echo "  3. CI:        release.yml builds binaries + ghcr image + GitHub Release + docs"
+    fi
 
 ### web ### — SPA workspace (openspec: add-ui-shell)
 # Node is a BUILD-time dependency only, never at runtime: `just web-build`

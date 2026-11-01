@@ -22,6 +22,8 @@ with no type label fall back to 🌀 Others — nothing is silently dropped.
 `BREAKING` and `INTERNAL` are uppercase on purpose: they are modifiers,
 not axis values — `BREAKING` never changes *which* type group an entry
 would land in (it overrides it) and `INTERNAL` is a pure skip flag.
+The `BUILD:*` labels (below) are uppercase for the same reason: they
+are CI triggers, orthogonal to every axis.
 
 ### Multiple type labels — priority, not duplication
 
@@ -67,6 +69,51 @@ these files as pages (`just docs-changelogs` materializes
 `docs/changelog/*.md`; domains without a changelog get a placeholder
 page).
 
+## PR build labels
+
+Two opt-in labels put build artifacts in the reviewer's hands (wodore
+pattern). They never affect changelog content — a `BUILD:*` PR still
+carries its normal `type:*`/`domain:*` labels. Removing a label does
+not retract a check that already ran — it stays on the PR until it
+closes, and pushes while unlabeled build nothing; re-add the label to
+rebuild (its `labeled` event fires the workflow again).
+
+### `BUILD:docker` — image builds
+
+- **On the PR:** a build-only docker check (multi-arch, no registry
+  push, no auth) — reviewers see the image build without registry
+  pollution.
+- **On merge to `main`:** the rolling `edge` image is refreshed **only
+  if the merged PR carried the label** — the workflow resolves the PR
+  behind a main push via the GitHub API and skips unlabeled merges.
+  Merges without the label build nothing (that is the CI saving).
+  Caveat: that lookup matches the PR's commits, so a **rebase merge**
+  (rewritten SHAs) can resolve no PR at all — the edge build is then
+  skipped; refresh it with the manual fallback below.
+- **Fallback:** *Actions → docker → Run workflow* with **add_edge**
+  builds/pushes `edge` manually (also the path for direct pushes to
+  main, which have no PR to resolve labels from).
+
+### `BUILD:cli` — binary snapshot builds
+
+A PR labeled `BUILD:cli` builds the full release target matrix
+(linux/darwin × amd64/arm64 + windows/amd64 — 5 targets) with
+`goreleaser build --snapshot` plus `checksums.txt`:
+
+- the binaries are uploaded as a run artifact `cli-<sha8>`
+  (14-day retention),
+- a **single PR comment** (marker-based upsert, newest on top) lists
+  the latest of the last 5 builds: commit, target table, run link and
+  the `gh run download <run> -n cli-<sha8> -D testorama-cli` command
+  (GitHub login required to download),
+- when the PR closes or merges, its `cli-*` artifacts are deleted
+  (snapshots are disposable — released binaries come from the release
+  flow),
+- pushes while labeled rebuild automatically; the label can be added
+  any time — the `labeled` event triggers the build.
+
+Draft PRs build nothing; publish the draft first.
+
 ## `just release` — the local half
 
 ```console
@@ -83,8 +130,9 @@ What it does:
 
 1. Computes the next version from the latest **strict** `vX.Y.Z` tag
    (`v0.0.0` before the first release) — `major`, `minor` or `patch`.
-   If the latest tag is not strict (`v1.2.3-rc1`), it aborts with a clear
-   error: the release flow only cuts stable tags.
+   Prerelease tags never feed the version math: the bump base is the
+   latest stable tag, always. With `--pre <channel>` the target becomes
+   that version's next prerelease instead (below).
 2. `git-cliff --tag vX.Y.Z -o` regenerates **CHANGELOG.md** and every
    non-empty **changelogs/\*.md** for the new tag (the level is explicit;
    git-cliff's auto-bump is not used). Empty domain renders leave no
@@ -109,19 +157,85 @@ What it does:
 The warning lists the offending PRs and requires an explicit `y` to
 proceed.
 
+## Prereleases — `--pre rc|beta|alpha`
+
+Ship an RC before the stable cut. The level stays explicit — the target
+version is the same bump a stable cut would make, then the next
+prerelease number **of that target version**:
+
+```console
+$ export GITHUB_TOKEN="$(gh auth token)"
+$ just release minor --pre rc      # v0.1.0 → target v0.2.0 → tag v0.2.0-rc.1
+…
+$ just release minor --pre rc      # again: v0.2.0-rc.1 exists → v0.2.0-rc.2
+…
+$ just release minor               # the stable cut: v0.2.0 (folds the RCs)
+```
+
+### What a prerelease publishes — and deliberately does not
+
+| | stable `vX.Y.Z` | prerelease `vX.Y.Z-<pre>.N` |
+| --- | --- | --- |
+| Binaries | GitHub Release assets | run artifacts only (`gh run download <run> -n testorama-<tag>`) |
+| ghcr image | `vX.Y.Z`, `X.Y`, `latest` | `vX.Y.Z-<pre>.N` only — **no promotion**: `latest` never points at an RC |
+| GitHub Release | yes (notes = the folded changelog section) | **none** — no release object for prereleases |
+| Docs deploy | yes | no (prereleases don't churn the public site) |
+
+Why no GitHub Release object: an RC's release *notes* would duplicate
+the changelog section (transient by design — it disappears in the fold
+below), and a Release object would immediately invite `latest`-style
+pointers at a disposable build. Instead the binaries live on the CI run
+(14-day retention, like the `BUILD:cli` PR builds) and the ghcr image
+is the durable install path — `docker run ghcr.io/burgdev/testorama:vX.Y.Z-rc.N`.
+Everything about an RC is findable from the tag and the run; nothing
+needs cleanup at the stable cut.
+
+### Changelog lifecycle: transient sections, fold on stable
+
+Each prerelease gets **its own changelog section** — `## [X.Y.Z-rc.N] -
+date`, diffing against the previous prerelease of the same version —
+with an auto-note directly under the header:
+
+> Pre-release (rc) — not the stable cut; artifacts on the CI run,
+> image tagged vX.Y.Z-rc.N
+
+So RC reviewers see exactly what changed between RCs; nothing is
+overwritten. Because `just release` re-renders the changelog from tags
+every time, git-cliff would keep re-rendering prerelease sections of
+older releases forever — `scripts/changelog-prerelease.py` (run by the
+recipe) applies the lifecycle rules instead:
+
+- **prerelease cut:** keep the target version's prerelease sections
+  (with the note); fold away prerelease sections of every other
+  version (their entries already live in the released stable sections),
+- **stable cut:** fold **all** same-version prerelease sections into the
+  single `## [X.Y.Z]` section — union of entries, deduplicated by PR
+  number — and drop the prerelease sections and their notes. The
+  long-run changelog shows stable sections only; RC sections exist
+  transiently while the RCs iterate.
+
+The stable GitHub Release notes are extracted from that folded
+`CHANGELOG.md` section (release.yml), so they match the changelog
+byte-for-byte and include every RC-era PR.
+
 ## What CI publishes — the remote half
 
-Pushing the `vX.Y.Z` tag triggers `.github/workflows/release.yml`:
+Pushing a `vX.Y.Z` (or `vX.Y.Z-<pre>.N`) tag triggers
+`.github/workflows/release.yml`; the `ci` guard classifies the shape
+and the jobs split accordingly:
 
-| Job | Publishes |
-| --- | --- |
-| `ci` | tag-shape guard (strict `vX.Y.Z` only — a pushed `v1.2.3-rc1` is rejected here with a clear error), then `just ci` (fmt + lint + race tests + build) — gate for everything below |
-| `goreleaser` | Binaries for linux/darwin × amd64/arm64 + windows/amd64 (`tar.gz`, `zip` on windows), `checksums.txt`, and the GitHub Release with git-cliff-generated notes |
-| `docker` | Multi-arch ghcr.io image tagged `vX.Y.Z`, `X.Y`, `latest` (version injected via `--build-arg`, `testo` symlink included) |
-| `docs` | Zensical site → GitHub Pages (own job, pages-scoped permissions) |
+| Job | stable `vX.Y.Z` | prerelease `vX.Y.Z-<pre>.N` |
+| --- | --- | --- |
+| `ci` | tag-shape guard (strict `vX.Y.Z` or `vX.Y.Z-(rc\|beta\|alpha).N` only — a pushed `v1.2.3-weird` is rejected here with a clear error), then `just ci` (fmt + lint + race tests + build) — gate for everything below | same |
+| `goreleaser` | Binaries for linux/darwin × amd64/arm64 + windows/amd64 (`tar.gz`, `zip` on windows), `checksums.txt`, and the GitHub Release whose notes are the folded changelog section of `CHANGELOG.md` | — (the `prerelease` job runs instead) |
+| `prerelease` | — | `goreleaser build` of the same 5 targets + `checksums.txt` uploaded to the run as `testorama-<tag>` (14-day retention) — **no GitHub Release object** |
+| `docker` | Multi-arch ghcr.io image tagged `vX.Y.Z`, `X.Y`, `latest` (version injected via `--build-arg`, `testo` symlink included) | ghcr.io image tagged `vX.Y.Z-<pre>.N` only — no `X.Y`/`latest` promotion |
+| `docs` | Zensical site → GitHub Pages (own job, pages-scoped permissions) | — (no docs churn on prereleases) |
 
-Every push to `main` additionally refreshes the rolling `edge` image
-(`.github/workflows/docker.yml`). Binaries and images report their
+Every push to `main` **whose merged PR carried `BUILD:docker`**
+additionally refreshes the rolling `edge` image
+(`.github/workflows/docker.yml`; manual fallback: workflow_dispatch
+with the `add_edge` input). Binaries and images report their
 version: `testorama --version` prints the tag on release images and
 `edge-<short sha>` on edge images (ldflags-injected); local builds fall
 back to `dev-<sha>` or `dev`.
@@ -131,7 +245,8 @@ back to `dev-<sha>` or `dev`.
 - **Labels** — seed from `.github/labels.yml` (e.g. with
   `gh label create`, or [crazy-max/ghaction-github-labeler]). `BREAKING`,
   `INTERNAL` and most `type:*` labels already exist on GitHub; the
-  `domain:*` set and `type:deprecation` still need seeding.
+  `domain:*` set, `type:deprecation` and the `BUILD:*` pair still need
+  seeding.
 - **GitHub Pages** — enable *Source: GitHub Actions* in repo Settings →
   Pages (the docs job uses the actions deployment).
 - **Registry** — nothing: `GITHUB_TOKEN` with `packages: write` pushes to

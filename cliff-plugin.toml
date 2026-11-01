@@ -28,7 +28,11 @@ owner = "burgdev"
 repo = "testorama"
 
 [git]
-tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+# Stable vX.Y.Z and prerelease vX.Y.Z-(rc|beta|alpha).N tags version the
+# changelog — anything else (testo/edge, weird shapes) stays invisible.
+# Prerelease sections are transient: just release notes them, and the
+# stable cut folds them away (scripts/changelog-prerelease.py).
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+(-(rc|beta|alpha)\\.[0-9]+)?$"
 sort_commits = "newest"
 conventional_commits = false
 filter_unconventional = false
