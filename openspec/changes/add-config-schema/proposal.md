@@ -15,7 +15,9 @@ VS Code/Zed/neovim) provides via JSON Schema. Runtime validation already ships
   .taplo.toml associates testorama.toml + docs examples with the schema
 - Schema describes every section/key incl. env-only knobs as readOnly notes;
   hover documentation from field doc-comments
-- configuration.md "Editor support" section; stable schema URL with docs pass 2
+- configuration.md "Editor support" section; schema SERVED by the docs site at
+  https://testorama.burgdev.ch/schemas/config.v1.json (static /schemas/ path,
+  no nav link; redirect-friendly if a dedicated domain comes later)
 
 ## Capabilities
 
