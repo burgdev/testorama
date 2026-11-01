@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/metrics"
 )
 
 // LaunchMeta is the launch row the report is synthesized from.
@@ -288,6 +289,13 @@ func (st *store) results(ctx context.Context, launch string) ([]ResultRow, error
 		if err := attRows.Scan(&a.ResultID, &a.Name, &a.Mime, &a.Size, &a.Hash, &a.Ref); err != nil {
 			return nil, fmt.Errorf("reports: scan attachment: %w", err)
 		}
+		// Serving transparency (add-metric-history): the +metrics MIME
+		// marker survives verbatim in the DB (its job is ingest-side carrier
+		// detection); the synthesized viewer data presents the base type so
+		// the vendored viewer (prefix-matches text/, exact-matches
+		// application/json) renders metric attachments exactly like any
+		// other CSV/JSON.
+		a.Mime = metrics.NormalizeServeMime(a.Mime)
 		if i, ok := byID[a.ResultID]; ok {
 			out[i].Attachments = append(out[i].Attachments, a)
 		}

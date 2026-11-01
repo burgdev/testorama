@@ -69,6 +69,7 @@ sweep still marks its own reference set from the ref rows, never from the refcou
   | `result_rows` — result rows | with their raw + 30 d grace | launch keeps counters/verdict/properties + "raw pruned" tombstones |
   | `launch_rows` — launch metadata rows | 365 d | counters already live in aggregates |
   | aggregates / case stats | **forever** | tiny; power trends, flaky, history synthesis |
+  | metrics — scalar rows + per-run summaries | **forever** | case_aggregates sibling (reduce at ingest); dense point rows (wide-CSV columns, JSON `points[]`, long-CSV rows carrying a `t` value) prune with their result/blob — the summaries keep the trend |
 
   Rendered reports (artifact mode) are **self-contained** — they stay fully usable until their
   own `reports` TTL (30 d) even after the raw beneath them is purged.
@@ -165,8 +166,12 @@ snapshotted** (re-provisioned post-restore — 09 secrets lifecycle).
 **Rebuild exclusion list (authoritative — referenced by 08/09; what a rebuild does NOT
 restore):** (1) **secrets** — re-provisioned post-restore (09); (2) **audit history** —
 DB-only, 180 d retention (08); (3) **non-derivable state newer than the last snapshot** —
-≤ 24 h window by default, tightenable via `snapshot_interval` (09). Everything else
-re-derives from raw + newest snapshot.
+≤ 24 h window by default, tightenable via `snapshot_interval` (09); (4) **metric history
+beyond attachment retention** — `metric_rows` scalars, `metric_run_summaries` and
+`metric_chart_prefs` become non-derivable once their attachment blob prunes (the dense
+points that could re-derive them are gone); a rebuild replays raw but MUST NOT wipe
+these tables (they are excluded from rebuild deletes; snapshot export/import coverage
+tracks with add-state-snapshots). Everything else re-derives from raw + newest snapshot.
 
 ## Failure modes
 

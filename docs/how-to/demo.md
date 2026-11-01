@@ -90,6 +90,41 @@ The watcher log (`.demo/agent.log`) shows the live protocol end to end:
 launch create, batch uploads with per-batch counters, and the explicit
 finish.
 
+## Metrics history
+
+The demo suite exercises Testorama's metric-history lane (see
+[Collect metric history](metrics.md)): the login test reports `boot_ms` (a
+scalar via the long-CSV helper), the search test streams `battery_v` (a
+dense wide CSV declared `text/csv+metrics`), and the cart test sends a
+JSON envelope (`app_state`, declared `application/json+metrics`). The
+producing tests carry a `metrics` tag and `@allure.label("env", …)` so
+grouped charts are demoable, and `environment.properties` ships
+`serial_number` — group by `env.serial_number` or `label.env` and get real
+buckets.
+
+Extraction is **off by default**; flip the demo project's toggle once the
+server is up (the `demo-serve` step leaves it running):
+
+```console
+$ curl -X PUT http://127.0.0.1:8080/api/v1/projects/demo/metrics/settings \
+    -H 'Content-Type: application/json' \
+    -d '{"mode": "auto", "dims": [{"key": "device", "class": "identity"}]}'
+$ just demo-live        # or demo-all for the full tour
+```
+
+Then query the trend and the per-run summaries:
+
+```console
+$ curl -s 'http://127.0.0.1:8080/api/v1/projects/demo/metrics/series?name=boot_ms&group_by=env.serial_number'
+$ curl -s http://127.0.0.1:8080/api/v1/projects/demo/metrics
+```
+
+The registry lists all three carriers' metrics (`boot_ms` scalar number,
+`battery_v` dense series with p95 summaries, `app_state` state); the plot
+page lands with the native UI (slice 2) — the API is the slice-1 surface.
+In the report viewer the metric attachments render as ordinary CSV/JSON
+(the `+metrics` marker is dropped at the serving boundary).
+
 ## Deterministic runs: DEMO_SEED
 
 The flaky test draws from a session RNG (`random.random() < 0.3`). Set

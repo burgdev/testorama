@@ -30,6 +30,7 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
+	mh "github.com/burgdev/testorama/internal/metrics"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/storage"
@@ -67,11 +68,12 @@ type Options struct {
 
 // Service runs the ingest pipeline against the DB and storage.
 type Service struct {
-	db    *db.DB
-	st    storage.Storage
-	opt   Options
-	log   *slog.Logger
-	cases *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
+	db      *db.DB
+	st      storage.Storage
+	opt     Options
+	log     *slog.Logger
+	cases   *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
+	metricx *mh.Extractor        // post-store metric extraction (add-metric-history)
 }
 
 // NewService builds a Service.
@@ -80,7 +82,8 @@ func NewService(d *db.DB, st storage.Storage, opt Options) *Service {
 		opt.DiskCapRatio = 0.90
 	}
 	return &Service{db: d, st: st, opt: opt, log: slog.Default(),
-		cases: testcase.NewMaintainer(d, nil)}
+		cases:   testcase.NewMaintainer(d, nil),
+		metricx: mh.NewExtractor(d, nil)}
 }
 
 // AttachMetrics wires the observability plane (spec 11) after
@@ -503,8 +506,17 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// The pass carries its own stage name — "emit" belongs to the outbox
 	// writes above, not to the blob pass.
 	actx, attSpan := obs.StartIngestStage(sctx, "attachments")
-	s.storeAttachments(actx, p.projectID, p.launch.ID, commit.staged, parsed, commit.results)
+	metricAtts := s.storeAttachments(actx, p.projectID, p.launch.ID, commit.staged, parsed, commit.results)
 	obs.EndOK(attSpan)
+
+	// --- 5b. Metric extraction (add-metric-history): the post-store
+	// transform-hook lane. Per attachment, behind the per-project toggle
+	// (off | auto | strict, default OFF). Best-effort by contract: a parse
+	// failure or DB hiccup logs inside the extractor — extraction never
+	// fails the upload, the attachment stays a normal attachment.
+	if s.metricx != nil {
+		s.metricx.Extract(actx, p.projectID, p.launch.ID, metricAtts)
+	}
 
 	// --- 6. Response view (fresh counters from the commit).
 	view, verr := s.loadLaunchView(ctx, p.launch.ID)
@@ -828,10 +840,19 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	}
 
 	// Launch properties (file/executor provenance; known keys stay).
+	// source=file rows UPDATE in place: environment.properties re-uploads
+	// carry the launch's current state (a CI retry reusing the ref must not
+	// keep attempt 1's ci.exit_code forever); every other source keeps its
+	// first value.
 	for _, prop := range launchProps {
+		const conflictNothing = `ON CONFLICT (launch_id, key, source) DO NOTHING`
+		conflict := conflictNothing
+		if prop.Source == "file" {
+			conflict = `ON CONFLICT (launch_id, key, source) DO UPDATE SET value = excluded.value`
+		}
 		if _, err := tx.ExecContext(ctx, q(`
 			INSERT INTO launch_properties (launch_id, key, value, source)
-			VALUES (?, ?, ?, ?) ON CONFLICT (launch_id, key, source) DO NOTHING`),
+			VALUES (?, ?, ?, ?) `+conflict),
 			p.launch.ID, prop.Key, prop.Value, prop.Source); err != nil {
 			return out, fmt.Errorf("insert launch_property %s: %w", prop.Key, err)
 		}
@@ -1224,12 +1245,23 @@ type attLink struct {
 // attachment ref rows. Same-batch refs link directly; attachments that
 // arrive apart from their result — in an earlier or a later batch — link by
 // source name within the launch scope (out-of-order tolerance, spec 02).
+// The pass additionally collects every stored attachment for the metrics
+// extraction hook (add-metric-history) — content plus declared mime with
+// the +metrics marker preserved verbatim (its job is ingest-side).
 func (s *Service) storeAttachments(ctx context.Context, projectID, launchID string,
-	staged []stagedFile, parsed []parsedFile, results []model.Result) {
+	staged []stagedFile, parsed []parsedFile, results []model.Result) []mh.Attachment {
 	now := nowMillis()
 	byBase := map[string]int{} // base name → staged index
 	for i := range staged {
 		byBase[path.Base(staged[i].input.Name)] = i
+	}
+	var metricAtts []mh.Attachment
+	collected := func(resultFile, source, name, mime string, content []byte) {
+		if s.metricx == nil {
+			return
+		}
+		metricAtts = append(metricAtts, mh.Attachment{
+			ResultFile: resultFile, Name: name, Source: source, Mime: mime, Content: content})
 	}
 
 	// Results carrying attachment refs: same-batch bytes, or a file that
@@ -1253,6 +1285,7 @@ func (s *Service) storeAttachments(ctx context.Context, projectID, launchID stri
 			}
 			s.storeAttachmentBlob(ctx, projectID, launchID, content, hash,
 				att.Name, att.Type, resultID, r.Source, now)
+			collected(r.Source, att.Source, att.Name, att.Type, content)
 		}
 	}
 
@@ -1268,8 +1301,10 @@ func (s *Service) storeAttachments(ctx context.Context, projectID, launchID stri
 		for _, link := range s.resultsReferencingAttachment(ctx, launchID, base) {
 			s.storeAttachmentBlob(ctx, projectID, launchID, st.input.Content, st.hash,
 				link.name, link.mime, link.resultID, link.resultFile, now)
+			collected(link.resultFile, base, link.name, link.mime, st.input.Content)
 		}
 	}
+	return metricAtts
 }
 
 // storeAttachmentBlob puts the content-addressed blob (rewrite-always

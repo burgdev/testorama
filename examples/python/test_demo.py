@@ -15,9 +15,13 @@ Composition (the numbers the report viewer should show after a run):
        (+ 1 flaky case in Testorama when a rerun pass follows a strike)
 
 Attachments cover every type: text log, JSON body, CSV, and a PNG encoded
-with stdlib struct+zlib (demo_png.py) — no pillow anywhere. Run from this
-directory with `uv run pytest`; results land in .allure-results/ (gitignored).
-The live-upload demo wraps this suite: `just demo-all` (docs/how-to/demo.md).
+with stdlib struct+zlib (demo_png.py) — no pillow anywhere. The metric
+producers also exercise all three metric carriers (long CSV via the
+`allure_metrics` helper, wide CSV declared `text/csv+metrics`, JSON
+envelope declared `application/json+metrics` — docs/how-to/metrics.md).
+Run from this directory with `uv run pytest`; results land in
+.allure-results/ (gitignored). The live-upload demo wraps this suite:
+`just demo-all` (docs/how-to/demo.md).
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ import os
 import allure
 import pytest
 
+from conftest import allure_metrics
 from demo_png import solid_png
 
 # --- tiny fakes: the suite is self-contained, no network, no sleeps ------
@@ -65,9 +70,19 @@ def _fake_total_cents(cart: list[dict]) -> int:
 @allure.feature("Authentication")
 @allure.story("Password login")
 @allure.severity(allure.severity_level.BLOCKER)
-def test_login_succeeds(tmp_path):
+@allure.tag("metrics")
+@allure.label("env", "staging")  # per-test env label — group_by=label.env demo
+def test_login_succeeds(tmp_path, rng):
     session = _fake_login("alice", "hunter2-demo")
     assert session["ok"] is True
+
+    # Measured number (add-metric-history): a scalar via the long-CSV
+    # helper — unit ms guessed from the _ms suffix, device dim rides along.
+    # Deterministic per DEMO_SEED via the session rng.
+    allure_metrics(
+        {"boot_ms": 1180 + int(rng.random() * 120)},
+        dims={"device": "SN-DEMO-42"},
+    )
 
     # "Screenshot": a real PNG (stdlib-only encoder), attached as a file.
     screenshot = tmp_path / "login-screenshot.png"
@@ -81,9 +96,26 @@ def test_login_succeeds(tmp_path):
 @allure.feature("Catalog")
 @allure.story("Search")
 @allure.severity(allure.severity_level.CRITICAL)
-def test_search_returns_results():
+@allure.tag("metrics")
+@allure.label("env", "staging")
+def test_search_returns_results(rng):
     hits = _fake_search("coffee")
     assert len(hits) == 2  # grinder + filters; espresso cups does not match
+
+    # Dense series (add-metric-history): a wide CSV declared with the
+    # +metrics MIME marker — first column t, one metric per column. The
+    # declared marker is REQUIRED for wide CSV (never auto-detected).
+    battery = io.StringIO(newline="")
+    writer = csv.writer(battery)
+    writer.writerow(["t", "battery_v"])
+    level = 3.9
+    for step in range(4):
+        writer.writerow([f"{step * 0.5:g}", f"{level:.2f}"])
+        level -= 0.02 + rng.random() * 0.02
+    allure.attach(
+        battery.getvalue(), name="battery.csv",
+        attachment_type="text/csv+metrics", extension="csv",
+    )
 
     # JSON response body attached inline.
     allure.attach(
@@ -97,6 +129,8 @@ def test_search_returns_results():
 @allure.feature("Cart")
 @allure.story("CSV export")
 @allure.severity(allure.severity_level.MINOR)
+@allure.tag("metrics")
+@allure.label("env", "lab-rack-1")  # second env bucket for grouped charts
 def test_cart_export_csv():
     cart = _fake_cart()
     buf = io.StringIO()
@@ -106,6 +140,15 @@ def test_cart_export_csv():
 
     allure.attach(
         buf.getvalue(), name="cart-export.csv", attachment_type=allure.attachment_type.CSV
+    )
+    # Third carrier (add-metric-history): a JSON envelope declared with
+    # the +metrics MIME marker — typed state value with dims.
+    allure.attach(
+        json.dumps(
+            {"metric": "app_state", "value": "on", "dims": {"device": "SN-DEMO-42"}}
+        ),
+        name="app-state.json",
+        attachment_type="application/json+metrics", extension="json",
     )
     assert buf.getvalue().count("\n") == len(cart) + 1  # header + rows
 
