@@ -106,28 +106,66 @@ func fileExists(path string) bool {
 // "key present" stays distinguishable from zero (pointer fields).
 // Secrets have NO fields here: any secret-shaped key in the file is an
 // unknown key and fails with a set-via-env pointer.
+//
+// The struct is ALSO the JSON Schema source (schema.go reflect-walks
+// it — keep the field doc comments operator-facing: they become the
+// editor hovers of the generated schema, so name the env var and the
+// default in each).
 type fileRoot struct {
-	Server        *fileServer  `toml:"server"`
-	DB            *fileDB      `toml:"db"`
-	Storage       *fileStorage `toml:"storage"`
-	Ingest        *fileIngest  `toml:"ingest"`
-	Auth          *fileAuth    `toml:"auth"`
-	Observability *fileObs     `toml:"observability"`
-	Jobs          *fileJobs    `toml:"jobs"`
-	Limits        *fileLimits  `toml:"limits"`
+	// HTTP listener, API surface, TLS and proxy trust.
+	Server *fileServer `toml:"server"`
+	// The database backing the API.
+	DB *fileDB `toml:"db"`
+	// Where report files and objects live.
+	Storage *fileStorage `toml:"storage"`
+	// Upload and live-launch behavior.
+	Ingest *fileIngest `toml:"ingest"`
+	// Deployment-time authentication mode and opt-ins.
+	Auth *fileAuth `toml:"auth"`
+	// Metrics and tracing self-plane.
+	Observability *fileObs `toml:"observability"`
+	// Background-job cadence and export limits.
+	Jobs *fileJobs `toml:"jobs"`
+	// Upload body/file/part/zip hardening caps.
+	Limits *fileLimits `toml:"limits"`
 }
 
 type fileServer struct {
-	Addr            *string  `toml:"addr"`              // TESTORAMA_ADDR
-	BaseURL         *string  `toml:"base_url"`          // TESTORAMA_BASE_URL
-	APIVersion      *string  `toml:"api_version"`       // TESTORAMA_API_VERSION
-	Roles           *string  `toml:"roles"`             // TESTORAMA_ROLES
-	ConfigDir       *string  `toml:"config_dir"`        // TESTORAMA_CONFIG_DIR
-	SSEPollInterval *string  `toml:"sse_poll_interval"` // TESTORAMA_SSE_POLL (duration)
-	EventWindow     *int     `toml:"event_window"`      // TESTORAMA_EVENT_WINDOW
-	RateReadPerMin  *int     `toml:"rate_read_per_min"` // TESTORAMA_RATE_READ
-	TrustedProxies  []string `toml:"trusted_proxies"`   // TESTORAMA_TRUSTED_PROXIES (CIDR list, add-tls)
-	TLS             *fileTLS `toml:"tls"`               // server.tls (add-tls)
+	// HTTP listen address. Default "127.0.0.1:0": loopback with a
+	// kernel-picked free port (the bound URL is logged at boot) — set an
+	// explicit address (":8080", "0.0.0.0:9000") when CI or other
+	// machines need a predictable port. Must not be empty; remove the
+	// line to keep the default. Env: TESTORAMA_ADDR.
+	Addr *string `toml:"addr"`
+	// Externally visible service URL (links, webhooks). Env:
+	// TESTORAMA_BASE_URL.
+	BaseURL *string `toml:"base_url"`
+	// Project-default API version: "latest" (the default) or a dated
+	// code. Env: TESTORAMA_API_VERSION.
+	APIVersion *string `toml:"api_version"`
+	// This process's role set: "api" (HTTP only), "worker" (job
+	// registry only) or "all" (the default — the single-box setup).
+	// Env: TESTORAMA_ROLES.
+	Roles *string `toml:"roles"`
+	// Config-as-code directory (spec 09 layout); empty = env-only
+	// configuration. Env: TESTORAMA_CONFIG_DIR.
+	ConfigDir *string `toml:"config_dir"`
+	// Outbox tail / progress poll interval (SSE). Go duration string;
+	// default 200ms. Env: TESTORAMA_SSE_POLL.
+	SSEPollInterval *string `toml:"sse_poll_interval"`
+	// Event-outbox retention size (live resume window). Default 4096.
+	// Env: TESTORAMA_EVENT_WINDOW.
+	EventWindow *int `toml:"event_window"`
+	// Per-key read rate cap per minute; 0 disables. Default 600. Env:
+	// TESTORAMA_RATE_READ.
+	RateReadPerMin *int `toml:"rate_read_per_min"`
+	// Reverse-proxy CIDRs whose X-Forwarded-For is honored when
+	// resolving client IPs (rate limits + audit). Default empty = the
+	// header is never trusted. Env: TESTORAMA_TRUSTED_PROXIES
+	// (comma-separated).
+	TrustedProxies []string `toml:"trusted_proxies"`
+	// Built-in TLS listener: static cert/key files (see fileTLS).
+	TLS *fileTLS `toml:"tls"`
 }
 
 // fileTLS is the optional built-in TLS listener ([server.tls]): static
@@ -135,49 +173,100 @@ type fileServer struct {
 // out of scope — a reverse proxy (Caddy) remains the recommended TLS
 // story; this is the proxy-less / airgapped option.
 type fileTLS struct {
-	CertFile     *string `toml:"cert_file"`     // TESTORAMA_TLS_CERT_FILE
-	KeyFile      *string `toml:"key_file"`      // TESTORAMA_TLS_KEY_FILE
-	RedirectHTTP *bool   `toml:"redirect_http"` // TESTORAMA_TLS_REDIRECT_HTTP (:80 308s)
+	// PEM certificate file. Both cert_file and key_file must be set
+	// together; must not be empty when the section is present. Env:
+	// TESTORAMA_TLS_CERT_FILE.
+	CertFile *string `toml:"cert_file"`
+	// PEM private-key file (a PATH, not a secret — the pointed-at file
+	// holds the key material and is never the config file). Env:
+	// TESTORAMA_TLS_KEY_FILE.
+	KeyFile *string `toml:"key_file"`
+	// Extra plain :80 listener that 308-redirects every request to the
+	// https URL. Default false — proxied deployments do NOT want it (the
+	// proxy owns port 80). Env: TESTORAMA_TLS_REDIRECT_HTTP.
+	RedirectHTTP *bool `toml:"redirect_http"`
 }
 
 type fileDB struct {
-	URL *string `toml:"url"` // TESTORAMA_DB
+	// Database: sqlite://path or postgres://dsn. Must not be empty when
+	// present. Env: TESTORAMA_DB.
+	URL *string `toml:"url"`
 }
 
 type fileStorage struct {
-	URL     *string  `toml:"url"`      // TESTORAMA_STORAGE
-	DiskCap *float64 `toml:"disk_cap"` // TESTORAMA_DISK_CAP, (0,1]
+	// Storage backend: fs://dir or s3://bucket/prefix. Must not be
+	// empty when present. Env: TESTORAMA_STORAGE.
+	URL *string `toml:"url"`
+	// Disk-alarm ratio, in (0,1]. Default 0.9. Env: TESTORAMA_DISK_CAP.
+	DiskCap *float64 `toml:"disk_cap"`
 }
 
 type fileIngest struct {
-	AutoCreateProjects *bool   `toml:"auto_create_projects"` // TESTORAMA_AUTO_CREATE_PROJECTS
-	HeartbeatTimeout   *string `toml:"heartbeat_timeout"`    // TESTORAMA_HEARTBEAT_TIMEOUT (duration)
-	RatePerMin         *int    `toml:"rate_per_min"`         // TESTORAMA_RATE_INGEST
+	// Create a project on first ingest. Default true. Env:
+	// TESTORAMA_AUTO_CREATE_PROJECTS.
+	AutoCreateProjects *bool `toml:"auto_create_projects"`
+	// Auto-finish live launches after this inactivity (spec 05 finish
+	// detection). Go duration string; default 15m. Env:
+	// TESTORAMA_HEARTBEAT_TIMEOUT.
+	HeartbeatTimeout *string `toml:"heartbeat_timeout"`
+	// Per-key ingest rate cap per minute; 0 disables. Default 100. Env:
+	// TESTORAMA_RATE_INGEST.
+	RatePerMin *int `toml:"rate_per_min"`
 }
 
 type fileAuth struct {
-	Mode          *string `toml:"mode"`           // TESTORAMA_AUTH
-	AnonymousRead *bool   `toml:"anonymous_read"` // auth.anonymous_read (config-dir parity)
-	InsecureBind  *bool   `toml:"insecure_bind"`  // TESTORAMA_AUTH_INSECURE_BIND (auth.insecure_bind parity)
+	// Deployment-time auth mode: none (default — loopback-safe),
+	// single-admin or keys. Env: TESTORAMA_AUTH.
+	Mode *string `toml:"mode"`
+	// single-admin mode's optional anonymous viewer (config-dir
+	// parity; no env var — path-keyed knob).
+	AnonymousRead *bool `toml:"anonymous_read"`
+	// Explicit opt-in for auth=none on a non-loopback bind (trusted
+	// intranet / reverse-proxy-fronted only; a WARN is logged at boot —
+	// /metrics keeps its scrape token). Env: TESTORAMA_AUTH_INSECURE_BIND.
+	InsecureBind *bool `toml:"insecure_bind"`
 }
 
 type fileObs struct {
-	OTelEndpoint     *string `toml:"otel_endpoint"`      // TESTORAMA_OTEL
-	MetricsMaxSeries *int    `toml:"metrics_max_series"` // TESTORAMA_METRICS_MAX_SERIES
+	// OpenTelemetry self plane: "off"/empty (the default) or
+	// "otel://host:4317" (OTLP gRPC traces + metrics). Env:
+	// TESTORAMA_OTEL.
+	OTelEndpoint *string `toml:"otel_endpoint"`
+	// Cap on active metric series; <= 0 = default. Default 20000.
+	// Env: TESTORAMA_METRICS_MAX_SERIES.
+	MetricsMaxSeries *int `toml:"metrics_max_series"`
 }
 
 type fileJobs struct {
-	SweepInterval *string `toml:"sweep_interval"`  // TESTORAMA_SWEEP_INTERVAL (duration)
-	ExportCapRows *int    `toml:"export_cap_rows"` // TESTORAMA_EXPORT_CAP
-	ExportJobTTL  *string `toml:"export_job_ttl"`  // TESTORAMA_EXPORT_TTL (duration)
-	MaxExportJobs *int    `toml:"max_export_jobs"` // TESTORAMA_MAX_EXPORT_JOBS
+	// Finisher + outbox-prune interval. Go duration string; default
+	// 30s. Env: TESTORAMA_SWEEP_INTERVAL.
+	SweepInterval *string `toml:"sweep_interval"`
+	// Row cap for synchronous CSV export (beyond it exports go async).
+	// Default 100000. Env: TESTORAMA_EXPORT_CAP.
+	ExportCapRows *int `toml:"export_cap_rows"`
+	// Lifetime of an async export job, creation to eviction. Go
+	// duration string; default 15m. Env: TESTORAMA_EXPORT_TTL.
+	ExportJobTTL *string `toml:"export_job_ttl"`
+	// Bound on live (created, not yet downloaded/expired) export jobs;
+	// beyond it export requests get 429 guidance. Default 2. Env:
+	// TESTORAMA_MAX_EXPORT_JOBS.
+	MaxExportJobs *int `toml:"max_export_jobs"`
 }
 
 type fileLimits struct {
-	MaxBodyMB     *int `toml:"max_body_mb"`         // TESTORAMA_MAX_BODY
-	MaxFileMB     *int `toml:"max_file_mb"`         // TESTORAMA_MAX_FILE
-	MaxParts      *int `toml:"max_multipart_parts"` // TESTORAMA_MAX_PARTS
-	ZipBombFactor *int `toml:"zip_bomb_factor"`     // TESTORAMA_ZIP_FACTOR
+	// Cap on a single upload request body, in MB. Default 100. Env:
+	// TESTORAMA_MAX_BODY. Must be a positive integer.
+	MaxBodyMB *int `toml:"max_body_mb"`
+	// Cap on one file inside an upload, in MB. Default 50. Env:
+	// TESTORAMA_MAX_FILE. Must be a positive integer.
+	MaxFileMB *int `toml:"max_file_mb"`
+	// Cap on multipart part count. Default 20000. Env:
+	// TESTORAMA_MAX_PARTS. Must be a positive integer.
+	MaxParts *int `toml:"max_multipart_parts"`
+	// Cap on total uncompressed zip content as a multiple of
+	// max_body_mb. Default 10. Env: TESTORAMA_ZIP_FACTOR. Must be a
+	// positive integer.
+	ZipBombFactor *int `toml:"zip_bomb_factor"`
 }
 
 // fileSchema is the closed key set: section -> leaf keys. Drives

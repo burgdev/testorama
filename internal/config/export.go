@@ -291,6 +291,12 @@ func overlayValue(key string, eff *Config) string {
 func ExportTOML(c *Config) []byte {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	// Taplo/editor schema association FIRST — the directive is a TOML
+	// comment, so parsing is unaffected; Taplo reads it before anything
+	// else. Pins the MAJOR float: the export speaks config format v1, so
+	// it validates against the latest v1 schema forever (design.md
+	// serving: versioned filenames are the ranges).
+	line("#:schema " + SchemaDirectiveURL())
 	line("# testorama configuration (exported %s)", time.Now().UTC().Format(time.RFC3339))
 	line("# Secrets are never exported; set them via env instead:")
 	line("#   TESTORAMA_ADMIN_TOKEN=…   (admin bearer token)")

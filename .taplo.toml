@@ -1,0 +1,22 @@
+#:schema https://raw.githubusercontent.com/tamasfe/taplo/master/taplo.full.json
+
+# Taplo — the TOML engine behind VS Code's "Even Better TOML", Zed's
+# even-better-toml extension and the taplo CLI (openspec: add-config-schema).
+#
+# Associates testorama.toml files with the generated config schema. The
+# schema is a COMMITTED artifact: regenerate after any config-surface
+# change with `just config-schema` (the drift golden test,
+# internal/config/schema_test.go, fails CI otherwise). Canonical public
+# serving: https://burgdev.github.io/testorama/schemas/ — the local
+# path below keeps editor validation offline.
+
+[[rule]]
+include = [
+  "testorama.toml",
+  "docs/**/testorama.toml",
+  "examples/**/testorama.toml",
+]
+
+[rule.schema]
+path = "./schemas/config.v1.json"
+enabled = true

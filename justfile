@@ -65,13 +65,24 @@ docs-changelogs:
     done
     echo "docs-changelogs: wrote docs/changelog/{api,cli,plugin,web}.md"
 
+# Copy the committed schema artifacts into the docs site input —
+# Zensical serves them as static files at /schemas/ (no nav entry;
+# openspec: add-config-schema). docs/schemas/ is gitignored, like
+# docs/changelog/: schemas/ at the repo root is the source of truth.
+docs-schemas:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p docs/schemas
+    cp schemas/config.*.json docs/schemas/
+    echo "docs-schemas: served at /schemas/ (config.v*.json + config.latest.json)"
+
 # Docs: preview the Zensical site (uv-managed dev dependency).
 # Optional port arg (just docs 8123); default picks a free port automatically.
-docs port="": docs-changelogs
+docs port="": docs-changelogs docs-schemas
     @port="{{port}}";     if [ -z "$port" ]; then port=$(uv run python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); fi;     echo "docs: serving on http://127.0.0.1:$port";     uv run zensical serve -f docs/zensical.toml --dev-addr 127.0.0.1:$port
 
 # Docs: strict build (CI gate, add-documentation-site)
-docs-build: docs-changelogs
+docs-build: docs-changelogs docs-schemas
     uv run zensical build -f docs/zensical.toml --strict
 
 # Everything CI runs
@@ -81,6 +92,16 @@ ci: fmt lint test build
 # The golden test (internal/server/openapi_test.go) fails CI on drift.
 openapi:
     go run ./cmd/testorama openapi > api/openapi-v1.json
+
+# Regenerate schemas/config.v{major}.json + config.v{major.minor}.json +
+# config.latest.json — the committed JSON Schema artifacts for
+# testorama.toml, generated FROM the loader's mirror struct (openspec:
+# add-config-schema; single source of truth). The golden test
+# (internal/config/schema_test.go) fails CI on drift — same discipline
+# as `just openapi`. Exact per-release snapshots
+# (config.v{major.minor.patch}.json) are added by `just release`.
+config-schema:
+    go test ./internal/config -run TestSchemaGolden -update-golden
 
 ### demo ### — runnable example suite + live agent lane (openspec: add-demo-examples)
 #
@@ -349,6 +370,27 @@ release *args:
             rm -f "changelogs/$name.md"
         fi
     done
+
+    # Schema snapshot (openspec: add-config-schema): freeze the exact
+    # schema shipping in this tag as schemas/config.v{schema-version}.json
+    # BEFORE tagging — versioned filenames are the ranges: the
+    # config.v{major}.json / config.v{major.minor}.json floats (maintained
+    # by `just config-schema`, drift-golden-tested), this is the pin.
+    # Byte-identical to the floats while the schema is unchanged; git
+    # history keeps every schema state that ever shipped. release.yml's
+    # docs job serves it unchanged via `just docs-build` → docs-schemas.
+    [ -f schemas/config.latest.json ] || { \
+        echo "release: schemas/config.latest.json is missing — run just config-schema"; exit 1; }
+    # Freshness gate: the snapshot must be the CURRENT schema. A struct
+    # edit without `just config-schema` would otherwise bake a stale
+    # schema under a new versioned name — the drift golden fails first.
+    go test ./internal/config -run TestSchemaGolden || { \
+        echo "release: schemas/ is stale — run just config-schema"; exit 1; }
+    schema_v=$(python3 -c 'import json; print(json.load(open("schemas/config.latest.json"))["schema_version"])')
+    cp "schemas/config.latest.json" "schemas/config.v${schema_v}.json"
+    # Scope the add to the snapshot itself — `git add schemas/` would
+    # sweep stray files into the release commit.
+    git add "schemas/config.v${schema_v}.json"
 
     git add CHANGELOG.md
     [ -d changelogs ] && git add -A -- changelogs
