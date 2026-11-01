@@ -115,7 +115,7 @@ Storage). Testorama indexes results for query/history, links out for viewing.
 
 A report is an artifact of a launch, produced by:
 * **CI build step** — the job runs the renderer (`allure` CLI) and uploads both results and the
-  generated report dir (`testorama publish`). The core needs no Node, no Java — ever.
+  generated report dir (`testorama upload`). The core needs no Node, no Java — ever.
 * **Renderer sidecar** (optional small Node image, enabled per project) for server-side
   rendering of every launch.
 * Backend serves stored reports immutable at `/r/{launchId}/` with deep links per test.
@@ -243,9 +243,9 @@ WASM lane would handle anyway).
 
 ### 3.3 One binary, many entrypoints (the standalone-app bonus)
 
-Same Go codebase builds: `testorama serve` (the server), `testorama agent` (**standalone live
+Same Go codebase builds: `testorama serve` (the server), `testorama watch` (**standalone live
 push** for CI agents — watch a results dir and stream per-file, single ~15 MB static binary,
-`GOOS/GOARCH` cross-compiled, no node/python runtime needed on the CI box), `testorama publish`
+`GOOS/GOARCH` cross-compiled, no node/python runtime needed on the CI box), `testorama upload`
 (batch upload + optional report render wrapper), `testorama rebuild` (S3 → fresh DB),
 `testorama config export`. One artifact family, zero shared-runtime assumptions.
 

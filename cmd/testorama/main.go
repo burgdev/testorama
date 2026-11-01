@@ -1,6 +1,6 @@
 // Command testorama is the self-hosted, Allure-native test-results platform
 // server: one static binary, many entrypoints (architecture §3.3). This
-// change ships serve/migrate; agent, publish and rebuild land with their own
+// change ships serve/migrate; watch, publish and rebuild land with their own
 // changes.
 package main
 
@@ -24,8 +24,14 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		err = serve(os.Args[2:])
+	case "watch":
+		err = agentCmd(os.Args[2:])
+	case "upload":
+		err = publishCmd(os.Args[2:])
 	case "migrate":
 		err = migrateCmd(os.Args[2:])
+	case "job":
+		err = jobCmd(os.Args[2:])
 	case "reconcile":
 		err = reconcileCmd(os.Args[2:])
 	case "version", "--version", "-v":
@@ -54,7 +60,13 @@ func usage() {
 
 usage:
   testorama serve    [--addr :8080]   run the HTTP server
+  testorama watch    --api-url URL --project P --launch-ref REF [--results-dir DIR] [--once]
+                                     live watcher: debounced batch uploads, heartbeat, explicit finish
+  testorama upload   --api-url URL --project P --launch-ref REF [--results-dir DIR]
+                                     batch: zip results, upload once, print counters, exit
   testorama migrate                    apply database migrations and exit
+  testorama job run <name> [--dry-run]  one-shot registry run (gc, audit-prune) for central scheduling
+  testorama job list                   registry contents + lease state
   testorama reconcile [--watch|--repair]  recompute + diff case aggregates (report-only; exit 1 on drift)
                                        --repair backfills drifted/pre-migration cases first (upgrade step: run once; exit 1 when repairs were applied)
   testorama openapi                    print the OpenAPI document for the v1 API
@@ -73,6 +85,15 @@ configuration (environment):
   TESTORAMA_MAX_BODY      max upload body in MB (default 100)
   TESTORAMA_DISK_CAP      disk-cap alarm ratio, (0,1] (default 0.9)
   TESTORAMA_RECONCILE_INTERVAL  nightly case reconcile interval (Go duration; default 24h, 0 disables)
+  TESTORAMA_ROLES          api | worker | all (default all) — api serves HTTP only,
+                          worker runs the job registry only (spec 09 T2 split)
+  TESTORAMA_GC_INTERVAL    gc + retention sweep cadence (Go duration; default 24h, 0 = CLI-only)
+  TESTORAMA_ZSTD           transparent zstd compression on|off (default on; spec 03)
+  TESTORAMA_ZSTD_LEVEL     zstd level 1..22 (default 3)
+  TESTORAMA_ZSTD_SKIP      extra skip-list entries (builtin names or hex:<magic>)
+  TESTORAMA_RETENTION_*    retention ladder overrides (attachments_large_days, attachments_days,
+                          raw_passed_days, raw_failed_days, result_grace_days, launch_days,
+                          large_size_mb, audit_days)
   TESTORAMA_CASE_DURATION_CAP   distinct-duration entries kept per case (default 10000; must match across serve/reconcile/rebuild — exceeding it quantizes durations to power-of-ten ms buckets, percentiles read low by <1 bucket)
 `)
 }

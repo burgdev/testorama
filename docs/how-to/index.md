@@ -9,6 +9,9 @@ against the current `main` binary. Start with the
 - [Upload results](upload-results.md) — the three upload lanes (zip,
   multipart, per-result JSON), launch resolution, idempotency and `-v2`
   versioning, live mode
+- [Publish from CI](ci-upload.md) — `scripts/ci-upload.sh`, `testorama
+  publish` / `agent`, and ready-made steps for GitHub Actions, Jenkins,
+  and GitLab CI
 - [Inspect uploads and health](seed-and-inspect.md) — batch status, file
   download via `/files/{ref}`, the health endpoint, quarantine semantics
 
@@ -19,8 +22,6 @@ against the current `main` binary. Start with the
 
 ## Landing with upcoming changes
 
-- CI system recipes (Jenkins, GitHub Actions, GitLab) and the agent CLI —
-  land with the `add-agent-publishing` change
 - Saved filters and result queries — land with the `add-query-live-api` change
 - Retention, garbage collection, and the `rebuild` command — land with the
   `add-storage-ops` change

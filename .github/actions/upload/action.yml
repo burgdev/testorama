@@ -1,0 +1,82 @@
+name: 'Testorama upload'
+description: >-
+  Upload Allure2 / JUnit test results to a self-hosted Testorama
+  server. Batch mode (default) posts one zip and finishes the launch;
+  live mode watches the results directory for the whole step and
+  finishes on exit. Requires bash, curl, zip and GNU find (find -printf)
+  — the stock toolset of GitHub-hosted Ubuntu runners.
+inputs:
+  api-url:
+    description: >-
+      Server base URL, e.g. https://testorama.example.com
+      (env TESTORAMA_API_URL)
+    required: true
+  project:
+    description: 'Project id (env TESTORAMA_PROJECT)'
+    required: true
+  launch-ref:
+    description: >-
+      Launch external ref, e.g. ci-tests#42
+      (env TESTORAMA_LAUNCH_REF)
+    required: false
+    default: ''
+  results-dir:
+    description: 'Directory with result files'
+    required: false
+    default: 'allure-results'
+  report-dir:
+    description: >-
+      Optional pre-built report directory
+      (zipped under report/)
+    required: false
+    default: ''
+  live:
+    description: >-
+      Watch the results dir until the step ends,
+      then finish (default: false = single batch)
+    required: false
+    default: 'false'
+  title:
+    description: 'Launch title'
+    required: false
+    default: ''
+  api-key:
+    description: >-
+      Ingest API key
+      (prefer the TESTORAMA_API_KEY env secret)
+    required: false
+    default: ''
+  poll-ms:
+    description: 'Poll interval in ms (live mode only)'
+    required: false
+    default: '1000'
+# Wraps scripts/ci-upload.sh — every input maps 1:1 to a script flag in
+# the run block below (live → --live/--once mode, api-key → the
+# TESTORAMA_API_KEY env passthrough). TestActionInputsMapToScriptFlags
+# in cmd/testorama/e2e_test.go guards this mapping.
+runs:
+  using: 'composite'
+  steps:
+    - name: upload results
+      shell: bash
+      env:
+        TESTORAMA_API_KEY: >-
+          ${{ inputs.api-key || env.TESTORAMA_API_KEY }}
+      run: |
+        mode='--once'
+        if [ '${{ inputs.live }}' = 'true' ]; then
+          mode='--live'
+        fi
+        ref='${{ inputs.launch-ref }}'
+        if [ -z "$ref" ]; then
+          ref="${{ github.job }}#${{ github.run_number }}"
+        fi
+        bash "${{ github.action_path }}/../../../scripts/ci-upload.sh" \
+          --api-url '${{ inputs.api-url }}' \
+          --project '${{ inputs.project }}' \
+          --launch-ref "$ref" \
+          --results-dir '${{ inputs.results-dir }}' \
+          --report-dir '${{ inputs.report-dir }}' \
+          --poll-ms '${{ inputs.poll-ms }}' \
+          --title '${{ inputs.title }}' \
+          "$mode"
