@@ -1,3 +1,5 @@
+> **MERGED into `add-cli-restructure`** (same dispatch surface, one change).
+
 ## Why
 
 Go's stdlib flag package prints and documents single-dash flags (`-addr`) and
