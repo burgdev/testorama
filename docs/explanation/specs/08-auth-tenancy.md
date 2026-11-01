@@ -138,3 +138,13 @@ the integration depth we ship instead: a turnkey companion bundle
 OIDC — one command). Explicitly rejected: managed sidecar spawn (distro trap:
 we'd own supervision + version coupling) and shared-database (goose owns our
 schema; Zitadel owns its own even on SQLite).
+
+## Default auth mode (decision)
+
+Default is `auth=none`, safe by construction: the default bind is loopback-only
+(127.0.0.1:0) and ValidateLoopbackBind refuses to boot auth=none on any
+non-loopback address (including empty-host binds) with an actionable message.
+Keys are therefore FORCED at the network boundary (the moment you bind
+non-loopback) instead of being a first-run speed bump on a box nobody else can
+reach. /metrics keeps its scrape token in all modes. Explicit TESTORAMA_AUTH
+always overrides.
