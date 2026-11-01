@@ -15,7 +15,15 @@
 - [ ] 1.6 Query API: metric registry + filtered series queries + chart prefs
       (auto-propose by type, user override, JSON-safe validation); OpenAPI regen
 - [ ] 1.7 Adapter helper: examples/python `allure_metrics()` fixture emitting long CSV
-      with dims/units; demo suite gains 2-3 metrics incl. one wide-CSV attach
+      with dims/units; demo suite gains metrics USING EVERY CARRIER (long CSV via
+      helper, wide CSV via text/csv+metrics, JSON envelope) + tags/env labels on the
+      producing tests so grouped charts are demoable (group boot_ms by label.env /
+      env.serial_number); demo docs section shows the resulting charts
+- [ ] 1.8 docs/how-to/metrics.md: carriers table (with MIME markers + auto-infer
+      rules), value types, dim allowlist vs grouping context (env./label./param. incl.
+      tags + custom test-env labels), chart prefs JSON example (grouped histogram),
+      retention story (survives pruning), adapter snippets (pytest helper); nav +
+      tutorial cross-link
 
 ## 2. Slice 2 — visual (with/after add-ui-shell)
 

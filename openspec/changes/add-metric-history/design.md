@@ -51,8 +51,11 @@ image "open original" buttons (v2, same mechanism).
 ## Chart grouping over point context (user decision)
 
 Charts may group/color by ANY point context — not just envelope dims: launch
-properties (env.*, e.g. env.serial_number from environment.properties), test labels
-(label.*, e.g. label.tag/epic/owner), and parameters (param.*). These resolve at QUERY
+properties (env.*, e.g. env.serial_number from environment.properties — the global
+environment), test labels (label.* — ALL of them: tag, severity, epic, story, owner,
+AND arbitrary custom labels such as label.env for per-test environments set via
+@allure.label("env", "staging")), and parameters (param.*). Tags are label.tag;
+'test envs' resolve as label.env (per-test, custom label) or env.* (launch-wide). These resolve at QUERY
 time via joins (metrics -> result -> test_labels / launch_properties) — NO
 denormalization onto metric rows, no storage change, and cardinality stays the user's
 explicit chart-time choice (they pick the group key). The dim allowlist still governs
