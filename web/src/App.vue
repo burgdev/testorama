@@ -146,17 +146,13 @@ function onKeyChange() {
           :to="project ? `/p/${project}/launches` : '/'"
           aria-label="Testorama home"
         >
-          <svg
-            viewBox="0 0 24 24"
+          <img
+            src="/logo_mono.svg"
             width="20"
             height="20"
+            alt=""
             aria-hidden="true"
           >
-            <path
-              fill="var(--color-intent-primary-bg)"
-              d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 2.2 6 10.4H6Zm0 15.4a7.8 7.8 0 0 1-5.8-2.6h11.6A7.8 7.8 0 0 1 12 19.6Z"
-            />
-          </svg>
           <span class="brand-name">Testorama</span>
         </router-link>
         <ul>

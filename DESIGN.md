@@ -192,3 +192,10 @@ filler.
 UI changes require a design pass (impeccable skill, gates followed) + visual verification
 (screenshots reviewed by a vision-capable reviewer) before commit — see
 `openspec/changes/README.md`.
+
+## Canonical brand assets
+
+`assets/brand/` is the single source of truth (favicon.svg, logo.svg,
+logo_mono.svg — the mono/favicon variants self-adapt light/dark via in-SVG
+media queries). Consumers (web/public, docs/assets, report brand layer) copy
+from there; never edit the copies.
