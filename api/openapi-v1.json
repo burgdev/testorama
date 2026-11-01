@@ -235,6 +235,32 @@
         },
         "type": "object"
       },
+      "BulkCounts": {
+        "description": "Bulk outcome counts",
+        "properties": {
+          "applied": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmed": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "dismissed": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "CaseList": {
         "description": "Paged cases or grouped rows",
         "properties": {
@@ -354,6 +380,33 @@
         },
         "type": "object"
       },
+      "ConfirmOutcome": {
+        "description": "Confirm result",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "attached": {
+                "description": "true = attached to an existing active defect instead of creating one",
+                "type": "boolean"
+              },
+              "defect": {
+                "$ref": "#/components/schemas/DefectView"
+              },
+              "defectId": {
+                "description": "",
+                "type": "string"
+              },
+              "suggestionId": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "Counts": {
         "description": "Launch counters",
         "properties": {
@@ -389,6 +442,265 @@
           },
           "unknown": {
             "description": "unknown results",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DefectBulk": {
+        "description": "Bulk defect action",
+        "properties": {
+          "action": {
+            "description": "transition | category",
+            "type": "string"
+          },
+          "category": {
+            "description": "target category (category)",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "description": "defect ids",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "description": "",
+            "type": "string"
+          },
+          "to": {
+            "description": "target state (transition)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids",
+          "action"
+        ],
+        "type": "object"
+      },
+      "DefectCreate": {
+        "description": "Create-defect body",
+        "properties": {
+          "cases": {
+            "items": {
+              "description": "case ids to link",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category": {
+            "description": "default product",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "optional precomputed signature",
+            "type": "string"
+          },
+          "note": {
+            "description": "",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "description": "type:value — label:severity=blocker | rsql:branch==main | project:acme",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "DefectDetail": {
+        "description": "Defect + links + scopes + occurrences + mutes",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "defect": {
+                "$ref": "#/components/schemas/DefectView"
+              },
+              "links": {
+                "items": {
+                  "description": "case link",
+                  "properties": {
+                    "caseId": {
+                      "description": "",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "fullName": {
+                      "description": "",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "mutes": {
+                "items": {
+                  "$ref": "#/components/schemas/Mute"
+                },
+                "type": "array"
+              },
+              "occurrences": {
+                "items": {
+                  "description": "attached result",
+                  "properties": {
+                    "caseId": {
+                      "description": "",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "launchId": {
+                      "description": "",
+                      "type": "string"
+                    },
+                    "resultId": {
+                      "description": "",
+                      "type": "string"
+                    },
+                    "status": {
+                      "description": "",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "scopes": {
+                "items": {
+                  "description": "scope rule",
+                  "properties": {
+                    "id": {
+                      "description": "",
+                      "type": "string"
+                    },
+                    "type": {
+                      "description": "label | rsql | project",
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "DefectList": {
+        "description": "Paged defects",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/DefectView"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
+      "DefectView": {
+        "description": "Defect",
+        "properties": {
+          "caseCount": {
+            "description": "N:M case links",
+            "format": "int64",
+            "type": "integer"
+          },
+          "category": {
+            "description": "product | test | env | known",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdBy": {
+            "description": "",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "normalized failure signature (fingerprint-matched defects)",
+            "type": "string"
+          },
+          "fixedAt": {
+            "description": "epoch ms; absent = never fixed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "lastOccurrenceAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "description": "first sample message",
+            "type": "string"
+          },
+          "occurrences": {
+            "description": "attached failed/broken results",
+            "format": "int64",
+            "type": "integer"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "scopeCount": {
+            "description": "scope rules",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "new | known | fixed | verified | invalid",
+            "type": "string"
+          },
+          "title": {
+            "description": "",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "verifiedAt": {
+            "description": "epoch ms; absent = not verified",
             "format": "int64",
             "type": "integer"
           }
@@ -920,12 +1232,174 @@
         },
         "type": "object"
       },
+      "LinkBody": {
+        "description": "Case-link body",
+        "properties": {
+          "caseIds": {
+            "items": {
+              "description": "",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "caseIds"
+        ],
+        "type": "object"
+      },
+      "LinkList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LinkTemplateView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "LinkTemplateView": {
+        "description": "One prefill-link template",
+        "properties": {
+          "body": {
+            "description": "body template",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "scope": {
+            "description": "test | defect",
+            "type": "string"
+          },
+          "title": {
+            "description": "title template",
+            "type": "string"
+          },
+          "url": {
+            "description": "url template",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Links": {
         "description": "",
         "properties": {
           "next": {
             "description": "keyset cursor URL; empty on last page",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Mute": {
+        "description": "One mute",
+        "properties": {
+          "caseId": {
+            "description": "",
+            "type": "string"
+          },
+          "caseName": {
+            "description": "",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdBy": {
+            "description": "",
+            "type": "string"
+          },
+          "defectId": {
+            "description": "defect-driven mutes: owning defect",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "reason": {
+            "description": "why",
+            "type": "string"
+          },
+          "scope": {
+            "description": "",
+            "type": "string"
+          },
+          "until": {
+            "description": "epoch ms; absent = no expiry",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MuteBody": {
+        "description": "Mute body",
+        "properties": {
+          "caseId": {
+            "description": "single-case shorthand",
+            "type": "string"
+          },
+          "caseIds": {
+            "items": {
+              "description": "",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "required",
+            "type": "string"
+          },
+          "scope": {
+            "description": "",
+            "type": "string"
+          },
+          "until": {
+            "description": "epoch ms; absent = no expiry",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "MuteCreated": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Mute"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MuteList": {
+        "description": "Paged mutes",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Mute"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
           }
         },
         "type": "object"
@@ -947,6 +1421,34 @@
             "description": "",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Prefill": {
+        "description": "Rendered prefill link",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "body": {
+                "description": "rendered body incl. marker when a defect is in scope",
+                "type": "string"
+              },
+              "name": {
+                "description": "",
+                "type": "string"
+              },
+              "title": {
+                "description": "rendered title",
+                "type": "string"
+              },
+              "url": {
+                "description": "tracker new-issue URL with prefilled query",
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -1009,6 +1511,114 @@
               "type": "object"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "QueueBulk": {
+        "description": "Bulk queue action",
+        "properties": {
+          "action": {
+            "description": "confirm | dismiss",
+            "type": "string"
+          },
+          "category": {
+            "description": "applies to confirm",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "description": "suggestion ids",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids",
+          "action"
+        ],
+        "type": "object"
+      },
+      "QueueConfirm": {
+        "description": "Confirm body",
+        "properties": {
+          "category": {
+            "description": "override the proposed category",
+            "type": "string"
+          },
+          "note": {
+            "description": "triage-log note",
+            "type": "string"
+          },
+          "title": {
+            "description": "override the generated title",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "QueueDismiss": {
+        "description": "Dismiss body",
+        "properties": {
+          "note": {
+            "description": "triage-log note",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReportStatus": {
+        "description": "Report routing/status (spec 06)",
+        "properties": {
+          "available": {
+            "description": "anything to view?",
+            "type": "boolean"
+          },
+          "history_policy": {
+            "description": "branch | baseline | all",
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "description": "named launch link",
+              "properties": {
+                "label": {
+                  "description": "",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "link | embedded",
+            "type": "string"
+          },
+          "synthesis_ok": {
+            "description": "ok | partial | n/a",
+            "type": "string"
+          },
+          "url": {
+            "description": "link mode: the external report URL",
+            "type": "string"
+          },
+          "vendored_version": {
+            "description": "pinned @allurereport/web-awesome build",
+            "type": "string"
+          },
+          "viewer": {
+            "description": "embedded mode: the vendored viewer mount path",
+            "type": "string"
           }
         },
         "type": "object"
@@ -1186,6 +1796,24 @@
         },
         "type": "object"
       },
+      "ScopeBody": {
+        "description": "Scope body",
+        "properties": {
+          "type": {
+            "description": "label | rsql | project",
+            "type": "string"
+          },
+          "value": {
+            "description": "name[=value] | RSQL over launch props | project id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
       "SettingList": {
         "description": "",
         "properties": {
@@ -1251,6 +1879,43 @@
         },
         "type": "object"
       },
+      "Status": {
+        "description": "Server status (spec 11)",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "config_drift_flag": {
+                "description": "true when the last config reload was rejected (last-good kept)",
+                "type": "boolean"
+              },
+              "last_snapshot_age": {
+                "description": "seconds since the last good config snapshot loaded (null without a config manager)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "plugin_registry_health": {
+                "additionalProperties": true,
+                "description": "per-plugin health; empty until the plugin registry lands (spec 07)",
+                "type": "object"
+              },
+              "supported_api_versions": {
+                "items": {
+                  "description": "supported dated versions + latest",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "version": {
+                "description": "server version",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "StorageDeleted": {
         "description": "Manual storage delete result",
         "properties": {
@@ -1286,6 +1951,107 @@
             "type": "object"
           }
         },
+        "type": "object"
+      },
+      "Suggestion": {
+        "description": "One triage-queue entry",
+        "properties": {
+          "caseId": {
+            "description": "",
+            "type": "string"
+          },
+          "category": {
+            "description": "proposed category",
+            "type": "string"
+          },
+          "defectId": {
+            "description": "suggested defect (scope kind)",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "normalized signature hash (fingerprint kind)",
+            "type": "string"
+          },
+          "firstSeenAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "kind": {
+            "description": "fingerprint | scope",
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "occurrences": {
+            "description": "aggregated while open",
+            "format": "int64",
+            "type": "integer"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "resultId": {
+            "description": "sample result",
+            "type": "string"
+          },
+          "sampleMessage": {
+            "description": "",
+            "type": "string"
+          },
+          "sampleStatus": {
+            "description": "",
+            "type": "string"
+          },
+          "sampleTrace": {
+            "description": "bounded sample",
+            "type": "string"
+          },
+          "state": {
+            "description": "open | confirmed | dismissed",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SuggestionList": {
+        "description": "Paged triage queue",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
+      "Transition": {
+        "description": "Transition body",
+        "properties": {
+          "note": {
+            "description": "triage-log note",
+            "type": "string"
+          },
+          "to": {
+            "description": "new | known | fixed | verified | invalid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to"
+        ],
         "type": "object"
       }
     }
@@ -1928,6 +2694,88 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/cases/{case}/prefill": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "links.yaml entry name (required)",
+            "in": "query",
+            "name": "template",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "defect id when the template has defect scope",
+            "in": "query",
+            "name": "defect",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "launch id (default: the case's latest)",
+            "in": "query",
+            "name": "launch",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prefill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Render a prefill link (title/body/url with test/defect/launch/props namespaces; marker injected for defects)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/cases/{case}/results": {
       "get": {
         "parameters": [
@@ -2015,6 +2863,565 @@
         "summary": "A case's result history (retry chains, flakiness)",
         "tags": [
           "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "new | known | fixed | verified | invalid | open | all",
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "product | test | env | known",
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "title substring",
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "defects linked to this case id",
+            "in": "query",
+            "name": "case",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page offset",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Defect list/queue views by state, category, title substring, or case",
+        "tags": [
+          "triage"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a defect manually (state new; optional case links and scopes)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/bulk": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefectBulk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkCounts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Bulk transition or re-categorize defects",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Defect detail with links, scopes, occurrences and mutes",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/links": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Link cases (N:M)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/links/{case}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Unlink a case",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/scopes": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScopeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Add a scope (label | rsql over launch props | project; scopes only ever suggest links)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/scopes/{sid}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Remove a scope",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/transition": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Transition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "State machine transition (new→known→fixed→verified +invalid; manual verify/void always allowed; fixed lifts defect-driven mutes)",
+        "tags": [
+          "triage"
         ]
       }
     },
@@ -2776,6 +4183,64 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/launches/{launch}/report": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Report status: embedded viewer vs external link, synthesis health, history policy (the UI routes on this)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/launches/{launch}/results": {
       "get": {
         "parameters": [
@@ -3105,6 +4570,217 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/links": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Prefill-link templates from links.yaml (test/defect scopes)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/mutes": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "filter to one case id",
+            "in": "query",
+            "name": "case",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 = include expired",
+            "in": "query",
+            "name": "all",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page offset",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MuteList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Mutes with reason/expiry (triage-owned view the UI joins case views on; paginated)",
+        "tags": [
+          "triage"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MuteCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Mute one or many cases (reason required; optional expiry)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/mutes/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Lift a mute (defect-driven mutes also lift automatically on defect fixed/invalid)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/properties": {
       "get": {
         "parameters": [
@@ -3142,6 +4818,265 @@
         "summary": "Distinct launch-property keys with value samples and run counts",
         "tags": [
           "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/triage/queue": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "open (default) | confirmed | dismissed | all",
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "fingerprint | scope",
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "product | test | env | known",
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page offset",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Triage queue: failure-signature and scope-link suggestions (fingerprint misses aggregate per signature)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/triage/queue/bulk": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueBulk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkCounts"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Bulk confirm/dismiss suggestions",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/triage/queue/{id}/confirm": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/triage/queue/{id}/dismiss": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueDismiss"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Dismiss a suggestion (no action)",
+        "tags": [
+          "triage"
         ]
       }
     },
@@ -3394,6 +5329,36 @@
         ]
       }
     },
+    "/api/v1/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Server status: version, supported API versions, plugin registry health, config snapshot age + drift",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/uploads/{id}": {
       "get": {
         "parameters": [
@@ -3466,6 +5431,10 @@
     {
       "description": "Health and operations",
       "name": "ops"
+    },
+    {
+      "description": "Defects, triage queue, mutes, prefill links (spec 12)",
+      "name": "triage"
     }
   ]
 }

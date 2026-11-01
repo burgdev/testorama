@@ -12,6 +12,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/live"
+	"github.com/burgdev/testorama/internal/obs"
 )
 
 func (s *Server) routesLive(m *http.ServeMux) {
@@ -41,6 +42,14 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	sub := s.lv.Subscribe(topics, lastID)
 	defer s.lv.Unsubscribe(sub)
 
+	// SSE session span (spec 11 self plane): one span per stream session,
+	// carrying topics, resume state, delivered frames and the end outcome
+	// (client_gone | overflow — manager stop shares the overflow exit so the
+	// client reconnects with Last-Event-ID either way).
+	_, sess := obs.StartSSESession(r.Context(), topics, lastID != "")
+	outcome := "client_gone"
+	defer func() { sess.End(outcome) }()
+
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
@@ -67,6 +76,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				if f.ID > sub.Since() {
 					writeSSEFrame(w, flusher, f)
 					sub.SetSince(f.ID)
+					sess.Frame()
 				}
 			}
 		}
@@ -82,6 +92,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-sub.Done():
 			// Overflow or manager stop: close so the client reconnects with
 			// Last-Event-ID and resumes from the outbox.
+			outcome = "overflow"
 			return
 		case <-ping.C:
 			writeSSEComment(w, "ping")
@@ -91,6 +102,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				continue // already replayed
 			}
 			writeSSEFrame(w, flusher, f)
+			sess.Frame()
 			if f.ID != "" {
 				sub.SetSince(f.ID)
 			}

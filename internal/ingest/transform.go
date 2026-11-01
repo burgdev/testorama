@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/obs"
 )
 
 // Policy declares how a transform failure affects the batch (spec 02):
@@ -81,7 +82,12 @@ func chainFrom(ts []Transform) []ChainRecord {
 // committed — it is append-only); a fail-open error flags and continues.
 func applyChain(ctx context.Context, ts []Transform, results []model.Result) (skipped []string, err error) {
 	for _, t := range ts {
-		if err := t.Apply(ctx, results); err != nil {
+		// transform:<id> child spans (spec 11): inline children today; the
+		// 07 async worker links its span instead once wired.
+		tctx, span := obs.StartIngestTransform(ctx, t.Kind()+"/"+t.ID())
+		err := t.Apply(tctx, results)
+		obs.EndErr(span, err)
+		if err != nil {
 			if t.Policy() == FailClosed {
 				return nil, fmt.Errorf("transform %s/%s failed (fail-closed): %w", t.Kind(), t.ID(), err)
 			}

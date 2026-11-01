@@ -1,0 +1,154 @@
+// Observability routes (spec 11): the product-plane Prometheus scrape,
+// kube-style health probes and the admin status endpoint.
+//
+//	GET /metrics        product plane (M0 set) — scrape auth: the global
+//	                    scrape token (TESTORAMA_METRICS_TOKEN) or the admin
+//	                    token. NEVER a project-scoped key: one scrape returns
+//	                    every project's series (cross-project leak, spec 11).
+//	GET /healthz        liveness — the process answers; no dependencies.
+//	GET /readyz         readiness — db ping, storage HEAD probe (never a
+//	                    write), config validity, migrations current; failures
+//	                    carry reason codes.
+//	GET /api/v1/status  admin detail (status:read scope via the auth table):
+//	                    version, supported API versions, plugin registry
+//	                    health, config snapshot age, drift flag.
+package server
+
+import (
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/obs"
+	"github.com/burgdev/testorama/internal/version"
+)
+
+// scrapePerMin caps /metrics attempts per client IP. The endpoint sits
+// OUTSIDE the auth middleware (Prometheus convention — non-/api/v1 path),
+// so the middleware's pre-auth per-IP limiter cannot cover it: this
+// dedicated bucket IS the pre-auth guard for the scrape token check
+// (same IPRateLimiter, same discipline — RemoteAddr host only, no
+// spoofable X-Forwarded-For). 60/min comfortably covers the fastest
+// honest Prometheus (15s interval = 4/min).
+const scrapePerMin = 60
+
+func (s *Server) routesObs(m *http.ServeMux) {
+	m.HandleFunc("GET /metrics", s.handleMetrics)
+	m.HandleFunc("GET /healthz", s.handleHealthz)
+	m.HandleFunc("GET /readyz", s.handleReadyz)
+	m.HandleFunc("GET /api/v1/status", s.handleStatus)
+}
+
+// scrapeAuth enforces the /metrics token rule. The endpoints live outside
+// /api/v1 (Prometheus convention), so the auth middleware's table cannot
+// cover them — this handler IS the enforcement point for the plane, and
+// it deliberately refuses everything except the two sanctioned tokens.
+func (s *Server) scrapeAuth(w http.ResponseWriter, r *http.Request) bool {
+	token := auth.TokenFromRequest(r)
+	digest := auth.DigestToken(token)
+
+	// The global scrape token (constant-time, same discipline as the admin
+	// compare in the middleware).
+	if s.scrapeDigest != nil && len(token) > 0 &&
+		auth.ConstantTimeEqual(digest, s.scrapeDigest) {
+		return true
+	}
+	// The admin token (rotation-aware: the digest comes from the
+	// middleware, the single source of truth).
+	if s.authmw != nil {
+		if admin := s.authmw.AdminDigest(); len(admin) > 0 && len(token) > 0 &&
+			auth.ConstantTimeEqual(digest, admin) {
+			return true
+		}
+	}
+	// In auth mode none there is no admin token and no key store: the
+	// loopback bind guard is the perimeter, and a scrape token is
+	// optional. Anything else (keys/single-admin) requires a token.
+	mode := s.cfg.AuthMode
+	if mode == "" {
+		mode = config.AuthNone // hand-built configs; FromEnv fills the default
+	}
+	if mode == config.AuthNone && s.scrapeDigest == nil {
+		return true
+	}
+	w.Header().Set("WWW-Authenticate", `Bearer realm="testorama-metrics"`)
+	s.writeJSON(w, http.StatusUnauthorized, &ingest.APIError{
+		Status: 401, Code: "unauthorized",
+		Message:  "metrics scrape requires the global scrape token or the admin token",
+		Guidance: "project-scoped keys can never read /metrics (one scrape returns all projects' series); set TESTORAMA_METRICS_TOKEN or use the admin token",
+	})
+	return false
+}
+
+func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
+	// Pre-auth per-IP cap (the middleware.go pattern): an unauthenticated
+	// hammer on the scrape plane gets 429 + Retry-After before the token
+	// compare runs hot — junk traffic must never cost real work.
+	if s.scrapeLimiter != nil {
+		if ok, wait := s.scrapeLimiter.Allow(auth.SourceIP(r.RemoteAddr), auth.Now()); !ok {
+			w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+			s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{
+				Status: 429, Code: "rate-limited",
+				Message:  "metrics scrape rate limit exceeded",
+				Guidance: "retry after the Retry-After interval (per-IP scrape cap, " + strconv.Itoa(scrapePerMin) + "/min)",
+			})
+			return
+		}
+	}
+	if !s.scrapeAuth(w, r) {
+		return
+	}
+	promhttp.HandlerFor(s.metrics.Registry(),
+		promhttp.HandlerOpts{EnableOpenMetrics: true}).ServeHTTP(w, r)
+}
+
+// handleHealthz is liveness: if this answers, the process is up. No
+// dependency probes by design — a flapping dependency must not get a live
+// process killed (that is /readyz's job).
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// handleReadyz is readiness: every check is a READ (db ping, storage
+// HEAD, config validity, migration currency) — readyz NEVER writes
+// (spec 11). Failures carry per-check reason codes.
+func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
+	rd := obs.Readiness{DB: s.db, Store: s.store}
+	if s.cfgMgr != nil {
+		rd.ConfigDrift = func() error { return s.cfgMgr.Current().Err }
+	}
+	results, ok := rd.Check(r.Context())
+	out := map[string]any{"status": "ok", "checks": results}
+	if !ok {
+		out["status"] = "fail"
+		s.writeJSON(w, http.StatusServiceUnavailable, out)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, out)
+}
+
+// handleStatus is the admin detail endpoint (spec 11): version, supported
+// API versions, plugin registry health (registry not wired yet — empty),
+// the config snapshot age and the drift flag.
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{
+		"version":                version.String(),
+		"supported_api_versions": s.versions.Codes(),
+		"plugin_registry_health": map[string]any{},
+	}
+	if s.cfgMgr != nil {
+		snap := s.cfgMgr.Current()
+		age := time.Since(snap.LoadedAt).Truncate(time.Second).Seconds()
+		out["last_snapshot_age"] = age
+		out["config_drift_flag"] = snap.Err != nil
+	} else {
+		out["last_snapshot_age"] = nil
+		out["config_drift_flag"] = false
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": out})
+}

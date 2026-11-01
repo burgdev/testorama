@@ -23,12 +23,14 @@ import (
 	"log/slog"
 	"path"
 	"strings"
+	"time"
 
 	testcase "github.com/burgdev/testorama/internal/case"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
@@ -57,6 +59,9 @@ type Options struct {
 	Disk DiskChecker
 	// DiskCapRatio is the alarm threshold (default 0.9).
 	DiskCapRatio float64
+	// Metrics counts the ingest counters + durations (spec 11); nil =
+	// unmetered (bare-constructor tests). Wired via AttachMetrics.
+	Metrics *obs.Metrics
 }
 
 // Service runs the ingest pipeline against the DB and storage.
@@ -75,6 +80,21 @@ func NewService(d *db.DB, st storage.Storage, opt Options) *Service {
 	}
 	return &Service{db: d, st: st, opt: opt, log: slog.Default(),
 		cases: testcase.NewMaintainer(d, nil)}
+}
+
+// AttachMetrics wires the observability plane (spec 11) after
+// construction: the server owns the metrics instance (one registry shared
+// across storage, ingest and the launch gauges) and hands it down here.
+// The service's storage backend is metered through the same instance so
+// pipeline ops land in testorama_storage_ops_total. Nil-safe/idempotent.
+func (s *Service) AttachMetrics(m *obs.Metrics, backend string) {
+	if m == nil {
+		return
+	}
+	s.opt.Metrics = m
+	if backend != "" {
+		s.st = obs.NewMeteredStore(s.st, backend, m)
+	}
 }
 
 // FileInput is one uploaded file (multipart part, zip entry, or JSON body).
@@ -207,8 +227,26 @@ type parsedFile struct {
 	err     error // parse failure → quarantine, batch proceeds
 }
 
-// IngestBatch runs the full pipeline for one upload request.
-func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (*BatchResult, *APIError) {
+// IngestBatch runs the full pipeline for one upload request. The batch
+// span (spec 11 self plane) wraps the whole call; ingest counters and the
+// batch-duration histogram land here — one place, every entry path
+// (launch-scoped, project-level, per-result lane all funnel through).
+func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (res *BatchResult, aerr *APIError) {
+	start := time.Now()
+	ctx, span := obs.StartIngestBatch(ctx, req.Project, len(req.Files))
+	defer func() {
+		outcome := "ok"
+		if aerr != nil {
+			outcome = "rejected"
+			obs.EndErr(span, aerr)
+		} else {
+			obs.EndOK(span)
+		}
+		// Nil-safe helpers (obs.Metrics methods no-op on a nil receiver):
+		// a bare-constructor service (no AttachMetrics) is unmetered.
+		s.opt.Metrics.IngestBatchDuration(req.Project, time.Since(start).Seconds())
+		s.opt.Metrics.IngestUpload(req.Project, outcome)
+	}()
 	if req.Project == "" {
 		return nil, apiErr(400, "project-required", "project is required", "")
 	}
@@ -256,7 +294,7 @@ func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (*BatchResu
 	// Normative implicit batch finish: project-level uploads only.
 	autoFinish := !req.Live && req.LaunchID == ""
 
-	res, aerr := s.process(ctx, processParams{
+	res, aerr = s.process(ctx, processParams{
 		projectID: req.Project, projectNew: projectNew,
 		launch: launch, launchNew: launchNew, autoFinish: autoFinish, req: req,
 	})
@@ -398,6 +436,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// A closed launch rejects and quarantines (spec 01 failure table: 409).
 	if p.launch.Lifecycle == string(model.LifecycleClosed) {
 		outcomes := s.quarantineAll(ctx, p.projectID, p.launch.ID, p.req.Files, "launch closed")
+		s.countQuarantined(p.projectID, outcomes)
 		batchID := s.recordQuarantineBatch(ctx, p.projectID, p.launch.ID, p.req.Files, outcomes, now)
 		e := apiErr(409, "launch-closed",
 			fmt.Sprintf("launch %s is closed; results are rejected", p.launch.ID),
@@ -408,26 +447,40 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 
 	// --- 1. Parse + normalize per file (pure; per-file errors quarantine at
 	// staging). Files that turn out to be noop re-uploads are dropped there.
+	// The parse stage span (spec 11) wraps the loop; the results counter
+	// counts parsed results by format (spec 11 ingest series).
+	pctx, parseSpan := obs.StartIngestStage(ctx, "parse")
 	parsed := make([]parsedFile, len(p.req.Files))
 	for i := range p.req.Files {
 		parsed[i].results, parsed[i].props, parsed[i].err = parseFile(p.req.Files[i])
+		if parsed[i].err == nil {
+			s.opt.Metrics.IngestResultsAdd(p.projectID,
+				formatOf(p.req.Files[i].Name), len(parsed[i].results))
+		}
 	}
+	obs.EndOK(parseSpan)
 
 	// --- 2–4. Staging (registry compare + RAW store), transform hooks and
 	// the batch DB commit run in one write transaction.
+	sctx, storeSpan := obs.StartIngestStage(pctx, "store")
 	batchID := ids.New()
-	commit, cerr := s.commitBatch(ctx, commitParams{
+	commit, cerr := s.commitBatch(sctx, commitParams{
 		projectID: p.projectID, projectNew: p.projectNew,
 		launch: p.launch, launchNew: p.launchNew, autoFinish: p.autoFinish,
 		batchID: batchID, files: p.req.Files, parsed: parsed, now: now,
 	})
 	// Quarantine events queue during the transaction (the standalone outbox
 	// write would deadlock on the single SQLite writer): emit them now,
-	// regardless of the commit outcome (storage is append-only).
+	// regardless of the commit outcome (storage is append-only). The emit
+	// stage span (spec 11) wraps the ACTUAL event emission — the outbox
+	// writes — not the attachment pass below.
+	ectx, emitSpan := obs.StartIngestStage(sctx, "emit")
 	for _, e := range commit.quarantineEvents {
-		s.emitStandalone(ctx, e)
+		s.emitStandalone(ectx, e)
 	}
+	obs.EndOK(emitSpan)
 	if cerr != nil {
+		obs.EndErr(storeSpan, cerr)
 		if errors.Is(cerr, errConcurrentCreate) {
 			race := apiErr(503, "ingest-race",
 				"concurrent first sighting; the batch is retried", "")
@@ -440,16 +493,27 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		}
 		return nil, s.internalErr(cerr)
 	}
+	obs.EndOK(storeSpan)
+	s.countQuarantined(p.projectID, commit.outcomes)
 
 	// --- 5. Attachments: content-addressed blobs, put-if-absent (spec 03).
 	// Refs are immutable and the registry dedupes, so best-effort post-commit
 	// is safe; attachment.stored fires for dedup hits and new blobs alike.
-	s.storeAttachments(ctx, p.projectID, p.launch.ID, commit.staged, parsed, commit.results)
+	// The pass carries its own stage name — "emit" belongs to the outbox
+	// writes above, not to the blob pass.
+	actx, attSpan := obs.StartIngestStage(sctx, "attachments")
+	s.storeAttachments(actx, p.projectID, p.launch.ID, commit.staged, parsed, commit.results)
+	obs.EndOK(attSpan)
 
 	// --- 6. Response view (fresh counters from the commit).
 	view, verr := s.loadLaunchView(ctx, p.launch.ID)
 	if verr != nil {
 		return nil, s.internalErr(verr)
+	}
+	// Implicit batch finish (spec 02): the launch finished in this commit —
+	// feed the launch-duration histogram (every finish path feeds it once).
+	if p.autoFinish && view.Lifecycle == string(model.LifecycleFinished) {
+		s.observeFinish(ctx, p.projectID, p.launch.ID)
 	}
 	return &BatchResult{
 		BatchID: batchID, ProjectID: p.projectID, LaunchID: p.launch.ID,
@@ -457,6 +521,56 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		Lifecycle: view.Lifecycle, Verdict: view.Verdict,
 		Counts: view.Counts, Created: p.launchNew, Files: commit.outcomes,
 	}, nil
+}
+
+// countQuarantined adds the quarantined-file outcome rows to the uploads
+// counter (spec 11: outcome=ok|rejected|quarantined — a batch that
+// quarantines files is counted per quarantined file in addition to its
+// batch-level outcome).
+func (s *Service) countQuarantined(project string, outcomes []FileOutcome) {
+	for _, o := range outcomes {
+		if o.Status == OutcomeQuarantined {
+			s.opt.Metrics.IngestUpload(project, "quarantined")
+		}
+	}
+}
+
+// formatOf names the parse format of one uploaded file for the
+// testorama_ingest_results_total{format} label (mirrors parseFile's
+// dispatch; context files carry no results and count as "properties").
+func formatOf(name string) string {
+	base := path.Base(name)
+	switch {
+	case IsAllure2Result(base):
+		return "allure2"
+	case IsJUnit(base):
+		return "junit"
+	case base == allureEnvPropsFile, base == allureExecutorFile:
+		return "properties"
+	default:
+		return "other"
+	}
+}
+
+// observeFinish feeds the launch-duration histogram from the stored
+// timestamps — one read, shared by every finish path (explicit, implicit
+// batch, heartbeat timeout in live). Best-effort by design.
+func (s *Service) observeFinish(ctx context.Context, projectID, launchID string) {
+	if s.opt.Metrics == nil {
+		return
+	}
+	var created, finished int64
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT created_at, finished_at FROM launches WHERE id = ?`), launchID).
+		Scan(&created, &finished)
+	if err != nil || finished <= 0 {
+		return
+	}
+	d := float64(finished-created) / 1000
+	if d < 0 {
+		d = 0
+	}
+	s.opt.Metrics.LaunchFinished(projectID, d)
 }
 
 // parseFile dispatches one file to its parser. Context files contribute
@@ -1484,6 +1598,8 @@ func (s *Service) FinishLaunch(ctx context.Context, projectID, launchID, finishR
 		// the retry set is final. Best-effort — the nightly reconcile is
 		// the drift backstop.
 		s.maintainLaunchCases(ctx, projectID, launchID, now, testcase.ReasonFinish)
+		// Launch-duration histogram (spec 11): every finish path feeds it.
+		s.observeFinish(ctx, projectID, launchID)
 	}
 	if len(props) > 0 {
 		s.storeExecutorProps(ctx, launchID, props)

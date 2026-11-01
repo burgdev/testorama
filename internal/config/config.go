@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/apiversion"
+	"github.com/burgdev/testorama/internal/obs"
 )
 
 // Limits mirror spec 02 "Limits & hardening" (PoC lessons, normative).
@@ -91,7 +92,18 @@ type Config struct {
 	// 100 / 600; 0 disables).
 	RateIngestPerMin int
 	RateReadPerMin   int
-	Limits           Limits
+	// MetricsToken is the global Prometheus scrape token
+	// (TESTORAMA_METRICS_TOKEN; spec 11: /metrics accepts this token or the
+	// admin token — never a project-scoped key). Empty = admin-only scrape.
+	MetricsToken string
+	// MetricsMaxSeries caps active metric series (TESTORAMA_METRICS_MAX_SERIES,
+	// spec 11 default 20000; <= 0 = default).
+	MetricsMaxSeries int
+	// OTelEndpoint activates the OpenTelemetry self plane (TESTORAMA_OTEL;
+	// "off"/empty = SDK off, no collector connection; "otel://host:4317"
+	// = OTLP gRPC traces + metrics).
+	OTelEndpoint string
+	Limits       Limits
 	// EnvSet names the environment variables explicitly set for this
 	// resolution — the precedence resolver skips config-dir values for
 	// these keys (env wins over dir, spec 09).
@@ -196,6 +208,17 @@ func FromEnv() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Observability knobs (spec 11; env-only in v1 — no config-dir schema
+	// yet). The OTel endpoint is validated here so a typo fails at boot,
+	// not at first scrape.
+	otelEndpoint, err := obs.NormalizeOTelEndpoint(envOr("TESTORAMA_OTEL", obs.OTelOff))
+	if err != nil {
+		return nil, err
+	}
+	metricsMaxSeries, err := envInt("TESTORAMA_METRICS_MAX_SERIES", obs.DefaultMaxSeries)
+	if err != nil {
+		return nil, err
+	}
 	authMode := envOr("TESTORAMA_AUTH", AuthKeys)
 	if !ValidAuthMode(authMode) {
 		return nil, fmt.Errorf("config: TESTORAMA_AUTH must be one of none|single-admin|keys, got %q", authMode)
@@ -221,6 +244,9 @@ func FromEnv() (*Config, error) {
 		BaseURL:            envOr("TESTORAMA_BASE_URL", ""),
 		RateIngestPerMin:   rateIngest,
 		RateReadPerMin:     rateRead,
+		MetricsToken:       envOr("TESTORAMA_METRICS_TOKEN", ""),
+		MetricsMaxSeries:   metricsMaxSeries,
+		OTelEndpoint:       otelEndpoint,
 		EnvSet:             collectEnvSet(),
 		Limits: Limits{
 			MaxBodyBytes:      int64(maxBodyMB) * 1024 * 1024,

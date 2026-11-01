@@ -47,6 +47,7 @@ func apiRoutes() []apiRoute {
 	query := []string{"query"}
 	live := []string{"live"}
 	admin := []string{"admin"}
+	triage := []string{"triage"}
 	return []apiRoute{
 		{Method: "POST", Path: "/api/v1/projects/{project}/launches", Summary: "Create a launch (external_ref required; idempotent re-create answers 200)",
 			Tags: ingest, BodyRef: "LaunchCreate", RespRef: "Launch", Status: 201},
@@ -79,6 +80,8 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/launches/{launch}", Summary: "Launch detail with public properties and report ref (ETag / If-None-Match conditional GET)",
 			Tags: query, RespRef: "LaunchDetail",
 			Query: []apiParam{{"since", "ETag marker; matching answers 304"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/launches/{launch}/report", Summary: "Report status: embedded viewer vs external link, synthesis health, history policy (the UI routes on this)",
+			Tags: []string{"reports"}, RespRef: "ReportStatus"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/launches/{launch}/results", Summary: "List the launch's results (filter, cursor, CSV export)",
 			Tags: query, RespRef: "ResultList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
@@ -106,6 +109,39 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/exports/{id}", Summary: "Async export job status", Tags: query, RespRef: "ExportJob"},
 		{Method: "GET", Path: "/api/v1/exports/{id}/download", Summary: "Download a finished export (CSV)", Tags: query, CSV: true},
 
+		// triage/defects/mutes (spec 12, tracker-free tier)
+		{Method: "GET", Path: "/api/v1/projects/{project}/triage/queue", Summary: "Triage queue: failure-signature and scope-link suggestions (fingerprint misses aggregate per signature)",
+			Tags: triage, RespRef: "SuggestionList",
+			Query: []apiParam{{"state", "open (default) | confirmed | dismissed | all"}, {"kind", "fingerprint | scope"}, {"category", "product | test | env | known"}, {"limit", "page size"}, {"offset", "page offset"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/bulk", Summary: "Bulk confirm/dismiss suggestions",
+			Tags: triage, BodyRef: "QueueBulk", RespRef: "BulkCounts"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/confirm", Summary: "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect",
+			Tags: triage, BodyRef: "QueueConfirm", RespRef: "ConfirmOutcome"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/dismiss", Summary: "Dismiss a suggestion (no action)", Tags: triage, BodyRef: "QueueDismiss", NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects", Summary: "Defect list/queue views by state, category, title substring, or case",
+			Tags: triage, RespRef: "DefectList",
+			Query: []apiParam{{"state", "new | known | fixed | verified | invalid | open | all"}, {"category", "product | test | env | known"}, {"q", "title substring"}, {"case", "defects linked to this case id"}, {"limit", "page size"}, {"offset", "page offset"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects", Summary: "Create a defect manually (state new; optional case links and scopes)",
+			Tags: triage, BodyRef: "DefectCreate", RespRef: "DefectView", Status: 201},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/bulk", Summary: "Bulk transition or re-categorize defects", Tags: triage, BodyRef: "DefectBulk", RespRef: "BulkCounts"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}", Summary: "Defect detail with links, scopes, occurrences and mutes", Tags: triage, RespRef: "DefectDetail"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/transition", Summary: "State machine transition (new→known→fixed→verified +invalid; manual verify/void always allowed; fixed lifts defect-driven mutes)",
+			Tags: triage, BodyRef: "Transition", RespRef: "DefectView"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/links", Summary: "Link cases (N:M)", Tags: triage, BodyRef: "LinkBody", RespRef: "DefectView"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/links/{case}", Summary: "Unlink a case", Tags: triage, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/scopes", Summary: "Add a scope (label | rsql over launch props | project; scopes only ever suggest links)",
+			Tags: triage, BodyRef: "ScopeBody", NoBody: true, Status: 204},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/scopes/{sid}", Summary: "Remove a scope", Tags: triage, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/mutes", Summary: "Mutes with reason/expiry (triage-owned view the UI joins case views on; paginated)",
+			Tags: triage, RespRef: "MuteList",
+			Query: []apiParam{{"case", "filter to one case id"}, {"all", "1 = include expired"}, {"limit", "page size"}, {"offset", "page offset"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/mutes", Summary: "Mute one or many cases (reason required; optional expiry)", Tags: triage, BodyRef: "MuteBody", RespRef: "MuteCreated", Status: 201},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/mutes/{id}", Summary: "Lift a mute (defect-driven mutes also lift automatically on defect fixed/invalid)", Tags: triage, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/links", Summary: "Prefill-link templates from links.yaml (test/defect scopes)", Tags: triage, RespRef: "LinkList"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/cases/{case}/prefill", Summary: "Render a prefill link (title/body/url with test/defect/launch/props namespaces; marker injected for defects)",
+			Tags: triage, RespRef: "Prefill",
+			Query: []apiParam{{"template", "links.yaml entry name (required)"}, {"defect", "defect id when the template has defect scope"}, {"launch", "launch id (default: the case's latest)"}}},
+
 		{Method: "GET", Path: "/api/v1/events", Summary: "Multiplexed SSE stream (topics, Last-Event-ID resume, proxy-hostile headers); version resolves at connection time",
 			Tags: live, SSE: true,
 			Query:   []apiParam{{"topics", "comma list: project.<id>, launch.<id>, * (all)"}},
@@ -130,6 +166,11 @@ func apiRoutes() []apiRoute {
 			Query: []apiParam{{"effective", "1 = include DB runtime overrides (marked)"}}},
 		{Method: "GET", Path: "/api/v1/admin/config/status", Summary: "Config load status (drift alarm, pending-restart boot keys, layer sources)", Tags: admin, RespRef: "ConfigStatus"},
 		{Method: "POST", Path: "/api/v1/admin/config/reload", Summary: "Trigger a config-dir reload (invalid files keep the last good config + raise the alarm)", Tags: admin, RespRef: "ConfigStatus"},
+
+		// observability (spec 11): admin status detail; /metrics, /healthz and
+		// /readyz live outside /api/v1 (Prometheus/kube conventions) and are
+		// therefore not part of this versioned table.
+		{Method: "GET", Path: "/api/v1/status", Summary: "Server status: version, supported API versions, plugin registry health, config snapshot age + drift", Tags: admin, RespRef: "Status"},
 	}
 }
 
@@ -166,6 +207,7 @@ func OpenAPIv1() ([]byte, error) {
 			map[string]any{"name": "query", "description": "Read API: filtering, paging, facets, saved filters, exports"},
 			map[string]any{"name": "live", "description": "SSE event stream and heartbeats"},
 			map[string]any{"name": "ops", "description": "Health and operations"},
+			map[string]any{"name": "triage", "description": "Defects, triage queue, mutes, prefill links (spec 12)"},
 		},
 		"paths": buildPaths(),
 		"components": map[string]any{
@@ -373,6 +415,16 @@ func buildSchemas() map[string]any {
 			"stage": str("finished | interrupted | …"), "start": num("epoch ms"), "stop": num("epoch ms"),
 		}),
 		"Counts": counts(),
+		"ReportStatus": obj("Report routing/status (spec 06)", map[string]any{
+			"mode":             str("link | embedded"),
+			"available":        boo("anything to view?"),
+			"synthesis_ok":     str("ok | partial | n/a"),
+			"vendored_version": str("pinned @allurereport/web-awesome build"),
+			"history_policy":   str("branch | baseline | all"),
+			"url":              str("link mode: the external report URL"),
+			"links":            arr(obj("named launch link", map[string]any{"label": str(""), "url": str("")})),
+			"viewer":           str("embedded mode: the vendored viewer mount path"),
+		}),
 		"FileOutcome": obj("One file's ingest outcome", map[string]any{
 			"filename": str(""), "status": str("stored | noop | quarantined | …"),
 			"version": num("raw version allocated"), "hash": str("content hash"), "detail": str("failure detail"),
@@ -495,6 +547,102 @@ func buildSchemas() map[string]any {
 			"status": str("ok | drift"), "last_error": str("rejection reason when drift"),
 			"loaded_at": str("RFC3339"), "pending_boot": arr(str("boot-critical changes awaiting restart")),
 			"sources": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "key path → default|dir|env|db"},
+		})}),
+		"Status": obj("Server status (spec 11)", map[string]any{"data": obj("", map[string]any{
+			"version":                str("server version"),
+			"supported_api_versions": arr(str("supported dated versions + latest")),
+			"plugin_registry_health": map[string]any{"type": "object", "additionalProperties": true, "description": "per-plugin health; empty until the plugin registry lands (spec 07)"},
+			"last_snapshot_age":      num("seconds since the last good config snapshot loaded (null without a config manager)"),
+			"config_drift_flag":      map[string]any{"type": "boolean", "description": "true when the last config reload was rejected (last-good kept)"},
+		})}),
+
+		// triage surface (spec 12)
+		"Suggestion": obj("One triage-queue entry", map[string]any{
+			"id": str(""), "projectId": str(""), "kind": str("fingerprint | scope"),
+			"fingerprint": str("normalized signature hash (fingerprint kind)"),
+			"defectId":    str("suggested defect (scope kind)"), "caseId": str(""), "resultId": str("sample result"),
+			"category": str("proposed category"), "state": str("open | confirmed | dismissed"),
+			"sampleStatus": str(""), "sampleMessage": str(""), "sampleTrace": str("bounded sample"),
+			"occurrences": num("aggregated while open"), "firstSeenAt": num("epoch ms"), "lastSeenAt": num("epoch ms"),
+		}),
+		"SuggestionList": obj("Paged triage queue", map[string]any{
+			"data": arr(ref("Suggestion")), "page": ref("PageInfo"),
+		}),
+		"QueueConfirm": obj("Confirm body", map[string]any{
+			"category": str("override the proposed category"), "title": str("override the generated title"),
+			"note": str("triage-log note"),
+		}),
+		"QueueDismiss": obj("Dismiss body", map[string]any{"note": str("triage-log note")}),
+		"QueueBulk": obj("Bulk queue action", map[string]any{
+			"ids": arr(str("suggestion ids")), "action": str("confirm | dismiss"),
+			"category": str("applies to confirm"), "note": str(""),
+		}, "ids", "action"),
+		"BulkCounts": obj("Bulk outcome counts", map[string]any{
+			"confirmed": num(""), "dismissed": num(""), "applied": num(""), "failed": num(""),
+		}),
+		"ConfirmOutcome": obj("Confirm result", map[string]any{
+			"data": obj("", map[string]any{
+				"suggestionId": str(""), "defectId": str(""),
+				"attached": boo("true = attached to an existing active defect instead of creating one"),
+				"defect":   ref("DefectView"),
+			}),
+		}),
+		"DefectView": obj("Defect", map[string]any{
+			"id": str(""), "projectId": str(""), "title": str(""),
+			"state": str("new | known | fixed | verified | invalid"), "category": str("product | test | env | known"),
+			"fingerprint": str("normalized failure signature (fingerprint-matched defects)"),
+			"message":     str("first sample message"), "createdBy": str(""),
+			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"),
+			"fixedAt": num("epoch ms; absent = never fixed"), "verifiedAt": num("epoch ms; absent = not verified"),
+			"occurrences": num("attached failed/broken results"), "lastOccurrenceAt": num("epoch ms"),
+			"caseCount": num("N:M case links"), "scopeCount": num("scope rules"),
+		}),
+		"DefectList": obj("Paged defects", map[string]any{
+			"data": arr(ref("DefectView")), "page": ref("PageInfo"),
+		}),
+		"DefectDetail": obj("Defect + links + scopes + occurrences + mutes", map[string]any{
+			"data": obj("", map[string]any{
+				"defect":      ref("DefectView"),
+				"links":       arr(obj("case link", map[string]any{"caseId": str(""), "fullName": str(""), "createdAt": num("")})),
+				"scopes":      arr(obj("scope rule", map[string]any{"id": str(""), "type": str("label | rsql | project"), "value": str("")})),
+				"occurrences": arr(obj("attached result", map[string]any{"resultId": str(""), "caseId": str(""), "launchId": str(""), "status": str(""), "createdAt": num("")})),
+				"mutes":       arr(ref("Mute")),
+			}),
+		}),
+		"DefectCreate": obj("Create-defect body", map[string]any{
+			"title": str(""), "category": str("default product"), "fingerprint": str("optional precomputed signature"),
+			"cases": arr(str("case ids to link")), "scopes": arr(str("type:value — label:severity=blocker | rsql:branch==main | project:acme")),
+			"note": str(""),
+		}, "title"),
+		"DefectBulk": obj("Bulk defect action", map[string]any{
+			"ids": arr(str("defect ids")), "action": str("transition | category"),
+			"to": str("target state (transition)"), "category": str("target category (category)"), "note": str(""),
+		}, "ids", "action"),
+		"Transition": obj("Transition body", map[string]any{
+			"to": str("new | known | fixed | verified | invalid"), "note": str("triage-log note"),
+		}, "to"),
+		"LinkBody":  obj("Case-link body", map[string]any{"caseIds": arr(str(""))}, "caseIds"),
+		"ScopeBody": obj("Scope body", map[string]any{"type": str("label | rsql | project"), "value": str("name[=value] | RSQL over launch props | project id")}, "type", "value"),
+		"Mute": obj("One mute", map[string]any{
+			"id": str(""), "projectId": str(""), "caseId": str(""), "caseName": str(""),
+			"scope": str(""), "reason": str("why"), "until": num("epoch ms; absent = no expiry"),
+			"defectId": str("defect-driven mutes: owning defect"), "createdBy": str(""), "createdAt": num("epoch ms"),
+		}),
+		"MuteList": obj("Paged mutes", map[string]any{
+			"data": arr(ref("Mute")), "page": ref("PageInfo"),
+		}),
+		"MuteBody": obj("Mute body", map[string]any{
+			"caseIds": arr(str("")), "caseId": str("single-case shorthand"),
+			"reason": str("required"), "scope": str(""), "until": num("epoch ms; absent = no expiry"),
+		}, "reason"),
+		"MuteCreated": obj("", map[string]any{"data": arr(ref("Mute"))}),
+		"LinkTemplateView": obj("One prefill-link template", map[string]any{
+			"name": str(""), "scope": str("test | defect"), "title": str("title template"), "body": str("body template"), "url": str("url template"),
+		}),
+		"LinkList": obj("", map[string]any{"data": arr(ref("LinkTemplateView"))}),
+		"Prefill": obj("Rendered prefill link", map[string]any{"data": obj("", map[string]any{
+			"name": str(""), "url": str("tracker new-issue URL with prefilled query"),
+			"title": str("rendered title"), "body": str("rendered body incl. marker when a defect is in scope"),
 		})}),
 	}
 }

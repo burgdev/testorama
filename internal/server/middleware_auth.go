@@ -14,6 +14,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/triage"
 )
 
 // Options tunes server construction (tests / cmd serve). Zero value = the
@@ -22,6 +23,17 @@ type Options struct {
 	// Manager owns config precedence + hot reload; nil = static config
 	// (limited() falls back to s.cfg).
 	Manager *config.Manager
+	// Triage overrides the triage settings (nil = LoadSettings from the
+	// config dir + env; tests use this for fast poll intervals).
+	Triage *triage.Settings
+	// TriageCtx runs the triage outbox-consumer loop on this context
+	// (nil = context.Background(); tests cancel it to stop the loop
+	// deterministically — the HTTP server has no lifecycle API).
+	TriageCtx context.Context
+	// IPRatePerMin overrides the pre-auth per-IP rate cap for the auth
+	// middleware (0 = default 120/min; negative = off — tests with busy
+	// poll loops).
+	IPRatePerMin int
 }
 
 // initAuth resolves the auth mode, bootstraps the admin token, builds the
@@ -35,7 +47,9 @@ func (s *Server) initAuth() {
 	}
 	s.settings = config.NewSettings(s.db, s.settingsAuditHook)
 	if mode == config.AuthNone {
-		s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{Mode: mode, Log: s.log})
+		s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{
+			Mode: mode, Log: s.log, IPRatePerMin: s.opt.IPRatePerMin,
+		})
 		return
 	}
 
@@ -70,6 +84,7 @@ func (s *Server) initAuth() {
 		Limiter:              auth.NewRateLimiter(s.cfg.RateIngestPerMin, s.cfg.RateReadPerMin),
 		AnonymousRead:        s.cfg.AnonymousRead,
 		ResolveUploadProject: s.resolveUploadProject,
+		IPRatePerMin:         s.opt.IPRatePerMin,
 		Log:                  s.log,
 	})
 }

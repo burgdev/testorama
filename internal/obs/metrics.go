@@ -1,0 +1,201 @@
+package obs
+
+import (
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/burgdev/testorama/internal/db"
+)
+
+// DefaultMaxSeries is the default cardinality cap (spec 11: 20k active
+// series; overridable with TESTORAMA_METRICS_MAX_SERIES).
+const DefaultMaxSeries = 20000
+
+// durationBuckets spans sub-second batch pipelines up to multi-hour
+// launches (the client_golang defaults stop at 10s — too low for CI runs).
+var durationBuckets = []float64{.05, .1, .25, .5, 1, 2.5, 5, 10, 30, 60, 120, 300, 900, 3600}
+
+// Metrics owns the product-plane Prometheus registry (spec 11 M0 set:
+// ingest + launch + system). Construction registers everything on a
+// private registry — never the global default — so tests and the OTel
+// bridge see exactly the server's series.
+type Metrics struct {
+	reg      *prometheus.Registry
+	lim      *limiter
+	dbs      *db.DB // nil = scrape-time launch collectors stay absent
+	launches *launchCollector
+
+	up prometheus.Gauge // testorama_up — 1 while the process serves
+
+	// ingest
+	IngestUploads  *CappedCounterVec   // testorama_ingest_uploads_total{project, outcome=ok|rejected|quarantined}
+	IngestResults  *CappedCounterVec   // testorama_ingest_results_total{project, format}
+	IngestBatchDur *CappedHistogramVec // testorama_ingest_batch_duration_seconds{project}
+
+	// launches (launch_tests lands with the 01 window work — M0 excludes it)
+	LaunchDur *CappedHistogramVec // testorama_launch_duration_seconds{project}
+	// launch_active / launch_success_ratio are scrape-time collectors
+	// (launchCollector below) so the auto-finisher can never skew them.
+
+	// system
+	StorageOps *CappedCounterVec  // testorama_storage_ops_total{backend, op, outcome}
+	GCBlobs    prometheus.Counter // testorama_gc_deleted_blobs_total (GC job lands with add-storage-ops)
+
+	// audit surface (spec 11): one counter per audited action
+	AuditActions *CappedCounterVec // testorama_audit_actions_total{action}
+
+	// job events: consumed from event_outbox once the job registry lands
+	// (add-storage-ops); the metric type + registration exist now.
+	JobFinished *CappedCounterVec // testorama_job_finished_total{job, outcome, duration_seconds_bucket}
+
+	// the capped-series warning (never capped itself)
+	seriesCapped *prometheus.CounterVec // testorama_metric_series_capped_total{metric}
+}
+
+// NewMetrics builds the M0 metric set. maxSeries <= 0 means DefaultMaxSeries;
+// a nil db disables only the scrape-time launch collectors.
+func NewMetrics(d *db.DB, maxSeries int) *Metrics {
+	if maxSeries <= 0 {
+		maxSeries = DefaultMaxSeries
+	}
+	m := &Metrics{
+		reg: prometheus.NewRegistry(),
+		lim: newLimiter(maxSeries),
+		dbs: d,
+	}
+	m.seriesCapped = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "testorama_metric_series_capped_total",
+		Help: "Samples dropped because the metric series cardinality cap was reached (raise the cap or un-promote the property)",
+	}, []string{"metric"})
+	m.reg.MustRegister(m.seriesCapped)
+
+	cap := func(name, help string, labels []string) *CappedCounterVec {
+		v := prometheus.NewCounterVec(prometheus.CounterOpts{Name: name, Help: help}, labels)
+		m.reg.MustRegister(v)
+		return &CappedCounterVec{vec: v, name: name, lim: m.lim, capped: m.seriesCapped}
+	}
+	hist := func(name, help string, labels []string) *CappedHistogramVec {
+		v := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name: name, Help: help, Buckets: durationBuckets,
+		}, labels)
+		m.reg.MustRegister(v)
+		return &CappedHistogramVec{vec: v, name: name, lim: m.lim, capped: m.seriesCapped}
+	}
+
+	m.up = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "testorama_up", Help: "1 while the testorama process is serving"})
+	m.up.Set(1)
+	m.reg.MustRegister(m.up)
+
+	m.IngestUploads = cap("testorama_ingest_uploads_total",
+		"Upload batches processed, by outcome (ok | rejected | quarantined)",
+		[]string{"project", "outcome"})
+	m.IngestResults = cap("testorama_ingest_results_total",
+		"Test results ingested, by parse format",
+		[]string{"project", "format"})
+	m.IngestBatchDur = hist("testorama_ingest_batch_duration_seconds",
+		"Ingest batch wall time", []string{"project"})
+
+	m.LaunchDur = hist("testorama_launch_duration_seconds",
+		"Launch duration (create → finish), observed at every finish path", []string{"project"})
+
+	m.StorageOps = cap("testorama_storage_ops_total",
+		"Storage backend operations, by outcome",
+		[]string{"backend", "op", "outcome"})
+	m.GCBlobs = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "testorama_gc_deleted_blobs_total",
+		Help: "Blobs deleted by the storage GC sweep (job lands with add-storage-ops)"})
+	m.reg.MustRegister(m.GCBlobs)
+
+	m.AuditActions = cap("testorama_audit_actions_total",
+		"Audited actions, by action name (spec 08 audit surface)",
+		[]string{"action"})
+
+	m.JobFinished = cap("testorama_job_finished_total",
+		"Background jobs finished, by job name and outcome (event_outbox consumer; wired with add-storage-ops)",
+		[]string{"job", "outcome", "duration_seconds_bucket"})
+
+	if d != nil {
+		m.launches = newLaunchCollector(d, m.lim, m.seriesCapped)
+		m.reg.MustRegister(m.launches)
+	}
+	return m
+}
+
+// Registry exposes the product-plane registry (the /metrics handler and
+// the OTel Prometheus bridge).
+func (m *Metrics) Registry() *prometheus.Registry { return m.reg }
+
+// MaxSeries reports the configured cardinality cap.
+func (m *Metrics) MaxSeries() int { return m.lim.max }
+
+// ActiveSeries reports tracked series fingerprints (diagnostics; -1 when
+// unlimited).
+func (m *Metrics) ActiveSeries() int { return m.lim.active() }
+
+// LaunchFinished records one launch finish on the duration histogram. It
+// takes seconds straight so every finish path (explicit, implicit batch,
+// heartbeat timeout) feeds the same series. Nil-safe.
+func (m *Metrics) LaunchFinished(project string, durationSeconds float64) {
+	if m == nil || durationSeconds < 0 {
+		return
+	}
+	m.LaunchDur.Observe(durationSeconds, project)
+}
+
+// IngestUpload counts one upload-batch outcome on the uploads counter
+// (spec 11 series testorama_ingest_uploads_total). Nil-safe like every
+// helper below: a service built without AttachMetrics (bare-constructor
+// tests, embedders) is unmetered, never panicking on a nil receiver.
+func (m *Metrics) IngestUpload(project, outcome string) {
+	if m == nil {
+		return
+	}
+	m.IngestUploads.Inc(project, outcome)
+}
+
+// IngestResultsAdd adds n parsed results by format (nil-safe; see
+// IngestUpload).
+func (m *Metrics) IngestResultsAdd(project, format string, n int) {
+	if m == nil {
+		return
+	}
+	m.IngestResults.Add(float64(n), project, format)
+}
+
+// IngestBatchDuration observes one batch's wall time (nil-safe; see
+// IngestUpload).
+func (m *Metrics) IngestBatchDuration(project string, seconds float64) {
+	if m == nil {
+		return
+	}
+	m.IngestBatchDur.Observe(seconds, project)
+}
+
+// StorageOp records one backend operation outcome. Nil-safe.
+func (m *Metrics) StorageOp(backend, op string, err error) {
+	if m == nil {
+		return
+	}
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	m.StorageOps.Inc(backend, op, outcome)
+}
+
+// AuditAction counts one audited action (spec 11 audit surface). Nil-safe.
+func (m *Metrics) AuditAction(action string) {
+	if m == nil {
+		return
+	}
+	m.AuditActions.Inc(action)
+}
+
+// JobFinishedEvent counts one finished background job (event_outbox
+// consumer, wired with add-storage-ops). Nil-safe.
+func (m *Metrics) JobFinishedEvent(job, outcome, durationBucket string) {
+	if m == nil {
+		return
+	}
+	m.JobFinished.Inc(job, outcome, durationBucket)
+}
