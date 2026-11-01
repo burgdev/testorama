@@ -3,8 +3,9 @@
 - [ ] 1.1 Schema generation from the mirror struct (invopop/jsonschema or
       hand-rolled reflect walk — pick; hover docs from field comments; env-only
       knobs as readOnly informational keys)
-- [ ] 1.2 just config-schema writes schemas/config.v{major}.json (float,
-      drift-golden-tested) AND config.v{semver}.json snapshots; `just release`
-      snapshots the current schema under the release tag; .taplo.toml
+- [ ] 1.2 just config-schema writes schemas/config.v{major}.json AND
+      config.v{major.minor}.json floats (drift-golden-tested) — major updates
+      every release, minor on patches within it; `just release` snapshots
+      config.v{major.minor.patch}.json at tag time; .taplo.toml
       association; export directive line; configuration.md Editor support
 - [ ] 1.3 Review, fix, commit
