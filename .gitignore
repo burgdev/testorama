@@ -39,3 +39,7 @@ examples/python/.ruff_cache/
 
 # scratch
 /_work/
+
+# stray runtime artifacts
+/health.json
+/testorama
