@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -53,6 +54,13 @@ func main() {
 		err = agentCmd(args[1:])
 	case "upload":
 		err = publishCmd(args[1:])
+	case "run", "launches", "launch", "cases", "case", "defects",
+		"mute", "unmute", "triage", "properties":
+		// Query family + run are top-level (user decision): `testorama launches`.
+		// The `testo` group below stays as the alias path — and `testo` doubles
+		// as the short binary alias (alias testo=testorama / Docker symlink),
+		// so `testo launches` works via argv without any dispatch magic.
+		err = testoCmd(args)
 	case "testo":
 		err = testoCmd(args[1:])
 	case "migrate":
@@ -126,8 +134,12 @@ func splitConfigFlag(args []string) (rest []string, path string, err error) {
 	return rest, path, nil
 }
 
-func usage() {
-	fmt.Fprint(os.Stderr, `testorama — self-hosted test-results platform
+func usage() { writeUsage(os.Stderr) }
+
+// usageText is the plain help; writeUsage styles it on a TTY (byte-identical
+// when piped — the parity law).
+func usageText() string {
+	return `testorama — self-hosted test-results platform
 
 usage:
   testorama [--config FILE] <command> [flags]   run a command against one config
@@ -135,19 +147,22 @@ usage:
                                      loopback, kernel-picked port; the bound URL is logged at boot).
                                      --insecure: allow auth=none on non-loopback binds
                                      (intranet/proxy-fronted; you own the consequences)
-  testorama testo run [--launch-ref REF] [--title T] [--results-dir DIR] -- <command...>
+  testorama run [--launch-ref REF] [--title T] [--results-dir DIR] -- <command...>
                                      PRIMARY CI ENTRY (mirrors allurectl watch -- <cmd>): create a launch,
                                      watch + upload the results dir live while the command runs, then
                                      finish the launch with the command's exit code + duration.
                                      The command is opaque (uv/poetry/npm/pytest — env is never touched).
-  testorama testo launches [--filter RSQL] [--json]    query family over the v1 API:
-  testorama testo launch <id> [--results] [--failed-only] [--json]
-  testorama testo cases [--filter] [--flaky] [--muted] [--json]
-  testorama testo case <name> [--history] [--window 30d] [--json]
-  testorama testo defects [--state new|known|fixed|verified] [--category] [--json]
-  testorama testo mute <case> --reason <text> [--until 7d] / unmute <case>
-  testorama testo triage [--confirm <id>] [--dismiss <id>] [--json]
-  testorama testo properties [--keys] [--json]
+  testorama launches [--filter RSQL] [--json]    query family over the v1 API:
+  testorama launch <id> [--results] [--failed-only] [--json]
+  testorama cases [--filter] [--flaky] [--muted] [--json]
+  testorama case <name> [--history] [--window 30d] [--json]
+  testorama defects [--state new|known|fixed|verified] [--category] [--json]
+  testorama mute <case> --reason <text> [--until 7d] / unmute <case>
+  testorama triage [--confirm <id>] [--dismiss <id>] [--json]
+  testorama properties [--keys] [--json]
+                           (the query family also groups under 'testo'; testo is also the
+                           short binary alias — alias testo=testorama or the Docker
+                           symlink — so 'testo launches' etc. work as-is)
   testorama watch    --api-url URL --project P --launch-ref REF [--results-dir DIR] [--once]
                                      live watcher: debounced batch uploads, heartbeat, explicit finish
   testorama upload   --api-url URL --project P --launch-ref REF [--results-dir DIR]
@@ -206,7 +221,35 @@ exit codes (all commands):
   1   runtime failure (server error, upload failure after retries, drift …)
   2   usage error (unknown subcommand, bad flags); testo run instead exits
       with the wrapped command's exit code (128+signal when it was killed)
-`)
+`
+}
+
+// writeUsage renders usageText plain, or with bold section headers and
+// accented command phrases on a color-capable TTY (NO_COLOR/TERM=dumb/pipe
+// degrade to the identical plain bytes).
+func writeUsage(w io.Writer) {
+	u := cli.New(w)
+	text := usageText()
+	if !u.Styled() {
+		io.WriteString(w, text)
+		return
+	}
+	headers := map[string]bool{
+		"usage:": true,
+		"configuration (config file, then environment — env always wins):": true,
+		"configuration (environment):":                                     true,
+		"logging (change add-cli-logging):":                                true,
+		"exit codes (all commands):":                                       true,
+	}
+	cmdRe := regexp.MustCompile(`^(  )(testorama|testo)( [a-z][a-zA-Z0-9_-]*)?`)
+	for _, line := range strings.Split(text, "\n") {
+		if headers[strings.TrimSpace(line)] {
+			line = u.Bold(line)
+		} else if m := cmdRe.FindStringSubmatch(line); m != nil {
+			line = m[1] + u.Accent(strings.TrimPrefix(m[0], m[1])) + strings.TrimPrefix(line, m[0])
+		}
+		fmt.Fprintln(w, line)
+	}
 }
 
 func migrateCmd(args []string) error {
