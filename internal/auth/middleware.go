@@ -37,6 +37,12 @@ type MiddlewareConfig struct {
 	// otherwise). 0 = default (DefaultIPPerMin); negative disables
 	// (loopback/dev only).
 	IPRatePerMin int
+	// TrustedProxies resolves real client IPs behind a trusted reverse
+	// proxy (server.trusted_proxies / TESTORAMA_TRUSTED_PROXIES): when the
+	// direct peer matches a trusted CIDR, the pre-auth bucket keys on the
+	// X-Forwarded-For client instead of the proxy IP. nil = the header is
+	// never honored (default — spoofable, add-tls).
+	TrustedProxies *ProxyTrust
 	// ResolveUploadProject maps an upload-batch id to its project (DB
 	// lookup) so GET /api/v1/uploads/{id} can be project-isolated in the
 	// middleware — the ONLY scope-check point stays the middleware.
@@ -112,11 +118,12 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 		}
 
 		// Pre-auth per-IP cap (amplification guard, spec 08 failure table):
-		// sits BEFORE any token work so junk traffic cannot burn DB reads;
-		// keyed by RemoteAddr's host only — X-Forwarded-For is spoofable and
-		// not honored without an explicit proxy trust decision.
+		// sits BEFORE any token work so junk traffic cannot burn DB reads.
+		// Keyed on the resolved client IP: the peer address unless the peer
+		// is a trusted proxy (TrustedProxies resolves X-Forwarded-For
+		// right-to-left; an untrusted peer's spoofed header is ignored).
 		if m.ipLimiter != nil {
-			if ok, wait := m.ipLimiter.Allow(SourceIP(r.RemoteAddr), Now()); !ok {
+			if ok, wait := m.ipLimiter.Allow(m.clientIP(r), Now()); !ok {
 				h := w.Header()
 				h.Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 				writeAuthErr(w, http.StatusTooManyRequests, "rate-limited",
@@ -294,6 +301,12 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 }
 
 func (m *Middleware) Mode() string { return m.cfg.Mode }
+
+// clientIP resolves the request's client IP for the pre-auth bucket:
+// peer IP, or the forwarded client when the peer is a trusted proxy.
+func (m *Middleware) clientIP(r *http.Request) string {
+	return m.cfg.TrustedProxies.ClientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For"))
+}
 
 // --- helpers -----------------------------------------------------------------------
 

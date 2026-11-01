@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-	"strings"
+	"net"
 
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ids"
@@ -145,10 +145,15 @@ func (a *AuditWriter) Prune(ctx context.Context, days int) int64 {
 // not set audit_days (spec 09 defaults).
 const DefaultAuditDays = 180
 
-// SourceIP extracts the host part of RemoteAddr (no port in audit rows).
+// SourceIP extracts the host part of RemoteAddr (no port in audit
+// rows). SplitHostPort understands bracketed IPv6 peers
+// ("[2001:db8::1]:4444" → "2001:db8::1"); a bare host without a port
+// is returned unchanged (add-tls: the trusted-proxy chain needs a
+// parseable IP, and a leading bracket broke net.ParseIP for IPv6
+// proxies).
 func SourceIP(remoteAddr string) string {
-	if i := strings.LastIndexByte(remoteAddr, ':'); i > 0 {
-		return remoteAddr[:i]
+	if host, _, err := net.SplitHostPort(remoteAddr); err == nil {
+		return host
 	}
 	return remoteAddr
 }

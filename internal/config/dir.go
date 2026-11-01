@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -37,6 +38,10 @@ type BaseFile struct {
 	Storage string     `yaml:"storage"`
 	Auth    AuthFile   `yaml:"auth"`
 	Limits  LimitsFile `yaml:"limits"`
+	// TrustedProxies overlays server.trusted_proxies (add-tls). HOT —
+	// not boot-critical: the server swaps its live ProxyTrust on
+	// reload, so limiter buckets follow the dir without a restart.
+	TrustedProxies []string `yaml:"trusted_proxies"`
 }
 
 // AuthFile carries the deployment-time auth settings (boot-critical).
@@ -309,6 +314,14 @@ func LoadDir(dir string) (*DirConfig, error) {
 func validateBase(b *BaseFile) error {
 	if b.Auth.Mode != "" && !ValidAuthMode(b.Auth.Mode) {
 		return fmt.Errorf("config: testorama.yaml: auth.mode must be one of none|single-admin|keys, got %q", b.Auth.Mode)
+	}
+	// Same parse the server runs (add-tls): a malformed trusted-proxy
+	// entry must fail the LOAD — a rejected reload keeps the last-good
+	// list instead of silently narrowing trust.
+	if len(b.TrustedProxies) > 0 {
+		if _, err := auth.NewProxyTrust(b.TrustedProxies); err != nil {
+			return fmt.Errorf("config: testorama.yaml: trusted_proxies: %w", err)
+		}
 	}
 	return validatePositive("testorama.yaml", map[string]*int{
 		"limits.max_body_mb":         b.Limits.MaxBodyMB,

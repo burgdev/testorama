@@ -43,6 +43,7 @@ nav = [
     { "Use the CLI" = "how-to/cli.md" },
     { "Configure the server" = "how-to/configure-server.md" },
     { "Configure with testorama.toml" = "how-to/configuration.md" },
+    { "TLS and reverse proxies" = "how-to/tls-reverse-proxy.md" },
     { "Inspect uploads and health" = "how-to/seed-and-inspect.md" },
   ] },
   { "Reference" = [

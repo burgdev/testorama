@@ -301,3 +301,77 @@ func contains(v any, sub string) bool {
 	s, ok := v.(string)
 	return ok && strings.Contains(s, sub)
 }
+
+// --- trusted proxies (add-tls) -------------------------------------------------
+
+// doXFF issues one request with an explicit X-Forwarded-For header and
+// returns the status (the pre-auth bucket path under test).
+func doXFF(t *testing.T, tsURL, path, token, xff string) int {
+	t.Helper()
+	req, err := http.NewRequest("GET", tsURL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	req.Header.Set("X-Forwarded-For", xff)
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	return resp.StatusCode
+}
+
+// Spec tls scenario "Rate limiting behind a proxy": with the proxy CIDR
+// trusted, two clients behind it get INDEPENDENT rate buckets keyed on
+// their forwarded IPs — one abusive client no longer 429s the other.
+func TestMiddlewareIPRateTrustedProxySeparateBuckets(t *testing.T) {
+	mw, ts, _ := mwEnv(t, ModeKeys, func(cfg *MiddlewareConfig) {
+		cfg.IPRatePerMin = 2
+		// The httptest peer is 127.0.0.1 — trust it as "the proxy".
+		cfg.TrustedProxies = trustFor(t, "127.0.0.0/8")
+	})
+	tok := mint(t, mw, nil)
+	const p = "/api/v1/projects/ci/launches"
+	for i := 0; i < 2; i++ {
+		if got := doXFF(t, ts.URL, p, tok, "203.0.113.9"); got != 200 {
+			t.Fatalf("client A request %d = %d, want 200", i+1, got)
+		}
+	}
+	// Client A's bucket (cap 2) is exhausted…
+	if got := doXFF(t, ts.URL, p, tok, "203.0.113.9"); got != 429 {
+		t.Fatalf("client A third request = %d, want 429", got)
+	}
+	// …but client B behind the same proxy is a DIFFERENT bucket.
+	if got := doXFF(t, ts.URL, p, tok, "198.51.100.7"); got != 200 {
+		t.Fatalf("client B throttled by client A's bucket: %d, want 200", got)
+	}
+}
+
+// Spec tls scenario "Untrusted forwarded header": a DIRECT client's
+// spoofed X-Forwarded-For is ignored — the peer IP is the bucket key,
+// exactly as before the knob (whether or not a trust list exists for
+// other networks).
+func TestMiddlewareIPRateUntrustedForwardedIgnored(t *testing.T) {
+	mw, ts, _ := mwEnv(t, ModeKeys, func(cfg *MiddlewareConfig) {
+		cfg.IPRatePerMin = 2
+		// Trust exists — but NOT for the loopback peer the requests
+		// actually come from.
+		cfg.TrustedProxies = trustFor(t, "10.0.0.0/8")
+	})
+	tok := mint(t, mw, nil)
+	const p = "/api/v1/projects/ci/launches"
+	// Two different spoofed forwarded values: if the header were
+	// honored these would be separate buckets and all three pass.
+	if got := doXFF(t, ts.URL, p, tok, "1.1.1.1"); got != 200 {
+		t.Fatalf("request 1 = %d, want 200", got)
+	}
+	if got := doXFF(t, ts.URL, p, tok, "2.2.2.2"); got != 200 {
+		t.Fatalf("request 2 = %d, want 200", got)
+	}
+	if got := doXFF(t, ts.URL, p, tok, "3.3.3.3"); got != 429 {
+		t.Fatalf("request 3 = %d, want 429 (all three share the peer bucket)", got)
+	}
+}

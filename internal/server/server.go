@@ -61,6 +61,7 @@ type Server struct {
 	settings *config.Settings  // runtime settings (secret write-only)
 	audit    *auth.AuditWriter // append-only audit log
 	cfgMgr   *config.Manager   // config precedence + hot reload (optional)
+	trust    *auth.ProxyTrust  // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
 
 	// Triage/defects (spec 12, add-triage-defect) — wired below.
 	tri        *triage.Service  // queue/defects/mutes domain
@@ -107,6 +108,21 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	if cfg.MetricsToken != "" {
 		s.scrapeDigest = auth.DigestToken(cfg.MetricsToken)
 	}
+	// Trusted proxies (add-tls): client-IP resolution for the pre-auth
+	// limiter and audit rows. Config validates the CIDR list at boot; a
+	// hand-built Config that slips through fails CLOSED here (trust off,
+	// one loud line) rather than booting with a half-parsed list. The
+	// object is ALWAYS live (empty = trust nothing) so the reload hook
+	// can hot-swap the list into the one pointer the middleware holds.
+	trust, terr := auth.NewProxyTrust(cfg.TrustedProxies)
+	switch {
+	case terr != nil:
+		slog.Error("trusted proxies invalid; X-Forwarded-For stays untrusted", "err", terr.Error())
+		trust = &auth.ProxyTrust{}
+	case trust == nil:
+		trust = &auth.ProxyTrust{} // empty list: same no-trust behavior, but swappable
+	}
+	s.trust = trust
 	// /metrics lives outside the auth middleware (Prometheus convention,
 	// non-/api/v1 path), so the middleware's pre-auth per-IP limiter cannot
 	// cover it — the scrape handler runs its own bucket (routes_obs.go).
@@ -136,6 +152,15 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		// API-triggered reloads alike (no double events).
 		opts.Manager.OnReload(func(old, fresh *config.Snapshot) {
 			if fresh.Err == nil {
+				// trusted_proxies is a HOT knob (add-tls): the live trust
+				// object follows the fresh snapshot, so limiter buckets
+				// and audit rows key on the new list without a restart.
+				// Replace revalidates and keeps the OLD list (loud line)
+				// on a bad one — the same fail-closed posture as boot.
+				if rerr := s.trust.Replace(fresh.Eff.TrustedProxies); rerr != nil {
+					s.log.Error("config: trusted_proxies rejected on reload; keeping last-good list",
+						"err", rerr.Error())
+				}
 				return
 			}
 			actx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -249,6 +274,7 @@ func (s *Server) routes() {
 	s.routesObs(m)
 	s.routesReports(m)
 	s.routesUI(m)
+	s.routesMetrics(m)
 }
 
 // storageScheme extracts the backend name for metric labels

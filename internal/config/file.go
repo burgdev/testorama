@@ -32,6 +32,7 @@ import (
 	toml "github.com/BurntSushi/toml"
 
 	"github.com/burgdev/testorama/internal/apiversion"
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/obs"
 )
 
@@ -117,14 +118,26 @@ type fileRoot struct {
 }
 
 type fileServer struct {
-	Addr            *string `toml:"addr"`              // TESTORAMA_ADDR
-	BaseURL         *string `toml:"base_url"`          // TESTORAMA_BASE_URL
-	APIVersion      *string `toml:"api_version"`       // TESTORAMA_API_VERSION
-	Roles           *string `toml:"roles"`             // TESTORAMA_ROLES
-	ConfigDir       *string `toml:"config_dir"`        // TESTORAMA_CONFIG_DIR
-	SSEPollInterval *string `toml:"sse_poll_interval"` // TESTORAMA_SSE_POLL (duration)
-	EventWindow     *int    `toml:"event_window"`      // TESTORAMA_EVENT_WINDOW
-	RateReadPerMin  *int    `toml:"rate_read_per_min"` // TESTORAMA_RATE_READ
+	Addr            *string  `toml:"addr"`              // TESTORAMA_ADDR
+	BaseURL         *string  `toml:"base_url"`          // TESTORAMA_BASE_URL
+	APIVersion      *string  `toml:"api_version"`       // TESTORAMA_API_VERSION
+	Roles           *string  `toml:"roles"`             // TESTORAMA_ROLES
+	ConfigDir       *string  `toml:"config_dir"`        // TESTORAMA_CONFIG_DIR
+	SSEPollInterval *string  `toml:"sse_poll_interval"` // TESTORAMA_SSE_POLL (duration)
+	EventWindow     *int     `toml:"event_window"`      // TESTORAMA_EVENT_WINDOW
+	RateReadPerMin  *int     `toml:"rate_read_per_min"` // TESTORAMA_RATE_READ
+	TrustedProxies  []string `toml:"trusted_proxies"`   // TESTORAMA_TRUSTED_PROXIES (CIDR list, add-tls)
+	TLS             *fileTLS `toml:"tls"`               // server.tls (add-tls)
+}
+
+// fileTLS is the optional built-in TLS listener ([server.tls]): static
+// cert/key files, plus the opt-in plain :80 → https redirect. ACME stays
+// out of scope — a reverse proxy (Caddy) remains the recommended TLS
+// story; this is the proxy-less / airgapped option.
+type fileTLS struct {
+	CertFile     *string `toml:"cert_file"`     // TESTORAMA_TLS_CERT_FILE
+	KeyFile      *string `toml:"key_file"`      // TESTORAMA_TLS_KEY_FILE
+	RedirectHTTP *bool   `toml:"redirect_http"` // TESTORAMA_TLS_REDIRECT_HTTP (:80 308s)
 }
 
 type fileDB struct {
@@ -170,7 +183,8 @@ type fileLimits struct {
 // fileSchema is the closed key set: section -> leaf keys. Drives
 // unknown-key suggestions and doubles as the schema documentation.
 var fileSchema = map[string][]string{
-	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min"},
+	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "trusted_proxies"},
+	"server.tls":    {"cert_file", "key_file", "redirect_http"},
 	"db":            {"url"},
 	"storage":       {"url", "disk_cap"},
 	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min"},
@@ -178,6 +192,14 @@ var fileSchema = map[string][]string{
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
+}
+
+// nonSecretFileKeys are key-SHAPED names that are not secret VALUES:
+// server.tls.key_file is a filesystem PATH (the file it points at holds
+// the secret — and that file is never the config file), so it stays
+// allowed while key/token/password/secret values keep being refused.
+var nonSecretFileKeys = map[string]bool{
+	"server.tls.key_file": true,
 }
 
 // secretishFileKey reports whether a TOML key name is secret-shaped:
@@ -243,6 +265,9 @@ func validateConfigFile(path string, raw []byte, root *fileRoot, md toml.MetaDat
 			continue
 		}
 		leaf := k[len(k)-1]
+		if nonSecretFileKeys[k.String()] {
+			continue // path-shaped, not a secret value (see the map's doc)
+		}
 		if secretishFileKey(leaf) {
 			return fmt.Errorf("config: %s: %s is a secret — secrets never live in the config file; set it via env (%s) or the settings DB",
 				path, k.String(), secretEnvFor(leaf))
@@ -298,6 +323,24 @@ func validateConfigFile(path string, raw []byte, root *fileRoot, md toml.MetaDat
 	if s := root.Server; s != nil {
 		if err := nonEmpty("server", "addr", s.Addr); err != nil {
 			return err
+		}
+		if len(s.TrustedProxies) > 0 {
+			// Same parse the server runs: a malformed CIDR must fail at
+			// load (with file context), not at the first forwarded request.
+			if _, perr := auth.NewProxyTrust(s.TrustedProxies); perr != nil {
+				return fmt.Errorf("config: %s: server.trusted_proxies: %w", path, perr)
+			}
+		}
+		if t := s.TLS; t != nil {
+			if err := nonEmpty("server.tls", "cert_file", t.CertFile); err != nil {
+				return err
+			}
+			if err := nonEmpty("server.tls", "key_file", t.KeyFile); err != nil {
+				return err
+			}
+			if cerr := ValidateTLSCertPair(deref(t.CertFile), deref(t.KeyFile)); cerr != nil {
+				return fmt.Errorf("config: %s: %w", keyPos("server.tls", "cert_file"), cerr)
+			}
 		}
 		if s.SSEPollInterval != nil {
 			if err := dur("server", "sse_poll_interval", *s.SSEPollInterval); err != nil {
@@ -368,6 +411,16 @@ func validateConfigFile(path string, raw []byte, root *fileRoot, md toml.MetaDat
 		}
 	}
 	return nil
+}
+
+// deref reads a pointer's value ("" for nil — pointer fields keep
+// present/absent distinguishable, validation wants the plain value).
+func deref[T any](v *T) T {
+	var zero T
+	if v == nil {
+		return zero
+	}
+	return *v
 }
 
 // fileKeyLine locates the 1-based line of `key =` for section in raw:
@@ -509,6 +562,18 @@ func (f *fileRoot) apply(c *Config, path string) error {
 		}
 		setInt(s.EventWindow, "TESTORAMA_EVENT_WINDOW", &c.EventWindow)
 		setInt(s.RateReadPerMin, "TESTORAMA_RATE_READ", &c.RateReadPerMin)
+		if s.TrustedProxies != nil {
+			c.TrustedProxies = s.TrustedProxies
+			fs["TESTORAMA_TRUSTED_PROXIES"] = true
+		}
+		if t := s.TLS; t != nil {
+			setStr(t.CertFile, "TESTORAMA_TLS_CERT_FILE", &c.TLSCertFile)
+			setStr(t.KeyFile, "TESTORAMA_TLS_KEY_FILE", &c.TLSKeyFile)
+			if t.RedirectHTTP != nil {
+				c.TLSRedirectHTTP = *t.RedirectHTTP
+				fs["TESTORAMA_TLS_REDIRECT_HTTP"] = true
+			}
+		}
 	}
 	if d := f.DB; d != nil {
 		setStr(d.URL, "TESTORAMA_DB", &c.DBURL)

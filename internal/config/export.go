@@ -310,6 +310,16 @@ func ExportTOML(c *Config) []byte {
 	line("sse_poll_interval = %s", tomlQuote(c.SSEPollInterval.String()))
 	line("event_window = %d", c.EventWindow)
 	line("rate_read_per_min = %d", c.RateReadPerMin)
+	line("trusted_proxies = %s", tomlArray(c.TrustedProxies))
+	// TLS section only when configured: an always-on empty section would
+	// trip the not-empty-boot-value contract (cert_file = "" fails boot).
+	if c.TLSCertFile != "" && c.TLSKeyFile != "" {
+		line("")
+		line("[server.tls]")
+		line("cert_file = %s", tomlQuote(c.TLSCertFile))
+		line("key_file = %s", tomlQuote(c.TLSKeyFile))
+		line("redirect_http = %t", c.TLSRedirectHTTP)
+	}
 	line("")
 	line("[db]")
 	line("url = %s", tomlQuote(RedactURL(c.DBURL)))
@@ -357,6 +367,8 @@ func ExportJSON(c *Config) []byte {
 			"roles": c.Roles, "config_dir": c.ConfigDir,
 			"sse_poll_interval": c.SSEPollInterval.String(),
 			"event_window":      c.EventWindow, "rate_read_per_min": c.RateReadPerMin,
+			"trusted_proxies": c.TrustedProxies,
+			"tls":             tlsJSON(c),
 		},
 		"db":      map[string]any{"url": RedactURL(c.DBURL)},
 		"storage": map[string]any{"url": RedactURL(c.StorageURL), "disk_cap": c.DiskCapRatio},
@@ -416,6 +428,10 @@ func ExportEnv(c *Config) []byte {
 		{"TESTORAMA_EVENT_WINDOW", strconv.Itoa(c.EventWindow)},
 		{"TESTORAMA_RATE_INGEST", strconv.Itoa(c.RateIngestPerMin)},
 		{"TESTORAMA_RATE_READ", strconv.Itoa(c.RateReadPerMin)},
+		{"TESTORAMA_TRUSTED_PROXIES", strings.Join(c.TrustedProxies, ",")},
+		{"TESTORAMA_TLS_CERT_FILE", c.TLSCertFile},
+		{"TESTORAMA_TLS_KEY_FILE", c.TLSKeyFile},
+		{"TESTORAMA_TLS_REDIRECT_HTTP", strconv.FormatBool(c.TLSRedirectHTTP)},
 		{"TESTORAMA_OTEL", c.OTelEndpoint},
 		{"TESTORAMA_METRICS_MAX_SERIES", strconv.Itoa(c.MetricsMaxSeries)},
 		{"TESTORAMA_EXPORT_CAP", strconv.Itoa(c.ExportCapRows)},
@@ -436,6 +452,25 @@ func ExportEnv(c *Config) []byte {
 		line("export %s=%s", e[0], shellQuote(e[1]))
 	}
 	return []byte(b.String())
+}
+
+// tomlArray renders a TOML string array ("trusted_proxies = [\"10.0.0.0/8\"]");
+// nil/empty renders an empty array, which round-trips as "not set".
+func tomlArray(items []string) string {
+	quoted := make([]string, len(items))
+	for i, s := range items {
+		quoted[i] = tomlQuote(s)
+	}
+	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+// tlsJSON renders the tls sub-object for ExportJSON (null when off).
+func tlsJSON(c *Config) any {
+	if c.TLSCertFile == "" || c.TLSKeyFile == "" {
+		return nil
+	}
+	return map[string]any{"cert_file": c.TLSCertFile, "key_file": c.TLSKeyFile,
+		"redirect_http": c.TLSRedirectHTTP}
 }
 
 // tomlQuote renders a TOML basic string. Like strconv.Quote but every

@@ -221,6 +221,14 @@ func applyDir(env *Config, dir *DirConfig) (*Config, map[string]string) {
 			eff.InsecureBind = *b.Auth.InsecureBind
 		})
 	}
+	// trusted_proxies (add-tls): HOT overlay — the server swaps its live
+	// ProxyTrust on reload (server reload hook), so the dir list takes
+	// effect without a restart. Env still wins (container pinning).
+	if b.TrustedProxies != nil {
+		set("trusted_proxies", env.EnvSet["TESTORAMA_TRUSTED_PROXIES"], func() {
+			eff.TrustedProxies = b.TrustedProxies
+		})
+	}
 	if b.Limits.MaxBodyMB != nil {
 		set("limits.max_body_mb", env.EnvSet["TESTORAMA_MAX_BODY"], func() {
 			eff.Limits.MaxBodyBytes = int64(*b.Limits.MaxBodyMB) << 20
@@ -430,6 +438,8 @@ func envKeyPath(envVar string) string {
 	switch envVar {
 	case "TESTORAMA_ADDR":
 		return "addr"
+	case "TESTORAMA_TRUSTED_PROXIES":
+		return "trusted_proxies"
 	case "TESTORAMA_DB":
 		return "db"
 	case "TESTORAMA_STORAGE":

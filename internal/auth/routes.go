@@ -80,8 +80,9 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("uploads")),
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, launch("results")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("results")),
-		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("finish")), // agent finishes its CI launch
-		spSegs(http.MethodPost, Scope{"launches", "write"}, KindProject, launch("close")), // management: finished → closed
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, launch("results", "{result}", "attachments")), // result attachment listing (add-ui-complete)
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("finish")),                           // agent finishes its CI launch
+		spSegs(http.MethodPost, Scope{"launches", "write"}, KindProject, launch("close")),                           // management: finished → closed
 		spSegs(http.MethodDelete, Scope{"launches", "write"}, KindProject, launch("storage")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("heartbeat")), // agent liveness
 		spSegs(http.MethodGet, Scope{"launches", "read"}, KindProject, launch("report")),     // report viewer status (add-reports)
@@ -91,6 +92,16 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"cases", "read"}, KindProject, proj("cases", "{case}", "results")),
 		spSegs(http.MethodGet, Scope{"properties", "read"}, KindProject, proj("properties")),
 		spSegs(http.MethodGet, Scope{"facets", "read"}, KindProject, proj("facets")),
+
+		// metric history (add-metric-history slice 1): registry/series read
+		// by the viewer wildcard (read:* covers metrics:read); settings and
+		// chart preferences need the explicit write scope.
+		spSegs(http.MethodGet, Scope{"metrics", "read"}, KindProject, proj("metrics")),
+		spSegs(http.MethodGet, Scope{"metrics", "read"}, KindProject, proj("metrics", "settings")),
+		spSegs(http.MethodPut, Scope{"metrics", "write"}, KindProject, proj("metrics", "settings")),
+		spSegs(http.MethodGet, Scope{"metrics", "read"}, KindProject, proj("metrics", "series")),
+		spSegs(http.MethodGet, Scope{"metrics", "read"}, KindProject, proj("metrics", "{name}", "chart")),
+		spSegs(http.MethodPut, Scope{"metrics", "write"}, KindProject, proj("metrics", "{name}", "chart")),
 
 		// triage surface (spec 12) — triager role: read:* + defects:write +
 		// triage:write + mutes:write; viewer covers the reads via read:*
@@ -163,7 +174,7 @@ func ResolveRoute(method, path string) (Route, string, bool) {
 				switch want {
 				case pProject:
 					project = segs[i]
-				case "{launch}", "{case}", "{fid}", "{sid}", pID, "{name}":
+				case "{launch}", "{case}", "{fid}", "{sid}", "{result}", pID, "{name}":
 					// opaque ids — matched, not captured here
 				default:
 					if want != segs[i] {

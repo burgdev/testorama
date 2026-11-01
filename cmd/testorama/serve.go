@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -193,22 +195,54 @@ func serve(args []string) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	// Bind explicitly so the banner can print the REAL address: the
-	// default addr is 127.0.0.1:0 (loopback, kernel-picked port), so the
-	// port only exists once the socket is bound.
-	ln, lerr := net.Listen("tcp", eff.Addr)
+	// Built-in TLS (add-tls, server.tls.cert_file/key_file): static
+	// certs, stdlib listener, no ACME — the proxy-less / airgapped
+	// option. A reverse proxy stays the recommended TLS story (see
+	// docs/how-to/tls-reverse-proxy.md).
+	useTLS := eff.TLSCertFile != "" && eff.TLSKeyFile != ""
+	var ln net.Listener
+	var lerr error
+	if useTLS {
+		ln, lerr = newTLSListener(eff.Addr, eff.TLSCertFile, eff.TLSKeyFile)
+	} else {
+		// Bind explicitly so the banner can print the REAL address: the
+		// default addr is 127.0.0.1:0 (loopback, kernel-picked port), so the
+		// port only exists once the socket is bound.
+		ln, lerr = net.Listen("tcp", eff.Addr)
+	}
 	if lerr != nil {
 		return lerr
 	}
+	scheme := "http"
+	if useTLS {
+		scheme = "https"
+	}
 
-	errCh := make(chan error, 1)
+	errCh := make(chan error, 2)
+
+	// Optional plain :80 → https redirect (server.tls.redirect_http,
+	// default false — OFF for proxied deployments: the proxy owns port 80).
+	var redirSrv *http.Server
+	if useTLS && eff.TLSRedirectHTTP {
+		redirSrv = &http.Server{
+			Handler:           redirectHandler(listenerPort(ln)),
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		redirLn, rerr := net.Listen("tcp", httpRedirectAddr)
+		if rerr != nil {
+			return fmt.Errorf("http→https redirect listener %s: %w (tls.redirect_http is on; unset server.tls.redirect_http when a reverse proxy terminates TLS and owns port 80)", httpRedirectAddr, rerr)
+		}
+		slog.Info("http → https redirect active", "listen", httpRedirectAddr, "target", scheme)
+		go func() { errCh <- redirSrv.Serve(redirLn) }()
+	}
+
 	go func() {
 		// Boot banner (task 1.x polish): the FULL bound URL on one line —
 		// UI, API and docs hints all live under it. Styled on a terminal,
 		// the exact same greppable line when piped (collectors keep
-		// parsing it).
+		// parsing it). TLS boots show the https:// scheme.
 		ui := cli.New(os.Stderr)
-		url := listenerURL(ln)
+		url := listenerURL(ln, scheme)
 		if ui.Styled() {
 			fmt.Fprintf(os.Stderr, "testorama: %s %s %s\n",
 				ui.Bold("serving on"), ui.Accent(url),
@@ -229,15 +263,85 @@ func serve(args []string) error {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		if redirSrv != nil {
+			_ = redirSrv.Shutdown(shutdownCtx)
+		}
 		return httpSrv.Shutdown(shutdownCtx)
 	}
 	return nil
 }
 
+// httpRedirectAddr is the plain listener behind tls.redirect_http. Fixed
+// to :80 — the knob exists for bare-metal proxy-less serving; anything
+// fancier (custom port, per-host routing) belongs to the reverse proxy.
+const httpRedirectAddr = ":80"
+
+// newTLSListener binds addr and wraps it in a stdlib TLS listener with
+// the static cert/key pair (load failures are boot errors — a server
+// that believes TLS is on must not come up plain).
+func newTLSListener(addr, certFile, keyFile string) (net.Listener, error) {
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("tls: load cert/key (%s, %s): %w", certFile, keyFile, err)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	return tls.NewListener(ln, &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	}), nil
+}
+
+// redirectHandler answers every plain request with a 308 to the same
+// URL on https (method and body are preserved). tlsPort is the TLS
+// listener's bound port: port 443 drops the port from the target, any
+// other port is forced onto the request host.
+func redirectHandler(tlsPort string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		target := "https://" + redirectHost(r.Host, tlsPort) + r.RequestURI
+		http.Redirect(w, r, target, http.StatusPermanentRedirect)
+	})
+}
+
+// redirectHost swaps the request host's port for the TLS port (bare
+// host when TLS is on 443 — https://example.com, not https://example.com:443).
+// Bracketed IPv6 hosts keep well-formed brackets: a Host without a port
+// ("[2001:db8::1]") is de-bracketed first so JoinHostPort does not
+// double-wrap it.
+func redirectHost(reqHost, tlsPort string) string {
+	host := reqHost
+	if h, _, err := net.SplitHostPort(reqHost); err == nil {
+		host = h
+	} else {
+		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]") // "[v6]" without port
+	}
+	if tlsPort == "443" {
+		// Default port: drop it — but an IPv6 host keeps its brackets,
+		// or "https://2001:db8::1/…" stops parsing as a URL (the first
+		// colon would read as a port separator).
+		if strings.Contains(host, ":") {
+			return "[" + host + "]"
+		}
+		return host
+	}
+	return net.JoinHostPort(host, tlsPort)
+}
+
+// listenerPort reads the bound TCP port of ln ("" when unparseable).
+func listenerPort(ln net.Listener) string {
+	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
+		return strconv.Itoa(tcp.Port)
+	}
+	return ""
+}
+
 // listenerURL renders the bound listener address as the URL to open.
 // Unspecified hosts (":8080", "0.0.0.0:x", "[::]:x") display as
 // 127.0.0.1 — the loopback address the same machine can always reach.
-func listenerURL(ln net.Listener) string {
+// scheme is "http" or "https" (server.tls boots show https://).
+func listenerURL(ln net.Listener, scheme string) string {
 	host, port := "127.0.0.1", ""
 	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
 		port = strconv.Itoa(tcp.Port)
@@ -245,5 +349,5 @@ func listenerURL(ln net.Listener) string {
 			host = tcp.IP.String()
 		}
 	}
-	return "http://" + net.JoinHostPort(host, port)
+	return scheme + "://" + net.JoinHostPort(host, port)
 }

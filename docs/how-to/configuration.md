@@ -61,6 +61,17 @@ config_dir = "/srv/testorama/config"     # config-as-code dir (TESTORAMA_CONFIG_
 sse_poll_interval = "200ms"    # TESTORAMA_SSE_POLL
 event_window = 4096            # TESTORAMA_EVENT_WINDOW
 rate_read_per_min = 600        # TESTORAMA_RATE_READ
+trusted_proxies = ["10.0.0.0/8"]  # TESTORAMA_TRUSTED_PROXIES — CIDRs whose
+                               # X-Forwarded-For is honored for client IPs
+                               # (rate limits + audit); default [] = never
+                               # trusted. See TLS and reverse proxies.
+
+[server.tls]
+cert_file = "/etc/testorama/cert.pem"   # TESTORAMA_TLS_CERT_FILE — static certs,
+key_file = "/etc/testorama/key.pem"     # TESTORAMA_TLS_KEY_FILE — both required.
+redirect_http = false           # TESTORAMA_TLS_REDIRECT_HTTP — extra :80
+                               # listener 308-ing to https (proxy-less only)
+```
 
 [db]
 url = "sqlite:///var/lib/testorama/testorama.db"  # or postgres://… (TESTORAMA_DB)
@@ -104,6 +115,13 @@ zip_bomb_factor = 10           # TESTORAMA_ZIP_FACTOR
 Durations are Go duration strings (`"15m"`, `"300ms"`). Everything is
 optional — a five-line file with just `[db]` and `[auth]` is a valid
 configuration; the rest keeps defaults.
+
+### TLS and proxies
+
+The `[server.tls]` table and `server.trusted_proxies` are the proxy
+story's knobs — when to serve TLS directly, when to trust a proxy's
+forwarded client IPs, and the Caddy/nginx snippets that make the pair
+work: see [TLS and reverse proxies](tls-reverse-proxy.md).
 
 ### Secrets are rejected, loudly
 

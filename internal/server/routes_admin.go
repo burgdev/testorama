@@ -95,7 +95,7 @@ func (s *Server) handleKeyCreate(w http.ResponseWriter, r *http.Request) {
 		Actor: p.Actor(), Action: auth.AuditKeyCreate, Target: "key:" + rec.ID,
 		After: map[string]any{"name": rec.Name, "projects": rec.Projects,
 			"scopes": rec.Scopes, "pinned_api_version": rec.PinnedVersion},
-		SourceIP: auth.SourceIP(r.RemoteAddr),
+		SourceIP: s.clientIP(r),
 	})
 	// The token exists exactly once: here, never again.
 	s.writeJSON(w, http.StatusCreated, map[string]any{"data": rec, "token": token})
@@ -142,7 +142,7 @@ func (s *Server) handleKeyRevoke(w http.ResponseWriter, r *http.Request) {
 	p := auth.PrincipalFromContext(r.Context())
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: p.Actor(), Action: auth.AuditKeyRevoke, Target: "key:" + id,
-		After: map[string]any{"revoked": true}, SourceIP: auth.SourceIP(r.RemoteAddr),
+		After: map[string]any{"revoked": true}, SourceIP: s.clientIP(r),
 	})
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"id": id, "revoked": true}})
 }
@@ -183,7 +183,7 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 				Guidance: "the token is stored as a sha256 digest and shown nowhere — keep your copy before saving"})
 			return
 		}
-		view, err := s.settings.SetAdminToken(r.Context(), body.Value, p.Actor(), auth.SourceIP(r.RemoteAddr))
+		view, err := s.settings.SetAdminToken(r.Context(), body.Value, p.Actor(), s.clientIP(r))
 		if errors.Is(err, config.ErrLockedEnv) {
 			s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "locked-by-env",
 				Message: err.Error(), Guidance: "unset TESTORAMA_ADMIN_TOKEN to manage the admin token at runtime"})
@@ -200,7 +200,7 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view, err := s.settings.Set(r.Context(), body.Name, body.Value, body.Secret,
-		p.Actor(), auth.SourceIP(r.RemoteAddr))
+		p.Actor(), s.clientIP(r))
 	if errors.Is(err, config.ErrLockedEnv) {
 		s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "locked-by-env",
 			Message: err.Error(), Guidance: "unset the environment variable to manage this setting at runtime"})
@@ -216,7 +216,7 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSettingsDelete(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	p := auth.PrincipalFromContext(r.Context())
-	ok, err := s.settings.Delete(r.Context(), name, p.Actor(), auth.SourceIP(r.RemoteAddr))
+	ok, err := s.settings.Delete(r.Context(), name, p.Actor(), s.clientIP(r))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -263,7 +263,7 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 	p := auth.PrincipalFromContext(r.Context())
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: p.Actor(), Action: auth.AuditConfigExport, Target: "config",
-		After: map[string]any{"effective": effective}, SourceIP: auth.SourceIP(r.RemoteAddr),
+		After: map[string]any{"effective": effective}, SourceIP: s.clientIP(r),
 	})
 	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
@@ -307,7 +307,7 @@ func (s *Server) handleConfigReload(w http.ResponseWriter, r *http.Request) {
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: p.Actor(), Action: action, Target: "config",
 		Before:   map[string]any{"diff": config.DiffSummary(old, s.cfgMgr.Current())},
-		SourceIP: auth.SourceIP(r.RemoteAddr),
+		SourceIP: s.clientIP(r),
 	})
 	if err != nil {
 		// The rejected-reload ops ALARM (event_outbox) is emitted by the

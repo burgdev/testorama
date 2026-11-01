@@ -92,7 +92,7 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	// hammer on the scrape plane gets 429 + Retry-After before the token
 	// compare runs hot — junk traffic must never cost real work.
 	if s.scrapeLimiter != nil {
-		if ok, wait := s.scrapeLimiter.Allow(auth.SourceIP(r.RemoteAddr), auth.Now()); !ok {
+		if ok, wait := s.scrapeLimiter.Allow(s.clientIP(r), auth.Now()); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 			s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{
 				Status: 429, Code: "rate-limited",

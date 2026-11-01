@@ -669,17 +669,21 @@ func TestConfigReloadLastGoodAndAlarmIntegration(t *testing.T) {
 // --- loopback guard (integration-level pin) ----------------------------------------
 
 func TestLoopbackGuardIntegration(t *testing.T) {
-	// none mode + all-interfaces bind refuses to serve (spec 08 failure table)
-	if err := config.ValidateLoopbackBind(config.AuthNone, ":8080"); err == nil {
+	// none mode + all-interfaces bind refuses to serve (spec 08 failure
+	// table) — and the explicit insecure_bind opt-in re-allows it.
+	if err := config.ValidateLoopbackBind(config.AuthNone, ":8080", false); err == nil {
 		t.Fatal("none mode must refuse :8080")
 	}
-	if err := config.ValidateLoopbackBind(config.AuthNone, "10.0.0.5:8080"); err == nil {
+	if err := config.ValidateLoopbackBind(config.AuthNone, "10.0.0.5:8080", false); err == nil {
 		t.Fatal("none mode must refuse non-loopback")
 	}
-	if err := config.ValidateLoopbackBind(config.AuthNone, "127.0.0.1:8080"); err != nil {
+	if err := config.ValidateLoopbackBind(config.AuthNone, "10.0.0.5:8080", true); err != nil {
+		t.Fatalf("insecure_bind opt-in must allow the informed choice: %v", err)
+	}
+	if err := config.ValidateLoopbackBind(config.AuthNone, "127.0.0.1:8080", false); err != nil {
 		t.Fatalf("loopback refused: %v", err)
 	}
-	if err := config.ValidateLoopbackBind(config.AuthKeys, "0.0.0.0:8080"); err != nil {
+	if err := config.ValidateLoopbackBind(config.AuthKeys, "0.0.0.0:8080", false); err != nil {
 		t.Fatalf("keys mode must allow any bind: %v", err)
 	}
 }

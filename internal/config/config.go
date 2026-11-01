@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/apiversion"
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/obs"
 )
 
@@ -105,6 +106,26 @@ type Config struct {
 	// deployment choice the loopback guard otherwise blocks. /metrics
 	// keeps its scrape token regardless of this knob.
 	InsecureBind bool
+	// TrustedProxies lists reverse-proxy CIDRs whose X-Forwarded-For is
+	// honored when resolving client IPs (server.trusted_proxies in the
+	// config file / TESTORAMA_TRUSTED_PROXIES comma-separated env; default
+	// empty = the header is never trusted). When the DIRECT peer matches a
+	// listed CIDR, the pre-auth rate limiter and audit rows key on the
+	// forwarded client instead of the proxy IP; untrusted peers keep the
+	// peer IP exactly as before (add-tls).
+	TrustedProxies []string
+	// TLSCertFile / TLSKeyFile enable the built-in TLS listener
+	// (server.tls.cert_file / key_file, TESTORAMA_TLS_CERT_FILE /
+	// TESTORAMA_TLS_KEY_FILE). Both must be set together — static certs,
+	// no ACME (a reverse proxy stays the recommended TLS story). The boot
+	// banner shows the https:// URL. Boot-time only: no hot reload.
+	TLSCertFile string
+	TLSKeyFile  string
+	// TLSRedirectHTTP opts into a plain :80 listener that 308-redirects
+	// every request to the https URL (server.tls.redirect_http /
+	// TESTORAMA_TLS_REDIRECT_HTTP; default false — proxied deployments do
+	// NOT want it, the proxy owns port 80).
+	TLSRedirectHTTP bool
 	// RateIngestPerMin / RateReadPerMin are the per-key rate caps
 	// (TESTORAMA_RATE_INGEST / TESTORAMA_RATE_READ; spec 09 defaults
 	// 100 / 600; 0 disables).
@@ -200,7 +221,7 @@ var envKeys = []string{
 	"TESTORAMA_ADDR", "TESTORAMA_DB", "TESTORAMA_STORAGE", "TESTORAMA_AUTH",
 	"TESTORAMA_ADMIN_TOKEN", "TESTORAMA_KEY_PEPPER", "TESTORAMA_BASE_URL",
 	"TESTORAMA_MAX_BODY", "TESTORAMA_MAX_FILE", "TESTORAMA_MAX_PARTS",
-	"TESTORAMA_ZIP_FACTOR", "TESTORAMA_API_VERSION",
+	"TESTORAMA_ZIP_FACTOR", "TESTORAMA_API_VERSION", "TESTORAMA_TRUSTED_PROXIES",
 }
 
 // collectEnvSet records which of the overlay-relevant env vars are set.
@@ -356,6 +377,29 @@ func applyEnv(c *Config) error {
 	c.StorageURL = envOr("TESTORAMA_STORAGE", c.StorageURL)
 	c.AutoCreateProjects = envBool("TESTORAMA_AUTO_CREATE_PROJECTS", c.AutoCreateProjects)
 	c.InsecureBind = envBool("TESTORAMA_AUTH_INSECURE_BIND", c.InsecureBind)
+	// Proxy trust (add-tls): validated here so a typo fails at boot, not
+	// at the first spoofed header. Unset keeps the file layer's list.
+	if v := strings.TrimSpace(os.Getenv("TESTORAMA_TRUSTED_PROXIES")); v != "" {
+		c.TrustedProxies = splitCommaList(v)
+	}
+	if _, err := auth.NewProxyTrust(c.TrustedProxies); err != nil {
+		return fmt.Errorf("config: TESTORAMA_TRUSTED_PROXIES (or server.trusted_proxies): %w", err)
+	}
+	// TLS (add-tls): static cert/key pair; both-or-neither is checked
+	// after the merge so a file+env mix-up fails with one clear error.
+	c.TLSCertFile = envOr("TESTORAMA_TLS_CERT_FILE", c.TLSCertFile)
+	c.TLSKeyFile = envOr("TESTORAMA_TLS_KEY_FILE", c.TLSKeyFile)
+	c.TLSRedirectHTTP = envBool("TESTORAMA_TLS_REDIRECT_HTTP", c.TLSRedirectHTTP)
+	if err := ValidateTLSCertPair(c.TLSCertFile, c.TLSKeyFile); err != nil {
+		return err
+	}
+	// redirect_http without a cert/key pair would silently no-op: the
+	// :80 listener only exists when TLS is on (serve wires it under the
+	// same condition). Validated here on the MERGED view so the file
+	// spelling fails exactly like the env spelling.
+	if err := ValidateTLSRedirect(c.TLSRedirectHTTP, c.TLSCertFile, c.TLSKeyFile); err != nil {
+		return err
+	}
 	c.HeartbeatTimeout = heartbeatTimeout
 	c.SweepInterval = sweepInterval
 	c.SSEPollInterval = ssePoll
@@ -451,6 +495,44 @@ func envBool(key string, def bool) bool {
 		return b
 	}
 	return def
+}
+
+// splitCommaList splits a comma-separated env knob ("10.0.0.0/8,
+// 192.168.1.5"), trimming whitespace; empty input yields nil.
+func splitCommaList(v string) []string {
+	var out []string
+	for _, part := range strings.Split(v, ",") {
+		if e := strings.TrimSpace(part); e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// ValidateTLSCertPair enforces the both-or-neither contract of
+// server.tls.cert_file / key_file (env or file context is added by the
+// caller). A cert without its key (or vice versa) would boot plain HTTP
+// while the operator believes TLS is on — fail at the boundary instead.
+func ValidateTLSCertPair(certFile, keyFile string) error {
+	if (certFile == "") != (keyFile == "") {
+		return fmt.Errorf("config: tls cert_file and key_file must be set together (got cert=%q key=%q)", certFile, keyFile)
+	}
+	return nil
+}
+
+// ValidateTLSRedirect rejects redirect_http=true without a cert/key
+// pair: the :80 → https listener only opens when TLS itself is on, so
+// the knob alone would silently no-op while the operator believes the
+// redirect is live. One rule for every layer (file, env, merged).
+func ValidateTLSRedirect(redirect bool, certFile, keyFile string) error {
+	if !redirect {
+		return nil
+	}
+	if certFile == "" || keyFile == "" {
+		return fmt.Errorf(
+			"config: tls.redirect_http needs the TLS listener on: set server.tls.cert_file + key_file (env TESTORAMA_TLS_CERT_FILE / TESTORAMA_TLS_KEY_FILE) too, or unset server.tls.redirect_http (env TESTORAMA_TLS_REDIRECT_HTTP)")
+	}
+	return nil
 }
 
 // IsLoopbackBind reports whether addr binds a loopback interface (the
