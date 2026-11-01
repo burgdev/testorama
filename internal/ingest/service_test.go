@@ -7,6 +7,7 @@ package ingest
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -133,5 +134,87 @@ func TestIngestSpanStages(t *testing.T) {
 	if emit.EndTime().After(att.StartTime()) {
 		t.Errorf("emit span (ends %s) outlives the attachments span start (%s) — emit must wrap the event emission, not the blob pass",
 			emit.EndTime().Format(time.RFC3339Nano), att.StartTime().Format(time.RFC3339Nano))
+	}
+}
+
+// TestIngestSameBatchRetriesOrderByTime: within one batch, a case's
+// attempts must be chained by EXECUTION time (start, stop), not by batch
+// file order — seq assignment, the retry chain (retry_of/is_latest) and
+// the de-duplicated verdict all follow it. A same-batch rerun whose
+// filename sorts FIRST alphabetically must still win as the newest
+// attempt when its timestamps are newer (the old file-order chain let the
+// later-processed file steal "latest" from the attempt it superseded).
+func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
+	s := newBareService(t)
+	mk := func(name, status string, start, stop int64) FileInput {
+		return FileInput{Name: name, Content: []byte(fmt.Sprintf(
+			`{"historyId":"hist-order","name":"order case","fullName":"Suite.order case","status":%q,"start":%d,"stop":%d}`,
+			status, start, stop))}
+	}
+	// aa-new-result.json sorts (and is staged) FIRST but carries the NEWER
+	// attempt; zz-old-result.json stages LAST with the OLDER attempt.
+	res, aerr := s.IngestBatch(context.Background(), BatchRequest{
+		Project: "proj", ExternalRef: "ci#1",
+		Files: []FileInput{mk("aa-new-result.json", "failed", 2000, 2500), mk("zz-old-result.json", "passed", 1000, 1500)},
+	})
+	if aerr != nil {
+		t.Fatalf("IngestBatch: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
+	}
+	_ = res
+
+	var cntFailed, cntPassed, cntFlaky int
+	if err := s.db.Read.QueryRowContext(context.Background(), s.db.Rebind(
+		`SELECT cnt_failed, cnt_passed, cnt_flaky FROM launches WHERE id = ?`), res.LaunchID).Scan(
+		&cntFailed, &cntPassed, &cntFlaky); err != nil {
+		t.Fatalf("launch counters: %v", err)
+	}
+	if cntFailed != 1 || cntPassed != 0 {
+		t.Errorf("verdict counters = failed %d passed %d, want 1/0 — the NEWER (failed) attempt is authoritative", cntFailed, cntPassed)
+	}
+	if cntFlaky != 1 {
+		t.Errorf("flaky = %d, want 1 (attempts disagree)", cntFlaky)
+	}
+
+	type row struct {
+		filename string
+		status   string
+		seq      int64
+		retryOf  string
+	}
+	var rows []row
+	r, err := s.db.Read.QueryContext(context.Background(), s.db.Rebind(
+		`SELECT filename, status, seq, retry_of FROM test_results WHERE launch_id = ? ORDER BY seq`), res.LaunchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for r.Next() {
+		var x row
+		if err := r.Scan(&x.filename, &x.status, &x.seq, &x.retryOf); err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, x)
+	}
+	r.Close()
+	if len(rows) != 2 {
+		t.Fatalf("results = %d, want 2", len(rows))
+	}
+	if rows[0].filename != "zz-old-result.json" || rows[0].status != "passed" {
+		t.Errorf("oldest attempt = %s (%s), want zz-old-result.json (passed) at the lowest seq", rows[0].filename, rows[0].status)
+	}
+	if rows[1].filename != "aa-new-result.json" || rows[1].status != "failed" {
+		t.Errorf("newest attempt = %s (%s), want aa-new-result.json (failed) at the highest seq", rows[1].filename, rows[1].status)
+	}
+	// The retry chain follows execution time: the newer attempt retries
+	// the older one, and is_latest marks the newer one.
+	if rows[1].retryOf == "" {
+		t.Error("the newer attempt must chain (retry_of) onto the older one")
+	}
+	var latest string
+	if err := s.db.Read.QueryRowContext(context.Background(), s.db.Rebind(
+		`SELECT filename FROM test_results WHERE launch_id = ? AND is_latest = 1`), res.LaunchID).Scan(&latest); err != nil {
+		t.Fatalf("latest row: %v", err)
+	}
+	if latest != "aa-new-result.json" {
+		t.Errorf("is_latest = %s, want aa-new-result.json (newer execution)", latest)
 	}
 }

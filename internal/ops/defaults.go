@@ -74,7 +74,7 @@ type DefaultDeps struct {
 	Now      func() time.Time
 }
 
-// RegisterDefaults adds gc + audit-prune to the registry.
+// RegisterDefaults adds gc + audit-prune + quota to the registry.
 func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 	gcOpts := GCOptions{DryRun: dd.GCDryRun, Metrics: dd.Metrics, Now: r.now}
 	// interval 0 = CLI-only (central scheduling via `testorama job run gc`).
@@ -119,7 +119,7 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 	}); err != nil {
 		return err
 	}
-	return r.Register(Job{
+	if err := r.Register(Job{
 		Name:       JobAuditPrune,
 		Interval:   DefaultAuditPruneInterval,
 		RunOnStart: true,
@@ -130,6 +130,73 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 			}
 			n, err := pruneAudit(ctx, dd.DB, view.AuditDays, dd.Now)
 			return map[string]any{"deleted": n, "days": view.AuditDays}, err
+		},
+	}); err != nil {
+		return err
+	}
+	return dd.registerQuota(r)
+}
+
+// QuotaIntervalFromEnv resolves TESTORAMA_QUOTA_INTERVAL (Go duration,
+// default 1h; "0" disables the in-process schedule — `testorama job run
+// quota` stays first-class for central scheduling).
+func QuotaIntervalFromEnv(getenv func(string) string) (time.Duration, error) {
+	v := os.Getenv("TESTORAMA_QUOTA_INTERVAL")
+	if getenv != nil {
+		v = getenv("TESTORAMA_QUOTA_INTERVAL")
+	}
+	if v == "" {
+		return DefaultQuotaInterval, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < 0 {
+		return 0, fmt.Errorf("ops: TESTORAMA_QUOTA_INTERVAL must be a non-negative duration, got %q", v)
+	}
+	return d, nil
+}
+
+// registerQuota adds the quota job (add-storage-quotas). It resolves its
+// own interval env so the existing DefaultDeps wiring (serve) registers it
+// unchanged: hourly by default, after gc in the registry set. RunOnStart
+// (staggered after audit-prune — the registry's boot slots) so usage
+// gauges and the soft/unreachable flags exist right after boot, not an
+// hour in. No storage backend is touched — enforcement tombstones refs
+// (the ladder's own deletion verb); bytes leave the disk at the next gc
+// sweep.
+func (dd DefaultDeps) registerQuota(r *Registry) error {
+	interval, err := QuotaIntervalFromEnv(nil)
+	if err != nil {
+		return err
+	}
+	quotaOpts := QuotaOptions{Metrics: dd.Metrics, Now: dd.Now}
+	return r.Register(Job{
+		Name:       JobQuota,
+		Interval:   interval,
+		RunOnStart: true,
+		Run: func(ctx context.Context) (map[string]any, error) {
+			view, err := dd.Retention()
+			if err != nil {
+				return nil, fmt.Errorf("retention config invalid, run skipped: %w", err)
+			}
+			quotaOpts.Now = dd.Now
+			summary, err := RunQuota(ctx, dd.DB, view, quotaOpts)
+			if summary != nil {
+				return map[string]any{
+					"dry_run":                summary.DryRun,
+					"global_used_bytes":      summary.GlobalUsed,
+					"global_quota_bytes":     summary.GlobalQuota,
+					"ledger_drift":           summary.LedgerDrift,
+					"ledger_reconciled":      summary.LedgerFixed,
+					"attachments_tombstoned": summary.Tombstoned,
+					"raw_marked_pruned":      summary.RawMarked,
+					"result_rows_deleted":    summary.RowsDeleted,
+					"bytes_freed":            summary.BytesFreed,
+					"soft_over":              summary.SoftOver,
+					"unreachable":            summary.Unreachable,
+					"errors":                 summary.Errors,
+				}, err
+			}
+			return nil, err
 		},
 	})
 }

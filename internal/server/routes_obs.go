@@ -16,6 +16,7 @@ package server
 
 import (
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/obs"
+	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/version"
 )
 
@@ -134,7 +136,10 @@ func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 
 // handleStatus is the admin detail endpoint (spec 11): version, supported
 // API versions, plugin registry health (registry not wired yet — empty),
-// the config snapshot age and the drift flag.
+// the config snapshot age, the drift flag, and the storage-usage snapshot
+// (add-storage-quotas: ledger-derived bytes + quota state — zero storage
+// backend calls; quota limits resolve from env > config dir, mirroring the
+// job's resolution).
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{
 		"version":                version.String(),
@@ -150,5 +155,36 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		out["last_snapshot_age"] = nil
 		out["config_drift_flag"] = false
 	}
+	out["storage_usage"] = s.storageUsage(r)
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": out})
+}
+
+// storageUsage builds the ledger usage snapshot for the status payload;
+// quota-unreachable flags come from the last quota-job run state (nil
+// before the first run on this process). Off quotas (0) still report
+// usage — only the pct fields go null.
+func (s *Server) storageUsage(r *http.Request) any {
+	var dir *config.DirConfig
+	if s.cfgMgr != nil {
+		if snap := s.cfgMgr.Current(); snap != nil {
+			dir = snap.Dir
+		}
+	}
+	qv, err := ops.ResolveQuotaView(os.Getenv, dir)
+	if err != nil {
+		// A malformed quota env must not take the whole endpoint down:
+		// report the reason, keep the rest of the status live.
+		return map[string]any{"error": err.Error()}
+	}
+	unreachable := map[string]bool{}
+	if st := s.metrics.QuotaRunState(); st != nil {
+		for _, scope := range st.Unreachable {
+			unreachable[scope] = true
+		}
+	}
+	snap, err := ops.SnapshotUsage(r.Context(), s.db, qv, unreachable)
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	return snap
 }

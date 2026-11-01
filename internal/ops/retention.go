@@ -204,10 +204,14 @@ type ProjectRetention struct {
 
 // RetentionView is the resolved configuration the GC job reads each run
 // (hot through the config manager: a reload applies on the next pass).
+// Quota carries the resolved byte-quota limits (add-storage-quotas) so the
+// single retention-resolution closure feeds both jobs — the quota job
+// reuses the same ladders and rules for enforcement.
 type RetentionView struct {
 	Global    Ladder
 	Projects  map[string]ProjectRetention // per-project overrides (rules always per project)
 	AuditDays int                         // audit_log retention (spec 09, default 180)
+	Quota     QuotaView                   // byte quotas (storage.yaml + projects/*.yaml + env)
 }
 
 // LadderFor resolves the ladder for a project (global + project override).
@@ -227,11 +231,15 @@ func (v RetentionView) RulesFor(project string) []Rule {
 }
 
 // EnvLadder carries TESTORAMA_RETENTION_* overrides (env wins over the
-// config dir per-key, spec 09 precedence). Zero fields are unset.
+// config dir per-key, spec 09 precedence). Zero fields are unset. The
+// quota knob rides along (one env-resolution pass feeds the whole storage
+// policy view).
 type EnvLadder struct {
-	Ladder    Ladder
-	AuditSet  bool
-	AuditDays int
+	Ladder     Ladder
+	AuditSet   bool
+	AuditDays  int
+	QuotaSet   bool
+	QuotaBytes int64 // TESTORAMA_QUOTA_GLOBAL_BYTES (0 = off)
 }
 
 // RetentionFromEnv parses the TESTORAMA_RETENTION_* knobs (all optional):
@@ -240,6 +248,11 @@ type EnvLadder struct {
 // _AUDIT_DAYS. Malformed or non-positive values fail loudly.
 func RetentionFromEnv(getenv func(string) string) (EnvLadder, error) {
 	var out EnvLadder
+	if n, set, err := QuotaFromEnv(getenv); err != nil {
+		return out, err
+	} else if set {
+		out.QuotaSet, out.QuotaBytes = true, n
+	}
 	l := &out.Ladder
 	ints := []struct {
 		key string
@@ -281,10 +294,12 @@ func RetentionFromEnv(getenv func(string) string) (EnvLadder, error) {
 }
 
 // ResolveRetention combines defaults < config dir < env (spec 09) into the
-// effective view. dir may be nil (env-only deployment). The resolved global
-// ladder is validated monotonic; per-project ladders validate the same way.
+// effective view (retention ladders/rules AND the byte quotas). dir may be
+// nil (env-only deployment). The resolved global ladder is validated
+// monotonic; per-project ladders validate the same way.
 func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, error) {
-	view := RetentionView{Global: DefaultLadder(), Projects: map[string]ProjectRetention{}, AuditDays: auth.DefaultAuditDays}
+	view := RetentionView{Global: DefaultLadder(), Projects: map[string]ProjectRetention{}, AuditDays: auth.DefaultAuditDays,
+		Quota: resolveQuota(env.QuotaBytes, env.QuotaSet, dir)}
 	if dir != nil && dir.Retention != nil {
 		r := dir.Retention
 		if r.AttachmentsLargeDays != nil {

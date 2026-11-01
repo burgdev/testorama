@@ -132,6 +132,10 @@ func listProjects(ctx context.Context, d *db.DB) ([]string, error) {
 // purgeAttachments tombstones expired attachment refs (layer: attachments /
 // attachments.large + pattern rules). Rules first-match wins: keep exempts
 // until the result row expires; purge_after shortens the ladder TTL.
+// Live launches are exempt (the same guard as purgeRaw / purgeResultRows /
+// purgeLaunchRows): a launch still ingesting — soak lanes, long manual
+// runs — must not have its refs tombstoned mid-run once stored_at crosses
+// the gate; the next sweep after it finishes takes them.
 func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladder, rules []Rule, opts GCOptions, s *GCSummary) error {
 	nowMs := opts.Now().UnixMilli()
 	// Candidate gate = the EARLIEST possible expiry: the large tier and
@@ -146,24 +150,26 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 		}
 	}
 	rows, err := d.Read.QueryContext(ctx, d.Rebind(`
-		SELECT a.id, a.name, a.mime, a.size, a.stored_at,
+		SELECT a.id, a.name, a.mime, a.size, a.stored_at, a.hash,
 		       COALESCE(r.full_name, ''), COALESCE(r.status, '')
 		FROM attachments a
 		LEFT JOIN test_results r ON r.id = a.result_id
-		WHERE a.project_id = ? AND a.deleted_at IS NULL AND a.stored_at < ?`),
+		WHERE a.project_id = ? AND a.deleted_at IS NULL AND a.stored_at < ?
+		  AND NOT EXISTS (SELECT 1 FROM launches l WHERE l.id = a.launch_id AND l.lifecycle = 'live')`),
 		project, daysBefore(nowMs, gate))
 	if err != nil {
 		return fmt.Errorf("gc: attachments scan: %w", err)
 	}
 	type cand struct {
 		id       string
+		hash     string
 		storedAt int64
 	}
 	var expired []cand
 	for rows.Next() {
-		var id, name, mime, caseName, status string
+		var id, name, mime, hash, caseName, status string
 		var size, storedAt int64
-		if err := rows.Scan(&id, &name, &mime, &size, &storedAt, &caseName, &status); err != nil {
+		if err := rows.Scan(&id, &name, &mime, &size, &storedAt, &hash, &caseName, &status); err != nil {
 			rows.Close()
 			return err
 		}
@@ -179,7 +185,7 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 			ttlDays = ladder.AttachmentsDays
 		}
 		if storedAt < daysBefore(nowMs, ttlDays) {
-			expired = append(expired, cand{id: id, storedAt: storedAt})
+			expired = append(expired, cand{id: id, hash: hash, storedAt: storedAt})
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -192,11 +198,32 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 			s.AttachmentsTombstoned++
 			continue
 		}
-		res, err := d.Write.ExecContext(ctx, d.Rebind(
+		// Tombstone + blobs-ledger decrement in one tx (spec 03 quota
+		// ledger: refcount tracks live refs transactionally at tombstone).
+		tx, terr := d.Write.BeginTx(ctx, nil)
+		if terr != nil {
+			s.Errors++
+			opts.Log.Warn("gc: attachment tombstone tx failed", "id", c.id, "err", terr.Error())
+			continue
+		}
+		res, err := tx.ExecContext(ctx, d.Rebind(
 			`UPDATE attachments SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`), nowMs, c.id)
+		if err == nil {
+			if n, _ := res.RowsAffected(); n > 0 {
+				// Clamp at 0: drift can only overcount, never below.
+				_, err = tx.ExecContext(ctx, d.Rebind(
+					`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE hash = ?`), c.hash)
+			}
+		}
 		if err != nil {
+			_ = tx.Rollback()
 			s.Errors++
 			opts.Log.Warn("gc: attachment tombstone failed", "id", c.id, "err", err.Error())
+			continue
+		}
+		if err := tx.Commit(); err != nil {
+			s.Errors++
+			opts.Log.Warn("gc: attachment tombstone commit failed", "id", c.id, "err", err.Error())
 			continue
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
@@ -529,6 +556,14 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		s.BytesFreed += o.Size
 		if orphaned(ctx, d, hash) {
 			s.BlobsOrphanDeleted++
+		}
+		// The blob object is gone: drop its ledger row too (guarded on
+		// refcount = 0 — a concurrent put-if-absent re-write that already
+		// acquired a new live ref keeps its row; spec 03 quota ledger).
+		if _, err := d.Write.ExecContext(ctx, d.Rebind(
+			`DELETE FROM blobs WHERE hash = ? AND refcount = 0`), hash); err != nil {
+			s.Errors++
+			opts.Log.Warn("gc: ledger row drop failed", "hash", hash, "err", err.Error())
 		}
 		if opts.Metrics != nil {
 			opts.Metrics.GCBlobs.Inc()

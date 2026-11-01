@@ -1899,6 +1899,76 @@
                 "description": "per-plugin health; empty until the plugin registry lands (spec 07)",
                 "type": "object"
               },
+              "storage_usage": {
+                "description": "dedup-aware usage from the blob ledger (add-storage-quotas; zero storage-backend calls)",
+                "properties": {
+                  "error": {
+                    "description": "present only when the quota config or the usage snapshot could not be resolved — replaces the whole snapshot so a malformed quota env never takes the status endpoint down",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "global_bytes": {
+                    "description": "fleet-wide used bytes (SUM over live-ref blobs, dedup-aware)",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "pct": {
+                    "description": "global usage / quota; null when the quota is off",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "projects": {
+                    "items": {
+                      "description": "",
+                      "properties": {
+                        "id": {
+                          "description": "project id",
+                          "type": "string"
+                        },
+                        "over_soft": {
+                          "description": "≥ 80% of the per-project quota",
+                          "type": "boolean"
+                        },
+                        "pct": {
+                          "description": "usage / quota; null when no per-project quota",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "quota": {
+                          "description": "explicit per-project ceiling; null = none (bounded only by the global quota)",
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "quota_unreachable": {
+                          "description": "true when the last quota run could not reach the limit without violating keep rules",
+                          "type": "boolean"
+                        },
+                        "used": {
+                          "description": "distinct-hash sum of the project's live attachment blobs",
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "quota_bytes": {
+                    "description": "global ceiling; 0 = off (default)",
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
               "supported_api_versions": {
                 "items": {
                   "description": "supported dated versions + latest",

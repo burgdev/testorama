@@ -18,4 +18,4 @@
 - [x] 3.1 Integration: dedup accounting (same blob two projects = counted once
       globally, once per project), backfill correctness, enforcement order,
       keep-rule conflict, drift reconcile
-- [ ] 3.2 Review, fix, test-verify, commit
+- [x] 3.2 Review, fix, test-verify, commit

@@ -103,12 +103,13 @@ func (d *DB) ReleaseJob(ctx context.Context, name, owner string) error {
 }
 
 // FinishJob records the run outcome on the lease row (observability
-// only; not owner-guarded — a stolen-lease race may let the last writer
-// win, the audit/event rows carry the authoritative record).
-func (d *DB) FinishJob(ctx context.Context, name, outcome string, duration time.Duration) error {
+// only). Owner-guarded: a worker whose lease was stolen after expiry must
+// not clobber the new owner's outcome row — its late write no-ops (the
+// audit/event rows carry the authoritative per-run record).
+func (d *DB) FinishJob(ctx context.Context, name, owner, outcome string, duration time.Duration) error {
 	res, err := d.Write.ExecContext(ctx, d.Rebind(
-		`UPDATE jobs SET last_outcome = ?, last_duration_ms = ? WHERE name = ?`),
-		outcome, duration.Milliseconds(), name)
+		`UPDATE jobs SET last_outcome = ?, last_duration_ms = ? WHERE name = ? AND owner = ?`),
+		outcome, duration.Milliseconds(), name, owner)
 	if err != nil {
 		return fmt.Errorf("db: finish job %q: %w", name, err)
 	}

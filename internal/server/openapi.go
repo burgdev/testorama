@@ -554,6 +554,20 @@ func buildSchemas() map[string]any {
 			"plugin_registry_health": map[string]any{"type": "object", "additionalProperties": true, "description": "per-plugin health; empty until the plugin registry lands (spec 07)"},
 			"last_snapshot_age":      num("seconds since the last good config snapshot loaded (null without a config manager)"),
 			"config_drift_flag":      map[string]any{"type": "boolean", "description": "true when the last config reload was rejected (last-good kept)"},
+			"storage_usage": obj("dedup-aware usage from the blob ledger (add-storage-quotas; zero storage-backend calls)", map[string]any{
+				"error":        map[string]any{"type": []any{"string", "null"}, "description": "present only when the quota config or the usage snapshot could not be resolved — replaces the whole snapshot so a malformed quota env never takes the status endpoint down"},
+				"global_bytes": num("fleet-wide used bytes (SUM over live-ref blobs, dedup-aware)"),
+				"quota_bytes":  num("global ceiling; 0 = off (default)"),
+				"pct":          map[string]any{"type": []any{"number", "null"}, "description": "global usage / quota; null when the quota is off"},
+				"projects": arr(obj("", map[string]any{
+					"id":                str("project id"),
+					"used":              num("distinct-hash sum of the project's live attachment blobs"),
+					"quota":             map[string]any{"type": []any{"integer", "null"}, "description": "explicit per-project ceiling; null = none (bounded only by the global quota)"},
+					"pct":               map[string]any{"type": []any{"number", "null"}, "description": "usage / quota; null when no per-project quota"},
+					"over_soft":         map[string]any{"type": "boolean", "description": "≥ 80% of the per-project quota"},
+					"quota_unreachable": map[string]any{"type": "boolean", "description": "true when the last quota run could not reach the limit without violating keep rules"},
+				})),
+			}),
 		})}),
 
 		// triage surface (spec 12)

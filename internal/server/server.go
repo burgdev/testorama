@@ -248,6 +248,7 @@ func (s *Server) routes() {
 	s.routesTriage(m)
 	s.routesObs(m)
 	s.routesReports(m)
+	s.routesUI(m)
 }
 
 // storageScheme extracts the backend name for metric labels

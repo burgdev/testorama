@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,15 +30,19 @@ import (
 const (
 	JobGC         = "gc"          // GC + retention ladder purge (maintenance window, default daily)
 	JobAuditPrune = "audit-prune" // audit_log retention (180 d default, 1 h cadence)
+	JobQuota      = "quota"       // blob-ledger reconcile + byte quotas (usage gauges hourly, enforcement oldest-first)
 )
 
 // ErrUnknownJob names an unregistered job (CLI exit path).
 var ErrUnknownJob = errors.New("unknown job")
 
-// DefaultJobIntervals are the spec-09 cadences.
+// DefaultJobIntervals are the spec-09 cadences (quota: add-storage-quotas
+// — hourly, so usage gauges and the soft-limit flag stay fresh between
+// the daily gc windows; enforcement itself is ledger-only and cheap).
 const (
 	DefaultGCInterval         = 24 * time.Hour
 	DefaultAuditPruneInterval = time.Hour
+	DefaultQuotaInterval      = time.Hour
 )
 
 // parseClock parses a 24h "HH:MM" wall-clock time (the job anchor).
@@ -178,7 +183,10 @@ func (r *Registry) Jobs() []Job {
 // Start launches one goroutine per job with an in-process interval; jobs
 // with Interval 0 (CLI-only) are skipped. Every tick goes through the DB
 // lease, so any number of workers may run Start concurrently — exactly one
-// executes each job.
+// executes each job. RunOnStart boot passes are staggered: the
+// alphabetically i-th RunOnStart job waits (5 + 10·i) seconds, so
+// co-registered boot passes (audit-prune, quota) spread over the boot
+// window instead of stampeding the DB lease together.
 func (r *Registry) Start(ctx context.Context) {
 	r.mu.Lock()
 	jobs := make([]Job, 0, len(r.jobs))
@@ -189,18 +197,37 @@ func (r *Registry) Start(ctx context.Context) {
 	}
 	r.mu.Unlock()
 	for _, j := range jobs {
-		go r.loop(ctx, j)
+		go r.loop(ctx, j, bootSlots(jobs)[j.Name])
 	}
 }
 
-func (r *Registry) loop(ctx context.Context, j Job) {
+// bootSlots assigns each RunOnStart job its boot-pass delay: the
+// alphabetically i-th RunOnStart job waits (5 + 10·i) seconds — audit-prune
+// keeps the base 5 s, later registrations (quota) land on their own slot,
+// and co-registered boot passes never stampede the DB lease together.
+func bootSlots(jobs []Job) map[string]time.Duration {
+	var names []string
+	for _, j := range jobs {
+		if j.RunOnStart {
+			names = append(names, j.Name)
+		}
+	}
+	sort.Strings(names)
+	slots := make(map[string]time.Duration, len(names))
+	for i, n := range names {
+		slots[n] = time.Duration(5+10*i) * time.Second
+	}
+	return slots
+}
+
+func (r *Registry) loop(ctx context.Context, j Job, bootDelay time.Duration) {
 	if j.RunOnStart {
-		// Stagger the boot pass: a fleet of workers restarted together
-		// must not stampede the maintenance lock at t=0.
+		// Staggered boot pass (slot from Start): a fleet of workers
+		// restarted together must not stampede the maintenance lock at t=0.
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(5 * time.Second):
+		case <-time.After(bootDelay):
 		}
 		if _, err := r.RunOnce(ctx, j.Name); err != nil {
 			r.log.Error("job failed", "job", j.Name, "err", err.Error())
@@ -297,7 +324,7 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, er
 
 	// Observability, each best-effort: a failed audit/event write must
 	// never fail (or mask) the job's own outcome.
-	_ = r.d.FinishJob(ctx, name, outcome, duration)
+	_ = r.d.FinishJob(ctx, name, r.instance, outcome, duration)
 	_ = r.d.ReleaseJob(ctx, name, r.instance)
 	r.recordRun(ctx, name, outcome, duration, summary, runErr)
 	r.metrics.JobFinishedEvent(name, outcome, duration.Seconds())

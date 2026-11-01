@@ -41,7 +41,10 @@ Chosen by `TESTORAMA_STORAGE=fs://data | s3://…`. No mixed mode in v1 (one bac
 ## Attachments & dedup
 
 Attachment uploaded → hash computed → `blobs/{sha256}` written if absent; launch keeps a ref
-row. Identical traces across matrix shards cost one blob. Refs are **not** refcounts (see GC).
+row. Identical traces across matrix shards cost one blob. Refs feed a **blob ledger**
+(`blobs` table: hash, size, refcount = live refs, maintained transactionally at put/tombstone
+and drift-reconciled by the quota job) — the accounting truth for usage and quotas; the GC
+sweep still marks its own reference set from the ref rows, never from the refcount.
 
 ## GC & retention
 
@@ -69,6 +72,7 @@ row. Identical traces across matrix shards cost one blob. Refs are **not** refco
 
   Rendered reports (artifact mode) are **self-contained** — they stay fully usable until their
   own `reports` TTL (30 d) even after the raw beneath them is purged.
+
 * **Attachment pattern rules (per project, first-match-wins)**: beyond size/TTL layers,
   `attachments.rules` matches on attachment name (glob) or declared type (`type:video/*`):
   `keep` — exempt from all attachment-layer pruning, lives as long as its result row does
@@ -89,6 +93,45 @@ row. Identical traces across matrix shards cost one blob. Refs are **not** refco
   write-time code path, no rewrite machinery.
 * Crude **disk cap** + manual delete land before full GC in M0 (a pilot box must not fill silently).
 * GC runs in maintenance windows (config), rate-limited deletes, dry-run mode.
+
+## Byte quotas
+
+Retention bounds by age; quotas bound by **bytes** (the disk/S3 bill). One blob ledger, one
+deletion policy — two triggers.
+
+* **Accounting is dedup-aware and ledger-only** (zero storage-backend calls): global usage =
+  `SUM(blobs.size)` over hashes with live refs — a blob referenced by five launches costs
+  once; per-project usage = the same sum over the distinct hashes the project's live refs
+  point at (a blob shared with another project counts fully for both projects — dedup only
+  collapses the *global* bill and the disk).
+* **Knobs** (quotas are OFF by default — `0`):
+
+  | Where | Key | Meaning |
+  |---|---|---|
+  | config dir `storage.yaml` | `quota.global_bytes` | fleet-wide ceiling |
+  | config dir `projects/<id>.yaml` | `storage.quota_bytes` | explicit per-project ceiling — the project key is **exact** (the file name), no glob/pattern matching like attachment rules |
+  | env | `TESTORAMA_QUOTA_GLOBAL_BYTES` | global ceiling; wins over `storage.yaml`; `0` = off |
+  | env | `TESTORAMA_QUOTA_INTERVAL` | quota job cadence (default 1 h); `0` disables the in-process schedule — `testorama job run quota [--dry-run]` stays first-class |
+
+  The global ceiling is a **fleet total**, not a per-project default: a project without its
+  own ceiling is bounded only by the global quota. Usage is reported even with quotas off
+  (`testorama_storage_usage_bytes{scope,project}` gauges + `/api/v1/status`).
+* **Soft limit at 80%**: at usage ≥ 80% of a scope's quota the job flags pressure
+  (`soft_over` in the job summary, run state and `/api/v1/status`) before the hard ceiling
+  hits.
+* **Hard enforcement walks the retention ladder verbatim, oldest-first, age-blind** — the
+  same tiers in the same order, swapping the age cutoff for oldest-first-within-tier:
+  `attachments.large` → `attachments` → `raw.passed` → `raw.failed` → result rows, stopping
+  the moment the scope is within its limit. Live launches are never touched (same guard as
+  the GC purge); aggregates live forever. Attachment refs tombstone (bytes leave the disk at
+  the next GC sweep); raw is marked pruned; result rows hard-delete with their children —
+  the last resort after everything above them was sacrificed.
+* **Keep rules are never violated — any tier.** A `keep` rule protects an attachment through
+  the whole walk (a result carrying one is never hard-deleted). If the limit still cannot be
+  met, the scope is reported **quota-unreachable** (`testorama_quota_unreachable{scope,project}`
+  gauge + `unreachable` in the run state and status) instead of deleting protected data —
+  the operator raises the quota or relaxes the rule.
+
 
 ## Rebuild
 

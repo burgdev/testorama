@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestMigrateSQLite applies the portable migration set and asserts the core
@@ -57,3 +58,44 @@ func TestWritePoolIsSerialized(t *testing.T) {
 }
 
 func RebindForTest(d *DB, q string) string { return d.Rebind(q) }
+
+// TestFinishJobOwnerGuard (stolen-lease race): a worker whose lease expired
+// and was claimed by another worker must not clobber the new owner's
+// outcome row with its late FinishJob — the write is owner-guarded and
+// no-ops (returns "no row"); the current owner's write lands.
+func TestFinishJobOwnerGuard(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.sqlite3")
+	d, err := Open(context.Background(), "sqlite://"+path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer d.Close()
+	ctx := context.Background()
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	now := time.UnixMilli(1_000_000)
+	// Worker A claims, then the lease lapses and worker B steals it.
+	if ok, err := d.ClaimJob(ctx, "gc", "A", time.Minute, now); err != nil || !ok {
+		t.Fatalf("A claim: %v %v", ok, err)
+	}
+	if ok, err := d.ClaimJob(ctx, "gc", "B", time.Minute, now.Add(2*time.Minute)); err != nil || !ok {
+		t.Fatalf("B steal: %v %v", ok, err)
+	}
+	if err := d.FinishJob(ctx, "gc", "B", "ok", 5*time.Second); err != nil {
+		t.Fatalf("B finish: %v", err)
+	}
+	// A's late finish must NOT overwrite B's outcome.
+	if err := d.FinishJob(ctx, "gc", "A", "error", time.Hour); err == nil {
+		t.Fatal("stale owner's FinishJob must no-op with an error, not succeed")
+	}
+	rows, err := d.ListJobs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Name == "gc" && (r.LastOutcome != "ok" || r.LastDurationMs != 5000) {
+			t.Errorf("gc row = outcome %q duration %d, want B's (ok, 5000)", r.LastOutcome, r.LastDurationMs)
+		}
+	}
+}

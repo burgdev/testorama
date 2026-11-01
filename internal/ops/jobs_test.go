@@ -260,9 +260,18 @@ func TestHeartbeatLostAbortsRun(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("run was not aborted after lease loss")
 	}
+	// The aborted worker's late FinishJob is owner-guarded: the thief
+	// owns the lease row now, so the stolen worker's write must no-op
+	// and the thief's outcome is the one that lands.
+	if err := d.FinishJob(ctx, "hang", "slow", "error", time.Second); err == nil {
+		t.Fatal("stolen worker's FinishJob must no-op (owner guard)")
+	}
+	if err := d.FinishJob(ctx, "hang", "thief", "ok", time.Second); err != nil {
+		t.Fatalf("thief finish: %v", err)
+	}
 	var outcome string
 	if err := d.Read.QueryRowContext(ctx,
-		`SELECT last_outcome FROM jobs WHERE name = 'hang'`).Scan(&outcome); err != nil || outcome != "error" {
+		`SELECT last_outcome FROM jobs WHERE name = 'hang'`).Scan(&outcome); err != nil || outcome != "ok" {
 		t.Fatalf("outcome: %v %q", err, outcome)
 	}
 }
@@ -457,5 +466,29 @@ func TestClaimJobStealMargin(t *testing.T) {
 	// Past the margin: steal.
 	if ok, err := d.ClaimJob(ctx, "gc", "b", time.Hour, t0.Add(time.Hour+db.JobStealMargin)); err != nil || !ok {
 		t.Fatalf("steal past the margin: %v %v", ok, err)
+	}
+}
+
+// TestBootSlotsStagger: RunOnStart boot passes get deterministic,
+// alphabetical slots — the registered pair (audit-prune, quota) must land
+// on DIFFERENT slots so a restart never fires both boot passes at once,
+// and jobs without RunOnStart get no slot at all.
+func TestBootSlotsStagger(t *testing.T) {
+	slots := bootSlots([]Job{
+		{Name: "quota", RunOnStart: true},
+		{Name: "gc"},
+		{Name: "audit-prune", RunOnStart: true},
+	})
+	if len(slots) != 2 {
+		t.Fatalf("slots = %v, want exactly the two RunOnStart jobs", slots)
+	}
+	if slots["audit-prune"] != 5*time.Second {
+		t.Errorf("audit-prune slot = %v, want 5s (the base boot slot)", slots["audit-prune"])
+	}
+	if slots["quota"] != 15*time.Second {
+		t.Errorf("quota slot = %v, want 15s (staggered past audit-prune)", slots["quota"])
+	}
+	if _, ok := slots["gc"]; ok {
+		t.Error("gc has no RunOnStart — it must get no boot slot")
 	}
 }

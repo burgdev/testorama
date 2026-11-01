@@ -22,6 +22,7 @@ import (
 	"io"
 	"log/slog"
 	"path"
+	"sort"
 	"strings"
 	"time"
 
@@ -866,6 +867,32 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	}
 
 	// --- 4. Results + cases + labels (retry chain: latest seq wins per case).
+	// Within one batch, order each case's attempts by EXECUTION time
+	// (start, stop — stable, so equal timestamps keep file order): seq is
+	// assigned in this order and the retry chain + latest-verdict follow
+	// it. Batch file order is arbitrary (upload order, not execution
+	// order) — without this, a same-batch rerun whose filename sorts later
+	// would steal "latest" from the newer attempt it supersedes.
+	if len(out.results) > 1 {
+		order := make([]int, len(out.results))
+		for i := range order {
+			order[i] = i
+		}
+		sort.SliceStable(order, func(x, y int) bool {
+			ra, rb := &out.results[order[x]], &out.results[order[y]]
+			if ra.StartMs != rb.StartMs {
+				return ra.StartMs < rb.StartMs
+			}
+			return ra.StopMs < rb.StopMs
+		})
+		sortedResults := make([]model.Result, len(out.results))
+		sortedIDs := make([]string, len(out.results))
+		for i, j := range order {
+			sortedResults[i] = out.results[j]
+			sortedIDs[i] = resultIDs[j]
+		}
+		out.results, resultIDs = sortedResults, sortedIDs
+	}
 	caseIDs := map[string]string{}    // stable key → case id
 	prevLatest := map[string]string{} // case id → current latest result id
 	for i := range out.results {
@@ -1247,20 +1274,50 @@ func (s *Service) storeAttachments(ctx context.Context, projectID, launchID stri
 
 // storeAttachmentBlob puts the content-addressed blob (rewrite-always
 // put-if-absent, spec 03), links it to the result, and emits
-// attachment.stored for new blobs and dedup hits alike.
+// attachment.stored for new blobs and dedup hits alike. The ref row and
+// the blobs-ledger increment land in ONE transaction (add-storage-quotas):
+// refcount tracks live refs exactly — the increment fires only when a NEW
+// ref row was inserted (the (result_id, name, hash) unique ref dedupes;
+// a conflict means no new ref, no increment).
 func (s *Service) storeAttachmentBlob(ctx context.Context, projectID, launchID string,
 	content []byte, hash, name, declaredMime, resultID, resultFile string, now int64) {
-	_, existed, err := s.st.PutIfAbsent(ctx, blobKey(hash), strings.NewReader(string(content)))
+	obj, existed, err := s.st.PutIfAbsent(ctx, blobKey(hash), strings.NewReader(string(content)))
 	if err != nil {
 		return
 	}
 	mime := effectiveMime(content, declaredMime)
-	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+	tx, terr := s.db.Write.BeginTx(ctx, nil)
+	if terr != nil {
+		return
+	}
+	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
+	res, ierr := tx.ExecContext(ctx, q(`
 		INSERT INTO attachments (id, project_id, launch_id, result_id, name, mime, size, hash, ref, stored_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (result_id, name, hash) DO NOTHING`),
 		ids.New(), projectID, launchID, resultID, name, mime,
-		len(content), hash, blobKey(hash), now); err != nil {
+		len(content), hash, blobKey(hash), now)
+	if ierr == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			// size = uncompressed bytes (usage truth); compressed_size =
+			// stored bytes where the storage layer reports them (obj.Size
+			// is the encoded size through the zstd wrapper). Legacy rows
+			// with size 0 are healed by a real size on the next re-put.
+			_, ierr = tx.ExecContext(ctx, q(`
+				INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at)
+				VALUES (?, ?, ?, 1, ?)
+				ON CONFLICT (hash) DO UPDATE SET
+					refcount = blobs.refcount + 1,
+					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
+					compressed_size = CASE WHEN blobs.compressed_size = 0 THEN excluded.compressed_size ELSE blobs.compressed_size END`),
+				hash, len(content), obj.Size, now)
+		}
+	}
+	if ierr != nil {
+		_ = tx.Rollback()
+		return
+	}
+	if cerr := tx.Commit(); cerr != nil {
 		return
 	}
 	s.emitStandalone(ctx, events.New(events.AttachmentStored, projectID, launchID,

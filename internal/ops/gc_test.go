@@ -763,3 +763,50 @@ func TestGCMetricsCounter(t *testing.T) {
 		t.Fatalf("gc_deleted_blobs_total = %v, want 1", v)
 	}
 }
+
+// purgeAttachments carries the same lifecycle != 'live' guard as purgeRaw,
+// purgeResultRows and purgeLaunchRows: a live launch is still ingesting —
+// its attachment refs must not be tombstoned mid-run (and the blobs swept)
+// once stored_at crosses the attachments.large gate, e.g. on a soak or
+// long manual lane. The next sweep after it finishes takes them.
+func TestGCAttachmentsOfLiveLaunchSurvive(t *testing.T) {
+	e := newGCEnv(t, Ladder{}, nil)
+	// One large attachment (over the tiny-world 128B large gate), well
+	// past attachments_large_days on a launch that is still live.
+	e.seed(seedSpec{launchAgeDays: 400,
+		results: []struct {
+			file   string
+			status string
+			age    int
+		}{{"res.json", "passed", 400}},
+		attachments: []struct {
+			name   string
+			mime   string
+			size   int
+			age    int
+			onFile string
+		}{{"video.webm", "video/webm", 300, 400, "res.json"}},
+	})
+	e.exec(`UPDATE launches SET lifecycle = 'live', finished_at = NULL WHERE id = 'L1'`)
+	s := e.runGC()
+	if s.AttachmentsTombstoned != 0 {
+		t.Fatalf("attachments tombstoned = %d, want 0 (live launch)", s.AttachmentsTombstoned)
+	}
+	// The blob object must survive too: the tombstone never landed, so
+	// the mark-and-sweep still sees the live ref (the gcEnv world has no
+	// ledger rows — RunGC never reconciles; the tombstone's decrement is
+	// a guarded no-op there).
+	if n := e.count(`SELECT COUNT(*) FROM attachments WHERE deleted_at IS NULL`); n != 1 {
+		t.Fatal("the live launch's attachment ref must survive the sweep")
+	}
+	// Finish the launch: the next sweep applies the ladder.
+	e.exec(`UPDATE launches SET lifecycle = 'finished', finish_reason = 'explicit',
+	        finished_at = ? WHERE id = 'L1'`, e.ago(0))
+	s = e.runGC()
+	if s.AttachmentsTombstoned != 1 {
+		t.Fatalf("attachments tombstoned after finish = %d, want 1", s.AttachmentsTombstoned)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM attachments WHERE deleted_at IS NULL`); n != 0 {
+		t.Fatal("the finished launch's expired attachment must tombstone")
+	}
+}

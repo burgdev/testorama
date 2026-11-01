@@ -69,7 +69,7 @@ func TestPostgresJobLeaseParity(t *testing.T) {
 	if err := d.ReleaseJob(ctx, "gc", "b"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.FinishJob(ctx, "gc", "ok", time.Second); err != nil {
+	if err := d.FinishJob(ctx, "gc", "b", "ok", time.Second); err != nil {
 		t.Fatal(err)
 	}
 }
