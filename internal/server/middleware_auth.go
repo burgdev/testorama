@@ -30,6 +30,9 @@ type Options struct {
 	// (nil = context.Background(); tests cancel it to stop the loop
 	// deterministically — the HTTP server has no lifecycle API).
 	TriageCtx context.Context
+	// JobsCtx runs the job registry loops on this context (nil =
+	// context.Background(); same test-lifecycle rationale as TriageCtx).
+	JobsCtx context.Context
 	// IPRatePerMin overrides the pre-auth per-IP rate cap for the auth
 	// middleware (0 = default 120/min; negative = off — tests with busy
 	// poll loops).

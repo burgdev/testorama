@@ -103,7 +103,11 @@ type Config struct {
 	// "off"/empty = SDK off, no collector connection; "otel://host:4317"
 	// = OTLP gRPC traces + metrics).
 	OTelEndpoint string
-	Limits       Limits
+	// Roles selects this process's role set (TESTORAMA_ROLES, spec 09 T2:
+	// "api" serves HTTP only, "worker" runs the job registry only,
+	// "all" (default) does both — the single-box default).
+	Roles  string
+	Limits Limits
 	// EnvSet names the environment variables explicitly set for this
 	// resolution — the precedence resolver skips config-dir values for
 	// these keys (env wins over dir, spec 09).
@@ -116,6 +120,31 @@ const (
 	defaultMaxParts  = 20000
 	defaultZipFactor = 10
 )
+
+// Role values (spec 09 growth path: same binary, roles split api/worker).
+const (
+	RoleAll    = "all"
+	RoleAPI    = "api"
+	RoleWorker = "worker"
+)
+
+// ValidRole reports whether r is a known role value.
+func ValidRole(r string) bool {
+	switch r {
+	case RoleAll, RoleAPI, RoleWorker:
+		return true
+	}
+	return false
+}
+
+// RunsJobs reports whether the role set runs background jobs (worker).
+// The empty role (hand-built configs, pre-dating the knob) means all —
+// the spec-09 single-box default.
+func RunsJobs(role string) bool { return role == "" || role == RoleAll || role == RoleWorker }
+
+// ServesHTTP reports whether the role set serves HTTP (api); the empty
+// role means all (see RunsJobs).
+func ServesHTTP(role string) bool { return role == "" || role == RoleAll || role == RoleAPI }
 
 // Auth mode values (spec 08).
 const (
@@ -223,6 +252,10 @@ func FromEnv() (*Config, error) {
 	if !ValidAuthMode(authMode) {
 		return nil, fmt.Errorf("config: TESTORAMA_AUTH must be one of none|single-admin|keys, got %q", authMode)
 	}
+	roles := envOr("TESTORAMA_ROLES", RoleAll)
+	if !ValidRole(roles) {
+		return nil, fmt.Errorf("config: TESTORAMA_ROLES must be one of api|worker|all, got %q", roles)
+	}
 	c := &Config{
 		Addr:               envOr("TESTORAMA_ADDR", ":8080"),
 		DBURL:              envOr("TESTORAMA_DB", "sqlite://data/testorama.db"),
@@ -247,6 +280,7 @@ func FromEnv() (*Config, error) {
 		MetricsToken:       envOr("TESTORAMA_METRICS_TOKEN", ""),
 		MetricsMaxSeries:   metricsMaxSeries,
 		OTelEndpoint:       otelEndpoint,
+		Roles:              roles,
 		EnvSet:             collectEnvSet(),
 		Limits: Limits{
 			MaxBodyBytes:      int64(maxBodyMB) * 1024 * 1024,

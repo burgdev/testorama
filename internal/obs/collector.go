@@ -25,9 +25,9 @@ import (
 // plane down with it.
 //
 // INDEX NOTE (add-storage-ops): both per-scrape queries filter/group on
-// lifecycle and (project_id, finished_at); they need ix_launches_lifecycle
-// and ix_launches_project_finished to stay index-backed as launch volume
-// grows — tracked in openspec/changes/add-storage-ops (section 4).
+// lifecycle and (project_id, finished_at); ix_launches_lifecycle and
+// ix_launches_project_finished landed with migration 00007 — both gauges
+// stay index-backed as launch volume grows.
 type launchCollector struct {
 	db         *db.DB
 	lim        *limiter

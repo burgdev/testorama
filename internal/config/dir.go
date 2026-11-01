@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -67,16 +68,57 @@ type ProjectFile struct {
 	History struct {
 		Policy string `yaml:"policy"`
 	} `yaml:"history"`
-	Retention struct {
-		Days *int `yaml:"days"`
-	} `yaml:"retention"`
-	BaselineBranches []string `yaml:"baseline_branches"`
+	Retention ProjectRetentionFile `yaml:"retention"`
+	// Attachments carries the per-project first-match pattern rules
+	// (spec 03): keep exempts from attachment-layer pruning until the
+	// result row itself expires; purge_after prunes earlier than the
+	// ladder default. Patterns are name globs ("*.log"), declared-type
+	// globs ("type:video/*") or case full-name globs ("case:login.*").
+	Attachments      ProjectAttachmentsFile `yaml:"attachments"`
+	BaselineBranches []string               `yaml:"baseline_branches"`
 }
 
-// RetentionFile is retention.yaml (global defaults).
+// ProjectAttachmentsFile is the per-project attachments section.
+type ProjectAttachmentsFile struct {
+	Rules []AttachmentRuleFile `yaml:"rules"`
+}
+
+// AttachmentRuleFile is one pattern rule. Exactly one action: keep
+// (boolean) or purge_after (days).
+type AttachmentRuleFile struct {
+	Pattern        string `yaml:"pattern"`
+	Keep           bool   `yaml:"keep"`
+	PurgeAfterDays *int   `yaml:"purge_after_days"`
+}
+
+// RetentionFile is retention.yaml (global defaults). The ladder keys are
+// the spec-03 retention ladder (add-storage-ops); days/audit_days predate
+// it and stay as the coarse launch-row / audit knobs.
 type RetentionFile struct {
 	Days      *int `yaml:"days"`
 	AuditDays *int `yaml:"audit_days"`
+	// Ladder (spec 03): zero values = unset (defaults apply).
+	AttachmentsLargeDays *int `yaml:"attachments_large_days"`
+	AttachmentsDays      *int `yaml:"attachments_days"`
+	RawPassedDays        *int `yaml:"raw_passed_days"`
+	RawFailedDays        *int `yaml:"raw_failed_days"`
+	ResultGraceDays      *int `yaml:"result_grace_days"`
+	LaunchDays           *int `yaml:"launch_days"`
+	LargeSizeMB          *int `yaml:"large_size_mb"`
+}
+
+// ProjectRetentionFile is the per-project retention override
+// (projects/*.yaml): the coarse legacy days knob plus ladder keys and
+// attachment rules (spec 03).
+type ProjectRetentionFile struct {
+	Days                 *int `yaml:"days"`
+	AttachmentsLargeDays *int `yaml:"attachments_large_days"`
+	AttachmentsDays      *int `yaml:"attachments_days"`
+	RawPassedDays        *int `yaml:"raw_passed_days"`
+	RawFailedDays        *int `yaml:"raw_failed_days"`
+	ResultGraceDays      *int `yaml:"result_grace_days"`
+	LaunchDays           *int `yaml:"launch_days"`
+	LargeSizeMB          *int `yaml:"large_size_mb"`
 }
 
 // DirConfig is the parsed, validated config dir.
@@ -136,7 +178,14 @@ func LoadDir(dir string) (*DirConfig, error) {
 			return nil, err
 		}
 		if err := validatePositive("retention.yaml", map[string]*int{
-			"days": ret.Days, "audit_days": ret.AuditDays}); err != nil {
+			"days": ret.Days, "audit_days": ret.AuditDays,
+			"attachments_large_days": ret.AttachmentsLargeDays,
+			"attachments_days":       ret.AttachmentsDays,
+			"raw_passed_days":        ret.RawPassedDays,
+			"raw_failed_days":        ret.RawFailedDays,
+			"result_grace_days":      ret.ResultGraceDays,
+			"launch_days":            ret.LaunchDays,
+			"large_size_mb":          ret.LargeSizeMB}); err != nil {
 			return nil, err
 		}
 		dc.Retention = ret
@@ -239,6 +288,40 @@ func validateProject(id string, pf ProjectFile) error {
 	}
 	if pf.Retention.Days != nil && *pf.Retention.Days <= 0 {
 		return fmt.Errorf("config: projects/%s.yaml: retention.days must be positive", id)
+	}
+	for key, v := range map[string]*int{
+		"attachments_large_days": pf.Retention.AttachmentsLargeDays,
+		"attachments_days":       pf.Retention.AttachmentsDays,
+		"raw_passed_days":        pf.Retention.RawPassedDays,
+		"raw_failed_days":        pf.Retention.RawFailedDays,
+		"result_grace_days":      pf.Retention.ResultGraceDays,
+		"launch_days":            pf.Retention.LaunchDays,
+		"large_size_mb":          pf.Retention.LargeSizeMB,
+	} {
+		if v != nil && *v <= 0 {
+			return fmt.Errorf("config: projects/%s.yaml: retention.%s must be positive, got %d", id, key, *v)
+		}
+	}
+	for i, r := range pf.Attachments.Rules {
+		if r.Pattern == "" {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d].pattern is empty", id, i)
+		}
+		glob := r.Pattern
+		for _, p := range []string{"attachment:", "type:", "case:"} {
+			glob = strings.TrimPrefix(glob, p)
+		}
+		if _, err := path.Match(glob, ""); err != nil {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d].pattern %q is not a valid glob: %v", id, i, r.Pattern, err)
+		}
+		if r.Keep && r.PurgeAfterDays != nil {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d] sets both keep and purge_after_days", id, i)
+		}
+		if !r.Keep && r.PurgeAfterDays == nil {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d] needs keep: true or purge_after_days", id, i)
+		}
+		if r.PurgeAfterDays != nil && *r.PurgeAfterDays <= 0 {
+			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d].purge_after_days must be positive", id, i)
+		}
 	}
 	return nil
 }

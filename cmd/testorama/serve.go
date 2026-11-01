@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,10 +17,12 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
+	testcase "github.com/burgdev/testorama/internal/case"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/storage"
@@ -66,6 +69,15 @@ func serve(args []string) error {
 	}
 	eff = mgr.Effective()
 
+	// Storage-ops env (add-storage-ops): retention ladder + gc cadence
+	// typos fail boot loudly, like every other env knob.
+	if _, err := ops.RetentionFromEnv(os.Getenv); err != nil {
+		return err
+	}
+	if _, err := ops.GCIntervalFromEnv(nil); err != nil {
+		return err
+	}
+
 	// Loopback guard (spec 08): auth mode none never binds non-loopback.
 	if err := config.ValidateLoopbackBind(eff.AuthMode, eff.Addr); err != nil {
 		return err
@@ -77,7 +89,7 @@ func serve(args []string) error {
 	}
 
 	var checker *ops.Checker
-	if fsys, ok := st.(*storage.FS); ok {
+	if fsys := storage.AsFS(st); fsys != nil {
 		checker = ops.NewChecker(fsys.Root())
 	} // s3 backend: no local volume to cap-check; alarm stays off
 
@@ -89,6 +101,18 @@ func serve(args []string) error {
 	})
 
 	srv := server.NewWithOptions(eff, d, st, svc, checker, server.Options{Manager: mgr})
+
+	// Self plane (spec 11): the OTel SDK boots only when TESTORAMA_OTEL
+	// points at a collector — off by default, no connection attempted.
+	// Bounded queues + drop-on-failure: observability never hurts uptime.
+	if obs.OTelEnabled(eff.OTelEndpoint) {
+		shutdown, oerr := obs.InitOTel(ctx, eff.OTelEndpoint, srv.Metrics(), nil)
+		if oerr != nil {
+			return oerr
+		}
+		defer func() { _ = shutdown(context.Background()) }()
+		slog.Info("otel: traces + metrics → collector", "endpoint", eff.OTelEndpoint)
+	}
 
 	// Reload audit: every hot-reload attempt (applied or rejected) lands in
 	// the audit log with a bounded diff summary (spec 09).
@@ -111,33 +135,42 @@ func serve(args []string) error {
 		}
 		auditWriter.Record(ctx, entry)
 	})
-	// Audit retention (spec 09 retention.audit_days, default 180): prune on
-	// a periodic tick — backdated rows age out without an admin sweep. The
-	// interval reads the CURRENT snapshot each pass so a hot-reloaded
-	// audit_days applies without restart.
-	go func() {
-		tick := time.NewTicker(time.Hour)
-		defer tick.Stop()
-		prune := func() {
-			days := auth.DefaultAuditDays
-			if snap := mgr.Current(); snap != nil && snap.Dir != nil &&
-				snap.Dir.Retention != nil && snap.Dir.Retention.AuditDays != nil {
-				days = *snap.Dir.Retention.AuditDays
+	// Audit retention moved into the job registry (spec 09 unified model):
+	// the audit-prune job (1h cadence, boot pass) runs whenever this process's
+	// role includes worker — TESTORAMA_ROLES=api delegates it to the worker.
+
+	// Nightly case reconcile (add-case-layer spec 03 drift guard): the
+	// report-only loop behind TESTORAMA_RECONCILE_INTERVAL (default 24h;
+	// "0" disables). Drift warnings land in the log and the run table —
+	// the sanctioned fix stays an explicit `reconcile --repair`.
+	reconcileInterval, err := testcase.IntervalFromEnv()
+	if err != nil {
+		return err
+	}
+	if reconcileInterval > 0 {
+		maintainer := testcase.NewMaintainer(d, slog.Default())
+		go func() {
+			slog.Info("case reconcile loop started", "interval", reconcileInterval.String())
+			defer slog.Info("case reconcile loop stopped")
+			if lerr := maintainer.RunLoop(ctx, reconcileInterval, testcase.DefaultEpsilon); lerr != nil {
+				slog.Error("case reconcile loop failed", "err", lerr.Error())
 			}
-			auditWriter.Prune(ctx, days)
-		}
-		prune() // boot pass: a long-down deployment ages out immediately
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-				prune()
-			}
-		}
-	}()
+		}()
+	} else {
+		slog.Info("case reconcile loop disabled (TESTORAMA_RECONCILE_INTERVAL=0)")
+	}
+
 	mgr.StartWatching(30 * time.Second)
 	defer mgr.Stop()
+
+	// Worker-only role (spec 09 T2): jobs only, no HTTP listener — the api
+	// replicas own the surface; exactly one of them would otherwise win the
+	// port bind.
+	if !config.ServesHTTP(eff.Roles) {
+		slog.Info("worker-only role: HTTP listener disabled (TESTORAMA_ROLES=" + eff.Roles + ")")
+		<-ctx.Done()
+		return nil
+	}
 
 	httpSrv := &http.Server{
 		Addr:              eff.Addr,

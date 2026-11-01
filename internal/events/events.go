@@ -24,6 +24,7 @@ const (
 	IngestQuarantine  = "ingest.quarantine"
 	StorageDiskAlarm  = "storage.disk_alarm"
 	LaunchClosedEvent = "launch.closed"
+	JobFinished       = "job.finished" // background job registry (spec 09); payload carries outcome + duration + summary
 )
 
 // LaunchFinished reasons (normative set).
