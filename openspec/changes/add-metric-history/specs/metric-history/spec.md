@@ -67,6 +67,13 @@ user-overridable with defaults when unset, restricted to the JSON-safe subset.
 - **THEN** the API returns an auto-proposed timeline-lane ECharts option; a user
   override is returned once set and falls back to the default if invalid
 
+#### Scenario: Grouping by point context
+- **WHEN** a user chart preference sets query.group_by to env.serial_number (a launch
+  property from environment.properties) on a numeric metric
+- **THEN** the series query returns one bucket per serial via joins over the result's
+  launch properties, and the rendered chart (e.g. histogram) groups per serial without
+  any denormalized storage
+
 ### Requirement: Viewer integration without forking
 The embedded Allure viewer SHALL remain byte-identical (golden fetch-contract guarded)
 while metric attachments in the viewer surface a same-origin mini-plot iframe and an

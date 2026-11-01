@@ -33,7 +33,9 @@ measured-number trend for a test, sliced by any dimension, surviving raw pruning
   Registered in rebuild-exclusion + state-snapshot set (non-derivable after attachment
   pruning — a rebuild must not wipe metric history).
 - Query API: metric registry (names/types/units per project), series query with filters
-  (time window, dims, breakdown), chart preferences per metric (ECharts option JSON,
+  (time window, dims, breakdown) and group_by over point context (envelope dims,
+  env.* launch properties, label.* test labels, param.* — resolved via joins, no
+  denormalization), chart preferences per metric (ECharts option JSON,
   auto-proposed by type: number->line, state->timeline lanes, categorical->steps, gauge;
   user options override, defaults when unset — JSON-safe subset only, no JS functions).
 

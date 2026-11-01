@@ -48,3 +48,24 @@ p95-breach auto-detection (ship trends first, humans look); Prometheus export;
 triage auto-suggestions; tier-3 custom viewer with registered MIME type
 (application/x-testorama-metric reserved if ever needed); chart-spec attachments (v2);
 image "open original" buttons (v2, same mechanism).
+## Chart grouping over point context (user decision)
+
+Charts may group/color by ANY point context — not just envelope dims: launch
+properties (env.*, e.g. env.serial_number from environment.properties), test labels
+(label.*, e.g. label.tag/epic/owner), and parameters (param.*). These resolve at QUERY
+time via joins (metrics -> result -> test_labels / launch_properties) — NO
+denormalization onto metric rows, no storage change, and cardinality stays the user's
+explicit chart-time choice (they pick the group key). The dim allowlist still governs
+IDENTITY only. Chart preference shape: { "query": { "group_by": "env.serial_number",
+"filters": {...} }, "option": { ...ECharts option JSON... } } — the query block drives
+the series API call, the option block renders it (auto-proposed defaults still by
+value type; group_by in a user override re-buckets via dataset transform).
+
+## Serving normalization (verified against the vendored viewer)
+
+The Awesome viewer prefix-matches `.startsWith("text/")` but exact-matches
+`application/json` — so `text/csv+metrics` would degrade to generic text rendering and
+`application/json+metrics` to a download link. Dropping the suffix in the synthesized
+viewer data is therefore required and costs nothing; the raw endpoint's type allowlist
+normalizes via name-extension fallback anyway. The `+metrics` marker survives verbatim
+in the DB and ingest (its actual job) — serving boundaries stay transparent.
