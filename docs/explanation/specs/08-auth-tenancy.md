@@ -115,7 +115,8 @@ an embedded IdP. Tiers:
    reset/MFA flows — those belong to an IdP. Sites needing them run Kratos or
    Zitadel as a companion. (No mature django-allauth equivalent exists in Go;
    composition + sidecars IS the ecosystem answer.)
-2. **OIDC relying party**: zitadel/oidc v3 (OpenID-certified) or coreos/go-oidc.
+2. **OIDC relying party** (PRIMARY — most deployments bring their own IdP;
+   docs lead with 'point us at yours'): zitadel/oidc v3 (OpenID-certified) or coreos/go-oidc.
    Any IdP: Keycloak, Authentik, Zitadel, Auth0, Entra.
 3. **Direct LDAP bind auth** (add-ldap-auth): go-ldap/ldap/v3 as a CLIENT —
    Grafana/Gitea precedent. BindDN search-then-bind and simple-bind modes,
