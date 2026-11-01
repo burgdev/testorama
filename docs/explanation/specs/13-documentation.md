@@ -26,7 +26,7 @@ docs/
     self-host.md                 from zero to a production-ish single box (T0)
   how-to/                        ← the important layer
     ci-integrations/             jenkins.md, github-actions.md, gitlab-ci.md, generic-cli.md
-    upload-results.md            batch vs agent vs volume-watch; allure2/junit specifics
+    upload-results.md            batch vs watch vs volume-watch vs run; allure2/junit specifics
     write-live-grid-links.md     deep links, saved filters, shareable views
     configure-properties.md      discovery, curation, columns, metric promotion
     deploy-tiers.md              T1 compose (PG+S3+sidecar), T2 notes
@@ -37,7 +37,7 @@ docs/
     migrate-from/                allure-docker-service.md, reportportal-lite.md (honest scoping)
   reference/
     api/                         HTTP API — GENERATED from OpenAPI per API version (10)
-    cli/                         serve, agent, publish, rebuild, config, doctor
+    cli/                         serve, watch, upload, run, job, config, doctor, openapi
     config/                      every setting: name, precedence, default, effect (from spec 09 table)
     plugin-contract/             manifest, hooks, payloads, lanes, tokens (from spec 07; SDK types rendered)
     js-actions/                  ctx API, guards, examples (from spec 07 §JS)

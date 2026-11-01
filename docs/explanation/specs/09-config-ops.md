@@ -98,14 +98,14 @@ external cron needed, no separate worker binary in the default deployment:
 
 | Job | Default cadence | One-shot CLI |
 |---|---|---|
-| heartbeat-finisher sweep | 60 s | — (part of live loop) |
-| outbox prune (window) | 5 min | — |
-| reconcile (case aggregates) | 24 h (env) | `testorama reconcile` (+ `--repair`) |
-| audit prune (180 d) | 1 h | `testorama job run audit-prune` |
-| export-job TTL sweep | 5 min | — |
-| GC + retention ladder purge | maintenance window, default daily 02:00 | `testorama job run gc [--dry-run]` |
-| state snapshots | nightly | `testorama snapshot` |
-| link dead-check | OFF | `testorama job run link-check` |
+| heartbeat-finisher sweep | 60 s | — (part of live loop, not registry-leased) |
+| outbox prune (window) | 5 min | — (part of live loop, not registry-leased) |
+| reconcile (case aggregates) | CLI/inline at ingest | `testorama reconcile` (+ `--repair`) |
+| audit prune (180 d) | 1 h (RunOnStart, staggered) | `testorama job run audit-prune` |
+| GC + retention ladder purge | maintenance window, default daily 02:00 (`TESTORAMA_GC_AT`) | `testorama job run gc [--dry-run]` |
+| quota (ledger reconcile + byte-ceiling enforcement) | 1 h (RunOnStart, staggered; `TESTORAMA_QUOTA_INTERVAL`) | `testorama job run quota [--dry-run]` |
+| state snapshots | nightly | `testorama project export` (add-state-snapshots; registry job planned) |
+| link dead-check | OFF (add-tracker-integrations) | `testorama job run link-check` (planned) |
 
 Rules:
 * Each job: name, interval (config/env), **DB lease** — a row in `jobs` (or PG advisory
