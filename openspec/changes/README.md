@@ -51,3 +51,5 @@ Queue additions (approved):
 - add-secret-store (post-1.0) — internal/secrets Keeper (envelope AES-GCM,
   env-key default, vault-transit later); needed by add-tracker-integrations;
   decisions in spec 12
+- add-ldap-auth (post-1.0) — direct LDAP bind auth via go-ldap/v3 (client only;
+  Grafana/Gitea precedent; decisions in spec 08)

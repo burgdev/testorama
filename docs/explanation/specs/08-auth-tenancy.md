@@ -105,11 +105,22 @@ never in events, logs, snapshots, or JS-action contexts (checked by lint rule in
    exists on properties.
 3. SCIM provisioning (ReportPortal sells this; TestOps has it)? Far future, plugin.
 
-## Identity federation (decision, post-1.0)
+## Identity federation (decision, post-1.0 — revised)
 
-Full user management is never implemented in-process. Testorama is an OIDC
-relying party (coreos/go-oidc v3): any IdP works (Keycloak, Authentik, Zitadel,
-Auth0, Entra). LDAP/SAML are connector concerns of the IdP — companion guides
-document Dex/Zitadel sidecars for sites that need them; the binary speaks OIDC
-only. Local users (schema 00002) remain the minimal fallback for small teams.
-No embedded IdP, no direct LDAP client — identity is deliberately externalized.
+Authentication is composed from client libraries and externalized flows — never
+an embedded IdP. Tiers:
+
+1. **Local users (built-in, Grafana model)**: admin-provisioned only. argon2id
+   verify + opaque session tokens (schema 00002). NO self-signup/email-verify/
+   reset/MFA flows — those belong to an IdP. Sites needing them run Kratos or
+   Zitadel as a companion. (No mature django-allauth equivalent exists in Go;
+   composition + sidecars IS the ecosystem answer.)
+2. **OIDC relying party**: zitadel/oidc v3 (OpenID-certified) or coreos/go-oidc.
+   Any IdP: Keycloak, Authentik, Zitadel, Auth0, Entra.
+3. **Direct LDAP bind auth** (add-ldap-auth): go-ldap/ldap/v3 as a CLIENT —
+   Grafana/Gitea precedent. BindDN search-then-bind and simple-bind modes,
+   StartTLS, attribute + group-to-role mapping. Never an LDAP server, never
+   directory sync.
+4. **SAML**: via companion IdP bridge (Dex/Zitadel/Authentik guides). Direct
+   SAML SP (crewjam/saml) is post-1.0 and gated on a dedicated security review
+   (XML-signature-wrapping class of vulns).
