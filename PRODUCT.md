@@ -38,7 +38,7 @@ add), test selection/ML.
 ## Core value props
 
 **Command family** (mirrors `allurectl`): `testo run -- <cmd>` — wrapper + live upload,
-the primary CI workflow (like `allurectl watch`); `testo publish` — batch one-shot (like
+the primary CI workflow (like `allurectl watch`); `testo upload` — batch one-shot (like
 `allurectl upload`); `testo watch` — standalone results-dir watcher. **Platforms**: Linux,
 macOS, Windows — single pure-Go static binary (no cgo).
 

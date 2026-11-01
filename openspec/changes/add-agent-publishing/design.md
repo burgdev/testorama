@@ -19,9 +19,9 @@ against a real server; GH Action usable from the repo.
 Pure-Go stack (modernc.org/sqlite, no cgo; fsnotify with poll fallback) — the
 `testo` binary cross-compiles to all three platforms natively. Split surface:
 
-- **Go CLI (`testo run` / `testo publish` / `testo watch`)**: primary path on ALL
+- **Go CLI (`testo run` / `testo upload` / `testo watch`)**: primary path on ALL
   platforms incl. Windows.
 - **`scripts/ci-upload.sh`**: zero-dep convenience for Linux CI + macOS runners
   (BSD-safe constructs or documented GNU-only; review finding F5).
-- Windows CI: use `testo publish` / `testo run` (bash script only under
+- Windows CI: use `testo upload` / `testo run` (bash script only under
   Git-Bash/WSL — documented, not guaranteed).
