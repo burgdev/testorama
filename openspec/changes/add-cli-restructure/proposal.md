@@ -8,15 +8,16 @@ in main help, full detail per group via -h), and POSIX short/long flags
 
 ## What Changes
 
-- **Groups (user decision: test-noun, TestOps-informed)**: `test run [list]|<id>
-  [--results|--failed-only|--open]`, `test case [list]|<name> [--history]`,
-  `test result <id>` (single-test detail + report deep-link), `defect [list]|<id>`
+- **Groups (user decision: PLURAL test-nouns under `test`)**: `test runs [list]|<id>
+  [--results|--failed-only|--open]`, `test cases [list]|<name> [--history]`,
+  `test results <id>` (single-test detail + report deep-link), `defect [list]|<id>`
   (not a test-something), `triage [queue|confirm|dismiss|mute|unmute]`,
   `set chart|dims|project|defect` (settings surface), `admin migrate|doctor|
-  reconcile|openapi|job`. Top level (12): run · watch · upload · test · defect ·
-  triage · set · serve · config · admin · version · help. `test report` is NOT a
-  command — the report is a VIEW of a run (`test run <id> --open`). Old flat forms
-  stay as HIDDEN aliases (zero breakage).
+  reconcile|openapi|job`. Plurals read as resources and keep `testo run -- <cmd>`
+  (singular, the wrapper verb) unambiguous against `testo test runs`. Top level
+  (12): run · watch · upload · test · defect · triage · set · serve · config ·
+  admin · version · help. `test report` is NOT a command — the report is a VIEW
+  of a run (`test runs <id> --open`). Old flat forms stay as HIDDEN aliases.
 - **Two-level help**: main help = overview (5 sections, one line per command);
   `<group> -h` = full detail (subcommands, flags, real examples). `testo admin -h`
   lists every admin op with its flags.
