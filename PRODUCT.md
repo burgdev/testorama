@@ -37,13 +37,18 @@ add), test selection/ML.
 
 ## Core value props
 
+**Command family** (mirrors `allurectl`): `testo run -- <cmd>` — wrapper + live upload,
+the primary CI workflow (like `allurectl watch`); `testo publish` — batch one-shot (like
+`allurectl upload`); `testo watch` — standalone results-dir watcher. **Platforms**: Linux,
+macOS, Windows — single pure-Go static binary (no cgo).
+
 1. **Ingest anything** — the Allure results format (v2/v3 share it — adapters unchanged
    across generations; **allure3-ready today**), plus JUnit; any CI via a ~200-line script
-   or a static agent binary.
+   or the static `testo` watch CLI.
 2. **Ask anything** — RSQL filters over every launch dimension (branch/env/device/…),
    group-by, facets, CSV — the PoC-proven query UX.
 3. **Watch live** — SSE launch streams with resume; finish detection that tolerates dying
-   agents.
+   watchers.
 4. **Reports without building** — Allure 3's viewer embedded, fed by synthesized data
    (cross-branch history included); external/pre-generated reports stay first-class links
    or attachments.
