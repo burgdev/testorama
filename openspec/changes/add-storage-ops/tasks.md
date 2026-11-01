@@ -19,15 +19,18 @@
 
 ## 2. Snapshots & rebuild
 
-- [ ] 2.1 Nightly + manual state snapshots incl. exclusion list (secrets/audit/window)
-- [ ] 2.2 `testorama rebuild` + rebuild.report; restore = rebuild + explicit snapshot
+- [~] 2.1 MOVED to add-state-snapshots (versioned snapshots + transformer chain —
+      richer design than originally scoped here)
+- [~] 2.2 MOVED to add-state-snapshots (restore path); raw re-ingest parity already
+      covered by reconcile in the case layer
 
 ## 3. Tests & commit
 
 - [x] 3.1 Integration: GC race test (concurrent upload), retention windows, rebuild parity
       golden test, snapshot restore path — GC race + retention ladder + pattern rules + zstd +
-      lease steal + roles split + CLI landed; rebuild-parity golden + snapshot-restore tests
-      follow with 2.1/2.2
+      lease steal + roles split + CLI landed; job-finished counter+histogram pair pinned by
+      TestJobFinishedMetrics; rebuild-parity golden + snapshot-restore tests
+      follow in add-state-snapshots (2.1/2.2 moved there)
 - [ ] 3.2 Dual review, fix, commit
 
 ## 4. Indexes (carried over from the add-observability review)
