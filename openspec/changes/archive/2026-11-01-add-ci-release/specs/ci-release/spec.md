@@ -30,8 +30,7 @@ that renders empty SHALL be removed.
   minor)
 
 ### Requirement: Tag-triggered release automation
-A pushed tag matching a strict `vX.Y.Z` shape (no pre-release suffix)
-SHALL produce a GitHub Release with git-cliff notes, goreleaser binaries
+A pushed tag matching a strict `vX.Y.Z` shape SHALL produce a GitHub Release with git-cliff notes, goreleaser binaries
 for linux/darwin/windows (amd64+arm64 where applicable) with checksums, a
 multi-arch ghcr image tagged vX.Y.Z/X.Y/latest reporting its version, and
 a docs deploy; pushes to main SHALL update the edge image reporting
