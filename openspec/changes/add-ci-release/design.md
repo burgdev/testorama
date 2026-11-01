@@ -21,3 +21,17 @@ targets are ghcr (docker), GitHub Releases (binaries), Pages (docs).
   CI is the only pusher of artifacts.
 - Later (explicitly out of scope): homebrew tap, OpenAPI schema auto-diff appended
   to CHANGELOG_API.md, dogfood allure-report workflow, sdk/go module tags.
+## Label semantics (user-driven refinements)
+
+- `BREAKING` / `INTERNAL` are UPPERCASE — they are modifiers, not axis values.
+- Multiple type labels are tolerated but priority-resolved, never duplicated:
+  parser order IS the priority (breaking > feature > bug > deprecation > refactor >
+  docs > deps > tooling > others). Rule of thumb: label exactly one; if two feel
+  right, the higher-priority one was correct.
+- Improvements mapping: user-visible improvement = type:feature; no-behavior-change
+  internal work = type:refactor; not changelog-worthy = INTERNAL.
+- Per-domain changelogs: cliff runs once per domain with a filter config
+  (shared parser base); changelogs/{API,CLI,PLUGIN,WEB}.md written only when the
+  section is non-empty — plugin/web stay absent until their first PR.
+- Docs site: changelogs/{*}.md snippet-included as pages (Changelog nav section);
+  root CHANGELOG.md linked to GitHub only.

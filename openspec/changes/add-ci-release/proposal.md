@@ -8,10 +8,10 @@ titles — already changelog-ready by PR convention — grouped by labels, wodor
 ## What Changes
 
 - **Labels** (3 orthogonal axes, seeded via .github/labels.yml): type:* (required,
-  one of feature|bug|refactor|deprecation|docs|deps|tooling|others), `breaking`
-  (optional flag), domain:* (optional multiple: api|cli|web|plugin|core|db|infra),
-  `internal` (skip). CHANGELOG.md groups by type, breaking first with domains on
-  entries; CHANGELOG_API.md = same run filtered to domain:api; breaking+domain:db
+  one of feature|bug|refactor|deprecation|docs|deps|tooling|others), `BREAKING`
+  (optional flag — UPPERCASE: modifiers, not axis values), domain:* (optional multiple: api|cli|web|plugin|core|db|infra),
+  `INTERNAL` (skip — uppercase). CHANGELOG.md groups by type, breaking first with domains on
+  entries; per-domain changelogs under changelogs/ = same run filtered by domain (API.md, CLI.md, PLUGIN.md, WEB.md — written only when non-empty); breaking+domain:db
   renders an operator callout (backup/no-rollback).
 - **`just release [major|minor|patch]`**: git-cliff --bump writes both changelogs,
   warns if `breaking`-labeled PRs exist below the chosen level, commits "Release
@@ -24,8 +24,11 @@ titles — already changelog-ready by PR convention — grouped by labels, wodor
 - **docker.yml on main**: edge tag (like wodore's add_edge_tag).
 - **Version**: ldflags `-X` into internal/version (extend the build-info pkg; tag
   wins, dev fallback unchanged).
-- cliff.toml + cliff-api.toml: conventional_commits=false, github.pr_labels
-  parsers, (#N) title-suffix strip, Keep-a-Changelog header, CHANGELOG skeletons.
+- cliff.toml + per-domain filter configs: conventional_commits=false, github.pr_labels
+  parsers, (#N) title-suffix strip, Keep-a-Changelog header. Layout: root CHANGELOG.md
+  (everything) + changelogs/{API,CLI,PLUGIN,WEB}.md (domain-filtered; empty = not
+  written). Docs: domain changelogs snippet-included as pages under a Changelog nav
+  section; main changelog linked to GitHub, not embedded.
 
 ## Capabilities
 
