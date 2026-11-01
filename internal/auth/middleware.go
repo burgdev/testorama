@@ -72,6 +72,12 @@ func NewMiddleware(cfg MiddlewareConfig) *Middleware {
 // SetAdminHash rotates the admin token digest (settings change).
 func (m *Middleware) SetAdminHash(h []byte) { m.cfg.AdminHash = h }
 
+// AdminDigest exposes the current admin-token digest — read-only, for the
+// /metrics scrape auth (spec 11: the scrape accepts the admin token; the
+// digest stays owned by the middleware so rotation keeps one source of
+// truth).
+func (m *Middleware) AdminDigest() []byte { return m.cfg.AdminHash }
+
 // adminPrincipal is the unrestricted principal (bootstrap token, none mode).
 func adminPrincipal(kind string) *Principal {
 	return &Principal{Kind: kind, ID: "admin", Name: "admin",

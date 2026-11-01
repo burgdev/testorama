@@ -15,6 +15,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/events"
+	"github.com/burgdev/testorama/internal/obs"
 )
 
 // Options tunes the live loops; zero values take the defaults.
@@ -27,6 +28,9 @@ type Options struct {
 	HeartbeatTimeout time.Duration
 	// SweepInterval is the finisher + prune interval (30s).
 	SweepInterval time.Duration
+	// Metrics feeds the launch-duration histogram from the timeout
+	// finisher (spec 11); nil = unmetered (bare-constructor tests).
+	Metrics *obs.Metrics
 }
 
 const (

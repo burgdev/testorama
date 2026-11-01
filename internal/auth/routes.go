@@ -84,6 +84,7 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"launches", "write"}, KindProject, launch("close")), // management: finished → closed
 		spSegs(http.MethodDelete, Scope{"launches", "write"}, KindProject, launch("storage")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("heartbeat")), // agent liveness
+		spSegs(http.MethodGet, Scope{"launches", "read"}, KindProject, launch("report")),     // report viewer status (add-reports)
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, proj("uploads")),
 
 		spSegs(http.MethodGet, Scope{"cases", "read"}, KindProject, proj("cases")),
@@ -137,6 +138,11 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "admin", "config", "export"),
 		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "admin", "config", "status"),
 		sp(http.MethodPost, Scope{"config", "write"}, KindGlobal, "api", "v1", "admin", "config", "reload"),
+
+		// observability surface (spec 11) — admin detail; /metrics and the
+		// health probes live OUTSIDE /api/v1 and auth there is scrape-token
+		// or admin-token only (never a project-scoped key).
+		sp(http.MethodGet, Scope{"status", "read"}, KindGlobal, "api", "v1", "status"),
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/obs"
 )
 
 // Audit actions (spec 08 audit log coverage: key admin, config changes,
@@ -31,13 +32,24 @@ const auditBound = 4 << 10
 // AuditWriter appends rows to audit_log. Best-effort by design: an audit
 // failure must not fail the audited operation — it logs loudly instead.
 type AuditWriter struct {
-	w   *dbqueries.Queries
-	log *slog.Logger
+	w       *dbqueries.Queries
+	log     *slog.Logger
+	metrics *obs.Metrics // spec 11 audit surface: testorama_audit_actions_total
 }
 
 // NewAuditWriter binds the writer to the write pool.
 func NewAuditWriter(d *dbqueries.Queries) *AuditWriter {
 	return &AuditWriter{w: d, log: slog.Default()}
+}
+
+// AttachMetrics connects the audit counter (spec 11: every audited
+// action is also testorama_audit_actions_total{action}). Nil-safe to
+// call or omit; recording works unmetered.
+func (a *AuditWriter) AttachMetrics(m *obs.Metrics) {
+	if a == nil {
+		return
+	}
+	a.metrics = m
 }
 
 // AuditEntry is one audit record; Before/After are JSON-snapshotted and
@@ -51,8 +63,11 @@ type AuditEntry struct {
 	SourceIP string
 }
 
-// Record appends the entry (never returns an error — best effort).
+// Record appends the entry (never returns an error — best effort). The
+// metric counts the audited ACTION (spec 11) even when the row write
+// fails — the action happened; the failed write is already loudly logged.
 func (a *AuditWriter) Record(ctx context.Context, e AuditEntry) {
+	a.metrics.AuditAction(e.Action)
 	err := a.w.InsertAudit(ctx, dbqueries.InsertAuditParams{
 		ID: ids.New(), Actor: e.Actor, Action: e.Action, Target: e.Target,
 		OldValue: boundJSON(e.Before), NewValue: boundJSON(e.After),

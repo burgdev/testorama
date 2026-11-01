@@ -114,6 +114,20 @@ func (m *Manager) finishLaunch(ctx context.Context, projectID, launchID string) 
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	// Launch-duration histogram (spec 11): the timeout finish path feeds
+	// the same series as explicit + implicit-batch finishes. Best-effort.
+	if m.opt.Metrics != nil {
+		var created, finished int64
+		if qerr := m.db.Read.QueryRowContext(ctx, m.db.Rebind(
+			`SELECT created_at, finished_at FROM launches WHERE id = ?`), launchID).
+			Scan(&created, &finished); qerr == nil && finished > 0 {
+			d := float64(finished-created) / 1000
+			if d < 0 {
+				d = 0
+			}
+			m.opt.Metrics.LaunchFinished(projectID, d)
+		}
+	}
 	m.log.Info("auto-finished stale live launch (heartbeat timeout)",
 		"launch", launchID, "timeout", m.opt.HeartbeatTimeout.String())
 	return nil
