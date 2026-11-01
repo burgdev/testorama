@@ -75,6 +75,10 @@ type Server struct {
 	// Report viewer (spec 06, add-reports) — wired in routes_reports.go.
 	reports *reports.Synthesizer
 
+	// Jobs registry (spec 09, add-storage-ops) — started in startJobs when
+	// the role set includes worker; nil on api-only processes.
+	jobs *ops.Registry
+
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
 }
@@ -144,6 +148,16 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.initTriage(opts)
 	s.initVersioning()
 	s.routes()
+	// Job registry (spec 09): worker-role processes own the recurring
+	// maintenance behind DB leases (jobs.go). Tests control the loop's
+	// lifetime via Options.JobsCtx like TriageCtx.
+	if config.RunsJobs(s.cfg.Roles) {
+		jobsCtx := opts.JobsCtx
+		if jobsCtx == nil {
+			jobsCtx = context.Background()
+		}
+		s.jobs = s.startJobs(jobsCtx)
+	}
 	return s
 }
 

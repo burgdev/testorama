@@ -216,7 +216,11 @@ func (s *S3) List(ctx context.Context, prefix string) ([]Object, error) {
 			if s.prefix != "" {
 				key = strings.TrimPrefix(key, s.prefix+"/")
 			}
-			objs = append(objs, Object{Key: key, Size: aws.ToInt64(o.Size)})
+			obj := Object{Key: key, Size: aws.ToInt64(o.Size)}
+			if o.LastModified != nil {
+				obj.ModTime = *o.LastModified
+			}
+			objs = append(objs, obj)
 		}
 	}
 	sort.Slice(objs, func(i, j int) bool { return objs[i].Key < objs[j].Key })

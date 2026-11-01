@@ -1,0 +1,461 @@
+package ops
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/obs"
+	"github.com/burgdev/testorama/internal/storage"
+)
+
+// openOpsDB boots a migrated SQLite DB + fs store (temp dirs).
+func openOpsDB(t *testing.T) (*db.DB, *storage.FS) {
+	t.Helper()
+	dir := t.TempDir()
+	d, err := db.Open(context.Background(), "sqlite://"+filepath.Join(dir, "ops.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { d.Close() })
+	if err := d.Migrate(context.Background()); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	st, err := storage.NewFS(filepath.Join(dir, "objects"))
+	if err != nil {
+		t.Fatalf("open storage: %v", err)
+	}
+	return d, st
+}
+
+func registry(t *testing.T, d *db.DB, ttl time.Duration, now func() time.Time) *Registry {
+	t.Helper()
+	return NewRegistry(d, RegistryOptions{LeaseTTL: ttl, Now: now})
+}
+
+func TestJobFinishedMetrics(t *testing.T) {
+	// The metric smell fix (add-storage-ops): duration belongs to a proper
+	// histogram; the counter is a plain {job, outcome} total. Pin both
+	// series on the scrape surface so neither regresses.
+	d, _ := openOpsDB(t)
+	m := obs.NewMetrics(nil, 0)
+	reg := NewRegistry(d, RegistryOptions{Metrics: m})
+	if err := reg.Register(Job{Name: "noop", Run: func(context.Context) (map[string]any, error) {
+		return map[string]any{"n": 1}, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reg.RunOnce(context.Background(), "noop"); err != nil {
+		t.Fatal(err)
+	}
+	fams, err := m.Registry().Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	series := map[string]map[string]bool{}
+	for _, f := range fams {
+		name := f.GetName()
+		if name != "testorama_job_finished_total" && name != "testorama_job_finished_duration_seconds" {
+			continue
+		}
+		if series[name] == nil {
+			series[name] = map[string]bool{}
+		}
+		for _, mm := range f.GetMetric() {
+			sig := ""
+			for _, lp := range mm.GetLabel() {
+				sig += lp.GetName() + "=" + lp.GetValue() + ","
+			}
+			series[name][sig] = true
+		}
+	}
+	want := "job=noop,outcome=ok,"
+	if !series["testorama_job_finished_total"][want] {
+		t.Fatalf("job_finished_total missing series {job=noop,outcome=ok}: %v", series)
+	}
+	if !series["testorama_job_finished_duration_seconds"][want] {
+		t.Fatalf("job_finished_duration_seconds histogram missing series {job=noop,outcome=ok}: %v", series)
+	}
+}
+
+func TestClaimJobLeaseExclusivityAndSteal(t *testing.T) {
+	d, _ := openOpsDB(t)
+	ctx := context.Background()
+	clock := time.Now
+	ttl := 50 * time.Millisecond
+
+	ok, err := d.ClaimJob(ctx, "gc", "worker-a", ttl, clock())
+	if err != nil || !ok {
+		t.Fatalf("first claim: %v %v", ok, err)
+	}
+	// A second worker cannot claim while the lease is live.
+	ok, err = d.ClaimJob(ctx, "gc", "worker-b", ttl, clock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Fatal("double claim must be rejected")
+	}
+	// After expiry the lease is stealable (crashed worker recovery).
+	stolen, err := d.ClaimJob(ctx, "gc", "worker-b", ttl, clock().Add(2*ttl))
+	if err != nil || !stolen {
+		t.Fatalf("steal on expiry: %v %v", stolen, err)
+	}
+	// Heartbeat from the deposed owner fails; the new owner's succeeds.
+	if hb, _ := d.HeartbeatJob(ctx, "gc", "worker-a", ttl, clock().Add(2*ttl)); hb {
+		t.Fatal("deposed owner must not renew")
+	}
+	if hb, err := d.HeartbeatJob(ctx, "gc", "worker-b", ttl, clock().Add(3*ttl)); err != nil || !hb {
+		t.Fatalf("owner renew: %v %v", hb, err)
+	}
+	// Release + immediate re-claim by anyone.
+	if err := d.ReleaseJob(ctx, "gc", "worker-b"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := d.ClaimJob(ctx, "gc", "worker-a", ttl, clock().Add(4*ttl)); !ok {
+		t.Fatal("claim after release must succeed")
+	}
+	// Runs counted per successful claim.
+	rows, err := d.ListJobs(ctx)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("list: %v %v", rows, err)
+	}
+	if rows[0].Runs != 3 {
+		t.Fatalf("runs = %d, want 3 (claim, steal, reclaim)", rows[0].Runs)
+	}
+}
+
+func TestRunOnceRecordsAuditAndEvent(t *testing.T) {
+	d, _ := openOpsDB(t)
+	ctx := context.Background()
+	r := registry(t, d, time.Minute, time.Now)
+	if err := r.Register(Job{Name: "noop", Interval: 0, Run: func(context.Context) (map[string]any, error) {
+		return map[string]any{"things": 2}, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	summary, err := r.RunOnce(ctx, "noop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary["things"].(int) != 2 || summary["outcome"] != "ok" {
+		t.Fatalf("summary: %+v", summary)
+	}
+	var action string
+	if err := d.Read.QueryRowContext(ctx, `SELECT action FROM audit_log`).Scan(&action); err != nil || action != "job.run" {
+		t.Fatalf("audit row: %v %q", err, action)
+	}
+	var typ string
+	var payload []byte
+	if err := d.Read.QueryRowContext(ctx,
+		`SELECT event_type, payload FROM event_outbox`).Scan(&typ, &payload); err != nil || typ != "job.finished" {
+		t.Fatalf("event row: %v %q", err, typ)
+	}
+	var p map[string]any
+	if err := json.Unmarshal(payload, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p["job"] != "noop" || p["outcome"] != "ok" || p["things"].(float64) != 2 {
+		t.Fatalf("event payload: %+v", p)
+	}
+	// Lease released: another registry takes the job immediately.
+	r2 := registry(t, d, time.Minute, time.Now)
+	_ = r2
+	if ok, _ := d.ClaimJob(ctx, "noop", "other", time.Second, time.Now()); !ok {
+		t.Fatal("lease must be free after RunOnce")
+	}
+}
+
+func TestRunOnceUnknownJob(t *testing.T) {
+	d, _ := openOpsDB(t)
+	r := registry(t, d, time.Minute, time.Now)
+	if _, err := r.RunOnce(context.Background(), "nope"); err == nil {
+		t.Fatal("unknown job must error")
+	}
+}
+
+// TestRegistryStealAfterWorkerDeath: worker A claims and dies (no release,
+// no heartbeat); after lease expiry worker B's registry picks the job up —
+// exactly-once per tick, at-least-one after crashes.
+func TestRegistryStealAfterWorkerDeath(t *testing.T) {
+	d, _ := openOpsDB(t)
+	ctx := context.Background()
+	var mu sync.Mutex
+	ran := map[string]int{}
+	job := Job{Name: "gc", Interval: 0, Run: func(context.Context) (map[string]any, error) {
+		mu.Lock()
+		ran["gc"]++
+		mu.Unlock()
+		return map[string]any{}, nil
+	}}
+	dead := registry(t, d, 80*time.Millisecond, time.Now)
+	dead.Register(job) //nolint:errcheck
+	live := registry(t, d, 80*time.Millisecond, time.Now)
+	live.Register(job) //nolint:errcheck
+
+	// The dead worker claims but never runs/heartbeats/releases.
+	if ok, err := d.ClaimJob(ctx, "gc", "dead", 80*time.Millisecond, time.Now()); !ok || err != nil {
+		t.Fatalf("seed claim: %v %v", ok, err)
+	}
+	// While the lease is live the live worker's run is skipped.
+	if _, err := live.RunOnce(ctx, "gc"); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	if n := ran["gc"]; n != 0 {
+		mu.Unlock()
+		t.Fatalf("job must not run under a live foreign lease, ran %d", n)
+	}
+	mu.Unlock()
+	// Lease expires; the live worker steals and runs.
+	time.Sleep(200 * time.Millisecond)
+	if _, err := live.RunOnce(ctx, "gc"); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if ran["gc"] != 1 {
+		t.Fatalf("job must run after lease expiry, ran %d", ran["gc"])
+	}
+}
+
+// TestHeartbeatLostAbortsRun: a run outliving its lease (partitioned
+// worker) loses the heartbeat race and is canceled — the outcome records
+// "error", never a silent overlap.
+func TestHeartbeatLostAbortsRun(t *testing.T) {
+	d, _ := openOpsDB(t)
+	ctx := context.Background()
+	r := NewRegistry(d, RegistryOptions{
+		InstanceID: "slow",
+		LeaseTTL:   150 * time.Millisecond,
+	})
+	runStart := make(chan struct{})
+	err := r.Register(Job{Name: "hang", Interval: 0, Run: func(rc context.Context) (map[string]any, error) {
+		close(runStart)
+		<-rc.Done() // simulate a long run; the steal must cancel it
+		return nil, rc.Err()
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, rerr := r.RunOnce(ctx, "hang")
+		done <- rerr
+	}()
+	<-runStart
+	// Steal mid-run; the next heartbeat from "slow" fails and cancels.
+	if ok, serr := d.ClaimJob(ctx, "hang", "thief", time.Minute, time.Now().Add(time.Hour)); !ok || serr != nil {
+		t.Fatalf("steal: %v %v", ok, serr)
+	}
+	select {
+	case rerr := <-done:
+		if rerr == nil {
+			t.Fatal("canceled run must report an error outcome")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("run was not aborted after lease loss")
+	}
+	var outcome string
+	if err := d.Read.QueryRowContext(ctx,
+		`SELECT last_outcome FROM jobs WHERE name = 'hang'`).Scan(&outcome); err != nil || outcome != "error" {
+		t.Fatalf("outcome: %v %q", err, outcome)
+	}
+}
+
+func TestPruneAudit(t *testing.T) {
+	d, _ := openOpsDB(t)
+	ctx := context.Background()
+	now := time.Now()
+	old, fresh := now.Add(-200*24*time.Hour).UnixMilli(), now.UnixMilli()
+	for _, ts := range []int64{old, fresh} {
+		if _, err := d.Write.ExecContext(ctx, d.Rebind(
+			`INSERT INTO audit_log (id, actor, action, target, old_value, new_value, source_ip, created_at)
+			 VALUES (?, 'system', 'x', '', '', '', '', ?)`), "id"+string(rune(ts%1000))+"-"+time.UnixMilli(ts).Format("150405.000"), ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := pruneAudit(ctx, d, 180, func() time.Time { return now })
+	if err != nil || n != 1 {
+		t.Fatalf("prune: %d %v", n, err)
+	}
+	var left int
+	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log`).Scan(&left); err != nil || left != 1 {
+		t.Fatalf("remaining: %d %v", left, err)
+	}
+}
+
+func TestGCIntervalFromEnv(t *testing.T) {
+	t.Setenv("TESTORAMA_GC_INTERVAL", "0")
+	if v, err := GCIntervalFromEnv(nil); err != nil || v != 0 {
+		t.Fatalf("0 disables: %v %v", v, err)
+	}
+	t.Setenv("TESTORAMA_GC_INTERVAL", "6h")
+	if v, err := GCIntervalFromEnv(nil); err != nil || v != 6*time.Hour {
+		t.Fatalf("6h: %v %v", v, err)
+	}
+	t.Setenv("TESTORAMA_GC_INTERVAL", "nope")
+	if _, err := GCIntervalFromEnv(nil); err == nil {
+		t.Fatal("malformed interval must error")
+	}
+}
+
+// TestGCAnchorFromEnv: the spec-09 maintenance-window anchor resolves
+// daily 02:00 by default, HH:MM verbatim, off disables, malformed fails.
+func TestGCAnchorFromEnv(t *testing.T) {
+	t.Setenv("TESTORAMA_GC_AT", "")
+	if v, err := GCAnchorFromEnv(nil); err != nil || v != DefaultGCAnchor {
+		t.Fatalf("default: %q %v", v, err)
+	}
+	t.Setenv("TESTORAMA_GC_AT", "3:30")
+	if v, err := GCAnchorFromEnv(nil); err != nil || v != "3:30" {
+		t.Fatalf("3:30: %q %v", v, err)
+	}
+	t.Setenv("TESTORAMA_GC_AT", "off")
+	if v, err := GCAnchorFromEnv(nil); err != nil || v != "" {
+		t.Fatalf("off: %q %v", v, err)
+	}
+	t.Setenv("TESTORAMA_GC_AT", "nope")
+	if _, err := GCAnchorFromEnv(nil); err == nil {
+		t.Fatal("malformed anchor must fail loudly")
+	}
+}
+
+// TestRegisterDefaultsGCAnchor: the default gc schedule is the spec-09
+// maintenance window — daily 02:00 local, anchored; env and DefaultDeps
+// override; malformed env fails RegisterDefaults (boot-time validation).
+func TestRegisterDefaultsGCAnchor(t *testing.T) {
+	findGC := func(r *Registry) Job {
+		t.Helper()
+		for _, j := range r.Jobs() {
+			if j.Name == JobGC {
+				return j
+			}
+		}
+		t.Fatal("gc job not registered")
+		return Job{}
+	}
+	t.Setenv("TESTORAMA_GC_AT", "")
+	d, _ := openOpsDB(t)
+	r := registry(t, d, time.Minute, time.Now)
+	if err := (DefaultDeps{DB: d, GCInterval: time.Hour}).RegisterDefaults(r); err != nil {
+		t.Fatal(err)
+	}
+	if got := findGC(r); got.Anchor != DefaultGCAnchor || got.Interval != time.Hour {
+		t.Fatalf("gc schedule = %q/%v, want 02:00 anchored hourly", got.Anchor, got.Interval)
+	}
+	t.Setenv("TESTORAMA_GC_AT", "3:30")
+	r2 := registry(t, d, time.Minute, time.Now)
+	if err := (DefaultDeps{DB: d, GCInterval: time.Hour}).RegisterDefaults(r2); err != nil {
+		t.Fatal(err)
+	}
+	if got := findGC(r2); got.Anchor != "3:30" {
+		t.Fatalf("env anchor = %q, want 3:30", got.Anchor)
+	}
+	t.Setenv("TESTORAMA_GC_AT", "off")
+	r3 := registry(t, d, time.Minute, time.Now)
+	if err := (DefaultDeps{DB: d, GCInterval: time.Hour}).RegisterDefaults(r3); err != nil {
+		t.Fatal(err)
+	}
+	if got := findGC(r3); got.Anchor != "" {
+		t.Fatalf("off = %q, want unanchored", got.Anchor)
+	}
+	// Deps field wins over env.
+	r4 := registry(t, d, time.Minute, time.Now)
+	if err := (DefaultDeps{DB: d, GCInterval: time.Hour, GCAnchor: "4:15"}).RegisterDefaults(r4); err != nil {
+		t.Fatal(err)
+	}
+	if got := findGC(r4); got.Anchor != "4:15" {
+		t.Fatalf("deps anchor = %q, want 4:15", got.Anchor)
+	}
+	t.Setenv("TESTORAMA_GC_AT", "bogus")
+	r5 := registry(t, d, time.Minute, time.Now)
+	if err := (DefaultDeps{DB: d, GCInterval: time.Hour}).RegisterDefaults(r5); err == nil {
+		t.Fatal("malformed TESTORAMA_GC_AT must fail RegisterDefaults")
+	}
+}
+
+// TestRegisterRejectsBadAnchor: anchors validate at registration (boot).
+func TestRegisterRejectsBadAnchor(t *testing.T) {
+	d, _ := openOpsDB(t)
+	r := registry(t, d, time.Minute, time.Now)
+	for _, bad := range []string{"25:00", "02:60", "2", "o'clock"} {
+		err := r.Register(Job{Name: "x", Interval: time.Hour, Anchor: bad,
+			Run: func(context.Context) (map[string]any, error) { return nil, nil }})
+		if err == nil {
+			t.Fatalf("anchor %q must be rejected at Register", bad)
+		}
+	}
+	if err := r.Register(Job{Name: "x", Interval: time.Hour, Anchor: "02:00",
+		Run: func(context.Context) (map[string]any, error) { return nil, nil }}); err != nil {
+		t.Fatalf("valid anchor: %v", err)
+	}
+}
+
+// TestParseClockAndNextWindow: the maintenance-window schedule math —
+// next wall-clock occurrence, strictly-after boundary, catch-up skips
+// missed windows, sub-daily intervals repeat from the anchored slot.
+func TestParseClockAndNextWindow(t *testing.T) {
+	if h, m, err := parseClock("02:00"); err != nil || h != 2 || m != 0 {
+		t.Fatalf("parse 02:00: %d %d %v", h, m, err)
+	}
+	if h, m, err := parseClock("23:59"); err != nil || h != 23 || m != 59 {
+		t.Fatalf("parse 23:59: %d %d %v", h, m, err)
+	}
+	for _, bad := range []string{"24:00", "02:60", "0200", "", "2:3:4", "-1:00"} {
+		if _, _, err := parseClock(bad); err == nil {
+			t.Errorf("parseClock(%q) must fail", bad)
+		}
+	}
+	loc := time.Local
+	at := func(h, m int) time.Time { return time.Date(2025, 3, 10, h, m, 0, 0, loc) }
+	day := func(d, h, m int) time.Time { return time.Date(2025, 3, d, h, m, 0, 0, loc) }
+	// Before the window: today's slot.
+	if got, want := nextWindow(at(1, 0), 2, 0, 24*time.Hour), day(10, 2, 0); !got.Equal(want) {
+		t.Fatalf("before window: got %v want %v", got, want)
+	}
+	// After the window: tomorrow's slot.
+	if got, want := nextWindow(at(3, 30), 2, 0, 24*time.Hour), day(11, 2, 0); !got.Equal(want) {
+		t.Fatalf("after window: got %v want %v", got, want)
+	}
+	// Exactly at the slot: strictly after → the next interval slot.
+	if got, want := nextWindow(at(2, 0), 2, 0, 24*time.Hour), day(11, 2, 0); !got.Equal(want) {
+		t.Fatalf("at slot: got %v want %v", got, want)
+	}
+	// Three days of downtime: missed windows are skipped, not replayed.
+	if got, want := nextWindow(day(13, 5, 0), 2, 0, 24*time.Hour), day(14, 2, 0); !got.Equal(want) {
+		t.Fatalf("downtime catch-up: got %v want %v", got, want)
+	}
+	// Sub-daily interval: anchored at 02:00, repeats every 6h from the slot.
+	if got, want := nextWindow(at(3, 0), 2, 0, 6*time.Hour), at(8, 0); !got.Equal(want) {
+		t.Fatalf("sub-daily: got %v want %v", got, want)
+	}
+	if got, want := nextWindow(at(9, 0), 2, 0, 6*time.Hour), at(14, 0); !got.Equal(want) {
+		t.Fatalf("sub-daily later: got %v want %v", got, want)
+	}
+}
+
+// TestClaimJobStealMargin (add-storage-ops review): a lease must be past
+// expiry by the drift margin before another worker may steal it — a thief
+// whose clock runs slightly ahead must not abort a healthy run. Once past
+// the margin, the steal goes through.
+func TestClaimJobStealMargin(t *testing.T) {
+	d, _ := openOpsDB(t)
+	ctx := context.Background()
+	t0 := time.Now()
+	if ok, err := d.ClaimJob(ctx, "gc", "a", time.Hour, t0); !ok || err != nil {
+		t.Fatalf("seed claim: %v %v", ok, err)
+	}
+	// Expired but inside the margin: no steal.
+	if ok, _ := d.ClaimJob(ctx, "gc", "b", time.Hour, t0.Add(time.Hour+10*time.Second)); ok {
+		t.Fatal("steal within the drift margin must be rejected")
+	}
+	// Past the margin: steal.
+	if ok, err := d.ClaimJob(ctx, "gc", "b", time.Hour, t0.Add(time.Hour+db.JobStealMargin)); err != nil || !ok {
+		t.Fatalf("steal past the margin: %v %v", ok, err)
+	}
+}

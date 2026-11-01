@@ -31,7 +31,12 @@
       lease steal + roles split + CLI landed; job-finished counter+histogram pair pinned by
       TestJobFinishedMetrics; rebuild-parity golden + snapshot-restore tests
       follow in add-state-snapshots (2.1/2.2 moved there)
-- [ ] 3.2 Dual review, fix, commit
+- [~] 3.2 Dual review, fix, commit — fix round done (8 findings: TZST1
+      header-collision guard, raw-row survives transient delete failure,
+      live-launch guard in purgeResultRows, maintenance-window anchoring
+      (daily 02:00, TESTORAMA_GC_AT), steal margin vs clock drift,
+      purge_after ≤ attachments_days validation, ix_attachments_purge
+      gains project_id, mime glob case-folding); commit pending
 
 ## 4. Indexes (carried over from the add-observability review)
 

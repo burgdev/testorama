@@ -1,0 +1,399 @@
+// Retention semantics (spec 03, authoritative): a layered ladder —
+// attachments.large → attachments → raw.passed → raw.failed → result rows
+// → launch rows; aggregates live forever — plus per-project first-match
+// attachment pattern rules (keep / purge_after on name globs, type: mime
+// globs, case: full-name globs). The ladder is validated monotonic where
+// layers nest (see Ladder.Validate); invalid patterns are rejected at
+// config load.
+package ops
+
+import (
+	"fmt"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/config"
+)
+
+// Ladder is the retention ladder (spec 03 table). Days are positive ints;
+// a zero field means "unset" while resolving (see ResolveRetention).
+type Ladder struct {
+	AttachmentsLargeDays int // blobs over LargeSizeBytes (default 7)
+	AttachmentsDays      int // all attachment blobs (default 30)
+	RawPassedDays        int // raw of passed/skipped results (default 14)
+	RawFailedDays        int // raw of failed/broken/unknown results (default 180)
+	ResultGraceDays      int // result rows live their raw TTL + grace (default 30)
+	LaunchDays           int // launch metadata rows (default 365)
+	LargeSizeBytes       int64
+}
+
+// Spec-03 defaults.
+const (
+	defAttachLargeDays = 7
+	defAttachDays      = 30
+	defRawPassedDays   = 14
+	defRawFailedDays   = 180
+	defResultGraceDays = 30
+	defLaunchDays      = 365
+	defLargeSizeBytes  = 10 << 20 // 10 MB
+)
+
+// DefaultLadder returns the spec-03 default ladder.
+func DefaultLadder() Ladder {
+	return Ladder{
+		AttachmentsLargeDays: defAttachLargeDays,
+		AttachmentsDays:      defAttachDays,
+		RawPassedDays:        defRawPassedDays,
+		RawFailedDays:        defRawFailedDays,
+		ResultGraceDays:      defResultGraceDays,
+		LaunchDays:           defLaunchDays,
+		LargeSizeBytes:       defLargeSizeBytes,
+	}
+}
+
+// Validate enforces the monotonic ladder where layers nest (spec 03:
+// "config validated monotonic"): a large attachment cannot outlive the
+// general attachment floor; successes die no later than failures; result
+// rows (raw TTL + grace) must expire before launch rows so the cascade
+// never deletes live results early.
+func (l Ladder) Validate() error {
+	for name, v := range map[string]int{
+		"attachments_large_days": l.AttachmentsLargeDays,
+		"attachments_days":       l.AttachmentsDays,
+		"raw_passed_days":        l.RawPassedDays,
+		"raw_failed_days":        l.RawFailedDays,
+		"result_grace_days":      l.ResultGraceDays,
+		"launch_days":            l.LaunchDays,
+	} {
+		if v <= 0 {
+			return fmt.Errorf("retention: %s must be positive, got %d", name, v)
+		}
+	}
+	if l.LargeSizeBytes <= 0 {
+		return fmt.Errorf("retention: large_size_mb must be positive")
+	}
+	if l.AttachmentsLargeDays > l.AttachmentsDays {
+		return fmt.Errorf("retention: attachments_large_days (%d) must not exceed attachments_days (%d)",
+			l.AttachmentsLargeDays, l.AttachmentsDays)
+	}
+	if l.RawPassedDays > l.RawFailedDays {
+		return fmt.Errorf("retention: raw_passed_days (%d) must not exceed raw_failed_days (%d)",
+			l.RawPassedDays, l.RawFailedDays)
+	}
+	if max := l.RawFailedDays + l.ResultGraceDays; max > l.LaunchDays {
+		return fmt.Errorf("retention: launch_days (%d) must cover raw_failed_days + result_grace_days (%d)",
+			l.LaunchDays, max)
+	}
+	return nil
+}
+
+// RawTTLFor returns the raw-layer TTL for a result status.
+func (l Ladder) RawTTLFor(status string) int {
+	if status == "passed" || status == "skipped" {
+		return l.RawPassedDays
+	}
+	return l.RawFailedDays
+}
+
+// --- pattern rules -----------------------------------------------------------
+
+type ruleKind int
+
+const (
+	ruleName ruleKind = iota // attachment name glob (bare pattern or "attachment:")
+	ruleMime                 // declared mime glob ("type:video/*")
+	ruleCase                 // result case full-name glob ("case:login.*")
+)
+
+// Rule is one compiled per-project pattern rule; rules evaluate in config
+// order and the FIRST match wins (spec 03).
+type Rule struct {
+	Pattern        string // original pattern text
+	Keep           bool   // exempt until the result row itself expires
+	PurgeAfterDays int
+	kind           ruleKind
+	glob           string
+}
+
+// ParseRule compiles one pattern spec. maxPurgeAfterDays bounds
+// purge_after to the effective attachments ladder days (the tier the rule
+// prunes; pass 0 to skip the bound for standalone validation): a rule may
+// only SHORTEN retention — a purge_after past the ladder floor would
+// silently extend it (the matched TTL replaces the ladder entirely), so
+// such configs are rejected here, at load time.
+func ParseRule(pattern string, keep bool, purgeAfterDays, maxPurgeAfterDays int) (Rule, error) {
+	r := Rule{Pattern: pattern, Keep: keep, PurgeAfterDays: purgeAfterDays}
+	p := pattern
+	switch {
+	case strings.HasPrefix(p, "attachment:"):
+		r.kind, r.glob = ruleName, strings.TrimPrefix(p, "attachment:")
+	case strings.HasPrefix(p, "type:"):
+		// Mime types are case-insensitive on both sides: matching lowercases
+		// the declared mime, so the glob is lowercased too — `type:Video/*`
+		// must match `video/mp4` exactly as `video/*` does.
+		r.kind, r.glob = ruleMime, strings.ToLower(strings.TrimPrefix(p, "type:"))
+	case strings.HasPrefix(p, "case:"):
+		r.kind, r.glob = ruleCase, strings.TrimPrefix(p, "case:")
+	default:
+		r.kind, r.glob = ruleName, p
+	}
+	if r.glob == "" {
+		return r, fmt.Errorf("retention: rule pattern %q is empty", pattern)
+	}
+	if _, err := path.Match(r.glob, ""); err != nil {
+		return r, fmt.Errorf("retention: rule pattern %q is not a valid glob: %w", pattern, err)
+	}
+	if !keep && purgeAfterDays <= 0 {
+		return r, fmt.Errorf("retention: rule %q needs purge_after > 0 (or keep: true)", pattern)
+	}
+	if !keep && maxPurgeAfterDays > 0 && purgeAfterDays > maxPurgeAfterDays {
+		return r, fmt.Errorf("retention: rule %q purge_after (%dd) must not exceed the attachments ladder days (%dd) — rules can only shorten retention; raise attachments_days if you need longer", pattern, purgeAfterDays, maxPurgeAfterDays)
+	}
+	return r, nil
+}
+
+// match reports whether this rule matches the attachment candidate.
+func (r Rule) match(name, mime, caseFullName string) bool {
+	switch r.kind {
+	case ruleMime:
+		if mime == "" {
+			return false
+		}
+		ok, err := path.Match(r.glob, strings.ToLower(mime))
+		return err == nil && ok
+	case ruleCase:
+		if caseFullName == "" {
+			return false
+		}
+		ok, err := path.Match(r.glob, caseFullName)
+		return err == nil && ok
+	default:
+		ok, err := path.Match(r.glob, name)
+		return err == nil && ok
+	}
+}
+
+// ruleAction is the resolved action for one attachment candidate.
+type ruleAction struct {
+	keep    bool
+	ttlDays int
+	matched bool
+}
+
+// evalRules returns the first-match action (nil = unmatched; the ladder
+// applies).
+func evalRules(rules []Rule, name, mime, caseFullName string) *ruleAction {
+	for _, r := range rules {
+		if r.match(name, mime, caseFullName) {
+			return &ruleAction{keep: r.Keep, ttlDays: r.PurgeAfterDays}
+		}
+	}
+	return nil
+}
+
+// --- resolution ---------------------------------------------------------------
+
+// ProjectRetention is the effective per-project retention surface.
+type ProjectRetention struct {
+	Ladder Ladder
+	Rules  []Rule
+}
+
+// RetentionView is the resolved configuration the GC job reads each run
+// (hot through the config manager: a reload applies on the next pass).
+type RetentionView struct {
+	Global    Ladder
+	Projects  map[string]ProjectRetention // per-project overrides (rules always per project)
+	AuditDays int                         // audit_log retention (spec 09, default 180)
+}
+
+// LadderFor resolves the ladder for a project (global + project override).
+func (v RetentionView) LadderFor(project string) Ladder {
+	if p, ok := v.Projects[project]; ok && p.Ladder != (Ladder{}) {
+		return p.Ladder
+	}
+	return v.Global
+}
+
+// RulesFor resolves the pattern rules for a project.
+func (v RetentionView) RulesFor(project string) []Rule {
+	if p, ok := v.Projects[project]; ok {
+		return p.Rules
+	}
+	return nil
+}
+
+// EnvLadder carries TESTORAMA_RETENTION_* overrides (env wins over the
+// config dir per-key, spec 09 precedence). Zero fields are unset.
+type EnvLadder struct {
+	Ladder    Ladder
+	AuditSet  bool
+	AuditDays int
+}
+
+// RetentionFromEnv parses the TESTORAMA_RETENTION_* knobs (all optional):
+// _ATTACHMENTS_LARGE_DAYS, _ATTACHMENTS_DAYS, _RAW_PASSED_DAYS,
+// _RAW_FAILED_DAYS, _RESULT_GRACE_DAYS, _LAUNCH_DAYS, _LARGE_SIZE_MB and
+// _AUDIT_DAYS. Malformed or non-positive values fail loudly.
+func RetentionFromEnv(getenv func(string) string) (EnvLadder, error) {
+	var out EnvLadder
+	l := &out.Ladder
+	ints := []struct {
+		key string
+		dst *int
+	}{
+		{"TESTORAMA_RETENTION_ATTACHMENTS_LARGE_DAYS", &l.AttachmentsLargeDays},
+		{"TESTORAMA_RETENTION_ATTACHMENTS_DAYS", &l.AttachmentsDays},
+		{"TESTORAMA_RETENTION_RAW_PASSED_DAYS", &l.RawPassedDays},
+		{"TESTORAMA_RETENTION_RAW_FAILED_DAYS", &l.RawFailedDays},
+		{"TESTORAMA_RETENTION_RESULT_GRACE_DAYS", &l.ResultGraceDays},
+		{"TESTORAMA_RETENTION_LAUNCH_DAYS", &l.LaunchDays},
+	}
+	for _, e := range ints {
+		v := strings.TrimSpace(getenv(e.key))
+		if v == "" {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return out, fmt.Errorf("retention: %s must be a positive integer, got %q", e.key, v)
+		}
+		*e.dst = n
+	}
+	if v := strings.TrimSpace(getenv("TESTORAMA_RETENTION_LARGE_SIZE_MB")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return out, fmt.Errorf("retention: TESTORAMA_RETENTION_LARGE_SIZE_MB must be a positive integer, got %q", v)
+		}
+		l.LargeSizeBytes = int64(n) << 20
+	}
+	if v := strings.TrimSpace(getenv("TESTORAMA_RETENTION_AUDIT_DAYS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return out, fmt.Errorf("retention: TESTORAMA_RETENTION_AUDIT_DAYS must be a positive integer, got %q", v)
+		}
+		out.AuditSet, out.AuditDays = true, n
+	}
+	return out, nil
+}
+
+// ResolveRetention combines defaults < config dir < env (spec 09) into the
+// effective view. dir may be nil (env-only deployment). The resolved global
+// ladder is validated monotonic; per-project ladders validate the same way.
+func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, error) {
+	view := RetentionView{Global: DefaultLadder(), Projects: map[string]ProjectRetention{}, AuditDays: auth.DefaultAuditDays}
+	if dir != nil && dir.Retention != nil {
+		r := dir.Retention
+		if r.AttachmentsLargeDays != nil {
+			view.Global.AttachmentsLargeDays = *r.AttachmentsLargeDays
+		}
+		if r.AttachmentsDays != nil {
+			view.Global.AttachmentsDays = *r.AttachmentsDays
+		}
+		if r.RawPassedDays != nil {
+			view.Global.RawPassedDays = *r.RawPassedDays
+		}
+		if r.RawFailedDays != nil {
+			view.Global.RawFailedDays = *r.RawFailedDays
+		}
+		if r.ResultGraceDays != nil {
+			view.Global.ResultGraceDays = *r.ResultGraceDays
+		}
+		if r.LaunchDays != nil {
+			view.Global.LaunchDays = *r.LaunchDays
+		}
+		if r.LargeSizeMB != nil {
+			view.Global.LargeSizeBytes = int64(*r.LargeSizeMB) << 20
+		}
+		if r.AuditDays != nil {
+			view.AuditDays = *r.AuditDays
+		}
+	}
+	// Env wins per-key (coarse switches; spec 09 precedence).
+	e := env.Ladder
+	if e.AttachmentsLargeDays != 0 {
+		view.Global.AttachmentsLargeDays = e.AttachmentsLargeDays
+	}
+	if e.AttachmentsDays != 0 {
+		view.Global.AttachmentsDays = e.AttachmentsDays
+	}
+	if e.RawPassedDays != 0 {
+		view.Global.RawPassedDays = e.RawPassedDays
+	}
+	if e.RawFailedDays != 0 {
+		view.Global.RawFailedDays = e.RawFailedDays
+	}
+	if e.ResultGraceDays != 0 {
+		view.Global.ResultGraceDays = e.ResultGraceDays
+	}
+	if e.LaunchDays != 0 {
+		view.Global.LaunchDays = e.LaunchDays
+	}
+	if e.LargeSizeBytes != 0 {
+		view.Global.LargeSizeBytes = e.LargeSizeBytes
+	}
+	if env.AuditSet {
+		view.AuditDays = env.AuditDays
+	}
+	if err := view.Global.Validate(); err != nil {
+		return view, err
+	}
+	if dir != nil {
+		for id, pf := range dir.Projects {
+			pr := ProjectRetention{Ladder: view.Global, Rules: nil}
+			// Per-project ladder override: the project's set keys replace
+			// the global values.
+			if pf.Retention.AttachmentsLargeDays != nil {
+				pr.Ladder.AttachmentsLargeDays = *pf.Retention.AttachmentsLargeDays
+			}
+			if pf.Retention.AttachmentsDays != nil {
+				pr.Ladder.AttachmentsDays = *pf.Retention.AttachmentsDays
+			}
+			if pf.Retention.RawPassedDays != nil {
+				pr.Ladder.RawPassedDays = *pf.Retention.RawPassedDays
+			}
+			if pf.Retention.RawFailedDays != nil {
+				pr.Ladder.RawFailedDays = *pf.Retention.RawFailedDays
+			}
+			if pf.Retention.ResultGraceDays != nil {
+				pr.Ladder.ResultGraceDays = *pf.Retention.ResultGraceDays
+			}
+			if pf.Retention.LaunchDays != nil {
+				pr.Ladder.LaunchDays = *pf.Retention.LaunchDays
+			}
+			if pf.Retention.LargeSizeMB != nil {
+				pr.Ladder.LargeSizeBytes = int64(*pf.Retention.LargeSizeMB) << 20
+			}
+			if pr.Ladder != view.Global {
+				if err := pr.Ladder.Validate(); err != nil {
+					return view, fmt.Errorf("retention: project %s: %w", id, err)
+				}
+			}
+			for _, rf := range pf.Attachments.Rules {
+				days := 0
+				if rf.PurgeAfterDays != nil {
+					days = *rf.PurgeAfterDays
+				}
+				rule, err := ParseRule(rf.Pattern, rf.Keep, days, pr.Ladder.AttachmentsDays)
+				if err != nil {
+					return view, fmt.Errorf("retention: project %s: %w", id, err)
+				}
+				pr.Rules = append(pr.Rules, rule)
+			}
+			view.Projects[id] = pr
+		}
+	}
+	return view, nil
+}
+
+// msPerDay is the fixed day-to-ms conversion the purge walk uses (ages are
+// compared in unix-ms).
+const msPerDay = int64(24 * time.Hour / time.Millisecond)
+
+// daysBefore returns the unix-ms cutoff n days before nowMs.
+func daysBefore(nowMs int64, days int) int64 {
+	return nowMs - int64(days)*msPerDay
+}

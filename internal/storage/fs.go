@@ -207,7 +207,7 @@ func (f *FS) List(ctx context.Context, prefix string) ([]Object, error) {
 		if err != nil {
 			return err
 		}
-		objs = append(objs, Object{Key: filepath.ToSlash(rel), Size: info.Size()})
+		objs = append(objs, Object{Key: filepath.ToSlash(rel), Size: info.Size(), ModTime: info.ModTime()})
 		return nil
 	})
 	if err != nil {

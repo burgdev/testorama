@@ -43,9 +43,12 @@ type Metrics struct {
 	// audit surface (spec 11): one counter per audited action
 	AuditActions *CappedCounterVec // testorama_audit_actions_total{action}
 
-	// job events: consumed from event_outbox once the job registry lands
-	// (add-storage-ops); the metric type + registration exist now.
-	JobFinished *CappedCounterVec // testorama_job_finished_total{job, outcome, duration_seconds_bucket}
+	// job events (spec 09 job registry): one counter + one proper duration
+	// histogram — the histogram owns duration, the counter stays a plain
+	// total (the original duration_seconds_bucket counter label was a
+	// histogram-in-disguise; fixed with add-storage-ops).
+	JobFinished *CappedCounterVec   // testorama_job_finished_total{job, outcome}
+	JobDuration *CappedHistogramVec // testorama_job_finished_duration_seconds{job, outcome}
 
 	// the capped-series warning (never capped itself)
 	seriesCapped *prometheus.CounterVec // testorama_metric_series_capped_total{metric}
@@ -111,8 +114,11 @@ func NewMetrics(d *db.DB, maxSeries int) *Metrics {
 		[]string{"action"})
 
 	m.JobFinished = cap("testorama_job_finished_total",
-		"Background jobs finished, by job name and outcome (event_outbox consumer; wired with add-storage-ops)",
-		[]string{"job", "outcome", "duration_seconds_bucket"})
+		"Background jobs finished, by job name and outcome",
+		[]string{"job", "outcome"})
+	m.JobDuration = hist("testorama_job_finished_duration_seconds",
+		"Background job wall time, by job name and outcome",
+		[]string{"job", "outcome"})
 
 	if d != nil {
 		m.launches = newLaunchCollector(d, m.lim, m.seriesCapped)
@@ -191,11 +197,14 @@ func (m *Metrics) AuditAction(action string) {
 	m.AuditActions.Inc(action)
 }
 
-// JobFinishedEvent counts one finished background job (event_outbox
-// consumer, wired with add-storage-ops). Nil-safe.
-func (m *Metrics) JobFinishedEvent(job, outcome, durationBucket string) {
+// JobFinishedEvent records one finished background job: the counter's
+// {job, outcome} total and the duration histogram (spec 09 job registry;
+// the GC sweep also feeds testorama_gc_deleted_blobs_total separately).
+// Nil-safe.
+func (m *Metrics) JobFinishedEvent(job, outcome string, durationSeconds float64) {
 	if m == nil {
 		return
 	}
-	m.JobFinished.Inc(job, outcome, durationBucket)
+	m.JobFinished.Inc(job, outcome)
+	m.JobDuration.Observe(durationSeconds, job, outcome)
 }

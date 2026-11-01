@@ -1,0 +1,345 @@
+// Job registry (spec 09 "Background jobs — unified model"): every recurring
+// maintenance job runs through ONE registry inside `testorama serve` (when
+// the role set includes worker), behind a DB lease claimed with a
+// heartbeat. A second serve against the same DB simply doesn't run jobs —
+// accidental double-scheduling is impossible by construction. Ops teams
+// that prefer central scheduling run `testorama job run <name>` on their
+// own cadence instead (interval: 0 disables the in-process schedule; the
+// CLI one-shot stays first-class).
+package ops
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/events"
+	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/obs"
+)
+
+// Job names (spec 09 registry table).
+const (
+	JobGC         = "gc"          // GC + retention ladder purge (maintenance window, default daily)
+	JobAuditPrune = "audit-prune" // audit_log retention (180 d default, 1 h cadence)
+)
+
+// ErrUnknownJob names an unregistered job (CLI exit path).
+var ErrUnknownJob = errors.New("unknown job")
+
+// DefaultJobIntervals are the spec-09 cadences.
+const (
+	DefaultGCInterval         = 24 * time.Hour
+	DefaultAuditPruneInterval = time.Hour
+)
+
+// parseClock parses a 24h "HH:MM" wall-clock time (the job anchor).
+func parseClock(s string) (hour, min int, err error) {
+	h, m, found := strings.Cut(s, ":")
+	if !found {
+		return 0, 0, fmt.Errorf("ops: %q must be HH:MM (24h, local)", s)
+	}
+	hour, err1 := strconv.Atoi(h)
+	min, err2 := strconv.Atoi(m)
+	if err1 != nil || err2 != nil || hour < 0 || hour > 23 || min < 0 || min > 59 {
+		return 0, 0, fmt.Errorf("ops: %q must be HH:MM (24h, local)", s)
+	}
+	return hour, min, nil
+}
+
+// nextWindow returns the first run slot strictly after now for a job
+// anchored at hour:min local: the next occurrence of that wall-clock
+// time, then every interval after the anchored slot. Downtime skips
+// missed windows (the loop advances whole intervals — no burst replay).
+// Advancing in absolute duration means a DST shift can move sub-daily
+// slots by an hour; accepted for a maintenance-window knob. interval
+// must be positive (loop only schedules jobs with Interval > 0); a
+// non-positive value is defensively floored to avoid a hang.
+func nextWindow(now time.Time, hour, min int, interval time.Duration) time.Time {
+	if interval <= 0 {
+		interval = 24 * time.Hour
+	}
+	n := now.Local()
+	next := time.Date(n.Year(), n.Month(), n.Day(), hour, min, 0, 0, n.Location())
+	for !next.After(n) {
+		next = next.Add(interval)
+	}
+	return next
+}
+
+// Job is one registered maintenance unit. Run returns a JSON-serializable
+// summary for the audit row, the job.finished outbox event and the CLI
+// printout; a non-nil error marks the run failed (outcome "error").
+type Job struct {
+	Name string
+	// Interval schedules the in-process loop; 0 = CLI one-shot only
+	// (spec 09: central scheduling via cron/CronJob + `job run`).
+	Interval time.Duration
+	// Anchor pins an interval-scheduled job to a wall-clock time
+	// ("HH:MM", 24h, local): the first run lands on the next occurrence
+	// of that time, later runs every Interval after the anchored slot —
+	// the spec-09 maintenance-window semantics (gc: daily 02:00).
+	// Empty = plain interval schedule from Start.
+	Anchor string
+	// RunOnStart fires the job shortly after Start (boot pass — e.g.
+	// audit-prune ages out a long-down deployment immediately).
+	RunOnStart bool
+	Run        func(ctx context.Context) (map[string]any, error)
+}
+
+// Registry owns the job set and the lease mechanics.
+type Registry struct {
+	d        *db.DB
+	instance string // lease owner id (worker identity)
+	leaseTTL time.Duration
+	beat     time.Duration
+	log      *slog.Logger
+	metrics  *obs.Metrics // optional
+	now      func() time.Time
+
+	mu   sync.Mutex
+	jobs map[string]Job
+}
+
+// RegistryOptions tunes lease mechanics (tests inject short TTLs / clocks).
+type RegistryOptions struct {
+	InstanceID string
+	LeaseTTL   time.Duration // default 2m
+	Now        func() time.Time
+	Log        *slog.Logger
+	Metrics    *obs.Metrics
+}
+
+// NewRegistry builds an empty registry bound to the DB.
+func NewRegistry(d *db.DB, opts RegistryOptions) *Registry {
+	if opts.LeaseTTL <= 0 {
+		opts.LeaseTTL = 2 * time.Minute
+	}
+	if opts.InstanceID == "" {
+		opts.InstanceID = ids.New()
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	if opts.Log == nil {
+		opts.Log = slog.Default()
+	}
+	return &Registry{
+		d:        d,
+		instance: opts.InstanceID,
+		leaseTTL: opts.LeaseTTL,
+		beat:     opts.LeaseTTL / 3,
+		log:      opts.Log,
+		metrics:  opts.Metrics,
+		now:      opts.Now,
+		jobs:     map[string]Job{},
+	}
+}
+
+// Register adds jobs (duplicate names are a programming error).
+func (r *Registry) Register(js ...Job) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, j := range js {
+		if j.Name == "" || j.Run == nil {
+			return fmt.Errorf("ops: job %+v needs a name and a Run", j.Name)
+		}
+		if j.Anchor != "" {
+			if _, _, err := parseClock(j.Anchor); err != nil {
+				return fmt.Errorf("ops: job %q: %w", j.Name, err)
+			}
+		}
+		if _, dup := r.jobs[j.Name]; dup {
+			return fmt.Errorf("ops: job %q already registered", j.Name)
+		}
+		r.jobs[j.Name] = j
+	}
+	return nil
+}
+
+// Jobs snapshots the registered job set (CLI `job list`, tests).
+func (r *Registry) Jobs() []Job {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Job, 0, len(r.jobs))
+	for _, j := range r.jobs {
+		out = append(out, j)
+	}
+	return out
+}
+
+// Start launches one goroutine per job with an in-process interval; jobs
+// with Interval 0 (CLI-only) are skipped. Every tick goes through the DB
+// lease, so any number of workers may run Start concurrently — exactly one
+// executes each job.
+func (r *Registry) Start(ctx context.Context) {
+	r.mu.Lock()
+	jobs := make([]Job, 0, len(r.jobs))
+	for _, j := range r.jobs {
+		if j.Interval > 0 {
+			jobs = append(jobs, j)
+		}
+	}
+	r.mu.Unlock()
+	for _, j := range jobs {
+		go r.loop(ctx, j)
+	}
+}
+
+func (r *Registry) loop(ctx context.Context, j Job) {
+	if j.RunOnStart {
+		// Stagger the boot pass: a fleet of workers restarted together
+		// must not stampede the maintenance lock at t=0.
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+		if _, err := r.RunOnce(ctx, j.Name); err != nil {
+			r.log.Error("job failed", "job", j.Name, "err", err.Error())
+		}
+	}
+	// Anchored jobs (spec 09 maintenance window) wait for the next
+	// wall-clock slot instead of ticking from Start; plain jobs keep the
+	// interval ticker semantics.
+	ah, am := -1, 0
+	if j.Anchor != "" {
+		if h, m, err := parseClock(j.Anchor); err == nil { // validated at Register
+			r.log.Info("job anchored to wall-clock window", "job", j.Name, "at", j.Anchor,
+				"interval", j.Interval.String())
+			ah, am = h, m
+		}
+	}
+	for {
+		wait := j.Interval
+		if ah >= 0 {
+			wait = time.Until(nextWindow(time.Now(), ah, am, j.Interval))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+			if _, err := r.RunOnce(ctx, j.Name); err != nil {
+				r.log.Error("job failed", "job", j.Name, "err", err.Error())
+			}
+		}
+	}
+}
+
+// RunOnce claims the lease, runs the job under a heartbeat, records the
+// audit row + job.finished event + metrics, and releases the lease. It
+// returns (summary, nil) when another worker holds the lease (claim
+// skipped — not an error) and the run outcome otherwise.
+func (r *Registry) RunOnce(ctx context.Context, name string) (map[string]any, error) {
+	r.mu.Lock()
+	j, ok := r.jobs[name]
+	r.mu.Unlock()
+	if !ok {
+		return nil, fmt.Errorf("%w: %q (known: %v)", ErrUnknownJob, name, r.jobNames())
+	}
+	claimed, err := r.d.ClaimJob(ctx, name, r.instance, r.leaseTTL, r.now())
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		return map[string]any{"job": name, "outcome": "skipped"}, nil
+	}
+
+	// Heartbeat keeps the lease alive for long runs; a lost lease (stolen
+	// after expiry — a partitioned worker) cancels the run.
+	runCtx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		t := time.NewTicker(r.beat)
+		defer t.Stop()
+		for {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-t.C:
+				ok, err := r.d.HeartbeatJob(ctx, name, r.instance, r.leaseTTL, r.now())
+				if err != nil || !ok {
+					if !ok {
+						r.log.Warn("job lease lost — aborting run", "job", name)
+					}
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
+	start := r.now()
+	summary, runErr := j.Run(runCtx)
+	cancel()
+	wg.Wait()
+	duration := r.now().Sub(start)
+
+	outcome := "ok"
+	if runErr != nil {
+		outcome = "error"
+	}
+	if summary == nil {
+		summary = map[string]any{}
+	}
+	summary["job"] = name
+	summary["outcome"] = outcome
+	summary["duration_ms"] = duration.Milliseconds()
+
+	// Observability, each best-effort: a failed audit/event write must
+	// never fail (or mask) the job's own outcome.
+	_ = r.d.FinishJob(ctx, name, outcome, duration)
+	_ = r.d.ReleaseJob(ctx, name, r.instance)
+	r.recordRun(ctx, name, outcome, duration, summary, runErr)
+	r.metrics.JobFinishedEvent(name, outcome, duration.Seconds())
+	if runErr != nil {
+		return summary, runErr
+	}
+	return summary, nil
+}
+
+func (r *Registry) jobNames() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, 0, len(r.jobs))
+	for n := range r.jobs {
+		out = append(out, n)
+	}
+	return out
+}
+
+// recordRun writes the spec-09 per-run pair: one audit_log row and one
+// job.finished event_outbox row (operators alert on job.gc.finished
+// {deleted=…}). Both best-effort by design.
+func (r *Registry) recordRun(ctx context.Context, name, outcome string, dur time.Duration, summary map[string]any, runErr error) {
+	payload, err := json.Marshal(summary)
+	if err != nil {
+		payload = []byte(`{"job":"` + name + `","outcome":"unserializable"}`)
+	}
+	e := events.New(events.JobFinished, "", "", summary)
+	if _, err := r.d.Write.ExecContext(ctx, r.d.Rebind(`
+		INSERT INTO event_outbox (id, event_type, project_id, launch_id, actor, payload, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		e.ID, e.Type, e.ProjectID, e.LaunchID, e.Actor, payload, e.CreatedAt); err != nil {
+		r.log.Error("job: event write failed", "job", name, "err", err.Error())
+	}
+	newVal := string(payload)
+	if runErr != nil {
+		newVal = fmt.Sprintf(`{"error":%q}`, runErr.Error())
+	}
+	if _, err := r.d.Write.ExecContext(ctx, r.d.Rebind(`
+		INSERT INTO audit_log (id, actor, action, target, old_value, new_value, source_ip, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+		ids.New(), "system", "job.run", name, "", newVal, "", r.now().UnixMilli()); err != nil {
+		r.log.Error("job: audit write failed", "job", name, "err", err.Error())
+	}
+}
