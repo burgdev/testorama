@@ -59,3 +59,4 @@ Queue additions (approved):
   change design.md (carrier/dims/retention/viewer tiers)
 - add-ci-build-labels (SPECCED) — BUILD:docker/BUILD:cli PR builds + prereleases;
   zone free now (ci-release archived); dispatch next open slot
+- add-ui-complete (SPECCED, DISPATCHED) — P0 dropdown fix, per-test report pane, attachments, triage actions, cases view
