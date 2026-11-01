@@ -10,11 +10,13 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-// Manager owns the precedence chain (spec 09):
+// Manager owns the precedence chain (spec 09 + add-config-file):
 //
-//	defaults  <  config dir (git, YAML)  <  env (TESTORAMA_*)  <  DB runtime overrides
+//	defaults  <  config file (testorama.toml)  <  config dir (git, YAML)  <
+//	env (TESTORAMA_*)  <  DB runtime overrides
 //
-// It holds the current effective snapshot atomically, hot-reloads the
+// The config file is folded into the env view by FromEnv (defaults <
+// file < env, file boot-time only); the dir overlays above it. It holds the current effective snapshot atomically, hot-reloads the
 // config dir (fsnotify + polling fallback), keeps the LAST GOOD snapshot
 // when a reload fails validation (alarm recorded, never half-applied), and
 // freezes boot-critical keys (db, storage, auth, base_url, listeners) at
@@ -43,7 +45,7 @@ type Snapshot struct {
 	Dir *DirConfig // nil when no config dir is configured
 	Eff *Config    // effective config (hot fields live, boot fields frozen)
 	// Sources maps overlay-relevant key paths to their winning layer
-	// ("default" | "dir" | "env" | "db").
+	// ("default" | "file" | "dir" | "env" | "db").
 	Sources map[string]string
 	// PendingBoot lists boot-critical dir changes validated but waiting for
 	// a restart ("auth.mode: keys → none").
@@ -207,7 +209,13 @@ func applyDir(env *Config, dir *DirConfig) (*Config, map[string]string) {
 	if b.Auth.KeyPepper != "" {
 		set("auth.key_pepper", env.EnvSet["TESTORAMA_KEY_PEPPER"], func() { eff.KeyPepper = b.Auth.KeyPepper })
 	}
-	set("auth.anonymous_read", false, func() { eff.AnonymousRead = b.Auth.AnonymousRead })
+	if b.Auth.AnonymousRead != nil {
+		// Only the dir's OWN value labels "dir" — a dir that omits the
+		// key falls through to file/default attribution (markDefaults).
+		set("auth.anonymous_read", false, func() {
+			eff.AnonymousRead = *b.Auth.AnonymousRead
+		})
+	}
 	if b.Limits.MaxBodyMB != nil {
 		set("limits.max_body_mb", env.EnvSet["TESTORAMA_MAX_BODY"], func() {
 			eff.Limits.MaxBodyBytes = int64(*b.Limits.MaxBodyMB) << 20
@@ -231,13 +239,28 @@ func applyDir(env *Config, dir *DirConfig) (*Config, map[string]string) {
 	return &eff, markDefaults(env, sources)
 }
 
-// markDefaults labels unset overlay keys as defaults (visibility for
-// status/export; keys not in the map are simply not overlay-relevant).
+// markDefaults labels unset overlay keys with their lowest layer —
+// "file" when testorama.toml provided the value, "default" otherwise
+// (visibility for status/export; keys not in the map are simply not
+// overlay-relevant).
 func markDefaults(env *Config, sources map[string]string) map[string]string {
 	for _, k := range envKeys {
 		p := envKeyPath(k)
 		if _, ok := sources[p]; !ok {
-			sources[p] = "default"
+			if env.FileSet[k] {
+				sources[p] = "file"
+			} else {
+				sources[p] = "default"
+			}
+		}
+	}
+	// auth.anonymous_read has no env var (file/dir parity knob — not in
+	// envKeys), so the file layer records it path-keyed in FileSet.
+	if _, ok := sources["auth.anonymous_read"]; !ok {
+		if env.FileSet["auth.anonymous_read"] {
+			sources["auth.anonymous_read"] = "file"
+		} else {
+			sources["auth.anonymous_read"] = "default"
 		}
 	}
 	return sources

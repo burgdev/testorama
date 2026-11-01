@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/burgdev/testorama/internal/config"
@@ -20,32 +21,47 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
-	var err error
-	switch os.Args[1] {
+	// Persistent --config: recognized anywhere before/among the args and
+	// stripped before dispatch, so every subcommand (serve, doctor,
+	// migrate, job, config…) resolves through the same file without each
+	// parser needing the flag (add-config-file).
+	args, cfgPath, err := splitConfigFlag(os.Args[1:])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "testorama: %v\n", err)
+		os.Exit(1)
+	}
+	if len(args) == 0 {
+		usage()
+		os.Exit(2)
+	}
+	if cfgPath != "" {
+		config.SetExplicitConfigFile(cfgPath)
+	}
+	switch args[0] {
 	case "serve":
-		err = serve(os.Args[2:])
+		err = serve(args[1:])
 	case "watch":
-		err = agentCmd(os.Args[2:])
+		err = agentCmd(args[1:])
 	case "upload":
-		err = publishCmd(os.Args[2:])
+		err = publishCmd(args[1:])
 	case "migrate":
-		err = migrateCmd(os.Args[2:])
+		err = migrateCmd(args[1:])
 	case "job":
-		err = jobCmd(os.Args[2:])
+		err = jobCmd(args[1:])
 	case "reconcile":
-		err = reconcileCmd(os.Args[2:])
+		err = reconcileCmd(args[1:])
 	case "version", "--version", "-v":
 		fmt.Println(version.String())
 	case "openapi":
-		err = openapiCmd(os.Args[2:])
+		err = openapiCmd(args[1:])
 	case "doctor":
-		err = doctorCmd(os.Args[2:])
+		err = doctorCmd(args[1:])
 	case "config":
-		err = configCmd(os.Args[2:])
+		err = configCmd(args[1:])
 	case "help", "-h", "--help":
 		usage()
 	default:
-		fmt.Fprintf(os.Stderr, "testorama: unknown subcommand %q\n\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "testorama: unknown subcommand %q\n\n", args[0])
 		usage()
 		os.Exit(2)
 	}
@@ -55,10 +71,36 @@ func main() {
 	}
 }
 
+// splitConfigFlag extracts the persistent --config flag (either
+// "--config=path" or "--config path") from anywhere in the argument
+// vector and returns the remaining args in order. A --config without a
+// value is an error.
+func splitConfigFlag(args []string) (rest []string, path string, err error) {
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--config":
+			if i+1 >= len(args) {
+				return nil, "", fmt.Errorf("--config needs a file path")
+			}
+			i++
+			path = args[i]
+		case strings.HasPrefix(args[i], "--config="):
+			path = strings.TrimPrefix(args[i], "--config=")
+			if path == "" {
+				return nil, "", fmt.Errorf("--config needs a file path")
+			}
+		default:
+			rest = append(rest, args[i])
+		}
+	}
+	return rest, path, nil
+}
+
 func usage() {
 	fmt.Fprint(os.Stderr, `testorama — self-hosted test-results platform
 
 usage:
+  testorama [--config FILE] <command> [flags]   run a command against one config
   testorama serve    [--addr :8080]   run the HTTP server
   testorama watch    --api-url URL --project P --launch-ref REF [--results-dir DIR] [--once]
                                      live watcher: debounced batch uploads, heartbeat, explicit finish
@@ -71,9 +113,16 @@ usage:
                                        --repair backfills drifted/pre-migration cases first (upgrade step: run once; exit 1 when repairs were applied)
   testorama openapi                    print the OpenAPI document for the v1 API
   testorama doctor                     deployment health checks (bind guard, storage, migrations, config drift)
-  testorama config export [--effective]  write the effective config (secrets never exported)
+  testorama config export [--effective] [--format yaml|toml|json|env]  write the effective config (secrets never exported)
   testorama config import <file>          validate + merge an exported config file
   testorama version                    print version
+
+configuration (config file, then environment — env always wins):
+  --config FILE            explicit testorama.toml (missing = startup error);
+                           without it: ./testorama.toml > $XDG_CONFIG_HOME/
+                           testorama/config.toml > /etc/testorama/testorama.toml
+                           (first hit wins; secrets are refused in the file —
+                           see docs/how-to/configuration.md)
 
 configuration (environment):
   TESTORAMA_ADDR          listen address (default ":8080")

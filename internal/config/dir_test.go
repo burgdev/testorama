@@ -57,7 +57,7 @@ baseline_branches: [main, release]
 	if dc.Base.Limits.MaxBodyMB == nil || *dc.Base.Limits.MaxBodyMB != 42 {
 		t.Fatalf("limits.max_body_mb = %v", dc.Base.Limits.MaxBodyMB)
 	}
-	if dc.Base.Auth.Mode != AuthSingleAdmin || !dc.Base.Auth.AnonymousRead {
+	if dc.Base.Auth.Mode != AuthSingleAdmin || dc.Base.Auth.AnonymousRead == nil || !*dc.Base.Auth.AnonymousRead {
 		t.Fatalf("auth = %+v", dc.Base.Auth)
 	}
 	if pf, ok := dc.Projects["ci"]; !ok || pf.Report.Mode != "tree" || pf.Retention.Days == nil || *pf.Retention.Days != 90 {

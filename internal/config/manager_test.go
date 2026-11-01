@@ -180,8 +180,14 @@ func TestManagerDBOverridesTopOfChain(t *testing.T) {
 	dir := writeTree(t, map[string]string{
 		"testorama.yaml": "limits:\n  max_body_mb: 33\n",
 	})
+	// Five-layer chain: defaults(100) < file(40) < dir(33) < env(unset)
+	// < db(5) — the file layer must not shadow the DB override.
+	useConfigFile(t, writeConfigFile(t, "testorama.toml", "[limits]\nmax_body_mb = 40\n"))
 	t.Setenv("TESTORAMA_MAX_BODY", "")
 	env, _ := FromEnv()
+	if env.Limits.MaxBodyBytes != 40<<20 {
+		t.Fatalf("file layer lost in FromEnv: %d MB", env.Limits.MaxBodyBytes>>20)
+	}
 	s := NewSettings(settingsDB(t), nil)
 	_, err := s.Set(context.Background(), "config.limits.max_body_mb", "5", false, "admin", "")
 	if err != nil {
@@ -198,6 +204,70 @@ func TestManagerDBOverridesTopOfChain(t *testing.T) {
 	if snap.Sources["limits.max_body_mb"] != "db" {
 		t.Fatalf("source = %v", snap.Sources["limits.max_body_mb"])
 	}
+	// Without the DB layer the chain below it resolves dir(33) over
+	// file(40) — pinning the boundary the override sits on top of.
+	noDB, err := NewManager(env, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noDB.Current().Eff.Limits.MaxBodyBytes != 33<<20 ||
+		noDB.Current().Sources["limits.max_body_mb"] != "dir" {
+		t.Fatalf("dir must beat file below the DB layer: %d %v",
+			noDB.Current().Eff.Limits.MaxBodyBytes>>20, noDB.Current().Sources["limits.max_body_mb"])
+	}
+}
+
+// TestManagerAnonymousReadSourceAttribution: the dir layer owns
+// auth.anonymous_read only when it actually provides it — a dir that
+// omits the key must not steal attribution from the file (was: labeled
+// "dir" whenever a dir existed).
+func TestManagerAnonymousReadSourceAttribution(t *testing.T) {
+	t.Run("file provides, dir omits", func(t *testing.T) {
+		dir := writeTree(t, map[string]string{"testorama.yaml": "limits:\n  max_body_mb: 5\n"})
+		useConfigFile(t, writeConfigFile(t, "testorama.toml", "[auth]\nanonymous_read = true\n"))
+		t.Setenv("TESTORAMA_AUTH", "")
+		env, err := FromEnv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := NewManager(env, dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap := m.Current()
+		if !snap.Eff.AnonymousRead {
+			t.Fatal("file-provided anonymous_read lost")
+		}
+		if got := snap.Sources["auth.anonymous_read"]; got != "file" {
+			t.Fatalf("Sources[auth.anonymous_read] = %q, want file", got)
+		}
+	})
+	t.Run("dir provides", func(t *testing.T) {
+		dir := writeTree(t, map[string]string{"testorama.yaml": "auth:\n  anonymous_read: true\n"})
+		t.Setenv("TESTORAMA_AUTH", "")
+		env, _ := FromEnv()
+		m, err := NewManager(env, dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap := m.Current()
+		if !snap.Eff.AnonymousRead || snap.Sources["auth.anonymous_read"] != "dir" {
+			t.Fatalf("dir-provided anonymous_read mislabeled: %v %v",
+				snap.Eff.AnonymousRead, snap.Sources["auth.anonymous_read"])
+		}
+	})
+	t.Run("neither provides", func(t *testing.T) {
+		dir := writeTree(t, map[string]string{"testorama.yaml": "limits:\n  max_body_mb: 5\n"})
+		t.Setenv("TESTORAMA_AUTH", "")
+		env, _ := FromEnv()
+		m, err := NewManager(env, dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := m.Current().Sources["auth.anonymous_read"]; got != "default" {
+			t.Fatalf("Sources[auth.anonymous_read] = %q, want default", got)
+		}
+	})
 }
 
 // TestManagerLastGoodAndAlarm pins the spec-09 failure mode: an invalid

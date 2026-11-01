@@ -1,11 +1,13 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -29,7 +31,7 @@ func ExportYAML(snap *Snapshot, includeDBOverrides bool) []byte {
 	line("# auth.key_pepper from the secret store after a restore.")
 	line("")
 	line("# boot: applies only after restart")
-	line("base_url: %s", c.BaseURL)
+	line("base_url: %s", RedactURL(c.BaseURL))
 	line("db: %s", RedactURL(c.DBURL))
 	line("storage: %s", RedactURL(c.StorageURL))
 	line("auth:")
@@ -175,7 +177,9 @@ func ImportFile(dirPath string, raw []byte, current *Snapshot) (diff []string, e
 		if base.Auth.Mode != "" {
 			proj.AuthMode = base.Auth.Mode
 		}
-		proj.AnonymousRead = base.Auth.AnonymousRead
+		if base.Auth.AnonymousRead != nil {
+			proj.AnonymousRead = *base.Auth.AnonymousRead
+		}
 		if base.Limits.MaxBodyMB != nil {
 			proj.Limits.MaxBodyBytes = int64(*base.Limits.MaxBodyMB) << 20
 		}
@@ -267,4 +271,205 @@ func overlayValue(key string, eff *Config) string {
 		return fmt.Sprint(eff.Limits.ZipBombFactor)
 	}
 	return ""
+}
+
+// --- config-file formats (add-config-file) -------------------------------------
+//
+// export --format toml|json|env renders the EFFECTIVE config in the
+// testorama.toml schema (file.go), as shell-export lines, or as JSON.
+// Secrets NEVER appear in any format — TOML carries commented env
+// placeholders, env format comments the variables, JSON omits the
+// fields. Credentialed db/storage URLs export REDACTED (same policy as
+// ExportYAML); re-provision credentials from the secret store.
+
+// ExportTOML renders the effective config as a testorama.toml. The
+// output is a valid, bootable file: export > file > `testorama
+// --config … serve` reproduces this configuration (minus secrets,
+// which live in env).
+func ExportTOML(c *Config) []byte {
+	var b strings.Builder
+	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	line("# testorama configuration (exported %s)", time.Now().UTC().Format(time.RFC3339))
+	line("# Secrets are never exported; set them via env instead:")
+	line("#   TESTORAMA_ADMIN_TOKEN=…   (admin bearer token)")
+	line("#   TESTORAMA_KEY_PEPPER=…    (api-key hashing pepper)")
+	line("#   TESTORAMA_METRICS_TOKEN=… (prometheus scrape token)")
+	line("# Credentialed URLs export as REDACTED — the TESTORAMA_DB /")
+	line("# TESTORAMA_STORAGE / TESTORAMA_BASE_URL values above may carry it;")
+	line("# re-provide the real DSN/URL from your secret store before booting")
+	line("# on this file (a REDACTED value connects with wrong credentials).")
+	line("")
+	line("[server]")
+	line("addr = %s", tomlQuote(c.Addr))
+	line("base_url = %s", tomlQuote(RedactURL(c.BaseURL)))
+	line("api_version = %s", tomlQuote(c.APIVersion))
+	line("roles = %s", tomlQuote(c.Roles))
+	line("config_dir = %s", tomlQuote(c.ConfigDir))
+	line("sse_poll_interval = %s", tomlQuote(c.SSEPollInterval.String()))
+	line("event_window = %d", c.EventWindow)
+	line("rate_read_per_min = %d", c.RateReadPerMin)
+	line("")
+	line("[db]")
+	line("url = %s", tomlQuote(RedactURL(c.DBURL)))
+	line("")
+	line("[storage]")
+	line("url = %s", tomlQuote(RedactURL(c.StorageURL)))
+	line("disk_cap = %s", strconv.FormatFloat(c.DiskCapRatio, 'f', -1, 64))
+	line("")
+	line("[ingest]")
+	line("auto_create_projects = %t", c.AutoCreateProjects)
+	line("heartbeat_timeout = %s", tomlQuote(c.HeartbeatTimeout.String()))
+	line("rate_per_min = %d", c.RateIngestPerMin)
+	line("")
+	line("[auth]")
+	line("mode = %s", tomlQuote(c.AuthMode))
+	line("anonymous_read = %t", c.AnonymousRead)
+	line("")
+	line("[observability]")
+	line("otel_endpoint = %s", tomlQuote(c.OTelEndpoint))
+	line("metrics_max_series = %d", c.MetricsMaxSeries)
+	line("")
+	line("[jobs]")
+	line("sweep_interval = %s", tomlQuote(c.SweepInterval.String()))
+	line("export_cap_rows = %d", c.ExportCapRows)
+	line("export_job_ttl = %s", tomlQuote(c.ExportJobTTL.String()))
+	line("max_export_jobs = %d", c.MaxExportJobs)
+	line("")
+	line("[limits]")
+	line("max_body_mb = %d", c.Limits.MaxBodyBytes>>20)
+	line("max_file_mb = %d", c.Limits.MaxFileBytes>>20)
+	line("max_multipart_parts = %d", c.Limits.MaxMultipartParts)
+	line("zip_bomb_factor = %d", c.Limits.ZipBombFactor)
+	return []byte(b.String())
+}
+
+// ExportJSON renders the effective config in the testorama.toml schema
+// as JSON (tooling/machine consumption). Secrets are omitted entirely.
+func ExportJSON(c *Config) []byte {
+	doc := map[string]any{
+		"exported": time.Now().UTC().Format(time.RFC3339),
+		"note":     "secrets are never exported — set TESTORAMA_ADMIN_TOKEN / TESTORAMA_KEY_PEPPER / TESTORAMA_METRICS_TOKEN via env",
+		"server": map[string]any{
+			"addr": c.Addr, "base_url": RedactURL(c.BaseURL), "api_version": c.APIVersion,
+			"roles": c.Roles, "config_dir": c.ConfigDir,
+			"sse_poll_interval": c.SSEPollInterval.String(),
+			"event_window":      c.EventWindow, "rate_read_per_min": c.RateReadPerMin,
+		},
+		"db":      map[string]any{"url": RedactURL(c.DBURL)},
+		"storage": map[string]any{"url": RedactURL(c.StorageURL), "disk_cap": c.DiskCapRatio},
+		"ingest": map[string]any{
+			"auto_create_projects": c.AutoCreateProjects,
+			"heartbeat_timeout":    c.HeartbeatTimeout.String(),
+			"rate_per_min":         c.RateIngestPerMin,
+		},
+		"auth": map[string]any{"mode": c.AuthMode, "anonymous_read": c.AnonymousRead},
+		"observability": map[string]any{
+			"otel_endpoint": c.OTelEndpoint, "metrics_max_series": c.MetricsMaxSeries,
+		},
+		"jobs": map[string]any{
+			"sweep_interval": c.SweepInterval.String(), "export_cap_rows": c.ExportCapRows,
+			"export_job_ttl": c.ExportJobTTL.String(), "max_export_jobs": c.MaxExportJobs,
+		},
+		"limits": map[string]any{
+			"max_body_mb": c.Limits.MaxBodyBytes >> 20, "max_file_mb": c.Limits.MaxFileBytes >> 20,
+			"max_multipart_parts": c.Limits.MaxMultipartParts, "zip_bomb_factor": c.Limits.ZipBombFactor,
+		},
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return []byte("{}\n")
+	}
+	return append(out, '\n')
+}
+
+// ExportEnv renders the effective config as shell-export lines — the
+// CI/systemd env-spray replacement. Secrets render as comments.
+func ExportEnv(c *Config) []byte {
+	var b strings.Builder
+	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	line("# testorama environment (exported %s) — source me: . ./testorama.env", time.Now().UTC().Format(time.RFC3339))
+	line("# Secrets are never exported — set these directly:")
+	line("#   export TESTORAMA_ADMIN_TOKEN=…")
+	line("#   export TESTORAMA_KEY_PEPPER=…")
+	line("#   export TESTORAMA_METRICS_TOKEN=…")
+	line("# Values exported as REDACTED (credentialed URLs — TESTORAMA_DB,")
+	line("# TESTORAMA_STORAGE, TESTORAMA_BASE_URL) are commented out below so")
+	line("# sourcing cannot poison the env; re-provide them from your secret store.")
+	line("")
+	kv := [][2]string{
+		{"TESTORAMA_ADDR", c.Addr},
+		{"TESTORAMA_BASE_URL", RedactURL(c.BaseURL)},
+		{"TESTORAMA_API_VERSION", c.APIVersion},
+		{"TESTORAMA_ROLES", c.Roles},
+		{"TESTORAMA_CONFIG_DIR", c.ConfigDir},
+		{"TESTORAMA_DB", RedactURL(c.DBURL)},
+		{"TESTORAMA_STORAGE", RedactURL(c.StorageURL)},
+		{"TESTORAMA_DISK_CAP", strconv.FormatFloat(c.DiskCapRatio, 'f', -1, 64)},
+		{"TESTORAMA_AUTH", c.AuthMode},
+		{"TESTORAMA_AUTO_CREATE_PROJECTS", strconv.FormatBool(c.AutoCreateProjects)},
+		{"TESTORAMA_HEARTBEAT_TIMEOUT", c.HeartbeatTimeout.String()},
+		{"TESTORAMA_SWEEP_INTERVAL", c.SweepInterval.String()},
+		{"TESTORAMA_SSE_POLL", c.SSEPollInterval.String()},
+		{"TESTORAMA_EVENT_WINDOW", strconv.Itoa(c.EventWindow)},
+		{"TESTORAMA_RATE_INGEST", strconv.Itoa(c.RateIngestPerMin)},
+		{"TESTORAMA_RATE_READ", strconv.Itoa(c.RateReadPerMin)},
+		{"TESTORAMA_OTEL", c.OTelEndpoint},
+		{"TESTORAMA_METRICS_MAX_SERIES", strconv.Itoa(c.MetricsMaxSeries)},
+		{"TESTORAMA_EXPORT_CAP", strconv.Itoa(c.ExportCapRows)},
+		{"TESTORAMA_EXPORT_TTL", c.ExportJobTTL.String()},
+		{"TESTORAMA_MAX_EXPORT_JOBS", strconv.Itoa(c.MaxExportJobs)},
+		{"TESTORAMA_MAX_BODY", strconv.Itoa(int(c.Limits.MaxBodyBytes >> 20))},
+		{"TESTORAMA_MAX_FILE", strconv.Itoa(int(c.Limits.MaxFileBytes >> 20))},
+		{"TESTORAMA_MAX_PARTS", strconv.Itoa(int(c.Limits.MaxMultipartParts))},
+		{"TESTORAMA_ZIP_FACTOR", strconv.Itoa(int(c.Limits.ZipBombFactor))},
+	}
+	for _, e := range kv {
+		if strings.Contains(e[1], redacted) {
+			// A live REDACTED export would poison the env (sourcing it
+			// replaces the real DSN with a broken one) — comment it out.
+			line("# export %s=%s  # REDACTED at export — re-provide the real value", e[0], shellQuote(e[1]))
+			continue
+		}
+		line("export %s=%s", e[0], shellQuote(e[1]))
+	}
+	return []byte(b.String())
+}
+
+// tomlQuote renders a TOML basic string. Like strconv.Quote but every
+// control byte escapes as \uXXXX (TOML has no \x escapes).
+func tomlQuote(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '\b':
+			b.WriteString(`\b`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\f':
+			b.WriteString(`\f`)
+		case '\r':
+			b.WriteString(`\r`)
+		default:
+			if r < 0x20 || r == 0x7f {
+				fmt.Fprintf(&b, `\u%04X`, r)
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+// shellQuote single-quotes a value POSIX-style ('…' with '\” escapes)
+// so $, backticks and quotes never expand.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

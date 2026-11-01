@@ -11,7 +11,8 @@ TOML config file loading: explicit `--config path`, auto-discovery (`./testorama
 `$XDG_CONFIG_HOME/testorama/config.toml`, `/etc/testorama/testorama.toml` — first hit wins,
 missing = fine). Precedence: **defaults < file < env** (env always wins; 12-factor, CI-safe).
 Sections map 1:1 to the existing Config struct: server, db, storage, ingest, auth,
-observability, retention, jobs. Strict validation: unknown keys = startup error with the
+observability, jobs, limits (retention stays env/config-dir — owned by the ops/storage
+lanes). Strict validation: unknown keys = startup error with the
 likely-correct name. `testorama config export --format toml` round-trips (secrets elided,
 commented placeholders). `testorama doctor` reports which file (if any) was loaded.
 

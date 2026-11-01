@@ -41,6 +41,7 @@ nav = [
     { "Publish from CI" = "how-to/ci-upload.md" },
     { "Cut a release" = "how-to/release.md" },
     { "Configure the server" = "how-to/configure-server.md" },
+    { "Configure with testorama.toml" = "how-to/configuration.md" },
     { "Inspect uploads and health" = "how-to/seed-and-inspect.md" },
   ] },
   { "Reference" = [

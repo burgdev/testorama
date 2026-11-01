@@ -34,6 +34,7 @@ func configCmd(args []string) error {
 func configExportCmd(args []string) error {
 	fs := flag.NewFlagSet("config export", flag.ContinueOnError)
 	effective := fs.Bool("effective", false, "include DB runtime overrides (marked '# overridden:db')")
+	format := fs.String("format", "yaml", "output format: yaml (config dir) | toml (config file) | json | env (shell exports)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -54,7 +55,20 @@ func configExportCmd(args []string) error {
 			_ = mgr.SetOverrides(config.NewSettings(d, nil))
 		}
 	}
-	os.Stdout.Write(config.ExportYAML(mgr.Current(), *effective))
+	// toml/json/env render the file schema (add-config-file); yaml stays
+	// the config-dir schema (spec 09 export/import round-trip).
+	switch *format {
+	case "yaml":
+		os.Stdout.Write(config.ExportYAML(mgr.Current(), *effective))
+	case "toml":
+		os.Stdout.Write(config.ExportTOML(mgr.Effective()))
+	case "json":
+		os.Stdout.Write(config.ExportJSON(mgr.Effective()))
+	case "env":
+		os.Stdout.Write(config.ExportEnv(mgr.Effective()))
+	default:
+		return fmt.Errorf("unknown --format %q (yaml | toml | json | env)", *format)
+	}
 	return nil
 }
 

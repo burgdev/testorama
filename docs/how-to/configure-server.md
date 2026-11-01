@@ -5,6 +5,10 @@ single static binary has no config file yet (config-as-code lands with the
 `add-auth-config` change). This page lists what exists today, from
 `internal/config` and the CLI.
 
+**Prefer a file over env spray?** A `testorama.toml` now covers these
+same knobs — see [Configure with testorama.toml](configuration.md)
+(env still wins over the file).
+
 **Prerequisites:** a way to set env vars for the server process (`export`,
 `docker run -e`, a unit file). Restart the server to apply changes.
 

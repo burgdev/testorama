@@ -7,7 +7,7 @@ The server and CLI SHALL load a `testorama.toml` when given `--config` or when d
 overriding file values, and unknown keys failing startup with a suggested correction.
 
 #### Scenario: File plus env override
-- **WHEN** testorama.toml sets `server.port = 8080` and `TESTORAMA_BIND=127.0.0.1:9090` is set
+- **WHEN** testorama.toml sets `server.addr = ":8080"` and `TESTORAMA_ADDR=127.0.0.1:9090` is set
 - **THEN** the server binds 127.0.0.1:9090 (env wins) while all other file values apply
 
 #### Scenario: Unknown key rejected

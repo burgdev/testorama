@@ -41,10 +41,16 @@ type BaseFile struct {
 
 // AuthFile carries the deployment-time auth settings (boot-critical).
 type AuthFile struct {
-	Mode          string `yaml:"mode"`
-	AdminToken    string `yaml:"admin_token"` // secret: never exported
-	KeyPepper     string `yaml:"key_pepper"`  // secret: never exported
-	AnonymousRead bool   `yaml:"anonymous_read"`
+	Mode string `yaml:"mode"`
+	// AdminToken / KeyPepper are secrets: never exported, and refused in
+	// the global testorama.toml (file.go). Kept here because the config
+	// DIR is a git surface that may carry boot secrets per spec 09.
+	AdminToken string `yaml:"admin_token"` // secret: never exported
+	KeyPepper  string `yaml:"key_pepper"`  // secret: never exported
+	// AnonymousRead is *bool so "absent in the dir" is distinguishable
+	// from false — absent keeps the lower layer (file/default) instead
+	// of clobbering it (add-config-file layering).
+	AnonymousRead *bool `yaml:"anonymous_read"`
 }
 
 // LimitsFile uses pointers so "key present" is distinguishable from zero.
@@ -58,6 +64,19 @@ type LimitsFile struct {
 // TelemetryFile is the telemetry toggle (off in M0).
 type TelemetryFile struct {
 	Enabled bool `yaml:"enabled"`
+}
+
+// StorageFile is storage.yaml (add-storage-quotas): the storage-policy
+// knobs that are not the backend URL (that one is testorama.yaml's
+// `storage:` string). quota.global_bytes: 0/absent = off (usage is still
+// reported; nothing is enforced).
+type StorageFile struct {
+	Quota StorageQuotaFile `yaml:"quota"`
+}
+
+// StorageQuotaFile carries the byte-quota knobs (spec 03 quota ceiling).
+type StorageQuotaFile struct {
+	GlobalBytes *int64 `yaml:"global_bytes"` // fleet-wide ceiling; env TESTORAMA_QUOTA_GLOBAL_BYTES wins
 }
 
 // ProjectFile is one projects/*.yaml (file name = project id).
@@ -74,8 +93,19 @@ type ProjectFile struct {
 	// result row itself expires; purge_after prunes earlier than the
 	// ladder default. Patterns are name globs ("*.log"), declared-type
 	// globs ("type:video/*") or case full-name globs ("case:login.*").
-	Attachments      ProjectAttachmentsFile `yaml:"attachments"`
-	BaselineBranches []string               `yaml:"baseline_branches"`
+	Attachments ProjectAttachmentsFile `yaml:"attachments"`
+	// Storage carries the per-project storage knobs (add-storage-quotas):
+	// quota_bytes is an EXPLICIT per-project byte ceiling keyed by this
+	// file (projects/<id>.yaml) — no pattern matching; 0/absent = none. The
+	// global ceiling is a fleet total, not a per-project default: a project
+	// without its own ceiling is only bounded by the global quota.
+	Storage          ProjectStorageFile `yaml:"storage"`
+	BaselineBranches []string           `yaml:"baseline_branches"`
+}
+
+// ProjectStorageFile is the per-project storage section.
+type ProjectStorageFile struct {
+	QuotaBytes *int64 `yaml:"quota_bytes"`
 }
 
 // ProjectAttachmentsFile is the per-project attachments section.
@@ -125,6 +155,7 @@ type ProjectRetentionFile struct {
 type DirConfig struct {
 	Base         *BaseFile
 	Telemetry    *TelemetryFile
+	Storage      *StorageFile
 	Projects     map[string]ProjectFile
 	Properties   []map[string]any // property_config entries (opaque in M0)
 	Filters      []map[string]any // saved-filter seeds (opaque in M0)
@@ -169,6 +200,18 @@ func LoadDir(dir string) (*DirConfig, error) {
 			return nil, err
 		}
 		dc.Telemetry = tel
+	}
+	if raw, ok, err := readIfExists(filepath.Join(dir, "storage.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		stf := &StorageFile{}
+		if err := strictUnmarshal(raw, stf, "storage.yaml"); err != nil {
+			return nil, err
+		}
+		if stf.Quota.GlobalBytes != nil && *stf.Quota.GlobalBytes < 0 {
+			return nil, fmt.Errorf("config: storage.yaml: quota.global_bytes must be a non-negative integer (bytes), got %d", *stf.Quota.GlobalBytes)
+		}
+		dc.Storage = stf
 	}
 	if raw, ok, err := readIfExists(filepath.Join(dir, "retention.yaml")); err != nil {
 		return nil, err
@@ -322,6 +365,9 @@ func validateProject(id string, pf ProjectFile) error {
 		if r.PurgeAfterDays != nil && *r.PurgeAfterDays <= 0 {
 			return fmt.Errorf("config: projects/%s.yaml: attachments.rules[%d].purge_after_days must be positive", id, i)
 		}
+	}
+	if pf.Storage.QuotaBytes != nil && *pf.Storage.QuotaBytes < 0 {
+		return fmt.Errorf("config: projects/%s.yaml: storage.quota_bytes must be a non-negative integer (bytes), got %d", id, *pf.Storage.QuotaBytes)
 	}
 	return nil
 }

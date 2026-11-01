@@ -1,0 +1,575 @@
+package config
+
+// testorama.toml — the global config file (change add-config-file).
+//
+// One file replaces the demo's ~8-env-var spray and the systemd unit's
+// env block. Layering: defaults < testorama.toml < config dir (YAML,
+// spec 09) < env < DB runtime overrides. Env ALWAYS wins over the file
+// (12-factor: CI injects env into a container that also mounts a file).
+//
+// The file is boot-time only — no hot reload (restart to apply), unlike
+// the config dir. Discovery, first hit wins and missing-is-fine:
+//
+//	--config PATH > ./testorama.toml
+//	              > $XDG_CONFIG_HOME/testorama/config.toml
+//	              > /etc/testorama/testorama.toml
+//
+// Strict validation: unknown keys fail with a nearest-match suggestion
+// (edit distance over the known schema); secret-shaped names
+// (key/token/password/secret) are rejected outright — secrets live in
+// env or the settings DB, never in a file that gets committed/pushed.
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	toml "github.com/BurntSushi/toml"
+
+	"github.com/burgdev/testorama/internal/apiversion"
+	"github.com/burgdev/testorama/internal/obs"
+)
+
+// Origins reported by doctor/export for the loaded file.
+const (
+	FileOriginExplicit = "explicit" // --config PATH
+	FileOriginCWD      = "cwd"      // ./testorama.toml
+	FileOriginXDG      = "xdg"      // $XDG_CONFIG_HOME/testorama/config.toml
+	FileOriginSystem   = "system"   // /etc/testorama/testorama.toml
+)
+
+// systemConfigFile is the last discovery candidate (var so tests can
+// stub the /etc probe without root).
+var systemConfigFile = "/etc/testorama/testorama.toml"
+
+// explicitConfigFile holds the --config path (main strips the flag
+// before subcommand dispatch; every FromEnv caller — serve, doctor,
+// migrate, job, config — then resolves through it).
+var explicitConfigFile struct {
+	sync.Mutex
+	path string
+}
+
+// SetExplicitConfigFile pins the config file path (--config). Takes
+// precedence over all discovery candidates. An explicit-but-missing
+// path is a startup error, not a silent skip.
+func SetExplicitConfigFile(path string) {
+	explicitConfigFile.Lock()
+	defer explicitConfigFile.Unlock()
+	explicitConfigFile.path = path
+}
+
+// discoverConfigFile walks the discovery order and returns the first
+// existing file plus its origin ("" when no file is configured — a
+// perfectly valid env-only deployment). An explicit path that cannot be
+// stat'd fails loudly: the operator named it, a typo must not boot a
+// default-configured server.
+func discoverConfigFile() (path, origin string, err error) {
+	explicitConfigFile.Lock()
+	explicit := explicitConfigFile.path
+	explicitConfigFile.Unlock()
+	if explicit != "" {
+		if _, serr := os.Stat(explicit); serr != nil {
+			return "", "", fmt.Errorf("config: --config %s: %w", explicit, serr)
+		}
+		return explicit, FileOriginExplicit, nil
+	}
+	if cwd, derr := os.Getwd(); derr == nil {
+		if cand := filepath.Join(cwd, "testorama.toml"); fileExists(cand) {
+			return cand, FileOriginCWD, nil
+		}
+	}
+	if xdg, xerr := os.UserConfigDir(); xerr == nil {
+		if cand := filepath.Join(xdg, "testorama", "config.toml"); fileExists(cand) {
+			return cand, FileOriginXDG, nil
+		}
+	}
+	if fileExists(systemConfigFile) {
+		return systemConfigFile, FileOriginSystem, nil
+	}
+	return "", "", nil
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// fileRoot is the TOML mirror of the env knobs. It is decoded on its
+// own — never into Config — so the env mapping stays untouched and
+// "key present" stays distinguishable from zero (pointer fields).
+// Secrets have NO fields here: any secret-shaped key in the file is an
+// unknown key and fails with a set-via-env pointer.
+type fileRoot struct {
+	Server        *fileServer  `toml:"server"`
+	DB            *fileDB      `toml:"db"`
+	Storage       *fileStorage `toml:"storage"`
+	Ingest        *fileIngest  `toml:"ingest"`
+	Auth          *fileAuth    `toml:"auth"`
+	Observability *fileObs     `toml:"observability"`
+	Jobs          *fileJobs    `toml:"jobs"`
+	Limits        *fileLimits  `toml:"limits"`
+}
+
+type fileServer struct {
+	Addr            *string `toml:"addr"`              // TESTORAMA_ADDR
+	BaseURL         *string `toml:"base_url"`          // TESTORAMA_BASE_URL
+	APIVersion      *string `toml:"api_version"`       // TESTORAMA_API_VERSION
+	Roles           *string `toml:"roles"`             // TESTORAMA_ROLES
+	ConfigDir       *string `toml:"config_dir"`        // TESTORAMA_CONFIG_DIR
+	SSEPollInterval *string `toml:"sse_poll_interval"` // TESTORAMA_SSE_POLL (duration)
+	EventWindow     *int    `toml:"event_window"`      // TESTORAMA_EVENT_WINDOW
+	RateReadPerMin  *int    `toml:"rate_read_per_min"` // TESTORAMA_RATE_READ
+}
+
+type fileDB struct {
+	URL *string `toml:"url"` // TESTORAMA_DB
+}
+
+type fileStorage struct {
+	URL     *string  `toml:"url"`      // TESTORAMA_STORAGE
+	DiskCap *float64 `toml:"disk_cap"` // TESTORAMA_DISK_CAP, (0,1]
+}
+
+type fileIngest struct {
+	AutoCreateProjects *bool   `toml:"auto_create_projects"` // TESTORAMA_AUTO_CREATE_PROJECTS
+	HeartbeatTimeout   *string `toml:"heartbeat_timeout"`    // TESTORAMA_HEARTBEAT_TIMEOUT (duration)
+	RatePerMin         *int    `toml:"rate_per_min"`         // TESTORAMA_RATE_INGEST
+}
+
+type fileAuth struct {
+	Mode          *string `toml:"mode"`           // TESTORAMA_AUTH
+	AnonymousRead *bool   `toml:"anonymous_read"` // auth.anonymous_read (config-dir parity)
+}
+
+type fileObs struct {
+	OTelEndpoint     *string `toml:"otel_endpoint"`      // TESTORAMA_OTEL
+	MetricsMaxSeries *int    `toml:"metrics_max_series"` // TESTORAMA_METRICS_MAX_SERIES
+}
+
+type fileJobs struct {
+	SweepInterval *string `toml:"sweep_interval"`  // TESTORAMA_SWEEP_INTERVAL (duration)
+	ExportCapRows *int    `toml:"export_cap_rows"` // TESTORAMA_EXPORT_CAP
+	ExportJobTTL  *string `toml:"export_job_ttl"`  // TESTORAMA_EXPORT_TTL (duration)
+	MaxExportJobs *int    `toml:"max_export_jobs"` // TESTORAMA_MAX_EXPORT_JOBS
+}
+
+type fileLimits struct {
+	MaxBodyMB     *int `toml:"max_body_mb"`         // TESTORAMA_MAX_BODY
+	MaxFileMB     *int `toml:"max_file_mb"`         // TESTORAMA_MAX_FILE
+	MaxParts      *int `toml:"max_multipart_parts"` // TESTORAMA_MAX_PARTS
+	ZipBombFactor *int `toml:"zip_bomb_factor"`     // TESTORAMA_ZIP_FACTOR
+}
+
+// fileSchema is the closed key set: section -> leaf keys. Drives
+// unknown-key suggestions and doubles as the schema documentation.
+var fileSchema = map[string][]string{
+	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min"},
+	"db":            {"url"},
+	"storage":       {"url", "disk_cap"},
+	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min"},
+	"auth":          {"mode", "anonymous_read"},
+	"observability": {"otel_endpoint", "metrics_max_series"},
+	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
+	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
+}
+
+// secretishFileKey reports whether a TOML key name is secret-shaped:
+// anything key/token/password/secret is refused in the file, pointing
+// at env/settings-DB instead (secrets never live in a committed file).
+func secretishFileKey(name string) bool {
+	n := strings.ToLower(name)
+	for _, frag := range []string{"token", "password", "secret", "key"} {
+		if strings.Contains(n, frag) {
+			return true
+		}
+	}
+	return false
+}
+
+// secretEnvFor names the env var a rejected secret-shaped key should be
+// set through (known keys map to their env var; anything else gets the
+// generic pointer).
+func secretEnvFor(leaf string) string {
+	switch strings.ToLower(leaf) {
+	case "admin_token":
+		return "TESTORAMA_ADMIN_TOKEN"
+	case "key_pepper":
+		return "TESTORAMA_KEY_PEPPER"
+	case "metrics_token":
+		return "TESTORAMA_METRICS_TOKEN"
+	}
+	return "the matching TESTORAMA_* env var"
+}
+
+// loadConfigFile reads, decodes and validates one config file. Parse
+// errors carry file:line; unknown keys carry a nearest-match
+// suggestion; secret-shaped keys are rejected with an env pointer.
+func loadConfigFile(path string) (*fileRoot, error) {
+	raw, rerr := os.ReadFile(path)
+	if rerr != nil {
+		return nil, fmt.Errorf("config: %s unreadable: %w", path, rerr)
+	}
+	var root fileRoot
+	md, err := toml.NewDecoder(bytes.NewReader(raw)).Decode(&root)
+	if err != nil {
+		var pe toml.ParseError
+		if errors.As(err, &pe) {
+			return nil, fmt.Errorf("config: %s:%d: %w", path, pe.Position.Line, err)
+		}
+		return nil, fmt.Errorf("config: %s: %w", path, err)
+	}
+	if err := validateConfigFile(path, raw, &root, md); err != nil {
+		return nil, err
+	}
+	return &root, nil
+}
+
+// validateConfigFile enforces the strict-file contract: no secrets, no
+// unknown keys, enum/range/duration values valid — all with file
+// context so a typo fails at boot, not at first use. raw (the file
+// bytes) backs the file:line position of empty-boot-value errors.
+func validateConfigFile(path string, raw []byte, root *fileRoot, md toml.MetaData) error {
+	// Secrets first: a secret-shaped key gets the pointed-at-env error,
+	// not the generic unknown-key one.
+	for _, k := range md.Keys() {
+		if len(k) == 0 {
+			continue
+		}
+		leaf := k[len(k)-1]
+		if secretishFileKey(leaf) {
+			return fmt.Errorf("config: %s: %s is a secret — secrets never live in the config file; set it via env (%s) or the settings DB",
+				path, k.String(), secretEnvFor(leaf))
+		}
+	}
+	for _, k := range md.Undecoded() {
+		got := k.String()
+		if sug, ok := nearestFileKey(got); ok {
+			return fmt.Errorf("config: %s: unknown key %q — did you mean %q?", path, got, sug)
+		}
+		secs := make([]string, 0, len(fileSchema))
+		for s := range fileSchema {
+			secs = append(secs, s)
+		}
+		sortStrings(secs)
+		return fmt.Errorf("config: %s: unknown key %q (known sections: %s)", path, got, strings.Join(secs, ", "))
+	}
+
+	// Values (file-sourced, so the messages name the file, not the env).
+	// Empty-string boot values are never intentional: `addr = ""` boots
+	// auth=keys on a RANDOM port (net.Listen("") binds :0) and empty
+	// db/storage URLs die context-free at first connect. Reject at the
+	// source, with position (removing the line keeps the default).
+	keyPos := func(section, key string) string {
+		if ln := fileKeyLine(raw, section, key); ln > 0 {
+			return fmt.Sprintf("%s:%d", path, ln)
+		}
+		return path
+	}
+	nonEmpty := func(section, key string, v *string) error {
+		if v == nil || strings.TrimSpace(*v) != "" {
+			return nil
+		}
+		return fmt.Errorf("config: %s: %s.%s must not be empty — remove the line to keep the default, or set a value",
+			keyPos(section, key), section, key)
+	}
+	dur := func(section, key, raw string) error {
+		d, derr := time.ParseDuration(raw)
+		switch {
+		case derr != nil:
+			return fmt.Errorf("config: %s: %s.%s must be a Go duration (e.g. \"15m\"), got %q", path, section, key, raw)
+		case d <= 0:
+			return fmt.Errorf("config: %s: %s.%s must be positive, got %q", path, section, key, raw)
+		}
+		return nil
+	}
+	pos := func(section, key string, v int) error {
+		if v <= 0 {
+			return fmt.Errorf("config: %s: %s.%s must be a positive integer, got %d", path, section, key, v)
+		}
+		return nil
+	}
+	if s := root.Server; s != nil {
+		if err := nonEmpty("server", "addr", s.Addr); err != nil {
+			return err
+		}
+		if s.SSEPollInterval != nil {
+			if err := dur("server", "sse_poll_interval", *s.SSEPollInterval); err != nil {
+				return err
+			}
+		}
+		if s.Roles != nil && !ValidRole(*s.Roles) {
+			return fmt.Errorf("config: %s: server.roles must be one of api|worker|all, got %q", path, *s.Roles)
+		}
+		if s.APIVersion != nil {
+			if err := apiversion.Default().ValidateDefault(*s.APIVersion); err != nil {
+				return fmt.Errorf("config: %s: server.api_version: %w", path, err)
+			}
+		}
+	}
+	if d := root.DB; d != nil {
+		if err := nonEmpty("db", "url", d.URL); err != nil {
+			return err
+		}
+	}
+	if st := root.Storage; st != nil {
+		if err := nonEmpty("storage", "url", st.URL); err != nil {
+			return err
+		}
+		if st.DiskCap != nil {
+			if *st.DiskCap <= 0 || *st.DiskCap > 1 {
+				return fmt.Errorf("config: %s: storage.disk_cap must be in (0,1], got %g", path, *st.DiskCap)
+			}
+		}
+	}
+	if i := root.Ingest; i != nil && i.HeartbeatTimeout != nil {
+		if err := dur("ingest", "heartbeat_timeout", *i.HeartbeatTimeout); err != nil {
+			return err
+		}
+	}
+	if a := root.Auth; a != nil && a.Mode != nil && !ValidAuthMode(*a.Mode) {
+		return fmt.Errorf("config: %s: auth.mode must be one of none|single-admin|keys, got %q", path, *a.Mode)
+	}
+	if o := root.Observability; o != nil && o.OTelEndpoint != nil {
+		if _, err := obs.NormalizeOTelEndpoint(*o.OTelEndpoint); err != nil {
+			return fmt.Errorf("config: %s: observability.otel_endpoint: %w", path, err)
+		}
+	}
+	if j := root.Jobs; j != nil {
+		if j.SweepInterval != nil {
+			if err := dur("jobs", "sweep_interval", *j.SweepInterval); err != nil {
+				return err
+			}
+		}
+		if j.ExportJobTTL != nil {
+			if err := dur("jobs", "export_job_ttl", *j.ExportJobTTL); err != nil {
+				return err
+			}
+		}
+	}
+	if l := root.Limits; l != nil {
+		for key, v := range map[string]*int{
+			"max_body_mb":         l.MaxBodyMB,
+			"max_file_mb":         l.MaxFileMB,
+			"max_multipart_parts": l.MaxParts,
+			"zip_bomb_factor":     l.ZipBombFactor,
+		} {
+			if v != nil {
+				if err := pos("limits", key, *v); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// fileKeyLine locates the 1-based line of `key =` for section in raw:
+// a bare key under its [section] header or a dotted `section.key =`.
+// 0 = not found (caller falls back to path-only context). Runs only
+// after a successful parse, so the key exists in any sane layout;
+// inline tables and quoted keys fall back gracefully.
+func fileKeyLine(raw []byte, section, key string) int {
+	inSec := false
+	for i, ln := range strings.Split(string(raw), "\n") {
+		t := strings.TrimSpace(ln)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+			inSec = t == "["+section+"]"
+			continue
+		}
+		if (inSec && isKeyAssign(t, key)) || isKeyAssign(t, section+"."+key) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// isKeyAssign reports whether line begins with `key =` (space/tab
+// between the key and `=` optional).
+func isKeyAssign(line, key string) bool {
+	rest, ok := strings.CutPrefix(line, key)
+	return ok && (strings.HasPrefix(rest, "=") ||
+		strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "\t"))
+}
+
+// nearestFileKey suggests the closest known key for an unknown one:
+// candidates are the section names and every section.leaf path; a
+// suggestion is offered when the edit distance is small relative to
+// the name (typos), otherwise the caller lists the sections.
+func nearestFileKey(got string) (string, bool) {
+	best, bestD := "", -1
+	consider := func(cand string) {
+		if d := editDistance(strings.ToLower(got), strings.ToLower(cand)); bestD < 0 || d < bestD {
+			best, bestD = cand, d
+		}
+	}
+	for sec, leaves := range fileSchema {
+		consider(sec)
+		for _, leaf := range leaves {
+			consider(sec + "." + leaf)
+		}
+	}
+	if bestD <= 2 || bestD*3 <= len(got) {
+		return best, true
+	}
+	return "", false
+}
+
+// editDistance is Levenshtein distance (suggestion quality only — not
+// security-sensitive).
+func editDistance(a, b string) int {
+	if len(a) == 0 {
+		return len(b)
+	}
+	if len(b) == 0 {
+		return len(a)
+	}
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := 0; j <= len(b); j++ {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = minInt(prev[j]+1, minInt(cur[j-1]+1, prev[j-1]+cost))
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func sortStrings(s []string) {
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+}
+
+// apply overlays the file onto a defaults-resolved Config, recording
+// which env knobs the file provided (FileSet — the Manager labels the
+// source layer "file" for doctor/export visibility).
+func (f *fileRoot) apply(c *Config, path string) error {
+	fs := map[string]bool{}
+	setStr := func(v *string, envName string, dst *string) {
+		if v != nil {
+			*dst = *v
+			fs[envName] = true
+		}
+	}
+	setInt := func(v *int, envName string, dst *int) {
+		if v != nil {
+			*dst = *v
+			fs[envName] = true
+		}
+	}
+	setDur := func(v *string, envName string, dst *time.Duration) error {
+		if v == nil {
+			return nil
+		}
+		d, err := time.ParseDuration(*v)
+		if err != nil || d <= 0 {
+			// validateConfigFile already reported with file context;
+			// unreachable in practice, kept defensive.
+			return fmt.Errorf("config: %s: invalid duration %q", path, *v)
+		}
+		*dst = d
+		fs[envName] = true
+		return nil
+	}
+	if s := f.Server; s != nil {
+		setStr(s.Addr, "TESTORAMA_ADDR", &c.Addr)
+		setStr(s.BaseURL, "TESTORAMA_BASE_URL", &c.BaseURL)
+		setStr(s.APIVersion, "TESTORAMA_API_VERSION", &c.APIVersion)
+		setStr(s.Roles, "TESTORAMA_ROLES", &c.Roles)
+		setStr(s.ConfigDir, "TESTORAMA_CONFIG_DIR", &c.ConfigDir)
+		if err := setDur(s.SSEPollInterval, "TESTORAMA_SSE_POLL", &c.SSEPollInterval); err != nil {
+			return err
+		}
+		setInt(s.EventWindow, "TESTORAMA_EVENT_WINDOW", &c.EventWindow)
+		setInt(s.RateReadPerMin, "TESTORAMA_RATE_READ", &c.RateReadPerMin)
+	}
+	if d := f.DB; d != nil {
+		setStr(d.URL, "TESTORAMA_DB", &c.DBURL)
+	}
+	if st := f.Storage; st != nil {
+		setStr(st.URL, "TESTORAMA_STORAGE", &c.StorageURL)
+		if st.DiskCap != nil {
+			c.DiskCapRatio = *st.DiskCap
+			fs["TESTORAMA_DISK_CAP"] = true
+		}
+	}
+	if i := f.Ingest; i != nil {
+		if i.AutoCreateProjects != nil {
+			c.AutoCreateProjects = *i.AutoCreateProjects
+			fs["TESTORAMA_AUTO_CREATE_PROJECTS"] = true
+		}
+		if err := setDur(i.HeartbeatTimeout, "TESTORAMA_HEARTBEAT_TIMEOUT", &c.HeartbeatTimeout); err != nil {
+			return err
+		}
+		setInt(i.RatePerMin, "TESTORAMA_RATE_INGEST", &c.RateIngestPerMin)
+	}
+	if a := f.Auth; a != nil {
+		setStr(a.Mode, "TESTORAMA_AUTH", &c.AuthMode)
+		if a.AnonymousRead != nil {
+			c.AnonymousRead = *a.AnonymousRead
+			// Path-keyed (no env var exists for this knob): markDefaults
+			// attributes Sources["auth.anonymous_read"] = "file" from it.
+			fs["auth.anonymous_read"] = true
+		}
+	}
+	if o := f.Observability; o != nil {
+		setStr(o.OTelEndpoint, "TESTORAMA_OTEL", &c.OTelEndpoint)
+		setInt(o.MetricsMaxSeries, "TESTORAMA_METRICS_MAX_SERIES", &c.MetricsMaxSeries)
+	}
+	if j := f.Jobs; j != nil {
+		if err := setDur(j.SweepInterval, "TESTORAMA_SWEEP_INTERVAL", &c.SweepInterval); err != nil {
+			return err
+		}
+		setInt(j.ExportCapRows, "TESTORAMA_EXPORT_CAP", &c.ExportCapRows)
+		if err := setDur(j.ExportJobTTL, "TESTORAMA_EXPORT_TTL", &c.ExportJobTTL); err != nil {
+			return err
+		}
+		setInt(j.MaxExportJobs, "TESTORAMA_MAX_EXPORT_JOBS", &c.MaxExportJobs)
+	}
+	if l := f.Limits; l != nil {
+		if l.MaxBodyMB != nil {
+			c.Limits.MaxBodyBytes = int64(*l.MaxBodyMB) << 20
+			fs["TESTORAMA_MAX_BODY"] = true
+		}
+		if l.MaxFileMB != nil {
+			c.Limits.MaxFileBytes = int64(*l.MaxFileMB) << 20
+			fs["TESTORAMA_MAX_FILE"] = true
+		}
+		if l.MaxParts != nil {
+			c.Limits.MaxMultipartParts = int64(*l.MaxParts)
+			fs["TESTORAMA_MAX_PARTS"] = true
+		}
+		if l.ZipBombFactor != nil {
+			c.Limits.ZipBombFactor = int64(*l.ZipBombFactor)
+			fs["TESTORAMA_ZIP_FACTOR"] = true
+		}
+	}
+	c.FileSet = fs
+	return nil
+}

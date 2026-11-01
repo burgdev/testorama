@@ -95,6 +95,68 @@ func TestImportFile(t *testing.T) {
 	}
 }
 
+// TestExportEnvCommentsRedactedDSN: a credentialed DSN renders as a
+// COMMENT so sourcing the file cannot poison TESTORAMA_DB with a
+// REDACTED url; the header names the vars that need re-providing.
+func TestExportEnvCommentsRedactedDSN(t *testing.T) {
+	c := &Config{
+		DBURL:      "postgres://testorama:supersecretpw@db.internal:5432/testorama",
+		StorageURL: "fs://./data",
+	}
+	env := string(ExportEnv(c))
+	if strings.Contains(env, "supersecretpw") {
+		t.Fatalf("credential leaked into env export:\n%s", env)
+	}
+	if !strings.Contains(env, "# export TESTORAMA_DB='postgres://testorama:REDACTED@db.internal:5432/testorama'") {
+		t.Fatalf("redacted DSN must stay visible as a comment:\n%s", env)
+	}
+	for _, ln := range strings.Split(env, "\n") {
+		if strings.HasPrefix(ln, "export TESTORAMA_DB=") {
+			t.Fatalf("redacted DSN exported live — sourcing would poison env:\n%s", env)
+		}
+	}
+	// non-credentialed values export live, header names TESTORAMA_DB
+	if !strings.Contains(env, "export TESTORAMA_STORAGE='fs://./data'") {
+		t.Fatalf("cred-less storage must export live:\n%s", env)
+	}
+	if !strings.Contains(env, "TESTORAMA_DB") || !strings.Contains(env, "REDACTED") {
+		t.Fatalf("header must explain the TESTORAMA_DB redaction:\n%s", env)
+	}
+}
+
+// TestExportTOMLHeaderNotesRedaction: the TOML header names
+// TESTORAMA_DB so an operator restoring from the export knows why the
+// DSN prints REDACTED.
+func TestExportTOMLHeaderNotesRedaction(t *testing.T) {
+	out := string(ExportTOML(&Config{DBURL: "postgres://u:hush@h:5432/x"}))
+	if !strings.Contains(out, "TESTORAMA_DB") || !strings.Contains(out, "REDACTED") {
+		t.Fatalf("TOML header must name the TESTORAMA_DB redaction:\n%s", out)
+	}
+	if strings.Contains(out, "hush") {
+		t.Fatalf("credential leaked into TOML export:\n%s", out)
+	}
+}
+
+// TestExportRedactsBaseURL: base_url can carry basic-auth credentials
+// (https://user:pass@host) — every format redacts them.
+func TestExportRedactsBaseURL(t *testing.T) {
+	c := &Config{BaseURL: "https://user:pass@testorama.example"}
+	formats := map[string]string{
+		"yaml": string(ExportYAML(&Snapshot{Eff: c, Sources: map[string]string{}}, false)),
+		"toml": string(ExportTOML(c)),
+		"json": string(ExportJSON(c)),
+		"env":  string(ExportEnv(c)),
+	}
+	for name, out := range formats {
+		if strings.Contains(out, ":pass@") {
+			t.Fatalf("%s export leaked base_url credentials:\n%s", name, out)
+		}
+		if !strings.Contains(out, "REDACTED") {
+			t.Fatalf("%s export missing base_url redaction:\n%s", name, out)
+		}
+	}
+}
+
 func TestDiffSummary(t *testing.T) {
 	a := &Snapshot{Eff: &Config{AuthMode: "keys", Limits: Limits{MaxBodyBytes: 5 << 20}}}
 	b := &Snapshot{Eff: &Config{AuthMode: "none", Limits: Limits{MaxBodyBytes: 9 << 20}}}

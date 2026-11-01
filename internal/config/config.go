@@ -1,7 +1,9 @@
 // Package config resolves server configuration: environment (the zero-
-// flags deployment path), config dir (YAML, spec 09), and their precedence
-// resolution — defaults < config dir < env < DB runtime overrides — plus
-// the hot-reload manager, the runtime settings service and export/import.
+// flags deployment path), the global config file testorama.toml (change
+// add-config-file), config dir (YAML, spec 09), and their precedence
+// resolution — defaults < file < config dir < env < DB runtime overrides
+// — plus the hot-reload manager, the runtime settings service and
+// export/import.
 package config
 
 import (
@@ -108,6 +110,19 @@ type Config struct {
 	// "all" (default) does both — the single-box default).
 	Roles  string
 	Limits Limits
+	// ConfigFile is the testorama.toml that participated in this
+	// resolution ("" = none — env-only configuration; discovery in
+	// file.go). Boot-time layer: no hot reload, env always wins.
+	ConfigFile string
+	// ConfigOrigin names where ConfigFile came from: "explicit"
+	// (--config), "cwd", "xdg" or "system" (doctor reports it).
+	ConfigOrigin string
+	// FileSet names the environment variables whose value came from the
+	// config file — the precedence resolver labels these keys' source
+	// "file" (EnvSet marks the env layer; spec 09 + add-config-file).
+	// Knobs without an env var (auth.anonymous_read) are recorded
+	// path-keyed instead of env-keyed.
+	FileSet map[string]bool
 	// EnvSet names the environment variables explicitly set for this
 	// resolution — the precedence resolver skips config-dir values for
 	// these keys (env wins over dir, spec 09).
@@ -183,129 +198,192 @@ func collectEnvSet() map[string]bool {
 	return set
 }
 
-// FromEnv resolves configuration from the process environment.
+// FromEnv resolves the process configuration: defaults < config file
+// (testorama.toml — discovered, or pinned by --config via
+// SetExplicitConfigFile) < env. The config dir (spec 09) overlays
+// between file and env via the Manager. Env ALWAYS wins over the file
+// (CI-safe: env is injected into containers that also mount a file).
 func FromEnv() (*Config, error) {
-	maxBodyMB, err := envInt("TESTORAMA_MAX_BODY", defaultMaxBodyMB)
-	if err != nil {
+	path, origin, derr := discoverConfigFile()
+	if derr != nil {
+		return nil, derr
+	}
+	var root *fileRoot
+	if path != "" {
+		var ferr error
+		if root, ferr = loadConfigFile(path); ferr != nil {
+			return nil, ferr
+		}
+	}
+	c := defaultConfig()
+	if root != nil {
+		if aerr := root.apply(c, path); aerr != nil {
+			return nil, aerr
+		}
+	}
+	if err := applyEnv(c); err != nil {
 		return nil, err
 	}
-	maxFileMB, err := envInt("TESTORAMA_MAX_FILE", defaultMaxFileMB)
-	if err != nil {
-		return nil, err
+	c.ConfigFile, c.ConfigOrigin = path, origin
+	return c, nil
+}
+
+// defaultConfig is the built-in baseline every layer overlays
+// (spec 02 limits, spec 08 auth defaults, spec 05 timing windows).
+func defaultConfig() *Config {
+	return &Config{
+		Addr:               ":8080",
+		DBURL:              "sqlite://data/testorama.db",
+		StorageURL:         "fs://data",
+		DiskCapRatio:       0.90,
+		AutoCreateProjects: true,
+		HeartbeatTimeout:   15 * time.Minute,
+		SweepInterval:      30 * time.Second,
+		SSEPollInterval:    200 * time.Millisecond,
+		EventWindow:        4096,
+		ExportCapRows:      100000,
+		ExportJobTTL:       15 * time.Minute,
+		MaxExportJobs:      2,
+		AuthMode:           AuthKeys,
+		RateIngestPerMin:   100,
+		RateReadPerMin:     600,
+		MetricsMaxSeries:   obs.DefaultMaxSeries,
+		OTelEndpoint:       obs.OTelOff,
+		Roles:              RoleAll,
+		Limits: Limits{
+			MaxBodyBytes:      int64(defaultMaxBodyMB) << 20,
+			MaxFileBytes:      int64(defaultMaxFileMB) << 20,
+			MaxMultipartParts: defaultMaxParts,
+			ZipBombFactor:     defaultZipFactor,
+		},
 	}
-	maxParts, err := envInt("TESTORAMA_MAX_PARTS", defaultMaxParts)
+}
+
+// applyEnv overlays the process environment onto a base config
+// (defaults, or defaults+file): every knob falls back to the base value
+// when its env var is unset, so env unconditionally wins over the file.
+func applyEnv(c *Config) error {
+	maxBodyMB, err := envInt("TESTORAMA_MAX_BODY", int(c.Limits.MaxBodyBytes>>20))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	zipFactor, err := envInt("TESTORAMA_ZIP_FACTOR", defaultZipFactor)
+	maxFileMB, err := envInt("TESTORAMA_MAX_FILE", int(c.Limits.MaxFileBytes>>20))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	eventWindow, err := envInt("TESTORAMA_EVENT_WINDOW", 4096)
+	maxParts, err := envInt("TESTORAMA_MAX_PARTS", int(c.Limits.MaxMultipartParts))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	exportCap, err := envInt("TESTORAMA_EXPORT_CAP", 100000)
+	zipFactor, err := envInt("TESTORAMA_ZIP_FACTOR", int(c.Limits.ZipBombFactor))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	maxExportJobs, err := envInt("TESTORAMA_MAX_EXPORT_JOBS", 2)
+	eventWindow, err := envInt("TESTORAMA_EVENT_WINDOW", c.EventWindow)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	heartbeatTimeout, err := envDur("TESTORAMA_HEARTBEAT_TIMEOUT", 15*time.Minute)
+	exportCap, err := envInt("TESTORAMA_EXPORT_CAP", c.ExportCapRows)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	sweepInterval, err := envDur("TESTORAMA_SWEEP_INTERVAL", 30*time.Second)
+	maxExportJobs, err := envInt("TESTORAMA_MAX_EXPORT_JOBS", c.MaxExportJobs)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	ssePoll, err := envDur("TESTORAMA_SSE_POLL", 200*time.Millisecond)
+	heartbeatTimeout, err := envDur("TESTORAMA_HEARTBEAT_TIMEOUT", c.HeartbeatTimeout)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	exportTTL, err := envDur("TESTORAMA_EXPORT_TTL", 15*time.Minute)
+	sweepInterval, err := envDur("TESTORAMA_SWEEP_INTERVAL", c.SweepInterval)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	rateIngest, err := envInt("TESTORAMA_RATE_INGEST", 100)
+	ssePoll, err := envDur("TESTORAMA_SSE_POLL", c.SSEPollInterval)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	rateRead, err := envInt("TESTORAMA_RATE_READ", 600)
+	exportTTL, err := envDur("TESTORAMA_EXPORT_TTL", c.ExportJobTTL)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	rateIngest, err := envInt("TESTORAMA_RATE_INGEST", c.RateIngestPerMin)
+	if err != nil {
+		return err
+	}
+	rateRead, err := envInt("TESTORAMA_RATE_READ", c.RateReadPerMin)
+	if err != nil {
+		return err
 	}
 	// Observability knobs (spec 11; env-only in v1 — no config-dir schema
 	// yet). The OTel endpoint is validated here so a typo fails at boot,
-	// not at first scrape.
-	otelEndpoint, err := obs.NormalizeOTelEndpoint(envOr("TESTORAMA_OTEL", obs.OTelOff))
+	// not at first scrape; the file layer validates its own values at
+	// load (file.go) with file-context errors.
+	otelEndpoint, err := obs.NormalizeOTelEndpoint(envOr("TESTORAMA_OTEL", c.OTelEndpoint))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	metricsMaxSeries, err := envInt("TESTORAMA_METRICS_MAX_SERIES", obs.DefaultMaxSeries)
+	metricsMaxSeries, err := envInt("TESTORAMA_METRICS_MAX_SERIES", c.MetricsMaxSeries)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	authMode := envOr("TESTORAMA_AUTH", AuthKeys)
+	authMode := envOr("TESTORAMA_AUTH", c.AuthMode)
 	if !ValidAuthMode(authMode) {
-		return nil, fmt.Errorf("config: TESTORAMA_AUTH must be one of none|single-admin|keys, got %q", authMode)
+		return fmt.Errorf("config: TESTORAMA_AUTH must be one of none|single-admin|keys, got %q", authMode)
 	}
-	roles := envOr("TESTORAMA_ROLES", RoleAll)
+	roles := envOr("TESTORAMA_ROLES", c.Roles)
 	if !ValidRole(roles) {
-		return nil, fmt.Errorf("config: TESTORAMA_ROLES must be one of api|worker|all, got %q", roles)
+		return fmt.Errorf("config: TESTORAMA_ROLES must be one of api|worker|all, got %q", roles)
 	}
-	c := &Config{
-		Addr:               envOr("TESTORAMA_ADDR", ":8080"),
-		DBURL:              envOr("TESTORAMA_DB", "sqlite://data/testorama.db"),
-		StorageURL:         envOr("TESTORAMA_STORAGE", "fs://data"),
-		DiskCapRatio:       0.90,
-		AutoCreateProjects: envBool("TESTORAMA_AUTO_CREATE_PROJECTS", true),
-		HeartbeatTimeout:   heartbeatTimeout,
-		SweepInterval:      sweepInterval,
-		SSEPollInterval:    ssePoll,
-		EventWindow:        eventWindow,
-		ExportCapRows:      exportCap,
-		ExportJobTTL:       exportTTL,
-		MaxExportJobs:      maxExportJobs,
-		APIVersion:         envOr("TESTORAMA_API_VERSION", ""),
-		AuthMode:           authMode,
-		AdminToken:         envOr("TESTORAMA_ADMIN_TOKEN", ""),
-		KeyPepper:          envOr("TESTORAMA_KEY_PEPPER", ""),
-		ConfigDir:          envOr("TESTORAMA_CONFIG_DIR", ""),
-		BaseURL:            envOr("TESTORAMA_BASE_URL", ""),
-		RateIngestPerMin:   rateIngest,
-		RateReadPerMin:     rateRead,
-		MetricsToken:       envOr("TESTORAMA_METRICS_TOKEN", ""),
-		MetricsMaxSeries:   metricsMaxSeries,
-		OTelEndpoint:       otelEndpoint,
-		Roles:              roles,
-		EnvSet:             collectEnvSet(),
-		Limits: Limits{
-			MaxBodyBytes:      int64(maxBodyMB) * 1024 * 1024,
-			MaxFileBytes:      int64(maxFileMB) * 1024 * 1024,
-			MaxMultipartParts: int64(maxParts),
-			ZipBombFactor:     int64(zipFactor),
-		},
+	c.Addr = envOr("TESTORAMA_ADDR", c.Addr)
+	c.DBURL = envOr("TESTORAMA_DB", c.DBURL)
+	c.StorageURL = envOr("TESTORAMA_STORAGE", c.StorageURL)
+	c.AutoCreateProjects = envBool("TESTORAMA_AUTO_CREATE_PROJECTS", c.AutoCreateProjects)
+	c.HeartbeatTimeout = heartbeatTimeout
+	c.SweepInterval = sweepInterval
+	c.SSEPollInterval = ssePoll
+	c.EventWindow = eventWindow
+	c.ExportCapRows = exportCap
+	c.ExportJobTTL = exportTTL
+	c.MaxExportJobs = maxExportJobs
+	c.APIVersion = envOr("TESTORAMA_API_VERSION", c.APIVersion)
+	c.AuthMode = authMode
+	c.AdminToken = envOr("TESTORAMA_ADMIN_TOKEN", "")
+	c.KeyPepper = envOr("TESTORAMA_KEY_PEPPER", "")
+	c.ConfigDir = envOr("TESTORAMA_CONFIG_DIR", c.ConfigDir)
+	c.BaseURL = envOr("TESTORAMA_BASE_URL", c.BaseURL)
+	c.RateIngestPerMin = rateIngest
+	c.RateReadPerMin = rateRead
+	c.MetricsToken = envOr("TESTORAMA_METRICS_TOKEN", "")
+	c.MetricsMaxSeries = metricsMaxSeries
+	c.OTelEndpoint = otelEndpoint
+	c.Roles = roles
+	c.EnvSet = collectEnvSet()
+	c.Limits = Limits{
+		MaxBodyBytes:      int64(maxBodyMB) * 1024 * 1024,
+		MaxFileBytes:      int64(maxFileMB) * 1024 * 1024,
+		MaxMultipartParts: int64(maxParts),
+		ZipBombFactor:     int64(zipFactor),
 	}
 	if v := os.Getenv("TESTORAMA_DISK_CAP"); v != "" {
 		r, perr := strconv.ParseFloat(v, 64)
 		if perr != nil || r <= 0 || r > 1 {
-			return nil, fmt.Errorf("config: TESTORAMA_DISK_CAP must be in (0,1], got %q", v)
+			return fmt.Errorf("config: TESTORAMA_DISK_CAP must be in (0,1], got %q", v)
 		}
 		c.DiskCapRatio = r
 	}
 	// Unknown default versions fail startup loudly (spec 10); a removed
-	// version is accepted and floors at request time.
+	// version is accepted and floors at request time. File-sourced values
+	// were validated at load (file.go); this re-check covers the merged
+	// view (env may have changed it).
 	if err := apiversion.Default().ValidateDefault(c.APIVersion); err != nil {
-		return nil, fmt.Errorf("config: TESTORAMA_API_VERSION: %w", err)
+		return fmt.Errorf("config: TESTORAMA_API_VERSION: %w", err)
 	}
 	if c.Limits.MaxBodyBytes <= 0 || c.Limits.MaxFileBytes <= 0 ||
 		c.Limits.MaxMultipartParts <= 0 || c.Limits.ZipBombFactor <= 0 {
-		return nil, fmt.Errorf("config: upload limits must be positive")
+		return fmt.Errorf("config: upload limits must be positive")
 	}
-	return c, nil
+	return nil
 }
 
 func envOr(key, def string) string {

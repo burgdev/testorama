@@ -56,6 +56,15 @@ func doctorCmd(args []string) error {
 	}
 	eff := mgr.Effective()
 
+	// 0. Config file: which testorama.toml (if any) fed this resolution
+	// (add-config-file) — a file an operator THINKS is loaded but isn't
+	// (wrong name, wrong dir) is the classic silent misconfiguration.
+	if cfg.ConfigFile != "" {
+		report(true, "config file", cfg.ConfigFile+" ("+cfg.ConfigOrigin+"; env overrides — restart to apply edits)")
+	} else {
+		report(true, "config file", "(none — env-only configuration)")
+	}
+
 	// 1. Loopback guard — auth mode none must bind loopback only.
 	if err := config.ValidateLoopbackBind(eff.AuthMode, eff.Addr); err != nil {
 		report(false, "bind guard", ": "+err.Error())
