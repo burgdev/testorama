@@ -1,0 +1,322 @@
+// Command testo run is the PRIMARY CI entry (task 2c, mirrors Allure
+// TestOps' `allurectl watch -- <cmd>`): create a launch → run an embedded
+// watcher over the results dir (LIVE uploads while the suite runs, default
+// on) → exec the opaque command after `--` → wait → flush the tail →
+// finish the launch carrying the command's exit code and wall duration.
+//
+// The wrapped command is opaque: uv/poetry/npm/pytest/make — anything.
+// testorama NEVER sources environments or injects toolchain vars; the
+// child inherits this process's stdio and env untouched.
+//
+// Exit code contract: testo exits with the wrapped command's exit code
+// (128+signal when the command was killed by one). If the upload/finish
+// flow itself fails after the command ran, testo exits 1 with the error.
+// SIGINT/SIGTERM: forwarded to the child (it decides how to stop), then a
+// --grace window (default 10s) before SIGKILL; the flushed finish
+// preserves the exit code; a second Ctrl-C aborts the graceful wait
+// immediately.
+//
+// Exit code + duration land on the launch as environment.properties keys
+// `ci.exit_code` / `ci.duration_ms` (standard Allure launch properties —
+// filterable like any launch property) and as the finish body's executor
+// context.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/burgdev/testorama/internal/cli"
+)
+
+func testoRunCmd(args []string) error {
+	fs := flag.NewFlagSet("testo run", flag.ContinueOnError)
+	apiURL := fs.String("api-url", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
+	project := fs.String("project", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
+	launchRef := fs.String("launch-ref", os.Getenv("TESTORAMA_LAUNCH_REF"),
+		"launch external ref (env TESTORAMA_LAUNCH_REF; default run-<timestamp>)")
+	resultsDir := fs.String("results-dir", "allure-results", "directory the watcher uploads while the command runs")
+	title := fs.String("title", "", "launch title (default: the ref)")
+	apiKey := fs.String("api-key", os.Getenv("TESTORAMA_API_KEY"),
+		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
+	live := fs.Bool("live", true, "upload batches while the command runs (default on; off = one tail batch at the end)")
+	format := fs.String("format", "text", "progress output: text | json (machine-readable, one object per line)")
+	debounce := fs.Duration("debounce", 500*time.Millisecond, "quiet window before a batch flushes")
+	settle := fs.Duration("settle", 300*time.Millisecond, "per-file stability window (half-written tolerance)")
+	batchFiles := fs.Int("batch-files", 50, "max files per upload batch")
+	batchWait := fs.Duration("batch-wait", 2*time.Second, "max age of the oldest pending file before a flush")
+	heartbeat := fs.Duration("heartbeat", 60*time.Second, "heartbeat interval while the command runs")
+	poll := fs.Duration("poll", 2*time.Second, "polling fallback interval (network mounts)")
+	timeout := fs.Duration("timeout", 60*time.Second, "per-request HTTP timeout")
+	grace := fs.Duration("grace", 10*time.Second,
+		"window after a forwarded signal before the command is SIGKILLed (the tail flush + finish have their own 2min budget)")
+	args = reorderPositionals(fs, args) // `testo run -- cmd` stays intact; flags may precede --
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "usage: testorama testo run [--launch-ref REF] [--results-dir DIR] [--title T] [flags] -- <command...>")
+		fmt.Fprintln(fs.Output(), "")
+		fmt.Fprintln(fs.Output(), "examples:")
+		fmt.Fprintln(fs.Output(), "  testorama testo run --launch-ref ci#42 -- uv run pytest")
+		fmt.Fprintln(fs.Output(), "  testorama testo run --results-dir allure-results -- npm test")
+		fmt.Fprintln(fs.Output(), "  testorama testo run --launch-ref nightly#7 --format json -- bash run-suite.sh")
+		fmt.Fprintln(fs.Output(), "")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		return usageError{err}
+	}
+	cmdArgs := fs.Args()
+	if len(cmdArgs) == 0 {
+		return usageErr("testo run: no command after -- (e.g. testorama testo run -- pytest)")
+	}
+	if *apiURL == "" || *project == "" {
+		return usageErr("testo run: --api-url and --project are required")
+	}
+	if *format != "text" && *format != "json" {
+		return usageErr("testo run: unknown --format %q (text|json)", *format)
+	}
+	if *batchFiles < 1 || *debounce <= 0 || *settle <= 0 || *poll <= 0 {
+		return usageErr("testo run: debounce/settle/poll must be positive and batch-files ≥ 1")
+	}
+	if *grace <= 0 {
+		return usageErr("testo run: --grace must be positive (e.g. 10s)")
+	}
+	ref := *launchRef
+	if ref == "" {
+		ref = "run-" + time.Now().UTC().Format("20060102-150405")
+	}
+
+	root, err := filepath.Abs(*resultsDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return fmt.Errorf("testo run: results dir: %w", err)
+	}
+
+	pg := &progress{format: *format, w: os.Stdout, prefix: "testorama run"}
+	ui := cli.New(os.Stdout)
+	if *format == "text" {
+		ui.Header("testorama run", strings.Join(cmdArgs, " "))
+		ui.Meta("watching %s → %s (project %s, ref %s)", root, *apiURL, *project, ref)
+	}
+	cl := newClient(*apiURL, *apiKey, *timeout)
+
+	// The runner owns signals: forward to the child, then flush + finish
+	// preserving the exit code (the embedded agent never finishes itself).
+	sigCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+
+	a := &agent{
+		cl: cl, project: *project, ref: ref, root: root,
+		title: firstNonEmpty(*title, ref), pg: pg, embedded: true,
+		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
+		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
+		uploaded: map[string]string{}, last: map[string]fileSig{},
+		changed: map[string]time.Time{}, pendingSet: map[string]bool{},
+	}
+	prepCtx, prepCancel := context.WithTimeout(sigCtx, 60*time.Second)
+	err = a.prepare(prepCtx)
+	prepCancel()
+	if err != nil {
+		// A signal during launch creation used to surface as a bare
+		// "context canceled" — say what actually happened (exit 1: no
+		// command ever ran, so there is no child code to propagate).
+		if sigCtx.Err() != nil {
+			pg.event("signal", "message", "interrupted during launch creation; nothing was uploaded")
+			return errors.New("testo run: interrupted during launch creation")
+		}
+		return fmt.Errorf("testo run: %w", err)
+	}
+	defer a.closeWatch()
+
+	watchCtx, stopWatch := context.WithCancel(context.Background())
+	watchErr := make(chan error, 1)
+	if *live {
+		go func() { watchErr <- a.loop(watchCtx) }()
+	}
+
+	// --- run the opaque command -------------------------------------------
+	started := time.Now()
+	child := exec.Command(cmdArgs[0], cmdArgs[1:]...) //nolint:gosec // opaque by design: the user's own command line
+	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	child.Env = os.Environ() // never sourced, never rewritten
+	if err := child.Start(); err != nil {
+		stopWatch()
+		return fmt.Errorf("testo run: start %q: %w", cmdArgs[0], err)
+	}
+	waitCh := make(chan error, 1)
+	go func() { waitCh <- child.Wait() }()
+
+	var waitErr error
+	killed := false
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+
+waitLoop:
+	for {
+		select {
+		case waitErr = <-waitCh:
+			break waitLoop
+		case sig := <-sigCh:
+			// First signal: forward, start the grace clock. Second: kill.
+			pg.event("signal", "message", "forwarding "+sig.String()+" to the command; flushing on exit")
+			if killed {
+				_ = child.Process.Kill()
+				continue
+			}
+			killed = true
+			_ = child.Process.Signal(sig)
+			go func() {
+				<-time.After(*grace)
+				_ = child.Process.Kill()
+			}()
+		}
+	}
+	stopWatch()
+	if *live {
+		// the embedded loop returns WITHOUT finishing (embedded mode);
+		// waiting here also prevents any race between the loop's last
+		// flush cycle and drainAll on the runner goroutine.
+		if werr := <-watchErr; werr != nil {
+			pg.event("warn", "message", "watch loop stopped with: "+werr.Error())
+		}
+	}
+
+	exitCode, signaled, sigNum := exitCodeOf(child, waitErr)
+	duration := time.Since(started).Truncate(time.Millisecond)
+
+	// Record exit_code + duration ON the launch: environment.properties is
+	// the standard Allure mechanism and makes both keys filterable launch
+	// properties (ci.exit_code==0); unknown finish-executor keys are not
+	// persisted server-side, so the file is the carrier.
+	if err := mergeEnvProperties(root, map[string]string{
+		"ci.exit_code":   strconv.Itoa(exitCode),
+		"ci.duration_ms": strconv.FormatInt(duration.Milliseconds(), 10),
+	}); err != nil {
+		pg.event("warn", "message", "recording exit code properties failed: "+err.Error())
+	}
+
+	// Flush + finish on a fresh context: everything pending (including the
+	// just-written properties file) uploads before the finish lands.
+	finCtx, finCancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer finCancel()
+	// The command's last writes (and our environment.properties) can be
+	// younger than the settle window — age them past it so drainAll sees
+	// them as pending instead of exiting on an empty queue.
+	a.scan()
+	time.Sleep(a.settle + 100*time.Millisecond)
+	a.scan()
+	if err := a.drainAll(finCtx); err != nil {
+		return err
+	}
+	if !*live {
+		// --live=false: nothing watched during the run — one settled batch
+		// of the whole dir now (scan/settle/scan, then drainAll again).
+		a.scan()
+		time.Sleep(a.settle + a.debounce)
+		a.scan()
+		if err := a.drainAll(finCtx); err != nil {
+			return err
+		}
+	}
+	exec := executorFromEnv()
+	exec["name"] = "testorama-run"
+	exec["type"] = "testorama-run"
+	hint := "passed"
+	if exitCode != 0 {
+		hint = "failed"
+	}
+	if err := a.finishWith(finCtx, exec, hint); err != nil {
+		return fmt.Errorf("testo run: finish: %w", err)
+	}
+	pg.event("exit", "exitCode", exitCode, "signaled", signaled, "signal", sigNum,
+		"durationMs", duration.Milliseconds())
+	if *format == "text" {
+		ui.Line("exit code %d after %s", ui.Bold(strconv.Itoa(exitCode)), duration)
+	}
+	if exitCode != 0 {
+		// The command's own code propagates: CI gates on the suite, not on
+		// us. os.Exit skips defers — everything above has completed.
+		os.Exit(exitCode)
+	}
+	return nil
+}
+
+// exitCodeOf extracts the child's exit code; killed children map to
+// 128+signal (shell convention).
+func exitCodeOf(cmd *exec.Cmd, waitErr error) (code int, signaled bool, sigNum int) {
+	if waitErr != nil {
+		var ee *exec.ExitError
+		if errors.As(waitErr, &ee) {
+			if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+				return 128 + int(ws.Signal()), true, int(ws.Signal())
+			}
+			return ee.ExitCode(), false, 0
+		}
+		return 1, false, 0
+	}
+	return 0, false, 0
+}
+
+// mergeEnvProperties merges key=value lines into <dir>/environment.properties
+// (created when absent), replacing existing values for known keys. The file
+// is the Allure-standard carrier for launch properties, so the values ride
+// through the watcher's normal batching — no side channel needed.
+func mergeEnvProperties(dir string, kv map[string]string) error {
+	path := filepath.Join(dir, "environment.properties")
+	var lines []string
+	if data, err := os.ReadFile(path); err == nil {
+		for _, l := range strings.Split(string(data), "\n") {
+			l = strings.TrimSpace(l)
+			if l == "" {
+				continue
+			}
+			key := l
+			if i := strings.Index(l, "="); i > 0 {
+				key = l[:i]
+			}
+			if _, ours := kv[key]; !ours {
+				lines = append(lines, l)
+			}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// deterministic order
+	keys := make([]string, 0, len(kv))
+	for k := range kv {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		lines = append(lines, k+"="+kv[k])
+	}
+	tmp := path + ".testo.tmp"
+	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// passthrough helper for tests: build the launches path with proper
+// escaping (kept next to run because the query family reuses it).
+func projectLaunchesPath(project string, query url.Values) string {
+	path := "/api/v1/projects/" + url.PathEscape(project) + "/launches"
+	if enc := query.Encode(); enc != "" {
+		path += "?" + enc
+	}
+	return path
+}

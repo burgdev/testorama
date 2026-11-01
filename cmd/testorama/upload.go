@@ -25,6 +25,8 @@ import (
 	"sort"
 	"syscall"
 	"time"
+
+	"github.com/burgdev/testorama/internal/cli"
 )
 
 func publishCmd(args []string) error {
@@ -43,6 +45,12 @@ func publishCmd(args []string) error {
 	timeout := fs.Duration("timeout", 5*time.Minute, "per-attempt HTTP timeout")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "usage: testorama upload --api-url URL --project P --launch-ref REF [--results-dir DIR] [flags]")
+		fmt.Fprintln(fs.Output(), "")
+		fmt.Fprintln(fs.Output(), "examples:")
+		fmt.Fprintln(fs.Output(), "  testorama upload --api-url http://testorama:8080 --project acme \\")
+		fmt.Fprintln(fs.Output(), "    --launch-ref ci#42 --results-dir allure-results")
+		fmt.Fprintln(fs.Output(), "  testorama upload --format json --report-url https://reports.acme.test/42 …")
+		fmt.Fprintln(fs.Output(), "")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -78,6 +86,15 @@ func publishCmd(args []string) error {
 		path += "?" + enc
 	}
 
+	ui := cli.New(os.Stdout)
+	var spin *cli.Spinner
+	if *format != "json" {
+		// The long-op spinner the design promised (task 2.1): zipping +
+		// uploading the whole dir animates on a TTY; piped/CI output stays
+		// clean (the plain Spinner is a silent no-op until Stop's final line).
+		spin = ui.Spinner("uploading " + root)
+	}
+
 	var res batchResult
 	err = retry(ctx, *retries, time.Second, func() error {
 		body, errBody := zipDirStream(ctx, root, *reportURL)
@@ -87,6 +104,13 @@ func publishCmd(args []string) error {
 		return cl.call(ctx, "POST", path, "application/zip", body, &res,
 			map[string]string{"X-Launch-Ref": *launchRef})
 	})
+	if *format != "json" {
+		if err != nil {
+			spin.Stop("upload failed: " + err.Error())
+		} else {
+			spin.Stop("uploaded batch " + res.BatchID)
+		}
+	}
 	if err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) {
@@ -100,9 +124,17 @@ func publishCmd(args []string) error {
 		enc := json.NewEncoder(os.Stdout)
 		_ = enc.Encode(res)
 	} else {
-		fmt.Printf("launch %s (%s) %s/%s — %s\n", res.LaunchID, res.ExternalRef,
-			res.Lifecycle, res.Verdict, res.Counts)
-		fmt.Printf("batch %s: %s\n", res.BatchID, res.Counts)
+		// Charm polish (task 1.x): verdict + counters colored on a TTY,
+		// the identical plain lines when piped (CI greps stay stable).
+		if ui.Styled() {
+			fmt.Printf("launch %s (%s) %s/%s — %s\n", ui.Dim(res.LaunchID), res.ExternalRef,
+				ui.Status(res.Lifecycle), ui.Status(res.Verdict), ui.CountsLine(cliCounts(res.Counts)))
+			fmt.Printf("batch %s: %s\n", ui.Dim(res.BatchID), ui.CountsLine(cliCounts(res.Counts)))
+		} else {
+			fmt.Printf("launch %s (%s) %s/%s — %s\n", res.LaunchID, res.ExternalRef,
+				res.Lifecycle, res.Verdict, res.Counts)
+			fmt.Printf("batch %s: %s\n", res.BatchID, res.Counts)
+		}
 	}
 	return nil
 }

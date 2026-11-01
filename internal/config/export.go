@@ -45,6 +45,7 @@ func ExportYAML(snap *Snapshot, includeDBOverrides bool) []byte {
 	line("  admin_token: \"\" # secret: never exported; source: %s", src("auth.admin_token"))
 	line("  key_pepper: \"\" # secret: never exported; source: %s", src("auth.key_pepper"))
 	line("  anonymous_read: %v", c.AnonymousRead)
+	line("  insecure_bind: %v", c.InsecureBind)
 	line("limits:")
 	line("  max_body_mb: %d # source: %s", c.Limits.MaxBodyBytes>>20, src("limits.max_body_mb"))
 	line("  max_file_mb: %d # source: %s", c.Limits.MaxFileBytes>>20, src("limits.max_file_mb"))
@@ -139,6 +140,7 @@ func DiffSummary(old, new *Snapshot) []string {
 	cmp("storage", old.Eff.StorageURL, new.Eff.StorageURL)
 	cmp("auth.mode", old.Eff.AuthMode, new.Eff.AuthMode)
 	cmp("auth.anonymous_read", fmt.Sprint(old.Eff.AnonymousRead), fmt.Sprint(new.Eff.AnonymousRead))
+	cmp("auth.insecure_bind", fmt.Sprint(old.Eff.InsecureBind), fmt.Sprint(new.Eff.InsecureBind))
 	cmp("limits.max_body_mb", fmt.Sprint(old.Eff.Limits.MaxBodyBytes>>20), fmt.Sprint(new.Eff.Limits.MaxBodyBytes>>20))
 	cmp("limits.max_file_mb", fmt.Sprint(old.Eff.Limits.MaxFileBytes>>20), fmt.Sprint(new.Eff.Limits.MaxFileBytes>>20))
 	return out
@@ -324,6 +326,7 @@ func ExportTOML(c *Config) []byte {
 	line("[auth]")
 	line("mode = %s", tomlQuote(c.AuthMode))
 	line("anonymous_read = %t", c.AnonymousRead)
+	line("insecure_bind = %t", c.InsecureBind)
 	line("")
 	line("[observability]")
 	line("otel_endpoint = %s", tomlQuote(c.OTelEndpoint))
@@ -362,7 +365,7 @@ func ExportJSON(c *Config) []byte {
 			"heartbeat_timeout":    c.HeartbeatTimeout.String(),
 			"rate_per_min":         c.RateIngestPerMin,
 		},
-		"auth": map[string]any{"mode": c.AuthMode, "anonymous_read": c.AnonymousRead},
+		"auth": map[string]any{"mode": c.AuthMode, "anonymous_read": c.AnonymousRead, "insecure_bind": c.InsecureBind},
 		"observability": map[string]any{
 			"otel_endpoint": c.OTelEndpoint, "metrics_max_series": c.MetricsMaxSeries,
 		},

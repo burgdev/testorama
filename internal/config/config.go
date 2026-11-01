@@ -32,7 +32,11 @@ type Limits struct {
 
 // Config is the resolved runtime configuration.
 type Config struct {
-	// Addr is the HTTP listen address (TESTORAMA_ADDR, default ":8080").
+	// Addr is the HTTP listen address (TESTORAMA_ADDR, default
+	// "127.0.0.1:0": loopback with a kernel-picked free port — safe by
+	// default, and serve prints the full bound URL at boot. Set an
+	// explicit addr (":8080", "0.0.0.0:9000") when CI or other machines
+	// need a predictable port.
 	Addr string
 	// DBURL selects the database: sqlite://path or postgres://dsn (TESTORAMA_DB).
 	DBURL string
@@ -69,9 +73,14 @@ type Config struct {
 	// > project default > latest).
 	APIVersion string
 	// AuthMode is the deployment-time auth mode (TESTORAMA_AUTH, spec 08:
-	// none | single-admin | keys; production default "keys"). The zero
-	// value means "unset" — hand-built configs (tests/dev) fall back to
-	// none; FromEnv always fills the default.
+	// none | single-admin | keys; default "none"). Safe by construction:
+	// the default bind is loopback-only (127.0.0.1:0), and
+	// ValidateLoopbackBind refuses auth=none on any non-loopback bind —
+	// so the zero-config first run is auth-free on localhost, and
+	// exposing the server to the network forces keys/single-admin at the
+	// boot boundary instead of friction on loopback. The zero value means
+	// "unset" — hand-built configs (tests/dev) fall back to none; FromEnv
+	// always fills the default.
 	AuthMode string
 	// AdminToken is the admin bearer token (TESTORAMA_ADMIN_TOKEN). When
 	// empty, the first boot mints a bootstrap token and prints it once
@@ -89,6 +98,13 @@ type Config struct {
 	// AnonymousRead enables single-admin mode's optional anonymous viewer
 	// (auth.anonymous_read in the config dir).
 	AnonymousRead bool
+	// InsecureBind opts INTO auth mode none on a non-loopback bind
+	// (auth.insecure_bind in the config file / TESTORAMA_AUTH_INSECURE_BIND
+	// env; default false). For trusted intranets and proxy-fronted
+	// containers where the reverse proxy provides auth — an informed
+	// deployment choice the loopback guard otherwise blocks. /metrics
+	// keeps its scrape token regardless of this knob.
+	InsecureBind bool
 	// RateIngestPerMin / RateReadPerMin are the per-key rate caps
 	// (TESTORAMA_RATE_INGEST / TESTORAMA_RATE_READ; spec 09 defaults
 	// 100 / 600; 0 disables).
@@ -232,7 +248,7 @@ func FromEnv() (*Config, error) {
 // (spec 02 limits, spec 08 auth defaults, spec 05 timing windows).
 func defaultConfig() *Config {
 	return &Config{
-		Addr:               ":8080",
+		Addr:               "127.0.0.1:0",
 		DBURL:              "sqlite://data/testorama.db",
 		StorageURL:         "fs://data",
 		DiskCapRatio:       0.90,
@@ -244,7 +260,7 @@ func defaultConfig() *Config {
 		ExportCapRows:      100000,
 		ExportJobTTL:       15 * time.Minute,
 		MaxExportJobs:      2,
-		AuthMode:           AuthKeys,
+		AuthMode:           AuthNone,
 		RateIngestPerMin:   100,
 		RateReadPerMin:     600,
 		MetricsMaxSeries:   obs.DefaultMaxSeries,
@@ -339,6 +355,7 @@ func applyEnv(c *Config) error {
 	c.DBURL = envOr("TESTORAMA_DB", c.DBURL)
 	c.StorageURL = envOr("TESTORAMA_STORAGE", c.StorageURL)
 	c.AutoCreateProjects = envBool("TESTORAMA_AUTO_CREATE_PROJECTS", c.AutoCreateProjects)
+	c.InsecureBind = envBool("TESTORAMA_AUTH_INSECURE_BIND", c.InsecureBind)
 	c.HeartbeatTimeout = heartbeatTimeout
 	c.SweepInterval = sweepInterval
 	c.SSEPollInterval = ssePoll
@@ -436,11 +453,30 @@ func envBool(key string, def bool) bool {
 	return def
 }
 
+// IsLoopbackBind reports whether addr binds a loopback interface (the
+// safe default; empty-host wildcards like ":8080" are NOT loopback).
+func IsLoopbackBind(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return true
+	}
+	return false
+}
+
 // ValidateLoopbackBind enforces the spec-08 guard: auth mode `none` is a
-// dev/localhost convenience and MUST refuse to start on a non-loopback
-// bind — no accidental open box. An empty host (":8080") binds every
-// interface and is rejected too.
-func ValidateLoopbackBind(mode, addr string) error {
+// loopback convenience and must not ACCIDENTALLY bind a non-loopback
+// interface — no accidental open box. Informed deployments can opt in
+// with insecureBind (auth.insecure_bind / TESTORAMA_AUTH_INSECURE_BIND):
+// the guard then allows it and serve logs a prominent WARN. The error
+// names every fix — the loopback bind, enabling auth, or the exact
+// opt-in knob — plus the /metrics reminder.
+func ValidateLoopbackBind(mode, addr string, insecureBind bool) error {
 	if mode != AuthNone {
 		return nil
 	}
@@ -448,14 +484,15 @@ func ValidateLoopbackBind(mode, addr string) error {
 	if err != nil {
 		return fmt.Errorf("config: cannot parse bind address %q: %w", addr, err)
 	}
-	if host == "" {
-		return fmt.Errorf("config: auth mode none refuses a non-loopback bind: %q listens on all interfaces; set TESTORAMA_ADDR=127.0.0.1:8080 or use auth mode keys/single-admin", addr)
+	if host != "" && host != "localhost" &&
+		!(func() bool { ip := net.ParseIP(host); return ip != nil && ip.IsLoopback() })() {
+		if insecureBind {
+			return nil // explicit opt-in: allowed; serve warns at boot
+		}
+		return fmt.Errorf("config: auth mode none refuses a non-loopback bind %q. Either bind loopback (TESTORAMA_ADDR=127.0.0.1:8080), enable auth (TESTORAMA_AUTH=keys and create an API key, or TESTORAMA_AUTH=single-admin with TESTORAMA_ADMIN_TOKEN), or — trusted intranet / reverse-proxy-fronted deployments only — explicitly opt in with 'testorama serve --insecure', TESTORAMA_AUTH_INSECURE_BIND=1, or auth.insecure_bind = true in testorama.toml; /metrics keeps its scrape token in every mode", addr)
 	}
-	if host == "localhost" {
-		return nil
+	if host == "" && !insecureBind {
+		return fmt.Errorf("config: auth mode none refuses a non-loopback bind: %q listens on all interfaces. Either bind loopback (TESTORAMA_ADDR=127.0.0.1:8080), enable auth (TESTORAMA_AUTH=keys and create an API key, or TESTORAMA_AUTH=single-admin with TESTORAMA_ADMIN_TOKEN), or — trusted intranet / reverse-proxy-fronted deployments only — explicitly opt in with 'testorama serve --insecure', TESTORAMA_AUTH_INSECURE_BIND=1, or auth.insecure_bind = true in testorama.toml; /metrics keeps its scrape token in every mode", addr)
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		return nil
-	}
-	return fmt.Errorf("config: auth mode none refuses a non-loopback bind %q; bind 127.0.0.1/localhost or use auth mode keys/single-admin", addr)
+	return nil
 }

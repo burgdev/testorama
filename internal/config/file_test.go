@@ -153,8 +153,8 @@ func TestConfigFileDefaultsWhenAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FromEnv: %v", err)
 	}
-	if c.Addr != ":8080" || c.DBURL != "sqlite://data/testorama.db" || c.StorageURL != "fs://data" ||
-		c.DiskCapRatio != 0.90 || !c.AutoCreateProjects || c.AuthMode != AuthKeys ||
+	if c.Addr != "127.0.0.1:0" || c.DBURL != "sqlite://data/testorama.db" || c.StorageURL != "fs://data" ||
+		c.DiskCapRatio != 0.90 || !c.AutoCreateProjects || c.AuthMode != AuthNone ||
 		c.HeartbeatTimeout != 15*time.Minute || c.SweepInterval != 30*time.Second ||
 		c.SSEPollInterval != 200*time.Millisecond || c.EventWindow != 4096 ||
 		c.ExportCapRows != 100000 || c.ExportJobTTL != 15*time.Minute || c.MaxExportJobs != 2 ||

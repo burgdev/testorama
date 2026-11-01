@@ -10,14 +10,17 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
 	testcase "github.com/burgdev/testorama/internal/case"
+	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
@@ -31,6 +34,8 @@ import (
 func serve(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("addr", "", "listen address (overrides TESTORAMA_ADDR)")
+	insecure := fs.Bool("insecure", false,
+		"allow auth=none on non-loopback binds (intranet/proxy-fronted; you own the consequences)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -78,9 +83,20 @@ func serve(args []string) error {
 		return err
 	}
 
-	// Loopback guard (spec 08): auth mode none never binds non-loopback.
-	if err := config.ValidateLoopbackBind(eff.AuthMode, eff.Addr); err != nil {
+	// Loopback guard (spec 08): auth mode none never binds non-loopback
+	// by accident. --insecure is the CLI spelling of the auth.insecure_bind
+	// opt-in (auth.insecure_bind / TESTORAMA_AUTH_INSECURE_BIND are the
+	// env/TOML spellings) — applied on the effective snapshot so the
+	// explicit flag beats env/TOML/dir, exactly like the decision requires.
+	if *insecure {
+		eff.InsecureBind = true
+	}
+	if err := config.ValidateLoopbackBind(eff.AuthMode, eff.Addr, eff.InsecureBind); err != nil {
 		return err
+	}
+	if eff.AuthMode == config.AuthNone && eff.InsecureBind && !config.IsLoopbackBind(eff.Addr) {
+		slog.Warn("auth=none on non-loopback bind — ensure this network is trusted or a proxy provides auth",
+			"addr", eff.Addr)
 	}
 
 	st, err := storage.Open(eff.StorageURL)
@@ -173,16 +189,36 @@ func serve(args []string) error {
 	}
 
 	httpSrv := &http.Server{
-		Addr:              eff.Addr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	// Bind explicitly so the banner can print the REAL address: the
+	// default addr is 127.0.0.1:0 (loopback, kernel-picked port), so the
+	// port only exists once the socket is bound.
+	ln, lerr := net.Listen("tcp", eff.Addr)
+	if lerr != nil {
+		return lerr
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
-		fmt.Fprintf(os.Stderr, "testorama: listening on %s (db=%s storage=%s auth=%s)\n",
-			eff.Addr, dbScheme(eff.DBURL), dbScheme(eff.StorageURL), eff.AuthMode)
-		errCh <- httpSrv.ListenAndServe()
+		// Boot banner (task 1.x polish): the FULL bound URL on one line —
+		// UI, API and docs hints all live under it. Styled on a terminal,
+		// the exact same greppable line when piped (collectors keep
+		// parsing it).
+		ui := cli.New(os.Stderr)
+		url := listenerURL(ln)
+		if ui.Styled() {
+			fmt.Fprintf(os.Stderr, "testorama: %s %s %s\n",
+				ui.Bold("serving on"), ui.Accent(url),
+				ui.Dim(fmt.Sprintf("(db=%s storage=%s auth=%s)",
+					dbScheme(eff.DBURL), dbScheme(eff.StorageURL), eff.AuthMode)))
+		} else {
+			fmt.Fprintf(os.Stderr, "testorama: serving on %s (db=%s storage=%s auth=%s)\n",
+				url, dbScheme(eff.DBURL), dbScheme(eff.StorageURL), eff.AuthMode)
+		}
+		errCh <- httpSrv.Serve(ln)
 	}()
 
 	select {
@@ -196,4 +232,18 @@ func serve(args []string) error {
 		return httpSrv.Shutdown(shutdownCtx)
 	}
 	return nil
+}
+
+// listenerURL renders the bound listener address as the URL to open.
+// Unspecified hosts (":8080", "0.0.0.0:x", "[::]:x") display as
+// 127.0.0.1 — the loopback address the same machine can always reach.
+func listenerURL(ln net.Listener) string {
+	host, port := "127.0.0.1", ""
+	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
+		port = strconv.Itoa(tcp.Port)
+		if !tcp.IP.IsUnspecified() && tcp.IP.String() != "" {
+			host = tcp.IP.String()
+		}
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }

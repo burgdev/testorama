@@ -16,7 +16,9 @@ same knobs — see [Configure with testorama.toml](configuration.md)
 
 | Name | Default | Effect |
 | --- | --- | --- |
-| `TESTORAMA_ADDR` | `:8080` | HTTP listen address (`serve --addr` overrides) |
+| `TESTORAMA_ADDR` | `127.0.0.1:0` | HTTP listen address — loopback on a random free port; the full bound URL is logged at boot (`serve --addr` overrides) |
+| `TESTORAMA_AUTH` | `none` | Auth mode: `none` \| `single-admin` \| `keys`. `none` is safe with the loopback default bind; a non-loopback bind with `none` is refused at boot (see below) |
+| `TESTORAMA_AUTH_INSECURE_BIND` | `0` | Explicit opt-in: allow `auth=none` on a non-loopback bind (trusted intranets / reverse-proxy-fronted containers only). `serve --insecure` is the CLI spelling |
 | `TESTORAMA_DB` | `sqlite://data/testorama.db` | Database: `sqlite://<path>` or a Postgres DSN `postgres://…` |
 | `TESTORAMA_STORAGE` | `fs://data` | Storage backend: `fs://<dir>` or `s3://bucket/prefix` with `?region=…&endpoint=…&pathstyle=1` |
 | `TESTORAMA_MAX_BODY` | `100` (MB) | Cap on one upload request body; over → `413 body-too-large` |
@@ -33,21 +35,49 @@ a `TESTORAMA_DISK_CAP` outside `(0,1]` does too. Never a silent fallback.
 
 ```console
 $ TESTORAMA_ADDR=:9000 \
+    TESTORAMA_AUTH=keys \
     TESTORAMA_DB=sqlite:///var/lib/testorama/testorama.db \
     ./bin/testorama serve
-testorama: listening on :9000 (db=sqlite storage=fs)
+testorama: serving on http://127.0.0.1:9000 (db=sqlite storage=fs auth=keys)
 ```
 
 `testorama serve --addr :9000` does the same as `TESTORAMA_ADDR` and wins if
 both are set. SQLite keeps a WAL next to the DB file (`testorama.db-wal`);
 back up both together (see [Self-host](../tutorials/self-host.md)).
 
+Note the bind story in that output: `:9000` listens on **every** interface,
+and the banner shows the loopback URL you can always open — but a
+non-loopback bind needs auth on. The default (`127.0.0.1:0`) is
+loopback-only, auth-free, on a kernel-picked port, so a bare `serve` is
+safe out of the box.
+
+### Binding off localhost: auth on, or an explicit opt-in
+
+Auth mode `none` plus a non-loopback bind is a boot error naming every
+fix. Your options, in order of preference:
+
+1. **Enable auth** — `TESTORAMA_AUTH=keys` (then create an API key) or
+   `TESTORAMA_AUTH=single-admin` with `TESTORAMA_ADMIN_TOKEN`.
+2. **Keep the bind loopback** — put a reverse proxy on the same box that
+   forwards to `127.0.0.1:PORT` and terminates TLS itself.
+3. **Opt in explicitly** — trusted intranets or proxy-fronted containers
+   where the reverse proxy owns auth: `testorama serve --insecure`, or
+   `TESTORAMA_AUTH_INSECURE_BIND=1`, or `auth.insecure_bind = true` in
+   `testorama.toml`. The opt-in logs a prominent `WARN` at boot
+   (`auth=none on non-loopback — ensure this network is trusted or a proxy
+   provides auth`) so the choice is visible in every log review. Anything
+   office- or internet-reachable should use option 1 instead.
+
+`/metrics` keeps its scrape token in every mode — the opt-in never opens
+the metrics plane.
+
 ## Use Postgres instead of SQLite
 
 ```console
 $ TESTORAMA_DB='postgres://user:pass@db.local:5432/testorama?sslmode=require' \
+    TESTORAMA_ADDR=127.0.0.1:8080 \
     ./bin/testorama serve
-testorama: listening on :8080 (db=postgres storage=fs)
+testorama: serving on http://127.0.0.1:8080 (db=postgres storage=fs auth=none)
 ```
 
 Same behavior, more concurrent writers (SQLite serializes writers on one box;

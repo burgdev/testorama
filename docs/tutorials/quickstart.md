@@ -17,13 +17,25 @@ From the repository root:
 
 ```console
 $ just build          # or: go build -o bin/testorama ./cmd/testorama
-$ ./bin/testorama serve
-testorama: listening on :8080 (db=sqlite storage=fs)
+$ ./bin/testorama serve --addr 127.0.0.1:8080
+testorama: serving on http://127.0.0.1:8080 (db=sqlite storage=fs auth=none)
 ```
 
 That's the whole setup: with no environment set, the server uses SQLite at
 `data/testorama.db` and stores files under `data/` (both are gitignored —
 delete the directory to reset). Migrations run automatically on boot.
+The tutorial pins `--addr 127.0.0.1:8080` so the curl examples below stay
+stable; with no `--addr` at all the server binds `127.0.0.1` on a random
+free port and prints the full bound URL on that first boot line.
+
+No key, no token, no bootstrap step: the default auth mode is `none` and
+the default bind is loopback-only, so the first run is usable from your
+own machine and unreachable from the network. Binding a non-loopback
+address (`:8080`, `0.0.0.0:8080`, a LAN IP) is refused at boot until you
+either enable auth (`TESTORAMA_AUTH=keys` plus an API key, or
+`single-admin` with `TESTORAMA_ADMIN_TOKEN`) or explicitly opt in to
+auth-free on that bind — see
+[Configure the server](../how-to/configure-server.md).
 
 Check it is alive:
 
@@ -150,3 +162,24 @@ call, idempotent by construction.
 - Every env knob (DB, storage, limits): [Configure the server](../how-to/configure-server.md)
 - How files are laid out and why uploads never overwrite:
   [Storage and rebuild](../explanation/storage-and-rebuild.md)
+
+## Run a suite through the CLI
+
+The `testo` subcommands wrap the same API in one binary. Wrap a whole test
+command — launch creation, live uploads while the suite runs, and a finish
+carrying the command's exit code and duration:
+
+```console
+$ testorama testo run --api-url http://localhost:8080 --project demo \
+    --launch-ref "local#1" --results-dir allure-results -- uv run pytest
+```
+
+Afterwards, read it back without opening the browser:
+
+```console
+$ testorama testo launches --api-url http://localhost:8080 --project demo
+$ testorama testo case "ShopTests.guest can check out" --history
+```
+
+Every query command takes `--json` (the API's schema, verbatim) for jq
+pipelines. See [Use the CLI](../how-to/cli.md).

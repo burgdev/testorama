@@ -51,6 +51,9 @@ type AuthFile struct {
 	// from false — absent keeps the lower layer (file/default) instead
 	// of clobbering it (add-config-file layering).
 	AnonymousRead *bool `yaml:"anonymous_read"`
+	// InsecureBind mirrors auth.insecure_bind from the TOML file: the
+	// explicit opt-in for auth=none on a non-loopback bind (spec 08).
+	InsecureBind *bool `yaml:"insecure_bind"`
 }
 
 // LimitsFile uses pointers so "key present" is distinguishable from zero.

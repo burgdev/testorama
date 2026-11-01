@@ -52,7 +52,8 @@ check.
 
 ```toml
 [server]
-addr = ":8080"                 # TESTORAMA_ADDR
+addr = "127.0.0.1:8080"       # TESTORAMA_ADDR (default 127.0.0.1:0 — loopback,
+                               # random free port; the bound URL is logged at boot)
 base_url = "https://testorama.example"   # links, webhooks (TESTORAMA_BASE_URL)
 api_version = "latest"         # TESTORAMA_API_VERSION
 roles = "all"                  # api | worker | all (TESTORAMA_ROLES)
@@ -74,8 +75,14 @@ heartbeat_timeout = "15m"      # TESTORAMA_HEARTBEAT_TIMEOUT
 rate_per_min = 100             # TESTORAMA_RATE_INGEST
 
 [auth]
-mode = "keys"                  # none | single-admin | keys (TESTORAMA_AUTH)
+mode = "none"                  # none | single-admin | keys (TESTORAMA_AUTH; default none —
+                               # loopback-safe; non-loopback binds need keys/single-admin
+                               # or the insecure_bind opt-in below)
 anonymous_read = false         # single-admin's anonymous viewer
+insecure_bind = false         # TESTORAMA_AUTH_INSECURE_BIND / `serve --insecure`:
+                               # explicit opt-in for auth=none on a non-loopback bind
+                               # (trusted intranet / reverse-proxy-fronted only; a WARN
+                               # is logged at boot — /metrics keeps its scrape token)
 
 [observability]
 otel_endpoint = "off"          # or otel://collector:4317 (TESTORAMA_OTEL)

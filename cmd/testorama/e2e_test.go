@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -1023,4 +1024,168 @@ func TestE2ECIUploadHeartbeatDuringWrites(t *testing.T) {
 	if final.Counts.Total < 1 || final.Verdict != "passed" {
 		t.Fatalf("final state: %+v", final)
 	}
+}
+
+// --- serve boot contract (add-cli-logging follow-ups 4.1 + auth defaults) -------
+
+// serveRun boots the real `serve` with a scrubbed auth/addr environment
+// (each case controls its own), returning combined output. The returned
+// channel delivers the process's exit for refused boots.
+func serveRun(t *testing.T, env map[string]string, args ...string) (*syncBuf, <-chan error) {
+	t.Helper()
+	bin := testoramaBin(t)
+	tmp := t.TempDir()
+	base := []string{}
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "TESTORAMA_AUTH=") || strings.HasPrefix(kv, "TESTORAMA_ADDR=") ||
+			strings.HasPrefix(kv, "TESTORAMA_AUTH_INSECURE_BIND=") {
+			continue // scrub: the case under test owns these knobs
+		}
+		base = append(base, kv)
+	}
+	cmd := exec.Command(bin, append([]string{"serve"}, args...)...)
+	cmd.Env = append(base,
+		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
+		"TESTORAMA_STORAGE=fs://"+filepath.Join(tmp, "store"),
+		"TESTORAMA_DISK_CAP=1")
+	for k, v := range env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	out := &syncBuf{}
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	done := make(chan struct{})
+	go func() {
+		exited <- cmd.Wait()
+		close(done)
+	}()
+	// ONE Wait, ever: a second concurrent cmd.Wait() races os/exec
+	// internals and can deadlock in wait4 (observed as a DATA RACE plus a
+	// 20-minute package hang under -race). Cleanup kills and then only
+	// OBSERVES the single Wait via done — correct whether serve already
+	// exited on its own or not.
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-done
+	})
+	return out, exited
+}
+
+// serveBannerURL extracts the FULL bound URL from serve's boot banner
+// ("testorama: serving on http://127.0.0.1:PORT (db=… …)") — empty while
+// the banner has not landed yet.
+func serveBannerURL(out string) string {
+	const marker = "serving on "
+	i := strings.Index(out, marker)
+	if i < 0 {
+		return ""
+	}
+	rest := out[i+len(marker):]
+	if j := strings.IndexAny(rest, " \n"); j >= 0 {
+		rest = rest[:j]
+	}
+	return strings.TrimSpace(rest)
+}
+
+// waitForServeBanner polls output for the bound URL, failing on early
+// exit or timeout.
+func waitForServeBanner(t *testing.T, out *syncBuf, exited <-chan error) string {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-exited:
+			t.Fatalf("serve exited before the banner: %v\noutput:\n%s", err, out.String())
+		default:
+		}
+		if u := serveBannerURL(out.String()); u != "" {
+			return u
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("serve never logged the bound URL\noutput:\n%s", out.String())
+	return ""
+}
+
+// Default boot contract: ZERO auth/addr configuration → loopback bind on
+// a kernel-picked port, the FULL bound URL on one banner line, and an
+// auth-free API on localhost (default auth mode none + loopback guard).
+func TestE2EServeDefaultLoopbackAuthFree(t *testing.T) {
+	out, exited := serveRun(t, nil)
+	base := waitForServeBanner(t, out, exited)
+	if !strings.HasPrefix(base, "http://127.0.0.1:") {
+		t.Fatalf("default bind must be loopback with a picked port, banner gave %q", base)
+	}
+	resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — e2e probe
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("health on the banner URL: %v %v", err, resp)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	// auth-free by default on loopback: an anonymous list call passes.
+	resp2, err := http.Get(base + "/api/v1/projects") //nolint:noctx — e2e probe
+	if err != nil || resp2.StatusCode != http.StatusOK {
+		t.Fatalf("anonymous projects list under default auth: %v %v", err, resp2)
+	}
+	_, _ = io.Copy(io.Discard, resp2.Body)
+	_ = resp2.Body.Close()
+}
+
+// The explicit opt-in lane: `serve --insecure` (the CLI spelling of
+// auth.insecure_bind) boots auth=none on a WILDCARD bind — with the
+// prominent WARN banner — while the same bind WITHOUT the opt-in is a
+// boot error naming both the flag and the env var.
+func TestE2EServeInsecureBindOptIn(t *testing.T) {
+	// Opted in via the FLAG: boots, warns, serves.
+	out, exited := serveRun(t, map[string]string{"TESTORAMA_AUTH": "none"},
+		"--insecure", "--addr", "0.0.0.0:0")
+	base := waitForServeBanner(t, out, exited)
+	if !strings.Contains(out.String(), "auth=none on non-loopback") {
+		t.Fatalf("insecure opt-in must log the WARN banner:\n%s", out.String())
+	}
+	_ = base                                                                        // bound (wildcard) URL proven by the banner; loopback probe below is enough
+	resp, err := http.Get("http://127.0.0.1:" + portOfURL(base) + "/api/v1/health") //nolint:noctx — e2e probe
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("health after --insecure boot: %v %v", err, resp)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+
+	// Same wildcard bind, NO opt-in: refused at boot with the actionable
+	// error (names the flag AND the env var).
+	out2, exited2 := serveRun(t, map[string]string{"TESTORAMA_AUTH": "none"},
+		"--addr", "0.0.0.0:0")
+	select {
+	case err := <-exited2:
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 1 {
+			t.Fatalf("refused boot must exit 1, got %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatalf("wildcard bind without opt-in kept serving\noutput:\n%s", out2.String())
+	}
+	for _, hint := range []string{"--insecure", "TESTORAMA_AUTH_INSECURE_BIND"} {
+		if !strings.Contains(out2.String(), hint) {
+			t.Fatalf("refusal must name %q:\n%s", hint, out2.String())
+		}
+	}
+
+	// The env var spelling boots too (TESTORAMA_AUTH_INSECURE_BIND=1).
+	out3, exited3 := serveRun(t, map[string]string{
+		"TESTORAMA_AUTH": "none", "TESTORAMA_AUTH_INSECURE_BIND": "1"}, "--addr", "0.0.0.0:0")
+	waitForServeBanner(t, out3, exited3)
+	if !strings.Contains(out3.String(), "auth=none on non-loopback") {
+		t.Fatalf("env opt-in must log the WARN banner:\n%s", out3.String())
+	}
+}
+
+// portOfURL pulls the :port off an http://host:port base URL.
+func portOfURL(base string) string {
+	if i := strings.LastIndexByte(base, ':'); i >= 0 {
+		return base[i+1:]
+	}
+	return ""
 }

@@ -42,8 +42,17 @@
 - [x] 2c.2 `--live` passthrough: watcher uploads while the command runs (default on)
 ## 4. Follow-up round (user requests, fold into fix pass)
 
-- [ ] 4.1 serve default addr -> 127.0.0.1:0 (free port; TESTORAMA_ADDR still
+- [x] 4.1 serve default addr -> 127.0.0.1:0 (free port; TESTORAMA_ADDR still
       overrides; demo/CI targets unaffected as they set it explicitly) and log
       the FULL bound URL from listener.Addr() (e.g. 'serving on
       http://127.0.0.1:8081' — UI + API + docs hints on one boot line)
-- [ ] 4.2 update config.go default comment + configuration.md default column
+- [x] 4.2 update config.go default comment + configuration.md default column
+- [x] 4.3 default auth mode keys -> none (safe with the loopback default bind;
+      ValidateLoopbackBind refuses none on non-loopback) with an actionable
+      guard error; auth=none on non-loopback becomes an EXPLICIT opt-in —
+      auth.insecure_bind (TOML/YAML) / TESTORAMA_AUTH_INSECURE_BIND=1 /
+      `serve --insecure` (CLI beats env/TOML), prominent WARN at boot when
+      active, /metrics keeps its scrape token regardless; docs (configuration,
+      configure-server, quickstart, self-host proxy pattern) + tests (guard
+      unit, TOML/env plumbing, serve e2e: default boot, --insecure boot+WARN,
+      refusal naming flag+env)

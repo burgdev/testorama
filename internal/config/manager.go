@@ -216,6 +216,11 @@ func applyDir(env *Config, dir *DirConfig) (*Config, map[string]string) {
 			eff.AnonymousRead = *b.Auth.AnonymousRead
 		})
 	}
+	if b.Auth.InsecureBind != nil {
+		set("auth.insecure_bind", env.EnvSet["TESTORAMA_AUTH_INSECURE_BIND"], func() {
+			eff.InsecureBind = *b.Auth.InsecureBind
+		})
+	}
 	if b.Limits.MaxBodyMB != nil {
 		set("limits.max_body_mb", env.EnvSet["TESTORAMA_MAX_BODY"], func() {
 			eff.Limits.MaxBodyBytes = int64(*b.Limits.MaxBodyMB) << 20

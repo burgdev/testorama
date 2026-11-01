@@ -1,14 +1,15 @@
 # Publish from CI
 
-Three packaged lanes push results from a CI job to Testorama; every one ends
+Four packaged lanes push results from a CI job to Testorama; every one ends
 in the same idempotent `/uploads` pipeline with `X-Launch-Ref` resolution
 (see [Upload results](upload-results.md) for the API underneath):
 
 | Lane | Tool | When |
 | --- | --- | --- |
-| `scripts/ci-upload.sh` | bash + curl + zip | **The default.** Zero install — works on any runner with bash |
+| `testorama testo run -- <cmd>` | the repo binary | **The default.** Wraps your whole test command: live uploads while it runs, launch finished with its exit code + duration (see [Use the CLI](cli.md)) |
+| `scripts/ci-upload.sh` | bash + curl + zip | Zero install — works on any runner with bash, no binary download |
 | `testorama upload` | the repo binary | One batch, streaming zip, `--report-url` link mode |
-| `testorama watch` | the repo binary | Live updates while the suite runs (advanced) |
+| `testorama watch` | the repo binary | Live updates while the suite runs (advanced; `testo run` embeds this lane) |
 
 All snippets below run against `http://localhost:8080` and are verified
 end-to-end (real server, real script/binary) by the `TestE2E*` suite in

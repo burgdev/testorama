@@ -397,22 +397,56 @@ func containsAny(list []string, sub string) bool {
 }
 
 func TestLoopbackBindGuard(t *testing.T) {
-	if err := ValidateLoopbackBind(AuthNone, ":8080"); err == nil {
+	if err := ValidateLoopbackBind(AuthNone, ":8080", false); err == nil {
 		t.Fatal("all-interfaces bind accepted in none mode")
-	}
-	if err := ValidateLoopbackBind(AuthNone, "0.0.0.0:8080"); err == nil {
-		t.Fatal("wildcard bind accepted in none mode")
-	}
-	if err := ValidateLoopbackBind(AuthNone, "192.168.1.5:8080"); err == nil {
-		t.Fatal("LAN bind accepted in none mode")
-	}
-	for _, ok := range []string{"127.0.0.1:8080", "localhost:8080", "[::1]:8080"} {
-		if err := ValidateLoopbackBind(AuthNone, ok); err != nil {
-			t.Fatalf("loopback bind %q refused: %v", ok, err)
+	} else {
+		// Actionable message: the error must name EVERY fix — the loopback
+		// bind, how to turn auth on, and the exact opt-in knob (flag + env).
+		for _, hint := range []string{
+			"TESTORAMA_ADDR=127.0.0.1:8080", "TESTORAMA_AUTH=keys",
+			"TESTORAMA_AUTH=single-admin", "serve --insecure", "TESTORAMA_AUTH_INSECURE_BIND=1",
+			"scrape token",
+		} {
+			if !strings.Contains(err.Error(), hint) {
+				t.Fatalf("guard error missing the fix hint %q:\n%s", hint, err)
+			}
 		}
 	}
-	if err := ValidateLoopbackBind(AuthKeys, ":8080"); err != nil {
+	if err := ValidateLoopbackBind(AuthNone, "0.0.0.0:8080", false); err == nil {
+		t.Fatal("wildcard bind accepted in none mode")
+	}
+	if err := ValidateLoopbackBind(AuthNone, "192.168.1.5:8080", false); err == nil {
+		t.Fatal("LAN bind accepted in none mode")
+	} else if !strings.Contains(err.Error(), "serve --insecure") {
+		t.Fatalf("LAN guard error not actionable:\n%s", err)
+	}
+	// The explicit opt-in (auth.insecure_bind / --insecure / env) allows
+	// the informed choice on non-loopback binds …
+	for _, addr := range []string{":8080", "0.0.0.0:8080", "192.168.1.5:8080", "[::]:8080"} {
+		if err := ValidateLoopbackBind(AuthNone, addr, true); err != nil {
+			t.Fatalf("insecure_bind opt-in must allow %q: %v", addr, err)
+		}
+	}
+	// … and is irrelevant on loopback (still fine without it).
+	for _, ok := range []string{"127.0.0.1:8080", "localhost:8080", "[::1]:8080", "127.0.0.1:0"} {
+		if err := ValidateLoopbackBind(AuthNone, ok, false); err != nil {
+			t.Fatalf("loopback bind %q refused: %v", ok, err)
+		}
+		if err := ValidateLoopbackBind(AuthNone, ok, true); err != nil {
+			t.Fatalf("loopback bind %q refused under opt-in: %v", ok, err)
+		}
+	}
+	if err := ValidateLoopbackBind(AuthKeys, ":8080", false); err != nil {
 		t.Fatalf("keys mode must allow any bind: %v", err)
+	}
+	// The loopback predicate the boot WARN keys on.
+	for addr, want := range map[string]bool{
+		"127.0.0.1:8080": true, "localhost:9000": true, "[::1]:80": true,
+		":8080": false, "0.0.0.0:8080": false, "192.168.0.4:80": false, "127.0.0.1:0": true,
+	} {
+		if got := IsLoopbackBind(addr); got != want {
+			t.Fatalf("IsLoopbackBind(%q) = %v, want %v", addr, got, want)
+		}
 	}
 }
 
@@ -420,6 +454,12 @@ func TestFromEnvAuthKnobs(t *testing.T) {
 	t.Setenv("TESTORAMA_AUTH", "banana")
 	if _, err := FromEnv(); err == nil {
 		t.Fatal("invalid auth mode accepted")
+	}
+	// keys still overrides the (auth-free) default everywhere — the
+	// default change never pins the mode.
+	t.Setenv("TESTORAMA_AUTH", "keys")
+	if c, err := FromEnv(); err != nil || c.AuthMode != AuthKeys {
+		t.Fatalf("TESTORAMA_AUTH=keys override: %v %+v", err, c.AuthMode)
 	}
 	t.Setenv("TESTORAMA_AUTH", "single-admin")
 	t.Setenv("TESTORAMA_ADMIN_TOKEN", "tor_envtoken")

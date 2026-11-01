@@ -40,6 +40,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -74,6 +75,12 @@ func agentCmd(args []string) error {
 	timeout := fs.Duration("timeout", 60*time.Second, "per-request HTTP timeout")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "usage: testorama watch --api-url URL --project P --launch-ref REF [--results-dir DIR] [flags]")
+		fmt.Fprintln(fs.Output(), "")
+		fmt.Fprintln(fs.Output(), "examples:")
+		fmt.Fprintln(fs.Output(), "  testorama watch --api-url http://testorama:8080 --project acme \\")
+		fmt.Fprintln(fs.Output(), "    --launch-ref ci#42 --results-dir allure-results")
+		fmt.Fprintln(fs.Output(), "  (CI tip: `testorama testo run -- <cmd>` wraps this lane around your command)")
+		fmt.Fprintln(fs.Output(), "")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -95,7 +102,7 @@ func agentCmd(args []string) error {
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return fmt.Errorf("watch: results dir %s is not a directory", root)
 	}
-	pg := &progress{format: *format, w: os.Stdout}
+	pg := &progress{format: *format, w: os.Stdout, prefix: "testorama watch"}
 	cl := newClient(*apiURL, *apiKey, *timeout)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -109,7 +116,50 @@ func agentCmd(args []string) error {
 		uploaded: map[string]string{}, last: map[string]fileSig{},
 		changed: map[string]time.Time{}, pendingSet: map[string]bool{},
 	}
-	return a.run(ctx)
+	if err := a.prepare(ctx); err != nil {
+		return err
+	}
+	defer a.closeWatch()
+	if a.once {
+		return a.onceMode(ctx)
+	}
+	return a.loop(ctx)
+}
+
+// retry (shared with upload/run through this package): exponential
+// backoff, base delay doubling, capped at 30 s — spec 02 agent protocol.
+// Only retryable failures (network errors, 5xx, 409, 429) consume
+// attempts; anything else returns immediately.
+// retry retries fn with exponential backoff (base delay doubling, capped at
+// 30 s — spec 02 agent protocol). Only retryable failures (network errors,
+// 5xx, 409, 429) consume attempts; anything else returns immediately.
+func retry(ctx context.Context, attempts int, baseDelay time.Duration, fn func() error) error {
+	var err error
+	delay := baseDelay
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay):
+			}
+			delay *= 2
+			if delay > 30*time.Second {
+				delay = 30 * time.Second
+			}
+		}
+		if err = fn(); err == nil {
+			return nil
+		}
+		var ae *apiError
+		if errors.As(err, &ae) && !ae.Retryable() {
+			return err
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+	}
+	return err
 }
 
 type fileSig struct {
@@ -124,6 +174,7 @@ type agent struct {
 	root       string
 	title      string
 	once       bool
+	embedded   bool // testo run mode: ctx-cancel does NOT finish — the runner owns the finish
 	pg         *progress
 	debounce   time.Duration
 	settle     time.Duration
@@ -142,22 +193,50 @@ type agent struct {
 
 	journal    *journal
 	journalSet map[string]bool // paths owned by pending journal entries
+
+	fw   *fsnotify.Watcher // closed by closeWatch
+	poke chan struct{}     // fsnotify nudge channel (loop's select reads it)
 }
 
-func (a *agent) run(ctx context.Context) error {
+// closeWatch stops the fsnotify watcher when one was started.
+func (a *agent) closeWatch() {
+	if a.fw != nil {
+		_ = a.fw.Close()
+	}
+}
+
+// prepare is the shared pre-loop phase (watch and testo run both enter
+// here): idempotent launch create, offline journal, fsnotify. Everything
+// after it — batching, heartbeat, shutdown — is loop/shutdown territory.
+func (a *agent) prepare(ctx context.Context) error {
 	// Idempotent launch create: answers 200 with the existing launch when
-	// the (project, external_ref) pair is already known.
+	// the (project, external_ref) pair is already known, 201 for a fresh
+	// one — the status is the reuse signal the notice below keys on.
 	var lv launchView
 	body, _ := json.Marshal(map[string]string{"external_ref": a.ref, "title": a.title})
+	status := 0
 	if err := retry(ctx, 5, time.Second, func() error {
-		return a.cl.callBytes(ctx, "POST",
+		var data []byte
+		var err error
+		status, data, err = a.cl.callRawStatus(ctx, "POST",
 			"/api/v1/projects/"+url.PathEscape(a.project)+"/launches",
-			"application/json", body, &lv, nil)
+			"application/json", bytes.NewReader(body), nil)
+		if err == nil {
+			err = json.Unmarshal(data, &lv)
+		}
+		return err
 	}); err != nil {
 		return fmt.Errorf("watch: create launch: %w", err)
 	}
 	a.pg.launchID = lv.ID
 	a.pg.event("launch", "launchId", lv.ID, "externalRef", a.ref, "lifecycle", lv.Lifecycle)
+	if status == http.StatusOK { // 201 Created = a fresh launch
+		// CI retry with the same ref: results append to the prior launch
+		// and file-sourced properties (ci.exit_code, ci.duration_ms)
+		// update when this attempt's environment.properties lands.
+		a.pg.event("reuse", "message", "launch for ref "+a.ref+" already exists; appending to it — file-sourced properties (ci.exit_code…) update at this run's finish",
+			"launchId", lv.ID, "lifecycle", lv.Lifecycle)
+	}
 
 	jr, err := openJournal(a.ref)
 	if err != nil {
@@ -172,24 +251,23 @@ func (a *agent) run(ctx context.Context) error {
 	}
 
 	// fsnotify for immediacy; the poll ticker below is the fallback.
-	poke := make(chan struct{}, 1)
+	a.poke = make(chan struct{}, 1)
 	nudge := func() {
 		select {
-		case poke <- struct{}{}:
+		case a.poke <- struct{}{}:
 		default:
 		}
 	}
-	var fw *fsnotify.Watcher
 	if w, err := fsnotify.NewWatcher(); err != nil {
 		a.pg.event("warn", "message", "fsnotify unavailable; polling only: "+err.Error())
 	} else {
-		fw = w
-		addDir := func(dir string) { _ = fw.Add(dir) }
+		a.fw = w
+		addDir := func(dir string) { _ = a.fw.Add(dir) }
 		addDir(a.root)
 		go func() {
 			for {
 				select {
-				case ev, ok := <-fw.Events:
+				case ev, ok := <-a.fw.Events:
 					if !ok {
 						return
 					}
@@ -199,7 +277,7 @@ func (a *agent) run(ctx context.Context) error {
 						}
 					}
 					nudge()
-				case _, ok := <-fw.Errors:
+				case _, ok := <-a.fw.Errors:
 					if !ok {
 						return
 					}
@@ -207,9 +285,26 @@ func (a *agent) run(ctx context.Context) error {
 				}
 			}
 		}()
-		defer func() { _ = fw.Close() }()
 	}
+	return nil
+}
 
+// onceMode is the --once lane: scan, settle, flush everything, finish.
+func (a *agent) onceMode(ctx context.Context) error {
+	a.scan()
+	time.Sleep(a.settle + a.debounce)
+	a.scan()
+	if err := a.flushAll(ctx); err != nil {
+		return err
+	}
+	return a.finishWith(ctx, executorFromEnv(), "")
+}
+
+// loop is the watch loop: fsnotify pokes + polling scans feed debounced
+// batches; heartbeats keep the launch live; on ctx cancel the agent
+// flushes and finishes on a FRESH context (embedded runners instead hand
+// the finish to their caller).
+func (a *agent) loop(ctx context.Context) error {
 	// Fast evaluation tick: min(debounce, 200ms) keeps flush latency tight.
 	eval := 200 * time.Millisecond
 	if a.debounce/2 < eval {
@@ -222,22 +317,15 @@ func (a *agent) run(ctx context.Context) error {
 	hbTick := time.NewTicker(a.heartbeat)
 	defer hbTick.Stop()
 
-	if a.once {
-		a.scan()
-		time.Sleep(a.settle + a.debounce)
-		a.scan()
-		if err := a.flushAll(ctx); err != nil {
-			return err
-		}
-		return a.finish(ctx)
-	}
-
 	var lastBeat int64
 	for {
 		select {
 		case <-ctx.Done():
+			if a.embedded {
+				return nil // the runner (testo run) owns flush + finish
+			}
 			return a.signalShutdown()
-		case <-poke:
+		case <-a.poke:
 			a.scan()
 		case <-pollTick.C:
 			a.scan()
@@ -248,6 +336,9 @@ func (a *agent) run(ctx context.Context) error {
 			// would "fail" with context canceled and detour through the
 			// journal. Hand off to shutdown, which retries on a fresh context.
 			if ctx.Err() != nil {
+				if a.embedded {
+					return nil
+				}
 				return a.signalShutdown()
 			}
 			// Quiet window reached, batch cap hit, or oldest pending aged
@@ -264,6 +355,9 @@ func (a *agent) run(ctx context.Context) error {
 			a.drainJournal(ctx)
 		case <-hbTick.C:
 			if ctx.Err() != nil {
+				if a.embedded {
+					return nil
+				}
 				return a.signalShutdown()
 			}
 			if err := a.cl.callBytes(ctx, "POST", a.launchPath("/heartbeat"), "", nil, nil, nil); err != nil {
@@ -285,10 +379,21 @@ func (a *agent) signalShutdown() error {
 	return a.shutdown()
 }
 
-// shutdown flushes everything pending (bounded retries) and finishes.
+// shutdown flushes everything pending (bounded retries) and finishes with
+// the plain agent executor context.
 func (a *agent) shutdown() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	if err := a.drainAll(ctx); err != nil {
+		return err
+	}
+	return a.finishWith(ctx, executorFromEnv(), "")
+}
+
+// drainAll flushes everything pending (live queue + offline journal) with
+// bounded retries and NO finish — testo run reuses it between the child
+// exiting and its own explicit finish (the exit code rides along).
+func (a *agent) drainAll(ctx context.Context) error {
 	deadline := time.Now().Add(90 * time.Second)
 	for (len(a.pending) > 0 || len(a.journal.entries) > 0) && time.Now().Before(deadline) {
 		before := len(a.pending) + len(a.journal.entries)
@@ -307,7 +412,7 @@ func (a *agent) shutdown() error {
 			}
 		}
 	}
-	return a.finish(ctx)
+	return nil
 }
 
 func (a *agent) launchPath(suffix string) string {
@@ -422,9 +527,12 @@ func (a *agent) flushAll(ctx context.Context) error {
 }
 
 // drainJournal retries offline-queued batches (files that exist on disk are
-// zipped fresh; vanished files are skipped).
+// zipped fresh; vanished files are skipped). It iterates a COPY of the
+// entries: journal.remove rewrites the slice in place (the entries[:0]
+// filter), and ranging over the mutated backing array skips entries.
 func (a *agent) drainJournal(ctx context.Context) {
-	for _, e := range a.journal.entries {
+	entries := append([]journalEntry(nil), a.journal.entries...)
+	for _, e := range entries {
 		entry := e
 		data, zipped, err := zipFiles(a.root, entry.Files)
 		if err != nil || len(zipped) == 0 {
@@ -452,10 +560,11 @@ func (a *agent) drainJournal(ctx context.Context) {
 	}
 }
 
-// finish sends the explicit finish with executor context derived from CI
-// env (spec 02: finish on CI step end).
-func (a *agent) finish(ctx context.Context) error {
-	body, _ := json.Marshal(map[string]any{"executor": executorFromEnv()})
+// finishWith sends the explicit finish. exec is the executor context
+// stored as launch properties (spec 02); statusHint is the informational
+// agent hint (never finish_reason). finish() keeps the watch-lane shape.
+func (a *agent) finishWith(ctx context.Context, exec map[string]any, statusHint string) error {
+	body, _ := json.Marshal(map[string]any{"executor": exec, "status": statusHint})
 	var lv launchView
 	err := retry(ctx, 5, time.Second, func() error {
 		return a.cl.callBytes(ctx, "POST", a.launchPath("/finish"),
@@ -471,6 +580,10 @@ func (a *agent) finish(ctx context.Context) error {
 		return fmt.Errorf("watch: %d batch(es) remain queued offline (see %s)", n, a.journal.path)
 	}
 	return nil
+}
+
+func (a *agent) finish(ctx context.Context) error {
+	return a.finishWith(ctx, executorFromEnv(), "")
 }
 
 // executorFromEnv builds the executor context stored as launch properties
@@ -554,8 +667,10 @@ func zipFiles(root string, rels []string) (data []byte, zipped []string, err err
 }
 
 // progress prints agent events as text lines or JSON lines (--format json).
+// prefix names the lane ("testorama watch" / "testorama run").
 type progress struct {
 	format   string
+	prefix   string
 	w        io.Writer
 	launchID string
 }
@@ -573,7 +688,7 @@ func (p *progress) event(name string, kv ...any) {
 		return
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "testorama watch: %s", name)
+	fmt.Fprintf(&b, "%s: %s", p.prefix, name)
 	for i := 0; i+1 < len(kv); i += 2 {
 		if k, ok := kv[i].(string); ok {
 			fmt.Fprintf(&b, " %s=%v", k, kv[i+1])

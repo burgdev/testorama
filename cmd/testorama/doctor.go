@@ -5,38 +5,57 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
 func doctorCmd(args []string) error {
-	if len(args) != 0 {
-		return fmt.Errorf("doctor takes no arguments")
+	flags := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	jsonOut := flags.Bool("json", false, "machine output: {\"status\":\"ok|failed\",\"checks\":[{\"status\",\"name\",\"detail\"}…]} (stable schema)")
+	flags.Usage = usageWithExamples(flags, "testorama doctor [--json]",
+		"testorama doctor --json")
+	if err := flags.Parse(args); err != nil {
+		return usageError{err}
 	}
+	if flags.NArg() > 0 {
+		return usageErr("doctor takes no arguments")
+	}
+	// Charm polish (task 1.x/2.2): colored OK/WARN/FAIL markers on a TTY,
+	// the byte-identical plain lines everywhere else, and a stable --json
+	// schema for machines. The check logic itself is untouched.
+	ui := cli.New(os.Stdout)
+	var checks []doctorCheck
 	failed := false
 	report := func(ok bool, name, detail string) {
-		mark := "OK  "
+		mark := "OK"
+		status := "ok"
 		switch {
 		case ok:
 		case strings.HasPrefix(name, "warn"):
-			mark = "WARN"
+			mark, status = "WARN", "warn"
 		default:
-			mark = "FAIL"
-			failed = true
+			mark, status, failed = "FAIL", "fail", true
+		}
+		checks = append(checks, doctorCheck{Status: status, Name: name, Detail: strings.TrimSpace(detail)})
+		if *jsonOut {
+			return
 		}
 		if detail != "" && detail[0] != ':' && detail[0] != '(' {
 			detail = " " + detail
 		}
-		fmt.Printf("%s %s%s\n", mark, name, detail)
+		fmt.Printf("%s %s%s\n", ui.Marker(mark), name, detail)
 	}
 
 	cfg, err := config.FromEnv()
@@ -65,9 +84,15 @@ func doctorCmd(args []string) error {
 		report(true, "config file", "(none — env-only configuration)")
 	}
 
-	// 1. Loopback guard — auth mode none must bind loopback only.
-	if err := config.ValidateLoopbackBind(eff.AuthMode, eff.Addr); err != nil {
+	// 1. Loopback guard — auth mode none must bind loopback only (unless
+	// the deployment explicitly opted in via auth.insecure_bind /
+	// TESTORAMA_AUTH_INSECURE_BIND — surface that, don't hide it).
+	if err := config.ValidateLoopbackBind(eff.AuthMode, eff.Addr, eff.InsecureBind); err != nil {
 		report(false, "bind guard", ": "+err.Error())
+	} else if eff.AuthMode == config.AuthNone && eff.InsecureBind && !config.IsLoopbackBind(eff.Addr) {
+		report(true, "bind guard", fmt.Sprintf(
+			"auth=%s addr=%s — insecure_bind opt-in active (trusted network or proxy auth required)",
+			eff.AuthMode, eff.Addr))
 	} else {
 		report(true, "bind guard", fmt.Sprintf("auth=%s addr=%s", eff.AuthMode, eff.Addr))
 	}
@@ -165,13 +190,33 @@ func doctorCmd(args []string) error {
 	}
 
 	if failed {
+		if *jsonOut {
+			doctorJSON(ui, checks, "failed")
+		}
 		return errDoctorFailed
+	}
+	if *jsonOut {
+		doctorJSON(ui, checks, "ok")
+		return nil
 	}
 	fmt.Println("doctor: all checks passed")
 	return nil
 }
 
+// doctorJSON prints the stable --json schema: one document, every check,
+// machine-readable status (ok|warn|fail per check, ok|failed overall).
+func doctorJSON(ui *cli.UI, checks []doctorCheck, status string) {
+	jsonEncode(ui.Writer(), map[string]any{"status": status, "checks": checks})
+}
+
 var errDoctorFailed = fmt.Errorf("doctor: failing checks found")
+
+// doctorCheck is one row of the --json output (stable schema, task 3.1).
+type doctorCheck struct {
+	Status string `json:"status"`           // ok | warn | fail
+	Name   string `json:"name"`             // check name (warn: prefixed "warn: …")
+	Detail string `json:"detail,omitempty"` // human detail
+}
 
 // doctorEffective resolves the config chain doctor probes from: the
 // EFFECTIVE config (dir-aware), not the env-only FromEnv view. Extracted

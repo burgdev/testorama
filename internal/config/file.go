@@ -145,6 +145,7 @@ type fileIngest struct {
 type fileAuth struct {
 	Mode          *string `toml:"mode"`           // TESTORAMA_AUTH
 	AnonymousRead *bool   `toml:"anonymous_read"` // auth.anonymous_read (config-dir parity)
+	InsecureBind  *bool   `toml:"insecure_bind"`  // TESTORAMA_AUTH_INSECURE_BIND (auth.insecure_bind parity)
 }
 
 type fileObs struct {
@@ -173,7 +174,7 @@ var fileSchema = map[string][]string{
 	"db":            {"url"},
 	"storage":       {"url", "disk_cap"},
 	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min"},
-	"auth":          {"mode", "anonymous_read"},
+	"auth":          {"mode", "anonymous_read", "insecure_bind"},
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
@@ -536,6 +537,10 @@ func (f *fileRoot) apply(c *Config, path string) error {
 			// Path-keyed (no env var exists for this knob): markDefaults
 			// attributes Sources["auth.anonymous_read"] = "file" from it.
 			fs["auth.anonymous_read"] = true
+		}
+		if a.InsecureBind != nil {
+			c.InsecureBind = *a.InsecureBind
+			fs["auth.insecure_bind"] = true
 		}
 	}
 	if o := f.Observability; o != nil {

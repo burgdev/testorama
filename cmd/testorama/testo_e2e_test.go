@@ -1,0 +1,820 @@
+// testo_e2e_test.go — real-HTTP integration tests for the testo family
+// (change add-cli-logging): `testo run` (live upload while the wrapped
+// command runs, exit-code finish incl. non-zero), the query family against
+// seeded data (--json schemas), mute/unmute + triage actions (side effects
+// verified through the API), NO_COLOR output equality, and the 0/1/2 exit
+// codes. Same harness as e2e_test.go: the REAL binary against the REAL
+// server.
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+const fixtureDir = "../../internal/ingest/testdata/allure2"
+
+// bashScriptFile writes a fixture script to a temp file and returns its
+// path — the exec sites then invoke a literal `bash <file>`, never an
+// interpolated shell string.
+func bashScriptFile(t *testing.T, script string) string {
+	t.Helper()
+	f := filepath.Join(t.TempDir(), "fixture.sh")
+	if err := os.WriteFile(f, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// testoSeedRun runs `testo run -- <cmd>` to completion and returns its
+// output; wantExit >= 0 asserts the propagated child exit code.
+func testoSeedRun(t *testing.T, base, project, ref, dir string, script string, wantExit int) string {
+	t.Helper()
+	bin := testoramaBin(t)
+	out := &syncBuf{}
+	cmd := exec.Command(bin, "testo", "run",
+		"--api-url", base, "--project", project, "--launch-ref", ref,
+		"--results-dir", dir, "--format", "json",
+		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
+		"--batch-wait", "800ms", "--", "bash", bashScriptFile(t, script))
+	cmd.Stdout, cmd.Stderr = out, out
+	err := cmd.Run()
+	if wantExit > 0 {
+		if err == nil {
+			t.Fatalf("testo run: expected exit %d, got 0\noutput:\n%s", wantExit, out.String())
+		} else {
+			var ee *exec.ExitError
+			if !errors.As(err, &ee) || ee.ExitCode() != wantExit {
+				t.Fatalf("testo run: expected exit %d, got %v\noutput:\n%s", wantExit, err, out.String())
+			}
+		}
+	} else if err != nil {
+		t.Fatalf("testo run: %v\noutput:\n%s", err, out.String())
+	}
+	return out.String()
+}
+
+// The PRIMARY CI lane (task 2c): batches upload LIVE while the wrapped
+// command runs, the finish carries the command's exit code (non-zero here),
+// and ci.exit_code lands as a filterable launch property.
+func TestE2ETestoRunLiveUploadAndExitCode(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	script := fmt.Sprintf(
+		`cp %s/00-login-passed-result.json %s/; sleep 2; cp %s/01-checkout-failed-result.json %s/; exit 7`,
+		fixtureDir, dir, fixtureDir, dir)
+
+	out := &syncBuf{}
+	cmd := exec.Command(bin, "testo", "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+		"--api-url", base, "--project", "e2e-run", "--launch-ref", "run#1",
+		"--results-dir", dir, "--format", "json",
+		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
+		"--batch-wait", "800ms", "--", "bash", bashScriptFile(t, script))
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	t.Cleanup(func() {
+		select {
+		case <-exited:
+		default:
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	})
+
+	// LIVE upload verified while the command is still running: the first
+	// batch lands during the 2s sleep, before any finish could exist.
+	live := e2eWaitLaunch(t, base, "e2e-run", "run#1",
+		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
+		20*time.Second)
+
+	select {
+	case err := <-exited:
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 7 {
+			t.Fatalf("testo run exit: want code 7, got %v\noutput:\n%s", err, out.String())
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("testo run did not exit\noutput:\n%s", out.String())
+	}
+
+	final := e2eWaitLaunch(t, base, "e2e-run", "run#1",
+		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	if final.Counts.Total != 2 || final.Verdict != "failed" {
+		t.Fatalf("final launch state: %+v", final)
+	}
+
+	// exit code + duration recorded ON the launch: environment.properties
+	// keys ci.exit_code / ci.duration_ms — file-sourced launch properties,
+	// which surface through the project properties endpoint (where
+	// `testo properties` reads; launch detail exposes only executor-sourced
+	// properties).
+	resp, err := http.Get(base + "/api/v1/projects/e2e-run/properties") //nolint:noctx — e2e probe
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	var propDoc struct {
+		Data []struct {
+			Key string `json:"key"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &propDoc); err != nil {
+		t.Fatalf("project properties: %v: %s", err, body)
+	}
+	keys := map[string]bool{}
+	for _, p := range propDoc.Data {
+		keys[p.Key] = true
+	}
+	if !keys["ci.exit_code"] || !keys["ci.duration_ms"] {
+		t.Fatalf("ci.exit_code/ci.duration_ms missing from launch properties: %v", keys)
+	}
+	_ = live // launch id retained for debugging; properties verified above
+	if !strings.Contains(out.String(), `"event":"finish"`) || !strings.Contains(out.String(), `"exitCode":7`) {
+		t.Fatalf("missing finish/exit events in output:\n%s", out.String())
+	}
+}
+
+// The query family against seeded data (task 2b): every command's --json
+// output decodes against the documented API schemas and reflects the seed.
+func TestE2ETestoQueryFamily(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	testoSeedRun(t, base, "e2e-q", "seed#1", dir, fmt.Sprintf(
+		`cp %s/00-login-passed-result.json %s/; cp %s/01-checkout-failed-result.json %s/; cp %s/02-checkout-passed-retry-result.json %s/`,
+		fixtureDir, dir, fixtureDir, dir, fixtureDir, dir), 0)
+
+	run := func(args ...string) string {
+		t.Helper()
+		stdout, stderr, err := e2eRun(t, bin, append([]string{"testo"}, args...)...)
+		if err != nil {
+			t.Fatalf("testo %v: %v\nstderr:\n%s", args, err, stderr)
+		}
+		return stdout
+	}
+
+	// launches [--json]: schema {data:[launch], page:{…}} + seeded verdict
+	var launches launchList
+	if err := json.Unmarshal([]byte(run("launches", "--api-url", base, "--project", "e2e-q", "--json")), &launches); err != nil {
+		t.Fatalf("launches --json schema: %v", err)
+	}
+	if len(launches.Data) != 1 || launches.Page.Total != 1 {
+		t.Fatalf("launches: %+v page=%+v", launches.Data, launches.Page)
+	}
+	seeded := launches.Data[0]
+	if seeded.Verdict != "passed" || seeded.Lifecycle != "finished" ||
+		seeded.Counts.Total != 2 || seeded.Counts.Flaky != 1 {
+		t.Fatalf("seeded launch: %+v", seeded)
+	}
+	// raw keys survive verbatim (no re-encoding drift)
+	if raw := run("launches", "--api-url", base, "--project", "e2e-q", "--json"); !strings.Contains(raw, `"counters"`) || !strings.Contains(raw, `"externalRef"`) {
+		t.Fatalf("launches --json lost API keys:\n%s", raw)
+	}
+
+	// launch <id> [--results] [--failed-only] — --json passes the API
+	// document through verbatim (the envelope shape: {"data": …})
+	detail := run("launch", "--api-url", base, "--project", "e2e-q", seeded.ID, "--json")
+	var one struct {
+		Data launchFull `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(detail), &one); err != nil {
+		t.Fatalf("launch --json schema: %v: %s", err, detail)
+	}
+	if one.Data.ID != seeded.ID || one.Data.Counts.Total != 2 {
+		t.Fatalf("launch detail: %+v", one.Data)
+	}
+	var comp struct {
+		Launch  json.RawMessage `json:"launch"`
+		Results resultList      `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(run("launch", "--api-url", base, "--project", "e2e-q",
+		seeded.ID, "--results", "--failed-only", "--json")), &comp); err != nil {
+		t.Fatalf("launch --results --json composite schema: %v", err)
+	}
+	if len(comp.Launch) == 0 || len(comp.Results.Data) != 1 || comp.Results.Data[0].Status != "failed" {
+		t.Fatalf("launch --results --failed-only: launch=%s results=%+v", comp.Launch, comp.Results.Data)
+	}
+
+	// cases [--filter] [--flaky] [--muted]
+	var cases caseList
+	if err := json.Unmarshal([]byte(run("cases", "--api-url", base, "--project", "e2e-q", "--json")), &cases); err != nil {
+		t.Fatalf("cases --json schema: %v", err)
+	}
+	if len(cases.Data) != 2 || cases.Page.Total != 2 {
+		t.Fatalf("cases: %+v", cases.Data)
+	}
+	var flaky caseList
+	if err := json.Unmarshal([]byte(run("cases", "--api-url", base, "--project", "e2e-q", "--flaky", "--json")), &flaky); err != nil {
+		t.Fatalf("cases --flaky --json: %v", err)
+	}
+	if len(flaky.Data) != 1 || !flaky.Data[0].Flaky {
+		t.Fatalf("cases --flaky: %+v", flaky.Data)
+	}
+
+	// case <name> [--history] — resolve by NAME, verify retry-chain history
+	name := flaky.Data[0].Name
+	var hist resultList
+	histJSON := run("case", "--api-url", base, "--project", "e2e-q", name, "--history", "--window", "1d", "--json")
+	if err := json.Unmarshal([]byte(histJSON), &hist); err != nil {
+		t.Fatalf("case --history --json schema: %v: %s", err, histJSON)
+	}
+	if len(hist.Data) != 2 { // the failed run + its passed retry
+		t.Fatalf("case history rows = %d, want 2 (%+v)", len(hist.Data), hist.Data)
+	}
+
+	// defects (empty but schema-stable)
+	var defects defectList
+	if err := json.Unmarshal([]byte(run("defects", "--api-url", base, "--project", "e2e-q", "--json")), &defects); err != nil {
+		t.Fatalf("defects --json schema: %v", err)
+	}
+
+	// properties [--keys]: the run recorded ci.exit_code as a property
+	var props propertyList
+	if err := json.Unmarshal([]byte(run("properties", "--api-url", base, "--project", "e2e-q", "--json")), &props); err != nil {
+		t.Fatalf("properties --json schema: %v", err)
+	}
+	found := false
+	for _, p := range props.Data {
+		if p.Key == "ci.exit_code" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("ci.exit_code not in discovered properties: %+v", props.Data)
+	}
+	if keys := run("properties", "--api-url", base, "--project", "e2e-q", "--keys"); !strings.Contains(keys, "ci.exit_code") {
+		t.Fatalf("properties --keys missing ci.exit_code:\n%s", keys)
+	}
+
+	// filter passthrough (RSQL) on launches
+	var onlyFailed launchList
+	if err := json.Unmarshal([]byte(run("launches", "--api-url", base, "--project", "e2e-q",
+		"--filter", "verdict==failed", "--json")), &onlyFailed); err != nil {
+		t.Fatalf("launches --filter --json: %v", err)
+	}
+	if len(onlyFailed.Data) != 0 {
+		t.Fatalf("verdict==failed should match nothing after the passed seed: %+v", onlyFailed.Data)
+	}
+}
+
+// mute/unmute and triage actions (task 2b.6/.7): side effects verified
+// through the API, not through the CLI's own output.
+func TestE2ETestoMuteAndTriage(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+
+	// One project for mute/triage-dismiss, one for triage-confirm (a
+	// confirmed fingerprint changes the queue for later failures of the
+	// same signature — separate projects keep the assertions independent).
+	seed := func(project, ref string) string {
+		dir := t.TempDir()
+		testoSeedRun(t, base, project, ref, dir, fmt.Sprintf(
+			`cp %s/01-checkout-failed-result.json %s/`, fixtureDir, dir), 0)
+		return dir
+	}
+	seed("e2e-mute", "m#1")
+	seed("e2e-tri1", "t1#1")
+	seed("e2e-tri2", "t2#1")
+
+	run := func(args ...string) string {
+		t.Helper()
+		stdout, stderr, err := e2eRun(t, bin, append([]string{"testo"}, args...)...)
+		if err != nil {
+			t.Fatalf("testo %v: %v\nstderr:\n%s", args, err, stderr)
+		}
+		return stdout
+	}
+	apiGet := func(path string, out any) {
+		t.Helper()
+		resp, err := http.Get(base + path) //nolint:noctx — e2e probe
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 200 {
+			t.Fatalf("GET %s: %d: %s", path, resp.StatusCode, body)
+		}
+		if err := json.Unmarshal(body, out); err != nil {
+			t.Fatalf("GET %s: %v: %s", path, err, body)
+		}
+	}
+
+	// --- mute / unmute --------------------------------------------------
+	var cases caseList
+	apiGet("/api/v1/projects/e2e-mute/cases", &cases)
+	if len(cases.Data) != 1 {
+		t.Fatalf("mute project cases: %+v", cases.Data)
+	}
+	target := cases.Data[0]
+
+	run("mute", "--api-url", base, "--project", "e2e-mute", target.Name,
+		"--reason", "flaky infra widget", "--until", "7d")
+	var mutes muteList
+	apiGet("/api/v1/projects/e2e-mute/mutes?case="+target.ID, &mutes)
+	if len(mutes.Data) != 1 || mutes.Data[0].Reason != "flaky infra widget" {
+		t.Fatalf("mute side effect: %+v", mutes.Data)
+	}
+	if until := mutes.Data[0].Until; until < time.Now().Add(6*24*time.Hour).UnixMilli() {
+		t.Fatalf("--until 7d not honored: %d", until)
+	}
+	// cases --muted sees it
+	var muted caseList
+	if err := json.Unmarshal([]byte(run("cases", "--api-url", base, "--project", "e2e-mute",
+		"--muted", "--json")), &muted); err != nil {
+		t.Fatalf("cases --muted --json: %v", err)
+	}
+	if len(muted.Data) != 1 || muted.Data[0].ID != target.ID {
+		t.Fatalf("cases --muted: %+v", muted.Data)
+	}
+
+	run("unmute", "--api-url", base, "--project", "e2e-mute", target.Name)
+	apiGet("/api/v1/projects/e2e-mute/mutes?case="+target.ID, &mutes)
+	if len(mutes.Data) != 0 {
+		t.Fatalf("unmute left mutes behind: %+v", mutes.Data)
+	}
+
+	// --- triage: queue → dismiss (project 1) ----------------------------
+	// Suggestions appear asynchronously (the server's event-outbox
+	// consumer drains result.ingested on its own loop) — poll like the
+	// server's own it-suite does.
+	var queue suggestionList
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		if err := json.Unmarshal([]byte(run("triage", "--api-url", base, "--project", "e2e-tri1", "--json")), &queue); err != nil {
+			t.Fatalf("triage --json schema: %v", err)
+		}
+		if len(queue.Data) > 0 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if len(queue.Data) == 0 {
+		t.Fatal("triage queue empty after failed seed")
+	}
+	if queue.Data[0].Kind != "fingerprint" {
+		t.Fatalf("expected fingerprint suggestion, got %+v", queue.Data[0])
+	}
+	run("triage", "--api-url", base, "--project", "e2e-tri1", "--dismiss", queue.Data[0].ID)
+	var dismissed suggestionList
+	apiGet("/api/v1/projects/e2e-tri1/triage/queue?state=dismissed", &dismissed)
+	if len(dismissed.Data) != 1 || dismissed.Data[0].ID != queue.Data[0].ID {
+		t.Fatalf("dismiss side effect: %+v", dismissed.Data)
+	}
+
+	// --- triage: confirm (project 2) → defect known + policy mute -------
+	var queue2 suggestionList
+	deadline2 := time.Now().Add(15 * time.Second)
+	for {
+		if err := json.Unmarshal([]byte(run("triage", "--api-url", base, "--project", "e2e-tri2", "--json")), &queue2); err != nil {
+			t.Fatalf("triage --json (confirm project): %v", err)
+		}
+		if len(queue2.Data) > 0 || time.Now().After(deadline2) {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if len(queue2.Data) == 0 {
+		t.Fatal("confirm-project queue empty")
+	}
+	run("triage", "--api-url", base, "--project", "e2e-tri2", "--confirm", queue2.Data[0].ID, "--note", "e2e confirm")
+	var defects defectList
+	apiGet("/api/v1/projects/e2e-tri2/defects?state=known", &defects)
+	if len(defects.Data) == 0 {
+		t.Fatal("confirm created no known defect")
+	}
+	if defects.Data[0].Occurrences < 1 {
+		t.Fatalf("confirmed defect occurrences: %+v", defects.Data[0])
+	}
+}
+
+// Output discipline: NO_COLOR output is byte-identical to piped output,
+// and piped output never contains ANSI escapes (task 3.1).
+func TestE2ETestoNoColorEquality(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	testoSeedRun(t, base, "e2e-nocolor", "nc#1", dir, fmt.Sprintf(
+		`cp %s/00-login-passed-result.json %s/; cp %s/01-checkout-failed-result.json %s/`,
+		fixtureDir, dir, fixtureDir, dir), 0)
+
+	args := []string{"launches", "--api-url", base, "--project", "e2e-nocolor"}
+	plain, stderr, err := e2eRun(t, bin, append([]string{"testo"}, args...)...)
+	if err != nil {
+		t.Fatalf("piped run: %v\n%s", err, stderr)
+	}
+	noColor, stderr, err := e2eRunEnv(t, append(os.Environ(), "NO_COLOR=1"), bin,
+		append([]string{"testo"}, args...)...)
+	if err != nil {
+		t.Fatalf("NO_COLOR run: %v\n%s", err, stderr)
+	}
+	if plain != noColor {
+		t.Fatalf("NO_COLOR output differs from piped output:\n--- piped ---\n%s\n--- NO_COLOR ---\n%s", plain, noColor)
+	}
+	if strings.Contains(plain, "\x1b[") {
+		t.Fatalf("piped output contains ANSI escapes:\n%q", plain)
+	}
+	// tables stay greppable: one row mentions the launch ref and "failed"
+	if !strings.Contains(plain, "nc#1") || !strings.Contains(plain, "failed") {
+		t.Fatalf("piped table lost the data:\n%s", plain)
+	}
+
+	// doctor too: plain == NO_COLOR, no escapes (migrate the scratch DB
+	// first: doctor reports gaps, it never migrates)
+	docDir := t.TempDir()
+	docEnv := append(os.Environ(),
+		"TESTORAMA_AUTH=none", "TESTORAMA_ADDR=127.0.0.1:8080",
+		"TESTORAMA_DISK_CAP=1",
+		"TESTORAMA_DB=sqlite://"+filepath.Join(docDir, "d.db"),
+		"TESTORAMA_STORAGE=fs://"+filepath.Join(docDir, "store"))
+	if _, stderr, err := e2eRunEnv(t, docEnv, bin, "migrate"); err != nil {
+		t.Fatalf("migrate scratch db: %v\n%s", err, stderr)
+	}
+	docPlain, _, err := e2eRunEnv(t, docEnv, bin, "doctor")
+	if err != nil {
+		t.Fatalf("doctor piped: %v\n%s", err, docPlain)
+	}
+	docNoColor, _, err := e2eRunEnv(t, append(docEnv, "NO_COLOR=1"), bin, "doctor")
+	if err != nil {
+		t.Fatalf("doctor NO_COLOR: %v\n%s", err, docNoColor)
+	}
+	if docPlain != docNoColor || strings.Contains(docPlain, "\x1b[") {
+		t.Fatalf("doctor output not plain-stable:\npiped=%q\nnocolor=%q", docPlain, docNoColor)
+	}
+}
+
+// doctor --json: stable schema {status, checks:[{status,name,detail?}]}
+// and exit 0 on a healthy scratch deployment (task 3.1).
+func TestE2EDoctorJSONSchema(t *testing.T) {
+	bin := testoramaBin(t)
+	docDir := t.TempDir()
+	env := append(os.Environ(),
+		"TESTORAMA_AUTH=none", "TESTORAMA_ADDR=127.0.0.1:8080",
+		"TESTORAMA_DISK_CAP=1",
+		"TESTORAMA_DB=sqlite://"+filepath.Join(docDir, "d.db"),
+		"TESTORAMA_STORAGE=fs://"+filepath.Join(docDir, "store"))
+	if _, stderr, err := e2eRunEnv(t, env, bin, "migrate"); err != nil {
+		t.Fatalf("migrate scratch db: %v\n%s", err, stderr)
+	}
+	stdout, stderr, err := e2eRunEnv(t, env, bin, "doctor", "--json")
+	if err != nil {
+		t.Fatalf("doctor --json: %v\n%s\n%s", err, stdout, stderr)
+	}
+	var doc struct {
+		Status string `json:"status"`
+		Checks []struct {
+			Status string `json:"status"`
+			Name   string `json:"name"`
+			Detail string `json:"detail"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &doc); err != nil {
+		t.Fatalf("doctor --json schema: %v: %s", err, stdout)
+	}
+	if doc.Status != "ok" || len(doc.Checks) == 0 {
+		t.Fatalf("doctor --json: status=%q checks=%d\n%s", doc.Status, len(doc.Checks), stdout)
+	}
+	for _, c := range doc.Checks {
+		if c.Status == "" || c.Name == "" {
+			t.Fatalf("doctor --json check missing status/name: %+v", c)
+		}
+		if c.Status != "ok" && c.Status != "warn" && c.Status != "fail" {
+			t.Fatalf("doctor --json bad check status: %+v", c)
+		}
+	}
+}
+
+// Exit codes (task 2.2/3.1): 2 usage, 1 runtime, 0 success — and testo
+// run propagates the wrapped command's code (covered above).
+func TestE2ETestoExitCodes(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	testoSeedRun(t, base, "e2e-exit", "x#1", dir,
+		fmt.Sprintf(`cp %s/00-login-passed-result.json %s/`, fixtureDir, dir), 0)
+
+	exitOf := func(args ...string) int {
+		t.Helper()
+		cmd := exec.Command(bin, args...)
+		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
+		err := cmd.Run()
+		if err == nil {
+			return 0
+		}
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) {
+			t.Fatalf("expected exit error from %v, got %v", args, err)
+		}
+		return ee.ExitCode()
+	}
+
+	if code := exitOf("testo", "launches"); code != 2 {
+		t.Fatalf("missing --api-url: exit %d, want 2 (usage)", code)
+	}
+	if code := exitOf("testo", "nope"); code != 2 {
+		t.Fatalf("unknown subcommand: exit %d, want 2", code)
+	}
+	if code := exitOf("testo", "launches", "--bogus"); code != 2 {
+		t.Fatalf("bad flag: exit %d, want 2", code)
+	}
+	if code := exitOf("testo", "launches", "--api-url", "http://127.0.0.1:1",
+		"--project", "p", "--timeout", "2s"); code != 1 {
+		t.Fatalf("unreachable server: exit %d, want 1", code)
+	}
+	if code := exitOf("testo", "launches", "--api-url", base, "--project", "e2e-exit"); code != 0 {
+		t.Fatalf("success: exit %d, want 0", code)
+	}
+}
+
+// The wrapped command inherits stdio: its own output streams through
+// untouched (the opacity contract).
+func TestE2ETestoRunStreamsChildOutput(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	out := testoSeedRun(t, base, "e2e-stdout", "so#1", t.TempDir(),
+		`echo child-says-hello; exit 0`, -1)
+	_ = out // (json progress mode; the echo asserts via the process's own stdout)
+	var buf bytes.Buffer
+	cmd := exec.Command(bin, "testo", "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+		"--api-url", base, "--project", "e2e-stdout", "--launch-ref", "so#2",
+		"--results-dir", t.TempDir(), "--format", "json", "--",
+		"bash", bashScriptFile(t, "echo child-says-hello"))
+	cmd.Stdout = &buf
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("testo run: %v", err)
+	}
+	if !strings.Contains(buf.String(), "child-says-hello") {
+		t.Fatalf("child stdout did not stream through:\n%s", buf.String())
+	}
+}
+
+// SIGTERM mid-run: forwarded to the child, the tail flushes, the launch
+// finishes with the signaled exit code (128+SIGTERM=143).
+func TestE2ETestoRunSIGTERMGracefulFinish(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	out := &syncBuf{}
+	cmd := exec.Command(bin, "testo", "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+		"--api-url", base, "--project", "e2e-sig", "--launch-ref", "sig#1",
+		"--results-dir", dir, "--format", "json",
+		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
+		"bash", bashScriptFile(t, fmt.Sprintf(`cp %s/00-login-passed-result.json %s/; sleep 30`, fixtureDir, dir)))
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	t.Cleanup(func() {
+		select {
+		case <-exited:
+		default:
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	})
+
+	// the first batch is live, then SIGTERM the wrapper
+	e2eWaitLaunch(t, base, "e2e-sig", "sig#1",
+		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
+		20*time.Second)
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case err := <-exited:
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 143 {
+			t.Fatalf("testo run under SIGTERM: want 143, got %v\noutput:\n%s", err, out.String())
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("testo run did not exit after SIGTERM\noutput:\n%s", out.String())
+	}
+	final := e2eWaitLaunch(t, base, "e2e-sig", "sig#1",
+		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	if final.Counts.Total != 1 || final.Verdict != "passed" {
+		t.Fatalf("final state after SIGTERM: %+v", final)
+	}
+}
+
+// Launch-ref REUSE (review finding #1, end to end): a CI retry running
+// `testo run` with the same --launch-ref must (a) print a reuse notice,
+// and (b) supersede attempt 1's ci.exit_code — the re-uploaded
+// environment.properties updates the file-sourced property in place, so
+// property filters reflect the LAST attempt, not the first.
+func TestE2ETestoRunLaunchRefReuseUpdatesExitCode(t *testing.T) {
+	base := startE2EServer(t)
+	dir := t.TempDir()
+
+	out1 := testoSeedRun(t, base, "e2e-reuse", "retry#1", dir,
+		fmt.Sprintf(`cp %s/00-login-passed-result.json %s/; exit 7`, fixtureDir, dir), 7)
+	if strings.Contains(out1, `"event":"reuse"`) {
+		t.Fatalf("first attempt must not claim reuse:\n%s", out1)
+	}
+
+	out2 := testoSeedRun(t, base, "e2e-reuse", "retry#1", dir,
+		fmt.Sprintf(`cp %s/00-login-passed-result.json %s/; exit 0`, fixtureDir, dir), 0)
+	if !strings.Contains(out2, `"event":"reuse"`) {
+		t.Fatalf("retry on the same ref must print the reuse notice:\n%s", out2)
+	}
+
+	// The property VALUE is attempt 2's: filterable proof the DO UPDATE
+	// landed server-side (ci.exit_code==0 matches, ==7 no longer does).
+	countByFilter := func(filter string) int {
+		t.Helper()
+		resp, err := http.Get(base + "/api/v1/projects/e2e-reuse/launches?limit=10&filter=" + //nolint:noctx — e2e probe
+			url.QueryEscape(filter))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var list struct {
+			Data []e2eLaunchItem `json:"data"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+			t.Fatalf("decode launches for filter %q: %v", filter, err)
+		}
+		return len(list.Data)
+	}
+	if n := countByFilter("ci.exit_code==0"); n != 1 {
+		t.Errorf("launches matching ci.exit_code==0 = %d, want 1 (attempt 2 supersedes attempt 1)", n)
+	}
+	if n := countByFilter("ci.exit_code==7"); n != 0 {
+		t.Errorf("launches matching ci.exit_code==7 = %d, want 0 (stale attempt-1 value must be gone)", n)
+	}
+}
+
+// Second-signal abort: a child that IGNORES the forwarded signals must be
+// killed immediately by the second Ctrl-C — not after the full --grace
+// window (which this test sets to 30s so the grace timer cannot be what
+// killed it). The launch still flushes and finishes with 128+SIGKILL.
+func TestE2ETestoRunSecondSignalAbortsGrace(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	out := &syncBuf{}
+	cmd := exec.Command(bin, "testo", "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+		"--api-url", base, "--project", "e2e-sig2", "--launch-ref", "sig2#1",
+		"--results-dir", dir, "--format", "json", "--grace", "30s",
+		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
+		"bash", bashScriptFile(t, fmt.Sprintf(
+			// short-lived sleeps, not one `sleep 30`: the SIGKILLed bash leaves
+			// its current sleep orphaned, and an orphan holding the inherited
+			// stdio pipes blocks the test's cmd.Wait() for its full lifetime.
+			`trap '' TERM INT; cp %s/00-login-passed-result.json %s/; while :; do sleep 1; done`, fixtureDir, dir)))
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	done := make(chan struct{})
+	go func() {
+		exited <- cmd.Wait()
+		close(done)
+	}()
+	// one Wait ever (see serveRun): cleanup kills + observes via done.
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-done
+	})
+
+	// first batch live, then TERM (ignored by the child) + a second signal
+	e2eWaitLaunch(t, base, "e2e-sig2", "sig2#1",
+		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
+		20*time.Second)
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	time.Sleep(300 * time.Millisecond)
+	_ = cmd.Process.Signal(syscall.SIGINT)
+
+	select {
+	case err := <-exited:
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 137 { // 128+SIGKILL
+			t.Fatalf("second signal: want exit 137 (SIGKILL), got %v\noutput:\n%s", err, out.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("second signal did not abort the graceful wait (grace=30s)\noutput:\n%s", out.String())
+	}
+	final := e2eWaitLaunch(t, base, "e2e-sig2", "sig2#1",
+		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	if final.Counts.Total != 1 || final.Verdict != "passed" {
+		t.Fatalf("final state after second signal: %+v", final)
+	}
+}
+
+// --live=false lane: NOTHING uploads while the command runs (the launch
+// sits at zero results mid-run), then one settled batch at the end
+// carries the whole directory.
+func TestE2ETestoRunLiveFalseLane(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	script := fmt.Sprintf(
+		`cp %s/00-login-passed-result.json %s/; sleep 2; cp %s/01-checkout-failed-result.json %s/; exit 0`,
+		fixtureDir, dir, fixtureDir, dir)
+
+	out := &syncBuf{}
+	cmd := exec.Command(bin, "testo", "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+		"--api-url", base, "--project", "e2e-nolive", "--launch-ref", "nl#1",
+		"--results-dir", dir, "--format", "json", "--live=false",
+		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
+		"bash", bashScriptFile(t, script))
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	done := make(chan struct{})
+	go func() {
+		exited <- cmd.Wait()
+		close(done)
+	}()
+	// one Wait ever (see serveRun): cleanup kills + observes via done.
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-done
+	})
+
+	// Mid-run: the launch exists but carries ZERO results (no live lane).
+	mid := e2eWaitLaunch(t, base, "e2e-nolive", "nl#1",
+		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" }, 15*time.Second)
+	if mid.Counts.Total != 0 {
+		t.Fatalf("--live=false uploaded mid-run: %+v", mid)
+	}
+
+	select {
+	case err := <-exited:
+		if err != nil {
+			t.Fatalf("testo run --live=false: %v\noutput:\n%s", err, out.String())
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("testo run --live=false did not exit\noutput:\n%s", out.String())
+	}
+	final := e2eWaitLaunch(t, base, "e2e-nolive", "nl#1",
+		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	if final.Counts.Total != 2 || final.Verdict != "failed" {
+		t.Fatalf("tail batch state: %+v", final)
+	}
+}
+
+// Server-down-at-finish contract (review follow-up): when the finish
+// cannot land after the command ran, testo exits 1 with the error — NOT
+// the command's 0. A proxy that 400s only /finish is the deterministic
+// stand-in for a dead server at finish time (a real outage retries for
+// minutes before the same exit; 400 is non-retryable, so the same code
+// path runs in seconds).
+func TestE2ETestoRunFinishFailsExitOne(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+
+	target, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	finFailing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/finish") {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"status":400,"error":"test-injected","message":"server gone"}`))
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(finFailing.Close)
+
+	out := &syncBuf{}
+	cmd := exec.Command(bin, "testo", "run", // nosemgrep: dangerous-exec-command — test-controlled fixture script
+		"--api-url", finFailing.URL, "--project", "e2e-finfail", "--launch-ref", "ff#1",
+		"--results-dir", dir, "--format", "json",
+		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms", "--",
+		"bash", bashScriptFile(t, fmt.Sprintf(`cp %s/00-login-passed-result.json %s/; exit 0`, fixtureDir, dir)))
+	cmd.Stdout, cmd.Stderr = out, out
+	err = cmd.Run()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 1 {
+		t.Fatalf("finish failure must exit 1 (not the command's 0), got %v\noutput:\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "finish failed") {
+		t.Fatalf("expected a finish-failure event in output:\n%s", out.String())
+	}
+}

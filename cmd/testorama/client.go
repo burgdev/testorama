@@ -1,7 +1,10 @@
-// Shared HTTP client for the agent and publish commands (change
-// add-agent-publishing): one thin client over the public v1 API — launch
-// create (idempotent), zip batch uploads with X-Launch-Ref, heartbeat,
-// explicit finish — plus the backoff policy both commands share (spec 02:
+// Shared HTTP client for the agent, publish and testo commands (change
+// add-agent-publishing, extended by add-cli-logging): one thin client
+// over the public v1 API — launch create (idempotent), zip batch uploads
+// with X-Launch-Ref, heartbeat, explicit finish, raw-byte GETs for the
+// query family's --json passthrough — plus the wire views (counts,
+// launchView, batchResult) and the API error type every lane renders.
+// The backoff policy lives next to its callers in watch.go (spec 02:
 // agents retry with exponential backoff; 4xx except 409/429 are not
 // retryable).
 package main
@@ -10,7 +13,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -100,18 +102,29 @@ func newClient(base, apiKey string, timeout time.Duration) *client {
 // call performs one request; body may be nil. On HTTP ≥400 it returns an
 // *apiError. A streaming body (io.Reader) is used as-is with chunked
 // transfer-encoding.
-// call performs one request; body may be nil. extra headers ride along
-// (e.g. X-Launch-Ref). On HTTP ≥400 it returns an *apiError. A streaming
-// body (io.Reader) is used as-is with chunked transfer-encoding.
-func (c *client) call(ctx context.Context, method, path, contentType string,
-	body io.Reader, out any, extra map[string]string) error {
-	var rdr io.Reader
-	if body != nil {
-		rdr = body
-	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rdr)
+// callRaw performs one request and returns the response body bytes.
+// The --json flag paths pass these bytes through verbatim so the CLI's
+// machine output is the API's own schema, never a re-encoding.
+// maxResponseBytes caps one response body: a bigger body is an explicit
+// error, never silently truncated bytes (a truncated document would fail
+// downstream json.Unmarshal with a confusing syntax error instead of
+// telling the user to narrow the query).
+const maxResponseBytes = 1 << 22 // 4 MiB
+
+func (c *client) callRaw(ctx context.Context, method, path, contentType string,
+	body io.Reader, extra map[string]string) ([]byte, error) {
+	_, data, err := c.callRawStatus(ctx, method, path, contentType, body, extra)
+	return data, err
+}
+
+// callRawStatus is callRaw that also reports the HTTP status code — the
+// idempotent launch create answers 201 for a fresh launch and 200 for an
+// existing one, which is how the agent lanes detect launch-ref reuse.
+func (c *client) callRawStatus(ctx context.Context, method, path, contentType string,
+	body io.Reader, extra map[string]string) (int, []byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -124,12 +137,17 @@ func (c *client) call(ctx context.Context, method, path, contentType string,
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<22))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return err
+		return resp.StatusCode, nil, err
+	}
+	if len(data) > maxResponseBytes {
+		return resp.StatusCode, nil, fmt.Errorf(
+			"response exceeds the %d MiB client cap (GET %s); narrow it with --limit or a filter",
+			maxResponseBytes>>20, path)
 	}
 	if resp.StatusCode >= 400 {
 		ae := &apiError{Status: resp.StatusCode}
@@ -137,7 +155,19 @@ func (c *client) call(ctx context.Context, method, path, contentType string,
 			ae.Code = http.StatusText(resp.StatusCode)
 			ae.Message = strings.TrimSpace(string(data))
 		}
-		return ae
+		return resp.StatusCode, nil, ae
+	}
+	return resp.StatusCode, data, nil
+}
+
+// call performs one request; body may be nil. extra headers ride along
+// (e.g. X-Launch-Ref). On HTTP ≥400 it returns an *apiError. A streaming
+// body (io.Reader) is used as-is with chunked transfer-encoding.
+func (c *client) call(ctx context.Context, method, path, contentType string,
+	body io.Reader, out any, extra map[string]string) error {
+	data, err := c.callRaw(ctx, method, path, contentType, body, extra)
+	if err != nil {
+		return err
 	}
 	if out != nil {
 		if err := json.Unmarshal(data, out); err != nil {
@@ -157,34 +187,26 @@ func (c *client) callBytes(ctx context.Context, method, path, contentType string
 	return c.call(ctx, method, path, contentType, rdr, out, extra)
 }
 
-// retry retries fn with exponential backoff (base delay doubling, capped at
-// 30 s — spec 02 agent protocol). Only retryable failures (network errors,
-// 5xx, 409, 429) consume attempts; anything else returns immediately.
-func retry(ctx context.Context, attempts int, baseDelay time.Duration, fn func() error) error {
-	var err error
-	delay := baseDelay
-	for attempt := 0; attempt < attempts; attempt++ {
-		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(delay):
-			}
-			delay *= 2
-			if delay > 30*time.Second {
-				delay = 30 * time.Second
-			}
-		}
-		if err = fn(); err == nil {
-			return nil
-		}
-		var ae *apiError
-		if errors.As(err, &ae) && !ae.Retryable() {
-			return err
-		}
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctxErr
+// callBytesRaw is callBytes for the testo family: it always returns the
+// response body bytes so --json can pass the API's schema through
+// verbatim; out (when non-nil) still decodes for TTY rendering.
+func (c *client) callBytesRaw(ctx context.Context, method, path, contentType string,
+	body []byte, out any, wantRaw bool, extra map[string]string) ([]byte, error) {
+	var rdr io.Reader
+	if body != nil {
+		rdr = bytes.NewReader(body)
+	}
+	data, err := c.callRaw(ctx, method, path, contentType, rdr, extra)
+	if err != nil {
+		return nil, err
+	}
+	if out != nil {
+		if err := json.Unmarshal(data, out); err != nil {
+			return nil, fmt.Errorf("decode response: %w", err)
 		}
 	}
-	return err
+	if wantRaw {
+		return data, nil
+	}
+	return nil, nil
 }

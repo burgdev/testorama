@@ -24,6 +24,7 @@ import (
 	"syscall"
 
 	testcase "github.com/burgdev/testorama/internal/case"
+	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 )
@@ -35,11 +36,15 @@ func reconcileCmd(args []string) error {
 	interval := fs.Duration("interval", 0, "reconcile interval for --watch (default $TESTORAMA_RECONCILE_INTERVAL or 24h)")
 	epsilon := fs.Float64("epsilon", testcase.DefaultEpsilon, "drift tolerance for the flaky ratio")
 	detail := fs.Int("detail", 50, "drift entries printed and persisted per run")
+	jsonOut := fs.Bool("json", false, "machine output: the reconcile Report as one JSON document")
+	fs.Usage = usageWithExamples(fs, "testorama reconcile [--repair] [--json]",
+		"testorama reconcile --json",
+		"testorama reconcile --repair   # upgrade backfill, then re-run to confirm")
 	if err := fs.Parse(args); err != nil {
-		return err
+		return usageError{err}
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("reconcile takes no positional arguments")
+		return usageErr("reconcile takes no positional arguments")
 	}
 
 	cfg, err := config.FromEnv()
@@ -74,7 +79,7 @@ func reconcileCmd(args []string) error {
 		if rerr != nil {
 			return rerr
 		}
-		printReconcileReport(rep)
+		printReconcileReport(rep, *jsonOut)
 		if repaired > 0 {
 			fmt.Printf("repair: rewrote %d case aggregates (no events fired; updated_reason='repair')\n", repaired)
 			return fmt.Errorf("reconcile --repair: %d case aggregates backfilled — re-run to confirm clean", repaired)
@@ -90,7 +95,7 @@ func reconcileCmd(args []string) error {
 		if rerr != nil {
 			return rerr
 		}
-		printReconcileReport(rep)
+		printReconcileReport(rep, *jsonOut)
 		if rep.Status == "drift" {
 			return fmt.Errorf("case aggregate drift: %d of %d cases (report-only; aggregates not rewritten)",
 				rep.CasesDrifted, rep.CasesChecked)
@@ -101,9 +106,14 @@ func reconcileCmd(args []string) error {
 	return m.RunLoop(ctx, iv, *epsilon)
 }
 
-func printReconcileReport(rep *testcase.Report) {
+func printReconcileReport(rep *testcase.Report, jsonOut bool) {
+	if jsonOut {
+		jsonEncode(cli.New(os.Stdout).Writer(), rep)
+		return
+	}
+	ui := cli.New(os.Stdout)
 	fmt.Printf("reconcile %s: %d cases checked, %d drifted (epsilon %g, %.3fs)\n",
-		rep.Status, rep.CasesChecked, rep.CasesDrifted, rep.Epsilon,
+		ui.Status(rep.Status), rep.CasesChecked, rep.CasesDrifted, rep.Epsilon,
 		float64(rep.FinishedAt-rep.StartedAt)/1000)
 	if rep.MaxFlakyPctDelta > 0 {
 		fmt.Printf("  max flaky_pct delta: %g\n", rep.MaxFlakyPctDelta)
