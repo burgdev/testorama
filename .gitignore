@@ -15,6 +15,9 @@ dist/
 /site/
 docs/_site/
 
+# generated changelog pages (just docs-changelogs, from changelogs/*.md)
+docs/changelog/
+
 # node (vendored UI tooling, later)
 node_modules/
 

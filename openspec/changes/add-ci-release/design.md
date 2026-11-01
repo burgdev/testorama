@@ -8,9 +8,11 @@ targets are ghcr (docker), GitHub Releases (binaries), Pages (docs).
 
 - git-cliff with `[remote.github]` — commit_parsers match `github.pr_labels`;
   conventional_commits=false (titles are prose); sort newest; strip `(#123)$`.
-- One parser set shared by both configs; cliff-api.toml adds a domain:api filter.
-  `internal` label skips. Fallback: unlabeled PRs land in 🌀 Others via catch-all
-  (never silently dropped).
+- One parser set shared by all five configs (cliff.toml + cliff-{api,cli,
+  plugin,web}.toml, identical commit_parsers — parser order is the
+  multi-type priority); each domain config filters to its domain:X label
+  in the template. `INTERNAL` skips. Fallback: unlabeled PRs land in 🌀
+  Others via catch-all (never silently dropped).
 - goreleaser owns the build matrix + archives + checksums; release notes come from
   git-cliff (`goreleaser release --release-notes <(git-cliff --latest --strip header)`).
 - Pure-Go (no cgo) → cross-compile matrix is trivially green (task verified in
@@ -20,7 +22,7 @@ targets are ghcr (docker), GitHub Releases (binaries), Pages (docs).
 - `just release` never pushes (approval step = human review of the release commit);
   CI is the only pusher of artifacts.
 - Later (explicitly out of scope): homebrew tap, OpenAPI schema auto-diff appended
-  to CHANGELOG_API.md, dogfood allure-report workflow, sdk/go module tags.
+  to changelogs/API.md, dogfood allure-report workflow, sdk/go module tags.
 ## Label semantics (user-driven refinements)
 
 - `BREAKING` / `INTERNAL` are UPPERCASE — they are modifiers, not axis values.

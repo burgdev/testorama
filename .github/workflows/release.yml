@@ -1,0 +1,175 @@
+# Release automation (openspec: add-ci-release) — triggered by `just release`
+# pushing a vX.Y.Z tag. Full flow in docs/how-to/release.md:
+#   ci (just ci) → goreleaser (GitHub Release, cliff notes) →
+#   docker (ghcr vX.Y.Z/X.Y/latest) → docs (Zensical → Pages).
+# Edge images on main pushes come from docker.yml, not here.
+name: release
+
+permissions:
+  contents: read
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+env:
+  GORELEASER_VERSION: '2.19.0'
+  GIT_CLIFF_VERSION: '2.14.2'
+  REGISTRY: ghcr.io
+
+jobs:
+  # Everything CI runs must pass before anything is published.
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      # v1.2.3-rc1 also matches the v*.*.* trigger glob — reject non-strict
+      # tag shapes HERE, before any job spends a minute: cliff's tag_pattern
+      # and just release's guard both assume strict vX.Y.Z tags only.
+      - name: Guard — strict vX.Y.Z tags only
+        run: >-
+          printf '%s' "$GITHUB_REF_NAME" | grep -Eq
+          '^v[0-9]+\.[0-9]+\.[0-9]+$'
+          || { echo "::error::refusing to release '${GITHUB_REF_NAME}' —
+          only strict vX.Y.Z tags (no -rc/-beta suffixes); see
+          docs/how-to/release.md"; exit 1; }
+      # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # v5.6.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27'
+      - name: Install just
+        run: >-
+          curl -fsSL
+          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          | sudo tar xz -C /usr/local/bin just
+      - name: just ci (fmt + lint + test + build)
+        run: just ci
+
+  goreleaser:
+    # Binaries for linux/darwin × amd64/arm64 (+ windows/amd64), archives,
+    # checksums, GitHub Release with git-cliff-generated notes.
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release
+    steps:
+      # v4.4.0 — full history + tags: git-cliff and goreleaser need them
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # v5.6.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27'
+      - name: Install git-cliff + goreleaser
+        run: |
+          base=https://github.com
+          ver=${GIT_CLIFF_VERSION}
+          cliff=git-cliff-${ver}-x86_64-unknown-linux-gnu
+          url=$base/orhun/git-cliff/releases/download/v${ver}/${cliff}.tar.gz
+          curl -fsSL "$url" \
+            | sudo tar xz -C /usr/local/bin --strip-components=1 \
+              ${cliff}/git-cliff
+          gurl=$base/goreleaser/goreleaser/releases/download
+          grel=v${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz
+          curl -fsSL "$gurl/$grel" | sudo tar xz -C /usr/local/bin goreleaser
+      - name: Generate release notes (git-cliff, tag section only)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # labels via GitHub API
+        run: >-
+          git-cliff --config cliff.toml --latest --strip header
+          > release-notes.md
+      - name: goreleaser release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          goreleaser release --clean
+          --release-notes release-notes.md
+
+  docker:
+    # Multi-arch (linux/amd64+arm64) ghcr image: vX.Y.Z, X.Y, latest.
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # v4.4.1
+      - uses: >-
+          docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      # v4.7.0
+      - uses: >-
+          docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # v6.2.0 — vX.Y.Z (raw tag), X.Y (semver major.minor), latest
+      - id: meta
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}
+          tags: |
+            type=raw,value=${{ github.ref_name }}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+      # v7.4.0
+      - uses: >-
+          docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+
+  docs:
+    # Docs deploy stays a separate job: pages-scoped permissions only.
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # v10.3.3 — uv manages the Zensical dev dependency (pyproject/uv.lock)
+      - uses: >-
+          astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - name: Install just
+        run: >-
+          curl -fsSL
+          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          | sudo tar xz -C /usr/local/bin just
+      # just docs-build first materializes docs/changelog/*.md from
+      # changelogs/*.md (placeholder pages for domains with no changelog
+      # yet — the strict build fails on includes pointing at missing files)
+      - name: Build docs (strict Zensical build)
+        run: just docs-build
+      # v5.0.0
+      - uses: >-
+          actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: docs/_site
+      - id: deployment
+        # v5.0.1
+        uses: >-
+          actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

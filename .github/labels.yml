@@ -1,0 +1,88 @@
+# Label taxonomy — three orthogonal axes + two flags
+# (openspec: add-ci-release; details in docs/how-to/release.md)
+#
+#   type:*     exactly one, REQUIRED on every PR — sets the changelog group
+#   BREAKING   optional flag (UPPERCASE — a modifier, not an axis value):
+#              forces a higher bump level (0.x → minor, 1.0+ → major)
+#   domain:*   optional, multiple allowed — shown as chips on CHANGELOG.md
+#              entries; gates the per-domain changelogs (changelogs/API.md
+#              = domain:api, …) and the operator callout (domain:db)
+#   INTERNAL   optional flag (UPPERCASE — a modifier, not an axis value) —
+#              PR is skipped from every changelog
+#
+# Seed a fresh repository with (gh >= 2.x):
+#   gh label create 'BREAKING' --description '…' --color d73a4a …
+# or apply this file with crazy-max/ghaction-github-labeler.
+labels:
+  # --- flags (uppercase: modifiers, not axis values) -----------------
+  - name: BREAKING
+    description: >-
+      Breaking change — bump level must cover it (0.x → minor, 1.0+ →
+      major); renders first in changelogs
+    color: d73a4a
+  - name: INTERNAL
+    description: >-
+      Not changelog-worthy (internal housekeeping) — skipped from
+      CHANGELOG.md and every changelogs/*.md
+    color: "444444"
+
+  # --- axis 1: type (required, exactly one) ---------------------------
+  # Multiple type labels are priority-resolved (parser order = breaking >
+  # feature > bug > deprecation > refactor > docs > deps > tooling >
+  # others) — rule of thumb: label exactly one.
+  - name: type:feature
+    description: New user-facing capability (group 🚀 Features)
+    color: "0e8a16"
+  - name: type:bug
+    description: Bug fix (group 🐛 Fixes)
+    color: ee9d15
+  - name: type:refactor
+    description: >-
+      Internal restructure, no behavior change (group 🏭 Refactor)
+    color: 1d76db
+  - name: type:deprecation
+    description: >-
+      Removing or renaming existing behavior (group ⏳ Deprecations)
+    color: f0883e
+  - name: type:docs
+    description: Documentation change (group 📝 Documentation)
+    color: "0075ca"
+  - name: type:deps
+    description: Dependency update (group 📦 Dependencies)
+    color: "8250df"
+  - name: type:tooling
+    description: Build, CI, tooling (group 🧰 Tooling)
+    color: 6e7681
+  - name: type:others
+    description: Anything that fits no other type (group 🌀 Others)
+    color: cfd3d7
+
+  # --- axis 2: domain (optional, multiple) ----------------------------
+  - name: domain:api
+    description: >-
+      Touches the HTTP API surface — also listed in changelogs/API.md
+    color: "00897b"
+  - name: domain:cli
+    description: >-
+      Touches the testorama/testo CLI — also listed in changelogs/CLI.md
+    color: 26a69a
+  - name: domain:web
+    description: >-
+      Touches the web UI / report viewer — also listed in changelogs/WEB.md
+    color: 4fc3f7
+  - name: domain:plugin
+    description: >-
+      Touches the plugin system — also listed in changelogs/PLUGIN.md
+    color: 7e57c2
+  - name: domain:core
+    description: Touches core domain logic (ingest, query, model)
+    color: "00acc1"
+  - name: domain:db
+    description: >-
+      Touches the database layer — BREAKING + domain:db renders an
+      operator callout (backup, no rollback)
+    color: 8d6e63
+  - name: domain:infra
+    description: >-
+      Touches deployment, storage or observability infrastructure
+    color: 607d8b
