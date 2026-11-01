@@ -33,6 +33,52 @@
         ],
         "type": "object"
       },
+      "AttachmentItem": {
+        "description": "One result attachment",
+        "properties": {
+          "hash": {
+            "description": "content-addressed blob hash",
+            "type": "string"
+          },
+          "mime": {
+            "description": "declared content type",
+            "type": "string"
+          },
+          "missed": {
+            "description": "blob pruned/absent — the URL answers the explicit placeholder, never fabricated bytes",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "original file name",
+            "type": "string"
+          },
+          "size": {
+            "description": "bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "description": "viewer attachment URL (strict inline allowlist; active types download, never execute)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AttachmentList": {
+        "description": "A result's attachments",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AttachmentItem"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
       "AuditList": {
         "description": "",
         "properties": {
@@ -305,6 +351,11 @@
             "description": "",
             "type": "boolean"
           },
+          "flakyPct": {
+            "description": "trailing-window flaky share 0..1 (maintained case aggregate)",
+            "format": "int64",
+            "type": "integer"
+          },
           "fullName": {
             "description": "",
             "type": "string"
@@ -337,6 +388,63 @@
           },
           "stableKey": {
             "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ChartPrefBody": {
+        "description": "Chart preference body: query drives the series call, option renders it (ECharts option JSON, JSON-safe subset)",
+        "properties": {
+          "option": {
+            "description": "ECharts option JSON — functions/eval-like strings rejected",
+            "type": "object"
+          },
+          "query": {
+            "description": "",
+            "properties": {
+              "filters": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "group_by": {
+                "description": "dim.\u003ck\u003e | env.\u003ck\u003e | label.\u003cname\u003e | param.\u003cname\u003e | tag",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ChartView": {
+        "description": "Chart preference view",
+        "properties": {
+          "default": {
+            "$ref": "#/components/schemas/ChartPrefBody"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/ChartPrefBody"
+          },
+          "invalid": {
+            "description": "stored pref failed validation — default in effect",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "scalar": {
+            "description": "single value per run (gauge default)",
+            "type": "boolean"
+          },
+          "stored": {
+            "$ref": "#/components/schemas/ChartPrefBody"
+          },
+          "type": {
+            "description": "number | state | categorical",
             "type": "string"
           }
         },
@@ -1291,6 +1399,269 @@
         "properties": {
           "next": {
             "description": "keyset cursor URL; empty on last page",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MetricDimRule": {
+        "description": "One allowlist entry",
+        "properties": {
+          "class": {
+            "description": "identity (partitions series) | breakdown (annotates points)",
+            "type": "string"
+          },
+          "key": {
+            "description": "dim key (envelope/CSV column name)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "class"
+        ],
+        "type": "object"
+      },
+      "MetricRegistryItem": {
+        "description": "One extracted metric",
+        "properties": {
+          "cases": {
+            "description": "distinct cases reporting it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "dense": {
+            "description": "has dense series points",
+            "type": "boolean"
+          },
+          "earliestAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "latestAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "metric name",
+            "type": "string"
+          },
+          "points": {
+            "description": "stored point rows",
+            "format": "int64",
+            "type": "integer"
+          },
+          "quarantined": {
+            "description": "rows flagged for unit drift",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scalar": {
+            "description": "has scalar (single-value) rows",
+            "type": "boolean"
+          },
+          "type": {
+            "description": "number | state | categorical",
+            "type": "string"
+          },
+          "unitConflict": {
+            "description": "true when any rows are quarantined",
+            "type": "boolean"
+          },
+          "units": {
+            "items": {
+              "description": "distinct units used (empty for unit-less carriers)",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MetricRegistryList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MetricRegistryItem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MetricRunSummary": {
+        "description": "Per-run summary (forever-lived; survives attachment pruning)",
+        "properties": {
+          "caseId": {
+            "description": "",
+            "type": "string"
+          },
+          "count": {
+            "description": "points in the run",
+            "format": "int64",
+            "type": "integer"
+          },
+          "firstAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "launchId": {
+            "description": "",
+            "type": "string"
+          },
+          "max": {
+            "type": "number"
+          },
+          "mean": {
+            "type": "number"
+          },
+          "min": {
+            "description": "number series only",
+            "type": "number"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "p95": {
+            "description": "nearest-rank",
+            "type": "number"
+          },
+          "unit": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MetricSeries": {
+        "description": "Series query result",
+        "properties": {
+          "groupBy": {
+            "description": "group key in use",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/MetricRegistryItem"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/MetricRunSummary"
+            },
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSeriesGroup"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "points matched (pre-limit)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MetricSeriesGroup": {
+        "description": "One group_by bucket",
+        "properties": {
+          "group": {
+            "description": "bucket key ('' when ungrouped)",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSeriesPoint"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MetricSeriesPoint": {
+        "description": "One point",
+        "properties": {
+          "capturedAt": {
+            "description": "epoch ms — result start + t offset",
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseId": {
+            "description": "",
+            "type": "string"
+          },
+          "dims": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "launchId": {
+            "description": "",
+            "type": "string"
+          },
+          "quarantine": {
+            "description": "unit-drift flag",
+            "type": "boolean"
+          },
+          "resultId": {
+            "description": "",
+            "type": "string"
+          },
+          "unit": {
+            "description": "",
+            "type": "string"
+          },
+          "value": {
+            "description": "numeric value (number/state)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "valueStr": {
+            "description": "raw value (state/categorical)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MetricSettingsBody": {
+        "description": "Update-settings body (full replace)",
+        "properties": {
+          "dims": {
+            "items": {
+              "$ref": "#/components/schemas/MetricDimRule"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "off | auto | strict",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MetricSettingsView": {
+        "description": "Project metric settings",
+        "properties": {
+          "dims": {
+            "items": {
+              "$ref": "#/components/schemas/MetricDimRule"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "off | auto | strict (default off)",
             "type": "string"
           }
         },
@@ -4488,6 +4859,72 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/launches/{launch}/results/{result}/attachments": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "launch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "One result's attachments: name/mime/size/hash + missed (pruned blob) + the viewer URL the bytes stream from",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/launches/{launch}/storage": {
       "delete": {
         "parameters": [
@@ -4677,6 +5114,334 @@
         "summary": "Prefill-link templates from links.yaml (test/defect scopes)",
         "tags": [
           "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/metrics": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricRegistryList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Metric registry: extracted metric names with types, units, quarantine flags",
+        "tags": [
+          "metrics"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/metrics/series": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "metric name (required)",
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "restrict to one case id",
+            "in": "query",
+            "name": "case",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "window lower bound (epoch ms or ISO-8601)",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "window upper bound",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "key=value point-dim filter (repeatable)",
+            "in": "query",
+            "name": "dims",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "dim.\u003ck\u003e | env.\u003ck\u003e | label.\u003cname\u003e | param.\u003cname\u003e | tag",
+            "in": "query",
+            "name": "group_by",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "max points (default 2000, max 10000)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricSeries"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Filtered series query: window, dims, case; group_by over point context (env.*, label.*, param.*, dim.*), with per-run summaries",
+        "tags": [
+          "metrics"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/metrics/settings": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Project metric settings: extraction toggle (off|auto|strict) + dim allowlist",
+        "tags": [
+          "metrics"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricSettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricSettingsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Update the extraction toggle and dim allowlist (identity vs breakdown classes)",
+        "tags": [
+          "metrics"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/metrics/{name}/chart": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Chart preference: stored override when valid, else the auto-proposed default by value type",
+        "tags": [
+          "metrics"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChartPrefBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Store a chart preference ({query, option} — JSON-safe ECharts option subset; functions/eval-like strings rejected)",
+        "tags": [
+          "metrics"
         ]
       }
     },
@@ -5505,6 +6270,10 @@
     {
       "description": "Defects, triage queue, mutes, prefill links (spec 12)",
       "name": "triage"
+    },
+    {
+      "description": "Metric history: registry, series, chart preferences (add-metric-history)",
+      "name": "metrics"
     }
   ]
 }

@@ -148,6 +148,62 @@ $ testorama --config testorama.toml serve
 testorama: config: testorama.toml: unknown key "sever" — did you mean "server"?
 ```
 
+## Editor support: schema-backed editing
+
+testorama.toml has a machine-readable [JSON
+Schema](https://json-schema.org/) generated from the server's own
+config code and versioned in the repo. Editors that speak the schema
+give you: hover documentation for every key (what it does, the env var
+it mirrors, its default), completions for every section and enum, and
+unknown-key squiggles **before** the server ever boots.
+
+The schema is served by this site at
+`https://burgdev.github.io/testorama/schemas/` (GitHub Pages — a real
+CDN with correct JSON content types). Versioned filenames are the
+ranges:
+
+| URL | Resolves to |
+| --- | --- |
+| `…/schemas/config.v1.json` | **Major float** — always the latest schema of config format v1. This is what exported files pin. |
+| `…/schemas/config.v1.1.json` | **Minor float** — latest within schema v1.1. |
+| `…/schemas/config.v1.1.0.json` | **Exact snapshot** — the schema as it shipped, frozen at release-tag time. |
+| `…/schemas/config.latest.json` | **Dev pointer** — current `main`; for exploration and pre-release testing, not for exported files. |
+
+The schema carries its own semver, decoupled from the app version:
+additive keys bump the minor, documentation polish the patch, and a
+breaking format change bumps the major — exported files keep pinning
+`config.v1.json`, so they validate against the latest v1 schema
+forever (and a future v2 coexists as `config.v2.json`).
+
+### Taplo (VS Code, Zed, CLI)
+
+[Taplo](https://taplo.tamasfe.dev/) powers the “Even Better TOML” VS
+Code extension, Zed's `even-better-toml` extension and the `taplo`
+CLI. Either of these associates the schema — both is fine:
+
+- **In the file** — a directive comment on the first line. This is
+  what `config export --format toml` writes automatically, so exported
+  files are schema-backed out of the box:
+
+  ```toml
+  #:schema https://burgdev.github.io/testorama/schemas/config.v1.json
+  ```
+
+- **In the repo** — Testorama's source repository carries a
+  `.taplo.toml` associating `testorama.toml` with the committed schema
+  (`schemas/config.v1.json`), so a checkout of the source gets offline
+  validation with zero setup.
+
+Secrets appear in the schema too — as `readOnly` keys whose hover says
+“REFUSED in testorama.toml; set `TESTORAMA_ADMIN_TOKEN` instead”. The
+editor documents them; the file still rejects them at boot.
+
+Fallbacks serving the same committed files (no third party is in the
+critical path, but mirrors are handy offline/behind firewalls):
+`raw.githubusercontent.com/burgdev/testorama/main/schemas/config.v1.json`
+and
+`cdn.jsdelivr.net/gh/burgdev/testorama@main/schemas/config.v1.json`.
+
 ## Export the running configuration
 
 `config export` renders the effective config (all layers merged) in the
@@ -161,7 +217,10 @@ $ testorama config export --format json                     # tooling
 ```
 
 Secrets are never exported — the TOML carries commented env
-placeholders instead. Credentialed DSNs (`postgres://u:pass@…/db`)
+placeholders instead, and opens with a `#:schema` directive so the
+exported file is editor-validated out of the box (see [Editor
+support](#editor-support-schema-backed-editing)). Credentialed DSNs
+(`postgres://u:pass@…/db`)
 export as `REDACTED`: re-provision credentials from your secret store
 after a restore. In `--format env` output, redacted values are emitted
 commented out, so sourcing the file cannot poison the real

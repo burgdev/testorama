@@ -102,6 +102,67 @@ seed_lane() { # <ref> <title> <start_ms> <finish?:explicit|live> <results...>
     post -d '{"finish_reason":"explicit"}' "$BASE/api/v1/projects/$PROJECT/launches/$lid/finish" >/dev/null
   fi
   say "$ref seeded ($([ "$finish" = explicit ] && echo finished || echo live))"
+  LAST_CREATED_REF="$ref"
+  LAST_CREATED_ID="$lid"
+}
+
+# --- real screenshot attachment (review: the seeded demo screenshot was a
+# 67-byte stub). Generates a deterministic ~20KB PNG (python3 stdlib only —
+# zlib+struct, no imaging deps) and posts it as a multipart batch: a failed
+# RETRY of the given result name whose attachments[] references the PNG by
+# source name — the ingest lane stores the blob and links it to the result,
+# so the per-result pane's attachment chip previews real bytes.
+LAST_CREATED_REF=""; LAST_CREATED_ID=""
+gen_shot_png() { # <out.png>
+  python3 - "$1" <<'PY'
+import random, struct, sys, zlib
+rng = random.Random(42)
+W = H = 104
+out = sys.argv[1]
+def chunk(t, d):
+    c = struct.pack('>I', len(d)) + t + d
+    return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+raw = b''
+for y in range(H):
+    row = bytearray([0])  # filter: none
+    for x in range(W):
+        v = rng.randrange(256)
+        row += bytes(((v * 3) // 4, v, min(255, v + 40) if y % 9 < 3 else v // 2))
+    raw += bytes(row)
+png = (b'\x89PNG\r\n\x1a\n'
+       + chunk(b'IHDR', struct.pack('>IIBBBBB', W, H, 8, 2, 0, 0, 0))
+       + chunk(b'IDAT', zlib.compress(raw, 6))
+       + chunk(b'IEND', b''))
+open(out, 'wb').write(png)
+sys.stderr.write(f'seed: screenshot {len(png)} bytes\n')
+PY
+}
+
+attach_screenshot() { # <launch-id> <result-name> <start_ms> <duration_ms> <message>
+  local lid="$1" name="$2" start="$3" dur="$4" msg="$5"
+  local tmp; tmp=$(mktemp -d)
+  gen_shot_png "$tmp/screenshot.png" 2>/dev/null
+  local uuid; uuid="$(printf '%s-retry-%s' "$name" "$start" | cksum | cut -d' ' -f1)-shot"
+  cat >"$tmp/result.json" <<EOF
+{"uuid":"$uuid","name":"$name","status":"failed","stage":"finished","start":$start,"stop":$((start + dur)),
+ "message":"$msg",
+ "attachments":[{"name":"screenshot.png","source":"screenshot.png","type":"image/png"}]}
+EOF
+  # FILENAME CONTRACT (spec 02): ingest parses result files by NAME — the
+  # part must carry a *-result.json filename (the multipart field name is
+  # irrelevant); the PNG's filename must match attachments[].source so the
+  # content-addressed blob links back to the result.
+  local code
+  code=$(curl -s -o /tmp/seed-resp.json -w '%{http_code}' \
+    -F "result=@$tmp/result.json;filename=screenshot-retry-result.json;type=application/json" \
+    -F "shot=@$tmp/screenshot.png;filename=screenshot.png;type=image/png" \
+    "$BASE/api/v1/projects/$PROJECT/launches/$lid/results")
+  rm -rf "$tmp"
+  if [ "$code" = 200 ] && grep -q 'screenshot-retry-result.json' /tmp/seed-resp.json; then
+    say "screenshot attached to $name (failed retry, real ~20KB PNG)"
+  else
+    say "screenshot attach FAILED (status $code): $(head -c 200 /tmp/seed-resp.json)"
+  fi
 }
 
 F=failed; B=broken; S=skipped
@@ -111,6 +172,12 @@ seed_lane "ci-nightly#1" "Nightly regression #1" $((NOW - H3600)) explicit \
   "checkout:passed:900" "build:passed:2400" "api/login:$F:1300" "api/logout:passed:600" \
   "ui/smoke:$B:3100" "ui/cart:passed:5200" "perf/load:passed:4100" "report/render:$S:200" \
   "api/users:$F:800" "cleanup:passed:300"
+# a real ~20KB screenshot on the failed api/login (a failed retry carrying
+# the PNG attachment — the pane's attachment chip previews actual bytes)
+if [ "$LAST_CREATED_REF" = "ci-nightly#1" ]; then
+  attach_screenshot "$LAST_CREATED_ID" "api/login" $((NOW - H3600 + 900 + 2400 + 1300)) 900 \
+    "login page did not render within timeout"
+fi
 seed_lane "ci-nightly#2" "" $((NOW - H2400)) explicit \
   "checkout:passed:850" "build:passed:2100" "api/login:passed:1200" "api/logout:passed:540" \
   "ui/smoke:passed:2900" "ui/cart:passed:5400" "perf/load:passed:3900" "report/render:$S:180"

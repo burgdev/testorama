@@ -22,6 +22,23 @@ export default tseslint.config(
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
       'vue/multi-word-component-names': 'off',
+      // Native <select> is banned in the SPA (openspec add-ui-complete):
+      // OS-default popovers ignore the app theme (white panel in dark
+      // mode) and can't follow the Naive theme provider. Use NSelect —
+      // the popover then themes with everything else.
+      'vue/no-restricted-html-elements': [
+        'error',
+        {
+          element: 'select',
+          message:
+            'Native <select> popovers do not follow the app theme — use NSelect from naive-ui (openspec add-ui-complete).',
+        },
+        {
+          element: 'option',
+          message:
+            'Native <option> only exists under the banned <select> — use NSelect options instead (openspec add-ui-complete).',
+        },
+      ],
     },
   },
 )

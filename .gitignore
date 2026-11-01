@@ -18,6 +18,9 @@ docs/_site/
 # generated changelog pages (just docs-changelogs, from changelogs/*.md)
 docs/changelog/
 
+# generated schema copies for the docs site (just docs-schemas, from schemas/)
+docs/schemas/
+
 # node (vendored UI tooling, later)
 node_modules/
 

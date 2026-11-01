@@ -36,15 +36,26 @@ a database corruption.
 
 ```console
 $ docker run -d --name testorama \
-    -p 8080:8080 \
+    -p 127.0.0.1:8080:8080 \
     -v testorama-data:/data \
     -e TESTORAMA_DB=sqlite:///data/testorama.db \
     -e TESTORAMA_STORAGE=fs:///data \
+    -e TESTORAMA_ADDR=0.0.0.0:8080 \
+    -e TESTORAMA_AUTH_INSECURE_BIND=1 \
     testorama:dev serve
 ```
 
 Note the `serve` argument — the image entrypoint is the bare binary, so the
-subcommand is always required.
+subcommand is always required. Two bind details matter inside a container:
+
+- The container must bind `0.0.0.0` for the `-p` port mapping to see it —
+  `127.0.0.1` inside the container is the container's own loopback, not
+  yours.
+- Auth mode `none` on a non-loopback bind is refused at boot by default
+  (the loopback guard). This single-box example opts in explicitly with
+  `TESTORAMA_AUTH_INSECURE_BIND=1` AND publishes the port to the host's
+  loopback only (`-p 127.0.0.1:8080:8080`), so the net effect stays
+  localhost-only.
 
 Verify:
 
@@ -52,12 +63,34 @@ Verify:
 $ curl -s http://localhost:8080/api/v1/health
 {"db":"ok","disk":{"over":false,"usedRatio":0.86,"usedBytes":169461936128,"total":195722883072,"observed":true},"status":"ok"}
 $ docker logs testorama
-testorama: listening on :8080 (db=sqlite storage=fs)
+testorama: serving on http://127.0.0.1:8080 (db=sqlite storage=fs auth=none)
+{"time":"…","level":"WARN","msg":"auth=none on non-loopback — ensure this network is trusted or a proxy provides auth","addr":"0.0.0.0:8080"}
 ```
 
 All `TESTORAMA_*` env vars from [Configure the server](../how-to/configure-server.md)
-apply here; the two above are the only ones a default single-box install needs
-(they just move DB and storage onto the volume).
+apply here; the data ones above just move DB and storage onto the volume.
+
+### Behind a reverse proxy (TLS termination)
+
+The recommended network story: a proxy (Caddy, nginx, Traefik) terminates
+TLS and enforces access, forwarding to Testorama on the same box. Two
+spellings:
+
+- **Proxy to the container's loopback** — drop `TESTORAMA_ADDR` and the
+  insecure-bind opt-in entirely, publish `-p 127.0.0.1:8080` … and let the
+  proxy talk to `127.0.0.1:8080` while the container itself binds
+  `0.0.0.0` + opt-in (as above), or run the binary on the host with its
+  `127.0.0.1` default bind. Auth stays `none` because the proxy owns it.
+- **Proxy-fronted with auth at the edge** — the pattern above
+  (`0.0.0.0` + `auth=none` + `TESTORAMA_AUTH_INSECURE_BIND=1`) is exactly
+  for this: the WARN at boot is the reminder that the proxy is the only
+  thing between the container and whoever can reach it. Legitimate for
+  trusted intranets and lab networks; not for anything office- or
+  internet-reachable — there use `TESTORAMA_AUTH=keys` (and create an API
+  key per CI job) or `single-admin` with `TESTORAMA_ADMIN_TOKEN`.
+
+`/metrics` keeps its scrape token in every mode — the insecure-bind opt-in
+never opens the metrics plane.
 
 ## 4. Know what lives where
 

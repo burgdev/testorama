@@ -37,13 +37,27 @@ func (s *Server) routesReports(m *http.ServeMux) {
 	// empty suffix, so the two patterns "match the same requests". The wildcard
 	// alone covers both shapes (…/{launch}/ and …/{launch}/assets/…).
 	m.HandleFunc("GET /report-viewer/{launch}/{path...}", s.handleReportViewer)
+	// Per-result viewer (add-ui-complete): the same shell + synthesized data
+	// files, scoped to exactly one result and its retry chain. The redirect
+	// pattern (no trailing slash) is separate — {path...} matches the empty
+	// suffix but not the missing slash (mux rule, verified by routing probe).
+	m.HandleFunc("GET /report-viewer/{launch}/result/{result}", s.handleResultViewerRoot)
+	m.HandleFunc("GET /report-viewer/{launch}/result/{result}/{path...}", s.handleResultViewer)
 	m.HandleFunc("GET /api/v1/projects/{project}/launches/{launch}/report", s.handleReportStatus)
+	m.HandleFunc("GET /api/v1/projects/{project}/launches/{launch}/results/{result}/attachments", s.handleResultAttachments)
 }
 
 // handleReportViewerRoot redirects the bare path onto the trailing-slash
 // mount (the shell resolves every fetch relative to it).
 func (s *Server) handleReportViewerRoot(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/report-viewer/"+r.PathValue("launch")+"/", http.StatusMovedPermanently)
+}
+
+// handleResultViewerRoot redirects onto the trailing-slash mount.
+func (s *Server) handleResultViewerRoot(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r,
+		"/report-viewer/"+r.PathValue("launch")+"/result/"+r.PathValue("result")+"/",
+		http.StatusMovedPermanently)
 }
 
 // viewerGuard is the enforcement point for the report-viewer tree (the
@@ -166,6 +180,59 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// r.URL.Path never carries the query string — no trim needed here.
+	p := strings.TrimPrefix(r.URL.Path, "/report-viewer/"+launch+"/")
+	s.serveViewerTree(w, r, snap, launch, p)
+}
+
+// handleResultViewer serves the per-result viewer: the identical shell /
+// CSP-nonce / synthesized-data contract as the launch mount, over the
+// single-result dataset (the chosen attempt + its retry chain, suite
+// breadcrumbs preserved — spec add-ui-complete).
+func (s *Server) handleResultViewer(w http.ResponseWriter, r *http.Request) {
+	launch, result := r.PathValue("launch"), r.PathValue("result")
+	if err := validLaunchID(launch); err != nil {
+		reportUnavailable(w, http.StatusNotFound, "no such launch", "the launch id is malformed")
+		return
+	}
+	if err := validLaunchID(result); err != nil {
+		reportUnavailable(w, http.StatusNotFound, "no such result", "the result id is malformed")
+		return
+	}
+
+	// AUTH BEFORE BUILD: same guard flow as the launch mount (one indexed
+	// row read, scope + project isolation, then synthesis).
+	project, err := s.reports.LaunchProjectID(r.Context(), launch)
+	if err != nil {
+		s.handleViewerBuildErr(w, err)
+		return
+	}
+	if !s.viewerGuard(w, r, project) {
+		return
+	}
+	snap, err := s.reports.ResultSnapshotFor(r.Context(), "", launch, result)
+	if err != nil {
+		if errors.Is(err, reports.ErrResultNotFound) {
+			// No oracle: a foreign-project launch resolves the same way.
+			reportUnavailable(w, http.StatusNotFound, "no such result",
+				"the result does not exist in this launch (or belongs to another project)")
+			return
+		}
+		s.handleViewerBuildErr(w, err)
+		return
+	}
+
+	// r.URL.Path never carries the query string — no trim needed here.
+	prefix := "/report-viewer/" + launch + "/result/" + result + "/"
+	p := strings.TrimPrefix(r.URL.Path, prefix)
+	s.serveViewerTree(w, r, snap, launch, p)
+}
+
+// serveViewerTree serves one viewer response below the mount root: the
+// shell (per-request nonce CSP), brand/vendored assets, attachment
+// streams, and synthesized data files. Shared by the launch mount and the
+// per-result mount — byte-identical contract, different snapshots.
+func (s *Server) serveViewerTree(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot, launch, p string) {
 	// Link-mode launches are not served by us at all (spec 06): point at the
 	// external report rather than rendering an empty shell.
 	if st := reports.StatusOf(snap); st.Mode == "link" {
@@ -180,9 +247,6 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 			"upload results first (POST /api/v1/projects/{p}/launches/{l}/uploads)")
 		return
 	}
-
-	// r.URL.Path never carries the query string — no trim needed here.
-	p := strings.TrimPrefix(r.URL.Path, "/report-viewer/"+launch+"/")
 
 	// The shell itself.
 	if p == "" || p == "index.html" {
@@ -201,7 +265,7 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 
 	// Attachment content: streamed from storage by blob hash.
 	if rest, ok := strings.CutPrefix(p, "data/attachments/"); ok && rest != "" && !strings.Contains(rest, "/") {
-		s.serveAttachment(w, r, snap, rest)
+		s.serveAttachment(w, r, launch, rest)
 		return
 	}
 
@@ -293,8 +357,11 @@ func viewerNonce() (string, error) {
 }
 
 // serveAttachment streams one attachment blob (decompress-on-get is the
-// storage layer's contract). Pruned/missing blobs answer the explicit
-// placeholder JSON — never fabricated bytes (spec 06).
+// storage layer's contract) — LIVE-STATE (add-ui-complete fix): the row
+// and blob resolve from the CURRENT DB + storage, never a memoized
+// snapshot, so a blob that links to an already-counted result in a later
+// batch serves immediately; the placeholder 404 means the object is
+// genuinely absent NOW.
 //
 // XSS GUARD (review F1, spec 06 "user HTML is never rendered inline from
 // our origin"): the attachment's declared type is USER INPUT from the
@@ -304,8 +371,8 @@ func viewerNonce() (string, error) {
 // reusing serveType/inlineAllowed from spec 02/03): only image/video/zip
 // render inline, active types downgrade to inert text/plain, everything
 // else downloads.
-func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot, id string) {
-	rc, att, ok := s.reports.Attachment(r.Context(), snap, id)
+func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, launch, id string) {
+	rc, att, ok := s.reports.AttachmentLive(r.Context(), launch, id)
 	if !ok {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
@@ -407,6 +474,32 @@ func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": reports.StatusOf(snap)})
+}
+
+// handleResultAttachments lists one result's attachments (add-ui-complete
+// P2): name/mime/size/hash + the honest missed flag (pruned blob → the
+// viewer URL answers the explicit placeholder, never fabricated bytes) +
+// the viewer URL the bytes stream from. Enforced by the auth middleware
+// (scope results:read, project isolation) like the rest of /api/v1.
+func (s *Server) handleResultAttachments(w http.ResponseWriter, r *http.Request) {
+	items, err := s.reports.AttachmentsFor(r.Context(),
+		r.PathValue("project"), r.PathValue("launch"), r.PathValue("result"))
+	if err != nil {
+		if errors.Is(err, reports.ErrResultNotFound) || errors.Is(err, reports.ErrLaunchNotFound) {
+			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "result-not-found",
+				Message: "no such result in this launch"})
+			return
+		}
+		s.writeErr(w, err)
+		return
+	}
+	if items == nil {
+		items = []reports.AttachmentInfo{}
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data": items,
+		"page": map[string]any{"limit": len(items), "offset": 0, "total": len(items)},
+	})
 }
 
 // --- small helpers --------------------------------------------------------------

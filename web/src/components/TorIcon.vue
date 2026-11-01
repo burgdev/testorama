@@ -36,6 +36,9 @@ import {
   RefreshCw,
   TriangleAlert,
   CircleHelp,
+  Eye,
+  Image as ImageIcon,
+  BellOff,
 } from 'lucide-vue-next'
 
 const REGISTRY: Record<string, Component> = {
@@ -66,6 +69,9 @@ const REGISTRY: Record<string, Component> = {
   refresh: RefreshCw,
   alert: TriangleAlert,
   help: CircleHelp,
+  eye: Eye,
+  image: ImageIcon,
+  'bell-off': BellOff,
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })

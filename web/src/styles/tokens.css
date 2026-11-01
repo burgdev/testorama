@@ -24,6 +24,14 @@
   --tor-radius-card: 8px;
   --tor-radius-overlay: 12px;
 
+  /* control geometry: EVERY toolbar control shares one height + radius
+   * (DESIGN.md control tokens — the toolbar reads as one cluster, not a
+   * mix of pills and squares; padding 0 12px, gap 8px at the cluster). */
+  --tor-control-h: 32px;
+  --tor-control-radius: 4px;
+  --tor-control-pad-x: 12px;
+  --tor-control-gap: 8px;
+
   /* density */
   --tor-row-height: 32px;
 

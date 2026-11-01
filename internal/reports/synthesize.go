@@ -168,8 +168,12 @@ func (s *Synthesizer) SnapshotFor(ctx context.Context, project, launch string) (
 	if err != nil {
 		return nil, err
 	}
+	attCount, attMax, err := st.attStamp(ctx, launch)
+	if err != nil {
+		return nil, err
+	}
 	policy, _ := historyPolicy(meta)
-	stamp := etagFor(meta, statsV, policy, VendoredVersion)
+	stamp := etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax)
 
 	s.mu.RLock()
 	m, ok := s.memo[launch]
@@ -281,7 +285,11 @@ func (s *Synthesizer) Build(ctx context.Context, project, launch string) (*Snaps
 	if err != nil {
 		return nil, err
 	}
-	snap.etag = etagFor(meta, statsV, policy, VendoredVersion)
+	attCount, attMax, err := st.attStamp(ctx, launch)
+	if err != nil {
+		return nil, err
+	}
+	snap.etag = etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax)
 	return snap, nil
 }
 
@@ -294,11 +302,11 @@ func hasAttachments(rows []ResultRow) bool {
 	return false
 }
 
-func etagFor(m *LaunchMeta, statsV int64, policy HistoryPolicy, version string) string {
+func etagFor(m *LaunchMeta, statsV int64, policy HistoryPolicy, version string, attCount, attMax int64) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s",
+	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d",
 		version, m.Total, m.Passed, m.Failed, m.Broken, m.Skipped, m.Unknown,
-		m.Flaky, m.ResultSeq, statsV, m.CreatedAt, m.FinishedAt, policy, m.ID)
+		m.Flaky, m.ResultSeq, statsV, m.CreatedAt, m.FinishedAt, policy, m.ID, attCount, attMax)
 	return hex.EncodeToString(h.Sum(nil))[:20]
 }
 
@@ -1232,18 +1240,27 @@ func errorOf(r *ResultRow) map[string]any {
 // attachmentLinks maps a result's attachment rows to the viewer's link shape
 // (id = blob hash; the shell fetches data/attachments/<hash>). Pruned blobs
 // carry missed: true — explicit placeholders, never fabricated.
+// attachmentLinks maps a result's attachment rows to the viewer's result-
+// level attachment item shape: {used, link: {…}} — the link fields live
+// UNDER a `link` key. A previous flat shape (link fields at the top level)
+// crashed the vendored viewer's test-detail view the moment a result
+// carried attachments ("Cannot read properties of undefined (reading
+// 'contentType')" — every consumer reads item.link.contentType; verified
+// against the modal gallery filter and the playwright-trace filter).
 func (s *Snapshot) attachmentLinks(r *ResultRow, _ bool) []map[string]any {
 	out := []map[string]any{}
 	for _, a := range r.Attachments {
 		out = append(out, map[string]any{
-			"used":             true,
-			"missed":           a.Missing,
-			"id":               a.Hash,
-			"originalFileName": a.Name,
-			"ext":              path.Ext(a.Name),
-			"contentType":      a.Mime,
-			"contentLength":    a.Size,
-			"name":             a.Name,
+			"used": true,
+			"link": map[string]any{
+				"missed":           a.Missing,
+				"id":               a.Hash,
+				"originalFileName": a.Name,
+				"ext":              path.Ext(a.Name),
+				"contentType":      a.Mime,
+				"contentLength":    a.Size,
+				"name":             a.Name,
+			},
 		})
 	}
 	return out
@@ -1320,11 +1337,19 @@ func (s *Snapshot) stepAttachmentLink(r *ResultRow, name string) map[string]any 
 
 // envGroup maps a case to its latest result per environment (we run one
 // environment, "default").
+// envGroup serves the viewer's per-case environment grouping file. The
+// uid the viewer carries is the CASE identity, but the tree leaf's `id`
+// field is the history id when the upload carried one (historyId first by
+// synthesis rule) — both must resolve to the same case (the review's
+// uid-mapping gap: data/test-env-groups/{historyId}.json 404ed while the
+// case file existed; any uid the tree names must address the case).
 func (s *Snapshot) envGroup(id string) (json.RawMessage, error) {
 	var latest *ResultRow
 	for i := range s.Latest {
-		if s.Latest[i].CaseID == id && (latest == nil || s.Latest[i].StartMs > latest.StartMs) {
-			latest = &s.Latest[i]
+		r := &s.Latest[i]
+		if (r.CaseID == id || firstNonEmpty(r.HistoryID, r.CaseID) == id) &&
+			(latest == nil || r.StartMs > latest.StartMs) {
+			latest = r
 		}
 	}
 	if latest == nil {
@@ -1343,26 +1368,25 @@ func (s *Snapshot) envGroup(id string) (json.RawMessage, error) {
 // is the storage layer's contract). id is the blob hash the detail files
 // reference; the matched row (file name + user-declared mime) rides along
 // so the HTTP layer can apply the strict inline allowlist without trusting
-// the declared type. Pruned blobs return ok=false — the handler answers the
-// placeholder, never a broken payload.
-func (s *Synthesizer) Attachment(ctx context.Context, snap *Snapshot, id string) (rc io.ReadCloser, row *AttachmentRow, ok bool) {
+// the declared type.
+//
+// LIVE-STATE CONTRACT (add-ui-complete fix): the lookup reads the CURRENT
+// attachments row + storage, deliberately NOT the memoized snapshot —
+// blobs may link to an already-counted result in a later batch (out-of-
+// order tolerance, spec 02/05) without moving the launch counters, and a
+// memoized snapshot can carry stale Missing flags. The URL either streams
+// real bytes or honestly 404s based on the world as it is now.
+func (s *Synthesizer) AttachmentLive(ctx context.Context, launch, hash string) (rc io.ReadCloser, row *AttachmentRow, ok bool) {
 	if s.blobs == nil {
 		return nil, nil, false
 	}
-	for i := range snap.Results {
-		for _, a := range snap.Results[i].Attachments {
-			if a.Hash != id {
-				continue
-			}
-			if a.Missing {
-				return nil, nil, false
-			}
-			rc, err := s.blobs.Get(ctx, a.Ref)
-			if err != nil {
-				return nil, nil, false
-			}
-			return rc, &a, true
-		}
+	a, found := (&store{db: s.db}).attachmentByHash(ctx, launch, hash)
+	if !found {
+		return nil, nil, false
 	}
-	return nil, nil, false
+	r, err := s.blobs.Get(ctx, a.Ref)
+	if err != nil {
+		return nil, nil, false // genuinely pruned/absent
+	}
+	return r, &a, true
 }

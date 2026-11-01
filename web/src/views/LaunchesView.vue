@@ -2,12 +2,22 @@
 /**
  * Launches: the core query view (spec 04 UX).
  * URL state (shareable deep links): ?filter= &order= &group_by= &top= &saved=
+ *
+ * Live table (add-ui-complete): rides the live store's shared SSE
+ * connection as a project.<id> consumer — progress/finished frames patch
+ * rows IN PLACE (counters tick, lifecycle/verdict flip, duration settles),
+ * arrivals (launch.started) and any grouping go through a 1.5s debounced
+ * refetch (inserts would break group buckets). Auto pauses on hidden tabs
+ * and while the filter input has focus (no churn under the cursor); the
+ * manual refresh button always works.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, downloadUrl } from '@/api/client'
+import { NSelect } from 'naive-ui'
+import { api, downloadUrl, storedKey } from '@/api/client'
 import type { LaunchGroup, LaunchItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
+import { useLiveStore } from '@/stores/live'
 import FilterBar from '@/components/FilterBar.vue'
 import SavedFiltersMenu from '@/components/SavedFiltersMenu.vue'
 import LaunchTable from '@/components/LaunchTable.vue'
@@ -176,6 +186,141 @@ const groupOptions = computed(() => {
   return [{ label: 'No grouping', value: '' }, ...all.map((k) => ({ label: k, value: k }))]
 })
 
+// --- live launches table (add-ui-complete) -----------------------------------
+const live = useLiveStore()
+/** Auto pill: default ON — patches/refetches pause when the tab hides or
+ *  the filter input has focus; the user can also toggle it off. */
+const auto = ref(true)
+const filterEditing = ref(false)
+const docHidden = ref(typeof document !== 'undefined' && document.hidden)
+let liveUnsub: (() => void) | null = null
+let arrivalsTimer: ReturnType<typeof setTimeout> | null = null
+let singleSettle: ReturnType<typeof setTimeout> | null = null
+let disposed = false // set on unmount: the debounced settle fetch must not write rows after
+
+/** Live patches apply only when Auto is on, the tab visible, and the
+ *  filter input not focused (row churn under the cursor is worse than a
+ *  stale counter for the moment it takes to blur). */
+const liveActive = computed(() => auto.value && !docHidden.value && !filterEditing.value)
+
+/** Arrivals + grouping changes insert/remove rows — a refetch under the
+ *  CURRENT RSQL is the only honest answer (non-matching launches simply
+ *  don't appear; no client-side guessing). Debounced 1.5s so a burst of
+ *  starts costs one fetch. */
+function scheduleRefetch() {
+  if (!liveActive.value) return
+  if (arrivalsTimer) return
+  arrivalsTimer = setTimeout(() => {
+    arrivalsTimer = null
+    void fetchLaunches()
+  }, 1500)
+}
+
+/** launch.progress: patch the row in place — counters tick (full counter
+ *  set rides the frame), nothing moves position. */
+function patchProgress(launchId: string, data: Record<string, unknown>) {
+  if (!liveActive.value || groupBy.value) return // grouped rows aggregate; refetch instead
+  const row = items.value.find((l) => l.id === launchId)
+  if (!row || row.lifecycle !== 'live') return
+  const c = row.counters
+  const n = (k: string): number | undefined => {
+    const v = data[k]
+    return typeof v === 'number' ? v : undefined
+  }
+  let touched = false
+  for (const k of ['total', 'passed', 'failed', 'broken', 'skipped', 'unknown'] as const) {
+    const v = n(k)
+    if (v !== undefined && c[k] !== v) {
+      c[k] = v
+      touched = true
+    }
+  }
+  if (touched) row.resultSeq = typeof data.seq === 'number' ? data.seq : row.resultSeq
+}
+
+/** launch.finished: flip lifecycle in place immediately, then settle
+ *  verdict/counters/duration from one single-launch fetch (bounded: one
+ *  request per finished launch). */
+function onFinished(launchId: string, data: Record<string, unknown>) {
+  if (!liveActive.value) return
+  if (groupBy.value) {
+    scheduleRefetch()
+    return
+  }
+  const row = items.value.find((l) => l.id === launchId)
+  if (!row || row.lifecycle !== 'live') return
+  row.lifecycle = 'finished'
+  if (typeof data.reason === 'string' && data.reason) row.finishReason = data.reason
+  // settle: debounce 800ms so a finish+final-counters burst costs one call.
+  // Clear any pending timer first — launch.finished can fire more than once
+  // (finish + heartbeat race) and the overwritten timer leaked live.
+  if (singleSettle) clearTimeout(singleSettle)
+  singleSettle = setTimeout(() => {
+    singleSettle = null
+    void settleRow(launchId)
+  }, 800)
+}
+
+async function settleRow(launchId: string) {
+  if (disposed) return
+  try {
+    const env = await api<{ data: LaunchItem }>(`/api/v1/projects/${project.value}/launches/${launchId}`)
+    if (disposed) return // unmounted while the fetch was in flight
+    const row = items.value.find((l) => l.id === launchId)
+    if (row && env.data.lifecycle === 'finished') {
+      row.verdict = env.data.verdict
+      row.counters = env.data.counters
+      row.endedAt = env.data.endedAt
+      row.finishedAt = env.data.finishedAt
+      row.finishReason = env.data.finishReason
+    }
+  } catch {
+    /* the debounced arrivals refetch will true the row up */
+  }
+}
+
+function onVisibility() {
+  docHidden.value = document.hidden
+  if (!docHidden.value) {
+    // returning to the tab: true up whatever happened while hidden
+    void fetchLaunches()
+  }
+}
+
+function liveConsumer(p: string) {
+  return {
+    topics: [`project.${p}`],
+    onEvent: (ev: { event: string; data: Record<string, unknown> }) => {
+      const launchId = typeof ev.data.launch === 'string' ? ev.data.launch : ''
+      if (!launchId) return
+      if (ev.event === 'launch.progress') patchProgress(launchId, ev.data)
+      else if (ev.event === 'launch.finished') onFinished(launchId, ev.data)
+      else if (ev.event === 'launch.started') scheduleRefetch()
+    },
+    onResume: scheduleRefetch, // connect established / polling fallback / resume:reset
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibility)
+  liveUnsub = live.subscribe(liveConsumer(project.value), { apiKey: () => storedKey() })
+})
+onBeforeUnmount(() => {
+  disposed = true
+  liveUnsub?.()
+  liveUnsub = null
+  if (arrivalsTimer) clearTimeout(arrivalsTimer)
+  if (singleSettle) clearTimeout(singleSettle)
+  document.removeEventListener('visibilitychange', onVisibility)
+  loadSeq++
+})
+// project switches re-scope the consumer (different topic set).
+watch(project, (p, old) => {
+  if (p === old || !liveUnsub) return
+  liveUnsub()
+  liveUnsub = live.subscribe(liveConsumer(p), { apiKey: () => storedKey() })
+})
+
 watch(
   () => [project.value, filter.value, order.value, groupBy.value, topN.value],
   () => {
@@ -184,11 +329,6 @@ watch(
   { immediate: true },
 )
 watch(project, fetchProps, { immediate: true })
-
-const activeGroup = computed({
-  get: () => groupBy.value,
-  set: (v: string) => setGroupBy(v),
-})
 
 const hasAny = computed(() => total.value > 0)
 const filteredEmpty = computed(() => !loading.value && !error.value && !groupBy.value && items.value.length === 0)
@@ -212,52 +352,100 @@ onBeforeUnmount(() => loadSeq++)
           </template>
         </p>
       </div>
-      <div class="actions">
-        <SavedFiltersMenu
-          :filter="filter"
-          @apply="onSavedApply"
-        />
-        <label class="groupby">
-          <span class="tor-sr">Group by</span>
-          <span
-            class="groupby-icon"
-            aria-hidden="true"
-          ><TorIcon
-            name="layers"
-            :size="13"
-          /></span>
-          <select
-            id="launch-group-by"
-            v-model="activeGroup"
-            name="group_by"
-            class="groupby-select"
-            data-testid="group-by"
+      <!-- Toolbar clusters (DESIGN.md control tokens): one height/radius/
+           padding for every control; thin dividers between the clusters
+           [live/refresh | saved/grouping | export]. -->
+      <div
+        class="actions"
+        role="toolbar"
+        aria-label="Launches toolbar"
+      >
+        <div class="cluster">
+          <button
+            class="live-pill"
+            :class="{ on: auto && liveActive, paused: !liveActive }"
+            type="button"
+            :aria-pressed="auto"
+            :title="
+              auto
+                ? 'Live updates on: rows patch in place as results stream in (pauses while the tab is hidden or the filter is focused)'
+                : 'Live updates paused — press to resume'
+            "
+            data-testid="live-auto"
+            @click="auto = !auto"
           >
-            <option
-              v-for="o in groupOptions"
-              :key="o.value"
-              :value="o.value"
-            >{{ o.label }}</option>
-          </select>
-        </label>
-        <button
-          class="csv"
-          type="button"
-          :disabled="exporting || (!hasAny && !groupBy)"
-          @click="exportCsv"
-        >
-          <TorIcon
-            name="download"
-            :size="13"
+            <span
+              class="live-dot"
+              :class="liveActive ? 'tor-live-dot' : 'off'"
+              aria-hidden="true"
+            />
+            Auto
+          </button>
+          <button
+            class="refresh"
+            type="button"
+            title="Refresh now (always available, even with Auto off)"
+            data-testid="manual-refresh"
+            @click="fetchLaunches()"
+          >
+            <TorIcon
+              name="refresh"
+              :size="13"
+            />
+            <span class="tor-sr">Refresh launches</span>
+          </button>
+        </div>
+        <span
+          class="cluster-sep"
+          aria-hidden="true"
+        />
+        <div class="cluster">
+          <SavedFiltersMenu
+            :filter="filter"
+            @apply="onSavedApply"
           />
-          <span>CSV</span>
-        </button>
+          <div class="groupby">
+            <span
+              id="group-by-label"
+              class="tor-sr"
+            >Group by</span>
+            <NSelect
+              :value="groupBy"
+              :options="groupOptions"
+              size="small"
+              :consistent-menu-width="false"
+              style="width: 168px"
+              aria-labelledby="group-by-label"
+              data-testid="group-by"
+              @update:value="setGroupBy"
+            />
+          </div>
+        </div>
+        <span
+          class="cluster-sep"
+          aria-hidden="true"
+        />
+        <div class="cluster">
+          <button
+            class="csv"
+            type="button"
+            :disabled="exporting || (!hasAny && !groupBy)"
+            @click="exportCsv"
+          >
+            <TorIcon
+              name="download"
+              :size="13"
+            />
+            <span>CSV</span>
+          </button>
+        </div>
       </div>
     </header>
 
     <FilterBar
       :filter="filter"
       @update:filter="setFilter"
+      @editing="filterEditing = $event"
     />
 
     <template v-if="savedId">
@@ -335,47 +523,88 @@ onBeforeUnmount(() => loadSeq++)
 .actions {
   display: flex;
   align-items: center;
-  gap: var(--tor-space-2);
-  /* QA5: at 375px the toolbar (Saved / grouping / CSV) wraps to a second
-   * line instead of clipping off the viewport edge. */
+  gap: var(--tor-control-gap);
+  /* QA5: at 375px the toolbar (Auto / refresh / Saved / grouping / CSV)
+   * wraps to a second line instead of clipping off the viewport edge. */
   flex-wrap: wrap;
   justify-content: flex-end;
 }
+/* Control clusters: thin dividers separate [live/refresh | saved/grouping |
+ * export]; every control shares --tor-control-h/--tor-control-radius and
+ * padding 0 12px (DESIGN.md control tokens, review D1). */
+.cluster {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-control-gap);
+}
+.cluster-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--color-border-default);
+}
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--tor-control-h);
+  padding: 0 var(--tor-control-pad-x);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-control-radius);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.live-pill.on {
+  color: var(--tor-live-pulse);
+  border-color: var(--color-border-default);
+}
+.live-pill.paused {
+  color: var(--color-text-muted);
+}
+.live-pill:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+}
+.live-dot.off {
+  background: var(--color-border-strong);
+  animation: none;
+}
+.refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tor-control-h);
+  height: var(--tor-control-h);
+  padding: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-control-radius);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.refresh:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
 .groupby {
-  position: relative;
   display: inline-flex;
   align-items: center;
 }
-.groupby-icon {
-  position: absolute;
-  left: 9px;
-  color: var(--color-icon-muted);
-  pointer-events: none;
-}
-.groupby-select {
-  height: 32px;
-  padding: 0 26px 0 28px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  appearance: none;
-  cursor: pointer;
-  background-image: none;
-}
-.groupby-select:hover {
-  background: var(--color-control-bg-hover);
+/* the grouping select matches the cluster's 32px height (naive small is
+ * 28px — one geometry for every toolbar control) */
+.groupby :deep(.n-base-selection) {
+  --n-height: var(--tor-control-h) !important;
+  border-radius: var(--tor-control-radius);
 }
 .csv {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
+  height: var(--tor-control-h);
+  padding: 0 var(--tor-control-pad-x);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
+  border-radius: var(--tor-control-radius);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;

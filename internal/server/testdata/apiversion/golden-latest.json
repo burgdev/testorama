@@ -119,6 +119,7 @@
             "firstSeen": "<scrubbed:firstSeen>",
             "firstSeenLaunchId": "<scrubbed:firstSeenLaunchId>",
             "flaky": true,
+            "flakyPct": 1,
             "fullName": "ShopTests.guest can check out",
             "id": "<scrubbed:id>",
             "keyKind": "testcase-id",

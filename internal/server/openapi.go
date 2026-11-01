@@ -86,6 +86,8 @@ func apiRoutes() []apiRoute {
 			Tags: query, RespRef: "ResultList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
 				{"order", "sort keys"}, {"format", "json (default) or csv"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/launches/{launch}/results/{result}/attachments", Summary: "One result's attachments: name/mime/size/hash + missed (pruned blob) + the viewer URL the bytes stream from",
+			Tags: []string{"reports"}, RespRef: "AttachmentList"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/cases", Summary: "List case summaries (stable identity across launches)",
 			Tags: query, RespRef: "CaseList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
@@ -167,6 +169,25 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/admin/config/status", Summary: "Config load status (drift alarm, pending-restart boot keys, layer sources)", Tags: admin, RespRef: "ConfigStatus"},
 		{Method: "POST", Path: "/api/v1/admin/config/reload", Summary: "Trigger a config-dir reload (invalid files keep the last good config + raise the alarm)", Tags: admin, RespRef: "ConfigStatus"},
 
+		// metric history (add-metric-history): registry, series, settings,
+		// chart preferences
+		{Method: "GET", Path: "/api/v1/projects/{project}/metrics", Summary: "Metric registry: extracted metric names with types, units, quarantine flags",
+			Tags: []string{"metrics"}, RespRef: "MetricRegistryList"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/metrics/settings", Summary: "Project metric settings: extraction toggle (off|auto|strict) + dim allowlist",
+			Tags: []string{"metrics"}, RespRef: "MetricSettingsView"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/metrics/settings", Summary: "Update the extraction toggle and dim allowlist (identity vs breakdown classes)",
+			Tags: []string{"metrics"}, BodyRef: "MetricSettingsBody", RespRef: "MetricSettingsView"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/metrics/series", Summary: "Filtered series query: window, dims, case; group_by over point context (env.*, label.*, param.*, dim.*), with per-run summaries",
+			Tags: []string{"metrics"}, RespRef: "MetricSeries",
+			Query: []apiParam{{"name", "metric name (required)"}, {"case", "restrict to one case id"},
+				{"from", "window lower bound (epoch ms or ISO-8601)"}, {"to", "window upper bound"},
+				{"dims", "key=value point-dim filter (repeatable)"}, {"group_by", "dim.<k> | env.<k> | label.<name> | param.<name> | tag"},
+				{"limit", "max points (default 2000, max 10000)"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/metrics/{name}/chart", Summary: "Chart preference: stored override when valid, else the auto-proposed default by value type",
+			Tags: []string{"metrics"}, RespRef: "ChartView"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/metrics/{name}/chart", Summary: "Store a chart preference ({query, option} — JSON-safe ECharts option subset; functions/eval-like strings rejected)",
+			Tags: []string{"metrics"}, BodyRef: "ChartPrefBody", RespRef: "ChartView"},
+
 		// observability (spec 11): admin status detail; /metrics, /healthz and
 		// /readyz live outside /api/v1 (Prometheus/kube conventions) and are
 		// therefore not part of this versioned table.
@@ -208,6 +229,7 @@ func OpenAPIv1() ([]byte, error) {
 			map[string]any{"name": "live", "description": "SSE event stream and heartbeats"},
 			map[string]any{"name": "ops", "description": "Health and operations"},
 			map[string]any{"name": "triage", "description": "Defects, triage queue, mutes, prefill links (spec 12)"},
+			map[string]any{"name": "metrics", "description": "Metric history: registry, series, chart preferences (add-metric-history)"},
 		},
 		"paths": buildPaths(),
 		"components": map[string]any{
@@ -468,10 +490,18 @@ func buildSchemas() map[string]any {
 		"ResultList": obj("Paged results", map[string]any{
 			"data": arr(ref("ResultItem")), "page": ref("PageInfo"), "links": ref("Links"),
 		}),
+		"AttachmentItem": obj("One result attachment", map[string]any{
+			"name": str("original file name"), "mime": str("declared content type"), "size": num("bytes"),
+			"hash": str("content-addressed blob hash"), "missed": boo("blob pruned/absent — the URL answers the explicit placeholder, never fabricated bytes"),
+			"url": str("viewer attachment URL (strict inline allowlist; active types download, never execute)"),
+		}),
+		"AttachmentList": obj("A result's attachments", map[string]any{
+			"data": arr(ref("AttachmentItem")), "page": ref("PageInfo"),
+		}),
 		"CaseSummary": obj("Case summary (stable identity across launches)", map[string]any{
 			"id": str(""), "stableKey": str(""), "keyKind": str(""), "name": str(""), "fullName": str(""),
 			"firstSeenLaunchId": str(""), "firstSeen": num(""), "currentStatus": str(""), "lastSeen": num(""),
-			"runs": num(""), "flaky": boo(""), "muted": boo(""),
+			"runs": num(""), "flaky": boo(""), "flakyPct": num("trailing-window flaky share 0..1 (maintained case aggregate)"), "muted": boo(""),
 		}),
 		"CaseList": obj("Paged cases or grouped rows", map[string]any{
 			"data": arr(ref("CaseSummary")), "page": ref("PageInfo"), "links": ref("Links"),
@@ -658,5 +688,62 @@ func buildSchemas() map[string]any {
 			"name": str(""), "url": str("tracker new-issue URL with prefilled query"),
 			"title": str("rendered title"), "body": str("rendered body incl. marker when a defect is in scope"),
 		})}),
+
+		// metric history surface (add-metric-history)
+		"MetricRegistryItem": obj("One extracted metric", map[string]any{
+			"name": str("metric name"), "type": str("number | state | categorical"),
+			"units":        arr(str("distinct units used (empty for unit-less carriers)")),
+			"quarantined":  num("rows flagged for unit drift"),
+			"unitConflict": boo("true when any rows are quarantined"),
+			"cases":        num("distinct cases reporting it"), "points": num("stored point rows"),
+			"dense": boo("has dense series points"), "scalar": boo("has scalar (single-value) rows"),
+			"earliestAt": num("epoch ms"), "latestAt": num("epoch ms"),
+		}),
+		"MetricRegistryList": obj("", map[string]any{"data": arr(ref("MetricRegistryItem"))}),
+		"MetricDimRule": obj("One allowlist entry", map[string]any{
+			"key":   str("dim key (envelope/CSV column name)"),
+			"class": str("identity (partitions series) | breakdown (annotates points)"),
+		}, "key", "class"),
+		"MetricSettingsView": obj("Project metric settings", map[string]any{
+			"mode": str("off | auto | strict (default off)"),
+			"dims": arr(ref("MetricDimRule")),
+		}),
+		"MetricSettingsBody": obj("Update-settings body (full replace)", map[string]any{
+			"mode": str("off | auto | strict"), "dims": arr(ref("MetricDimRule")),
+		}),
+		"MetricSeriesPoint": obj("One point", map[string]any{
+			"capturedAt": num("epoch ms — result start + t offset"),
+			"value":      num("numeric value (number/state)"), "valueStr": str("raw value (state/categorical)"),
+			"unit": str(""), "quarantine": boo("unit-drift flag"),
+			"caseId": str(""), "launchId": str(""), "resultId": str(""), "dims": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
+		}),
+		"MetricSeriesGroup": obj("One group_by bucket", map[string]any{
+			"group": str("bucket key ('' when ungrouped)"), "points": arr(ref("MetricSeriesPoint")),
+		}),
+		"MetricRunSummary": obj("Per-run summary (forever-lived; survives attachment pruning)", map[string]any{
+			"launchId": str(""), "caseId": str(""), "name": str(""), "unit": str(""),
+			"count": num("points in the run"),
+			"min":   map[string]any{"type": "number", "description": "number series only"},
+			"max":   map[string]any{"type": "number"}, "mean": map[string]any{"type": "number"},
+			"p95":     map[string]any{"type": "number", "description": "nearest-rank"},
+			"firstAt": num("epoch ms"), "lastAt": num("epoch ms"),
+		}),
+		"MetricSeries": obj("Series query result", map[string]any{
+			"metric": ref("MetricRegistryItem"), "groupBy": str("group key in use"),
+			"series": arr(ref("MetricSeriesGroup")), "runs": arr(ref("MetricRunSummary")),
+			"total": num("points matched (pre-limit)"),
+		}),
+		"ChartPrefBody": obj("Chart preference body: query drives the series call, option renders it (ECharts option JSON, JSON-safe subset)", map[string]any{
+			"query": obj("", map[string]any{
+				"group_by": str("dim.<k> | env.<k> | label.<name> | param.<name> | tag"),
+				"filters":  map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
+			}),
+			"option": map[string]any{"type": "object", "description": "ECharts option JSON — functions/eval-like strings rejected"},
+		}),
+		"ChartView": obj("Chart preference view", map[string]any{
+			"name": str(""), "type": str("number | state | categorical"), "scalar": boo("single value per run (gauge default)"),
+			"stored": ref("ChartPrefBody"), "invalid": boo("stored pref failed validation — default in effect"),
+			"effective": ref("ChartPrefBody"), "default": ref("ChartPrefBody"),
+		}),
 	}
 }

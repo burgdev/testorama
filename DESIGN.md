@@ -131,8 +131,10 @@ brings real dev-tool character and excellent tabular figures
   chrome (headers, drawers); inherits text color, always correct contrast. 1.5rem in
   header contexts; clearspace ≥ 25% of mark height.
 * **Color mark (`assets/logo.svg`)** — controlled surfaces only: favicon, social cards,
-  login/about. **Favicon (`assets/favicon.svg`)** self-adapts via in-SVG
-  `prefers-color-scheme` (deep-teal stop lifts to spring on dark).
+  login/about, **and the web app's sidebar brand header — the single brand moment of
+  the app chrome, at 1.5rem, mono everywhere else in the shell**. **Favicon
+  (`assets/favicon.svg`)** self-adapts via in-SVG `prefers-color-scheme` (deep-teal
+  stop lifts to spring on dark).
 
 ## Color semantics (normative)
 

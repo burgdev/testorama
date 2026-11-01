@@ -261,10 +261,10 @@ const ordered = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 10px;
+  height: var(--tor-control-h);
+  padding: 0 var(--tor-control-pad-x);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
+  border-radius: var(--tor-control-radius);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;

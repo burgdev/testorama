@@ -86,6 +86,10 @@ const summary = computed(() =>
   align-items: center;
   gap: var(--tor-space-3);
   min-width: 0;
+  /* narrow cards: the numeric readout wraps onto its own line instead of
+   * squeezing the bar to nothing (review D4). */
+  flex-wrap: wrap;
+  row-gap: var(--tor-space-1);
 }
 .bar {
   height: 6px;
@@ -93,7 +97,10 @@ const summary = computed(() =>
   overflow: hidden;
   display: flex;
   background: var(--color-border-subtle);
-  flex: none;
+  /* the bar yields first when space runs out (never pushes the card wide),
+   * but keeps a visible track floor */
+  flex: 0 1 120px;
+  min-width: 24px;
 }
 .seg {
   height: 100%;
@@ -120,6 +127,9 @@ const summary = computed(() =>
   color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
   white-space: nowrap;
+  /* counters are numeric data: tabular figures everywhere (review D8) */
+  font-variant-numeric: tabular-nums;
+  flex: none;
 }
 .n {
   color: var(--color-text-primary);

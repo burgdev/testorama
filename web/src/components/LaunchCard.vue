@@ -87,6 +87,10 @@ const emit = defineEmits<{ open: [id: string] }>()
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
+  min-width: 0; /* flex child: shrink, never drive the card wide (D4) */
+}
+.card-head > * {
+  min-width: 0;
 }
 .livetag {
   display: inline-flex;
@@ -130,5 +134,12 @@ const emit = defineEmits<{ open: [id: string] }>()
   gap: var(--tor-space-3);
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
+  min-width: 0;
+}
+.card-foot > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

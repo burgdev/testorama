@@ -393,6 +393,40 @@ func (st *store) statsVersion(ctx context.Context, launch string) (int64, error)
 	return v.Int64, nil
 }
 
+// attStamp is the attachment freshness input for the ETag/memo (add-ui-
+// complete fix): (row count, max stored_at) over the launch's attachment
+// rows. Attachment linkage does NOT move launch counters or result_seq —
+// a result's declared ref links to a blob that arrives in a LATER batch
+// (spec 02/05 out-of-order tolerance) — so without this input a memoized
+// snapshot would keep serving stale attachment lists (and stale missed
+// flags) forever. One cheap aggregate per freshness check.
+func (st *store) attStamp(ctx context.Context, launch string) (int64, int64, error) {
+	var count, maxStored sql.NullInt64
+	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
+		SELECT COUNT(*), MAX(stored_at) FROM attachments WHERE launch_id = ?`), launch).
+		Scan(&count, &maxStored)
+	if err != nil {
+		return 0, 0, fmt.Errorf("reports: attachment stamp: %w", err)
+	}
+	return count.Int64, maxStored.Int64, nil
+}
+
+// attachmentByHash reads one attachment row by blob hash (live lookup —
+// no memo; the attachment URL answers from current DB+storage state, so
+// late-arriving blobs serve immediately).
+func (st *store) attachmentByHash(ctx context.Context, launch, hash string) (AttachmentRow, bool) {
+	var a AttachmentRow
+	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
+		SELECT name, mime, size, hash, ref FROM attachments
+		WHERE launch_id = ? AND hash = ? LIMIT 1`), launch, hash).
+		Scan(&a.Name, &a.Mime, &a.Size, &a.Hash, &a.Ref)
+	if err != nil {
+		return a, false
+	}
+	a.Mime = metrics.NormalizeServeMime(a.Mime)
+	return a, true
+}
+
 // sortedKeys is the deterministic map-iteration helper for stable JSON.
 func sortedKeys[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))

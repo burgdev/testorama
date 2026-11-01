@@ -1,0 +1,391 @@
+<script setup lang="ts">
+/**
+ * Cases (add-ui-complete P4): the stable case registry — list with
+ * current status, runs, flaky% + muted badges, RSQL filter; click opens
+ * the case detail (history timeline + status-over-time chart).
+ */
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '@/api/client'
+import type { CaseItem, ListEnvelope } from '@/api/types'
+import { relTime } from '@/lib/format'
+import { flakyShare, healthRank } from '@/lib/caseHealth'
+import StatusChip from '@/components/StatusChip.vue'
+import FilterBar from '@/components/FilterBar.vue'
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import ErrorState from '@/components/ErrorState.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TorIcon from '@/components/TorIcon.vue'
+
+const route = useRoute()
+const router = useRouter()
+
+const project = computed(() => (route.params.project as string) ?? '')
+const filter = computed(() => (route.query.filter as string) ?? '')
+const order = computed(() => (route.query.order as string) ?? 'last_seen:desc')
+
+function patchQuery(patch: Record<string, string | undefined>) {
+  const q: Record<string, string> = {}
+  for (const [k, v] of Object.entries({ ...route.query, ...patch })) {
+    if (v !== undefined && v !== '') q[k] = String(v)
+  }
+  router.replace({ query: q })
+}
+
+const cases = ref<CaseItem[]>([])
+const total = ref(0)
+const loading = ref(false)
+const error = ref<Error | null>(null)
+const showMutedOnly = ref(false)
+let seq = 0
+
+async function fetchCases() {
+  const mySeq = ++seq
+  loading.value = true
+  error.value = null
+  try {
+    const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/cases`, {
+      params: { limit: 50, order: order.value, ...(filter.value ? { filter: filter.value } : {}) },
+    })
+    if (mySeq !== seq) return
+    cases.value = env.data
+    total.value = env.page?.total ?? env.data.length
+  } catch (err) {
+    if (mySeq !== seq) return
+    error.value = err as Error
+  } finally {
+    if (mySeq === seq) loading.value = false
+  }
+}
+
+watch(
+  () => [project.value, filter.value, order.value],
+  () => void fetchCases(),
+  { immediate: true },
+)
+onBeforeUnmount(() => seq++)
+
+/** Flaky badge: the maintained trailing-window share (flakyPct 0..1). */
+function flakyLabel(c: CaseItem): string {
+  if (c.flakyPct !== undefined && c.flakyPct > 0) {
+    return `flaky ${Math.round(c.flakyPct * 100)}%`
+  }
+  return c.flaky ? 'flaky' : ''
+}
+
+/** Flakiness micro-bar share for a case — ALWAYS a value (0 when the case
+ * never disagreed): every cell renders a bar, no '—' placeholders (D6). */
+function share(c: CaseItem): number {
+  return flakyShare(c)
+}
+
+/** Default sort = health (review D6): failing/broken first, then flaky,
+ * then indeterminate, then clean; newest activity breaks ties. Client-side
+ * over the fetched page (the registry API has no health order yet); an
+ * explicit ?order= always wins over the default (checked on the RAW query
+ * param — `order`'s computed bakes in the last_seen:desc default, so it
+ * can never distinguish "user asked" from "default"). */
+const healthSorted = computed(() => {
+  if (route.query.order) return cases.value // explicit order: keep server order
+  return [...cases.value].sort(
+    (a, b) => healthRank(a) - healthRank(b) || (b.lastSeen ?? 0) - (a.lastSeen ?? 0),
+  )
+})
+
+const shown = computed(() =>
+  showMutedOnly.value ? healthSorted.value.filter((c) => c.muted) : healthSorted.value,
+)
+const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
+</script>
+
+<template>
+  <section class="cases">
+    <header class="head">
+      <div>
+        <h1 class="title">
+          Cases
+        </h1>
+        <p
+          v-if="total"
+          class="subtitle tor-nums"
+        >
+          {{ total.toLocaleString() }} case{{ total === 1 ? '' : 's' }}<template v-if="mutedCount">
+            · {{ mutedCount.toLocaleString() }} muted
+          </template>
+        </p>
+      </div>
+      <button
+        class="muted-toggle"
+        :class="{ on: showMutedOnly }"
+        type="button"
+        :aria-pressed="showMutedOnly"
+        @click="showMutedOnly = !showMutedOnly"
+      >
+        <TorIcon
+          name="bell-off"
+          :size="13"
+        />
+        muted only
+      </button>
+    </header>
+
+    <FilterBar
+      :filter="filter"
+      @update:filter="(v) => patchQuery({ filter: v || undefined })"
+      @editing="() => {}"
+    />
+
+    <LoadingSkeleton v-if="loading && !cases.length" />
+    <ErrorState
+      v-else-if="error"
+      :message="error.message"
+      @retry="fetchCases()"
+    />
+    <EmptyState
+      v-else-if="!shown.length"
+      :title="filter ? 'No cases match this filter' : 'No cases yet'"
+      :hint="filter ? 'Loosen the filter or clear it to see everything.' : 'Upload results and the stable cases appear here.'"
+    />
+    <div
+      v-else
+      class="tablewrap"
+    >
+      <table
+        class="ctable"
+        data-testid="cases-table"
+      >
+        <thead>
+          <tr>
+            <th scope="col">
+              <span class="tor-sr">Status</span>
+            </th>
+            <th scope="col">
+              Case
+            </th>
+            <th scope="col">
+              Runs
+            </th>
+            <th scope="col">
+              Flakiness
+            </th>
+            <th scope="col">
+              Last seen
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="c in shown"
+            :key="c.id"
+            :data-case="c.id"
+            tabindex="0"
+            @click="router.push({ name: 'case-detail', params: { project: project, caseId: c.id } })"
+            @keydown.enter.prevent="router.push({ name: 'case-detail', params: { project: project, caseId: c.id } })"
+          >
+            <td>
+              <StatusChip
+                :status="c.currentStatus || 'unknown'"
+                compact
+              />
+            </td>
+            <td class="cname">
+              <div class="cname-main">
+                {{ c.name || c.fullName || c.stableKey }}
+              </div>
+              <div class="cname-full tor-mono">
+                {{ c.stableKey }}
+              </div>
+            </td>
+            <td class="tor-nums cruns">
+              {{ c.runs }}
+            </td>
+            <td class="cflake">
+              <!-- flakiness micro-bar: ALWAYS a quantitative value (0% =
+                   steady) — no '—' cells (review D6); muted rides inline. -->
+              <span
+                class="flakebar-wrap"
+                :title="`flaky in ${Math.round(share(c) * 100)}% of the trailing window's launches`"
+              >
+                <span
+                  class="flakebar"
+                  aria-hidden="true"
+                >
+                  <span
+                    class="flakebar-fill"
+                    :class="{ zero: share(c) === 0 }"
+                    :style="{ width: `${Math.max(3, Math.round(share(c) * 100))}%` }"
+                  />
+                </span>
+                <span class="tor-nums flakebar-num">{{ Math.round(share(c) * 100) }}%</span>
+              </span>
+              <span
+                v-if="flakyLabel(c)"
+                class="badge flaky"
+              >{{ flakyLabel(c) }}</span>
+              <span
+                v-if="c.muted"
+                class="badge muted"
+                title="An active mute suppresses this case's failures"
+              >muted</span>
+            </td>
+            <td class="tor-nums clast">
+              {{ relTime(c.lastSeen) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.cases {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-4);
+}
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--tor-space-4);
+  flex-wrap: wrap;
+}
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.subtitle {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+.muted-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 999px;
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.muted-toggle.on {
+  color: var(--color-nav-item-text-active);
+  background: var(--color-nav-item-bg-active);
+}
+.tablewrap {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  overflow-x: auto;
+  background: var(--color-bg-primary);
+}
+.ctable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tor-text-sm);
+}
+.ctable th {
+  text-align: left;
+  font-weight: 500;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-secondary);
+  white-space: nowrap;
+}
+.ctable td {
+  padding: 6px 12px;
+  height: var(--tor-row-height);
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.ctable tbody tr {
+  cursor: pointer;
+}
+.ctable tbody tr:hover {
+  background: var(--color-row-bg-hover);
+}
+.ctable tbody tr:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.ctable tbody tr:last-child td {
+  border-bottom: 0;
+}
+.cname {
+  max-width: 440px;
+}
+.cname-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-primary);
+}
+.cname-full {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cruns,
+.clast {
+  color: var(--color-text-secondary);
+}
+.cflake {
+  white-space: nowrap;
+}
+/* micro-bar: steady quantitative rendering of the flaky share (always a
+ * value, tabular figures; the 0% case keeps a visible empty track) */
+.flakebar-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.flakebar {
+  display: inline-block;
+  width: 64px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-control-bg-hover);
+  overflow: hidden;
+  vertical-align: middle;
+}
+.flakebar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--color-status-broken-text);
+}
+.flakebar-fill.zero {
+  background: var(--color-status-passed-text);
+}
+.flakebar-num {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+}
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--tor-text-xs);
+  margin-left: 4px;
+}
+.badge.flaky {
+  color: var(--color-status-broken-text);
+  background: color-mix(in srgb, var(--color-status-broken-text) 10%, transparent);
+}
+.badge.muted {
+  color: var(--color-text-muted);
+  background: var(--color-control-bg-hover);
+}
+</style>

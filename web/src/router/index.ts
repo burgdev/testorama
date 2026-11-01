@@ -28,6 +28,12 @@ export const router = createRouter({
     },
     { path: '/p/:project/live', name: 'live', component: () => import('@/views/LiveView.vue') },
     { path: '/p/:project/triage', name: 'triage', component: () => import('@/views/TriageView.vue') },
+    { path: '/p/:project/cases', name: 'cases', component: () => import('@/views/CasesView.vue') },
+    {
+      path: '/p/:project/cases/:caseId',
+      name: 'case-detail',
+      component: () => import('@/views/CaseDetailView.vue'),
+    },
     { path: '/p/:project/reports', name: 'reports', component: () => import('@/views/ReportsView.vue') },
     { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') },

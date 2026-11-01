@@ -52,6 +52,7 @@ func (s *Server) initAuth() {
 	if mode == config.AuthNone {
 		s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{
 			Mode: mode, Log: s.log, IPRatePerMin: s.opt.IPRatePerMin,
+			TrustedProxies: s.trust,
 		})
 		return
 	}
@@ -88,8 +89,16 @@ func (s *Server) initAuth() {
 		AnonymousRead:        s.cfg.AnonymousRead,
 		ResolveUploadProject: s.resolveUploadProject,
 		IPRatePerMin:         s.opt.IPRatePerMin,
+		TrustedProxies:       s.trust,
 		Log:                  s.log,
 	})
+}
+
+// clientIP resolves the request's client IP: the peer address, or the
+// X-Forwarded-For client when the peer is a trusted proxy (add-tls).
+// Nil trust (the default) keeps the peer exactly as before the knob.
+func (s *Server) clientIP(r *http.Request) string {
+	return s.trust.ClientIP(r.RemoteAddr, r.Header.Get("X-Forwarded-For"))
 }
 
 // settingsAuditHook bridges settings changes into the audit writer.

@@ -688,9 +688,13 @@ type CaseItem struct {
 	LastSeen          int64  `json:"lastSeen,omitempty"`
 	Runs              int64  `json:"runs"`
 	Flaky             bool   `json:"flaky"`
-	Muted             bool   `json:"muted"`
-	P50               int64  `json:"durationP50,omitempty"`
-	P95               int64  `json:"durationP95,omitempty"`
+	// FlakyPct (add-ui-complete): the maintained trailing-window flaky share
+	// (0..1, case_aggregates.flaky_pct) — the cases view renders it as a
+	// percent badge. Bool Flaky stays the API-stable all-time flag.
+	FlakyPct float64 `json:"flakyPct,omitempty"`
+	Muted    bool    `json:"muted"`
+	P50      int64   `json:"durationP50,omitempty"`
+	P95      int64   `json:"durationP95,omitempty"`
 }
 
 const caseCols = `c.id, c.stable_key, c.key_kind, c.name, c.full_name, c.first_seen_launch_id,
@@ -786,7 +790,9 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 		// (same nearest-rank values the maintenance computed from the
 		// per-launch latest durations — no per-request result scan).
 		"COALESCE((SELECT a.duration_p50 FROM case_aggregates a WHERE a.case_id = c.id), 0), " +
-		"COALESCE((SELECT a.duration_p95 FROM case_aggregates a WHERE a.case_id = c.id), 0)"
+		"COALESCE((SELECT a.duration_p95 FROM case_aggregates a WHERE a.case_id = c.id), 0), " +
+		// add-ui-complete: trailing-window flaky share (0..1) for the cases view badge
+		"COALESCE((SELECT a.flaky_pct FROM case_aggregates a WHERE a.case_id = c.id), 0)"
 	if len(exprs) > 0 {
 		sel += ", " + strings.Join(exprs, ", ")
 	}
@@ -819,7 +825,7 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 		}
 		targets := []any{&it.ID, &it.StableKey, &it.KeyKind, &it.Name, &it.FullName,
 			&it.FirstSeenLaunchID, &it.FirstSeen, &cur, &lastSeen, &it.Runs, &flaky, &muted,
-			&it.P50, &it.P95}
+			&it.P50, &it.P95, &it.FlakyPct}
 		targets = append(targets, ptrs...)
 		if err := rows.Scan(targets...); err != nil {
 			return nil, nil, "", s.internalQ(err)

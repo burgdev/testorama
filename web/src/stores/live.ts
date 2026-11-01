@@ -9,9 +9,18 @@
  * fallback after repeated failures (proxy-stripped SSE is detected
  * automatically — no client config).
  *
+ * ONE CONNECTION, MANY CONSUMERS (add-ui-complete): several views can ride
+ * the same stream (the live grid and the launches table both listen to
+ * project.<id>) — subscribe() registers a consumer with its own topic
+ * scope and callbacks; the connection's topic set is the union of all
+ * consumers' topics, and the transport runs only while at least one
+ * consumer is subscribed. Frames fan out to the consumers whose topics
+ * match (project.<id> matches the frame's project, launch.<id> its launch,
+ * '*' everything); the arrivals feed stays a global, view-agnostic log.
+ *
  * Pause/resume: while paused, frames are tracked (lastEventId advances)
- * but not applied; resume triggers a state refetch through the registered
- * callback so the view true-ups instead of replaying a backlog.
+ * but not applied; resume triggers a state refetch through every
+ * consumer's onResume so views true-up instead of replaying a backlog.
  */
 import { defineStore } from 'pinia'
 import type { LiveEvent } from '@/api/types'
@@ -98,10 +107,36 @@ const POLL_INTERVAL_MS = 3000
  *  swings both ways (review R6). */
 const SSE_REPROBE_EVERY_POLLS = 5
 
+/** One subscriber on the shared connection. */
+export interface LiveConsumer {
+  /** topic scope: project.<id>, launch.<id>, '*' (frames fan out by match) */
+  topics: string[]
+  /** every frame whose topic matches this consumer's scope */
+  onEvent?: (ev: LiveEvent) => void
+  /** refetch advisory: connect established, polling fallback engaged,
+   *  pause resumed, or resume:reset — true-up, don't replay */
+  onResume?: () => void
+}
+
 interface LiveOptions {
   fetcher?: Fetcher
   /** key auth header value ('' = anonymous demo mode) */
   apiKey?: () => string
+}
+
+/** topicMatch: does a frame belong to a consumer with these topics?
+ *  The server already filtered the stream by the connection's union; this
+ *  is the per-consumer scoping so a launches-table consumer never reacts
+ *  to another project's frames. */
+export function topicMatch(topics: string[], ev: LiveEvent): boolean {
+  if (topics.length === 0 || topics.includes('*')) return true
+  const project = typeof ev.data.project === 'string' ? ev.data.project : ''
+  const launch = typeof ev.data.launch === 'string' ? ev.data.launch : ''
+  return topics.some((t) => {
+    if (t === 'project.' + project && project) return true
+    if (t === 'launch.' + launch && launch) return true
+    return false
+  })
 }
 
 export const useLiveStore = defineStore('live', {
@@ -116,7 +151,8 @@ export const useLiveStore = defineStore('live', {
     _failStreak: 0,
     _pollTimer: null as null | ReturnType<typeof setInterval>,
     _pollTicks: 0,
-    _onResume: null as null | (() => void),
+    _consumers: [] as (LiveConsumer & { _id: number })[],
+    _nextConsumerId: 1,
     _fetcher: null as null | Fetcher,
     _apiKey: null as null | (() => string),
     /** lifecycle flag: conn is the DISPLAY state, _running owns stop() */
@@ -129,36 +165,71 @@ export const useLiveStore = defineStore('live', {
 
   actions: {
     /**
-     * Start (or restart) the stream for a set of topics. Calls
-     * onResume(trueUp) whenever a refetch is advisable: initial connect,
-     * polling fallback engagement, and manual resume.
+     * Subscribe a consumer to the shared stream. Starts the connection on
+     * the first consumer; widens the connection's topic set (reconnect,
+     * resume marker preserved) when a consumer adds topics. Returns the
+     * unsubscribe function — the connection drops with the last consumer.
      */
-    start(topics: string[], onResume: () => void, opts: LiveOptions = {}) {
-      this.stop()
-      this._running = true
-      this._topics = topics
-      this._onResume = onResume
-      this._fetcher = opts.fetcher ?? ((i, init) => fetch(i, init))
-      this._apiKey = opts.apiKey ?? null
-      this.conn = 'connecting'
-      void this.connect()
+    subscribe(c: LiveConsumer, opts: LiveOptions = {}): () => void {
+      const consumer = { ...c, _id: this._nextConsumerId++ }
+      this._consumers.push(consumer)
+      if (opts.fetcher && !this._fetcher) this._fetcher = opts.fetcher
+      if (opts.apiKey && !this._apiKey) this._apiKey = opts.apiKey
+      const union = unionTopics(this._consumers)
+      const topicsChanged =
+        !this._running || union.length !== this._topics.length || union.some((t, i) => t !== this._topics[i])
+      this._topics = union
+      if (!this._running) {
+        this._running = true
+        this.conn = 'connecting'
+        void this.connect()
+      } else if (topicsChanged) {
+        // Widen/narrow the live connection's scope; the resume marker lets
+        // the server replay what the new topics produced while we rewire.
+        this._haltTransport()
+        this.conn = 'connecting'
+        void this.connect()
+      }
+      return () => this._unsubscribe(consumer._id)
+    },
+
+    _unsubscribe(id: number) {
+      this._consumers = this._consumers.filter((c) => c._id !== id)
+      this._topics = unionTopics(this._consumers)
+      if (this._consumers.length === 0) {
+        this.stop()
+        return
+      }
+      // The connection keeps its (possibly wider) topic set: narrowing
+      // would drop other consumers' frames mid-stream for no gain — the
+      // per-consumer match already scopes dispatch.
+    },
+
+    /** Test/back-compat shim: one anonymous consumer. */
+    start(topics: string[], onResume: () => void, opts: LiveOptions = {}): () => void {
+      return this.subscribe({ topics, onResume }, opts)
     },
 
     stop() {
+      this._haltTransport()
       this._running = false
-      if (this._stop) this._stop()
-      this._stop = null
-      if (this._pollTimer) clearInterval(this._pollTimer)
-      this._pollTimer = null
       this._failStreak = 0
       this.conn = 'idle'
     },
 
+    /** Transport teardown without touching consumer state. */
+    _haltTransport() {
+      if (this._stop) this._stop()
+      this._stop = null
+      if (this._pollTimer) clearInterval(this._pollTimer)
+      this._pollTimer = null
+    },
+
     setPaused(p: boolean) {
       this.paused = p
-      if (!p && this._onResume) {
+      if (!p) {
         // State may have moved under the pause: true-up, don't replay.
-        this._onResume()
+        for (const c of this._consumers) c.onResume?.()
       }
     },
 
@@ -178,7 +249,7 @@ export const useLiveStore = defineStore('live', {
       }
       const ev: LiveEvent = { id: frame.id, event: frame.event, data }
       if (frame.event === 'resume:reset') {
-        this._onResume?.()
+        for (const c of this._consumers) c.onResume?.()
         return
       }
       if (this.paused) {
@@ -212,15 +283,21 @@ export const useLiveStore = defineStore('live', {
           })
           if (this.arrivals.length > MAX_ARRIVALS) this.arrivals.length = MAX_ARRIVALS
           // lifecycle transitions need a fresh fetch (counters, cards)
-          this._onResume?.()
+          for (const c of this._consumers) if (topicMatch(c.topics, ev)) c.onResume?.()
           break
         case 'launch.progress':
-          // counters moved (server coalesces ≤1/s per launch): ask the view
-          // for a debounced true-up so live cards tick; no feed line.
-          this._onResume?.()
+          // counters moved (server coalesces ≤1/s per launch): consumers
+          // patch in place or debounce a true-up; no feed line.
+          for (const c of this._consumers) if (topicMatch(c.topics, ev)) c.onEvent?.(ev)
           break
         default:
           break
+      }
+      // Non-lifecycle frames still fan out to matching consumers (the
+      // launches table keys off launch.started/finished/progress; anything
+      // new needs no store change).
+      if (ev.event !== 'launch.progress') {
+        for (const c of this._consumers) if (topicMatch(c.topics, ev)) c.onEvent?.(ev)
       }
     },
 
@@ -243,7 +320,7 @@ export const useLiveStore = defineStore('live', {
           clearInterval(this._pollTimer)
           this._pollTimer = null
         }
-        this._onResume?.()
+        for (const c of this._consumers) c.onResume?.()
         const parser = new SSEParser()
         const reader = resp.body.getReader()
         const decoder = new TextDecoder()
@@ -290,9 +367,9 @@ export const useLiveStore = defineStore('live', {
       if (!this._running || this._pollTimer) return
       this.conn = 'polling'
       this._pollTicks = 0
-      this._onResume?.()
+      for (const c of this._consumers) c.onResume?.()
       this._pollTimer = setInterval(() => {
-        if (!this.paused) this._onResume?.()
+        if (!this.paused) for (const c of this._consumers) c.onResume?.()
         // every Nth tick, probe whether SSE works again; on success
         // connect() clears the timer and flips conn to 'live', on failure
         // _registerFailure sees the streak already ≥ threshold and we
@@ -305,3 +382,10 @@ export const useLiveStore = defineStore('live', {
     },
   },
 })
+
+/** unionTopics: sorted distinct topic list across consumers. */
+function unionTopics(consumers: { topics: string[] }[]): string[] {
+  const set = new Set<string>()
+  for (const c of consumers) for (const t of c.topics) set.add(t)
+  return [...set].sort()
+}

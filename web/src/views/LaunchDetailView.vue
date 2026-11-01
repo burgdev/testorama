@@ -4,8 +4,9 @@
  * table with status filter, report card (status endpoint → link or
  * embedded viewer; spec 06 routing decision).
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
 import type { LaunchDetail, ListEnvelope, ReportStatus, ResultItem } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
@@ -15,8 +16,10 @@ import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import ResultReportPane from '@/components/ResultReportPane.vue'
 
 const route = useRoute()
+const router = useRouter()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const launchId = computed(() => (route.params.launchId as string) ?? '')
@@ -101,8 +104,13 @@ function setStatusFilter(s: string) {
 
 watch(
   () => [project.value, launchId.value],
-  () => {
+  (_nv, ov) => {
     embeddedOpen.value = false
+    // Only an actual launch CHANGE drops the pane selection (the old
+    // launch's ?r= must not leak into the new one). The immediate run is
+    // the initial mount: a deep-linked ?r= is the payload, not a leak —
+    // stripping it there was the deep-link bug (review B3).
+    if (ov && route.query.r) closePane()
     void fetchDetail()
     void fetchResults()
     void fetchReport()
@@ -112,6 +120,8 @@ watch(
 onBeforeUnmount(() => {
   seq++
   rseq++
+  pseq++
+  paneMq?.removeEventListener('change', onPaneMq)
 })
 
 const STATUSES = ['failed', 'broken', 'passed', 'skipped', 'unknown'] as const
@@ -136,6 +146,18 @@ const otherProps = computed(() => {
     .sort()
 })
 
+/** The important few surfaced in the collapsed summary (review round 2):
+ *  who ran it (executor/build name) and where it ran (build url) — enough
+ *  context at a glance without opening the strip. */
+const IMPORTANT_KEYS = ['executor.name', 'build.name', 'build.url', 'build.order', 'branch']
+const importantProps = computed(() => {
+  if (!launch.value) return []
+  return IMPORTANT_KEYS.filter((k) => launch.value!.properties[k]).map((k) => ({
+    k,
+    v: String(launch.value!.properties[k]).replace(/^https?:\/\/[^/]+\//, '…/').slice(0, 60),
+  }))
+})
+
 const durationText = computed(() => {
   if (!launch.value?.startedAt) return ''
   const end = launch.value.endedAt ?? Date.now()
@@ -152,6 +174,88 @@ const reportHref = computed(() => {
   return ''
 })
 const reportIsExternal = computed(() => report.value?.mode === 'link')
+
+// --- per-result report pane (add-ui-complete) --------------------------------
+// Deep-linkable: ?r={resultId} opens the single-test report as a right
+// pane (>=1024px) or dialog (narrow). The pane keeps the list context —
+// clicking rows only patches the query, never navigates away.
+const paneResultId = computed(() => (route.query.r as string) ?? '')
+// Deep-linked ?r= can point at a result BEYOND the loaded pages (the
+// list caps at 50/page): when it's not local, fetch that one row by id
+// (the results endpoint filters on id==) instead of silently rendering
+// no pane while the query sits in the URL. Empty answer = honest miss.
+const paneExtra = ref<ResultItem | null>(null)
+const paneLoading = ref(false)
+const paneMissing = ref(false)
+const paneError = ref('')
+let pseq = 0
+const paneResult = computed(() => {
+  if (!paneResultId.value) return null
+  return results.value.find((r) => r.id === paneResultId.value) ?? paneExtra.value
+})
+/** any ?r= in the URL opens the pane surface (even while resolving) */
+const paneOpen = computed(() => !!paneResultId.value)
+
+async function resolvePaneResult() {
+  const id = paneResultId.value
+  if (!id) {
+    paneExtra.value = null
+    paneMissing.value = false
+    paneError.value = ''
+    paneLoading.value = false
+    return
+  }
+  if (resultsLoading.value) return // the list fetch re-triggers this watch when it lands
+  if (results.value.some((r) => r.id === id)) {
+    paneExtra.value = null
+    paneMissing.value = false
+    paneError.value = ''
+    return
+  }
+  const mySeq = ++pseq
+  paneLoading.value = true
+  paneError.value = ''
+  try {
+    const env = await api<ListEnvelope<ResultItem>>(
+      `/api/v1/projects/${project.value}/launches/${launchId.value}/results`,
+      { params: { filter: `id==${id}`, limit: 1 } },
+    )
+    if (mySeq !== pseq || paneResultId.value !== id) return
+    paneExtra.value = env.data[0] ?? null
+    paneMissing.value = env.data.length === 0
+  } catch (err) {
+    if (mySeq !== pseq || paneResultId.value !== id) return
+    paneExtra.value = null
+    paneMissing.value = false
+    paneError.value = (err as Error).message
+  } finally {
+    if (mySeq === pseq) paneLoading.value = false
+  }
+}
+watch([paneResultId, results, resultsLoading], () => void resolvePaneResult())
+
+const WIDE_PANE = 1024
+const paneWide = ref(true)
+let paneMq: MediaQueryList | null = null
+function onPaneMq() {
+  paneWide.value = !!paneMq?.matches
+}
+
+function openResult(r: ResultItem) {
+  if (paneResultId.value === r.id) return
+  router.replace({ query: { ...route.query, r: r.id } })
+}
+function closePane() {
+  const q = { ...route.query }
+  delete q.r
+  router.replace({ query: q })
+}
+
+onMounted(() => {
+  paneMq = window.matchMedia(`(min-width: ${WIDE_PANE}px)`)
+  paneWide.value = paneMq.matches
+  paneMq.addEventListener('change', onPaneMq)
+})
 </script>
 
 <template>
@@ -290,12 +394,36 @@ const reportIsExternal = computed(() => report.value?.mode === 'link')
         />
       </div>
 
-      <div class="columns">
-        <aside class="props">
-          <section
-            class="prop-group"
-            aria-label="Executor and build"
+      <!-- Executor & properties: a collapsed strip ABOVE the results (review
+           round 2) — the important ones surface in the summary, everything
+           else one click away; the results table + report pane take full width. -->
+      <details
+        class="props-strip"
+        data-testid="props-strip"
+      >
+        <summary>
+          <TorIcon
+            name="chevron-right"
+            :size="12"
+          />
+          <span class="props-summary">Executor &amp; properties</span>
+          <span
+            v-if="importantProps.length"
+            class="props-important"
           >
+            <span
+              v-for="p in importantProps"
+              :key="p.k"
+              class="prop-chip tor-mono"
+            >{{ p.k }}={{ p.v }}</span>
+          </span>
+          <span
+            v-else
+            class="props-none"
+          >none recorded</span>
+        </summary>
+        <div class="props-grid">
+          <section aria-label="Executor and build">
             <h2>Executor</h2>
             <dl v-if="executorKeys.length">
               <template
@@ -325,10 +453,7 @@ const reportIsExternal = computed(() => report.value?.mode === 'link')
               No executor metadata on this launch.
             </p>
           </section>
-          <section
-            class="prop-group"
-            aria-label="Launch properties"
-          >
+          <section aria-label="Launch properties">
             <h2>Properties</h2>
             <dl v-if="otherProps.length">
               <template
@@ -346,11 +471,22 @@ const reportIsExternal = computed(() => report.value?.mode === 'link')
               No properties recorded.
             </p>
           </section>
-        </aside>
+        </div>
+      </details>
 
-        <div class="results">
+      <div
+        class="results"
+        :class="{ 'with-pane': paneOpen && paneWide }"
+      >
+        <div class="results-main">
           <div class="results-head">
             <h2>Results <span class="tor-nums results-count">{{ resultsTotal.toLocaleString() }}</span></h2>
+            <p
+              v-if="paneOpen && paneWide"
+              class="results-hint"
+            >
+              click a row to open its report · this pane follows
+            </p>
             <div
               class="status-filters"
               role="group"
@@ -387,80 +523,94 @@ const reportIsExternal = computed(() => report.value?.mode === 'link')
             :title="statusFilter ? `No ${statusFilter} results` : 'No results'"
             :hint="statusFilter ? 'Clear the status filter to see all results.' : 'This launch has no ingested results.'"
           />
-          <table
+          <div
             v-else
-            class="rtable"
-            data-testid="results-table"
+            class="rtablewrap"
           >
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span class="tor-sr">Status</span>
-                </th>
-                <th scope="col">
-                  Test
-                </th>
-                <th scope="col">
-                  Duration
-                </th>
-                <th scope="col">
-                  When
-                </th>
-                <th scope="col">
-                  <span class="tor-sr">Badges</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="r in shownResults"
-                :key="r.id"
-                :data-result="r.id"
-              >
-                <td>
-                  <StatusChip
-                    :status="r.status"
-                    compact
-                  />
-                </td>
-                <td class="rname">
-                  <div class="rname-main">
-                    {{ r.name || r.fullName || r.stableKey }}
-                  </div>
-                  <div
-                    v-if="r.message"
-                    class="rmsg"
-                    :title="r.message"
+            <table
+              class="rtable"
+              data-testid="results-table"
+            >
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <span class="tor-sr">Status</span>
+                  </th>
+                  <th scope="col">
+                    Test
+                  </th>
+                  <th scope="col">
+                    Duration
+                  </th>
+                  <th
+                    scope="col"
+                    class="rwhen-h"
                   >
-                    {{ r.message }}
-                  </div>
-                </td>
-                <td class="tor-nums rdur">
-                  {{ humanDuration(r.duration) }}
-                </td>
-                <td class="tor-nums rwhen">
-                  {{ relTime(r.startMs || r.createdAt) }}
-                </td>
-                <td class="badges">
-                  <span
-                    v-if="r.flaky"
-                    class="badge flaky"
-                    title="Retries disagreed within this launch"
-                  >flaky</span>
-                  <span
-                    v-if="r.retryOf"
-                    class="badge retry"
-                    title="Retry of an earlier result"
-                  >retry</span>
-                  <span
-                    v-if="!r.isLatest"
-                    class="badge old"
-                    title="Superseded by a later retry"
-                  >latest: no</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                    When
+                  </th>
+                  <th scope="col">
+                    <span class="tor-sr">Badges</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="r in shownResults"
+                  :key="r.id"
+                  :data-result="r.id"
+                  class="clickable"
+                  :class="{ open: r.id === paneResultId }"
+                  tabindex="0"
+                  :aria-current="r.id === paneResultId ? 'true' : undefined"
+                  title="Open this test's report"
+                  @click="openResult(r)"
+                  @keydown.enter.prevent="openResult(r)"
+                >
+                  <td>
+                    <StatusChip
+                      :status="r.status"
+                      compact
+                    />
+                  </td>
+                  <td class="rname">
+                    <div class="rname-main">
+                      {{ r.name || r.fullName || r.stableKey }}
+                    </div>
+                    <div
+                      v-if="r.message"
+                      class="rmsg"
+                      :title="r.message"
+                    >
+                      {{ r.message }}
+                    </div>
+                  </td>
+                  <td class="tor-nums rdur">
+                    {{ humanDuration(r.duration) }}
+                  </td>
+                  <td class="tor-nums rwhen">
+                    {{ relTime(r.startMs || r.createdAt) }}
+                  </td>
+                  <td class="badges">
+                    <span
+                      v-if="r.flaky"
+                      class="badge flaky"
+                      title="Retries disagreed within this launch"
+                    >flaky</span>
+                    <span
+                      v-if="r.retryOf"
+                      class="badge retry"
+                      title="Retry of an earlier result"
+                    >retry</span>
+                    <span
+                      v-if="!r.isLatest"
+                      class="badge old"
+                      title="Superseded by a later retry"
+                    >latest: no</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <div
             v-if="canShowMore"
             class="rmore"
@@ -474,7 +624,120 @@ const reportIsExternal = computed(() => report.value?.mode === 'link')
             </button>
           </div>
         </div>
+
+        <!-- right pane (desktop): the single-test report beside the list.
+             Renders for ANY ?r= — resolving (loading), honest miss (result
+             pruned / stale link) and fetch error states included. -->
+        <aside
+          v-if="paneOpen && paneWide"
+          class="result-pane"
+          aria-label="Single-test report"
+        >
+          <ResultReportPane
+            v-if="paneResult"
+            :project="project"
+            :launch-id="launchId"
+            :result="paneResult"
+            :report-mode="report ? report.mode : 'unknown'"
+            :external-url="report?.url"
+            @close="closePane"
+          />
+          <div
+            v-else-if="paneLoading"
+            class="pane-state"
+            aria-busy="true"
+          >
+            Loading result…
+          </div>
+          <div
+            v-else
+            class="pane-state"
+            data-testid="pane-missing"
+          >
+            <template v-if="paneError">
+              <p class="pane-state-title">
+                Result unavailable
+              </p>
+              <p class="pane-state-hint">
+                {{ paneError }}
+              </p>
+              <button
+                class="pane-state-btn"
+                type="button"
+                @click="resolvePaneResult()"
+              >
+                Retry
+              </button>
+            </template>
+            <template v-else>
+              <p class="pane-state-title">
+                Result not found
+              </p>
+              <p class="pane-state-hint">
+                This link points at a result that is not in this launch — it may have
+                been pruned, or the link is stale.
+              </p>
+            </template>
+            <button
+              class="pane-state-btn"
+              type="button"
+              @click="closePane"
+            >
+              Close
+            </button>
+          </div>
+        </aside>
       </div>
+
+      <!-- dialog (narrow): same pane, modal placement -->
+      <NModal
+        v-if="paneOpen && !paneWide"
+        :show="true"
+        class="result-pane-modal"
+        @update:show="closePane"
+      >
+        <div
+          class="modal-body"
+          role="dialog"
+          aria-label="Single-test report"
+        >
+          <ResultReportPane
+            v-if="paneResult"
+            :project="project"
+            :launch-id="launchId"
+            :result="paneResult"
+            :report-mode="report ? report.mode : 'unknown'"
+            :external-url="report?.url"
+            @close="closePane"
+          />
+          <div
+            v-else-if="paneLoading"
+            class="pane-state"
+            aria-busy="true"
+          >
+            Loading result…
+          </div>
+          <div
+            v-else
+            class="pane-state"
+            data-testid="pane-missing"
+          >
+            <p class="pane-state-title">
+              Result not found
+            </p>
+            <p class="pane-state-hint">
+              This link points at a result that is not in this launch.
+            </p>
+            <button
+              class="pane-state-btn"
+              type="button"
+              @click="closePane"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </NModal>
     </template>
   </section>
 </template>
@@ -613,29 +876,70 @@ const reportIsExternal = computed(() => report.value?.mode === 'link')
   display: block;
 }
 
-.columns {
-  display: grid;
-  grid-template-columns: 280px 1fr;
-  gap: var(--tor-space-6);
-  align-items: start;
-}
-@media (max-width: 1100px) {
-  .columns {
-    grid-template-columns: 1fr;
-  }
-}
-.props {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-4);
-}
-.prop-group {
+/* Executor & properties strip (review round 2): collapsed above the
+ * results — important chips in the summary, full grid one click away. */
+.props-strip {
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
-  padding: var(--tor-space-3) var(--tor-space-4);
 }
-.prop-group h2 {
+.props-strip summary {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  min-height: var(--tor-row-height);
+  padding: 0 var(--tor-space-4);
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+  flex-wrap: wrap;
+}
+.props-strip summary::-webkit-details-marker {
+  display: none;
+}
+.props-strip summary:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.props-strip[open] summary .tor-icon-chevron {
+  transform: rotate(90deg);
+}
+.props-summary {
+  font-weight: 500;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+.props-important {
+  display: inline-flex;
+  gap: var(--tor-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.prop-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-control-radius);
+  background: var(--tor-chip-bg);
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.props-none {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.props-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--tor-space-6);
+  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-4);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.props-grid h2 {
   margin: 0 0 var(--tor-space-2);
   font-size: var(--tor-text-xs);
   font-weight: 600;
@@ -643,18 +947,18 @@ const reportIsExternal = computed(() => report.value?.mode === 'link')
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
 }
-.prop-group dl {
+.props-grid dl {
   margin: 0;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px var(--tor-space-3);
   font-size: var(--tor-text-xs);
 }
-.prop-group dt {
+.props-grid dt {
   color: var(--color-text-muted);
   white-space: nowrap;
 }
-.prop-group dd {
+.props-grid dd {
   margin: 0;
   min-width: 0;
   color: var(--color-text-primary);
@@ -680,6 +984,133 @@ const reportIsExternal = computed(() => report.value?.mode === 'link')
   margin: 0;
   font-size: var(--tor-text-sm);
   font-weight: 600;
+}
+.results-hint {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+
+/* --- per-result pane layout (add-ui-complete) --------------------------- */
+.results.with-pane {
+  display: grid;
+  /* User feedback: the pane needs MORE width, the list less — the pane is
+   * the focus surface (steps/errors/attachments), the list only picks. */
+  grid-template-columns: minmax(0, 1fr) minmax(480px, 46%);
+  gap: var(--tor-space-4);
+  align-items: start;
+}
+/* Reflow under the pane: the list gives up its widest discretionary column
+ * (When — relative time is recoverable from the pane/context) instead of
+ * clipping or overlapping it (review: pane overlapped the WHEN column). */
+.results.with-pane .rwhen,
+.results.with-pane .rwhen-h {
+  display: none;
+}
+.results.with-pane .rname {
+  max-width: 360px;
+}
+.results-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-3);
+}
+/* The table shrinks (not overflows) under the pane: long assertion
+ * messages scroll INSIDE the list box instead of pushing the grid wide
+ * and crowding the pane (user report: overlap + no room). */
+.rtablewrap {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+}
+.rtablewrap .rtable {
+  border: 0;
+}
+.result-pane {
+  position: sticky;
+  top: var(--tor-space-4);
+  max-height: calc(100vh - 120px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* One solid surface, never a floating overlay: the pane reads as a
+   * panel of the page, opaque in both themes (user report: "no
+   * background"). */
+  padding: var(--tor-space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+  box-shadow: 0 1px 8px rgb(0 0 0 / 8%);
+  overflow: hidden;
+}
+/* deep-link resolution states: loading / honest miss / fetch error */
+.pane-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-6) var(--tor-space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+  align-items: flex-start;
+}
+.pane-state-title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.pane-state-hint {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.pane-state-btn {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-control-radius);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.pane-state-btn:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+@media (max-width: 1023px) {
+  .results.with-pane {
+    grid-template-columns: 1fr;
+  }
+}
+.modal-body {
+  margin: 6vh auto 0;
+  width: min(720px, 94vw);
+  max-height: 86vh;
+  padding: var(--tor-space-3);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-raised);
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.clickable {
+  cursor: pointer;
+}
+.clickable:hover {
+  background: var(--color-row-bg-hover);
+}
+.clickable:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+tr.open td {
+  background: var(--color-nav-item-bg-active);
 }
 .results-count {
   color: var(--color-text-muted);

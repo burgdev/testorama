@@ -1,6 +1,8 @@
 package obs
 
 import (
+	"sync/atomic"
+
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/burgdev/testorama/internal/db"
@@ -40,6 +42,16 @@ type Metrics struct {
 	StorageOps *CappedCounterVec  // testorama_storage_ops_total{backend, op, outcome}
 	GCBlobs    prometheus.Counter // testorama_gc_deleted_blobs_total (GC job lands with add-storage-ops)
 
+	// storage quotas (add-storage-quotas): ledger-derived usage + the
+	// keep-rule-blocked flag, both set by the hourly quota job (the usage
+	// queries are two indexed SUMs — no storage-backend calls).
+	StorageUsage     *CappedGaugeVec // testorama_storage_usage_bytes{scope=global|project, project}
+	QuotaUnreachable *CappedGaugeVec // testorama_quota_unreachable{scope=global|project, project} (1 = keep rules keep the scope over quota)
+
+	// quotaRun is the last quota-job outcome for /api/v1/status (plain
+	// state, not a metric: the soft/unreachable flags are status fields).
+	quotaRun atomic.Pointer[QuotaRunState]
+
 	// audit surface (spec 11): one counter per audited action
 	AuditActions *CappedCounterVec // testorama_audit_actions_total{action}
 
@@ -52,6 +64,15 @@ type Metrics struct {
 
 	// the capped-series warning (never capped itself)
 	seriesCapped *prometheus.CounterVec // testorama_metric_series_capped_total{metric}
+}
+
+// QuotaRunState is the last quota-job outcome surfaced on /api/v1/status
+// (usage bytes themselves are computed live from the ledger; these are the
+// flags only the job can know).
+type QuotaRunState struct {
+	CheckedAtMS int64    `json:"checked_at_ms"`         // unix ms of the last quota pass
+	SoftOver    []string `json:"soft_over,omitempty"`   // scopes at/over the soft limit
+	Unreachable []string `json:"unreachable,omitempty"` // scopes keep rules keep over quota
 }
 
 // NewMetrics builds the M0 metric set. maxSeries <= 0 means DefaultMaxSeries;
@@ -109,6 +130,18 @@ func NewMetrics(d *db.DB, maxSeries int) *Metrics {
 		Help: "Blobs deleted by the storage GC sweep (job lands with add-storage-ops)"})
 	m.reg.MustRegister(m.GCBlobs)
 
+	gauge := func(name, help string, labels []string) *CappedGaugeVec {
+		v := prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: name, Help: help}, labels)
+		m.reg.MustRegister(v)
+		return &CappedGaugeVec{vec: v, name: name, lim: m.lim, capped: m.seriesCapped}
+	}
+	m.StorageUsage = gauge("testorama_storage_usage_bytes",
+		"Storage usage in bytes from the blob ledger (dedup-aware; scope=global is the fleet total, scope=project is the project's distinct-hash sum)",
+		[]string{"scope", "project"})
+	m.QuotaUnreachable = gauge("testorama_quota_unreachable",
+		"1 when a quota scope cannot reach its limit because keep rules protect everything deletable",
+		[]string{"scope", "project"})
+
 	m.AuditActions = cap("testorama_audit_actions_total",
 		"Audited actions, by action name (spec 08 audit surface)",
 		[]string{"action"})
@@ -130,6 +163,23 @@ func NewMetrics(d *db.DB, maxSeries int) *Metrics {
 // Registry exposes the product-plane registry (the /metrics handler and
 // the OTel Prometheus bridge).
 func (m *Metrics) Registry() *prometheus.Registry { return m.reg }
+
+// SetQuotaRunState records the last quota-job outcome (status endpoint).
+func (m *Metrics) SetQuotaRunState(s *QuotaRunState) {
+	if m == nil {
+		return
+	}
+	m.quotaRun.Store(s)
+}
+
+// QuotaRunState returns the last quota-job outcome (nil before the first
+// run or when this process runs no jobs).
+func (m *Metrics) QuotaRunState() *QuotaRunState {
+	if m == nil {
+		return nil
+	}
+	return m.quotaRun.Load()
+}
 
 // MaxSeries reports the configured cardinality cap.
 func (m *Metrics) MaxSeries() int { return m.lim.max }

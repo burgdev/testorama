@@ -1,0 +1,642 @@
+<script setup lang="ts">
+/**
+ * Case detail (add-ui-complete P4): identity header (status, flaky%,
+ * muted, mute/unmute action), the cross-launch history timeline (attempt
+ * rows grouped by launch), and the run strip — one row of status-colored
+ * dots in run order (review D3: replaces the 5-row status-category
+ * scatter; the domain is clamped to the data — no future padding, no
+ * legend; hover/touch a dot for the run's detail).
+ */
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { api } from '@/api/client'
+import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
+import { absTime, humanDuration, relTime } from '@/lib/format'
+import { useToastStore } from '@/stores/toast'
+import { runStripPoints } from '@/lib/caseHealth'
+import StatusChip from '@/components/StatusChip.vue'
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+import ErrorState from '@/components/ErrorState.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TorIcon from '@/components/TorIcon.vue'
+
+const route = useRoute()
+const toast = useToastStore()
+
+const project = computed(() => (route.params.project as string) ?? '')
+const caseId = computed(() => (route.params.caseId as string) ?? '')
+
+const detail = ref<CaseItem | null>(null)
+const history = ref<HistoryItem[]>([])
+const mutes = ref<Mute[]>([])
+const loading = ref(false)
+const error = ref<Error | null>(null)
+const muting = ref(false)
+const muteOpen = ref(false)
+const muteReason = ref('')
+const muteDays = ref('')
+let seq = 0
+
+async function loadAll() {
+  const mySeq = ++seq
+  loading.value = true
+  error.value = null
+  try {
+    const [h, m] = await Promise.all([
+      api<ListEnvelope<HistoryItem>>(`/api/v1/projects/${project.value}/cases/${caseId.value}/results`, {
+        params: { limit: 100, order: 'created:desc' },
+      }),
+      api<ListEnvelope<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
+        params: { case: caseId.value, all: '1', limit: 10 },
+      }).catch(() => ({ data: [] as Mute[] })),
+    ])
+    if (mySeq !== seq) return
+    history.value = h.data
+    mutes.value = m.data
+    // the case summary rides on the newest history row's context; fetch it
+    // from the cases list ADDRESSED by id — one row regardless of how old
+    // the case is (was a last_seen-ordered 200-row scan, which a deep link
+    // to an old case could fall off the end of, losing the badges)
+    try {
+      const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/cases`, {
+        params: { filter: `id==${caseId.value}`, limit: 1 },
+      })
+      if (mySeq !== seq) return
+      detail.value = env.data[0] ?? null
+    } catch {
+      /* badges are enhancement; the timeline still renders */
+    }
+  } catch (err) {
+    if (mySeq !== seq) return
+    error.value = err as Error
+  } finally {
+    if (mySeq === seq) loading.value = false
+  }
+}
+
+watch(
+  () => [project.value, caseId.value],
+  () => void loadAll(),
+  { immediate: true },
+)
+onBeforeUnmount(() => seq++)
+
+// --- triage: mute / unmute this case (add-ui-complete P3 surface) -----------
+const activeMute = computed(
+  () =>
+    mutes.value.find((m) => !m.until || m.until > Date.now()) ?? null,
+)
+const isMuted = computed(() => !!activeMute.value || !!detail.value?.muted)
+
+async function applyMute() {
+  if (!muteReason.value.trim()) {
+    toast.error('A mute needs a reason (auditable triage trail)')
+    return
+  }
+  muting.value = true
+  try {
+    let until: number | undefined
+    if (muteDays.value.trim()) {
+      const n = Number(muteDays.value)
+      if (!Number.isFinite(n) || n <= 0) throw new Error('until must be a positive number of days')
+      until = Date.now() + n * 24 * 3600 * 1000
+    }
+    await api(`/api/v1/projects/${project.value}/mutes`, {
+      method: 'POST',
+      body: { caseIds: [caseId.value], reason: muteReason.value.trim(), ...(until ? { until } : {}) },
+    })
+    toast.success(`Muted ${detail.value?.name || caseId.value.slice(0, 10)}${until ? ` until ${relTime(until)}` : ' (no expiry)'}`)
+    muteOpen.value = false
+    muteReason.value = ''
+    muteDays.value = ''
+    if (detail.value) detail.value.muted = true // optimistic
+    void loadAll()
+  } catch (err) {
+    toast.error(`Mute failed: ${(err as Error).message}`)
+  } finally {
+    muting.value = false
+  }
+}
+
+async function liftMute() {
+  if (!activeMute.value) return
+  const target = activeMute.value
+  muting.value = true
+  if (detail.value) detail.value.muted = false // optimistic
+  try {
+    await api(`/api/v1/projects/${project.value}/mutes/${target.id}`, { method: 'DELETE' })
+    toast.success('Mute lifted')
+    void loadAll()
+  } catch (err) {
+    if (detail.value) detail.value.muted = true // rollback
+    toast.error(`Unmute failed: ${(err as Error).message}`)
+  } finally {
+    muting.value = false
+  }
+}
+
+// --- run strip (review D3): one row, run order, clamped to the data --------
+
+const strip = computed(() => runStripPoints(history.value))
+const hovered = ref<number | null>(null)
+
+function runTitle(i: number): string {
+  const p = strip.value[i]
+  if (!p) return ''
+  const h = p.run
+  const ref = h.launch.externalRef || h.launch.title || h.launch.id.slice(0, 14)
+  return `${ref} · ${h.status} · ${absTime(h.createdAt)} · ${humanDuration(h.duration)}`
+}
+
+const flakyLabel = computed(() =>
+  detail.value?.flakyPct && detail.value.flakyPct > 0
+    ? `flaky ${Math.round(detail.value.flakyPct * 100)}%`
+    : detail.value?.flaky
+      ? 'flaky'
+      : '',
+)
+</script>
+
+<template>
+  <section class="cdetail">
+    <nav
+      class="crumbs"
+      aria-label="Breadcrumb"
+    >
+      <router-link
+        class="back"
+        :to="{ name: 'cases', params: { project } }"
+      >
+        <TorIcon
+          name="back"
+          :size="13"
+        /> Cases
+      </router-link>
+      <TorIcon
+        name="chevron-right"
+        :size="12"
+      />
+      <span class="tor-mono crumb-ref">{{ detail?.name || caseId.slice(0, 16) }}</span>
+    </nav>
+
+    <LoadingSkeleton v-if="loading && !history.length" />
+    <ErrorState
+      v-else-if="error"
+      :message="error.message"
+      @retry="loadAll()"
+    />
+    <template v-else>
+      <header class="head">
+        <div class="head-main">
+          <div class="head-line">
+            <StatusChip :status="detail?.currentStatus || history[0]?.status || 'unknown'" />
+            <span
+              v-if="flakyLabel"
+              class="badge flaky"
+            >{{ flakyLabel }}</span>
+            <span
+              v-if="isMuted"
+              class="badge muted"
+              :title="activeMute ? `muted: ${activeMute.reason}` : 'muted'"
+            >muted</span>
+          </div>
+          <h1 class="title">
+            {{ detail?.name || detail?.fullName || caseId }}
+          </h1>
+          <p class="meta tor-mono">
+            {{ detail?.fullName || detail?.stableKey || caseId }}
+          </p>
+          <p
+            v-if="detail"
+            class="meta tor-nums"
+          >
+            <!-- the count is the STRIP's dot count (one dot per retained
+                 run) — header and strip must agree (review B4). -->
+            {{ history.length }} runs · first seen {{ relTime(detail.firstSeen) }} · p50 {{ humanDuration(detail.durationP50 || 0) }} · p95 {{ humanDuration(detail.durationP95 || 0) }}
+          </p>
+        </div>
+        <div class="head-actions">
+          <template v-if="isMuted">
+            <button
+              class="action"
+              type="button"
+              :disabled="muting || !activeMute"
+              @click="liftMute"
+            >
+              <TorIcon
+                name="play"
+                :size="13"
+              />
+              Unmute
+            </button>
+          </template>
+          <template v-else>
+            <button
+              class="action"
+              type="button"
+              @click="muteOpen = !muteOpen"
+            >
+              <TorIcon
+                name="pause"
+                :size="13"
+              />
+              Mute…
+            </button>
+          </template>
+        </div>
+      </header>
+
+      <!-- mute form (reason required, optional expiry — spec 12) -->
+      <form
+        v-if="muteOpen"
+        class="muteform"
+        data-testid="mute-form"
+        @submit.prevent="applyMute"
+      >
+        <label>
+          <span>Reason</span>
+          <input
+            v-model="muteReason"
+            type="text"
+            placeholder="why is this case muted? (required, auditable)"
+            class="minput"
+            data-testid="mute-reason"
+          >
+        </label>
+        <label class="until">
+          <span>Until (days, empty = no expiry)</span>
+          <input
+            v-model="muteDays"
+            type="text"
+            inputmode="numeric"
+            placeholder="7"
+            class="minput"
+          >
+        </label>
+        <button
+          class="action primary"
+          type="submit"
+          :disabled="muting"
+        >
+          {{ muting ? 'Muting…' : 'Apply mute' }}
+        </button>
+      </form>
+
+      <div class="chart-card">
+        <div class="card-title-row">
+          <h2 class="card-title">
+            Runs over time
+          </h2>
+          <p
+            v-if="history.length"
+            class="card-sub tor-nums"
+          >
+            {{ history.length }} run{{ history.length === 1 ? '' : 's' }} · oldest → newest
+          </p>
+        </div>
+        <p
+          v-if="!history.length"
+          class="empty-note"
+        >
+          No retained results yet.
+        </p>
+        <div
+          v-else
+          class="runstrip-wrap"
+          data-testid="case-run-strip"
+        >
+          <div
+            class="runstrip"
+            role="img"
+            :aria-label="`${history.length} runs, oldest to newest: ${history.map((h) => h.status).join(', ')}`"
+          >
+            <template
+              v-for="(p, i) in strip"
+              :key="p.run.id"
+            >
+              <span
+                class="run-dot"
+                :class="p.run.status"
+                :style="{ left: `${(p.frac * 100).toFixed(2)}%` }"
+                :title="runTitle(i)"
+                :data-status="p.run.status"
+                @mouseenter="hovered = i"
+                @mouseleave="hovered = null"
+              />
+            </template>
+          </div>
+          <p class="runstrip-edge tor-nums">
+            {{ absTime(strip[0]?.run.createdAt ?? 0) }} · {{ absTime(strip.at(-1)?.run.createdAt ?? 0) }}
+          </p>
+        </div>
+      </div>
+
+      <div class="timeline-card">
+        <h2 class="card-title">
+          History <span class="tor-nums">{{ history.length }}</span>
+        </h2>
+        <EmptyState
+          v-if="!history.length"
+          title="No history"
+          hint="This case has no retained results."
+        />
+        <ul
+          v-else
+          class="timeline"
+          data-testid="case-history"
+        >
+          <li
+            v-for="h in history"
+            :key="h.id"
+            class="trow"
+            :data-result="h.id"
+          >
+            <StatusChip
+              :status="h.status"
+              compact
+            />
+            <div class="tmain">
+              <router-link
+                class="tlaunch tor-mono"
+                :to="{ name: 'launch-detail', params: { project: project, launchId: h.launch.id } }"
+                :title="h.launch.title || h.launch.externalRef || h.launch.id"
+              >{{ h.launch.externalRef || h.launch.title || h.launch.id.slice(0, 14) }}</router-link>
+              <span
+                v-if="h.message"
+                class="tmsg"
+                :title="h.message"
+              >{{ h.message }}</span>
+              <span
+                v-if="h.retryOf"
+                class="tbadge"
+              >retry</span>
+              <span
+                v-if="!h.isLatest"
+                class="tbadge"
+              >superseded</span>
+            </div>
+            <span class="tmeta tor-nums">
+              {{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}
+            </span>
+          </li>
+        </ul>
+      </div>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.cdetail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-4);
+}
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.back:hover {
+  color: var(--color-link-text-hover);
+}
+.crumb-ref {
+  color: var(--color-text-secondary);
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--tor-space-4);
+  flex-wrap: wrap;
+}
+.head-line {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  margin-bottom: var(--tor-space-2);
+}
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.meta {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+  overflow-wrap: anywhere;
+}
+.head-actions {
+  display: flex;
+  gap: var(--tor-space-2);
+}
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.action:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.action.primary {
+  background: var(--color-intent-primary-bg);
+  border-color: transparent;
+  color: var(--color-intent-primary-on-bg);
+}
+.muteform {
+  display: flex;
+  gap: var(--tor-space-3);
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: var(--tor-space-3) var(--tor-space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+}
+.muteform label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.muteform .until {
+  min-width: 180px;
+}
+.minput {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.muteform label:not(.until) .minput {
+  min-width: 320px;
+}
+.chart-card,
+.timeline-card {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+  padding: var(--tor-space-3) var(--tor-space-4);
+}
+.card-title {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+.card-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--tor-space-3);
+  margin-bottom: var(--tor-space-3);
+}
+.card-title-row .card-title {
+  margin: 0;
+}
+.card-sub {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+/* run strip: ONE row of dots in run order; the time domain is clamped to
+ * the data (first dot at 0%, last at 100% — no future padding). Hover/
+ * focus a dot for the run's detail; statuses carry their own hues and the
+ * dots are duplicated in the aria-label (never color alone). */
+.runstrip-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.runstrip {
+  position: relative;
+  height: 44px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.run-dot {
+  position: absolute;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--color-bg-primary);
+  transform: translateX(-50%);
+  cursor: default;
+}
+.run-dot.passed {
+  background: var(--color-status-passed-text);
+}
+.run-dot.failed {
+  background: var(--color-status-failed-text);
+}
+.run-dot.broken {
+  background: var(--color-status-broken-text);
+}
+.run-dot.skipped {
+  background: var(--color-status-skipped-text);
+}
+.run-dot.unknown {
+  background: var(--color-status-unknown-text);
+}
+.runstrip-edge {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.empty-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.trow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: var(--tor-text-sm);
+}
+.trow:last-child {
+  border-bottom: 0;
+}
+.tmain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--tor-space-2);
+}
+.tlaunch {
+  color: var(--color-text-primary);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tlaunch:hover {
+  color: var(--color-link-text);
+  text-decoration: underline;
+}
+.tmsg {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
+}
+.tbadge {
+  padding: 0 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.tmeta {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
+}
+</style>

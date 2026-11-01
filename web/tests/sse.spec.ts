@@ -2,11 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { SSEParser, parseSSEChunk, useLiveStore } from '@/stores/live'
 
-/** Build a fetch Response whose body streams the given chunks. */
-function sseResponse(chunks: string[], init?: { status?: number; delayMs?: number }) {
+/** Build a fetch Response whose body streams the given chunks. The
+ *  optional signal mirrors native fetch semantics: abort errors the body
+ *  with an AbortError (the store's widening teardown relies on it). */
+function sseResponse(chunks: string[], init?: { status?: number; delayMs?: number; signal?: AbortSignal }) {
   const encoder = new TextEncoder()
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      if (init?.signal) {
+        const aborted = () => controller.error(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+        if (init.signal.aborted) {
+          aborted()
+          return
+        }
+        init.signal.addEventListener('abort', aborted, { once: true })
+      }
       for (const c of chunks) {
         if (init?.delayMs) await new Promise((r) => setTimeout(r, init.delayMs))
         controller.enqueue(encoder.encode(c))
@@ -80,9 +90,9 @@ describe('live store over a mock stream', () => {
     const trueUp = vi.fn()
     const stream = [
       'id: 10\nevent: result.ingested\ndata: {"launch":"L1","status":"failed","name":"test_login"}\n\n',
-      'id: 11\nevent: launch.started\ndata: {"launch":"L2","title":"nightly"}\n\n',
+      'id: 11\nevent: launch.started\ndata: {"launch":"L2","project":"acme","title":"nightly"}\n\n',
     ]
-    await store.start(['project.acme'], trueUp, {
+    store.subscribe({ topics: ['project.acme'], onResume: trueUp }, {
       fetcher: async () => sseResponse(stream),
     })
     await vi.advanceTimersByTimeAsync(50)
@@ -95,11 +105,46 @@ describe('live store over a mock stream', () => {
     store.stop()
   })
 
+  it('one connection, many consumers: frames fan out by topic scope', async () => {
+    const store = useLiveStore()
+    let connects = 0
+    const frames = [
+      'id: 1\nevent: launch.progress\ndata: {"launch":"L1","project":"acme","total":3}\n\n',
+      'id: 2\nevent: launch.progress\ndata: {"launch":"L9","project":"other","total":7}\n\n',
+      'id: 3\nevent: launch.started\ndata: {"launch":"L2","project":"acme","title":"t"}\n\n',
+    ].join('')
+    const fetcher = async (_u: string, init?: RequestInit) => {
+      connects++
+      // the FIRST connection is torn down by the widen (frames it buffered
+      // die with the abort — the real server's Last-Event-ID replay is what
+      // makes widening lossless); the WIDENED second connect carries frames
+      return sseResponse(connects === 2 ? [frames] : [], { signal: init?.signal ?? undefined })
+    }
+    const acme: string[] = []
+    const other: string[] = []
+    const unsubA = store.subscribe(
+      { topics: ['project.acme'], onEvent: (ev) => acme.push(String(ev.data.launch)) },
+      { fetcher },
+    )
+    // A second consumer on the same project widens the connection's topic
+    // union (one reconnect) — never a second connection per consumer.
+    const unsubB = store.subscribe({ topics: ['project.other'], onEvent: (ev) => other.push(String(ev.data.launch)) })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(connects).toBeGreaterThanOrEqual(2)
+    // the project-scoped consumer saw ONLY its frames…
+    expect(acme).toEqual(['L1', 'L2'])
+    // …and the other consumer only the other project's
+    expect(other).toEqual(['L9'])
+    unsubA()
+    unsubB()
+    expect(store.conn).toBe('idle') // last consumer out drops the connection
+  })
+
   it('sends Last-Event-ID on reconnect after a clean server EOF', async () => {
     const store = useLiveStore()
     const seenHeaders: (string | undefined)[] = []
     let calls = 0
-    await store.start(['project.acme'], () => {}, {
+    store.subscribe({ topics: ['project.acme'] }, {
       fetcher: async (_url, init) => {
         calls++
         seenHeaders.push((init?.headers as Record<string, string> | undefined)?.['Last-Event-ID'])
@@ -116,7 +161,7 @@ describe('live store over a mock stream', () => {
   it('drops frames while paused but advances the resume marker', async () => {
     const store = useLiveStore()
     store.setPaused(true)
-    await store.start(['project.acme'], () => {}, {
+    store.subscribe({ topics: ['project.acme'] }, {
       fetcher: async () =>
         sseResponse(['id: 20\nevent: result.ingested\ndata: {"launch":"L1","name":"p"}\n\n']),
     })
@@ -130,7 +175,7 @@ describe('live store over a mock stream', () => {
   it('falls back to polling after repeated connection failures', async () => {
     const store = useLiveStore()
     let failures = 0
-    await store.start(['project.acme'], () => {}, {
+    store.subscribe({ topics: ['project.acme'] }, {
       fetcher: async () => {
         failures++
         throw new Error('connection refused')
@@ -158,7 +203,7 @@ describe('live store over a mock stream', () => {
         }),
         { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
       )
-    await store.start(['project.acme'], () => {}, {
+    store.subscribe({ topics: ['project.acme'] }, {
       fetcher: async () => {
         attempts++
         // first 4 attempts fail (→ polling); the 5th is the re-probe hit

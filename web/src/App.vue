@@ -30,6 +30,7 @@ const nav = [
   { name: 'launches', label: 'Launches', icon: 'list' },
   { name: 'live', label: 'Live', icon: 'radio' },
   { name: 'triage', label: 'Triage', icon: 'shield' },
+  { name: 'cases', label: 'Cases', icon: 'layers' },
   { name: 'reports', label: 'Reports', icon: 'file' },
 ] as const
 
@@ -146,10 +147,12 @@ function onKeyChange() {
           :to="project ? `/p/${project}/launches` : '/'"
           aria-label="Testorama home"
         >
+          <!-- the color mark: the sidebar header is the one controlled brand
+               moment (DESIGN.md logo system); mono everywhere else. -->
           <img
-            src="/logo_mono.svg"
-            width="20"
-            height="20"
+            src="/logo.svg"
+            width="24"
+            height="24"
             alt=""
             aria-hidden="true"
           >

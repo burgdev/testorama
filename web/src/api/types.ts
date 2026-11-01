@@ -116,6 +116,164 @@ export interface ReportStatus {
   history_policy?: string
 }
 
+/** GET /api/v1/projects/{p}/launches/{l}/results/{r}/attachments (add-ui-complete) */
+export interface AttachmentInfo {
+  name: string
+  mime: string
+  size: number
+  hash: string
+  missed: boolean
+  /** viewer attachment URL (strict inline allowlist; active types download) */
+  url: string
+}
+
+/** the synthesized per-result viewer detail (report-viewer …/data/test-results/{id}.json)
+ *  — the dataset the single-test pane renders (add-ui-complete review). */
+export interface ViewerAttachmentLink {
+  id: string
+  name: string
+  originalFileName?: string
+  ext?: string
+  contentType?: string
+  contentLength?: number
+  missed?: boolean
+}
+
+export interface ViewerStep {
+  stepId?: string
+  name: string
+  status?: string
+  type?: string
+  parameters?: { name: string; value: unknown }[]
+  steps?: ViewerStep[]
+  /** attachment children ride the same steps array with type 'attachment' */
+  link?: ViewerAttachmentLink
+}
+
+export interface ViewerLabel {
+  name: string
+  value: string
+}
+
+export interface ViewerLink {
+  name?: string
+  url: string
+  type?: string
+}
+
+export interface ResultDetail {
+  id: string
+  name: string
+  fullName?: string
+  status: string
+  start: number
+  stop: number
+  duration: number
+  historyId?: string
+  flaky?: boolean
+  muted?: boolean
+  known?: boolean
+  isRetry?: boolean
+  retry?: boolean
+  retriesCount?: number
+  labels: ViewerLabel[]
+  groupedLabels: Record<string, string[]>
+  parameters?: { name: string; value: unknown }[]
+  links?: ViewerLink[]
+  steps: ViewerStep[]
+  error: { message?: string; trace?: string }
+  testCase?: { id: string; name?: string; fullName?: string }
+  history: { id: string; name?: string; status: string; timestamp: number; duration: number }[]
+  retries: { id: string; name?: string; status: string; start: number; duration: number }[]
+  breadcrumbs: string[][]
+  attachments: { used?: boolean; link: ViewerAttachmentLink }[]
+}
+
+/** GET /api/v1/projects/{p}/cases items */
+export interface CaseItem {
+  id: string
+  stableKey: string
+  keyKind: string
+  name?: string
+  fullName?: string
+  firstSeenLaunchId?: string
+  firstSeen: number
+  currentStatus?: Status
+  lastSeen?: number
+  runs: number
+  flaky: boolean
+  /** trailing-window flaky share 0..1 (maintained case aggregate) */
+  flakyPct?: number
+  muted: boolean
+  durationP50?: number
+  durationP95?: number
+}
+
+/** GET /api/v1/projects/{p}/cases/{c}/results items (history timeline) */
+export interface HistoryItem extends ResultItem {
+  launch: {
+    id: string
+    externalRef?: string
+    title?: string
+    lifecycle: Lifecycle
+    verdict?: Verdict
+    createdAt: number
+  }
+}
+
+/** triage surface (spec 12) */
+export interface TriageSuggestion {
+  id: string
+  projectId: string
+  kind: 'fingerprint' | 'scope'
+  fingerprint?: string
+  defectId?: string
+  caseId: string
+  resultId: string
+  category: string
+  state: string
+  sampleStatus?: string
+  sampleMessage?: string
+  sampleTrace?: string
+  occurrences: number
+  firstSeenAt: number
+  lastSeenAt: number
+  resolvedAt?: number
+  resolvedBy?: string
+}
+
+export interface Defect {
+  id: string
+  projectId: string
+  title: string
+  state: string
+  category: string
+  fingerprint?: string
+  message?: string
+  createdBy: string
+  createdAt: number
+  updatedAt: number
+  fixedAt?: number
+  verifiedAt?: number
+  occurrences: number
+  lastOccurrenceAt?: number
+  caseCount?: number
+  scopeCount?: number
+}
+
+export interface Mute {
+  id: string
+  projectId: string
+  caseId: string
+  caseName?: string
+  scope?: string
+  reason: string
+  until?: number
+  defectId?: string
+  createdBy: string
+  createdAt: number
+}
+
 export interface PageInfo {
   limit: number
   offset?: number

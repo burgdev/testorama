@@ -274,7 +274,7 @@ func TestGoldenFetchContract(t *testing.T) {
 	var attHash string
 	for i := range snap.Results {
 		for _, a := range snap.Results[i].Attachments {
-			rc, row, ok := syn.Attachment(e.ctx, snap, a.Hash)
+			rc, row, ok := syn.AttachmentLive(e.ctx, launch, a.Hash)
 			if !ok {
 				t.Errorf("attachment %s (%s) does not resolve", a.Hash, a.Name)
 				continue
@@ -289,7 +289,7 @@ func TestGoldenFetchContract(t *testing.T) {
 	if attHash == "" {
 		t.Fatal("fixture attachment not found in results")
 	}
-	if _, _, ok := syn.Attachment(e.ctx, snap, "deadbeef"); ok {
+	if _, _, ok := syn.AttachmentLive(e.ctx, launch, "deadbeef"); ok {
 		t.Error("unknown attachment hash must not resolve")
 	}
 
@@ -414,7 +414,12 @@ func TestGoldenTreeShapes(t *testing.T) {
 		if len(atts) != 1 {
 			t.Fatalf("failed attempt attachments = %v, want the screenshot", detail["attachments"])
 		}
-		link := atts[0].(map[string]any)
+		// The viewer item shape is {used, link: {…}} — link fields nested.
+		item, _ := atts[0].(map[string]any)
+		link, _ := item["link"].(map[string]any)
+		if link == nil {
+			t.Fatalf("attachment item = %v, want the {used, link} wrapper shape", item)
+		}
 		if link["missed"] != false {
 			t.Errorf("stored attachment must not be missed: %v", link)
 		}
@@ -718,7 +723,7 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 	if st.SynthesisOK != "partial" {
 		t.Errorf("synthesis_ok = %q, want partial", st.SynthesisOK)
 	}
-	if _, _, ok := syn.Attachment(e.ctx, snap, hash); ok {
+	if _, _, ok := syn.AttachmentLive(e.ctx, launch, hash); ok {
 		t.Error("pruned attachment must not stream")
 	}
 	data, err := snap.Data("data/test-results/" + resultID + ".json")
@@ -726,13 +731,21 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 		t.Fatal(err)
 	}
 	var detail struct {
+		// the viewer item shape: {used, link: {…}} — the link fields (incl.
+		// missed) live UNDER link (the flat shape crashed the vendored view)
 		Attachments []struct {
-			Missed bool `json:"missed"`
+			Link struct {
+				Missed bool   `json:"missed"`
+				ID     string `json:"id"`
+			} `json:"link"`
 		} `json:"attachments"`
 	}
 	_ = json.Unmarshal(data, &detail)
-	if len(detail.Attachments) != 1 || !detail.Attachments[0].Missed {
-		t.Errorf("attachment link = %+v, want missed=true", detail.Attachments)
+	if len(detail.Attachments) != 1 || !detail.Attachments[0].Link.Missed {
+		t.Errorf("attachment link = %+v, want link.missed=true", detail.Attachments)
+	}
+	if detail.Attachments[0].Link.ID != hash {
+		t.Errorf("attachment link.id = %q, want the blob hash %q", detail.Attachments[0].Link.ID, hash)
 	}
 }
 

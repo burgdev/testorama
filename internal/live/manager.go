@@ -434,19 +434,26 @@ func (m *Manager) emitActivity(e outboxEvt) {
 // emitProgress diffs live-launch counters and sends coalesced
 // launch.progress frames (≤1/s per launch; pending diffs always flush).
 func (m *Manager) emitProgress(ctx context.Context) error {
+	// Full counters ride the frame (add-ui-complete): the launches table
+	// patches rows in place from the payload — total alone could not tick
+	// the status counters or pass rate.
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
-		`SELECT id, project_id, result_seq, cnt_total FROM launches WHERE lifecycle = 'live'`))
+		`SELECT id, project_id, result_seq, cnt_total, cnt_passed, cnt_failed,
+		        cnt_broken, cnt_skipped, cnt_unknown
+		 FROM launches WHERE lifecycle = 'live'`))
 	if err != nil {
 		return err
 	}
 	type liveLaunch struct {
-		id, project string
-		seq, total  int64
+		id, project                                   string
+		seq, total                                    int64
+		passed, failed, broken, skipped, unknownCount int64
 	}
 	var live []liveLaunch
 	for rows.Next() {
 		var l liveLaunch
-		if err := rows.Scan(&l.id, &l.project, &l.seq, &l.total); err != nil {
+		if err := rows.Scan(&l.id, &l.project, &l.seq, &l.total,
+			&l.passed, &l.failed, &l.broken, &l.skipped, &l.unknownCount); err != nil {
 			_ = rows.Close()
 			return err
 		}
@@ -473,7 +480,9 @@ func (m *Manager) emitProgress(ctx context.Context) error {
 			st.seq, st.total, st.pending = l.seq, l.total, false
 			st.lastSent = time.Now()
 			f := Frame{Event: "launch.progress", LaunchID: l.id, ProjectID: l.project,
-				Data: mustJSON(map[string]any{"launch": l.id, "seq": l.seq, "total": l.total})}
+				Data: mustJSON(map[string]any{"launch": l.id, "project": l.project, "seq": l.seq, "total": l.total,
+					"passed": l.passed, "failed": l.failed, "broken": l.broken,
+					"skipped": l.skipped, "unknown": l.unknownCount})}
 			m.progMu.Unlock()
 			m.broadcast(f)
 			m.progMu.Lock()

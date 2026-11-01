@@ -121,10 +121,16 @@ const loaderCSS = `    .allure-app-loader {
     }
 `
 
-const loaderHTML = `  <div class="allure-app-loader" aria-label="loading report">
+const loaderHTML = `  <div id="allure-app-loader" class="allure-app-loader" aria-label="loading report">
     <div class="allure-app-loader__spinner"></div>
   </div>
 `
+
+// The id is LOAD-BEARING (review B1 root cause): the vendored app lifts the
+// loader with document.getElementById("allure-app-loader")?.remove() once
+// the layout mounts. Without it the light-gray overlay sat at z-index
+// 2147483647 over a fully-rendered report on EVERY mount — the pane looked
+// like an infinite spinner while the report was complete underneath.
 
 func htmlEsc(s string) string {
 	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&#34;", "'", "&#39;")

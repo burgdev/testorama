@@ -90,7 +90,7 @@ func TestNilSafety(t *testing.T) {
 	m.StorageOp("fs", "get", nil)
 	m.StorageOp("fs", "get", errors.New("x"))
 	m.AuditAction("key.create")
-	m.JobFinishedEvent("gc", "ok", "1")
+	m.JobFinishedEvent("gc", "ok", 1.5)
 	var c *CappedCounterVec
 	c.Inc("p")
 	var h *CappedHistogramVec

@@ -218,3 +218,62 @@ func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
 		t.Errorf("is_latest = %s, want aa-new-result.json (newer execution)", latest)
 	}
 }
+
+// TestIngestFilePropsReuploadUpdates: environment.properties re-uploads
+// must UPDATE source=file launch properties in place (ON CONFLICT DO
+// UPDATE). A CI retry reusing the launch ref re-sends the file with the
+// new ci.exit_code — with DO NOTHING the launch kept attempt 1's value
+// forever, so the retry's real outcome never showed in property filters.
+func TestIngestFilePropsReuploadUpdates(t *testing.T) {
+	s := newBareService(t)
+	ctx := context.Background()
+	envProps := func(exit string) FileInput {
+		return FileInput{Name: "environment.properties",
+			Content: []byte("ci.exit_code=" + exit + "\nci.duration_ms=42000\n")}
+	}
+	upload := func(f FileInput) *BatchResult {
+		t.Helper()
+		res, aerr := s.IngestBatch(ctx, BatchRequest{
+			Project: "proj", ExternalRef: "ci-retry#7", Files: []FileInput{f},
+		})
+		if aerr != nil {
+			t.Fatalf("IngestBatch: %d %s (%s)", aerr.Status, aerr.Message, aerr.Code)
+		}
+		return res
+	}
+
+	// Attempt 1 fails (exit 7); attempt 2 (same ref) passes (exit 0).
+	res1 := upload(envProps("7"))
+	res2 := upload(envProps("0"))
+	if res2.LaunchID != res1.LaunchID {
+		t.Fatalf("same external ref reused launch %s, got %s", res1.LaunchID, res2.LaunchID)
+	}
+
+	propValue := func(key, source string) string {
+		t.Helper()
+		var v string
+		if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT value FROM launch_properties WHERE launch_id = ? AND key = ? AND source = ?`),
+			res1.LaunchID, key, source).Scan(&v); err != nil {
+			t.Fatalf("launch_property %s (%s): %v", key, source, err)
+		}
+		return v
+	}
+	if got := propValue("ci.exit_code", "file"); got != "0" {
+		t.Errorf("ci.exit_code after re-upload = %q, want \"0\" (attempt 2 supersedes attempt 1)", got)
+	}
+	if got := propValue("ci.duration_ms", "file"); got != "42000" {
+		t.Errorf("ci.duration_ms after re-upload = %q, want the fresh value", got)
+	}
+
+	// One row per (launch, key, source): the update must not duplicate.
+	var n int
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM launch_properties WHERE launch_id = ? AND key = 'ci.exit_code'`),
+		res1.LaunchID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("ci.exit_code rows = %d, want 1", n)
+	}
+}
