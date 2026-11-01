@@ -12,3 +12,7 @@
   Same pattern can later serve openapi-v1.json at /schemas/openapi.v1.json.
 - Custom domain (testorama.burgdev.ch) is operator-side: DNS CNAME + GitHub
   Pages custom-domain setting; a docs note records it.
+
+## Serving (revised: GitHub-first)
+
+Canonical: cdn.jsdelivr.net/gh/burgdev/testorama@v1/schemas/config.v1.json (version pinning is the win: @v1 floats, @v1.2.3 pins — exported configs validate against their shipping schema). Fallbacks: raw.githubusercontent + Pages /schemas/ copy. testorama.app = optional defensive registration, CNAME later; one-constant flip.
