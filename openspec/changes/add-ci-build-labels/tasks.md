@@ -6,9 +6,12 @@
 - [ ] 1.3 build.yml (new): BUILD:cli -> goreleaser snapshot 5 targets ->
       upload-artifact (14d) -> github-script comment upsert (marker, last-5);
       closed-event artifact cleanup
-- [ ] 1.4 release.yml + just release --pre: two tag shapes, prerelease path
-      (no promotion/docs), next-N computation from existing tags; cliff
-      tag_pattern x5 extended; guard updated
+- [ ] 1.4 release.yml + just release --pre: two tag shapes, prerelease path =
+      goreleaser BUILD only (no gh release) + run-artifacts + ghcr rc tag (no
+      promotion/docs); next-N computation from existing tags; cliff tag_pattern
+      x5 extended; guard updated
+- [ ] 1.5 changelog fold: stable cut removes same-version rc sections (union,
+      dedup by PR #); rc sections carry the auto pre-release note line
 
 ## 2. Docs + verify
 

@@ -14,10 +14,20 @@
   of last 5 entries: sha short, targets, artifact link, `gh run download`
   command); 'closed' event deletes the run artifacts (wodore cleanup pattern).
 - Prerelease numbering: `just release --pre rc` = level arg still explicit;
-  next N = max(existing vX.Y.Z-rc.*)+1 within the TARGET version; cliff section
-  header shows the prerelease tag verbatim; stable cut later re-sections
-  everything since the last STABLE tag into vX.Y.Z (prerelease sections remain
-  in history — Keep-a-Changelog-compatible).
+  next N = max(existing vX.Y.Z-rc.*)+1 within the TARGET version.
+- Prereleases NEVER create a GitHub Release object: no gh release for rc/beta/alpha
+  tags — binaries attach to the workflow run (gh run download, like BUILD:cli) and
+  the ghcr vX.Y.Z-rc.N image is the install path. goreleaser runs BUILD only for
+  prerelease shapes (release step skipped); release notes for the RC are the
+  changelog section, nowhere else.
+- CHANGELOG lifecycle: each rc gets its own transient section
+  `## [X.Y.Z-rc.N] - date` with an auto-note line directly under the header:
+  `> Pre-release (rc) — not the stable cut; artifacts on the CI run, image tagged
+  vX.Y.Z-rc.N`. rc.N+1 gets a NEW section (diff since rc.N — reviewers see what
+  changed between RCs); nothing is overwritten. The FINAL stable cut FOLDS all
+  same-version rc sections into the single `## [X.Y.Z]` section (union of entries,
+  dedup by PR number, rc sections removed) — the long-run changelog shows stable
+  sections only; rc sections exist transiently while RCs iterate.
 - release.yml guard: two accepted shapes ^v\d+\.\d+\.\d+$ and
   ^v\d+\.\d+\.\d+-(rc|beta|alpha)\.\d+$; prerelease path skips
   X.Y/latest/edge promotion + docs deploy; release notes via cliff --tag <tag>.

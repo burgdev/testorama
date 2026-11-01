@@ -17,9 +17,9 @@ stable cut.
 - **Prereleases**: `just release --pre rc|beta|alpha [level]` computes the next
   vX.Y.Z-rc.N from existing tags, tags it, changelog section rendered as its own
   prerelease version; release.yml splits: stable vX.Y.Z = full flow (X.Y/latest
-  promotion, docs deploy), prerelease = binaries + ghcr vX.Y.Z-rc.N ONLY (no
-  promotion tags, no docs deploy), GitHub Release marked pre-release
-  (goreleaser prerelease:auto already in place); cliff tag_pattern (x5 configs)
+  promotion, docs deploy, GitHub Release), prerelease = build + run-artifacts +
+  ghcr vX.Y.Z-rc.N ONLY — NO GitHub Release object for prereleases, no promotion
+  tags, no docs deploy; cliff tag_pattern (x5 configs)
   extended to semver-prerelease shape; strict-tag guard updated to two shapes.
 - labels.yml: BUILD:docker, BUILD:cli (uppercase — trigger modifiers like
   BREAKING/INTERNAL); docs/how-to/release.md gains PR-build-labels +

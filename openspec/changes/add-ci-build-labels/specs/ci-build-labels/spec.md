@@ -17,11 +17,19 @@ built only when the merged PR carried BUILD:docker.
 - **THEN** no edge image is built or pushed
 
 ### Requirement: Prerelease flow
-`just release --pre <channel>` SHALL create the next semver prerelease tag with
-its own changelog section, and CI SHALL publish prerelease artifacts and a
-pre-release-marked GitHub Release without promotion tags or docs deploys.
+`just release --pre <channel>` SHALL create the next semver prerelease tag whose
+changelog section carries an auto pre-release note, CI SHALL publish prerelease
+artifacts on the workflow run and a ghcr image WITHOUT creating a GitHub Release
+or promotion tags, and the final stable cut SHALL fold all same-version
+prerelease sections into one stable section.
 
 #### Scenario: RC cut
 - **WHEN** `just release --pre rc minor` runs with no existing vX.Y.Z-rc tags
-- **THEN** v0.3.0-rc.1 is tagged, its changelog section exists, and pushing it
-  publishes binaries + ghcr v0.3.0-rc.1 as a pre-release with no X.Y/latest tags
+- **THEN** v0.3.0-rc.1 is tagged, its changelog section exists with the
+  pre-release note under the header, and pushing it publishes run-artifact
+  binaries + ghcr v0.3.0-rc.1 with NO GitHub Release and no X.Y/latest tags
+
+#### Scenario: rc2 then stable fold
+- **WHEN** rc.2 is cut (new section, rc.1 untouched) and later v0.3.0 stable lands
+- **THEN** all v0.3.0-rc.* sections are folded into the single `## [0.3.0]`
+  section (entries unioned, deduped by PR number) and the auto notes are gone
