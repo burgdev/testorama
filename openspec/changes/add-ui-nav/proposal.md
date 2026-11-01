@@ -1,0 +1,33 @@
+## Why
+
+User's Allure TestOps reference round (screenshots + walkthrough): the nav vocabulary
+and project flow should match what TestOps users expect; the filter builder should be
+the chip-based pattern (TestOps and the PoC's proven UX); the defects overview should
+carry TestOps-depth provenance and per-launch health bars.
+
+## What Changes
+
+- Nav restructure: **Test cases** (renamed from Cases; first item), **Test runs**
+  (UI label for launches — API/DB keep `launch`, documented), **Defects** (renamed
+  view with tabs: Open defects / Queue / Mutes), Reports, Settings; Dashboards slot
+  reserved. TestOps nav order adopted.
+- Project flow: landing screen selecting a project when none in URL (>1 project:
+  picker; 1 project: auto-redirect); prominent project selector in the top bar
+  (breadcrumb-style, TestOps pattern).
+- **Filter builder rewrite** (replaces current FilterBar affordance): chip pairs
+  (field chip + bright value chip), `+` adds, popover per chip = search + checkbox
+  value list + "No value" toggle + Filter conditions submenu (AND/OR); free RSQL
+  stays as power mode. Same suggest API underneath.
+- **Defects overview depth** (extends the master-detail pane): per-launch stacked
+  red/green health bars, "created from launch X / last found at launch Y"
+  provenance lines, Open|Closed lifecycle tabs, inline affected-cases counts,
+  sortable columns, bulk-select.
+- DESIGN.md: shared-status-dialect position documented (Allure-true colors are
+  deliberate; own-identity via teal accent + type) + one teal-emphasis pass
+  (nav/empty-states).
+
+## Capabilities
+
+### New Capabilities
+- `ui-nav`: TestOps-informed navigation vocabulary, project flow, chip filter
+  builder, defects overview depth

@@ -62,3 +62,4 @@ Queue additions (approved):
 - add-ui-complete (SPECCED, DISPATCHED) — P0 dropdown fix, per-test report pane, attachments, triage actions, cases view
 - add-config-schema (SPECCED) — Taplo/JSON-Schema editor support for testorama.toml, generated from the mirror struct
 - add-cli-restructure (SPECCED — absorbs add-cli-flags) — verb groups get/set/triage + admin, two-level help, pflag; dispatch after add-tls frees serve.go
+- add-ui-nav (SPECCED — TestOps-informed nav/project flow/chip filters/defects depth) — after ui-complete + cli-restructure
