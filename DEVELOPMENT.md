@@ -1,4 +1,7 @@
-# Cut a release
+
+# Developing Testorama
+
+## Cutting a release
 
 One command prepares a release locally, one push publishes it. Changelog
 entries are PR titles — already changelog-ready by PR convention — grouped
