@@ -88,7 +88,7 @@ normalizer upgrades (03 drift rules); synthesized history reflects aggregates at
 * `postprocess_report(launch, report_manifest)`: after render, before storage — e.g. inject
   company analytics, strip env details, sign the report dir.
 * **Execution locus (normative):** hooks run wherever rendering runs. Sidecar path: the host
-  invokes hooks (07). CI path: `testorama publish` fetches the project's registered hook
+  invokes hooks (07). CI path: `testorama upload` fetches the project's registered hook
   config (renderer plugin list + postprocess endpoints) and invokes postprocess itself over
   HTTP; unreachable from the CI network → hook skipped, flagged `hooks_skipped` in report
   metadata + launch event. npm renderer plugins install identically in both paths.

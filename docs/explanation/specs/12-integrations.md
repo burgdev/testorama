@@ -134,3 +134,14 @@ contract keeps core egress-free.
    per-defect) — UI affordance later.
 2. Bi-directional status (comment on issue when case goes green)? Policy-gated, v1.x.
 3. Dedup across trackers (same root cause filed twice)? Merge action exists; automation later.
+
+## Integration secret storage (decision, post-1.0)
+
+GUI-entered secrets (tracker tokens: GitLab/Jira/GitHub) seal via an
+internal/secrets Keeper — envelope encryption, the Grafana/Gitea pattern:
+AES-256-GCM (stdlib), master key from TESTORAMA_SECRET_KEY (_FILE variant for
+docker secrets), AAD binds name+version, key_id column enables rotation (lazy
+re-encrypt walker on the jobs registry). Default keeper: env-key; optional
+vault-transit/KMS keepers later behind the same interface. Ciphertext-only at
+rest, write-only over the API (masked last4), never in logs, never in state
+snapshots (excluded by design in add-state-snapshots).

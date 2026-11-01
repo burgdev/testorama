@@ -104,3 +104,12 @@ never in events, logs, snapshots, or JS-action contexts (checked by lint rule in
 2. Per-property visibility policies (hide device serials from viewers)? Defer; audit field
    exists on properties.
 3. SCIM provisioning (ReportPortal sells this; TestOps has it)? Far future, plugin.
+
+## Identity federation (decision, post-1.0)
+
+Full user management is never implemented in-process. Testorama is an OIDC
+relying party (coreos/go-oidc v3): any IdP works (Keycloak, Authentik, Zitadel,
+Auth0, Entra). LDAP/SAML are connector concerns of the IdP — companion guides
+document Dex/Zitadel sidecars for sites that need them; the binary speaks OIDC
+only. Local users (schema 00002) remain the minimal fallback for small teams.
+No embedded IdP, no direct LDAP client — identity is deliberately externalized.
