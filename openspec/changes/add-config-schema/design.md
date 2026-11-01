@@ -43,5 +43,12 @@ schemas/ keeps BOTH spellings committed:
   the current schema under the release tag before tagging (every schema state
   that ever shipped is in git history forever; raw.githubusercontent and jsDelivr
   @exact URLs stay valid even decades later)
+- config.latest.json — ALWAYS the current generated schema regardless of major
+  (updated by just config-schema; equals the current major float during v1).
+  For development/exploration and pre-release testing ONLY — a major bump can
+  invalidate it against older configs, so exported files keep pinning
+  config.v{major}.json. Dev loop: point editors at
+  raw.githubusercontent.com/burgdev/testorama/main/schemas/config.latest.json
+  (raw is fine for single-user dev; Pages/Fastly is the canonical serving)
 - Consumers: @v1 = float file via range resolution (or read the committed major
   file directly), @v1.2.3 = exact snapshot, plus the Pages /schemas/ copy.
