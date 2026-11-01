@@ -6,6 +6,11 @@
 - [ ] 1.3 Result-row click -> right pane (dialog <1024px) + deep-link ?r=
 - [ ] 1.4 External-report launches: pane shows the external link card instead
 
+- [ ] 1.5 Live launches table: SSE-driven in-place patching (counters,
+      lifecycle, verdict) + debounced refetch on arrivals/grouping; Auto pill
+      (default on, Page-visibility aware); manual refresh; pause on filter
+      edit focus (no table churn under the cursor)
+
 ## 2. P2-P4
 
 - [ ] 2.1 Results API attachment list + UI chips (type icons, image/text
