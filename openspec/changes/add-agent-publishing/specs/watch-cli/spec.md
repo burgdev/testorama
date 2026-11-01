@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Live agent
-`testorama agent` SHALL watch a results directory and upload files as they appear
+`testorama watch` SHALL watch a results directory and upload files as they appear
 (debounced, batched, idempotent), heartbeat while watching, and explicitly finish the
 launch at exit.
 

@@ -13,7 +13,7 @@ idempotency, the transform pipeline, attachments, size limits, agent protocol.
 |---|---|---|---|
 | **Batch upload** `POST /api/v1/projects/{p}/uploads` (zip or multipart) | no | none (curl) | default; end-of-run |
 | **Shared-volume watcher** (server watches bind-mounted dirs) | yes | none (mount) | single-node CI (Jenkins/compose) |
-| **Agent** `testorama agent` (single static binary, npm shim, GH Action, Jenkins step) | yes | one binary | distributed CI (GH Actions, cloud runners) |
+| **Agent** `testorama watch` (single static binary, npm shim, GH Action, Jenkins step) | yes | one binary | distributed CI (GH Actions, cloud runners) |
 | **Per-result POST** `POST …/launches/{l}/results` | yes | any | manual/API integrations |
 
 All modes end in the same pipeline; all are idempotent.
@@ -74,7 +74,7 @@ per-file ≤ 50 MB default, zip entry paths sanitized (no `../`, no absolute), z
 (total uncompressed ≤ 10× body cap), UTF-8 enforced with replacement on malformed JSON strings
 *after* raw storage (raw keeps bytes).
 
-## Agent protocol
+## Live upload protocol (watch)
 
 Watches `--results-dir` (chokidar-style: fsnotify + **polling fallback** on network mounts),
 debounce 500 ms, batch ≤ 50 files / 2 s; `POST /uploads` batches with `X-Launch-Ref` header

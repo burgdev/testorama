@@ -11,7 +11,7 @@
 
 - [ ] 2.1 justfile `### demo ###` block (APPEND AT EOF ONLY — parallel lane owns other
       sections): demo-serve (bg, .demo/ dir, logs to .demo/serve.log), demo-tests (uv sync +
-      pytest once), demo-live (agent bg + pytest + finish), demo-all (serve bg + agent bg +
+      pytest once), demo-live (watch bg + pytest + finish), demo-all (serve bg + watch bg +
       pytest + finish + curl counters + print viewer URL), demo-clean
 - [ ] 2.2 Auth story: pick localhost-free mode or bootstrap+key (read internal/config for
       the real knob names; no guessing)

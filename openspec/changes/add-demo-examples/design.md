@@ -1,6 +1,6 @@
 ## Context
 
-add-agent-publishing ships `testo agent` (watch+upload+heartbeat+finish) and
+add-agent-publishing ships `testo watch` (watch+upload+heartbeat+finish) and
 scripts/ci-upload.sh. add-config-file ships testorama.toml. This change composes them into a
 demo with zero new server surface.
 

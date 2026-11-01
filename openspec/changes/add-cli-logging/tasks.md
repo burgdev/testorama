@@ -33,7 +33,7 @@
 ## 2c. `testo run` — thin process wrapper (no env sourcing)
 
 - [ ] 2c.1 `testo run [--launch-ref] [--title] [--results-dir] -- <command...>`: create
-      launch → spawn embedded watcher (reuse agent internals: debounce, batch, heartbeat) →
+      launch → spawn embedded watcher (reuse watch internals: debounce, batch, heartbeat) →
       exec the opaque command (uv/poetry/npm — we never source venvs) → wait → finish with
       `exit_code` + duration recorded on the launch; Ctrl-C → graceful finish
 - [ ] 2c.2 `--live` passthrough: watcher uploads while the command runs (default on)
