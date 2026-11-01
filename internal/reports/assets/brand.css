@@ -1,0 +1,94 @@
+/* Testorama brand override for the embedded Allure Awesome viewer (spec 06,
+   DESIGN.md "brand tokens" + "Fonts"). Injected into the synthesized shell
+   head; the vendored stylesheet loads FIRST, this file rebinds only the
+   semantic seam — palette primitives, status hues, charts and syntax stay
+   Allure-true so report colors remain 1:1 comparable with upstream Allure. */
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("fonts/ibm-plex-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("fonts/ibm-plex-sans-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("fonts/ibm-plex-sans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("fonts/ibm-plex-sans-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* brand ramp (from the logo gradient) */
+  --tor-teal-600: #046c73;
+  --tor-teal-700: #03565c;
+  --tor-spring-500: #27ca85;
+  --tor-spring-600: #1fa96c;
+  --tor-lime-400: #bdf62e;
+  --tor-olive-600: #86b709;
+
+  /* unified type stack (DESIGN.md): IBM Plex Sans + JetBrains Mono
+     everywhere; the vendored PTRootUI/JetBrainsMono VF fonts stay in the
+     bundle unused as fallbacks */
+  --font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  --font-family-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* brand slots — light */
+  --color-intent-primary-bg: var(--tor-teal-600);
+  --color-intent-primary-bg-hover: var(--tor-teal-700);
+  --color-intent-primary-bg-active: var(--tor-teal-700);
+  --color-link-text: var(--tor-teal-600);
+  --color-link-text-hover: var(--tor-teal-700);
+  --color-link-text-active: var(--tor-teal-700);
+  --color-focus-ring: var(--tor-teal-600);
+  --color-nav-item-text-active: var(--tor-teal-700);
+  --color-nav-item-bg-active: color-mix(in srgb, var(--tor-teal-600) 12%, transparent);
+}
+
+:root[data-theme="dark"] {
+  /* brand slots — dark */
+  --color-intent-primary-bg: var(--tor-spring-600);
+  --color-intent-primary-bg-hover: var(--tor-spring-500);
+  --color-intent-primary-bg-active: var(--tor-spring-500);
+  --color-link-text: var(--tor-spring-500);
+  --color-link-text-hover: var(--tor-spring-500);
+  --color-link-text-active: var(--tor-spring-500);
+  --color-focus-ring: var(--tor-spring-500);
+  --color-nav-item-text-active: var(--tor-spring-500);
+  --color-nav-item-bg-active: color-mix(in srgb, var(--tor-spring-500) 12%, transparent);
+}
+
+/* tabular figures on data-bearing text (DESIGN.md typography) */
+:root {
+  font-variant-numeric: tabular-nums;
+}

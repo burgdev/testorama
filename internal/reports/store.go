@@ -1,0 +1,396 @@
+package reports
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/db"
+)
+
+// LaunchMeta is the launch row the report is synthesized from.
+type LaunchMeta struct {
+	ID          string
+	ProjectID   string
+	ExternalRef string
+	Title       string
+	Lifecycle   string // live | finished | closed
+	Verdict     string
+	CreatedAt   int64
+	StartedAt   int64
+	EndedAt     int64
+	FinishedAt  int64
+	ResultSeq   int64
+	Total       int64
+	Passed      int64
+	Failed      int64
+	Broken      int64
+	Skipped     int64
+	Unknown     int64
+	Flaky       int64
+
+	Props map[string]string // launch properties; per key the last source wins
+}
+
+// Live reports whether the launch still accepts results (live
+// re-synthesis: data comes straight from the DB, there is no report cache to
+// invalidate — spec 06).
+func (m *LaunchMeta) Live() bool { return m.Lifecycle == "live" }
+
+// Prop reads one launch property ("" when absent).
+func (m *LaunchMeta) Prop(key string) string {
+	if m == nil || m.Props == nil {
+		return ""
+	}
+	return m.Props[key]
+}
+
+// Label is one test_labels row.
+type Label struct {
+	Name  string
+	Value string
+}
+
+// AttachmentRow is one attachments-table row for a result.
+type AttachmentRow struct {
+	ResultID string
+	Name     string
+	Mime     string
+	Size     int64
+	Hash     string
+	Ref      string // storage key (blobs/<sha256>)
+	Missing  bool   // blob pruned/absent in storage — placeholder, never fabricated
+}
+
+// ResultRow is one test_results row (attempts included — retries ride along;
+// IsLatest marks the attempt the report's tree shows).
+type ResultRow struct {
+	ID         string
+	CaseID     string
+	Seq        int64
+	Status     string
+	Name       string
+	FullName   string
+	Stage      string
+	Message    string
+	Trace      string
+	StartMs    int64
+	StopMs     int64
+	DurationMs int64
+	RetryOf    string
+	IsLatest   bool
+	Flaky      bool
+	HistoryID  string
+	CreatedAt  int64
+
+	Parameters string // raw JSON (allure2 parameters)
+	Steps      string // raw JSON (allure2 steps)
+	Links      string // raw JSON (allure2 links)
+
+	CaseName      string
+	CaseFullName  string
+	CaseStableKey string
+
+	Labels      []Label
+	Attachments []AttachmentRow
+}
+
+// Label returns the first value of a label ("" when absent).
+func (r *ResultRow) Label(name string) string {
+	for _, l := range r.Labels {
+		if l.Name == name && l.Value != "" {
+			return l.Value
+		}
+	}
+	return ""
+}
+
+// TrendPoint is one prior launch in the synthesized history (spec 06
+// "history synthesis": aggregates are the sanctioned input — counters only,
+// nothing fabricated).
+type TrendPoint struct {
+	LaunchID    string
+	ExternalRef string
+	Title       string
+	Branch      string
+	CreatedAt   int64
+	Total       int64
+	Passed      int64
+	Failed      int64
+	Broken      int64
+	Skipped     int64
+	Unknown     int64
+}
+
+// CaseHistoryItem is a case's latest result in some launch (drives the
+// per-result history view).
+type CaseHistoryItem struct {
+	CaseID     string
+	ResultID   string
+	LaunchID   string
+	Status     string
+	DurationMs int64
+	StartMs    int64
+	CreatedAt  int64
+}
+
+// store is the read-only data plane of the synthesizer (queries mirror the
+// query package's hand-SQL style; SQLite/Postgres portable via Rebind).
+type store struct {
+	db *db.DB
+}
+
+// ErrLaunchNotFound marks a missing (or foreign-project) launch.
+var ErrLaunchNotFound = errors.New("reports: launch not found")
+
+// loadLaunch reads the launch row plus properties. project narrows the
+// lookup when non-empty ("" = resolve by id alone — the report-viewer mount
+// carries no project segment; the resolved project feeds the guard).
+func (st *store) loadLaunch(ctx context.Context, project, launch string) (*LaunchMeta, error) {
+	var m LaunchMeta
+	var ext, title, verdict sql.NullString
+	var started, ended, finished sql.NullInt64
+	where := "id = ?"
+	args := []any{launch}
+	if project != "" {
+		where = "id = ? AND project_id = ?"
+		args = append(args, project)
+	}
+	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
+		SELECT id, project_id, external_ref, title, lifecycle, verdict,
+		       created_at, started_at, ended_at, finished_at, result_seq,
+		       cnt_total, cnt_passed, cnt_failed, cnt_broken, cnt_skipped, cnt_unknown, cnt_flaky
+		FROM launches WHERE `+where), args...).Scan(
+		&m.ID, &m.ProjectID, &ext, &title, &m.Lifecycle, &verdict,
+		&m.CreatedAt, &started, &ended, &finished, &m.ResultSeq,
+		&m.Total, &m.Passed, &m.Failed, &m.Broken, &m.Skipped, &m.Unknown, &m.Flaky)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrLaunchNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reports: load launch: %w", err)
+	}
+	m.ExternalRef, m.Title, m.Verdict = ext.String, title.String, verdict.String
+	m.StartedAt, m.EndedAt, m.FinishedAt = started.Int64, ended.Int64, finished.Int64
+
+	// Properties: per key the LAST source wins (same rule as the query
+	// package's launch detail).
+	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(
+		`SELECT key, value FROM launch_properties WHERE launch_id = ? ORDER BY key, source`), launch)
+	if err != nil {
+		return nil, fmt.Errorf("reports: load launch props: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	m.Props = map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, fmt.Errorf("reports: scan launch prop: %w", err)
+		}
+		m.Props[k] = v
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reports: launch props: %w", err)
+	}
+	return &m, nil
+}
+
+// launchProjectID is the viewer guard's cheap read: the owning project from
+// one indexed row — no results/props/aggregates scan. A missing (or
+// foreign-project) launch is ErrLaunchNotFound, the same no-oracle miss a
+// full Build produces.
+func (st *store) launchProjectID(ctx context.Context, launch string) (string, error) {
+	var project string
+	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(
+		`SELECT project_id FROM launches WHERE id = ?`), launch).Scan(&project)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrLaunchNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("reports: load launch project: %w", err)
+	}
+	return project, nil
+}
+
+// results loads every result row of the launch (attempts + latest) with
+// labels and attachment rows attached.
+func (st *store) results(ctx context.Context, launch string) ([]ResultRow, error) {
+	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
+		SELECT r.id, r.case_id, r.seq, r.status, r.name, r.full_name, r.stage, r.message, r.trace,
+		       r.start_ms, r.stop_ms, r.duration_ms, r.retry_of, r.is_latest, r.flaky, r.history_id,
+		       r.parameters_json, r.steps_json, r.links_json, r.created_at,
+		       c.full_name, c.stable_key, c.name
+		FROM test_results r
+		JOIN test_cases c ON c.id = r.case_id
+		WHERE r.launch_id = ?
+		ORDER BY r.seq`), launch)
+	if err != nil {
+		return nil, fmt.Errorf("reports: load results: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ResultRow
+	byID := map[string]int{}
+	for rows.Next() {
+		var r ResultRow
+		var latest int
+		if err := rows.Scan(&r.ID, &r.CaseID, &r.Seq, &r.Status, &r.Name, &r.FullName, &r.Stage,
+			&r.Message, &r.Trace, &r.StartMs, &r.StopMs, &r.DurationMs, &r.RetryOf, &latest,
+			&r.Flaky, &r.HistoryID, &r.Parameters, &r.Steps, &r.Links, &r.CreatedAt,
+			&r.CaseFullName, &r.CaseStableKey, &r.CaseName); err != nil {
+			return nil, fmt.Errorf("reports: scan result: %w", err)
+		}
+		r.IsLatest = latest == 1
+		byID[r.ID] = len(out)
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reports: results: %w", err)
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+
+	labelRows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
+		SELECT l.result_id, l.name, l.value
+		FROM test_labels l JOIN test_results r ON r.id = l.result_id
+		WHERE r.launch_id = ?
+		ORDER BY l.result_id, l.name, l.value`), launch)
+	if err != nil {
+		return nil, fmt.Errorf("reports: load labels: %w", err)
+	}
+	defer func() { _ = labelRows.Close() }()
+	for labelRows.Next() {
+		var rid, name, value string
+		if err := labelRows.Scan(&rid, &name, &value); err != nil {
+			return nil, fmt.Errorf("reports: scan label: %w", err)
+		}
+		if i, ok := byID[rid]; ok {
+			out[i].Labels = append(out[i].Labels, Label{Name: name, Value: value})
+		}
+	}
+	if err := labelRows.Err(); err != nil {
+		return nil, fmt.Errorf("reports: labels: %w", err)
+	}
+
+	attRows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
+		SELECT result_id, name, mime, size, hash, ref
+		FROM attachments WHERE launch_id = ?
+		ORDER BY result_id, name, hash`), launch)
+	if err != nil {
+		return nil, fmt.Errorf("reports: load attachments: %w", err)
+	}
+	defer func() { _ = attRows.Close() }()
+	for attRows.Next() {
+		var a AttachmentRow
+		if err := attRows.Scan(&a.ResultID, &a.Name, &a.Mime, &a.Size, &a.Hash, &a.Ref); err != nil {
+			return nil, fmt.Errorf("reports: scan attachment: %w", err)
+		}
+		if i, ok := byID[a.ResultID]; ok {
+			out[i].Attachments = append(out[i].Attachments, a)
+		}
+	}
+	if err := attRows.Err(); err != nil {
+		return nil, fmt.Errorf("reports: attachments: %w", err)
+	}
+	return out, nil
+}
+
+// priorLaunches loads the project's recent launches (candidate trend points;
+// the synthesizer filters them per the history policy). limit bounds the scan
+// (newest first).
+func (st *store) priorLaunches(ctx context.Context, project, excludeID string, limit int) ([]TrendPoint, error) {
+	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
+		SELECT l.id, COALESCE(l.external_ref, ''), COALESCE(l.title, ''), l.created_at,
+		       l.cnt_total, l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
+		       COALESCE((SELECT p.value FROM launch_properties p
+		                 WHERE p.launch_id = l.id AND p.key = 'branch'
+		                 ORDER BY p.source DESC LIMIT 1), '')
+		FROM launches l
+		WHERE l.project_id = ? AND l.id != ? AND l.cnt_total > 0
+		ORDER BY l.created_at DESC
+		LIMIT ?`), project, excludeID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("reports: load prior launches: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []TrendPoint
+	for rows.Next() {
+		var t TrendPoint
+		if err := rows.Scan(&t.LaunchID, &t.ExternalRef, &t.Title, &t.CreatedAt,
+			&t.Total, &t.Passed, &t.Failed, &t.Broken, &t.Skipped, &t.Unknown, &t.Branch); err != nil {
+			return nil, fmt.Errorf("reports: scan prior launch: %w", err)
+		}
+		out = append(out, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reports: prior launches: %w", err)
+	}
+	return out, nil
+}
+
+// caseHistory loads, for each of caseIDs, the latest result of every launch
+// the case appeared in (newest first, bounded) — the per-result history view.
+func (st *store) caseHistory(ctx context.Context, caseIDs []string, perCase int) (map[string][]CaseHistoryItem, error) {
+	out := map[string][]CaseHistoryItem{}
+	if len(caseIDs) == 0 {
+		return out, nil
+	}
+	ph := make([]string, len(caseIDs))
+	args := make([]any, len(caseIDs))
+	for i, id := range caseIDs {
+		ph[i] = "?"
+		args[i] = id
+	}
+	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
+		SELECT case_id, id, launch_id, status, duration_ms, start_ms, created_at
+		FROM test_results
+		WHERE is_latest = 1 AND case_id IN (`+strings.Join(ph, ",")+`)
+		ORDER BY created_at DESC`), args...)
+	if err != nil {
+		return nil, fmt.Errorf("reports: load case history: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var it CaseHistoryItem
+		if err := rows.Scan(&it.CaseID, &it.ResultID, &it.LaunchID, &it.Status,
+			&it.DurationMs, &it.StartMs, &it.CreatedAt); err != nil {
+			return nil, fmt.Errorf("reports: scan case history: %w", err)
+		}
+		if len(out[it.CaseID]) < perCase {
+			out[it.CaseID] = append(out[it.CaseID], it)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reports: case history: %w", err)
+	}
+	return out, nil
+}
+
+// statsVersion is the case-stats freshness stamp for the ETag (spec 06:
+// ETag from launch counters + case-stats hash).
+func (st *store) statsVersion(ctx context.Context, launch string) (int64, error) {
+	var v sql.NullInt64
+	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
+		SELECT MAX(u.updated_at) FROM case_aggregates u
+		WHERE u.case_id IN (SELECT case_id FROM test_results WHERE launch_id = ?)`), launch).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("reports: stats version: %w", err)
+	}
+	return v.Int64, nil
+}
+
+// sortedKeys is the deterministic map-iteration helper for stable JSON.
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

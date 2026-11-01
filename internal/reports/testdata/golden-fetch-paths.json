@@ -1,0 +1,33 @@
+{
+  "vendored_version": "3.16.0",
+  "recorded_at": "2026-10-31",
+  "method": "Headless chromium (chrome-devtools CDP) click-through of the vendored build against a real `allure@3.16.0 generate` report built from internal/ingest/testdata/allure2: initial load, tree expand, test-result detail (latest + retry), history/attachments tabs, attachment preview, search, graphs, timeline, categories, quality-gate / global-attachments / global-errors nav tabs. Every fetched path recorded, launch-specific ids normalized to {id}. Re-record on every re-vendor (vendor/awesome/VENDORED.md checklist, step 2).",
+  "shell_assets": "Not listed: the shell's JS/CSS/font assets are content-hashed webpack outputs enumerated from the vendored manifest.json at test time (the contract test walks the vendored directory instead). index.html itself is synthesized per launch (internal/reports/shell.go) — deliberately WITHOUT the CLI template's Google Analytics tags.",
+  "data_paths": [
+    { "path": "widgets/globals.json", "source": "runtime" },
+    { "path": "widgets/statistic.json", "source": "runtime" },
+    { "path": "widgets/environments.json", "source": "runtime" },
+    { "path": "widgets/allure_environment.json", "source": "runtime" },
+    { "path": "widgets/tree-filters.json", "source": "runtime" },
+    { "path": "widgets/quality-gate.json", "source": "runtime" },
+    { "path": "widgets/categories.json", "source": "runtime" },
+    { "path": "widgets/nav.json", "source": "runtime" },
+    { "path": "widgets/charts.json", "source": "runtime" },
+    { "path": "widgets/variables.json", "source": "runtime" },
+    { "path": "widgets/default/tree.json", "source": "runtime" },
+    { "path": "widgets/default/statistic.json", "source": "runtime" },
+    { "path": "widgets/default/search-index.json", "source": "runtime" },
+    { "path": "data/test-results/{id}.json", "source": "runtime", "param": "result id (every attempt, retries included)" },
+    { "path": "data/test-env-groups/{id}.json", "source": "runtime", "param": "case id (testCases.id in result details)" },
+    { "path": "data/attachments/{id}", "source": "runtime", "param": "attachment blob hash" },
+
+    { "path": "summary.json", "source": "cli-parity" },
+    { "path": "test-results.json", "source": "cli-parity" },
+    { "path": "widgets/timeline.json", "source": "cli-parity" },
+    { "path": "widgets/pie_chart.json", "source": "cli-parity" },
+    { "path": "widgets/default/nav.json", "source": "cli-parity" },
+    { "path": "widgets/default/pie_chart.json", "source": "cli-parity" },
+    { "path": "widgets/default/categories.json", "source": "cli-parity" },
+    { "path": "widgets/default/variables.json", "source": "cli-parity" }
+  ]
+}

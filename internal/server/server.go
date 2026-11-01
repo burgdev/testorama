@@ -33,9 +33,12 @@ import (
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/live"
+	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/query"
+	"github.com/burgdev/testorama/internal/reports"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/triage"
 )
 
 // Server owns the HTTP surface.
@@ -58,6 +61,22 @@ type Server struct {
 	settings *config.Settings  // runtime settings (secret write-only)
 	audit    *auth.AuditWriter // append-only audit log
 	cfgMgr   *config.Manager   // config precedence + hot reload (optional)
+
+	// Triage/defects (spec 12, add-triage-defect) — wired below.
+	tri        *triage.Service  // queue/defects/mutes domain
+	triConsume *triage.Consumer // outbox tailer: match-on-ingest
+	linksFn    func() []triage.LinkTemplate
+
+	// Observability (spec 11, add-observability) — wired in routes_obs.go.
+	metrics       *obs.Metrics        // nil only in bare-constructor tests
+	scrapeDigest  []byte              // sha256 of TESTORAMA_METRICS_TOKEN (nil = unset)
+	scrapeLimiter *auth.IPRateLimiter // pre-auth per-IP cap for /metrics (outside the auth middleware)
+
+	// Report viewer (spec 06, add-reports) — wired in routes_reports.go.
+	reports *reports.Synthesizer
+
+	// opt carries construction options to initAuth (IP rate override).
+	opt Options
 }
 
 // New builds the server and its routes. checker may be nil (disk cap off).
@@ -69,19 +88,39 @@ func New(cfg *config.Config, d *db.DB, st storage.Storage, svc *ingest.Service, 
 // (hot reload); zero Options keep the historical New() behavior.
 func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *ingest.Service,
 	checker *ops.Checker, opts Options) *Server {
+	// Product-plane metrics (spec 11): one registry for the whole server;
+	// the store is metered through the same instance so every storage op
+	// lands in testorama_storage_ops_total.
+	metrics := obs.NewMetrics(d, cfg.MetricsMaxSeries)
+	backend := storageScheme(cfg.StorageURL)
+	if backend != "" {
+		st = obs.NewMeteredStore(st, backend, metrics)
+	}
+	svc.AttachMetrics(metrics, backend)
 	s := &Server{cfg: cfg, db: d, store: st, svc: svc, checker: checker,
-		log: slog.Default(), mux: http.NewServeMux()}
+		log: slog.Default(), mux: http.NewServeMux(), opt: opts,
+		metrics: metrics}
+	if cfg.MetricsToken != "" {
+		s.scrapeDigest = auth.DigestToken(cfg.MetricsToken)
+	}
+	// /metrics lives outside the auth middleware (Prometheus convention,
+	// non-/api/v1 path), so the middleware's pre-auth per-IP limiter cannot
+	// cover it — the scrape handler runs its own bucket (routes_obs.go).
+	s.scrapeLimiter = auth.NewIPRateLimiter(scrapePerMin)
 	s.audit = auth.NewAuditWriter(dbqueries.NewRebind(d.Write, d.Rebind))
+	s.audit.AttachMetrics(metrics) // spec 11: testorama_audit_actions_total
 	s.q = query.NewService(d, query.ExportOptions{
 		Cap:     cfg.ExportCapRows,
 		TTL:     cfg.ExportJobTTL,
 		MaxJobs: cfg.MaxExportJobs,
 	})
+	s.reports = reports.NewSynthesizer(d, st)
 	s.lv = live.New(d, live.Options{
 		PollInterval:     cfg.SSEPollInterval,
 		Window:           cfg.EventWindow,
 		HeartbeatTimeout: cfg.HeartbeatTimeout,
 		SweepInterval:    cfg.SweepInterval,
+		Metrics:          metrics,
 	})
 	s.lv.Start(context.Background())
 	s.cfgMgr = opts.Manager
@@ -102,9 +141,73 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		})
 	}
 	s.initAuth()
+	s.initTriage(opts)
 	s.initVersioning()
 	s.routes()
 	return s
+}
+
+// initTriage builds the triage domain + the outbox-consumer matcher loop
+// and starts it on the caller's context (Background in production; tests
+// pass a cancellable context through Options to control the loop's
+// lifetime deterministically across restart scenarios).
+func (s *Server) initTriage(opts Options) {
+	settings := opts.Triage
+	if settings == nil {
+		st, err := triage.LoadSettings(s.cfg.ConfigDir)
+		if err != nil {
+			s.log.Error("triage: settings invalid; conservative defaults kept", "err", err.Error())
+			st = triage.DefaultSettings()
+		}
+		settings = &st
+	}
+	s.tri = triage.NewService(s.db, *settings)
+	audit := s.audit
+	s.tri.Audit = func(ctx context.Context, actor, action, target string, before, after any) {
+		audit.Record(ctx, auth.AuditEntry{Actor: actor, Action: action, Target: target, Before: before, After: after})
+	}
+	s.triConsume = triage.NewConsumer(s.db, s.tri, *settings)
+	runCtx := opts.TriageCtx
+	if runCtx == nil {
+		runCtx = context.Background()
+	}
+	s.triConsume.Start(runCtx)
+	s.linksFn = s.buildLinksFn(opts)
+}
+
+// buildLinksFn resolves prefill-link templates: hot through the config
+// manager when wired (links.yaml reloads live), else read once from the
+// config dir at startup.
+func (s *Server) buildLinksFn(opts Options) func() []triage.LinkTemplate {
+	if opts.Manager != nil {
+		return func() []triage.LinkTemplate {
+			snap := opts.Manager.Current()
+			if snap == nil || snap.Dir == nil {
+				return nil
+			}
+			t, err := triage.ParseTemplates(snap.Dir.Links)
+			if err != nil {
+				s.log.Warn("links.yaml invalid", "err", err.Error())
+				return nil
+			}
+			return t
+		}
+	}
+	if s.cfg.ConfigDir == "" {
+		return func() []triage.LinkTemplate { return nil }
+	}
+	t, err := triage.LoadLinksFile(s.cfg.ConfigDir + "/links.yaml")
+	if err != nil {
+		s.log.Warn("links.yaml unreadable", "err", err.Error())
+	}
+	return func() []triage.LinkTemplate { return t }
+}
+
+func (s *Server) linkTemplates() []triage.LinkTemplate {
+	if s.linksFn == nil {
+		return nil
+	}
+	return s.linksFn()
 }
 
 // Handler returns the root handler: the whole /api/v1 tree wrapped in the
@@ -128,7 +231,28 @@ func (s *Server) routes() {
 	s.routesQuery(m)
 	s.routesLive(m)
 	s.routesAdmin(m)
+	s.routesTriage(m)
+	s.routesObs(m)
+	s.routesReports(m)
 }
+
+// storageScheme extracts the backend name for metric labels
+// ("fs", "s3"); "" for unknown URLs.
+func storageScheme(raw string) string {
+	for i := 0; i < len(raw); i++ {
+		if raw[i] == ':' {
+			if len(raw) >= i+3 && raw[i+1] == '/' && raw[i+2] == '/' {
+				return raw[:i]
+			}
+			return ""
+		}
+	}
+	return ""
+}
+
+// Metrics exposes the product-plane metrics (cmd/serve bridges them into
+// OTel when TESTORAMA_OTEL is set).
+func (s *Server) Metrics() *obs.Metrics { return s.metrics }
 
 // --- shared plumbing ---------------------------------------------------------
 

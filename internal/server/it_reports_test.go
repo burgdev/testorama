@@ -1,0 +1,703 @@
+// Integration tests for the embedded report viewer (spec 06, change
+// add-reports): shell + brand injection, synthesized data files with
+// ETag/no-store semantics, attachment streaming + pruned placeholders, the
+// report-status endpoint (embedded vs link mode), fallback paths, and the
+// viewer guard (the /report-viewer tree's own enforcement point).
+package server_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/burgdev/testorama/internal/reports"
+)
+
+// embedFixture is the allure2 fixture without executor.json: no self-hosted
+// report url — the launch synthesizes for the embedded viewer.
+func embedFixture(t *testing.T) map[string][]byte {
+	t.Helper()
+	files := allureFixture(t)
+	delete(files, "executor.json")
+	return files
+}
+
+func seedEmbedded(t *testing.T, e *env, project, ref string, live bool) string {
+	t.Helper()
+	u := "/api/v1/projects/" + project + "/uploads"
+	if live {
+		u += "?live=1"
+	}
+	resp, body := e.postMultipart(t, u, embedFixture(t), map[string]string{"X-Launch-Ref": ref})
+	if resp.StatusCode != 200 {
+		t.Fatalf("seed upload %s: status %d body %v", ref, resp.StatusCode, body)
+	}
+	id, _ := body["launchId"].(string)
+	if id == "" {
+		t.Fatalf("no launchId in %v", body)
+	}
+	return id
+}
+
+func getRaw(t *testing.T, e *env, path string) (int, http.Header, []byte) {
+	t.Helper()
+	resp, err := e.client.Get(e.ts.URL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, resp.Header, raw
+}
+
+// cspShellNonce extracts the per-request script nonce from the shell's CSP
+// header (script-src 'self' 'nonce-…').
+func cspShellNonce(t *testing.T, csp string) string {
+	t.Helper()
+	m := regexp.MustCompile(`'nonce-([^']+)'`).FindStringSubmatch(csp)
+	if m == nil {
+		t.Fatalf("shell CSP carries no nonce: %q", csp)
+	}
+	return m[1]
+}
+
+// assertScriptsNonceTagged asserts every <script> tag in the shell either
+// loads by src (covered by script-src 'self') or carries the CSP nonce.
+func assertScriptsNonceTagged(t *testing.T, page, nonce string) {
+	t.Helper()
+	for i := 0; i < len(page); {
+		j := strings.Index(page[i:], "<script")
+		if j < 0 {
+			return
+		}
+		tag := page[i+j:]
+		end := strings.Index(tag, ">")
+		if end < 0 {
+			t.Fatalf("unterminated script tag at offset %d", i+j)
+		}
+		attrs := strings.TrimSpace(tag[len("<script"):end])
+		i += j + end + 1
+		if strings.Contains(attrs, "src=") {
+			continue // external script: 'self' admits it, nonce not needed
+		}
+		if !strings.Contains(attrs, `nonce="`+nonce+`"`) {
+			t.Errorf("inline script without the CSP nonce: <script %s>", attrs)
+		}
+	}
+}
+
+// --- embedded shell + brand -------------------------------------------------------
+
+func TestReportViewerShell(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "rep", "run-1", false)
+
+	// The bare path redirects onto the trailing-slash mount.
+	resp, err := e.client.Get(e.ts.URL + "/report-viewer/" + id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if !strings.HasSuffix(resp.Request.URL.Path, "/report-viewer/"+id+"/") {
+		t.Fatalf("bare viewer path did not redirect onto the mount: %s", resp.Request.URL.Path)
+	}
+
+	// The synthesized shell: per-launch options, brand.css injected after
+	// the vendored stylesheet, NO analytics tags (VENDORED.md deviation).
+	status, hdr, body := getRaw(t, e, "/report-viewer/"+id+"/")
+	if status != 200 {
+		t.Fatalf("shell status = %d: %s", status, body)
+	}
+	page := string(body)
+	for _, want := range []string{
+		"window.allureReportOptions",
+		`"reportUuid":"` + id + `"`,
+		`"cacheKey":"`,
+		"brand.css",
+		`<div id="app"></div>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("shell missing %q", want)
+		}
+	}
+	for _, banned := range []string{"googletagmanager", "google-analytics", "gtag"} {
+		if strings.Contains(page, banned) {
+			t.Errorf("shell must not phone home: found %q", banned)
+		}
+	}
+	if ct := hdr.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Errorf("shell content-type = %q", ct)
+	}
+	if csp := hdr.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
+		t.Errorf("shell CSP = %q", csp)
+	}
+	// Nonce contract (review F2): script-src 'self' alone blocked the
+	// shell's inline boot scripts in real browsers. Every inline script
+	// must carry the nonce echoed in the CSP header — 4 of them (options,
+	// base-href, allure shim, data-ready) plus the src'd bundle.
+	nonce := cspShellNonce(t, hdr.Get("Content-Security-Policy"))
+	assertScriptsNonceTagged(t, page, nonce)
+	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 4 {
+		t.Errorf("scripts carrying the nonce = %d, want 4", got)
+	}
+	if strings.Count(page, "<script") != 5 {
+		t.Errorf("script tags = %d, want 5 (4 inline + the vendored bundle)", strings.Count(page, "<script"))
+	}
+	// Fresh nonce per response: a reused nonce would be a cache bug, not a
+	// nonce (and would keep working after the response it was minted for).
+	_, hdr2, _ := getRaw(t, e, "/report-viewer/"+id+"/")
+	if nonce2 := cspShellNonce(t, hdr2.Get("Content-Security-Policy")); nonce2 == nonce {
+		t.Error("shell nonce reused across responses")
+	}
+	if hdr.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("shell missing nosniff")
+	}
+	if cc := hdr.Get("Cache-Control"); cc != "no-cache" {
+		t.Errorf("shell cache-control = %q, want no-cache (cacheKey is per-launch)", cc)
+	}
+
+	// The vendored entrypoints the shell references must serve, immutable.
+	js, css, err := reports.ShellAssets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, asset := range []string{js, css, "brand.css", "fonts/ibm-plex-sans-400.woff2"} {
+		status, hdr, body = getRaw(t, e, "/report-viewer/"+id+"/"+asset)
+		if status != 200 {
+			t.Errorf("asset %s: status %d", asset, status)
+			continue
+		}
+		if cc := hdr.Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
+			t.Errorf("asset %s cache-control = %q, want immutable", asset, cc)
+		}
+		if hdr.Get("Content-Type") == "" {
+			t.Errorf("asset %s has no content type", asset)
+		}
+	}
+	if status, _, _ = getRaw(t, e, "/report-viewer/"+id+"/../../etc/passwd"); status == 200 {
+		t.Error("traversal path served")
+	}
+}
+
+// --- synthesized data files + caching ----------------------------------------------
+
+func TestReportViewerDataFiles(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "rep", "run-1", false)
+
+	// Counters: 2 latest results, 1 retry folded in.
+	status, hdr, body := getRaw(t, e, "/report-viewer/"+id+"/widgets/statistic.json")
+	if status != 200 {
+		t.Fatalf("statistic status = %d: %s", status, body)
+	}
+	var stat map[string]float64
+	_ = json.Unmarshal(body, &stat)
+	if stat["total"] != 2 || stat["retries"] != 1 {
+		t.Errorf("statistic = %v, want total=2 retries=1", stat)
+	}
+	etag := hdr.Get("ETag")
+	if etag == "" {
+		t.Fatal("synthesized data carries no ETag")
+	}
+	if cc := hdr.Get("Cache-Control"); cc != "private, no-cache" {
+		t.Errorf("finished-launch cache-control = %q, want private, no-cache", cc)
+	}
+
+	// Conditional GET revalidates: matching If-None-Match answers 304.
+	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/report-viewer/"+id+"/widgets/statistic.json", nil)
+	req.Header.Set("If-None-Match", etag)
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotModified {
+		t.Errorf("If-None-Match revalidation = %d, want 304", resp.StatusCode)
+	}
+
+	// Tree: both fixture suites group the leaves.
+	_, _, body = getRaw(t, e, "/report-viewer/"+id+"/widgets/default/tree.json")
+	var tree struct {
+		GroupsByID map[string]struct {
+			Name string `json:"name"`
+		} `json:"groupsById"`
+	}
+	_ = json.Unmarshal(body, &tree)
+	names := map[string]bool{}
+	for _, g := range tree.GroupsByID {
+		names[g.Name] = true
+	}
+	if !names["Auth tests"] || !names["Shop tests"] {
+		t.Errorf("tree groups = %v", names)
+	}
+
+	// Per-result detail (latest + the failed retry attempt both fetch).
+	var ids []string
+	rows, err := e.dbh.Read.QueryContext(context.Background(),
+		`SELECT id FROM test_results WHERE launch_id = ? ORDER BY seq`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var rid string
+		_ = rows.Scan(&rid)
+		ids = append(ids, rid)
+	}
+	_ = rows.Close()
+	if len(ids) != 3 {
+		t.Fatalf("fixture results = %d, want 3", len(ids))
+	}
+	for _, rid := range ids {
+		status, _, body = getRaw(t, e, "/report-viewer/"+id+"/data/test-results/"+rid+".json")
+		if status != 200 {
+			t.Errorf("result %s detail = %d: %s", rid, status, body)
+		}
+	}
+
+	// Summary + env group ride the same snapshot.
+	if status, _, _ = getRaw(t, e, "/report-viewer/"+id+"/summary.json"); status != 200 {
+		t.Errorf("summary.json = %d", status)
+	}
+	var caseID string
+	if err := e.dbh.Read.QueryRowContext(context.Background(),
+		`SELECT case_id FROM test_results WHERE launch_id = ? AND is_latest = 1 LIMIT 1`, id).Scan(&caseID); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, _ = getRaw(t, e, "/report-viewer/"+id+"/data/test-env-groups/"+caseID+".json"); status != 200 {
+		t.Errorf("env group = %d", status)
+	}
+
+	// Live launches never cache: data comes straight from the DB, there is
+	// no report build to invalidate (re-synthesized on demand).
+	liveID := seedEmbedded(t, e, "rep", "live-1", true)
+	_, hdr, _ = getRaw(t, e, "/report-viewer/"+liveID+"/widgets/statistic.json")
+	if cc := hdr.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("live-launch cache-control = %q, want no-store", cc)
+	}
+}
+
+func TestReportViewerAttachments(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "rep", "run-1", false)
+
+	var hash, ref string
+	if err := e.dbh.Read.QueryRowContext(context.Background(),
+		`SELECT hash, ref FROM attachments WHERE launch_id = ? LIMIT 1`, id).Scan(&hash, &ref); err != nil {
+		t.Fatalf("fixture attachment missing: %v", err)
+	}
+
+	// Streams from storage, content-addressed + immutable.
+	status, hdr, body := getRaw(t, e, "/report-viewer/"+id+"/data/attachments/"+hash)
+	if status != 200 {
+		t.Fatalf("attachment = %d: %s", status, body)
+	}
+	want, _ := os.ReadFile(filepath.Join("..", "ingest", "testdata", "allure2", "screenshot-1-attachment.png"))
+	if string(body) != string(want) {
+		t.Error("attachment bytes differ from the fixture file")
+	}
+	if ct := hdr.Get("Content-Type"); ct != "image/png" {
+		t.Errorf("attachment content-type = %q", ct)
+	}
+	if cd := hdr.Get("Content-Disposition"); cd != "inline" {
+		t.Errorf("png attachment disposition = %q, want inline (allowlisted type)", cd)
+	}
+	if cc := hdr.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Errorf("attachment cache-control = %q", cc)
+	}
+
+	// Unknown hash: the explicit placeholder, never fabricated bytes.
+	status, _, body = getRaw(t, e, "/report-viewer/"+id+"/data/attachments/deadbeef")
+	if status != 404 {
+		t.Fatalf("unknown attachment = %d", status)
+	}
+	var ph map[string]any
+	_ = json.Unmarshal(body, &ph)
+	if ph["error"] != "report-attachment-unavailable" {
+		t.Errorf("placeholder = %v", ph)
+	}
+
+	// Retention prunes the blob: placeholder + partial synthesis health.
+	if err := os.Remove(filepath.Join(e.store.Root(), filepath.FromSlash(ref))); err != nil {
+		t.Fatalf("prune blob: %v", err)
+	}
+	status, _, body = getRaw(t, e, "/report-viewer/"+id+"/data/attachments/"+hash)
+	if status != 404 {
+		t.Fatalf("pruned attachment = %d", status)
+	}
+	_, _, body = getRaw(t, e, "/report-viewer/"+id+"/")
+	_ = body
+	stStatus, _, sbody := getJSON(t, e, "/api/v1/projects/rep/launches/"+id+"/report")
+	if stStatus != 200 {
+		t.Fatalf("report status = %d: %v", stStatus, sbody)
+	}
+	data, _ := sbody["data"].(map[string]any)
+	if data["synthesis_ok"] != "partial" {
+		t.Errorf("synthesis_ok after prune = %v, want partial", data["synthesis_ok"])
+	}
+}
+
+// --- status endpoint + link mode ----------------------------------------------------
+
+func TestReportStatusAndLinkMode(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "rep", "run-1", false)
+
+	status, _, body := getJSON(t, e, "/api/v1/projects/rep/launches/"+id+"/report")
+	if status != 200 {
+		t.Fatalf("report status = %d: %v", status, body)
+	}
+	data, _ := body["data"].(map[string]any)
+	if data["mode"] != "embedded" || data["available"] != true || data["synthesis_ok"] != "ok" {
+		t.Errorf("embedded status = %v", data)
+	}
+	if data["history_policy"] != "branch" {
+		t.Errorf("history_policy = %v (launch runs on main, no policy override)", data["history_policy"])
+	}
+	if data["vendored_version"] != reports.VendoredVersion {
+		t.Errorf("vendored_version = %v", data["vendored_version"])
+	}
+
+	// The full fixture's executor.json carries a reportUrl: link mode —
+	// the launch links out, nothing is served by us.
+	linkID := seedLaunch(t, e, "rep", "executor-run", false)
+	status, _, body = getJSON(t, e, "/api/v1/projects/rep/launches/"+linkID+"/report")
+	if status != 200 {
+		t.Fatalf("link status = %d", status)
+	}
+	data, _ = body["data"].(map[string]any)
+	if data["mode"] != "link" || data["url"] != "https://ci.example.com/job/ci-tests/42/allure/" {
+		t.Errorf("link status = %v", data)
+	}
+
+	// The viewer mount refuses to render a link-mode launch, pointing at
+	// the external report instead.
+	status, _, raw := getRaw(t, e, "/report-viewer/"+linkID+"/widgets/statistic.json")
+	if status != 404 {
+		t.Fatalf("link-mode viewer = %d", status)
+	}
+	var ph map[string]any
+	_ = json.Unmarshal(raw, &ph)
+	if ph["error"] != "report-unavailable" {
+		t.Errorf("link-mode viewer body = %v", ph)
+	}
+	if !strings.Contains(ph["guidance"].(string), "https://ci.example.com/job/ci-tests/42/allure/") {
+		t.Errorf("guidance must point at the external report: %v", ph)
+	}
+
+	// Named links surface on the status (label + URL, opaque user input).
+	_, err := e.dbh.Write.ExecContext(context.Background(),
+		`INSERT INTO launch_properties (launch_id, key, value, source) VALUES (?, 'report.links', ?, 'api')`,
+		id, `[{"label":"Build log","url":"https://ci.example.com/job/42/log"}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, body = getJSON(t, e, "/api/v1/projects/rep/launches/"+id+"/report")
+	data, _ = body["data"].(map[string]any)
+	links, _ := data["links"].([]any)
+	if len(links) != 1 {
+		t.Fatalf("named links = %v", data["links"])
+	}
+	link, _ := links[0].(map[string]any)
+	if link["label"] != "Build log" {
+		t.Errorf("named link = %v", link)
+	}
+
+	// Foreign project: indistinguishable from missing.
+	status, _, _ = getJSON(t, e, "/api/v1/projects/other/launches/"+id+"/report")
+	if status != 404 {
+		t.Errorf("foreign-project status = %d, want 404", status)
+	}
+}
+
+// --- fallback paths ------------------------------------------------------------------
+
+func TestReportViewerFallbacks(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "rep", "run-1", false)
+
+	// Unknown launch: the clear "report unavailable" JSON, no oracle.
+	status, _, raw := getRaw(t, e, "/report-viewer/lc_does_not_exist000/")
+	if status != 404 {
+		t.Fatalf("unknown launch = %d", status)
+	}
+	var ph map[string]any
+	_ = json.Unmarshal(raw, &ph)
+	if ph["error"] != "report-unavailable" {
+		t.Errorf("unknown launch body = %v", ph)
+	}
+
+	// Unknown data path: a fetch-contract gap is loud, never a half report.
+	status, _, raw = getRaw(t, e, "/report-viewer/"+id+"/widgets/not-a-widget.json")
+	if status != 404 {
+		t.Fatalf("contract gap = %d", status)
+	}
+	_ = json.Unmarshal(raw, &ph)
+	if ph["error"] != "report-unavailable" || !strings.Contains(ph["message"].(string), "not-a-widget") {
+		t.Errorf("contract-gap body = %v", ph)
+	}
+
+	// A launch without results has nothing to synthesize from.
+	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/rep/launches",
+		strings.NewReader(`{"external_ref":"empty-1"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, body := e.do(t, req)
+	if resp.StatusCode != 201 {
+		t.Fatalf("create empty launch = %d: %v", resp.StatusCode, body)
+	}
+	emptyID, _ := body["id"].(string)
+	if emptyID == "" {
+		t.Fatalf("no launch id: %v", body)
+	}
+	status, _, raw = getRaw(t, e, "/report-viewer/"+emptyID+"/")
+	if status != 404 {
+		t.Fatalf("empty launch viewer = %d", status)
+	}
+	_ = json.Unmarshal(raw, &ph)
+	if !strings.Contains(ph["message"].(string), "no results") {
+		t.Errorf("empty-launch body = %v", ph)
+	}
+	// …but its status endpoint answers honestly instead of erroring.
+	st, _, sbody := getJSON(t, e, "/api/v1/projects/rep/launches/"+emptyID+"/report")
+	if st != 200 {
+		t.Fatalf("empty launch status = %d: %v", st, sbody)
+	}
+	data, _ := sbody["data"].(map[string]any)
+	if data["available"] != false {
+		t.Errorf("empty launch available = %v", data)
+	}
+}
+
+// --- viewer guard (auth) --------------------------------------------------------------
+
+func TestReportViewerGuard(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	files := embedFixture(t)
+	payload, contentType := multipartBody(t, files)
+	status, _, body := e.call("POST", "/api/v1/projects/rep/uploads", adminToken,
+		strings.NewReader(string(payload)), map[string]string{
+			"Content-Type": contentType, "X-Launch-Ref": "guarded"})
+	if status != 200 {
+		t.Fatalf("seed = %d: %v", status, body)
+	}
+	launch, _ := body["launchId"].(string)
+	if launch == "" {
+		t.Fatalf("no launch id: %v", body)
+	}
+	viewer := "/report-viewer/" + launch + "/"
+
+	// Anonymous: the viewer never serves unauthenticated (launch ids are
+	// guessable hashes).
+	status, _, body = e.call("GET", viewer, "", nil, nil)
+	if status != 401 || body["error"] != "unauthorized" {
+		t.Errorf("anonymous viewer = %d %v, want 401 unauthorized", status, body)
+	}
+
+	// A key from another project must not even learn the launch exists.
+	_, foreign := e.createKey(keyBody("other-key", []string{"other"}, []string{"launches:read"}, ""))
+	status, _, body = e.call("GET", viewer, foreign, nil, nil)
+	if status != 404 || body["error"] != "project-not-found" {
+		t.Errorf("foreign-project viewer = %d %v, want 404 project-not-found", status, body)
+	}
+
+	// Right project, wrong scope: names the missing scope.
+	_, writeOnly := e.createKey(keyBody("write-key", []string{"rep"}, []string{"results:write"}, ""))
+	status, _, body = e.call("GET", viewer, writeOnly, nil, nil)
+	if status != 403 || !strings.Contains(body["message"].(string), "launches:read") {
+		t.Errorf("wrong-scope viewer = %d %v, want 403 naming launches:read", status, body)
+	}
+
+	// Right project + scope: the shell serves.
+	_, reader := e.createKey(keyBody("read-key", []string{"rep"}, []string{"launches:read"}, ""))
+	status, _, body = e.call("GET", viewer, reader, nil, nil)
+	if status != 200 {
+		t.Errorf("scoped viewer = %d %v", status, body)
+	}
+
+	// Admin sees everything, on both the viewer mount and the status API.
+	if status, _, _ = e.admin("GET", viewer, nil); status != 200 {
+		t.Errorf("admin viewer = %d", status)
+	}
+	if status, _, sb := e.admin("GET", "/api/v1/projects/rep/launches/"+launch+"/report", nil); status != 200 {
+		t.Errorf("admin status = %d: %v", status, sb)
+	}
+}
+
+// --- attachment type allowlist (review F1) -------------------------------------------
+
+// TestReportViewerAttachmentTypeAllowlist pins the XSS guard: the
+// attachment's declared type is user input from the uploaded results, so an
+// HTML attachment must stream as INERT text/plain with a download
+// disposition (spec 06: user HTML is never rendered inline from our
+// origin), while the allowlisted image keeps its type and renders inline.
+func TestReportViewerAttachmentTypeAllowlist(t *testing.T) {
+	e := newEnv(t, nil)
+	files := embedFixture(t)
+
+	// A user-supplied HTML attachment, referenced from the login result like
+	// any allure2 attachment: declared type text/html, malicious payload.
+	page := []byte("<html><body><script>alert('xss')</script>page source</body></html>")
+	files["page-source-attachment.html"] = page
+	var res map[string]any
+	if err := json.Unmarshal(files["00-login-passed-result.json"], &res); err != nil {
+		t.Fatal(err)
+	}
+	res["attachments"] = append(res["attachments"].([]any), map[string]any{
+		"name": "page-source", "source": "page-source-attachment.html", "type": "text/html"})
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["00-login-passed-result.json"] = raw
+
+	resp, body := e.postMultipart(t, "/api/v1/projects/rep/uploads", files, map[string]string{"X-Launch-Ref": "xss-run"})
+	if resp.StatusCode != 200 {
+		t.Fatalf("seed upload = %d: %v", resp.StatusCode, body)
+	}
+	id, _ := body["launchId"].(string)
+	if id == "" {
+		t.Fatalf("no launch id: %v", body)
+	}
+
+	attachmentHash := func(name string) string {
+		t.Helper()
+		var hash string
+		if err := e.dbh.Read.QueryRowContext(context.Background(),
+			`SELECT hash FROM attachments WHERE launch_id = ? AND name = ?`, id, name).Scan(&hash); err != nil {
+			t.Fatalf("attachment %s: %v", name, err)
+		}
+		return hash
+	}
+
+	// HTML: bytes stream unmodified, but inert — text/plain + download, and
+	// a lockdown CSP behind the disposition for defense in depth.
+	status, hdr, got := getRaw(t, e, "/report-viewer/"+id+"/data/attachments/"+attachmentHash("page-source"))
+	if status != 200 {
+		t.Fatalf("html attachment = %d: %s", status, got)
+	}
+	if string(got) != string(page) {
+		t.Error("html attachment bytes must stream unmodified")
+	}
+	if ct := hdr.Get("Content-Type"); ct != "text/plain; charset=utf-8" {
+		t.Errorf("html attachment content-type = %q, want inert text/plain", ct)
+	}
+	if cd := hdr.Get("Content-Disposition"); cd != "attachment" {
+		t.Errorf("html attachment disposition = %q, want attachment", cd)
+	}
+	if csp := hdr.Get("Content-Security-Policy"); csp != "default-src 'none'" {
+		t.Errorf("download-path CSP = %q, want default-src 'none'", csp)
+	}
+
+	// The allowlisted png keeps its declared type and renders inline —
+	// the guard must not degrade the legitimate preview path.
+	status, hdr, _ = getRaw(t, e, "/report-viewer/"+id+"/data/attachments/"+attachmentHash("screenshot"))
+	if status != 200 {
+		t.Fatalf("png attachment = %d", status)
+	}
+	if ct := hdr.Get("Content-Type"); ct != "image/png" {
+		t.Errorf("png attachment content-type = %q", ct)
+	}
+	if cd := hdr.Get("Content-Disposition"); cd != "inline" {
+		t.Errorf("png attachment disposition = %q, want inline", cd)
+	}
+	if csp := hdr.Get("Content-Security-Policy"); csp != "" {
+		t.Errorf("inline media must not carry the download CSP: %q", csp)
+	}
+}
+
+// --- auth before build (review F3) ----------------------------------------------------
+
+// TestReportViewerAuthBeforeBuild pins the ordering: the guard's cheap
+// launch→project row read decides 401/404 BEFORE any synthesis. Poison a
+// table only the full build reads (case_aggregates); if Build ran first,
+// the anonymous request below would 500 instead of 401 — an unauthenticated
+// Build-per-request DoS.
+func TestReportViewerAuthBeforeBuild(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	files := embedFixture(t)
+	payload, contentType := multipartBody(t, files)
+	status, _, body := e.call("POST", "/api/v1/projects/rep/uploads", adminToken,
+		strings.NewReader(string(payload)), map[string]string{
+			"Content-Type": contentType, "X-Launch-Ref": "auth-before-build"})
+	if status != 200 {
+		t.Fatalf("seed = %d: %v", status, body)
+	}
+	launch, _ := body["launchId"].(string)
+	if launch == "" {
+		t.Fatalf("no launch id: %v", body)
+	}
+	viewer := "/report-viewer/" + launch + "/"
+
+	// Only the FULL build reads case_aggregates (ETag stats version) — the
+	// one-row project read and the guard never touch it.
+	if _, err := e.dbh.Write.ExecContext(context.Background(), `DROP TABLE case_aggregates`); err != nil {
+		t.Fatalf("poison stats table: %v", err)
+	}
+
+	// Anonymous: 401 straight from the guard, no build attempted.
+	status, _, body = e.call("GET", viewer, "", nil, nil)
+	if status != 401 || body["error"] != "unauthorized" {
+		t.Errorf("anonymous viewer = %d %v, want 401 unauthorized (guard must decide before any build)", status, body)
+	}
+
+	// Authorized: the build DOES run after the guard — and now fails loudly
+	// on the poisoned table, proving the ordering both ways.
+	_, reader := e.createKey(keyBody("read-key", []string{"rep"}, []string{"launches:read"}, ""))
+	status, _, body = e.call("GET", viewer, reader, nil, nil)
+	if status != 500 {
+		t.Errorf("authorized viewer = %d %v, want 500 (post-guard build hits the poisoned table)", status, body)
+	}
+}
+
+// --- real-browser boot (review F2) ----------------------------------------------------
+
+// TestReportViewerHeadlessBoot loads the shell in headless chromium under
+// the served CSP and asserts the viewer actually boots — the inline boot
+// scripts run (nonce honored) and the report tree renders into the DOM.
+// Skips when no chromium is on PATH (the nonce header/tag contract stays
+// covered by TestReportViewerShell).
+func TestReportViewerHeadlessBoot(t *testing.T) {
+	bin := ""
+	for _, cand := range []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable"} {
+		if p, err := exec.LookPath(cand); err == nil {
+			bin = p
+			break
+		}
+	}
+	if bin == "" {
+		t.Skip("no chromium binary on PATH — CSP nonce contract is covered by TestReportViewerShell")
+	}
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "rep", "boot-1", false)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin,
+		"--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+		"--user-data-dir="+t.TempDir(),
+		"--virtual-time-budget=30000",
+		"--dump-dom", e.ts.URL+"/report-viewer/"+id+"/")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("chromium dump-dom: %v", err)
+	}
+	dom := string(out)
+	// The app rendered the tree: suite names from the fixture must be in
+	// the final DOM (a CSP violation kills every inline boot script and
+	// leaves only the loader).
+	for _, want := range []string{"Auth tests", "Shop tests"} {
+		if !strings.Contains(dom, want) {
+			t.Errorf("booted DOM missing %q — the viewer did not render under the served CSP", want)
+		}
+	}
+	if strings.Contains(dom, "allure-app-loader") && !strings.Contains(dom, "Auth tests") {
+		t.Error("loader still mounted and no tree rendered — shell boot blocked (CSP)")
+	}
+}

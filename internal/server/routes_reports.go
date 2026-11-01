@@ -1,0 +1,430 @@
+// Report viewer routes (spec 06): the vendored Awesome shell + synthesized
+// data files under /report-viewer/{launchId}/…, and the report-status API
+// endpoint the UI routes on. Registered by Server.routesReports.
+//
+// AUTH NOTE: the auth middleware owns the /api/v1 and /files trees and
+// passes every other path to the mux; for the /report-viewer tree THIS
+// package's handler is the enforcement point (viewerGuard below), mirroring
+// the middleware's resolution order and the launches:read scope +
+// project-isolation rules. Launch ids are deterministic hashes of
+// (project, external_ref) — guessable — so the viewer must never serve
+// unauthenticated.
+package server
+
+import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/reports"
+)
+
+// viewerScope is the read surface the viewer requires (same scope as
+// GET /api/v1/.../launches/{l}).
+var viewerScope = auth.Scope{Resource: "launches", Action: "read"}
+
+func (s *Server) routesReports(m *http.ServeMux) {
+	m.HandleFunc("GET /report-viewer/{launch}", s.handleReportViewerRoot)
+	// NOTE (add-observability build fix): the bare "GET /report-viewer/{launch}/"
+	// registration panicked net/http mux registration — {path...} also matches the
+	// empty suffix, so the two patterns "match the same requests". The wildcard
+	// alone covers both shapes (…/{launch}/ and …/{launch}/assets/…).
+	m.HandleFunc("GET /report-viewer/{launch}/{path...}", s.handleReportViewer)
+	m.HandleFunc("GET /api/v1/projects/{project}/launches/{launch}/report", s.handleReportStatus)
+}
+
+// handleReportViewerRoot redirects the bare path onto the trailing-slash
+// mount (the shell resolves every fetch relative to it).
+func (s *Server) handleReportViewerRoot(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/report-viewer/"+r.PathValue("launch")+"/", http.StatusMovedPermanently)
+}
+
+// viewerGuard is the enforcement point for the report-viewer tree (the
+// middleware delegates non-API paths here). It resolves the principal with
+// the middleware's own rules — none-mode anonymous admin, admin-token
+// constant-time digest, key-store principal — then applies the launches:read
+// scope check and project isolation. project is the launch's project (the
+// handler resolves it before calling); unknown launches 404 first, so a
+// foreign launch id is indistinguishable from a missing one.
+func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project string) bool {
+	if s.authmw == nil || s.authmw.Mode() == auth.ModeNone {
+		return true // loopback/dev none mode (the bind guard refuses non-loopback)
+	}
+	if name := auth.QueryStringKeyViolation(r); name != "" {
+		s.writeJSON(w, http.StatusBadRequest, map[string]any{
+			"status": 400, "error": "key-in-query-string",
+			"message": "API keys must never travel in query strings (they leak into access logs)",
+		})
+		return false
+	}
+	token := auth.TokenFromRequest(r)
+	if token == "" {
+		// single-admin's optional anonymous read (spec 08 auth modes) —
+		// GET only, never a write surface anyway.
+		if s.authmw.Mode() == auth.ModeSingleAdmin && s.cfg.AnonymousRead && r.Method == http.MethodGet {
+			return true
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
+		s.writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"status": 401, "error": "unauthorized", "message": "missing API key",
+			"guidance": "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…",
+		})
+		return false
+	}
+	// Admin principal (all scopes, all projects): compare against the
+	// middleware's resolved digest — env-token and first-boot-minted modes
+	// both land there, the settings row alone would miss env tokens.
+	if digest := s.authmw.AdminDigest(); len(digest) > 0 &&
+		auth.ConstantTimeEqual(auth.DigestToken(token), digest) {
+		return true
+	}
+	if s.keys != nil {
+		if rec := s.keys.Authenticate(token); rec != nil {
+			set, err := auth.ParseScopeSet(rec.Scopes)
+			if err != nil {
+				s.writeJSON(w, http.StatusUnauthorized, map[string]any{
+					"status": 401, "error": "unauthorized", "message": "invalid API key"})
+				return false
+			}
+			p := &auth.Principal{Kind: auth.KindKey, ID: rec.ID, Name: rec.Name,
+				Scopes: set, Projects: rec.Projects, KeyID: rec.ID}
+			if !p.AllowedProject(project) {
+				// Byte-identical to the middleware's no-leak 404.
+				s.writeJSON(w, http.StatusNotFound, map[string]any{
+					"status": 404, "error": "project-not-found",
+					"message":  "project " + quote(project) + " does not exist",
+					"guidance": "create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS"})
+				return false
+			}
+			if !p.Grants(viewerScope) {
+				s.writeJSON(w, http.StatusForbidden, map[string]any{
+					"status": 403, "error": "forbidden",
+					"message":  "missing scope: launches:read",
+					"guidance": "this principal does not carry launches:read; ask an admin to extend the key's scopes"})
+				return false
+			}
+			return true
+		}
+	}
+	w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
+	s.writeJSON(w, http.StatusUnauthorized, map[string]any{
+		"status": 401, "error": "unauthorized", "message": "missing API key",
+		"guidance": "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…",
+	})
+	return false
+}
+
+func quote(s string) string { b, _ := json.Marshal(s); return string(b) }
+
+// reportUnavailable is the clear fallback payload (spec 06): a synthesis
+// miss NEVER renders a broken report.
+func reportUnavailable(w http.ResponseWriter, status int, reason, guidance string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"status": status, "error": "report-unavailable", "message": reason,
+		"guidance": guidance,
+	})
+}
+
+// handleReportViewer serves the embedded viewer: the synthesized shell at
+// the mount root, vendored/brand assets, and the synthesized data files.
+func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
+	launch := r.PathValue("launch")
+	if err := validLaunchID(launch); err != nil {
+		reportUnavailable(w, http.StatusNotFound, "no such launch", "the launch id is malformed")
+		return
+	}
+
+	// AUTH BEFORE BUILD (review F3): launch ids are guessable hashes and
+	// this tree is NOT behind the middleware's pre-auth per-IP limiter
+	// (that covers the /api/v1 tree; a per-route limiter for /report-viewer
+	// lands with the observability hardening work). Resolve the project
+	// with ONE cheap indexed row read, enforce the guard, and only then
+	// synthesize — an anonymous flood must not burn a full Build (whole
+	// results scan + blob existence probes) per request. Unknown ids still
+	// 404 here with the same no-oracle body a Build miss produces.
+	project, err := s.reports.LaunchProjectID(r.Context(), launch)
+	if err != nil {
+		s.handleViewerBuildErr(w, err)
+		return
+	}
+	if !s.viewerGuard(w, r, project) {
+		return
+	}
+	snap, err := s.reports.SnapshotFor(r.Context(), "", launch) // memoized: ~20 fetches per page view share one build (review F4)
+	if err != nil {
+		s.handleViewerBuildErr(w, err)
+		return
+	}
+
+	// Link-mode launches are not served by us at all (spec 06): point at the
+	// external report rather than rendering an empty shell.
+	if st := reports.StatusOf(snap); st.Mode == "link" {
+		reportUnavailable(w, http.StatusNotFound,
+			"this launch uses an external report (link mode)",
+			"open "+st.URL)
+		return
+	}
+	if !stOK(snap) {
+		reportUnavailable(w, http.StatusNotFound,
+			"the launch has no results to synthesize a report from",
+			"upload results first (POST /api/v1/projects/{p}/launches/{l}/uploads)")
+		return
+	}
+
+	// r.URL.Path never carries the query string — no trim needed here.
+	p := strings.TrimPrefix(r.URL.Path, "/report-viewer/"+launch+"/")
+
+	// The shell itself.
+	if p == "" || p == "index.html" {
+		s.serveShell(w, r, snap)
+		return
+	}
+
+	// Branding assets (brand.css + self-hosted fonts).
+	if b, ct, ok := reports.BrandFile(p); ok {
+		w.Header().Set("Content-Type", ct)
+		reports.ImmutableHeaders(w)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(b)
+		return
+	}
+
+	// Attachment content: streamed from storage by blob hash.
+	if rest, ok := strings.CutPrefix(p, "data/attachments/"); ok && rest != "" && !strings.Contains(rest, "/") {
+		s.serveAttachment(w, r, snap, rest)
+		return
+	}
+
+	// Vendored shell assets (content-hashed webpack outputs).
+	if b, ct, ok := reports.VendoredFile(p); ok {
+		w.Header().Set("Content-Type", ct)
+		reports.ImmutableHeaders(w)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(b)
+		return
+	}
+
+	// Synthesized data files.
+	data, err := snap.Data(p)
+	if err != nil {
+		if errors.Is(err, reports.ErrUnavailable) {
+			// The vendored build fetched something the synthesizer does not
+			// produce: the golden fetch-contract test pins this set at
+			// re-vendor time; at runtime this is the clear fallback.
+			reportUnavailable(w, http.StatusNotFound,
+				"no synthesized data for "+p,
+				"the vendored viewer requested a path the synthesizer does not cover; this is a report-contract gap (see internal/reports/testdata/golden-fetch-paths.json)")
+			return
+		}
+		s.writeErr(w, err)
+		return
+	}
+	s.serveSynthesized(w, r, snap, data)
+}
+
+func (s *Server) handleViewerBuildErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, reports.ErrLaunchNotFound) {
+		reportUnavailable(w, http.StatusNotFound, "no such launch",
+			"the launch does not exist (or belongs to another project)")
+		return
+	}
+	s.writeErr(w, err)
+}
+
+func stOK(snap *reports.Snapshot) bool { return snap.Meta.Total > 0 }
+
+// serveShell writes the synthesized shell page: vendored entrypoints +
+// per-launch options + injected brand.css (spec 06 branding at serve time).
+func (s *Server) serveShell(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot) {
+	// CSP nonce (review F2): the shell boots from inline scripts the
+	// vendored bundle depends on (window.allureReportOptions, the base-href
+	// pinner, the window.allure shim, the data-ready flag) — script-src
+	// 'self' alone blocked every one of them in real browsers, breaking
+	// the viewer. A fresh per-request nonce admits exactly this response's
+	// inline scripts and nothing else; 'unsafe-inline' is not an option
+	// (it would re-open the XSS surface the nonce closes).
+	nonce, err := viewerNonce()
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	sh := reports.ShellHTML(reports.ShellOptions{
+		ReportName:  snap.ReportName(),
+		CacheKey:    snap.ETag(),
+		CreatedAt:   snap.FinishedOrCreated(),
+		ReportUUID:  snap.Meta.ID,
+		Start:       snap.Meta.StartedAt,
+		Stop:        snap.Meta.EndedAt,
+		Duration:    snap.Duration(),
+		ExecutorURL: snap.Meta.Prop("build.url"),
+		Executor:    firstNonEmptyStr(snap.Meta.Prop("build.name"), snap.Meta.Prop("executor.name")),
+		BuildOrder:  parseI64(snap.Meta.Prop("build.order")),
+		Nonce:       nonce,
+	})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// The shell is tiny and carries per-launch options (cacheKey drives
+	// bustCache): always revalidate, never a stale shell.
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy",
+		"default-src 'self'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-"+nonce+"'; connect-src 'self'")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(sh)
+}
+
+// viewerNonce mints the per-request CSP nonce for the shell's inline boot
+// scripts (128 bits, base64url — CSP-nonce-safe characters, single use).
+func viewerNonce() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("mint viewer nonce: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b[:]), nil
+}
+
+// serveAttachment streams one attachment blob (decompress-on-get is the
+// storage layer's contract). Pruned/missing blobs answer the explicit
+// placeholder JSON — never fabricated bytes (spec 06).
+//
+// XSS GUARD (review F1, spec 06 "user HTML is never rendered inline from
+// our origin"): the attachment's declared type is USER INPUT from the
+// uploaded results — streaming it straight into a Content-Type served
+// inline would let an uploaded text/html execute on our origin. The same
+// strict allowlist as the /files tree applies (attachmentServeType below,
+// reusing serveType/inlineAllowed from spec 02/03): only image/video/zip
+// render inline, active types downgrade to inert text/plain, everything
+// else downloads.
+func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot, id string) {
+	rc, att, ok := s.reports.Attachment(r.Context(), snap, id)
+	if !ok {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status": 404, "error": "report-attachment-unavailable",
+			"message":  "the attachment blob is pruned or missing from storage",
+			"guidance": "report data references it as a placeholder (missed); retention removed the underlying object",
+		})
+		return
+	}
+	defer func() { _ = rc.Close() }()
+	ct, inline := attachmentServeType(att.Name, att.Mime)
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // content-addressed: bytes never change
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if inline {
+		w.Header().Set("Content-Disposition", "inline")
+	} else {
+		w.Header().Set("Content-Disposition", "attachment")
+		// Defense in depth on the download path: even a disposition
+		// regression could not make this response execute anything.
+		w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	}
+	if _, err := io.Copy(w, rc); err != nil {
+		s.log.Error("serve report attachment", "ref", id, "err", err)
+	}
+}
+
+// attachmentServeType resolves one attachment's serving Content-Type and
+// inline-ability from the user-declared mime + file NAME, reusing the
+// files tree's strict allowlist (inlineAllowed + serveType — spec 02/03).
+// The declared mime may only UNLOCK inline for the image/video/zip list;
+// HTML/SVG/XHTML and other text types become inert text/plain (viewable
+// as source after download, impossible to execute from our origin), and
+// unrecognized declarations fall back to the NAME's extension under the
+// same suffix allowlist (SVG stays a download, unknown = octet-stream).
+func attachmentServeType(name, declared string) (ct string, inline bool) {
+	if d := strings.ToLower(strings.TrimSpace(declared)); d != "" {
+		if inlineAllowed(d) {
+			return d, true
+		}
+		if strings.HasPrefix(d, "text/") || d == "image/svg+xml" || d == "application/xhtml+xml" {
+			return "text/plain; charset=utf-8", false
+		}
+	}
+	return serveType(name, "")
+}
+
+// serveSynthesized writes one synthesized data file with the spec-06 cache
+// semantics: ETag from (launch counters + case-stats hash); live launches
+// are no-store (re-synthesized on demand — data comes straight from the
+// DB, there is no report build to invalidate); finished launches
+// revalidate (304 on a matching If-None-Match).
+//
+// DOCUMENTED DEVIATION from spec 06's blanket "no-store" for synthesized
+// data (review F6): finished launches answer `private, no-cache` + ETag
+// revalidation instead. The ETag hashes every synthesis input (counters,
+// result seq, case-stats version, policy, vendored version) and the
+// memoized path (SnapshotFor) re-checks those inputs on every request — a
+// 304 is provably byte-identical data, bought for one cheap row read
+// instead of a full rebuild + transfer per file.
+func (s *Server) serveSynthesized(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot, data json.RawMessage) {
+	etag := snap.ETag()
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("ETag", quoteETag(etag))
+	if snap.Meta.Live() {
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("Cache-Control", "private, no-cache")
+	}
+	if etagMatch(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+// handleReportStatus answers the UI's routing question (spec 06 API):
+// {mode, available, synthesis_ok, vendored_version} — embedded viewer vs
+// link-out. The auth middleware enforces this /api/v1 route (scope
+// launches:read, project isolation).
+//
+// Fresh Build, deliberately NOT the memoized SnapshotFor: this is the
+// synthesis-health surface, and blob existence is probed at build time —
+// retention prunes must surface as synthesis_ok: partial at call time.
+// The route sits behind the auth middleware's limiter, so a per-request
+// build here is not the unauthenticated-Build DoS the viewer mount fixed.
+func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
+	snap, err := s.reports.Build(r.Context(), r.PathValue("project"), r.PathValue("launch"))
+	if err != nil {
+		if errors.Is(err, reports.ErrLaunchNotFound) {
+			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "launch-not-found",
+				Message: "no such launch"})
+			return
+		}
+		s.writeErr(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": reports.StatusOf(snap)})
+}
+
+// --- small helpers --------------------------------------------------------------
+
+func validLaunchID(id string) error {
+	if id == "" || len(id) > 128 || strings.ContainsAny(id, "/\\?#") {
+		return errors.New("malformed launch id")
+	}
+	return nil
+}
+
+func parseI64(s string) int64 {
+	var n int64
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return 0
+		}
+		n = n*10 + int64(c-'0')
+	}
+	return n
+}

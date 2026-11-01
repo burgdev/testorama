@@ -1,0 +1,1368 @@
+package reports
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/storage"
+)
+
+// History policies (spec 06 "history synthesis"): the sanctioned input is
+// the DB aggregates; the policy selects which prior launches feed the trend.
+type HistoryPolicy string
+
+const (
+	PolicyBranch   HistoryPolicy = "branch"   // same branch only (CI parity)
+	PolicyBaseline HistoryPolicy = "baseline" // branch + baseline branches merged in
+	// PolicyAll spans EVERY project launch (cross-branch). It is NOT the
+	// spec's merged-shard "one report for the whole pipeline" — that needs
+	// parent_launch_id launch grouping (add-ui-shell); see add-reports
+	// tasks 2.2 for the deferred sub-item.
+	PolicyAll HistoryPolicy = "all"
+)
+
+// historyPolicy reads the launch's configured policy + baselines from launch
+// properties: `report.history` = branch|baseline|all (default branch) and
+// `report.history.baselines` = JSON array of baseline branch names.
+func historyPolicy(m *LaunchMeta) (HistoryPolicy, []string) {
+	p := HistoryPolicy(m.Prop("report.history"))
+	switch p {
+	case PolicyBranch, PolicyBaseline, PolicyAll:
+	default:
+		p = PolicyBranch
+	}
+	baselines := []string{}
+	if raw := m.Prop("report.history.baselines"); raw != "" {
+		var list []string
+		if json.Unmarshal([]byte(raw), &list) == nil {
+			for _, b := range list {
+				if b = strings.TrimSpace(b); b != "" {
+					baselines = append(baselines, b)
+				}
+			}
+		}
+	}
+	return p, baselines
+}
+
+// launchBranch resolves the launch's branch: launch property first, else the
+// majority branch label of its latest results, else "".
+func launchBranch(m *LaunchMeta, latest []ResultRow) string {
+	if b := m.Prop("branch"); b != "" {
+		return b
+	}
+	counts := map[string]int{}
+	for i := range latest {
+		if b := latest[i].Label("branch"); b != "" {
+			counts[b]++
+		}
+	}
+	best, n := "", 0
+	for b, c := range counts {
+		if c > n || (c == n && b < best) {
+			best, n = b, c
+		}
+	}
+	return best
+}
+
+// Synthesizer builds every data file the vendored Awesome shell fetches,
+// from the DB + storage, per launch, on demand (spec 06 embedded mode).
+type Synthesizer struct {
+	db    *db.DB
+	blobs storage.Storage
+
+	// memo caches the last build per launch id (review F4): one viewer page
+	// load fetches ~20 data files and re-running a full Build for each was
+	// pure waste. Snapshots are immutable after Build, so sharing a cached
+	// pointer across concurrent requests is safe.
+	mu   sync.RWMutex
+	memo map[string]*memoBuild
+}
+
+// memoBuild is one cached build: the snapshot plus the ETag inputs it was
+// built from (launch counters + result seq + case-stats version + policy +
+// vendored version — exactly the Snapshot.ETag formula).
+type memoBuild struct {
+	etag string
+	snap *Snapshot
+}
+
+// memoCap bounds the memo table (one entry per launch ever viewed). At cap
+// the whole table drops: a rare one-shot rebuild storm beats an unbounded
+// map on a long-lived server.
+const memoCap = 256
+
+// NewSynthesizer wires the synthesizer. blobs may be nil (tests): every
+// attachment then resolves to the explicit pruned placeholder.
+func NewSynthesizer(d *db.DB, blobs storage.Storage) *Synthesizer {
+	return &Synthesizer{db: d, blobs: blobs, memo: map[string]*memoBuild{}}
+}
+
+// Snapshot is one launch's synthesized report data: immutable after build,
+// safe for concurrent reads (the handler synthesizes per request — live
+// launches re-synthesize on demand; there is no report cache to invalidate).
+type Snapshot struct {
+	Meta     *LaunchMeta
+	Results  []ResultRow // every attempt (retries included)
+	Latest   []ResultRow // the attempts the tree shows (is_latest)
+	byID     map[string]*ResultRow
+	retries  map[string]int // case id → non-latest attempt count
+	Trend    []TrendPoint   // policy-filtered prior launches, oldest → newest
+	CaseHist map[string][]CaseHistoryItem
+	Policy   HistoryPolicy
+	partial  bool // some attachment blobs are pruned/missing
+	etag     string
+}
+
+// Partial reports whether synthesis had to degrade (pruned blobs) — the
+// report status endpoint surfaces this as synthesis_ok: partial (spec 06
+// failure table: render with what exists, never fabricate).
+func (s *Snapshot) Partial() bool { return s.partial }
+
+// ETag is the per-launch entity tag: hash over the vendored version, launch
+// counters, result seq, case-stats freshness and history policy (spec 06:
+// "ETag from (launch counters + case stats hash)"). Any new result, counter
+// change or aggregate maintenance moves it.
+func (s *Snapshot) ETag() string { return s.etag }
+
+// LaunchProjectID resolves a launch's owning project with one indexed row
+// read — the auth-before-build path for the viewer mount (review F3): the
+// guard needs the project before any synthesis runs, and a full Build is
+// several queries over the whole results set.
+func (s *Synthesizer) LaunchProjectID(ctx context.Context, launch string) (string, error) {
+	return (&store{db: s.db}).launchProjectID(ctx, launch)
+}
+
+// SnapshotFor returns the launch's snapshot, memoized on the ETag inputs
+// (review F4). The freshness check is cheap — launch row + props +
+// case-stats version, the same inputs the ETag hashes — so an unchanged
+// launch serves the cached snapshot, and any new result, counter change or
+// aggregate maintenance rebuilds immediately (no TTL guessing; live
+// launches move their stamp with every ingest).
+//
+// PRUNED-BLOB CAVEAT: blob existence is probed at build time only, so a
+// retention prune after caching leaves stale Missing flags in the cached
+// snapshot. Streaming still degrades correctly (Attachment re-reads the
+// blob and answers the placeholder on miss), but synthesis_ok health must
+// reflect reality — the report-status endpoint therefore calls Build, not
+// this memoized path.
+func (s *Synthesizer) SnapshotFor(ctx context.Context, project, launch string) (*Snapshot, error) {
+	st := &store{db: s.db}
+	meta, err := st.loadLaunch(ctx, project, launch)
+	if err != nil {
+		return nil, err
+	}
+	statsV, err := st.statsVersion(ctx, launch)
+	if err != nil {
+		return nil, err
+	}
+	policy, _ := historyPolicy(meta)
+	stamp := etagFor(meta, statsV, policy, VendoredVersion)
+
+	s.mu.RLock()
+	m, ok := s.memo[launch]
+	s.mu.RUnlock()
+	if ok && m.snap != nil && m.etag == stamp {
+		return m.snap, nil
+	}
+	snap, err := s.Build(ctx, project, launch)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if len(s.memo) >= memoCap {
+		s.memo = make(map[string]*memoBuild, memoCap/4)
+	}
+	s.memo[launch] = &memoBuild{etag: snap.etag, snap: snap}
+	s.mu.Unlock()
+	return snap, nil
+}
+
+// Build snapshots one launch's report data (mode/status included).
+func (s *Synthesizer) Build(ctx context.Context, project, launch string) (*Snapshot, error) {
+	st := &store{db: s.db}
+	meta, err := st.loadLaunch(ctx, project, launch)
+	if err != nil {
+		return nil, err
+	}
+	results, err := st.results(ctx, launch)
+	if err != nil {
+		return nil, err
+	}
+
+	snap := &Snapshot{Meta: meta, Results: results, byID: map[string]*ResultRow{}, retries: map[string]int{}}
+	for i := range results {
+		snap.byID[results[i].ID] = &results[i]
+		if results[i].IsLatest {
+			snap.Latest = append(snap.Latest, results[i])
+		} else {
+			snap.retries[results[i].CaseID]++
+		}
+	}
+
+	// Trend points per the history policy (the launch's own project — the
+	// viewer mount resolves launches by id alone, project "").
+	policy, baselines := historyPolicy(meta)
+	snap.Policy = policy
+	branch := launchBranch(meta, snap.Latest)
+	priors, err := st.priorLaunches(ctx, meta.ProjectID, launch, 64)
+	if err != nil {
+		return nil, err
+	}
+	allowed := map[string]bool{branch: true}
+	if policy == PolicyBaseline {
+		for _, b := range baselines {
+			allowed[b] = true
+		}
+	}
+	for _, p := range priors {
+		if policy != PolicyAll && !allowed[p.Branch] {
+			continue
+		}
+		snap.Trend = append(snap.Trend, p)
+	}
+	sort.Slice(snap.Trend, func(i, j int) bool { return snap.Trend[i].CreatedAt < snap.Trend[j].CreatedAt })
+
+	// Per-case history (bounded per case).
+	caseIDs := make([]string, 0, len(snap.Latest))
+	seen := map[string]bool{}
+	for i := range snap.Latest {
+		if !seen[snap.Latest[i].CaseID] {
+			seen[snap.Latest[i].CaseID] = true
+			caseIDs = append(caseIDs, snap.Latest[i].CaseID)
+		}
+	}
+	if snap.CaseHist, err = st.caseHistory(ctx, caseIDs, 15); err != nil {
+		return nil, err
+	}
+
+	// Attachment blob existence: pruned blobs degrade to placeholders
+	// (explicit, never fabricated bytes).
+	if s.blobs != nil {
+		checked := map[string]bool{}
+		for i := range snap.Results {
+			for j := range snap.Results[i].Attachments {
+				a := &snap.Results[i].Attachments[j]
+				if ok := checked[a.Ref]; !ok {
+					exists, err := s.blobs.Exists(ctx, a.Ref)
+					if err != nil {
+						exists = false // storage hiccup reads as pruned: degrade, don't fail the report
+					}
+					checked[a.Ref] = exists
+				}
+				if !checked[a.Ref] {
+					a.Missing = true
+					snap.partial = true
+				}
+			}
+		}
+	} else {
+		for i := range snap.Results {
+			for j := range snap.Results[i].Attachments {
+				snap.Results[i].Attachments[j].Missing = true
+			}
+		}
+		snap.partial = len(snap.Latest) > 0 && hasAttachments(snap.Results)
+	}
+
+	statsV, err := st.statsVersion(ctx, launch)
+	if err != nil {
+		return nil, err
+	}
+	snap.etag = etagFor(meta, statsV, policy, VendoredVersion)
+	return snap, nil
+}
+
+func hasAttachments(rows []ResultRow) bool {
+	for i := range rows {
+		if len(rows[i].Attachments) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func etagFor(m *LaunchMeta, statsV int64, policy HistoryPolicy, version string) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s",
+		version, m.Total, m.Passed, m.Failed, m.Broken, m.Skipped, m.Unknown,
+		m.Flaky, m.ResultSeq, statsV, m.CreatedAt, m.FinishedAt, policy, m.ID)
+	return hex.EncodeToString(h.Sum(nil))[:20]
+}
+
+// Status is the report-status answer for the API (spec 06 API surface — the
+// UI routes on it: embedded viewer vs link-out).
+type Status struct {
+	Mode            string       `json:"mode"`         // link | embedded
+	Available       bool         `json:"available"`    // anything to view?
+	SynthesisOK     string       `json:"synthesis_ok"` // ok | partial | n/a
+	VendoredVersion string       `json:"vendored_version"`
+	HistoryPolicy   string       `json:"history_policy"`
+	URL             string       `json:"url,omitempty"`   // link mode: the external report
+	Links           []StatusLink `json:"links,omitempty"` // named links (label + URL)
+	Viewer          string       `json:"viewer,omitempty"`
+}
+
+// StatusLink is one named launch link (label + URL — opaque user input,
+// never fetched or validated; spec 06 link mode).
+type StatusLink struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+}
+
+// LaunchLinks parses the launch's named links from the `report.links`
+// property (JSON [{label,url}]); malformed input yields no links (opaque
+// user data degrades silently, never 500s).
+func LaunchLinks(raw string) []StatusLink {
+	if raw == "" {
+		return nil
+	}
+	var parsed []struct {
+		Label string `json:"label"`
+		URL   string `json:"url"`
+	}
+	if json.Unmarshal([]byte(raw), &parsed) != nil {
+		return nil
+	}
+	out := make([]StatusLink, 0, len(parsed))
+	for _, l := range parsed {
+		if l.URL = strings.TrimSpace(l.URL); l.URL == "" {
+			continue
+		}
+		if l.Label = strings.TrimSpace(l.Label); l.Label == "" {
+			l.Label = l.URL
+		}
+		out = append(out, StatusLink{Label: l.Label, URL: l.URL})
+	}
+	if len(out) > 32 { // bounded surface; excess is a user-input smell
+		out = out[:32]
+	}
+	return out
+}
+
+// StatusOf derives the report status from a snapshot. Mode resolution:
+// `report.mode=embedded` forces the embedded viewer; `report.mode=link`
+// forces link-out; unset defaults to link when the launch carries an
+// external report url (executor.json reportUrl — the executor already
+// self-hosted a report) and embedded otherwise (spec 06).
+func StatusOf(snap *Snapshot) Status {
+	if snap == nil || snap.Meta == nil {
+		return Status{Mode: "embedded", Available: false, SynthesisOK: "n/a", VendoredVersion: VendoredVersion}
+	}
+	st := Status{
+		Mode:            "embedded",
+		Available:       snap.Meta.Total > 0,
+		SynthesisOK:     "ok",
+		VendoredVersion: VendoredVersion,
+		HistoryPolicy:   string(snap.Policy),
+		Viewer:          "/report-viewer/" + snap.Meta.ID + "/",
+		Links:           LaunchLinks(snap.Meta.Prop("report.links")),
+	}
+	if snap.Partial() {
+		st.SynthesisOK = "partial"
+	}
+	url := snap.Meta.Prop("report.url")
+	switch snap.Meta.Prop("report.mode") {
+	case "embedded":
+		// explicit embedded: render even when an executor url exists
+	case "link":
+		st.Mode, st.Available = "link", url != ""
+		st.URL, st.SynthesisOK = url, "n/a"
+	default:
+		if url != "" {
+			st.Mode, st.Available, st.URL = "link", true, url
+			st.SynthesisOK = "n/a"
+		}
+	}
+	return st
+}
+
+// --- data-file routing --------------------------------------------------------
+
+// ErrUnavailable marks a synthesis miss (the handler answers the clear
+// "report unavailable" JSON — never a half-rendered report).
+var ErrUnavailable = fmt.Errorf("reports: no synthesized data at path")
+
+// Data synthesizes one data-file path (relative to the shell root). Returns
+// ErrUnavailable when the shell would fetch something the synthesizer does
+// not produce — that is the runtime gap the golden contract test pins at
+// re-vendor time.
+func (s *Snapshot) Data(p string) (json.RawMessage, error) {
+	p = strings.TrimPrefix(path.Clean("/"+p), "/")
+	dir, base := path.Split(p)
+	switch {
+	case dir == "":
+		return s.rootFile(base)
+	case dir == "widgets/":
+		return s.widgetFile(base)
+	case dir == "widgets/default/":
+		return s.tabWidgetFile(base)
+	case dir == "data/test-results/":
+		return s.testResult(strings.TrimSuffix(base, ".json"))
+	case dir == "data/test-env-groups/":
+		return s.envGroup(strings.TrimSuffix(base, ".json"))
+	default:
+		return nil, ErrUnavailable
+	}
+}
+
+func (s *Snapshot) rootFile(name string) (json.RawMessage, error) {
+	switch name {
+	case "summary.json":
+		return marshal(s.summary())
+	case "test-results.json":
+		return marshal(s.testResultsIndex())
+	default:
+		return nil, ErrUnavailable
+	}
+}
+
+func (s *Snapshot) widgetFile(name string) (json.RawMessage, error) {
+	switch name {
+	case "globals.json":
+		return marshal(map[string]any{"errors": []any{}, "attachments": []any{}})
+	case "statistic.json":
+		return marshal(s.statistic())
+	case "environments.json":
+		return marshal([]map[string]string{{"id": "default", "name": "default"}})
+	case "allure_environment.json":
+		return marshal(s.environment())
+	case "tree-filters.json":
+		return marshal(s.treeFilters())
+	case "quality-gate.json":
+		return marshal(map[string]any{})
+	case "categories.json":
+		return marshal(s.categories())
+	case "nav.json":
+		return marshal(s.nav())
+	case "charts.json":
+		return marshal(s.charts())
+	case "variables.json":
+		return marshal(map[string]any{})
+	case "timeline.json":
+		return marshal([]any{}) // the timeline section reads the tree (start times)
+	case "pie_chart.json":
+		return marshal(s.pieChart())
+	default:
+		return nil, ErrUnavailable
+	}
+}
+
+// tabWidgetFile serves the per-tree-tab files. The vendored build addresses
+// the tree tab as "default" (the CLI's single-tree layout); anything else is
+// a contract gap, surfaced as ErrUnavailable.
+func (s *Snapshot) tabWidgetFile(name string) (json.RawMessage, error) {
+	switch name {
+	case "tree.json":
+		return marshal(s.tree())
+	case "statistic.json":
+		return marshal(s.statistic())
+	case "search-index.json":
+		return marshal(s.searchIndex())
+	case "nav.json":
+		return marshal(s.nav())
+	case "categories.json":
+		return marshal(s.categories())
+	case "variables.json":
+		return marshal(map[string]any{})
+	case "pie_chart.json":
+		return marshal(s.pieChart())
+	default:
+		return nil, ErrUnavailable
+	}
+}
+
+func marshal(v any) (json.RawMessage, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("reports: marshal: %w", err)
+	}
+	return b, nil
+}
+
+// --- shared shapes -------------------------------------------------------------
+
+// statistic is the counters object (omitzero statuses, like the CLI build).
+type statistic map[string]int64
+
+func (s *Snapshot) statistic() statistic {
+	m := statistic{}
+	add := func(k string, v int64) {
+		if v > 0 {
+			m[k] = v
+		}
+	}
+	m["total"] = int64(len(s.Latest))
+	if n := s.retryCount(); n > 0 {
+		m["retries"] = n
+	}
+	add("failed", s.Meta.Failed)
+	add("broken", s.Meta.Broken)
+	add("passed", s.Meta.Passed)
+	add("skipped", s.Meta.Skipped)
+	add("unknown", s.Meta.Unknown)
+	return m
+}
+
+func (s *Snapshot) retryCount() int64 {
+	var n int64
+	for _, c := range s.retries {
+		n += int64(c)
+	}
+	return n
+}
+
+// ReportName is the launch's display name.
+func (s *Snapshot) ReportName() string {
+	if t := strings.TrimSpace(s.Meta.Title); t != "" {
+		return t
+	}
+	if r := s.Meta.ExternalRef; r != "" {
+		return r
+	}
+	return s.Meta.ID
+}
+
+func (s *Snapshot) summary() map[string]any {
+	flaky, retry := []string{}, []string{}
+	for i := range s.Latest {
+		r := &s.Latest[i]
+		if r.Flaky {
+			flaky = append(flaky, r.ID)
+		}
+		if s.retries[r.CaseID] > 0 {
+			retry = append(retry, r.ID)
+		}
+	}
+	return map[string]any{
+		"stats":      s.statistic(),
+		"status":     s.reportStatus(),
+		"newTests":   s.LatestIDs(),
+		"flakyTests": flaky,
+		"retryTests": retry,
+		"checks":     []any{},
+		"name":       s.ReportName(),
+		"duration":   s.Duration(),
+		"createdAt":  s.FinishedOrCreated(),
+		"plugin":     "Awesome",
+		"pluginId":   "awesome",
+		"meta":       map[string]any{"reportId": s.Meta.ID, "singleFile": false, "withTestResultsLinks": true},
+	}
+}
+
+func (s *Snapshot) reportStatus() string {
+	switch {
+	case s.Meta.Failed > 0:
+		return "failed"
+	case s.Meta.Broken > 0:
+		return "broken"
+	case s.Meta.Unknown > 0:
+		return "unknown"
+	case s.Meta.Skipped > 0:
+		return "skipped"
+	default:
+		return "passed"
+	}
+}
+
+func (s *Snapshot) Duration() int64 {
+	if s.Meta.EndedAt > s.Meta.StartedAt {
+		return s.Meta.EndedAt - s.Meta.StartedAt
+	}
+	return 0
+}
+
+// FinishedOrCreated is the report's creation stamp (finish time when the
+// launch finished, else creation).
+func (s *Snapshot) FinishedOrCreated() int64 {
+	if s.Meta.FinishedAt > 0 {
+		return s.Meta.FinishedAt
+	}
+	return s.Meta.CreatedAt
+}
+
+// LatestIDs orders the latest result ids by start (the nav order).
+func (s *Snapshot) LatestIDs() []string {
+	ordered := s.orderedLatest()
+	out := make([]string, len(ordered))
+	for i := range ordered {
+		out[i] = ordered[i].ID
+	}
+	return out
+}
+
+func (s *Snapshot) nav() []string { return s.LatestIDs() }
+
+func (s *Snapshot) orderedLatest() []ResultRow {
+	out := make([]ResultRow, len(s.Latest))
+	copy(out, s.Latest)
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].StartMs != out[j].StartMs {
+			return out[i].StartMs < out[j].StartMs
+		}
+		return out[i].Seq < out[j].Seq
+	})
+	return out
+}
+
+func (s *Snapshot) testResultsIndex() map[string]any {
+	byID := map[string]any{}
+	for i := range s.Latest {
+		r := &s.Latest[i]
+		byID[r.ID] = map[string]any{
+			"id": r.ID, "name": r.Name, "duration": r.DurationMs, "status": r.Status,
+		}
+	}
+	return map[string]any{"byId": byID}
+}
+
+func (s *Snapshot) environment() []map[string]any {
+	keys := sortedKeys(s.Meta.Props)
+	out := []map[string]any{}
+	for _, k := range keys {
+		if strings.HasPrefix(k, "_") || strings.HasPrefix(k, "report.") {
+			continue // internal plumbing is not environment display
+		}
+		out = append(out, map[string]any{"name": k, "values": []string{s.Meta.Props[k]}})
+	}
+	return out
+}
+
+func (s *Snapshot) treeFilters() map[string]any {
+	tagSet := map[string]bool{}
+	for i := range s.Latest {
+		for _, l := range s.Latest[i].Labels {
+			if l.Name == "tag" && l.Value != "" {
+				tagSet[l.Value] = true
+			}
+		}
+	}
+	tags := sortedKeys(tagSet)
+	return map[string]any{"tags": tags, "categories": []string{}}
+}
+
+func (s *Snapshot) categories() map[string]any {
+	return map[string]any{"roots": []any{}, "nodes": map[string]any{}}
+}
+
+// --- tree ---------------------------------------------------------------------
+
+const suiteGroupChain = "parentSuite→suite→subSuite"
+
+// groupNode is one tree group (suite path segment).
+type groupNode struct {
+	NodeID    string    `json:"nodeId"`
+	Name      string    `json:"name"`
+	Statistic statistic `json:"statistic"`
+	Groups    []string  `json:"groups"`
+	Leaves    []string  `json:"leaves"`
+}
+
+func hashID(prefix, s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return prefix + hex.EncodeToString(sum[:12])
+}
+
+// suitePath returns the group path for a result (parentSuite, suite,
+// subSuite — empty segments dropped).
+func suitePath(r *ResultRow) []string {
+	var path []string
+	for _, label := range []string{"parentSuite", "suite", "subSuite"} {
+		if v := r.Label(label); v != "" {
+			path = append(path, v)
+		}
+	}
+	return path
+}
+
+func (s *Snapshot) tree() map[string]any {
+	type leafNode struct {
+		NodeID       string `json:"nodeId"`
+		ID           string `json:"id"`
+		Name         string `json:"name"`
+		Status       string `json:"status"`
+		Duration     int64  `json:"duration"`
+		Flaky        bool   `json:"flaky"`
+		Start        int64  `json:"start"`
+		Retry        bool   `json:"retry"`
+		RetriesCount int    `json:"retriesCount"`
+		GroupOrder   int    `json:"groupOrder"`
+	}
+
+	groups := map[string]*groupNode{}
+	leaves := map[string]*leafNode{}
+	rootLeaves := []string{}
+	rootGroups := []string{}
+
+	stat := func() *statistic { st := statistic{"total": 0}; return &st }
+	bump := func(st *statistic, status string) {
+		(*st)["total"]++
+		if v, ok := (*st)[status]; ok {
+			(*st)[status] = v + 1
+		} else {
+			(*st)[status] = 1
+		}
+	}
+
+	ensureGroup := func(segs []string) *groupNode {
+		id := ""
+		var parent *groupNode
+		for _, seg := range segs {
+			id += "\x00" + seg
+			nodeID := hashID("g", id)
+			g, ok := groups[nodeID]
+			if !ok {
+				g = &groupNode{NodeID: nodeID, Name: seg, Statistic: *stat()}
+				groups[nodeID] = g
+				if parent != nil {
+					parent.Groups = append(parent.Groups, nodeID)
+				} else {
+					rootGroups = append(rootGroups, nodeID)
+				}
+			}
+			parent = g
+		}
+		return parent
+	}
+
+	for _, r := range s.orderedLatest() {
+		leaf := &leafNode{
+			NodeID:       r.ID,
+			ID:           firstNonEmpty(r.HistoryID, r.CaseID),
+			Name:         firstNonEmpty(r.Name, r.CaseName),
+			Status:       r.Status,
+			Duration:     r.DurationMs,
+			Flaky:        r.Flaky,
+			Start:        r.StartMs,
+			RetriesCount: s.retries[r.CaseID],
+		}
+		leaf.Retry = leaf.RetriesCount > 0
+		leaves[r.ID] = leaf
+
+		segs := suitePath(&r)
+		if len(segs) == 0 {
+			leaf.GroupOrder = len(rootLeaves) + 1
+			rootLeaves = append(rootLeaves, r.ID)
+			continue
+		}
+		g := ensureGroup(segs)
+		leaf.GroupOrder = len(g.Leaves) + 1
+		g.Leaves = append(g.Leaves, r.ID)
+		// Bubble counters up the chain.
+		id := ""
+		for _, seg := range segs {
+			id += "\x00" + seg
+			if g2 := groups[hashID("g", id)]; g2 != nil {
+				bump(&g2.Statistic, r.Status)
+			}
+		}
+	}
+
+	groupsJSON := map[string]any{}
+	for id, g := range groups {
+		groupsJSON[id] = map[string]any{
+			"nodeId": g.NodeID, "name": g.Name, "statistic": g.Statistic,
+			"groups": g.Groups, "leaves": g.Leaves,
+		}
+	}
+	return map[string]any{
+		"root":       map[string]any{"leaves": rootLeaves, "groups": rootGroups},
+		"leavesById": leaves,
+		"groupsById": groupsJSON,
+	}
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// --- search index ----------------------------------------------------------------
+
+func (s *Snapshot) searchIndex() []map[string]any {
+	out := []map[string]any{}
+	for i := range s.Latest {
+		r := &s.Latest[i]
+		var labels []string
+		for _, l := range r.Labels {
+			labels = append(labels, l.Name+":"+l.Value, l.Value)
+		}
+		var params []string
+		for _, p := range parseParams(r.Parameters) {
+			params = append(params, p.Name+":"+p.pvalue(), p.pvalue())
+		}
+		var links []string
+		for _, l := range parseLinks(r.Links) {
+			links = append(links, l.Name, l.URL, l.Type)
+		}
+		out = append(out, map[string]any{
+			"id": r.ID, "nodeId": r.ID,
+			"name":       firstNonEmpty(r.Name, r.CaseName),
+			"fullName":   firstNonEmpty(r.FullName, r.CaseFullName),
+			"historyId":  firstNonEmpty(r.HistoryID, r.CaseID),
+			"labels":     strings.Join(labels, " "),
+			"parameters": strings.Join(params, " "),
+			"links":      strings.Join(links, " "),
+		})
+	}
+	return out
+}
+
+type paramView struct {
+	Name     string `json:"name"`
+	Value    any    `json:"value"`
+	Hidden   bool   `json:"hidden"`
+	Excluded bool   `json:"excluded"`
+	Masked   bool   `json:"masked"`
+}
+
+func (p paramView) pvalue() string { return fmt.Sprint(p.Value) }
+
+func parseParams(raw string) []paramView {
+	if raw == "" {
+		return nil
+	}
+	var parsed []paramView
+	if json.Unmarshal([]byte(raw), &parsed) != nil {
+		return nil
+	}
+	return parsed
+}
+
+type linkView struct {
+	Name string `json:"name,omitempty"`
+	URL  string `json:"url"`
+	Type string `json:"type,omitempty"`
+}
+
+func parseLinks(raw string) []linkView {
+	if raw == "" {
+		return nil
+	}
+	var parsed []linkView
+	if json.Unmarshal([]byte(raw), &parsed) != nil {
+		return nil
+	}
+	return parsed
+}
+
+// --- charts (history/trend injection) -----------------------------------------
+
+func (s *Snapshot) charts() map[string]any {
+	charts := map[string]any{}
+	charts["status"] = map[string]any{
+		"type": "currentStatus", "title": "Current status",
+		"data": s.statistic(),
+	}
+	charts["dynamics"] = map[string]any{
+		"type": "statusDynamics", "title": "Status dynamics",
+		"data": s.trendSeries(),
+	}
+	charts["severities"] = map[string]any{
+		"type": "testResultSeverities", "title": "Test results by severities",
+		"data":     s.severities(),
+		"levels":   []string{"blocker", "critical", "normal", "minor", "trivial", "unset"},
+		"statuses": []string{"passed", "failed", "broken", "skipped", "unknown"},
+	}
+	charts["transitions"] = map[string]any{
+		"type": "statusTransitions", "title": "Status transitions",
+		"data": s.transitionsSeries(),
+	}
+	charts["growth"] = map[string]any{
+		"type": "testBaseGrowthDynamics", "title": "Test base growth dynamics",
+		"data":     s.growthSeries(),
+		"statuses": []string{"failed", "broken", "passed", "skipped", "unknown"},
+	}
+	charts["coverage"] = map[string]any{
+		"type": "coverageDiff", "title": "Coverage diff map",
+		"treeMap": s.coverageTree(),
+	}
+	charts["successRate"] = map[string]any{
+		"type": "successRateDistribution", "title": "Success rate distribution",
+		"treeMap": s.successTree(),
+	}
+	charts["problems"] = map[string]any{
+		"type": "problemsDistribution", "title": "Problems distribution by environment",
+		"data": []any{},
+	}
+	for _, by := range []string{"features", "epics", "suites"} {
+		charts["stability-"+by] = map[string]any{
+			"type": "stabilityDistribution", "title": "Stability distribution by " + by,
+			"data": []any{}, "keys": map[string]any{}, "threshold": 90,
+		}
+	}
+	return charts
+}
+
+// trendSeries is the sanctioned history injection: one point per prior
+// launch (per the policy), newest last, current last-but-labeled. Points
+// carry only aggregate counters — nothing fabricated.
+func (s *Snapshot) trendSeries() []map[string]any {
+	series := []map[string]any{}
+	for _, p := range s.Trend {
+		series = append(series, map[string]any{
+			"statistic": pointStat(p.Total, p.Passed, p.Failed, p.Broken, p.Skipped, p.Unknown),
+			"id":        p.LaunchID,
+			"timestamp": p.CreatedAt,
+			"name":      firstNonEmpty(p.ExternalRef, p.Title, p.LaunchID),
+		})
+	}
+	series = append(series, map[string]any{
+		"statistic": s.statistic(),
+		"id":        "current",
+		"timestamp": s.FinishedOrCreated(),
+		"name":      "current",
+	})
+	return series
+}
+
+func pointStat(total, passed, failed, broken, skipped, unknown int64) statistic {
+	m := statistic{"total": total}
+	for k, v := range map[string]int64{"passed": passed, "failed": failed, "broken": broken, "skipped": skipped, "unknown": unknown} {
+		if v > 0 {
+			m[k] = v
+		}
+	}
+	return m
+}
+
+func (s *Snapshot) transitionsSeries() []map[string]any {
+	// Per-case transition derivation across arbitrary trend launches is not
+	// part of the aggregates the DB maintains; the CLI build itself emits
+	// zero deltas when it cannot derive them. Omitted, never fabricated.
+	series := []map[string]any{}
+	var prevTS int64
+	for _, p := range s.Trend {
+		series = append(series, map[string]any{
+			"id": p.LaunchID, "timestamp": p.CreatedAt, "prevItemTimestamp": prevTS,
+			"fixed": 0, "regressed": 0, "malfunctioned": 0,
+		})
+		prevTS = p.CreatedAt
+	}
+	series = append(series, map[string]any{
+		"id": "current", "timestamp": s.FinishedOrCreated(), "prevItemTimestamp": prevTS,
+		"fixed": 0, "regressed": 0, "malfunctioned": 0,
+	})
+	return series
+}
+
+func (s *Snapshot) growthSeries() []map[string]any {
+	series := []map[string]any{}
+	entry := func(id string, ts int64) map[string]any {
+		e := map[string]any{"id": id, "timestamp": ts}
+		for _, st := range []string{"failed", "broken", "passed", "skipped", "unknown"} {
+			e["new:"+st] = 0
+			e["removed:"+st] = 0
+		}
+		return e
+	}
+	for _, p := range s.Trend {
+		series = append(series, entry(p.LaunchID, p.CreatedAt))
+	}
+	series = append(series, entry("current", s.FinishedOrCreated()))
+	return series
+}
+
+type treemapNode struct {
+	ID            string         `json:"id"`
+	Value         int64          `json:"value,omitempty"`
+	NewCount      int64          `json:"newCount"`
+	DeletedCount  int64          `json:"deletedCount"`
+	DisabledCount int64          `json:"disabledCount"`
+	EnabledCount  int64          `json:"enabledCount"`
+	PassedTests   int64          `json:"passedTests,omitempty"`
+	FailedTests   int64          `json:"failedTests,omitempty"`
+	OtherTests    int64          `json:"otherTests,omitempty"`
+	ColorValue    int64          `json:"colorValue"`
+	Children      []*treemapNode `json:"children,omitempty"`
+}
+
+func (s *Snapshot) coverageTree() *treemapNode {
+	root := &treemapNode{ID: "root", Children: []*treemapNode{}}
+	bySuite := map[string]*treemapNode{}
+	for i := range s.Latest {
+		r := &s.Latest[i]
+		suite := firstNonEmpty(r.Label("suite"), "__unknown")
+		n, ok := bySuite[suite]
+		if !ok {
+			n = &treemapNode{ID: suite, Children: []*treemapNode{}}
+			bySuite[suite] = n
+			root.Children = append(root.Children, n)
+		}
+		child := &treemapNode{ID: firstNonEmpty(r.Name, r.CaseName), Value: 1, NewCount: 1, ColorValue: 1}
+		n.Children = append(n.Children, child)
+		n.NewCount++
+		root.NewCount++
+	}
+	return root
+}
+
+func (s *Snapshot) successTree() *treemapNode {
+	root := &treemapNode{ID: "root", Children: []*treemapNode{}}
+	bySuite := map[string]*treemapNode{}
+	isPass := func(st string) bool { return st == "passed" }
+	isFail := func(st string) bool { return st == "failed" || st == "broken" }
+	for i := range s.Latest {
+		r := &s.Latest[i]
+		suite := firstNonEmpty(r.Label("suite"), "__unknown")
+		n, ok := bySuite[suite]
+		if !ok {
+			n = &treemapNode{ID: suite, Children: []*treemapNode{}}
+			bySuite[suite] = n
+			root.Children = append(root.Children, n)
+		}
+		child := &treemapNode{ID: firstNonEmpty(r.Name, r.CaseName), Value: 1, ColorValue: 1}
+		switch {
+		case isPass(r.Status):
+			child.PassedTests, n.PassedTests, root.PassedTests = 1, n.PassedTests+1, root.PassedTests+1
+		case isFail(r.Status):
+			child.FailedTests, n.FailedTests, root.FailedTests = 1, n.FailedTests+1, root.FailedTests+1
+		default:
+			child.OtherTests, n.OtherTests, root.OtherTests = 1, n.OtherTests+1, root.OtherTests+1
+		}
+		n.Children = append(n.Children, child)
+	}
+	return root
+}
+
+func (s *Snapshot) severities() []map[string]int64 {
+	levels := []string{"blocker", "critical", "normal", "minor", "trivial"}
+	counts := map[string]map[string]int64{}
+	for _, lvl := range levels {
+		counts[lvl] = map[string]int64{}
+	}
+	unset := map[string]int64{}
+	for i := range s.Latest {
+		r := &s.Latest[i]
+		sev := r.Label("severity")
+		bucket := unset
+		if sev != "" {
+			if counts[sev] == nil {
+				counts[sev] = map[string]int64{} // non-standard severity label reads as unset
+				sev = ""
+			} else {
+				bucket = counts[sev]
+			}
+		}
+		if sev != "" {
+			bucket[r.Status]++
+		} else {
+			unset[r.Status]++
+		}
+	}
+	out := make([]map[string]int64, 0, len(levels)+1)
+	for _, lvl := range levels {
+		out = append(out, map[string]int64{"id": 0, "passed": counts[lvl]["passed"], "failed": counts[lvl]["failed"],
+			"broken": counts[lvl]["broken"], "skipped": counts[lvl]["skipped"], "unknown": counts[lvl]["unknown"]})
+	}
+	out = append(out, map[string]int64{"id": 0, "passed": unset["passed"], "failed": unset["failed"],
+		"broken": unset["broken"], "skipped": unset["skipped"], "unknown": unset["unknown"]})
+	return out
+}
+
+// --- pie chart (defensive CLI-parity file) --------------------------------------
+
+type pieSlice struct {
+	D      string `json:"d"`
+	Status string `json:"status"`
+	Count  int64  `json:"count"`
+}
+
+// pieChart renders the status ring with real arc paths (the CLI precomputes
+// SVG path data; the shape is part of the file's contract).
+func (s *Snapshot) pieChart() map[string]any {
+	order := []string{"failed", "broken", "passed", "skipped", "unknown"}
+	counts := map[string]int64{
+		"failed": s.Meta.Failed, "broken": s.Meta.Broken, "passed": s.Meta.Passed,
+		"skipped": s.Meta.Skipped, "unknown": s.Meta.Unknown,
+	}
+	total := int64(0)
+	for _, v := range counts {
+		total += v
+	}
+	slices := []pieSlice{}
+	if total > 0 {
+		const rOut, rIn = 50.0, 40.0
+		start := -90.0
+		for _, st := range order {
+			c := counts[st]
+			if c == 0 {
+				continue
+			}
+			frac := float64(c) / float64(total)
+			end := start + frac*360
+			if end-start >= 359.9 {
+				slices = append(slices, pieSlice{D: fullRing(rOut, rIn), Status: st, Count: c})
+			} else {
+				slices = append(slices, pieSlice{D: arcPath(rOut, start, end) + arcPath(rIn, end, start), Status: st, Count: c})
+			}
+			start = end
+		}
+	}
+	pct := int64(0)
+	if total > 0 {
+		pct = counts["passed"] * 100 / total
+	}
+	return map[string]any{"slices": slices, "percentage": pct}
+}
+
+func pt(r, deg float64) (float64, float64) {
+	rad := deg * math.Pi / 180
+	return r * math.Cos(rad), r * math.Sin(rad)
+}
+
+func arcPath(r float64, a1, a2 float64) string {
+	x1, y1 := pt(r, a1)
+	x2, y2 := pt(r, a2)
+	return fmt.Sprintf("M%.2f,%.2fA%.2f,%.2f,0,0,1,%.2f,%.2f", x1, y1, r, r, x2, y2)
+}
+
+func fullRing(rOut, rIn float64) string {
+	return fmt.Sprintf("M0,-%.2fA%.2f,%.2f,0,1,1,0,%.2fA%.2f,%.2f,0,1,1,0,-%.2fM0,-%.2fA%.2f,%.2f,0,1,0,0,%.2fA%.2f,%.2f,0,1,0,0,-%.2f",
+		rOut, rOut, rOut, rOut, rOut, rOut, rOut, rIn, rIn, rIn, rIn, rIn, rIn, rIn)
+}
+
+// --- per-result detail -----------------------------------------------------------
+
+func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
+	r, ok := s.byID[id]
+	if !ok {
+		return nil, ErrUnavailable
+	}
+	groupPath := suitePath(r)
+	labels := make([]map[string]string, 0, len(r.Labels))
+	grouped := map[string][]string{}
+	for _, l := range r.Labels {
+		labels = append(labels, map[string]string{"name": l.Name, "value": l.Value})
+		grouped[l.Name] = append(grouped[l.Name], l.Value)
+	}
+	for k := range grouped {
+		if len(grouped[k]) == 0 {
+			grouped[k] = []string{}
+		}
+	}
+	breadcrumbs := [][]string{}
+	if len(groupPath) > 0 {
+		breadcrumbs = append(breadcrumbs, groupPath)
+	}
+	attachments := s.attachmentLinks(r, false)
+	retries := []map[string]any{}
+	for i := range s.Results {
+		att := &s.Results[i]
+		if att.CaseID == r.CaseID && !att.IsLatest {
+			retries = append(retries, map[string]any{
+				"id": att.ID, "name": att.Name, "status": att.Status,
+				"duration": att.DurationMs, "start": att.StartMs, "stop": att.StopMs,
+				"retry": true, "timestamp": att.StartMs,
+			})
+		}
+	}
+	history := []map[string]any{}
+	for _, h := range s.CaseHist[r.CaseID] {
+		if h.LaunchID == s.Meta.ID {
+			continue
+		}
+		history = append(history, map[string]any{
+			"id": h.LaunchID, "name": h.LaunchID, "status": h.Status,
+			"timestamp": h.CreatedAt, "duration": h.DurationMs,
+		})
+	}
+	detail := map[string]any{
+		"id":            r.ID,
+		"name":          firstNonEmpty(r.Name, r.CaseName),
+		"start":         r.StartMs,
+		"stop":          r.StopMs,
+		"duration":      r.DurationMs,
+		"status":        r.Status,
+		"fullName":      firstNonEmpty(r.FullName, r.CaseFullName),
+		"historyId":     firstNonEmpty(r.HistoryID, r.CaseID),
+		"flaky":         r.Flaky,
+		"muted":         false,
+		"known":         false,
+		"isRetry":       !r.IsLatest,
+		"labels":        labels,
+		"groupedLabels": grouped,
+		"parameters":    parseParams(r.Parameters),
+		"links":         parseLinks(r.Links),
+		"steps":         convertSteps(s, r, r.Steps),
+		"error":         errorOf(r),
+		"testCase": map[string]any{
+			"id": r.CaseID, "allureId": r.Label("ALLURE_ID"),
+			"name": r.CaseName, "fullName": r.CaseFullName,
+		},
+		"environment":  "default",
+		"setup":        []any{},
+		"teardown":     []any{},
+		"history":      history,
+		"retries":      retries,
+		"breadcrumbs":  breadcrumbs,
+		"retry":        !r.IsLatest,
+		"titlePath":    []string{},
+		"retriesCount": s.retries[r.CaseID],
+		"attachments":  attachments,
+		"order":        r.Seq,
+		"categories":   []any{},
+	}
+	return marshal(detail)
+}
+
+func errorOf(r *ResultRow) map[string]any {
+	if r.Status != "failed" && r.Status != "broken" {
+		return map[string]any{}
+	}
+	return map[string]any{"message": r.Message, "trace": r.Trace}
+}
+
+// attachmentLinks maps a result's attachment rows to the viewer's link shape
+// (id = blob hash; the shell fetches data/attachments/<hash>). Pruned blobs
+// carry missed: true — explicit placeholders, never fabricated.
+func (s *Snapshot) attachmentLinks(r *ResultRow, _ bool) []map[string]any {
+	out := []map[string]any{}
+	for _, a := range r.Attachments {
+		out = append(out, map[string]any{
+			"used":             true,
+			"missed":           a.Missing,
+			"id":               a.Hash,
+			"originalFileName": a.Name,
+			"ext":              path.Ext(a.Name),
+			"contentType":      a.Mime,
+			"contentLength":    a.Size,
+			"name":             a.Name,
+		})
+	}
+	return out
+}
+
+// convertSteps reshapes the stored allure2 steps JSON into the viewer's step
+// shape (stepId/status/steps/…), folding attachment links in as children —
+// the same layout the CLI build emits.
+func convertSteps(s *Snapshot, r *ResultRow, raw string) []map[string]any {
+	var steps []map[string]any
+	if raw == "" || json.Unmarshal([]byte(raw), &steps) != nil {
+		return []map[string]any{}
+	}
+	var conv func(in []map[string]any, prefix string) []map[string]any
+	conv = func(in []map[string]any, prefix string) []map[string]any {
+		out := []map[string]any{}
+		for i, st := range in {
+			name, _ := st["name"].(string)
+			status, _ := st["status"].(string)
+			stepID := hashID("s", prefix+"|"+strconv.Itoa(i)+"|"+name)
+			children := []map[string]any{}
+			if sub, ok := st["steps"].([]any); ok {
+				for _, raw := range sub {
+					if m, ok := raw.(map[string]any); ok {
+						children = append(children, m)
+					}
+				}
+			}
+			conv2 := conv(children, stepID)
+			if atts, ok := st["attachments"].([]any); ok {
+				for _, raw := range atts {
+					m, ok := raw.(map[string]any)
+					if !ok {
+						continue
+					}
+					attName, _ := m["name"].(string)
+					if link := s.stepAttachmentLink(r, attName); link != nil {
+						conv2 = append(conv2, map[string]any{"link": link, "type": "attachment"})
+					}
+				}
+			}
+			params := []paramView{}
+			if p, ok := st["parameters"].([]any); ok {
+				for _, raw := range p {
+					if m, ok := raw.(map[string]any); ok {
+						n, _ := m["name"].(string)
+						params = append(params, paramView{Name: n, Value: m["value"]})
+					}
+				}
+			}
+			out = append(out, map[string]any{
+				"stepId": stepID, "name": name, "status": status,
+				"steps": conv2, "parameters": params, "type": "step",
+				"hasSimilarErrorInSubSteps": false,
+			})
+		}
+		return out
+	}
+	return conv(steps, "")
+}
+
+func (s *Snapshot) stepAttachmentLink(r *ResultRow, name string) map[string]any {
+	for _, a := range r.Attachments {
+		if a.Name == name || a.Hash == name {
+			return map[string]any{
+				"used": true, "missed": a.Missing, "id": a.Hash,
+				"originalFileName": a.Name, "ext": path.Ext(a.Name),
+				"contentType": a.Mime, "contentLength": a.Size, "name": a.Name,
+			}
+		}
+	}
+	return nil
+}
+
+// envGroup maps a case to its latest result per environment (we run one
+// environment, "default").
+func (s *Snapshot) envGroup(id string) (json.RawMessage, error) {
+	var latest *ResultRow
+	for i := range s.Latest {
+		if s.Latest[i].CaseID == id && (latest == nil || s.Latest[i].StartMs > latest.StartMs) {
+			latest = &s.Latest[i]
+		}
+	}
+	if latest == nil {
+		return nil, ErrUnavailable
+	}
+	return marshal(map[string]any{
+		"id":               id,
+		"fullName":         firstNonEmpty(latest.FullName, latest.CaseFullName),
+		"name":             firstNonEmpty(latest.Name, latest.CaseName),
+		"status":           latest.Status,
+		"testResultsByEnv": map[string]string{"default": latest.ID},
+	})
+}
+
+// Attachment streams one attachment's bytes from storage (decompress-on-get
+// is the storage layer's contract). id is the blob hash the detail files
+// reference; the matched row (file name + user-declared mime) rides along
+// so the HTTP layer can apply the strict inline allowlist without trusting
+// the declared type. Pruned blobs return ok=false — the handler answers the
+// placeholder, never a broken payload.
+func (s *Synthesizer) Attachment(ctx context.Context, snap *Snapshot, id string) (rc io.ReadCloser, row *AttachmentRow, ok bool) {
+	if s.blobs == nil {
+		return nil, nil, false
+	}
+	for i := range snap.Results {
+		for _, a := range snap.Results[i].Attachments {
+			if a.Hash != id {
+				continue
+			}
+			if a.Missing {
+				return nil, nil, false
+			}
+			rc, err := s.blobs.Get(ctx, a.Ref)
+			if err != nil {
+				return nil, nil, false
+			}
+			return rc, &a, true
+		}
+	}
+	return nil, nil, false
+}
