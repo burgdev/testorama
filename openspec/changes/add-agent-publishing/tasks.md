@@ -17,3 +17,6 @@
 - [ ] 3.1 Integration: end-to-end live run via agent against a real server (spawn runner
       script writing allure files), volume-watcher e2e incl. simulated slow writes
 - [ ] 3.2 Dual review, fix, commit
+- [ ] 2.9 Cross-compile matrix green: linux/amd64, linux/arm64, darwin/amd64,
+      darwin/arm64, windows/amd64 (GOOS/GOARCH build in justfile `release` task);
+      watch path documented per-OS (fsnotify backends + poll fallback)
