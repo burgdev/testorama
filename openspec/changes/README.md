@@ -54,3 +54,6 @@ Queue additions (approved):
   decisions in spec 12
 - add-ldap-auth (post-1.0) — direct LDAP bind auth via go-ldap/v3 (client only;
   Grafana/Gitea precedent; decisions in spec 08)
+- add-metric-history (APPROVED, advisor-reviewed) — slice 1 headless dispatches after
+  add-storage-quotas (migration 00009); slice 2 with add-ui-shell. Decisions in the
+  change design.md (carrier/dims/retention/viewer tiers)
