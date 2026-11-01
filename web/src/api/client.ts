@@ -1,0 +1,136 @@
+/**
+ * Typed fetch wrapper for the Testorama API.
+ *
+ * - Key auth: Authorization: Bearer <key> when a key is stored (spec 08;
+ *   demo/auth=none mode works keyless).
+ * - Errors normalized to ApiError (status, code, message, guidance) so
+ *   views can render "what happened + what to do next" without try/catch
+ *   archaeology.
+ * - 401 is surfaced as an `unauthorized` window event; App.vue reacts by
+ *   routing to Settings for key entry (once, not per request).
+ */
+import type { ApiErrorBody } from './types'
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+  readonly guidance?: string
+
+  constructor(status: number, code: string, message: string, guidance?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.guidance = guidance
+  }
+}
+
+// API-key storage decision: localStorage (not sessionStorage, not a
+// cookie). This is a self-hosted, single-binary dashboard where every
+// user already controls the server; localStorage keeps the key across
+// tabs/reloads so long-lived CI-watching sessions stay authenticated.
+// The trade-off — a script running on the dashboard origin could read it —
+// is accepted because that script could already call the API with it via
+// the page itself; XSS would own the session either way. The UI shows the
+// keyed/anonymous state in the top bar and Settings can clear it.
+const KEY_STORAGE = 'testorama.apiKey'
+
+export function storedKey(): string {
+  try {
+    return localStorage.getItem(KEY_STORAGE) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function storeKey(key: string): void {
+  try {
+    if (key) localStorage.setItem(KEY_STORAGE, key)
+    else localStorage.removeItem(KEY_STORAGE)
+  } catch {
+    /* private mode: key lives for the session only */
+  }
+}
+
+export interface ApiOptions {
+  method?: string
+  params?: Record<string, string | number | undefined>
+  body?: unknown
+  signal?: AbortSignal
+}
+
+async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
+  const url = new URL(path, window.location.origin)
+  if (opts.params) {
+    for (const [k, v] of Object.entries(opts.params)) {
+      if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
+    }
+  }
+  const headers: Record<string, string> = {}
+  const key = storedKey()
+  if (key) headers['Authorization'] = `Bearer ${key}`
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  return fetch(url, {
+    method: opts.method ?? 'GET',
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    signal: opts.signal,
+  })
+}
+
+/** GET/POST/PUT/DELETE returning parsed JSON; throws ApiError on !ok. */
+export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
+  let resp: Response
+  try {
+    resp = await request(path, opts)
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err
+    throw new ApiError(0, 'network', 'Testorama is unreachable', 'Check the server is running and reload.')
+  }
+  if (!resp.ok) {
+    let body: ApiErrorBody | undefined
+    try {
+      body = (await resp.json()) as ApiErrorBody
+    } catch {
+      /* non-JSON error body */
+    }
+    if (resp.status === 401) {
+      window.dispatchEvent(new CustomEvent('tor:unauthorized'))
+    }
+    throw new ApiError(
+      resp.status,
+      body?.error ?? `http-${resp.status}`,
+      body?.message ?? `Request failed with status ${resp.status}`,
+      body?.guidance,
+    )
+  }
+  return (await resp.json()) as T
+}
+
+/** GET returning a Blob (CSV download with auth headers). */
+export async function apiBlob(path: string, opts: ApiOptions = {}): Promise<Blob> {
+  const resp = await request(path, opts)
+  if (!resp.ok) {
+    let body: ApiErrorBody | undefined
+    try {
+      body = (await resp.json()) as ApiErrorBody
+    } catch {
+      /* non-JSON error body */
+    }
+    if (resp.status === 401) window.dispatchEvent(new CustomEvent('tor:unauthorized'))
+    throw new ApiError(resp.status, body?.error ?? `http-${resp.status}`, body?.message ?? 'download failed')
+  }
+  return resp.blob()
+}
+
+/** Trigger a browser download of a URL with auth (fetch → object URL). */
+export async function downloadUrl(path: string, filename: string): Promise<void> {
+  const blob = await apiBlob(path)
+  const objUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = objUrl
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(objUrl)
+}

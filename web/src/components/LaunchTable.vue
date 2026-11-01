@@ -1,0 +1,483 @@
+<script setup lang="ts">
+/**
+ * Launch table: semantic <table>, sortable headers, roving keyboard nav.
+ * Rows are links to detail (click or Enter on the focused row);
+ * grouped mode renders one aggregate row per group (group_by API).
+ */
+import { computed, nextTick, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import type { LaunchGroup, LaunchItem } from '@/api/types'
+import { humanDuration, pct, relTime } from '@/lib/format'
+import StatusChip from './StatusChip.vue'
+import CounterBar from './CounterBar.vue'
+import TorIcon from './TorIcon.vue'
+
+const props = defineProps<{
+  project: string
+  items: LaunchItem[]
+  groups?: LaunchGroup[] | null
+  groupKeys?: string[]
+  order: string
+  total: number
+  loadingMore: boolean
+}>()
+
+const emit = defineEmits<{
+  'update:order': [value: string]
+  open: [id: string]
+  'load-more': []
+}>()
+
+type SortKey = 'created' | 'start' | 'total' | 'verdict' | 'external_ref' | 'success_ratio'
+
+const SORT_LABEL: Record<SortKey, string> = {
+  created: 'Created',
+  start: 'Started',
+  total: 'Total',
+  verdict: 'Verdict',
+  external_ref: 'Launch',
+  success_ratio: 'Pass rate',
+}
+
+const currentSort = computed<{ key: string; dir: 'asc' | 'desc' } | null>(() => {
+  const m = props.order.match(/^([a-z_]+):(asc|desc)$/)
+  return m ? { key: m[1] as string, dir: m[2] as 'asc' | 'desc' } : null
+})
+
+function toggleSort(key: SortKey) {
+  const cur = currentSort.value
+  const next = cur?.key === key && cur.dir === 'desc' ? 'asc' : 'desc'
+  emit('update:order', `${key}:${next}`)
+}
+
+function sortAria(key: SortKey): string {
+  const cur = currentSort.value
+  if (cur?.key !== key) return `${SORT_LABEL[key]}, activate to sort descending`
+  return cur.dir === 'desc' ? `${SORT_LABEL[key]}, sorted descending` : `${SORT_LABEL[key]}, sorted ascending`
+}
+
+/** keyboard roving: ArrowUp/Down move focus between rows (DESIGN.md
+ *  a11y: arrow-key tables), Enter/Space opens the launch like a click */
+function onRowKeydown(e: KeyboardEvent, id: string) {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    emit('open', id)
+    return
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const next = focusedRow.value + (e.key === 'ArrowDown' ? 1 : -1)
+    if (next >= 0 && next < props.items.length) {
+      focusedRow.value = next
+      void nextTick(() => rowEls.value[next]?.focus())
+    }
+  }
+}
+
+const focusedRow = ref(-1)
+const rowEls = ref<HTMLTableRowElement[]>([])
+
+function launchRef(l: LaunchItem): string {
+  return l.externalRef || l.title || l.id
+}
+
+/** identifier rendered ONCE: ref as the title line, with the human title
+ *  as a secondary line only when it actually differs; tooltip carries the
+ *  full pair so truncated cells stay complete (review P1: duplicated id). */
+const hasDistinctTitle = (l: LaunchItem) =>
+  !!(l.title && l.externalRef && l.title !== l.externalRef)
+
+/** live lifecycle WITH an ended_at is normal (ended_at is the last
+ *  result time, not "launch over"); what IS inconsistent is a live launch
+ *  whose last activity is over an hour stale — the seeded 10316h bug.
+ *  Surfaced as a quiet inline flag instead of trusting either half. */
+const LIVE_STALE_MS = 3_600_000
+
+function lifecycleInconsistent(l: LaunchItem): boolean {
+  return l.lifecycle === 'live' && !!l.endedAt && Date.now() - l.endedAt > LIVE_STALE_MS
+}
+
+function duration(l: LaunchItem): string {
+  if (!l.startedAt) return ''
+  const end = l.endedAt ?? Date.now()
+  return humanDuration(end - l.startedAt)
+}
+
+const showLoadMore = computed(() => (props.groups ? props.groups.length < props.total : props.items.length < props.total))
+</script>
+
+<template>
+  <div class="tablewrap">
+    <table
+      class="ltable"
+      data-testid="launch-table"
+    >
+      <thead>
+        <tr v-if="!groups">
+          <th
+            scope="col"
+            class="sortable"
+            :aria-sort="currentSort?.key === 'verdict' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+          >
+            <button
+              type="button"
+              :aria-label="sortAria('verdict')"
+              @click="toggleSort('verdict')"
+            >
+              Verdict <TorIcon
+                name="chevron-down"
+                :size="11"
+              />
+            </button>
+          </th>
+          <th
+            scope="col"
+            class="sortable"
+            :aria-sort="currentSort?.key === 'external_ref' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+          >
+            <button
+              type="button"
+              :aria-label="sortAria('external_ref')"
+              @click="toggleSort('external_ref')"
+            >
+              Launch <TorIcon
+                name="chevron-down"
+                :size="11"
+              />
+            </button>
+          </th>
+          <th scope="col">
+            Lifecycle
+          </th>
+          <th
+            scope="col"
+            class="sortable"
+            :aria-sort="currentSort?.key === 'start' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+          >
+            <button
+              type="button"
+              :aria-label="sortAria('start')"
+              @click="toggleSort('start')"
+            >
+              Started <TorIcon
+                name="chevron-down"
+                :size="11"
+              />
+            </button>
+          </th>
+          <th scope="col">
+            Duration
+          </th>
+          <th
+            scope="col"
+            class="sortable"
+            :aria-sort="currentSort?.key === 'total' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+          >
+            <button
+              type="button"
+              :aria-label="sortAria('total')"
+              @click="toggleSort('total')"
+            >
+              Counters <TorIcon
+                name="chevron-down"
+                :size="11"
+              />
+            </button>
+          </th>
+          <th
+            scope="col"
+            class="sortable num"
+            :aria-sort="currentSort?.key === 'success_ratio' ? (currentSort.dir === 'desc' ? 'descending' : 'ascending') : undefined"
+          >
+            <button
+              type="button"
+              :aria-label="sortAria('success_ratio')"
+              @click="toggleSort('success_ratio')"
+            >
+              Pass <TorIcon
+                name="chevron-down"
+                :size="11"
+              />
+            </button>
+          </th>
+        </tr>
+        <tr v-else>
+          <th
+            v-for="k in groupKeys"
+            :key="k"
+            scope="col"
+          >
+            {{ k }}
+          </th>
+          <th scope="col">
+            Launches
+          </th>
+          <th scope="col">
+            Counters
+          </th>
+          <th
+            scope="col"
+            class="num"
+          >
+            Pass rate
+          </th>
+        </tr>
+      </thead>
+      <tbody v-if="groups">
+        <tr
+          v-for="(g, i) in groups"
+          :key="i"
+          class="grow"
+          :class="{ focused: focusedRow === i }"
+          tabindex="0"
+        >
+          <td
+            v-for="k in groupKeys"
+            :key="k"
+            class="tor-mono groupkey"
+          >
+            {{ g.group[k] ?? '—' }}
+          </td>
+          <td class="tor-nums">
+            {{ g.launches }}
+          </td>
+          <td><CounterBar :counts="g.counters" /></td>
+          <td class="tor-nums num">
+            {{ pct(g.successRatio) }}
+          </td>
+        </tr>
+      </tbody>
+      <tbody v-else>
+        <tr
+          v-for="(l, i) in items"
+          :key="l.id"
+          :ref="(el) => { if (el) rowEls[i] = el as HTMLTableRowElement }"
+          class="row"
+          :class="{ focused: focusedRow === i }"
+          tabindex="0"
+          :data-launch="l.id"
+          @click="emit('open', l.id)"
+          @keydown="onRowKeydown($event, l.id)"
+          @focus="focusedRow = i"
+        >
+          <td>
+            <StatusChip
+              :status="l.verdict || 'unknown'"
+              compact
+            />
+          </td>
+          <td class="refcell">
+            <div class="refstack">
+              <RouterLink
+                class="tor-mono ref"
+                :to="{ name: 'launch-detail', params: { project: project, launchId: l.id } }"
+                :title="`${launchRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
+                @click.stop
+              >{{ launchRef(l) }}</RouterLink>
+              <span
+                v-if="hasDistinctTitle(l)"
+                class="reftitle"
+                :title="l.title"
+              >{{ l.title }}</span>
+            </div>
+          </td>
+          <td>
+            <span
+              v-if="l.lifecycle === 'live'"
+              class="lifecycle live"
+            ><span
+              class="tor-live-dot"
+              aria-hidden="true"
+            /> live</span>
+            <span
+              v-else
+              class="lifecycle"
+            >{{ l.lifecycle }}</span>
+            <span
+              v-if="lifecycleInconsistent(l)"
+              class="lifecycle-flag"
+              title="lifecycle says live but an end time is recorded — data inconsistency"
+            >ended?</span>
+          </td>
+          <td class="muted tor-nums">
+            {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
+          </td>
+          <td class="muted tor-nums">
+            {{ duration(l) }}
+          </td>
+          <td><CounterBar :counts="l.counters" /></td>
+          <td
+            class="tor-nums num"
+            :class="{ ok: l.counters.total > 0 && !l.counters.failed && !l.counters.broken }"
+          >
+            {{ l.counters.total ? pct((l.counters.passed + l.counters.skipped) / l.counters.total) : '—' }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div
+      v-if="!groups && showLoadMore"
+      class="more"
+    >
+      <button
+        class="more-btn"
+        type="button"
+        :disabled="loadingMore"
+        @click="emit('load-more')"
+      >
+        {{ loadingMore ? 'Loading…' : `Load more (${items.length} of ${total})` }}
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.tablewrap {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  /* QA5: narrow viewports scroll the table horizontally instead of
+   * clipping columns (white-space: nowrap cells need the room). */
+  overflow-x: auto;
+  background: var(--color-bg-primary);
+}
+.ltable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tor-text-sm);
+}
+th {
+  text-align: left;
+  font-weight: 500;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-secondary);
+  white-space: nowrap;
+}
+th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 3px;
+}
+th button:hover {
+  color: var(--color-text-primary);
+}
+td {
+  padding: 6px 12px;
+  /* min-height hint, NOT a cap: as a real table-cell the row still grows
+   * to fit its tallest content (review P1 — a flex td lost that and
+   * clipped the two-line launch cell; the flex lives on .refstack now). */
+  height: var(--tor-row-height);
+  border-bottom: 1px solid var(--color-border-subtle);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+.row {
+  cursor: pointer;
+}
+.row:hover,
+.grow:hover {
+  background: var(--color-row-bg-hover);
+}
+.row.focused:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+  background: var(--color-row-bg-hover);
+}
+.refcell {
+  max-width: 320px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.refstack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+.ref {
+  color: var(--color-text-primary);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ref:hover {
+  color: var(--color-link-text);
+  text-decoration: underline;
+}
+.reftitle {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.muted {
+  color: var(--color-text-secondary);
+}
+.lifecycle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+}
+.lifecycle.live {
+  color: var(--tor-live-pulse);
+  font-weight: 500;
+}
+.lifecycle-flag {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--color-status-failed-border);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--color-status-failed-text);
+  cursor: help;
+}
+.num {
+  text-align: right;
+}
+td.num.ok {
+  color: var(--color-status-passed-text);
+}
+.groupkey {
+  color: var(--color-text-primary);
+}
+.more {
+  display: flex;
+  justify-content: center;
+  padding: var(--tor-space-3);
+  border-top: 1px solid var(--color-border-subtle);
+}
+.more-btn {
+  padding: 5px 16px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.more-btn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+}
+.more-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+</style>

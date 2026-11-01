@@ -1,0 +1,197 @@
+// UI shell routes (openspec: add-ui-shell): the embedded SPA served at /
+// by the same binary that owns the API (one-binary self-host promise).
+//
+// What is served: web/dist (Vite output) via the web package's embed —
+// see web/web.go for the built-vs-not-built mechanics. Routing contract:
+//
+//	GET /{$}              SPA shell (index.html), always revalidated
+//	GET /assets/{file…}   hashed build assets, immutable
+//	GET /favicon.svg      static, from the bundle
+//	GET <anything else>   SPA history-mode fallback (index.html) — EXCEPT
+//	                      /api/*, /files/*, /report-viewer/* which 404 here
+//	                      when nothing more specific matched (API planes are
+//	                      never shadowed by the shell)
+//
+// AUTH: this tree is static shell only. The auth middleware owns /api/v1
+// and /files; the SPA fetches data exclusively through authenticated API
+// calls (the key lives in the browser, entered in Settings). Serving the
+// unauthenticated shell leaks nothing — same policy as any SPA CDN asset.
+package server
+
+import (
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+
+	"github.com/burgdev/testorama/web"
+)
+
+func (s *Server) routesUI(m *http.ServeMux) {
+	m.HandleFunc("GET /{$}", s.handleUIShell)
+	// Catch-all LAST in precedence: every more-specific pattern (API, files,
+	// report-viewer) wins over "GET /"; this only receives unmatched GETs.
+	m.HandleFunc("GET /", s.handleUIShell)
+}
+
+// handleUIShell resolves one GET against the embedded bundle: an exact
+// file, else the SPA shell for client-side routes, else a boundary 404 for
+// reserved prefixes. When the bundle was not built into the binary, every
+// path gets the build-notice page (still useful ops signal, never a
+// misleading blank page).
+func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
+	if !web.Built() {
+		s.serveUINotBuilt(w)
+		return
+	}
+	up := r.URL.Path
+	// Reserved planes that reached the catch-all are unknown paths on those
+	// planes — answer with their conventions, never with the SPA shell
+	// (an API client probing /api/v2 must not parse HTML as JSON).
+	if strings.HasPrefix(up, "/api/") || strings.HasPrefix(up, "/files/") || strings.HasPrefix(up, "/report-viewer/") {
+		s.writeJSON(w, http.StatusNotFound, map[string]any{
+			"status": 404, "error": "not-found",
+			"message": "no such path on this plane",
+		})
+		return
+	}
+
+	clean := path.Clean("/" + up) // defeats ../ traversal before touching the FS
+	name := strings.TrimPrefix(clean, "/")
+
+	// Exact bundle file (index.html, favicon.svg, assets/…).
+	if name != "" {
+		if st, err := fs.Stat(web.Dist(), name); err == nil && !st.IsDir() {
+			s.serveUIFile(w, r, name)
+			return
+		}
+	}
+	// SPA history-mode fallback — but ONLY for paths the client router owns
+	// (/p/…, /settings, and the root). The restriction is a security
+	// contract, not a nicety: net/http cleans dot-dot paths with a redirect
+	// (GET /files/../etc/passwd → 301 → GET /etc/passwd), and a universal
+	// fallback would turn that probe into a 200 shell — the /files and
+	// /report-viewer traversal tests pin exactly that. Unknown paths on
+	// this plane 404 instead.
+	if clean == "/" || clean == "/settings" || strings.HasPrefix(clean, "/p/") {
+		s.serveUIIndex(w, r)
+		return
+	}
+	s.writeJSON(w, http.StatusNotFound, map[string]any{
+		"status": 404, "error": "not-found",
+		"message": "no such path; the web app lives at /, /p/{project}/… and /settings",
+	})
+}
+
+// serveUIIndex writes the shell with revalidate-always semantics: the
+// document is tiny and references hashed assets; a stale shell pins a user
+// to a dead asset set after a redeploy.
+func (s *Server) serveUIIndex(w http.ResponseWriter, r *http.Request) {
+	s.serveUIFile(w, r, "index.html")
+}
+
+// serveUIFile streams one bundle file with the SPA cache contract:
+// content-hashed /assets/ are immutable; everything else (the document)
+// revalidates. Content-Type comes from a strict suffix allowlist —
+// bundle-controlled bytes, but the discipline keeps nosniff honest.
+func (s *Server) serveUIFile(w http.ResponseWriter, r *http.Request, name string) {
+	data, err := fs.ReadFile(web.Dist(), name)
+	if err != nil {
+		// Missing file inside a built bundle = shell without index or a
+		// half-written dist; both are build bugs, answer plainly.
+		http.NotFound(w, r)
+		return
+	}
+	ct, ok := uiContentType(name)
+	if !ok {
+		// Never guess: unknown suffixes download as opaque bytes.
+		ct = "application/octet-stream"
+	}
+	h := w.Header()
+	h.Set("Content-Type", ct)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	if strings.HasPrefix(name, "assets/") {
+		// Vite content-hashes these names: bytes never change under a name.
+		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		h.Set("Cache-Control", "no-cache")
+	}
+	if ct == "text/html; charset=utf-8" {
+		h.Set("Content-Security-Policy",
+			"default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; "+
+				"style-src 'self' 'unsafe-inline'; script-src 'self'; "+
+				"connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; "+
+				"base-uri 'none'; form-action 'self'")
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(data)
+}
+
+// uiContentType maps bundle suffixes to serving types. Allowlist, not
+// mime.TypeByExtension: the fewer types served, the smaller the surface.
+func uiContentType(name string) (string, bool) {
+	switch {
+	case strings.HasSuffix(name, ".html"):
+		return "text/html; charset=utf-8", true
+	case strings.HasSuffix(name, ".js"):
+		return "text/javascript; charset=utf-8", true
+	case strings.HasSuffix(name, ".css"):
+		return "text/css; charset=utf-8", true
+	case strings.HasSuffix(name, ".json"), strings.HasSuffix(name, ".map"), strings.HasSuffix(name, ".webmanifest"):
+		return "application/json; charset=utf-8", true
+	case strings.HasSuffix(name, ".svg"):
+		return "image/svg+xml", true
+	case strings.HasSuffix(name, ".png"):
+		return "image/png", true
+	case strings.HasSuffix(name, ".ico"):
+		return "image/x-icon", true
+	case strings.HasSuffix(name, ".woff2"):
+		return "font/woff2", true
+	case strings.HasSuffix(name, ".woff"):
+		return "font/woff", true
+	case strings.HasSuffix(name, ".txt"):
+		return "text/plain; charset=utf-8", true
+	}
+	return "", false
+}
+
+// serveUINotBuilt is the honest shell for binaries built without the web
+// bundle (fresh clone, node-less CI): what happened + what to do next.
+func (s *Server) serveUINotBuilt(w http.ResponseWriter) {
+	const page = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testorama — web UI not built</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;min-height:100vh;display:grid;place-items:center;
+font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
+background:#f3f6f9;color:#1f2933}
+@media (prefers-color-scheme:dark){body{background:#12181f;color:#d8dee6}}
+main{max-width:34rem;padding:2rem;margin:1rem;border-radius:8px;
+background:#fff;border:1px solid #e3e8ef}
+@media (prefers-color-scheme:dark){main{background:#1a222b;border-color:#2a3542}}
+h1{font-size:18px;margin:0 0 .75rem}
+code{background:rgba(127,127,127,.12);padding:.1rem .35rem;border-radius:4px}
+p{margin:.5rem 0}
+</style></head>
+<body><main>
+<h1>This binary does not include the web UI</h1>
+<p>The API, live stream and report viewer it serves are all here — only the
+dashboard bundle was not built in.</p>
+<p>Build it and rebuild the binary:</p>
+<p><code>just web-build</code></p>
+<p>Node.js is needed for the build only, never at runtime. The API stays at
+<code>/api/v1</code> meanwhile.</p>
+</main></body></html>`
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(page))
+}

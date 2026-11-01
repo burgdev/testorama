@@ -1,0 +1,53 @@
+/**
+ * Layer 3 — component aliases + density tokens (our additions on top of
+ * the Allure semantic vars; see DESIGN.md "Token architecture").
+ * Consumes --color-* (layer 2); never hard-codes palette values.
+ */
+:root {
+  /* type: UI base 14, table 13, code/ids JetBrains Mono 13 */
+  --tor-font-ui: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --tor-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --tor-text-base: 14px;
+  --tor-text-sm: 13px;
+  --tor-text-xs: 12px;
+
+  /* spacing: 4px base */
+  --tor-space-1: 4px;
+  --tor-space-2: 8px;
+  --tor-space-3: 12px;
+  --tor-space-4: 16px;
+  --tor-space-6: 24px;
+  --tor-space-8: 32px;
+
+  /* radius: 4 controls, 8 cards, 12 overlays */
+  --tor-radius-control: 4px;
+  --tor-radius-card: 8px;
+  --tor-radius-overlay: 12px;
+
+  /* density */
+  --tor-row-height: 32px;
+
+  /* motion: 120/200/320ms ease-out-quart; layout properties never animate */
+  --tor-motion-fast: 120ms;
+  --tor-motion-base: 200ms;
+  --tor-motion-slow: 320ms;
+  --tor-ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* component aliases */
+  --tor-chip-bg: var(--color-control-bg);
+  --tor-chip-border: var(--color-border-subtle);
+  --tor-chip-text: var(--color-text-primary);
+  --tor-surface-card: var(--color-bg-primary);
+  --tor-live-pulse: var(--tor-spring-500);
+}
+:root[data-theme='dark'] {
+  --tor-live-pulse: var(--tor-spring-500);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --tor-motion-fast: 0ms;
+    --tor-motion-base: 0ms;
+    --tor-motion-slow: 0ms;
+  }
+}

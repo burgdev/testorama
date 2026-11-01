@@ -1,0 +1,166 @@
+/**
+ * Base document styles: reset-level polish, font wiring, focus discipline,
+ * status-chip classes (status colors only ever mean status — DESIGN.md).
+ * All colors flow through layer-2 vars from @allurereport/web-components.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* tokens decide the scheme via [data-theme]; the UA hint keeps scrollbars sane */
+  color-scheme: light dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  font-family: var(--tor-font-ui);
+  font-size: var(--tor-text-base);
+  line-height: 1.5;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+/* tabular figures on every numeric table/context (DESIGN.md typography) */
+table,
+.tor-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.tor-mono {
+  font-family: var(--tor-font-mono);
+  font-size: var(--tor-text-sm);
+}
+
+a {
+  color: var(--color-link-text);
+}
+a:hover {
+  color: var(--color-link-text-hover);
+}
+
+/* visible focus rings, our token */
+:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+  border-radius: var(--tor-radius-control);
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-focus-ring) 25%, transparent);
+}
+
+/* --- status vocabulary (chips, dots, bars) ------------------------------ */
+/* Status colors ONLY mean status; every chip also carries a text label or
+   an aria-label — color is never the only signal (DESIGN.md a11y). */
+
+.tor-status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.tor-status-dot.failed {
+  background: var(--color-status-failed-text);
+}
+.tor-status-dot.broken {
+  background: var(--color-status-broken-text);
+}
+.tor-status-dot.passed {
+  background: var(--color-status-passed-text);
+}
+.tor-status-dot.skipped {
+  background: var(--color-status-skipped-text);
+}
+.tor-status-dot.unknown {
+  background: var(--color-status-unknown-text);
+}
+
+.tor-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--tor-text-xs);
+  line-height: 18px;
+  background: var(--color-bg-primary);
+  border: 1px solid var(--tor-chip-border);
+  white-space: nowrap;
+}
+.tor-status-chip.failed {
+  color: var(--color-status-failed-text);
+  background: var(--color-status-failed-bg-subtle);
+  border-color: var(--color-status-failed-border);
+}
+.tor-status-chip.broken {
+  color: var(--color-status-broken-text);
+  background: var(--color-status-broken-bg-subtle);
+  border-color: var(--color-status-broken-border);
+}
+.tor-status-chip.passed {
+  color: var(--color-status-passed-text);
+  background: var(--color-status-passed-bg-subtle);
+  border-color: var(--color-status-passed-border);
+}
+.tor-status-chip.skipped {
+  color: var(--color-status-skipped-text);
+  background: var(--color-status-skipped-bg-subtle);
+  border-color: var(--color-status-skipped-border);
+}
+.tor-status-chip.unknown {
+  color: var(--color-status-unknown-text);
+  background: var(--color-status-unknown-bg-subtle);
+  border-color: var(--color-status-unknown-border);
+}
+
+/* lifecycle: live is a brand moment (spring), never a status hue */
+.tor-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tor-live-pulse);
+  animation: tor-pulse 1.6s var(--tor-ease-out) infinite;
+}
+@keyframes tor-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--tor-live-pulse) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in oklab, var(--tor-live-pulse) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tor-live-dot {
+    animation: none;
+  }
+}
+
+/* screen-reader only */
+.tor-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

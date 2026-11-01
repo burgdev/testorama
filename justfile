@@ -292,3 +292,39 @@ release level="patch":
     echo "  1. review:    git show $next"
     echo "  2. publish:   git push origin $(git branch --show-current) $next"
     echo "  3. CI:        release.yml builds binaries + ghcr image + GitHub Release + docs"
+
+### web ### — SPA workspace (openspec: add-ui-shell)
+# Node is a BUILD-time dependency only, never at runtime: `just web-build`
+# compiles web/dist and go:embed's it via a generated bridge file
+# (web/scripts/gen-embed.sh → web/distembed_gen.go). Without node, plain
+# `go build` / `go test` stay green: web.Dist() is nil and the server
+# answers / with a "UI not built" notice (web/web.go documents the contract).
+
+# Install web workspace dependencies (node_modules/, gitignored).
+web-install:
+    cd web && npm install --no-fund --no-audit
+
+# Build the SPA (vue-tsc type-check + vite build), embed it, and rebuild
+# the binary so bin/testorama serves the dashboard at /.
+web-build:
+    cd web && npm install --no-fund --no-audit && npm run build && bash scripts/gen-embed.sh
+    go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
+    @echo "web-build: UI embedded — serve it: ./bin/testorama serve (dashboard at /)"
+
+# Web workspace gates: type-check, unit tests (vitest), lint.
+web-test:
+    cd web && npm run check && npm run test && npm run lint
+
+# Dev loop: demo server (auth=none loopback, .demo state — same one
+# `just demo-serve` starts, reused if alive) + Vite HMR on :5173
+# proxying /api, /files and /report-viewer to the Go server.
+# DEMO_PORT= selects the backend port (default 8080).
+web-dev: demo-serve
+    @echo "web-dev: SPA on http://127.0.0.1:5173 (HMR, proxies /api to {{demo_base}})"
+    cd web && TOR_API_TARGET={{demo_base}} npm run dev
+
+# Deterministic UI demo data: finished + live lanes through the public API
+# (idempotent; `bash web/scripts/demo-seed.sh reset` wipes .demo first —
+# openspec add-ui-shell). Live lanes are seeded seconds old, never finished.
+web-demo-seed:
+    bash web/scripts/demo-seed.sh

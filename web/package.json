@@ -1,0 +1,41 @@
+{
+  "name": "testorama-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "check": "vue-tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "postinstall": "node -e \"const fs=require('fs');fs.rmSync('node_modules/flatted/golang',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@allurereport/web-components": "3.22.1",
+    "@fontsource/ibm-plex-sans": "^5.2.8",
+    "@fontsource/jetbrains-mono": "^5.2.8",
+    "echarts": "^6.0.0",
+    "lucide-vue-next": "^0.552.0",
+    "naive-ui": "^2.44.0",
+    "pinia": "^3.0.4",
+    "vue": "^3.5.26",
+    "vue-echarts": "^8.0.1",
+    "vue-router": "^4.6.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.6",
+    "@vitejs/plugin-vue": "^6.0.4",
+    "eslint": "^10.14.0",
+    "eslint-plugin-vue": "^10.12.0",
+    "globals": "^17.14.0",
+    "jsdom": "^27.0.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.72.1",
+    "vite": "^7.2.7",
+    "vitest": "^4.0.16",
+    "vue-tsc": "^3.2.3"
+  }
+}
