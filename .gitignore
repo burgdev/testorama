@@ -23,6 +23,12 @@ node_modules/
 __pycache__/
 *.pyc
 
+# demo example suite (examples/python) + just demo-* runtime state
+examples/python/.allure-results/
+examples/python/.pytest_cache/
+examples/python/.ruff_cache/
+/.demo/
+
 # editors/os
 .idea/
 .vscode/

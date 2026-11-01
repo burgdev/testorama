@@ -1,0 +1,16 @@
+[project]
+name = "testorama-demo-suite"
+version = "0.1.0"
+description = "Testorama demo: pytest + allure-pytest suite exercising every result status, retries, and attachment types"
+requires-python = ">=3.10"
+dependencies = [
+    "pytest>=8.0",
+    "allure-pytest>=2.13.5",
+    "pytest-rerunfailures>=14.0",
+]
+
+[tool.pytest.ini_options]
+# Results land in examples/python/.allure-results (gitignored) — the dir
+# `testorama agent --results-dir` watches in the demo (docs/how-to/demo.md).
+addopts = "--alluredir=.allure-results"
+testpaths = ["."]

@@ -36,7 +36,9 @@ nav = [
   ] },
   { "How-to guides" = [
     { "Overview" = "how-to/index.md" },
+    { "Run the demo suite" = "how-to/demo.md" },
     { "Upload results" = "how-to/upload-results.md" },
+    { "Publish from CI" = "how-to/ci-upload.md" },
     { "Configure the server" = "how-to/configure-server.md" },
     { "Inspect uploads and health" = "how-to/seed-and-inspect.md" },
   ] },

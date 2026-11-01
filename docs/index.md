@@ -21,6 +21,11 @@ mutes, issue links) on infrastructure you own.
 
     One container, one volume. Backups, upgrades, and what lives where on disk.
 
+- **[Run the demo suite](how-to/demo.md)**
+
+    One command — `just demo-all` — takes you from clean clone to a
+    finished, queryable launch using the bundled pytest example suite.
+
 </div>
 
 ## What you can do

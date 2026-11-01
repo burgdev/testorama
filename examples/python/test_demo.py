@@ -1,0 +1,207 @@
+"""Testorama demo suite — one of every result status allure-pytest can emit.
+
+Composition (the numbers the report viewer should show after a run):
+
+    3 stable passes ............ test_login_succeeds, test_search_returns_results,
+                                 test_cart_export_csv
+    1 failed (assertion) ....... test_checkout_total_is_summed
+    1 broken (RuntimeError) .... test_payment_gateway_is_reachable
+    1 skipped (skipif) ......... test_preview_dashboard
+    1 flaky (reruns=2) ......... test_search_index_is_fresh
+    6 parameterized ........... test_login_matrix[chromium|firefox x alice|bob|carol]
+                                 — exactly one combo (firefox x bob) fails
+
+    => 13 test items: 9 passed, 2 failed, 1 broken, 1 skipped
+       (+ 1 flaky case in Testorama when a rerun pass follows a strike)
+
+Attachments cover every type: text log, JSON body, CSV, and a PNG encoded
+with stdlib struct+zlib (demo_png.py) — no pillow anywhere. Run from this
+directory with `uv run pytest`; results land in .allure-results/ (gitignored).
+The live-upload demo wraps this suite: `just demo-all` (docs/how-to/demo.md).
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import os
+
+import allure
+import pytest
+
+from demo_png import solid_png
+
+# --- tiny fakes: the suite is self-contained, no network, no sleeps ------
+
+
+def _fake_login(user: str, credential: str) -> dict:
+    # Fake auth for a self-contained demo; not a real secret (bandit S105/S106).
+    return {"user": user, "ok": credential == "hunter2-demo"}
+
+
+def _fake_search(query: str) -> list[dict]:
+    catalog = ["coffee grinder", "coffee filters", "espresso cups"]
+    return [{"sku": f"SKU-{i}", "title": item} for i, item in enumerate(catalog) if query in item]
+
+
+def _fake_cart() -> list[dict]:
+    return [
+        {"sku": "SKU-0", "title": "coffee grinder", "qty": 1, "price_cents": 4999},
+        {"sku": "SKU-1", "title": "coffee filters", "qty": 2, "price_cents": 899},
+    ]
+
+
+def _fake_total_cents(cart: list[dict]) -> int:
+    # Deliberately wrong (forgets qty): the checkout test asserts against
+    # the correct expectation and fails — that failure is a feature.
+    return sum(item["price_cents"] for item in cart)
+
+
+# --- stable passes --------------------------------------------------------
+
+
+@allure.epic("Demo")
+@allure.feature("Authentication")
+@allure.story("Password login")
+@allure.severity(allure.severity_level.BLOCKER)
+def test_login_succeeds(tmp_path):
+    session = _fake_login("alice", "hunter2-demo")
+    assert session["ok"] is True
+
+    # "Screenshot": a real PNG (stdlib-only encoder), attached as a file.
+    screenshot = tmp_path / "login-screenshot.png"
+    screenshot.write_bytes(solid_png(64, 32, (4, 108, 115)))  # brand teal
+    allure.attach.file(
+        str(screenshot), name="login-screenshot.png", attachment_type=allure.attachment_type.PNG
+    )
+
+
+@allure.epic("Demo")
+@allure.feature("Catalog")
+@allure.story("Search")
+@allure.severity(allure.severity_level.CRITICAL)
+def test_search_returns_results():
+    hits = _fake_search("coffee")
+    assert len(hits) == 2  # grinder + filters; espresso cups does not match
+
+    # JSON response body attached inline.
+    allure.attach(
+        json.dumps({"query": "coffee", "results": hits}, indent=2),
+        name="search-response.json",
+        attachment_type=allure.attachment_type.JSON,
+    )
+
+
+@allure.epic("Demo")
+@allure.feature("Cart")
+@allure.story("CSV export")
+@allure.severity(allure.severity_level.MINOR)
+def test_cart_export_csv():
+    cart = _fake_cart()
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=["sku", "title", "qty", "price_cents"])
+    writer.writeheader()
+    writer.writerows(cart)
+
+    allure.attach(
+        buf.getvalue(), name="cart-export.csv", attachment_type=allure.attachment_type.CSV
+    )
+    assert buf.getvalue().count("\n") == len(cart) + 1  # header + rows
+
+
+# --- failed: assertion mismatch -------------------------------------------
+
+
+@allure.epic("Demo")
+@allure.feature("Checkout")
+@allure.story("Totals")
+@allure.severity(allure.severity_level.CRITICAL)
+def test_checkout_total_is_summed():
+    cart = _fake_cart()
+    expected = sum(item["qty"] * item["price_cents"] for item in cart)  # 6797
+    actual = _fake_total_cents(cart)  # 5888: qty ignored
+    allure.attach(
+        f"cart={cart!r}\nexpected_total_cents={expected}\nactual_total_cents={actual}\n",
+        name="checkout-debug.log",
+        attachment_type=allure.attachment_type.TEXT,
+    )
+    assert actual == expected, f"checkout total {actual} != expected {expected} (qty ignored?)"
+
+
+# --- broken: unexpected exception (not an assertion) ----------------------
+
+
+@allure.epic("Demo")
+@allure.feature("Payments")
+@allure.story("Gateway health")
+@allure.severity(allure.severity_level.CRITICAL)
+def test_payment_gateway_is_reachable():
+    # Simulates an infrastructure error — lands as `broken` (not `failed`)
+    # in Allure/Testorama status vocabularies.
+    raise RuntimeError("payment-gateway: connection refused (sandbox down)")
+
+
+# --- skipped: feature flag ------------------------------------------------
+
+
+@pytest.mark.skipif(
+    not os.environ.get("DEMO_ENABLE_PREVIEW"),
+    reason="preview dashboard behind DEMO_ENABLE_PREVIEW=1 (skips otherwise — on purpose)",
+)
+@allure.epic("Demo")
+@allure.feature("Preview")
+@allure.severity(allure.severity_level.TRIVIAL)
+def test_preview_dashboard():
+    assert True
+
+
+# --- flaky: seeded randomness + reruns ------------------------------------
+
+
+@pytest.mark.flaky(reruns=2, reruns_delay=1)  # pytest-rerunfailures; retries visible in the viewer
+@allure.epic("Demo")
+@allure.feature("Catalog")
+@allure.story("Index freshness")
+@allure.severity(allure.severity_level.NORMAL)
+def test_search_index_is_fresh(rng):
+    """Fails ~30% of attempts, retries up to twice — demoing retry chains.
+
+    With DEMO_SEED set the whole run is deterministic (same draws in the
+    same order); without it, a natural chance the first attempt strikes.
+    Testorama marks the case flaky when attempts disagree (fail then pass).
+    The 1s rerun delay is deliberate: live uploads batch per quiet window,
+    so the failed attempt and the passing retry land in separate batches —
+    keeping the server's retry chain (and the viewer's retry view) in true
+    chronological order even though a single batch uploads alphabetically.
+    """
+    strike = rng.random() < 0.3
+    assert not strike, "search index stale (simulated flake: seeded draw < 0.3)"
+
+
+# --- parameterized matrix: 2 browsers x 3 users, one failing combo --------
+
+
+@pytest.mark.parametrize(
+    "user",
+    ["alice", "bob", "carol"],
+)
+@pytest.mark.parametrize(
+    "browser",
+    ["chromium", "firefox"],
+)
+@allure.epic("Demo")
+@allure.feature("Authentication")
+@allure.story("Cross-browser login matrix")
+@allure.severity(allure.severity_level.NORMAL)
+def test_login_matrix(browser, user):
+    # Distinct ALLURE_ID per combo: allure-pytest writes the SAME testCaseId
+    # for every parameterized variant, and Testorama's stable-key chain
+    # (spec 01: ALLURE_ID/testCaseId label first) would collapse the whole
+    # matrix into one case — hiding 5 passing combos from the counters.
+    allure.dynamic.id(f"demo-login-matrix-{browser}-{user}")
+    session = _fake_login(user, "hunter2-demo")
+    assert session["ok"] is True
+    # The one flaky-in-a-different-sense combo: a real, deterministic bug.
+    if (browser, user) == ("firefox", "bob"):
+        pytest.fail(f"firefox x bob: session cookie missing for {user} on {browser}")
