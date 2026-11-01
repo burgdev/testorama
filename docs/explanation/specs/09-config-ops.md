@@ -156,3 +156,15 @@ loopback+auth-mode, secret file perms, storage reachability, migration state, co
 2. Webhook out of `config export` for GitOps PRs (export → PR bot)? Nice v1.x.
 3. Per-project config namespaces for large orgs (hundreds of projects) — file-per-project
    already scales; UI search later.
+
+## TLS and proxying (decision)
+
+TLS termination belongs to a reverse proxy (Caddy/nginx/traefik — documented
+with ready snippets incl. SSE settings); the server is proxy-friendly today
+(X-Accel-Buffering: no on streams, TESTORAMA_BASE_URL for external links).
+Built-in TLS is a small optional follow-up (static cert/key via
+server.tls.cert_file/key_file — stdlib, for proxy-less/airgapped deployments);
+ACME is explicitly out (Caddy does it better). Trusted proxies:
+server.trusted_proxies CIDR list (default empty — X-Forwarded-For stays
+untrusted); when the peer is trusted, client IPs resolve from the forwarded
+chain (first untrusted hop) so per-IP rate limiting works behind proxies.
