@@ -13,6 +13,7 @@ integration tests focused).
  8. ~~add-reports~~ (done)
  9. add-ui-shell               (adds visual verification to the loop)
 10. add-cli-logging            (small; slots when a lane frees)
+10b. add-config-file          (unblocks demo task 4 + quickstart)
 11. add-mcp-server            (fast-follow after cli-logging)
 12. add-agent-publishing
 11. add-observability
@@ -38,3 +39,5 @@ docs/explanation/architecture.md + docs/explanation/specs/.
 
 Post-1.0 explorations (specced, not scheduled): add-tui-dashboard (terminal
 dashboard over the API; Bubble Tea; SSH-serve as follow-up).
+
+Fast-follow queue: add-demo-examples (examples/python + just demo-*; builds in parallel — zone disjoint from all active lanes).

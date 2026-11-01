@@ -29,3 +29,11 @@
 - [ ] 3.1 Integration: log format knob (json in pipe, pretty forced), NO_COLOR strips
       ANSI, doctor --json stable schema, exit codes (0/1/2) per scenario
 - [ ] 3.2 Dual review, fix, commit
+
+## 2c. `testo run` — thin process wrapper (no env sourcing)
+
+- [ ] 2c.1 `testo run [--launch-ref] [--title] [--results-dir] -- <command...>`: create
+      launch → spawn embedded watcher (reuse agent internals: debounce, batch, heartbeat) →
+      exec the opaque command (uv/poetry/npm — we never source venvs) → wait → finish with
+      `exit_code` + duration recorded on the launch; Ctrl-C → graceful finish
+- [ ] 2c.2 `--live` passthrough: watcher uploads while the command runs (default on)
