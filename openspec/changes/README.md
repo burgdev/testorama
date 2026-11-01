@@ -10,7 +10,7 @@ integration tests focused).
  5. add-auth-config           (done, archived)
  6. add-case-layer             (done, archived)
  7. add-triage-defects         (done, archived)
- 8. add-reports
+ 8. ~~add-reports~~ (done)
  9. add-ui-shell               (adds visual verification to the loop)
 10. add-cli-logging            (small; slots when a lane frees)
 11. add-mcp-server            (fast-follow after cli-logging)

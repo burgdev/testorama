@@ -25,3 +25,10 @@
 - [ ] 3.1 Integration: GC race test (concurrent upload), retention windows, rebuild parity
       golden test, snapshot restore path
 - [ ] 3.2 Dual review, fix, commit
+
+## 4. Indexes (carried over from the add-observability review)
+
+- [ ] 4.1 Launch-gauge indexes `ix_launches_lifecycle` + `ix_launches_project_finished`: the per-scrape
+      launch_active / launch_success_ratio queries filter/group on lifecycle and
+      (project_id, finished_at) — keep them index-backed as launch volume grows
+      (see the INDEX NOTE in internal/obs/collector.go)
