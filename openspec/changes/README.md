@@ -47,7 +47,8 @@ Queue additions (approved):
 - add-state-snapshots       (after add-storage-ops — shares internal/ops jobs registry)
 - add-storage-quotas        (after add-storage-ops — shares internal/storage + migrations 00008)
 - add-sso-oidc (post-1.0) — OIDC relying party via coreos/go-oidc; companion
-  guides for Dex/Zitadel sidecars; decisions in spec 08
+  guides for Dex/Zitadel sidecars; decisions in spec 08; ships turnkey
+  identity bundle (examples/identity: Testorama + Zitadel SQLite via compose)
 - add-secret-store (post-1.0) — internal/secrets Keeper (envelope AES-GCM,
   env-key default, vault-transit later); needed by add-tracker-integrations;
   decisions in spec 12

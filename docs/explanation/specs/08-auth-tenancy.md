@@ -124,3 +124,16 @@ an embedded IdP. Tiers:
 4. **SAML**: via companion IdP bridge (Dex/Zitadel/Authentik guides). Direct
    SAML SP (crewjam/saml) is post-1.0 and gated on a dedicated security review
    (XML-signature-wrapping class of vulns).
+
+### Why not embed Zitadel/Kratos "user management only"
+
+Neither ships a library carve-out: Kratos is API-first by design (library mode
+requested for years, refused); Zitadel is an application whose login UI is
+itself a separate Next.js app — user management is coupled to their
+org/session/policy machinery. Zitadel nextgen (2026) dropping event-sourcing
+and defaulting to SQLite makes the PAIR deployable on one small VM, which is
+the integration depth we ship instead: a turnkey companion bundle
+(examples/identity/docker-compose.yml: Testorama + Zitadel SQLite, pre-wired
+OIDC — one command). Explicitly rejected: managed sidecar spawn (distro trap:
+we'd own supervision + version coupling) and shared-database (goose owns our
+schema; Zitadel owns its own even on SQLite).
