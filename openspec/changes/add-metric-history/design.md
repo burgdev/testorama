@@ -11,12 +11,19 @@ vendored viewer = a fork in disguise -> native UI + tier-2 shell augmentation on
 
 ## Decisions
 
-- Carriers: long CSV auto-detected by reserved header (`metric,value` first two cells);
-  wide CSV by name convention only (`*.metrics.csv` / `metrics:` prefix, first column
-  must be `t`) — wide headers are ambiguous, never auto-sniffed; JSON envelope by exact
-  required keys (metric + (value|points)). One internal row format; wide fans out to
-  long rows at parse time (trivial, sugar only). Adapter helper emits long CSV with
-  dims/units so users never hand-write formats.
+- Carriers (user decision: MIME marker over filename conventions): long CSV
+  auto-detected by reserved header (`metric,value` first two cells); wide CSV declared
+  via MIME `text/csv+metrics` (first column must be `t`) — wide headers are ambiguous,
+  never auto-sniffed; JSON envelope declared via `application/json+metrics` OR
+  auto-detected by exact required keys (metric + (value|points)). MIME structured
+  suffixes are the standard extension point (RFC 6839); allure adapters accept free-form
+  type strings; Allure itself vendors types (application/vnd.allure.image.diff). One
+  internal row format; wide fans out to long rows at parse time (trivial, sugar only).
+  Adapter helper emits long CSV with dims/units so users never hand-write formats.
+- Serving transparency: the synthesized viewer data files and the raw attachment
+  endpoint rewrite `+metrics` to the base type (text/csv, application/json) — the
+  embedded viewer and any downstream consumer see plain CSV/JSON; extraction is purely
+  a Testorama-side ingest concern.
 - captured_at defaults to the result's execution time (start_ms), never ingest time —
   re-uploads/backfills must not skew trends.
 - Value types: number (unit required), state (on/off/true/false), string-categorical

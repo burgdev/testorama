@@ -12,9 +12,13 @@ measured-number trend for a test, sliced by any dimension, surviving raw pruning
 
 **Slice 1 (headless, no UI dependency):**
 - Three carriers, one internal row format: long CSV (reserved header `metric,value`,
-  auto-detected), wide CSV (`t,col1,col2,...`, name-convention only, fan-out at ingest),
-  JSON envelope(s) (`{metric, unit?, value|points, dims?, type?, plot?}`, auto-detected
-  by exact shape). Values: number | state (on/off/true/false) | string-categorical.
+  auto-detected), wide CSV (`t,col1,col2,...`, declared via MIME marker
+  `text/csv+metrics`, fan-out at ingest), JSON envelope(s) (`{metric, unit?,
+  value|points, dims?, type?, plot?}`, declared via `application/json+metrics` or
+  auto-detected by exact shape). Values: number | state (on/off/true/false) |
+  string-categorical. When serving attachments to the Allure viewer or raw endpoint,
+  the `+metrics` suffix is dropped (csv+metrics -> text/csv) so existing renderers
+  behave exactly as before.
 - Extraction at ingest as a transform hook (per-project toggle: off | auto | strict;
   default off) → metrics table at result grain (result_id, case_id, launch_id, name,
   unit, type, value, captured_at anchored to result execution time, dims JSON).

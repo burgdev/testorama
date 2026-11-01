@@ -11,11 +11,17 @@ default, with detection that never relies on ambiguous content sniffing.
   optional t (anchored to result execution time) and allowlisted dim columns, attached
   to the producing result/case/launch
 
-#### Scenario: Wide CSV by name convention
-- **WHEN** a test attaches `boot.metrics.csv` whose first column is `t` with one value
-  column per metric
+#### Scenario: Wide CSV by declared MIME marker
+- **WHEN** a test attaches a CSV declared `text/csv+metrics` whose first column is `t`
+  with one value column per metric
 - **THEN** each column fans out to series rows for that metric; a structurally identical
-  CSV attached without the conventional name is never extracted
+  CSV without the declared marker is never extracted
+
+#### Scenario: Viewer sees plain types
+- **WHEN** an attachment declared `text/csv+metrics` is served to the embedded viewer or
+  downloaded via the raw endpoint
+- **THEN** the content type presented is `text/csv` (suffix dropped) and rendering is
+  identical to any other CSV attachment
 
 #### Scenario: Quarantine on unit drift
 - **WHEN** a metric that has always been reported in `ms` arrives reported in `s`
