@@ -29,6 +29,10 @@
 
 - [ ] 2.1 Plot page: time window, dims multi-select, breakdown-by, status overlay,
       deep links; vue-echarts with the stored option JSON
+      HARD REQUIREMENT (review F5): the render path MUST sanitize ECharts
+      tooltip/formatter HTML — stored prefs are function-safe (JSON-safe
+      subset), NOT HTML-safe; metric names/dim values are user input
+      (see the rendering note in docs/how-to/metrics.md)
 - [ ] 2.2 Shell augmentation script: detect metric attachments (nonce-injected, vendored
       viewer untouched), same-origin mini-plot iframe (CSP frame-src 'self') +
       open-series link; headless test asserting viewer bytes unchanged + augmentation
@@ -40,3 +44,14 @@
       allowlist gating, breakdown vs identity, cardinality cap, rebuild preservation,
       API filters, chart default/override/fallback
 - [ ] 3.2 Review, fix, test-verify, commit (slice-1 commit; slice-2 with ui-shell)
+
+## 4. Review follow-ups (recorded — not slice-1 blockers)
+
+- F4 cardinality-cap fail-open is deliberate: a DB error counting series logs and
+  lets the batch through (worst case = one batch past the cap); noted in code.
+- F7 Total honesty: series `total` is capped at `limit+1` — an exact match count
+  beyond that needs a COUNT query or keyset continuation.
+- F8 Intra-attachment drift: unit drift is detected per series against STORED rows;
+  one attachment mixing units for a brand-new series lands unflagged (first-seen
+  unit wins) and merges into that run's summary — a per-series pre-insert
+  consistency check is the follow-up.

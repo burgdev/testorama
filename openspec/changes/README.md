@@ -60,3 +60,4 @@ Queue additions (approved):
 - add-ci-build-labels (SPECCED) — BUILD:docker/BUILD:cli PR builds + prereleases;
   zone free now (ci-release archived); dispatch next open slot
 - add-ui-complete (SPECCED, DISPATCHED) — P0 dropdown fix, per-test report pane, attachments, triage actions, cases view
+- add-config-schema (SPECCED) — Taplo/JSON-Schema editor support for testorama.toml, generated from the mirror struct
