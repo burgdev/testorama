@@ -153,7 +153,8 @@ always overrides.
 
 The hard refusal blocked legitimate deployments (trusted intranets; proxy-fronted
 containers binding 0.0.0.0 where the reverse proxy provides auth). auth=none may
-now bind non-loopback ONLY with auth.insecure_bind=true
-(TESTORAMA_AUTH_INSECURE_BIND=1): the guard still stops accidental exposure
+now bind non-loopback ONLY with an explicit opt-in — `testorama serve
+--insecure`, auth.insecure_bind=true in TOML, or
+TESTORAMA_AUTH_INSECURE_BIND=1 (CLI flag wins): the guard still stops accidental exposure
 (the default path cannot silently open a box) while informed operators can opt
 in — a WARN is logged at boot, and /metrics keeps its scrape token regardless.
