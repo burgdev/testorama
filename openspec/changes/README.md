@@ -57,3 +57,5 @@ Queue additions (approved):
 - add-metric-history (APPROVED, advisor-reviewed) — slice 1 headless dispatches after
   add-storage-quotas (migration 00009); slice 2 with add-ui-shell. Decisions in the
   change design.md (carrier/dims/retention/viewer tiers)
+- add-ci-build-labels (SPECCED) — BUILD:docker/BUILD:cli PR builds + prereleases;
+  zone free now (ci-release archived); dispatch next open slot
