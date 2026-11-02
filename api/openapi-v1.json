@@ -152,6 +152,16 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "knownFails": {
+                "description": "fails linked to OPEN defects at the finish snapshot (defect-aware verdict)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "newFails": {
+                "description": "fails with no open-defect link at the finish snapshot",
+                "format": "int64",
+                "type": "integer"
+              },
               "passed": {
                 "description": "passed results",
                 "format": "int64",
@@ -530,6 +540,16 @@
           },
           "flaky": {
             "description": "cases whose retries disagreed within the testRun",
+            "format": "int64",
+            "type": "integer"
+          },
+          "knownFails": {
+            "description": "fails linked to OPEN defects at the finish snapshot (defect-aware verdict)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "newFails": {
+            "description": "fails with no open-defect link at the finish snapshot",
             "format": "int64",
             "type": "integer"
           },
@@ -1647,6 +1667,307 @@
         },
         "type": "object"
       },
+      "PluginHealth": {
+        "description": "Live health.check result",
+        "properties": {
+          "detail": {
+            "description": "plugin-reported detail",
+            "type": "string"
+          },
+          "status": {
+            "description": "plugin-reported status, e.g. ok",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginList": {
+        "description": "Plugin list/status (host lifecycle merged with registrations)",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PluginStatus"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PluginMutated": {
+        "description": "Admin mutation result",
+        "properties": {
+          "id": {
+            "description": "plugin id",
+            "type": "string"
+          },
+          "revoked": {
+            "description": "token revoked (token routes)",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "resulting state (disabled | starting)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginRegister": {
+        "description": "Register/rotate a plugin (the token binds id + scopes; at most one live token per id)",
+        "properties": {
+          "dir": {
+            "description": "optional manifest dir — absolute, INSIDE the configured plugin root; validated, never started by this call",
+            "type": "string"
+          },
+          "id": {
+            "description": "plugin id (manifest grammar, e.g. testorama.hello)",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "description": "granted scope: resource:action, read:* or * (god-scope wildcards rejected at mint)",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "PluginRegistered": {
+        "description": "Registration result — the raw token exists exactly once, in THIS response",
+        "properties": {
+          "id": {
+            "description": "plugin id",
+            "type": "string"
+          },
+          "issued_at": {
+            "description": "RFC3339",
+            "type": "string"
+          },
+          "rotated": {
+            "description": "true when a previous token existed and was invalidated",
+            "type": "boolean"
+          },
+          "scopes": {
+            "items": {
+              "description": "granted scopes",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "token": {
+            "description": "torp_… — store it now; it is never shown or stored again",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token"
+        ],
+        "type": "object"
+      },
+      "PluginRotated": {
+        "description": "Rotation result — the raw token exists exactly once, in THIS response",
+        "properties": {
+          "id": {
+            "description": "plugin id",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "description": "granted scopes",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "token": {
+            "description": "torp_… — store it now; it is never shown or stored again",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "token"
+        ],
+        "type": "object"
+      },
+      "PluginStatus": {
+        "description": "One plugin's admin status (raw tokens and digests never appear)",
+        "properties": {
+          "api": {
+            "description": "manifest api range",
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "description": "declared capability",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "digest_pin": {
+            "description": "plugins.yaml entrypoint pin (sha256:\u003chex\u003e; absent = unpinned)",
+            "type": "string"
+          },
+          "dispatch": {
+            "description": "transform-dispatcher dead-letter accounting",
+            "properties": {
+              "dropped": {
+                "description": "jobs dead-lettered at admission",
+                "format": "int64",
+                "type": "integer"
+              },
+              "pending": {
+                "description": "admitted, not yet completed jobs",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "enabled": {
+            "description": "enabled by plugins.yaml",
+            "type": "boolean"
+          },
+          "health": {
+            "description": "last health.check view (heartbeat fan-out or explicit probe)",
+            "properties": {
+              "at": {
+                "description": "RFC3339",
+                "type": "string"
+              },
+              "detail": {
+                "description": "plugin-provided detail",
+                "type": "string"
+              },
+              "status": {
+                "description": "ok | degraded | unreachable",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "description": "plugin id",
+            "type": "string"
+          },
+          "last_error": {
+            "description": "most recent failure detail",
+            "type": "string"
+          },
+          "name": {
+            "description": "manifest name",
+            "type": "string"
+          },
+          "restarts": {
+            "description": "crash recoveries since host start",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "loaded | starting | running | restarting | disabled | stopped | unloaded (registered, no process)",
+            "type": "string"
+          },
+          "token": {
+            "description": "registration binding",
+            "properties": {
+              "issued_at": {
+                "description": "RFC3339",
+                "type": "string"
+              },
+              "issued_by": {
+                "description": "admin principal that minted",
+                "type": "string"
+              },
+              "last_used_at": {
+                "description": "RFC3339; absent = never verified",
+                "type": "string"
+              },
+              "scopes": {
+                "items": {
+                  "description": "granted scopes",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "version": {
+            "description": "plugin semver",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginTokenRotate": {
+        "description": "Rotate body (omitted scopes keep the current grant)",
+        "properties": {
+          "scopes": {
+            "items": {
+              "description": "new scope set; omit to keep the current grant",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PluginTokenVerify": {
+        "description": "Verify body",
+        "properties": {
+          "token": {
+            "description": "torp_… to resolve",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "PluginUnregistered": {
+        "description": "Unregister result",
+        "properties": {
+          "disabled": {
+            "description": "process stopped",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "plugin id",
+            "type": "string"
+          },
+          "revoked": {
+            "description": "token revoked",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "PluginVerified": {
+        "description": "Verification result",
+        "properties": {
+          "id": {
+            "description": "bound plugin id",
+            "type": "string"
+          },
+          "issued_at": {
+            "description": "RFC3339",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "description": "granted scopes",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "Prefill": {
         "description": "Rendered prefill link",
         "properties": {
@@ -2017,6 +2338,16 @@
             "description": "branch | baseline | all",
             "type": "string"
           },
+          "knownFails": {
+            "description": "fails linked to open defects at the finish snapshot",
+            "format": "int64",
+            "type": "integer"
+          },
+          "knownFailsResolvedSince": {
+            "description": "live badge: fails whose defects closed after the finish snapshot",
+            "format": "int64",
+            "type": "integer"
+          },
           "links": {
             "items": {
               "description": "named testRun link",
@@ -2038,6 +2369,11 @@
             "description": "link | embedded | artifact",
             "type": "string"
           },
+          "newFails": {
+            "description": "fails with no open-defect link at the finish snapshot",
+            "format": "int64",
+            "type": "integer"
+          },
           "synthesis_ok": {
             "description": "ok | partial | n/a",
             "type": "string"
@@ -2048,6 +2384,10 @@
           },
           "vendored_version": {
             "description": "pinned @allurereport/web-awesome build",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "failed | unstable | passed — same derivation as run rows",
             "type": "string"
           },
           "viewer": {
@@ -3092,6 +3432,16 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "knownFails": {
+                "description": "fails linked to OPEN defects at the finish snapshot (defect-aware verdict)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "newFails": {
+                "description": "fails with no open-defect link at the finish snapshot",
+                "format": "int64",
+                "type": "integer"
+              },
               "passed": {
                 "description": "passed results",
                 "format": "int64",
@@ -3160,7 +3510,7 @@
             "type": "string"
           },
           "verdict": {
-            "description": "failed | broken | unknown | passed | skipped",
+            "description": "failed | unstable | passed — derived: zero fails = passed; fails all linked to open defects = unstable; any unknown fail = failed",
             "type": "string"
           }
         },
@@ -3683,6 +4033,16 @@
               },
               "flaky": {
                 "description": "cases whose retries disagreed within the testRun",
+                "format": "int64",
+                "type": "integer"
+              },
+              "knownFails": {
+                "description": "fails linked to OPEN defects at the finish snapshot (defect-aware verdict)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "newFails": {
+                "description": "fails with no open-defect link at the finish snapshot",
                 "format": "int64",
                 "type": "integer"
               },
@@ -4729,6 +5089,470 @@
         "summary": "Liveness: DB reachability + disk alarm state",
         "tags": [
           "ops"
+        ]
+      }
+    },
+    "/api/v1/plugins": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Plugin list/status: host lifecycle state, health (last heartbeat), transform-dispatch pending/dropped counters, digest pin, and the registration token binding (never the token)",
+        "tags": [
+          "plugins"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginRegistered"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Register a plugin and mint its token (shown ONCE; re-registering rotates — the previous token stops verifying immediately); optional dir is validated against the operator-owned plugin root but never starts a process",
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/verify": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginTokenVerify"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginVerified"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Resolve a presented plugin token (torp_…) to its identity: id, scopes, issued-at — the same verification path plugin callbacks will ride",
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginUnregistered"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Unregister: revoke the token and disable a loaded plugin (the manifest stays discovered; re-register or enable brings it back)",
+        "tags": [
+          "plugins"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "One plugin's status (host state + registration binding)",
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/{id}/disable": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginMutated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Stop a plugin's process (operator disable; in-flight transform calls settle per the plugin's fail policy, new batches carry a shorter chain)",
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/{id}/enable": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginMutated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Re-arm a disabled plugin (streaks reset, fresh supervision); refused for plugins disabled by config",
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/{id}/health": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginHealth"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Live health.check probe (same wire path the heartbeat fan-out uses); 409 when the plugin is not running",
+        "tags": [
+          "plugins"
+        ]
+      }
+    },
+    "/api/v1/plugins/{id}/token": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginMutated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Revoke the plugin's live token (verification fails from now on; the registration row is removed)",
+        "tags": [
+          "plugins"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginTokenRotate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginRotated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Rotate the plugin's token (new token shown ONCE, old stops verifying; omitted scopes keep the current grant)",
+        "tags": [
+          "plugins"
         ]
       }
     },

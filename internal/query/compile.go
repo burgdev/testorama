@@ -422,9 +422,18 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 			def.nullable = true
 		}
 		specs = append(specs, field+":"+strings.ToLower(dir))
-		cols = append(cols, orderCol{field: field, expr: def.expr, dir: dir,
-			numeric: def.kind == kNumber || def.kind == kBool, dateMs: def.kind == kDateMs,
-			nullable: def.nullable})
+		// orderExpr fields (verdict) sort and walk the keyset cursor on
+		// their ORDER projection (severity rank), not the filter
+		// projection (presented string); orderNumeric drives cursor value
+		// coercion for those integer-valued expressions.
+		orderExpr := def.expr
+		numeric := def.kind == kNumber || def.kind == kBool
+		if def.orderExpr != "" {
+			orderExpr = def.orderExpr
+			numeric = def.orderNumeric
+		}
+		cols = append(cols, orderCol{field: field, expr: orderExpr, dir: dir,
+			numeric: numeric, dateMs: def.kind == kDateMs, nullable: def.nullable})
 	}
 	// Deterministic total order: id tiebreaker inherits the last direction.
 	lastDir := cols[len(cols)-1].dir

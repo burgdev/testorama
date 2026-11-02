@@ -83,7 +83,12 @@ func (m *Manager) finishTimedOut(ctx context.Context) error {
 	return nil
 }
 
-// finishTestRun applies the guarded timeout finish + testrun.finished event.
+// finishTestRun applies the guarded timeout finish + testrun.finished
+// event. The lifecycle claim runs FIRST (guarded on lifecycle='live') so
+// a run finished concurrently by another path never has its snapshot
+// recomputed by this loop — then the verdict snapshot (defect state at
+// the transition) is taken in the same transaction
+// (add-run-verdict-known-fails).
 func (m *Manager) finishTestRun(ctx context.Context, projectID, testRunID string) error {
 	tx, err := m.db.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -99,8 +104,15 @@ func (m *Manager) finishTestRun(ctx context.Context, projectID, testRunID string
 	if n, _ := res.RowsAffected(); n == 0 {
 		return tx.Commit() // finished concurrently; nothing to do
 	}
+	// Finish snapshot: verdict + fail counters from the defect state of
+	// this exact moment (best-effort on the timeout path — a failure
+	// aborts the finish claim too, so the sweep retries).
+	counts, verr := ingest.RefreshVerdict(ctx, tx, m.db.Rebind, projectID, testRunID)
+	if verr != nil {
+		return verr
+	}
 	e := events.New(events.TestRunFinished, projectID, testRunID,
-		map[string]any{"reason": events.ReasonTimeout})
+		ingest.FinishEventPayload(events.ReasonTimeout, counts))
 	payload, err := json.Marshal(e.Payload)
 	if err != nil {
 		return err

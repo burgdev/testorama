@@ -39,6 +39,14 @@ MAY rewrite the stored values.
   fixed/verified/invalid after the run finished
 - **THEN** the stored verdict and counters stay unchanged
 
+#### Scenario: Straggler batch after the finish
+
+- **WHEN** a batch lands on an already-finished run (only closed runs
+  reject batches) and a snapshot fail's defect has since closed
+- **THEN** the plain per-status counters refresh with the batch's
+  results while the stored verdict and the knownFails/newFails split
+  stay frozen at their finish-time values
+
 #### Scenario: Idempotent re-finish
 
 - **WHEN** an explicit finish is called on an already-finished run
@@ -72,3 +80,10 @@ knownFailsResolvedSince).
 
 - **WHEN** filtering `verdict==unstable`
 - **THEN** exactly the runs whose snapshot has fails, all known, match
+
+#### Scenario: Ordering by verdict sorts by severity
+
+- **WHEN** listing runs with `order=verdict`
+- **THEN** rows sort by severity — passed, then unstable, then failed
+  (descending: failed first) — never by the accidental alphabetical
+  order of the presented strings

@@ -60,12 +60,25 @@ const (
 // Verdict is the derived outcome of a testRun.
 type Verdict string
 
-// TestRun verdicts, in derivation-priority order (spec 01).
+// Presented testRun verdicts (add-run-verdict-known-fails): the API-facing
+// vocabulary derived from a testRun's fails and their defect knowledge.
+// failed, broken result statuses BOTH count as fails; skipped and
+// unknown-status results never do.
 const (
-	VerdictFailed  Verdict = "failed"
+	VerdictFailed   Verdict = "failed"
+	VerdictUnstable Verdict = "unstable"
+	VerdictPassed   Verdict = "passed"
+)
+
+// Coarse verdict values (the testruns.verdict column's CHECK-constrained
+// set). The column cannot hold "unstable" (a portable CHECK widen is
+// impossible without rebuilding an FK-parent table on both dialects), so
+// it stores the coarse outcome and the presented verdict is derived at
+// read time from the stored fail counters — a pure function of the
+// finish-time snapshot, never rewritten (see PresentedVerdict).
+const (
 	VerdictBroken  Verdict = "broken"
 	VerdictUnknown Verdict = "unknown"
-	VerdictPassed  Verdict = "passed"
 	VerdictSkipped Verdict = "skipped"
 )
 
@@ -79,11 +92,41 @@ type Counts struct {
 	Unknown int64 `json:"unknown"`
 	Total   int64 `json:"total"`
 	Flaky   int64 `json:"flaky"` // cases whose retries disagreed within the testRun
+	// Fail knowledge snapshot (add-run-verdict-known-fails): knownFails =
+	// fails (failed|broken latest results) linked to an OPEN defect at the
+	// computed moment; newFails = fails with no open-defect link.
+	KnownFails int64 `json:"knownFails"`
+	NewFails   int64 `json:"newFails"`
 }
 
-// Verdict derives the testRun verdict: failed > broken > unknown > passed,
-// else skipped (spec 01, normative order).
-func (c Counts) Verdict() Verdict {
+// Fails is the failing-result count (failed + broken; the derivation's
+// only fail input — skipped and unknown-status results never count).
+func (c Counts) Fails() int64 { return c.Failed + c.Broken }
+
+// DeriveVerdict is THE derivation (single source of truth,
+// add-run-verdict-known-fails):
+//
+//	passed   = zero failing results (failed or broken)
+//	unstable = fails exist AND every fail links to an OPEN defect
+//	failed   = at least one unknown fail (no link, or only closed links)
+//
+// broken counts as a fail; skipped never counts; an empty run finished
+// honestly derives passed.
+func DeriveVerdict(fails, knownFails int64) Verdict {
+	switch {
+	case fails <= 0:
+		return VerdictPassed
+	case knownFails >= fails:
+		return VerdictUnstable
+	default:
+		return VerdictFailed
+	}
+}
+
+// CoarseVerdict keeps the stored column's legacy priority order
+// (failed > broken > unknown > passed > skipped) for the coarse verdict —
+// the fine unstable/passed/failed mapping is PresentedVerdict's job.
+func (c Counts) CoarseVerdict() Verdict {
 	switch {
 	case c.Failed > 0:
 		return VerdictFailed
@@ -95,6 +138,30 @@ func (c Counts) Verdict() Verdict {
 		return VerdictPassed
 	default:
 		return VerdictSkipped
+	}
+}
+
+// PresentedVerdict maps the stored coarse verdict + fail counters to the
+// presented vocabulary (passed | unstable | failed). It is a pure function
+// of snapshot-stored values — history is never rewritten; the equivalent
+// SQL CASE (query layer's RSQL `verdict` field) must agree with it.
+//
+// Legacy rows (coarse unknown/skipped with zero fails) present passed;
+// a NULL/empty coarse verdict (live run, no results yet) presents "".
+func PresentedVerdict(coarse string, newFails, knownFails int64) string {
+	switch Verdict(coarse) {
+	case VerdictFailed, VerdictBroken:
+		if newFails > 0 {
+			return string(VerdictFailed)
+		}
+		if knownFails > 0 {
+			return string(VerdictUnstable)
+		}
+		return string(VerdictFailed) // fails existed but counters are zero (drift guard)
+	case VerdictPassed, VerdictUnknown, VerdictSkipped:
+		return string(VerdictPassed) // zero failing results
+	default:
+		return "" // no verdict derived yet (live, no results)
 	}
 }
 

@@ -239,9 +239,11 @@ func TestParseJUnitBareSuiteRoot(t *testing.T) {
 	}
 }
 
-// TestVerdictDerivation pins the normative verdict order (spec 01).
+// TestVerdictDerivation pins the coarse column order (spec 01 legacy
+// order, stored on testruns.verdict) and the presented mapping
+// (add-run-verdict-known-fails: fails + defect knowledge).
 func TestVerdictDerivation(t *testing.T) {
-	cases := []struct {
+	coarse := []struct {
 		counts model.Counts
 		want   model.Verdict
 	}{
@@ -252,9 +254,46 @@ func TestVerdictDerivation(t *testing.T) {
 		{model.Counts{Skipped: 2}, model.VerdictSkipped},
 		{model.Counts{}, model.VerdictSkipped},
 	}
-	for _, c := range cases {
-		if got := c.counts.Verdict(); got != c.want {
-			t.Errorf("verdict(%+v) = %q, want %q", c.counts, got, c.want)
+	for _, c := range coarse {
+		if got := c.counts.CoarseVerdict(); got != c.want {
+			t.Errorf("coarseVerdict(%+v) = %q, want %q", c.counts, got, c.want)
+		}
+	}
+	// The derivation (single source of truth): fails vs known fails.
+	derive := []struct {
+		fails, known int64
+		want         model.Verdict
+	}{
+		{0, 0, model.VerdictPassed},   // empty run finished honestly = passed
+		{0, 5, model.VerdictPassed},   // known can never exceed fails (clamped upstream)
+		{3, 0, model.VerdictFailed},   // all unknown
+		{3, 2, model.VerdictFailed},   // one unknown among known
+		{3, 3, model.VerdictUnstable}, // every fail links an open defect
+	}
+	for _, c := range derive {
+		if got := model.DeriveVerdict(c.fails, c.known); got != c.want {
+			t.Errorf("deriveVerdict(fails=%d, known=%d) = %q, want %q", c.fails, c.known, got, c.want)
+		}
+	}
+	// Presented mapping from stored (coarse, newFails, knownFails).
+	presented := []struct {
+		coarse     string
+		new, known int64
+		want       string
+	}{
+		{"failed", 1, 1, "failed"},   // at least one unknown fail
+		{"failed", 0, 2, "unstable"}, // all fails known
+		{"broken", 0, 1, "unstable"}, // broken counts as fail, known
+		{"broken", 1, 0, "failed"},   // broken, unknown
+		{"failed", 0, 0, "failed"},   // drift guard: fails, no counters
+		{"passed", 0, 0, "passed"},
+		{"unknown", 0, 0, "passed"}, // legacy: zero failing results
+		{"skipped", 0, 0, "passed"}, // legacy: skipped never counts
+		{"", 0, 0, ""},              // live, nothing derived yet
+	}
+	for _, c := range presented {
+		if got := model.PresentedVerdict(c.coarse, c.new, c.known); got != c.want {
+			t.Errorf("presentedVerdict(%q, new=%d, known=%d) = %q, want %q", c.coarse, c.new, c.known, got, c.want)
 		}
 	}
 }

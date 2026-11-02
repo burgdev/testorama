@@ -1009,19 +1009,35 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		return out, err
 	}
 
-	// Counters + verdict (de-duplicated; flaky = retries disagree).
-	counts, started, ended, err := s.recount(ctx, tx, p.testRun.ID)
-	if err != nil {
+	// Counters + verdict (de-duplicated; flaky = retries disagree) with
+	// defect-aware fail knowledge. A LIVE run recomputes and stores
+	// everything in this batch's transaction; for the implicit finish
+	// below this write IS the finish snapshot — defect state at the
+	// transition (add-run-verdict-known-fails snapshot law).
+	//
+	// SNAPSHOT LAW, straggler path: only CLOSED runs reject batches, so a
+	// late batch can land on an already-FINISHED run. Its verdict and
+	// known/new split are frozen at the finish transition — recomputing
+	// them from CURRENT defect state would let a defect that resolved
+	// between the finish and the late batch silently flip the stored
+	// verdict (no re-finish event). The lifecycle is re-read INSIDE this
+	// transaction (the run row is serialized here: currentSeq's FOR UPDATE
+	// on Postgres, SQLite's single writer), so a concurrent finish is
+	// honored; a frozen run refreshes only the plain counters
+	// (RefreshCounters) — counts may grow, the verdict never rewrites.
+	var counts model.Counts
+	var lifecycle string
+	if err := tx.QueryRowContext(ctx, q(`SELECT lifecycle FROM testruns WHERE id = ?`),
+		p.testRun.ID).Scan(&lifecycle); err != nil {
 		return out, err
 	}
-	if _, err := tx.ExecContext(ctx, q(`
-		UPDATE testruns SET cnt_passed=?, cnt_failed=?, cnt_broken=?, cnt_skipped=?,
-			cnt_unknown=?, cnt_total=?, cnt_flaky=?, verdict=?, started_at=?, ended_at=?
-		WHERE id = ?`),
-		counts.Passed, counts.Failed, counts.Broken, counts.Skipped,
-		counts.Unknown, counts.Total, counts.Flaky, string(counts.Verdict()),
-		nullableInt(started), nullableInt(ended), p.testRun.ID); err != nil {
-		return out, fmt.Errorf("update counters: %w", err)
+	if lifecycle == string(model.LifecycleLive) {
+		counts, err = RefreshVerdict(ctx, tx, q, p.projectID, p.testRun.ID)
+	} else {
+		counts, err = RefreshCounters(ctx, tx, q, p.testRun.ID)
+	}
+	if err != nil {
+		return out, err
 	}
 
 	// Normative implicit batch finish (project-level uploads, unless ?live=1).
@@ -1032,7 +1048,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			return out, fmt.Errorf("implicit finish: %w", err)
 		}
 		if err := emit(events.New(events.TestRunFinished, p.projectID, p.testRun.ID,
-			map[string]any{"reason": events.ReasonImplicitBatch})); err != nil {
+			FinishEventPayload(events.ReasonImplicitBatch, counts))); err != nil {
 			return out, err
 		}
 	}
@@ -1111,12 +1127,13 @@ func (s *Service) currentSeq(ctx context.Context, tx *sql.Tx, testRunID string) 
 	return seq, err
 }
 
-// recount derives the de-duplicated testRun counters: latest seq per case
-// wins, flaky when a case's retries disagreed (or a parser flaky hint),
-// verdict per the normative order (spec 01).
-func (s *Service) recount(ctx context.Context, tx *sql.Tx, testRunID string) (model.Counts, int64, int64, error) {
+// recountTx derives the de-duplicated testRun counters: latest seq per
+// case wins, flaky when a case's retries disagreed (or a parser flaky
+// hint). The verdict itself is derived from these counters + defect
+// knowledge in RefreshVerdict (add-run-verdict-known-fails).
+func recountTx(ctx context.Context, rebind func(string) string, tx *sql.Tx, testRunID string) (model.Counts, int64, int64, error) {
 	var counts model.Counts
-	rows, err := tx.QueryContext(ctx, s.db.Rebind(
+	rows, err := tx.QueryContext(ctx, rebind(
 		`SELECT case_id, status, flaky_hint, start_ms, stop_ms
 		 FROM test_results WHERE testrun_id = ? ORDER BY seq`), testRunID)
 	if err != nil {
@@ -1204,24 +1221,23 @@ func (s *Service) loadTestRunView(ctx context.Context, id string) (*TestRunView,
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
 		SELECT id, project_id, external_ref, title, lifecycle, verdict, finish_reason,
 			created_at, started_at, ended_at, finished_at,
-			cnt_passed, cnt_failed, cnt_broken, cnt_skipped, cnt_unknown, cnt_total, cnt_flaky
+			cnt_passed, cnt_failed, cnt_broken, cnt_skipped, cnt_unknown, cnt_total, cnt_flaky,
+			cnt_known_fails, cnt_new_fails
 		FROM testruns WHERE id = ?`), id).
 		Scan(&v.ID, &v.ProjectID, &ref, &v.Title, &v.Lifecycle, &verdict, &reason,
 			&v.CreatedAt, &started, &ended, &finished,
 			&v.Counts.Passed, &v.Counts.Failed, &v.Counts.Broken, &v.Counts.Skipped,
-			&v.Counts.Unknown, &v.Counts.Total, &v.Counts.Flaky)
+			&v.Counts.Unknown, &v.Counts.Total, &v.Counts.Flaky,
+			&v.Counts.KnownFails, &v.Counts.NewFails)
 	if err != nil {
 		return nil, err
 	}
 	v.ExternalRef, v.FinishReason = ref.String, reason.String
 	v.StartedAt, v.EndedAt, v.FinishedAt = started.Int64, ended.Int64, finished.Int64
-	if verdict.Valid && verdict.String != "" {
-		v.Verdict = verdict.String
-	} else if v.Counts.Total == 0 {
-		v.Verdict = "" // no results yet: no verdict derived
-	} else {
-		v.Verdict = string(model.VerdictSkipped)
-	}
+	// Presented verdict (failed | unstable | passed) from the stored
+	// coarse verdict + fail counters — same mapping every read surface
+	// uses (model.PresentedVerdict, add-run-verdict-known-fails).
+	v.Verdict = model.PresentedVerdict(verdict.String, v.Counts.NewFails, v.Counts.KnownFails)
 	return &v, nil
 }
 
@@ -1701,16 +1717,37 @@ func (s *Service) FinishTestRun(ctx context.Context, projectID, testRunID, finis
 	case string(model.LifecycleClosed):
 		return nil, apiErr(409, "testrun-closed", "testRun is closed", "")
 	case string(model.LifecycleFinished):
-		// Idempotent explicit finish.
+		// Idempotent explicit finish: no recompute — the stored finish
+		// snapshot (verdict + fail counters at the original transition) is
+		// never rewritten (add-run-verdict-known-fails snapshot law).
 	default:
 		now := nowMillis()
-		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+		// The finish snapshot runs in ONE transaction with the lifecycle
+		// transition: verdict + knownFails/newFails are computed from the
+		// defect state of THIS moment and stored (TeamCity-style).
+		tx, terr := s.db.Write.BeginTx(ctx, nil)
+		if terr != nil {
+			return nil, s.internalErr(terr)
+		}
+		counts, cerr := RefreshVerdict(ctx, tx, s.db.Rebind, projectID, testRunID)
+		if cerr != nil {
+			_ = tx.Rollback()
+			return nil, s.internalErr(cerr)
+		}
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
 			UPDATE testruns SET lifecycle='finished', finish_reason=?, finished_at=? WHERE id=?`),
 			finishReason, now, testRunID); err != nil {
+			_ = tx.Rollback()
 			return nil, s.internalErr(err)
 		}
-		s.emitStandalone(ctx, events.New(events.TestRunFinished, projectID, testRunID,
-			map[string]any{"reason": finishReason}))
+		if err := s.emit(ctx, tx, events.New(events.TestRunFinished, projectID, testRunID,
+			FinishEventPayload(finishReason, counts))); err != nil {
+			_ = tx.Rollback()
+			return nil, s.internalErr(err)
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, s.internalErr(err)
+		}
 		// Case-layer finish hook (add-case-layer): fold any results that
 		// arrived before the explicit finish into the aggregates now that
 		// the retry set is final. Best-effort — the nightly reconcile is

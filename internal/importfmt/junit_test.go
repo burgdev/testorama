@@ -249,6 +249,13 @@ func TestJUnitMatchingCountersVsFileUpload(t *testing.T) {
 	// skip/pass/pass).
 	want := ingest.BatchResult{}.Counts
 	want.Passed, want.Failed, want.Broken, want.Skipped, want.Total, want.Flaky = 4, 3, 1, 2, 10, 0
+	// Verdict pin (add-run-verdict-known-fails): the implicit-batch
+	// finish snapshots fail knowledge — 4 fails (3 failed + 1 broken),
+	// none defect-linked, so newFails = fails and knownFails = 0. Pinned
+	// here so a drifted derivation breaks the import suite too, not
+	// only the verdict ITs (model.Counts grew the field; the struct
+	// equality alone would silently pass on zeros).
+	want.NewFails = 4
 	if fromURL.Counts != want {
 		t.Fatalf("counters = %+v, want %+v", fromURL.Counts, want)
 	}

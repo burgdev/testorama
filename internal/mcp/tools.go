@@ -253,7 +253,8 @@ func registerQueryTools(s *server.MCPServer, e *env) {
 		mcp.WithString("filter", mcp.Description(
 			"RSQL filter over testrun fields, e.g. verdict==failed, lifecycle==finished, "+
 				"title~=%22smoke%22, created=ge=1730000000000 (epoch ms). OR uses commas: "+
-				"verdict==failed,verdict==broken")),
+				"verdict==failed,verdict==unstable (verdict is the presented vocabulary — "+
+				"failed | unstable | passed; known_fails/new_fails are numeric fields)")),
 		mcp.WithNumber("limit", mcp.DefaultNumber(20), mcp.Description("page size (default 20)")),
 		mcp.WithString("project", withToolProjectDescription()),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -673,8 +674,10 @@ func registerReportTools(s *server.MCPServer, e *env) {
 		}
 		dataset := req.GetString("dataset", "overview")
 		// The viewer mount (NOT the /api/v1 tree): same synthesized files the
-		// report page fetches, guarded by the same testRuns:read scope.
-		mount := "/testruns/" + url.PathEscape(id) + "/report/"
+		// report page fetches, guarded by the same testRuns:read scope. The
+		// AWESOME style prefix (report-styles namespace, D0.4): the vendored
+		// mount's data files, always available regardless of takeover.
+		mount := "/testruns/" + url.PathEscape(id) + "/report/awesome/"
 		fetch := func(p string) (json.RawMessage, error) {
 			return e.get(ctx, mount+p)
 		}

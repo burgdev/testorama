@@ -238,3 +238,28 @@ choosing — the scheme gate keeps that surface HTTP(S)-only, and
 `trackers.netguard` lets an operator additionally pin it to public
 destinations. Secrets (tokens) never ride `base_url`; they stay in
 `trackers.yaml` / `TESTORAMA_TRACKER_*` env.
+
+## 7. Defect state drives the `unstable` verdict
+
+A run's verdict is derived from its failures and their defect knowledge
+(the same state this page's two directions keep in sync):
+
+- **`passed`** — zero failing results (`failed` or `broken`); an empty run
+  finished honestly is passed, and `skipped` never counts.
+- **`unstable`** — failures exist and *every* fail links to an **open**
+  defect (`new` or `known`; a result-level attachment or a case-level
+  link both count).
+- **`failed`** — at least one *unknown* fail: no defect link, or links
+  only to resolved/closed defects (`fixed` / `verified` / `invalid`).
+
+`broken` counts as a fail. The verdict and the `knownFails` / `newFails`
+counters are **snapshotted at the finish transition** — defect state at
+that exact moment, never rewritten afterwards (closing an issue later
+does not repaint history). Current reads add a live
+`knownFailsResolvedSince` badge (fails whose defects closed after the
+snapshot) without touching the stored values — that is this page's
+inbound webhook `closed → fixed` mapping becoming visible on old runs.
+
+Field reference — rows, RSQL `verdict==unstable` / `known_fails` /
+`new_fails`, SSE `testrun.finished` payloads, report-status JSON — in the
+[HTTP API reference](../reference/index.md).

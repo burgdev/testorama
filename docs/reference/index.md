@@ -38,19 +38,50 @@ responses):
 
 ```json
 {"id":"lda32ac7f…","projectId":"demo","externalRef":"ci-tests#42",
- "title":"Nightly #42","lifecycle":"finished","verdict":"passed",
+ "title":"Nightly #42","lifecycle":"finished","verdict":"unstable",
  "finishReason":"implicit-batch",
- "counters":{"passed":2,"failed":0,"broken":0,"skipped":0,"unknown":0,
-             "total":2,"flaky":1},
+ "counters":{"passed":2,"failed":0,"broken":2,"skipped":0,"unknown":0,
+             "total":4,"flaky":1,"knownFails":2,"newFails":0},
+ "knownFailsResolvedSince":1,
  "createdAt":1793464197516,"startedAt":1793464197000,"endedAt":1793464199000,
  "finishedAt":1793464197526}
 ```
 
 - `lifecycle`: `live` → `finished` → `closed`
-- `verdict` (derived, in precedence order): `failed` > `broken` > `unknown` >
-  `passed` > `skipped`; empty while the test run has no results
+- `verdict` (derived): `passed` (zero failing results — `failed` or
+  `broken`; an empty run finished honestly is passed, `skipped` never
+  counts) · `unstable` (fails exist and every fail links to an **open**
+  defect — `new`/`known`, via a result attachment or a case link) ·
+  `failed` (at least one unknown fail: no link, or only resolved/closed
+  links). `broken` counts as a fail. Empty while the test run has no
+  results.
 - `counters` are de-duplicated per test case (latest attempt of a retry chain
-  wins); `flaky` counts cases whose attempts disagreed
+  wins); `flaky` counts cases whose attempts disagreed; `knownFails` /
+  `newFails` are the fail-knowledge snapshot (defect state at the finish
+  transition, never rewritten — TeamCity-style).
+- `knownFailsResolvedSince` (live, omitted when 0): fails whose defects
+  closed AFTER the finish snapshot — a read-time badge that never mutates
+  the stored verdict/counters.
+
+The same verdict + counter fields ride the SSE `testrun.finished` event
+(`verdict`, `counters` alongside `reason`) and the report-status JSON
+(`GET …/report`: `verdict`, `knownFails`, `newFails`,
+`knownFailsResolvedSince`). RSQL filters: `verdict==unstable`,
+`known_fails>N`, `new_fails>N` (snake_case, like every other field key);
+`verdict` filters on the presented vocabulary only — `passed` /
+`unstable` / `failed` — and coarse column values (`broken` and friends)
+are rejected with 400. `order=verdict` sorts by **severity** —
+`passed` < `unstable` < `failed`, so `desc` lists the worst runs first —
+not alphabetically.
+
+A straggler batch arriving after the finish (only closed runs reject
+batches) refreshes the plain per-status counters but never the frozen
+verdict / known-fail split: the counts may grow, the verdict stays the
+finish-time fact. Defect closure times for the live badge are exact for
+`fixed`/`verified`; an `invalid` defect's close time is approximated by
+its last edit (the triage plane keeps no invalidated-at stamp), so a
+later edit of an invalid defect can conservatively over-count the badge.
+How defects drive it: [Connect issue trackers](../how-to/trackers.md#7-defect-state-drives-the-unstable-verdict).
 
 **Errors**: `{"status":409,"error":"testrun-closed","message":…,"guidance":…,"batchId":…}` —
 `error` is a stable code, `guidance` the fix, `batchId` present when files

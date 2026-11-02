@@ -173,7 +173,12 @@ type TestRunItem struct {
 	EndedAt      int64        `json:"endedAt,omitempty"`
 	FinishedAt   int64        `json:"finishedAt,omitempty"`
 	Counters     model.Counts `json:"counters"`
-	ResultSeq    int64        `json:"resultSeq"`
+	// KnownFailsResolvedSince is the LIVE badge: fails whose defects
+	// closed after the finish snapshot. Computed at read time for finished
+	// runs; never stored, never mutating the snapshot
+	// (add-run-verdict-known-fails). 0/omitted otherwise.
+	KnownFailsResolvedSince int64 `json:"knownFailsResolvedSince,omitempty"`
+	ResultSeq               int64 `json:"resultSeq"`
 }
 
 // TestRunGroup is one group_by bucket.
@@ -187,7 +192,7 @@ type TestRunGroup struct {
 const testRunCols = `l.id, l.project_id, l.external_ref, l.title, l.lifecycle, l.finish_reason,
 	l.verdict, l.created_at, l.started_at, l.ended_at, l.finished_at,
 	l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
-	l.cnt_total, l.cnt_flaky, l.result_seq`
+	l.cnt_total, l.cnt_flaky, l.result_seq, l.cnt_known_fails, l.cnt_new_fails`
 
 func scanTestRunInto(scanner interface{ Scan(...any) error }, extra []any) (TestRunItem, error) {
 	var it TestRunItem
@@ -196,13 +201,18 @@ func scanTestRunInto(scanner interface{ Scan(...any) error }, extra []any) (Test
 	targets := []any{&it.ID, &it.ProjectID, &ref, &it.Title, &it.Lifecycle, &reason, &verdict,
 		&it.CreatedAt, &started, &ended, &finished,
 		&it.Counters.Passed, &it.Counters.Failed, &it.Counters.Broken, &it.Counters.Skipped,
-		&it.Counters.Unknown, &it.Counters.Total, &it.Counters.Flaky, &it.ResultSeq}
+		&it.Counters.Unknown, &it.Counters.Total, &it.Counters.Flaky, &it.ResultSeq,
+		&it.Counters.KnownFails, &it.Counters.NewFails}
 	targets = append(targets, extra...)
 	if err := scanner.Scan(targets...); err != nil {
 		return it, err
 	}
-	it.ExternalRef, it.FinishReason, it.Verdict = ref.String, reason.String, verdict.String
+	it.ExternalRef, it.FinishReason = ref.String, reason.String
 	it.StartedAt, it.EndedAt, it.FinishedAt = started.Int64, ended.Int64, finished.Int64
+	// Presented verdict (failed | unstable | passed) from the stored
+	// coarse verdict + fail counters — same mapping as the RSQL `verdict`
+	// expression and model.PresentedVerdict (add-run-verdict-known-fails).
+	it.Verdict = model.PresentedVerdict(verdict.String, it.Counters.NewFails, it.Counters.KnownFails)
 	return it, nil
 }
 
@@ -281,8 +291,35 @@ func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) 
 	if aerr != nil {
 		return nil, aerr
 	}
+	// Live badge for finished runs (add-run-verdict-known-fails):
+	// bounded per-row reads for the page (≤ limit rows). Per-row
+	// best-effort like the detail path — one failed read logs and skips
+	// that row's badge; the rest of the page keeps its badges and the
+	// rows always serve.
+	s.enrichResolvedSince(ctx, project, items)
 	return &TestRunListResult{Items: items, Total: total, NextAfter: next,
 		Limit: o.Limit, Offset: o.Offset}, nil
+}
+
+// enrichResolvedSince fills KnownFailsResolvedSince for the page's
+// finished runs (live read; the stored snapshot is never touched). A
+// per-row query error is logged and skipped — the badge is additive,
+// one bad read must not zero the badges of the rest of the page.
+func (s *Service) enrichResolvedSince(ctx context.Context, project string, items []TestRunItem) {
+	for i := range items {
+		if items[i].FinishedAt <= 0 {
+			continue // live run: no snapshot to resolve against
+		}
+		n, err := ingest.ResolvedSinceFails(ctx, s.db.Read, s.db.Rebind, project, items[i].ID, items[i].FinishedAt)
+		if err != nil {
+			s.log.Warn("resolved-since badge read failed; badge omitted for this row",
+				"testrun", items[i].ID, "err", err.Error())
+			continue
+		}
+		if n > 0 {
+			items[i].KnownFailsResolvedSince = n
+		}
+	}
 }
 
 // pageTestRuns runs the paged testRuns query (limit+1 lookahead) and encodes
@@ -403,9 +440,10 @@ ranked AS (SELECT top.*, ROW_NUMBER() OVER (PARTITION BY %s ORDER BY created_at 
 agg AS (SELECT %s, COUNT(*) AS testRuns,
 	SUM(cnt_passed) p, SUM(cnt_failed) f, SUM(cnt_broken) b, SUM(cnt_skipped) s,
 	SUM(cnt_unknown) u, SUM(cnt_total) t, SUM(cnt_flaky) fl,
+	SUM(cnt_known_fails) kf, SUM(cnt_new_fails) nf,
 	AVG(CASE WHEN cnt_total > 0 THEN CAST(cnt_passed AS REAL) / cnt_total END) sr
 	FROM ranked%s GROUP BY %s)
-SELECT %s, testRuns, p, f, b, s, u, t, fl, COALESCE(sr, 0) FROM agg ORDER BY testRuns DESC, %s`,
+SELECT %s, testRuns, p, f, b, s, u, t, fl, kf, nf, COALESCE(sr, 0) FROM agg ORDER BY testRuns DESC, %s`,
 		strings.Join(groupByCols, ", "), strings.Join(groupByCols, ", "),
 		rankedFilter, strings.Join(groupByCols, ", "),
 		strings.Join(groupByCols, ", "), strings.Join(groupByCols, ", "))
@@ -426,7 +464,7 @@ SELECT %s, testRuns, p, f, b, s, u, t, fl, COALESCE(sr, 0) FROM agg ORDER BY tes
 		}
 		scanVals = append(scanVals, &g.TestRuns, &g.Counters.Passed, &g.Counters.Failed,
 			&g.Counters.Broken, &g.Counters.Skipped, &g.Counters.Unknown, &g.Counters.Total,
-			&g.Counters.Flaky, &g.SuccessRatio)
+			&g.Counters.Flaky, &g.Counters.KnownFails, &g.Counters.NewFails, &g.SuccessRatio)
 		if err := rows.Scan(scanVals...); err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -518,6 +556,14 @@ func (s *Service) GetTestRunDetail(ctx context.Context, project, testRun string)
 		}
 	}
 	d := &TestRunDetail{TestRunItem: it, Properties: public}
+	// Live badge (add-run-verdict-known-fails): fails whose defects closed
+	// after the finish snapshot. Best-effort — the detail must serve even
+	// when the defect-plane read fails.
+	if d.FinishedAt > 0 {
+		if n, err := ingest.ResolvedSinceFails(ctx, s.db.Read, s.db.Rebind, project, d.ID, d.FinishedAt); err == nil && n > 0 {
+			d.KnownFailsResolvedSince = n
+		}
+	}
 	if url := props["report.url"]; url != "" {
 		d.ReportRef = &ReportRef{Name: props["build.name"], URL: url}
 	}
@@ -959,7 +1005,11 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 	for _, c := range cols[:len(cols)-1] {
 		exprs = append(exprs, c.expr)
 	}
-	query := "SELECT " + resultCols + ", l.id, l.external_ref, l.title, l.lifecycle, l.verdict, l.created_at"
+	// The testRun verdict column here is the PRESENTED verdict (CASE over
+	// the stored coarse verdict + fail counters), matching every other
+	// read surface (add-run-verdict-known-fails).
+	query := "SELECT " + resultCols + ", l.id, l.external_ref, l.title, l.lifecycle, " +
+		presentedVerdictSQL + ", l.created_at"
 	if len(exprs) > 0 {
 		query += ", " + strings.Join(exprs, ", ")
 	}
@@ -1861,7 +1911,8 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project str
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"id", "external_ref", "title", "lifecycle", "verdict", "finish_reason",
 		"created_at", "started_at", "ended_at", "finished_at",
-		"passed", "failed", "broken", "skipped", "unknown", "total", "flaky", "result_seq"})
+		"passed", "failed", "broken", "skipped", "unknown", "total", "flaky",
+		"known_fails", "new_fails", "result_seq"})
 	n := 0
 	for rows.Next() {
 		if n >= s.exportCap {
@@ -1876,7 +1927,9 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project str
 			strconv.FormatInt(it.Counters.Passed, 10), strconv.FormatInt(it.Counters.Failed, 10),
 			strconv.FormatInt(it.Counters.Broken, 10), strconv.FormatInt(it.Counters.Skipped, 10),
 			strconv.FormatInt(it.Counters.Unknown, 10), strconv.FormatInt(it.Counters.Total, 10),
-			strconv.FormatInt(it.Counters.Flaky, 10), strconv.FormatInt(it.ResultSeq, 10)})
+			strconv.FormatInt(it.Counters.Flaky, 10),
+			strconv.FormatInt(it.Counters.KnownFails, 10), strconv.FormatInt(it.Counters.NewFails, 10),
+			strconv.FormatInt(it.ResultSeq, 10)})
 		n++
 	}
 	cw.Flush()

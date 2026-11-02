@@ -27,17 +27,54 @@ var statusVocab = []string{"passed", "failed", "broken", "skipped", "unknown"}
 var lifecycleVocab = []string{"live", "finished", "closed"}
 var keyKindVocab = []string{"testcase-id", "history-id", "full-name-hash"}
 
+// verdictVocab is the PRESENTED testRun verdict vocabulary
+// (add-run-verdict-known-fails). Result statuses keep statusVocab — a
+// single result is never "unstable"; only a testRun's derived outcome is.
+var verdictVocab = []string{"passed", "failed", "unstable"}
+
+// presentedVerdictSQL mirrors model.PresentedVerdict over the stored
+// coarse verdict + fail counters (the testruns.verdict CHECK keeps the
+// coarse five-value set; unstable is derived, never stored). Pure
+// function of the finish-time snapshot — history never rewrites.
+const presentedVerdictSQL = `CASE
+	WHEN l.verdict IS NULL OR l.verdict = '' THEN ''
+	WHEN l.verdict IN ('failed','broken') AND l.cnt_new_fails > 0 THEN 'failed'
+	WHEN l.verdict IN ('failed','broken') AND l.cnt_known_fails > 0 THEN 'unstable'
+	WHEN l.verdict IN ('failed','broken') THEN 'failed'
+	ELSE 'passed'
+END`
+
+// verdictOrderSQL is order=verdict's sort key: verdict SEVERITY, not the
+// presented string — the vocabulary does not sort alphabetically by
+// meaning (accidental string order is failed < passed < unstable). It
+// maps the same branches as presentedVerdictSQL to a rank: passed = 0 <
+// unstable = 1 < failed = 2 (asc = healthiest first, desc = worst
+// first). NULL = live run without a verdict yet, placed by the NULLS
+// FIRST/LAST rule of the direction like every nullable order column.
+// Integer-valued: the keyset cursor reads and compares it numerically.
+const verdictOrderSQL = `CASE
+	WHEN l.verdict IS NULL OR l.verdict = '' THEN NULL
+	WHEN l.verdict IN ('failed','broken') AND l.cnt_new_fails > 0 THEN 2
+	WHEN l.verdict IN ('failed','broken') AND l.cnt_known_fails > 0 THEN 1
+	WHEN l.verdict IN ('failed','broken') THEN 2
+	ELSE 0
+END`
+
 // fieldDef resolves one filterable/orderable field to a SQL expression.
 type fieldDef struct {
 	expr  string    // SQL expression (no parameters except kProp)
 	kind  fieldKind // coercion kind
 	prop  string    // property key for kProp/kPropNum
 	vocab []string
-	// orderExpr overrides expr for ORDER BY when the two differ (properties
-	// need a scalar subquery; none today since kProp uses EXISTS for filter
-	// and a different shape for order).
-	nullable bool
-	label    string // display label for /query/suggest
+	// orderExpr overrides expr for ORDER BY and the keyset cursor when
+	// the filter projection and the sort key differ (verdict filters on
+	// the presented string but sorts by severity rank). Empty = use expr.
+	orderExpr string
+	// orderNumeric marks an orderExpr that yields integers/floats so
+	// cursor values coerce as numbers (see coerceCursorVal).
+	orderNumeric bool
+	nullable     bool
+	label        string // display label for /query/suggest
 }
 
 func (f fieldDef) numeric() bool { return f.kind == kNumber }
@@ -49,7 +86,7 @@ var testRunFields = map[string]fieldDef{
 	"build_name":    {prop: "build.name", kind: kProp, label: "build.name property"},
 	"build_order":   {prop: "build.order", kind: kPropNum, label: "build.order property"},
 	"lifecycle":     {expr: "l.lifecycle", kind: kVocab, vocab: lifecycleVocab},
-	"verdict":       {expr: "l.verdict", kind: kVocab, vocab: statusVocab, nullable: true},
+	"verdict":       {expr: presentedVerdictSQL, kind: kVocab, vocab: verdictVocab, nullable: true, orderExpr: verdictOrderSQL, orderNumeric: true, label: "failed | unstable | passed (defect-aware; order sorts by severity)"},
 	"start":         {expr: "l.started_at", kind: kDateMs, nullable: true, label: "first result start"},
 	"finished":      {expr: "l.finished_at", kind: kDateMs, nullable: true},
 	"created":       {expr: "l.created_at", kind: kDateMs, label: "testRun creation time"},
@@ -60,6 +97,8 @@ var testRunFields = map[string]fieldDef{
 	"unknown":       {expr: "l.cnt_unknown", kind: kNumber},
 	"total":         {expr: "l.cnt_total", kind: kNumber},
 	"flaky":         {expr: "l.cnt_flaky", kind: kNumber, label: "flaky case count"},
+	"known_fails":   {expr: "l.cnt_known_fails", kind: kNumber, label: "fails linked to open defects at finish (snapshot)"},
+	"new_fails":     {expr: "l.cnt_new_fails", kind: kNumber, label: "fails with no open-defect link at finish (snapshot)"},
 	"success_ratio": {expr: "(CASE WHEN l.cnt_total > 0 THEN CAST(l.cnt_passed AS REAL) / l.cnt_total ELSE NULL END)", kind: kNumber, nullable: true},
 	"id":            {expr: "l.id", kind: kString},
 }

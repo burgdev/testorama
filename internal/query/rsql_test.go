@@ -131,8 +131,11 @@ func TestCompileBuiltins(t *testing.T) {
 		wantArgs []any
 	}{
 		{"lifecycle==finished", "l.lifecycle = ?", []any{"finished"}},
-		{"verdict!=passed", "l.verdict <> ?", []any{"passed"}},
+		{"verdict!=passed", presentedVerdictSQL + " <> ?", []any{"passed"}},
+		{"verdict==unstable", presentedVerdictSQL + " = ?", []any{"unstable"}},
 		{"failed=ge=3", "l.cnt_failed >= ?", []any{float64(3)}},
+		{"known_fails=gt=0", "l.cnt_known_fails > ?", []any{float64(0)}},
+		{"new_fails=gt=0", "l.cnt_new_fails > ?", []any{float64(0)}},
 		{"group==acme", "l.project_id = ?", []any{"acme"}},
 		{"lifecycle=in=(live,finished)", "l.lifecycle IN (?,?)", []any{"live", "finished"}},
 	}
@@ -217,6 +220,15 @@ func TestCompileVocabValidation(t *testing.T) {
 	if _, _, err := compileFilter(parse(t, "verdict==green"), resolveTestRun); err == nil {
 		t.Errorf("invalid verdict should 400")
 	}
+	// The verdict vocabulary is the PRESENTED set (failed | unstable |
+	// passed — add-run-verdict-known-fails). Coarse column values that no
+	// longer present (broken/unknown/skipped) are not filterable on
+	// `verdict`; legacy rows match failed/passed per the mapping.
+	for _, legacy := range []string{"broken", "unknown", "skipped"} {
+		if _, _, err := compileFilter(parse(t, "verdict=="+legacy), resolveTestRun); err == nil {
+			t.Errorf("verdict==%s must 400 (presented vocabulary only)", legacy)
+		}
+	}
 	if _, _, err := compileFilter(parse(t, "failed==many"), resolveTestRun); err == nil {
 		t.Errorf("non-numeric counter value should 400")
 	}
@@ -292,6 +304,50 @@ func TestOrderClauseNullsPlacement(t *testing.T) {
 	}
 	if got, want := orderClause(cols, "l.id"), "l.finished_at DESC NULLS LAST, l.id DESC"; got != want {
 		t.Fatalf("orderClause = %q, want %q", got, want)
+	}
+}
+
+// TestOrderVerdictSeverity pins order=verdict semantics
+// (add-run-verdict-known-fails): the sort key is the SEVERITY rank
+// (passed=0 < unstable=1 < failed=2), not the presented string, whose
+// alphabetical order (failed < passed < unstable) is meaningless. The
+// keyset cursor must walk the same rank expression with NUMERIC value
+// coercion (a string cursor over an integer CASE would miscompare on
+// both dialects).
+func TestOrderVerdictSeverity(t *testing.T) {
+	cols, _, aerr := parseOrder([]string{"verdict:desc"}, resolveTestRun, "created", "desc")
+	if aerr != nil {
+		t.Fatal(aerr)
+	}
+	if got, want := orderClause(cols, "l.id"), verdictOrderSQL+" DESC NULLS LAST, l.id DESC"; got != want {
+		t.Fatalf("orderClause = %q, want %q", got, want)
+	}
+	if !cols[0].numeric {
+		t.Fatalf("verdict order column must be numeric (severity rank) for cursor coercion")
+	}
+	// Cursor coercion: a rank cursor value parses as a number, not a string.
+	v, err := coerceCursorVal(cols[0], "2")
+	if err != nil || v.(float64) != 2 {
+		t.Fatalf("coerceCursorVal(verdict rank) = %v %v, want 2", v, err)
+	}
+	// Keyset predicate compares the rank expression with a numeric arg.
+	cv := "1"
+	id := "l_1"
+	var args []any
+	got := tupleWhere(cols, []*string{&cv, &id}, "l.id", &args)
+	if !strings.Contains(got, verdictOrderSQL+" < ?") {
+		t.Fatalf("tupleWhere must compare the rank expression:\n%s", got)
+	}
+	if len(args) < 2 || args[0].(float64) != 1 {
+		t.Fatalf("tupleWhere args = %v, want leading numeric rank value", args)
+	}
+	// ASC: healthiest first; NULL (live, no verdict yet) sorts FIRST.
+	cols, _, aerr = parseOrder([]string{"verdict:asc"}, resolveTestRun, "created", "desc")
+	if aerr != nil {
+		t.Fatal(aerr)
+	}
+	if got, want := orderClause(cols, "l.id"), verdictOrderSQL+" ASC NULLS FIRST, l.id ASC"; got != want {
+		t.Fatalf("asc orderClause = %q, want %q", got, want)
 	}
 }
 
