@@ -37,7 +37,7 @@ shared token); wasm/js are config-listed files (09). Registry is per-project or 
 
 | Class | Hooks | Delivery |
 |---|---|---|
-| **Events** | `testrun.started/finished`, `result.ingested`, `case.first_seen/status_changed`, `defect.*`, `attachment.stored`; **schedules** (`cron`, config-defined, not a domain event) | host→plugin webhook push, **at-least-once**, retries w/ backoff, dead-letter queue + redelivery UI |
+| **Events** | `testrun.started/finished`, `result.ingested`, `testcase.first_seen/status_changed`, `defect.*`, `attachment.stored`; **schedules** (`cron`, config-defined, not a domain event) | host→plugin webhook push, **at-least-once**, retries w/ backoff, dead-letter queue + redelivery UI |
 | **Transforms** | `transform_results(batch) → batch`, `transform_testrun` | **synchronous**, inline in ingest (02); batched; per-plugin timeout (default 5 s) |
 | **Render** | `allure3_renderer_plugins` (npm list), `postprocess_report(test run, manifest)` | at render time (06) |
 

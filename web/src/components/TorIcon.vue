@@ -39,6 +39,14 @@ import {
   Eye,
   Image as ImageIcon,
   BellOff,
+  FolderOpen,
+  User,
+  Gauge,
+  Terminal,
+  Plus,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-vue-next'
 
 const REGISTRY: Record<string, Component> = {
@@ -72,6 +80,14 @@ const REGISTRY: Record<string, Component> = {
   eye: Eye,
   image: ImageIcon,
   'bell-off': BellOff,
+  projects: FolderOpen,
+  user: User,
+  gauge: Gauge,
+  terminal: Terminal,
+  plus: Plus,
+  sort: ArrowUpDown,
+  'sort-up': ArrowUp,
+  'sort-down': ArrowDown,
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })

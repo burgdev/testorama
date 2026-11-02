@@ -71,7 +71,7 @@ and its own test fixtures.
 Webhook-first (tracker webhook → adapter → **host API** `POST …/defects/{id}` with a
 `defects:write` plugin token — a plugin→host call, not an event; endpoint registered per
 project where the tracker supports it), **poll-open-only** fallback via the adapter's
-manifest `schedules` (07; default every 5 m); closed defect gets one final read then stops. State mapping → defect state machine → `case.status_changed` effects: `known` → affected
+manifest `schedules` (07; default every 5 m); closed defect gets one final read then stops. State mapping → defect state machine → `testcase.status_changed` effects: `known` → affected
 cases flagged/muted per policy; `fixed` → unmute. **`fixed → verified` (normative):** with
 explicit case links — every linked case has a green run after `fixed_at` → auto-verified;
 scope-only defects (no explicit links) — no scope-matching failure for `verify_window`
@@ -104,7 +104,7 @@ URL/auth/field names — community or commercial adapters.
 
 ## Other reference plugins
 
-* **notifier** (Slack/Teams): subscribes `testrun.finished` + `case.status_changed`
+* **notifier** (Slack/Teams): subscribes `testrun.finished` + `testcase.status_changed`
   (regression), message templates (same engine), per-project channels; "saved query as
   alert" rides on this (04 open question).
 * **rerun-failed**: reads a test run → emits a rerun selection list (for `--rerunfailed`-style

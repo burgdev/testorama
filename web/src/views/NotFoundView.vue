@@ -15,7 +15,7 @@ const router = useRouter()
       type="button"
       @click="router.push('/')"
     >
-      Go to Test runs
+      Go to projects
     </button>
   </EmptyState>
 </template>

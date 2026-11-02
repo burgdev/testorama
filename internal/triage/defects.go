@@ -71,17 +71,27 @@ func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 
 // ListDefects returns queue/list views by project, state, category, title
 // substring, and/or case (explicit links OR attached occurrences).
+// state: "" (all), "all", "open" (new|known), "closed"
+// (fixed|verified|invalid — the registry's Closed lane), or one exact
+// state. "closed" is server-side so the Closed lane paginates honestly:
+// a client-side all-minus-open derivation breaks past the first page
+// (capped fetch) — badge and table must read the same server truth.
 func (s *Service) ListDefects(ctx context.Context, project, state, category, q, caseID string, limit, offset int) ([]Defect, int64, error) {
 	where := []string{"project_id = ?"}
 	args := []any{project}
-	if state == "open" {
+	switch state {
+	case "open":
 		where = append(where, "state IN ('new','known')")
-	} else if state != "" && state != "all" {
-		if !validState(state) {
-			return nil, 0, badReq("invalid state %q", state)
+	case "closed":
+		where = append(where, "state IN ('fixed','verified','invalid')")
+	default:
+		if state != "" && state != "all" {
+			if !validState(state) {
+				return nil, 0, badReq("invalid state %q", state)
+			}
+			where = append(where, "state = ?")
+			args = append(args, state)
 		}
-		where = append(where, "state = ?")
-		args = append(args, state)
 	}
 	if category != "" {
 		if !validCategory(category) {

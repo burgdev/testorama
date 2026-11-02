@@ -1,0 +1,191 @@
+/**
+ * Primitive component tests (openspec add-ui-nav, task 4.7):
+ * - CounterBar renders segments in the fixed status order (screen-reader
+ *   order equals visual order) and drops zero counters;
+ * - StatusLabel falls back to the raw status string when the vocabulary
+ *   does not know it (ingested reports can carry anything);
+ * - ProjectsView redirects straight into a single-project server (the
+ *   landing is a stopover only when there is a choice);
+ * - the nav contract: TestOps order with Test cases first, Live absent,
+ *   Dashboards reserved (visible, not navigable).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import CounterBar from '@/components/CounterBar.vue'
+import StatusLabel from '@/components/StatusLabel.vue'
+import ProjectsView from '@/views/ProjectsView.vue'
+import { NAV_ITEMS, sectionRouteOf } from '@/lib/nav'
+import { routes } from '@/router/routes'
+import type { ProjectItem } from '@/api/types'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+// vue-router PARTIAL mock for ProjectsView — useRoute/useRouter are
+// stubbed (the landing only needs route params + a replace/push spy);
+// everything else (createRouter, createMemoryHistory, …) passes through
+// so the nav-contract test can drive a REAL router from the same module
+const { routerMock } = vi.hoisted(() => ({ routerMock: { replace: vi.fn(), push: vi.fn() } }))
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...actual,
+    useRoute: () => ({ params: {}, query: {} }),
+    useRouter: () => routerMock,
+  }
+})
+
+beforeEach(() => {
+  apiMock.mockReset()
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('CounterBar order', () => {
+  it('renders non-zero segments in the fixed status order (passed→unknown)', () => {
+    const wrapper = mount(CounterBar, {
+      props: {
+        counts: { passed: 2, failed: 1, broken: 1, skipped: 0, unknown: 3, total: 7, flaky: 0 },
+      },
+    })
+    const segs = wrapper.findAll('.seg')
+    expect(segs.map((s) => classes(s))).toEqual(['passed', 'failed', 'broken', 'unknown'])
+    // the label run mirrors the visual order, zero counters absent
+    expect(wrapper.text()).not.toContain('skipped')
+    expect(wrapper.attributes('aria-label')).toContain('2 passed')
+    expect(wrapper.attributes('aria-label')).toContain('7 total')
+    wrapper.unmount()
+  })
+
+  it('an all-zero counter renders the empty state, not an empty bar run', () => {
+    const wrapper = mount(CounterBar, {
+      props: { counts: { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0, flaky: 0 } },
+    })
+    expect(wrapper.find('.none').exists()).toBe(true)
+    expect(wrapper.findAll('.seg')).toHaveLength(0)
+    wrapper.unmount()
+  })
+})
+
+function classes(el: { classes: () => string[] }): string {
+  // 'seg passed' → 'passed'
+  return el.classes().find((c) => c !== 'seg') ?? ''
+}
+
+describe('StatusLabel fallback', () => {
+  it('a known status renders the vocabulary label', () => {
+    const wrapper = mount(StatusLabel, { props: { status: 'failed' } })
+    expect(wrapper.text()).toContain('failed')
+    expect(wrapper.find('[data-status="failed"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('an unknown status falls back to the raw string, never a blank label', () => {
+    const wrapper = mount(StatusLabel, { props: { status: 'interrupted' } })
+    expect(wrapper.text()).toContain('interrupted')
+    expect(wrapper.find('[data-status="interrupted"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('ProjectsView single-project redirect', () => {
+  const replace = routerMock.replace
+  const push = routerMock.push
+
+  async function mountLanding(items: ProjectItem[]) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    apiMock.mockImplementation((path: string) => {
+      if (path === '/api/v1/projects') return Promise.resolve({ data: items })
+      return Promise.reject(new Error(`unmocked ${path}`))
+    })
+    const wrapper = mount(ProjectsView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
+    await flushPromises()
+    return wrapper
+  }
+
+  const proj = (id: string): ProjectItem => ({
+    id,
+    name: id,
+    createdAt: 0,
+    testruns: 1,
+    lastTestRunAt: 1,
+  })
+
+  it('one project: redirects straight to Test cases (no stopover)', async () => {
+    const wrapper = await mountLanding([proj('solo')])
+    expect(replace).toHaveBeenCalledWith({ name: 'cases', params: { project: 'solo' } })
+    wrapper.unmount()
+  })
+
+  it('several projects: the landing list stays, rows navigate on click', async () => {
+    replace.mockClear()
+    push.mockClear()
+    const wrapper = await mountLanding([proj('alpha'), proj('beta')])
+    expect(replace).not.toHaveBeenCalled() // no auto-redirect with a choice
+    const row = wrapper.find('tbody tr')
+    await row.trigger('click')
+    expect(push).toHaveBeenCalledWith({ name: 'cases', params: { project: 'alpha' } })
+    wrapper.unmount()
+  })
+})
+
+describe('nav contract (TestOps-informed order)', () => {
+  it('Test cases leads, Defects carries the triage surface, Live is gone', () => {
+    expect(NAV_ITEMS.map((i) => i.label)).toEqual([
+      'Test cases',
+      'Test runs',
+      'Defects',
+      'Reports',
+      'Dashboards',
+    ])
+    expect(NAV_ITEMS[0].name).toBe('cases')
+    expect(NAV_ITEMS.some((i) => i.label === 'Live')).toBe(false)
+    // every live item carries a router route name (hrefs are built via
+    // router.resolve — see the real-router test below)
+    for (const item of NAV_ITEMS) {
+      if (!item.disabled) expect(item.name).toBeTruthy()
+    }
+  })
+
+  it('Dashboards is the reserved slot: visible, not navigable', () => {
+    const dash = NAV_ITEMS.find((i) => i.label === 'Dashboards')
+    expect(dash?.disabled).toBe(true)
+    expect(dash?.name).toBeUndefined()
+  })
+})
+
+describe('nav targets resolve through the REAL router (the hollow-contract hole)', () => {
+  // App.vue builds nav hrefs with router.resolve({name, params}) — the
+  // router's own truth. This test drives the SAME route table through a
+  // real router and navigates by URL: a route NAME that does not match a
+  // URL SEGMENT lands on the catch-all NotFound. The previous contract
+  // only asserted item.name was truthy — exactly the hole that shipped
+  // 'Test cases' → /projects/p/cases → NotFound.
+  it('every live NAV_ITEM resolves to its NAMED route, never the catch-all', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/projects')
+    await router.isReady()
+    for (const item of NAV_ITEMS) {
+      if (item.disabled) continue
+      const target = router.resolve({ name: item.name!, params: { project: 'p1' } })
+      await router.push(target.href)
+      expect(router.currentRoute.value.name).toBe(item.name)
+      expect(router.currentRoute.value.name).not.toBe('not-found')
+    }
+  })
+
+  it('every detail route is reachable and maps to its section for project switches', () => {
+    // detail → section list: switching projects must DROP the entity id
+    // (the old testrunId/caseId is not the new project's)
+    expect(sectionRouteOf('testrun-detail')).toBe('testruns')
+    expect(sectionRouteOf('case-detail')).toBe('cases')
+    // section routes pass through unchanged
+    for (const name of ['cases', 'testruns', 'defects', 'reports']) {
+      expect(sectionRouteOf(name)).toBe(name)
+    }
+  })
+})

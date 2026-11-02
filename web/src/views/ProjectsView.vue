@@ -31,7 +31,7 @@ onMounted(async () => {
   await projects.load(true)
   loading.value = false
   if (projects.items.length === 1) {
-    router.replace({ name: 'testruns', params: { project: projects.items[0].id } })
+    router.replace({ name: 'cases', params: { project: projects.items[0].id } })
     return
   }
   // last run per project: limit 1, newest first (a few projects = a few
@@ -70,13 +70,13 @@ function passRate(p: { id: string }): string {
 }
 
 function open(id: string) {
-  void router.push({ name: 'testruns', params: { project: id } })
+  void router.push({ name: 'cases', params: { project: id } })
 }
 
 function retry() {
   void projects.load(true).then(() => {
     if (projects.items.length === 1) {
-      void router.replace({ name: 'testruns', params: { project: projects.items[0].id } })
+      void router.replace({ name: 'cases', params: { project: projects.items[0].id } })
     }
   })
 }
@@ -245,6 +245,10 @@ function retry() {
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-canvas);
   white-space: nowrap;
+}
+/* numeric columns: headers align with their right-aligned values */
+.ptable th.num {
+  text-align: right;
 }
 .ptable td {
   padding: 10px 12px;

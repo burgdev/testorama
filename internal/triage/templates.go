@@ -51,10 +51,16 @@ func LoadLinksFile(path string) ([]LinkTemplate, error) {
 // ParseTemplates converts opaque links.yaml entries ([]map[string]any from
 // the config dir) into templates. Accepted keys: name, url (alias
 // url_template), title, body, scope; unknown keys are loud (spec 09
-// validation-on-load posture).
+// validation-on-load posture). Entries with scope "run" belong to the
+// run-link-templates surface (add-link-templates) and are skipped — one
+// links.yaml can carry both kinds (run links carry their own keys:
+// label, icon, condition, …).
 func ParseTemplates(raw []map[string]any) ([]LinkTemplate, error) {
 	var out []LinkTemplate
 	for i, m := range raw {
+		if sc, _ := m["scope"].(string); sc == "run" {
+			continue // run link templates (add-link-templates) — not prefills
+		}
 		t := LinkTemplate{}
 		for k, v := range m {
 			s, ok := v.(string)

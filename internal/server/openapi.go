@@ -122,7 +122,7 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/dismiss", Summary: "Dismiss a suggestion (no action)", Tags: triage, BodyRef: "QueueDismiss", NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/defects", Summary: "Defect list/queue views by state, category, title substring, or case",
 			Tags: triage, RespRef: "DefectList",
-			Query: []apiParam{{"state", "new | known | fixed | verified | invalid | open | all"}, {"category", "product | test | env | known"}, {"q", "title substring"}, {"case", "defects linked to this case id"}, {"limit", "page size"}, {"offset", "page offset"}}},
+			Query: []apiParam{{"state", "new | known | fixed | verified | invalid | open | closed | all"}, {"category", "product | test | env | known"}, {"q", "title substring"}, {"case", "defects linked to this case id"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects", Summary: "Create a defect manually (state new; optional case links and scopes)",
 			Tags: triage, BodyRef: "DefectCreate", RespRef: "DefectView", Status: 201},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/bulk", Summary: "Bulk transition or re-categorize defects", Tags: triage, BodyRef: "DefectBulk", RespRef: "BulkCounts"},
@@ -188,6 +188,15 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/admin/config/status", Summary: "Config load status (drift alarm, pending-restart boot keys, layer sources)", Tags: admin, RespRef: "ConfigStatus"},
 		{Method: "POST", Path: "/api/v1/admin/config/reload", Summary: "Trigger a config-dir reload (invalid files keep the last good config + raise the alarm)", Tags: admin, RespRef: "ConfigStatus"},
 
+		// template vars + run link templates (add-link-templates)
+		{Method: "GET", Path: "/api/v1/config/vars", Summary: "Template variables: {var.*} with locked/editable origins + the readable {env.*} allowlist", Tags: admin, RespRef: "VarsPayload"},
+		{Method: "PUT", Path: "/api/v1/config/vars", Summary: "Upsert editable template variables (deployment-locked names refuse with 409; locked wins at render time)", Tags: admin, BodyRef: "VarsSet", RespRef: "VarsPayload"},
+		{Method: "DELETE", Path: "/api/v1/config/vars/{name}", Summary: "Delete an editable template variable (locked names refuse with 409)", Tags: admin, BodyRef: "VarsSet", RespRef: "VarsPayload"},
+		{Method: "GET", Path: "/api/v1/config/links", Summary: "Run link templates (links.yaml entries locked, API rows editable) + the namespaces/filters they may use", Tags: admin, RespRef: "RunLinkConfig"},
+		{Method: "PUT", Path: "/api/v1/config/links", Summary: "Replace the API-managed link templates (links.yaml entries win and refuse overwrites; unknown placeholders reported at save, not at render)", Tags: admin, BodyRef: "RunLinksSet", RespRef: "RunLinkList"},
+		{Method: "DELETE", Path: "/api/v1/config/links/{name}", Summary: "Delete one API-managed link template (links.yaml-owned names refuse with 409)", Tags: admin, RespRef: "RunLinkList"},
+		{Method: "POST", Path: "/api/v1/config/links/preview", Summary: "Render a template against one test run (most recent by default); unresolved placeholders are reported, not failed", Tags: admin, BodyRef: "RunLinkPreview", RespRef: "RunLinkPreviewResult"},
+
 		// metric history (add-metric-history): registry, series, settings,
 		// chart preferences
 		{Method: "GET", Path: "/api/v1/projects/{project}/metrics", Summary: "Metric registry: extracted metric names with types, units, quarantine flags",
@@ -206,6 +215,16 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"metrics"}, RespRef: "ChartView"},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/metrics/{name}/chart", Summary: "Store a chart preference ({query, option} — JSON-safe ECharts option subset; functions/eval-like strings rejected)",
 			Tags: []string{"metrics"}, BodyRef: "ChartPrefBody", RespRef: "ChartView"},
+
+		// state snapshots (add-state-snapshots): DR export/import of the
+		// human-entered half of the DB.
+		{Method: "GET", Path: "/api/v1/projects/{project}/snapshot", Summary: "Export the project state snapshot: fresh from the DB by default (?store=1 also persists it as the next meta version), or a stored object (?stored=1 = latest pointer, ?version=N = one state-v{N}.json)",
+			Tags: admin, RespRef: "StateSnapshot",
+			Query: []apiParam{{"store", "1 = also write the snapshot as the next meta/{project}/state-v{n}.json (X-Testorama-Snapshot-Version names it)"},
+				{"stored", "1 = return the latest stored snapshot (pointer object)"},
+				{"version", "read one stored state-v{N}.json (explicit file)"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/snapshot/import", Summary: "Import a state snapshot: schema_version check (future version = 409), v1→vN transformer chain, idempotent upserts by stable ids; secrets are never snapshotted and never restored",
+			Tags: admin, BodyRef: "StateSnapshot", RespRef: "SnapshotImport"},
 
 		// observability (spec 11): admin status detail; /metrics, /healthz and
 		// /readyz live outside /api/v1 (Prometheus/kube conventions) and are
@@ -588,6 +607,43 @@ func buildSchemas() map[string]any {
 			"updated_at": num(""), "updated_by": str(""),
 		}),
 		"SettingList": obj("", map[string]any{"data": arr(ref("SettingView"))}),
+
+		// template vars + run link templates (add-link-templates)
+		"VarView": obj("One {var.*} entry with its origin", map[string]any{
+			"name": str(""), "value": str(""), "locked": boo("true = pinned by TESTORAMA_VARS_FILE / TESTORAMA_VAR_*; API writes refuse"),
+			"description": str("optional note"),
+		}),
+		"VarsPayload": obj("Template variables + readable env names", map[string]any{"data": obj("", map[string]any{
+			"vars":            arr(ref("VarView")),
+			"env":             arr(str("readable {env.*} names (TESTORAMA_TEMPLATE_ENV minus secret-shaped)")),
+			"vars_file_error": str("present when TESTORAMA_VARS_FILE could not be read (visible, not fatal)"),
+		})}),
+		"VarsSet": obj("Upsert-variables body (each entry validated; locked names refuse the whole PUT with 409)", map[string]any{
+			"vars": arr(obj("", map[string]any{
+				"name": str("[A-Za-z_][A-Za-z0-9_]*"), "value": str(""), "description": str("optional"),
+			}, "name")),
+		}, "vars"),
+		"RunLinkTemplate": obj("One run link template (PoC shape) with its origin", map[string]any{
+			"name": str(""), "scope": str("run"), "label": str("display label (defaults to name)"), "icon": str("icon name"),
+			"url_template": str("{testrun.*}/{props.*}/{var.*}/{env.*} placeholders + |filters (percent-encoded by default, |raw opts out)"),
+			"condition":    str("optional RSQL filter over testRun fields — link applies only to matching runs"),
+			"description":  str(""), "sort_order": num(""), "enabled": boo("disabled templates never render"),
+			"locked": boo("true = links.yaml-owned (deployment); API writes refuse"), "origin": str("file | api"),
+		}, "name", "url_template"),
+		"RunLinkList": obj("", map[string]any{"data": obj("", map[string]any{"links": arr(ref("RunLinkTemplate"))})}),
+		"RunLinkConfig": obj("", map[string]any{"data": obj("", map[string]any{
+			"links": arr(ref("RunLinkTemplate")), "namespaces": arr(str("testrun | props | var | env")),
+			"filters": arr(str("raw, first_line, first, lower, upper, strip, truncate:N, join:S, default:S")),
+		})}),
+		"RunLinksSet": obj("Replace-the-API-layer body (full replace, all-or-nothing; links.yaml entries stay and win)", map[string]any{
+			"links": arr(ref("RunLinkTemplate")),
+		}, "links"),
+		"RunLinkPreview": obj("Preview body", map[string]any{
+			"url_template": str("the template to render"), "testrun_id": str("run to render against (most recent by default)"),
+		}, "url_template"),
+		"RunLinkPreviewResult": obj("Preview render: unresolved placeholders reported, not failed", map[string]any{"data": obj("", map[string]any{
+			"testrun_id": str(""), "url": str("rendered URL"), "missing": arr(str("namespace.key placeholders that stayed empty")),
+		})}),
 		"AuditList": obj("", map[string]any{"data": arr(obj("one audit row", map[string]any{
 			"id": str(""), "actor": str("admin | key:<id> | system"), "action": str("key.create, key.revoke, config.reload, settings.set, …"),
 			"target": str(""), "before": str("bounded JSON snapshot"), "after": str("bounded JSON snapshot"),
@@ -764,6 +820,30 @@ func buildSchemas() map[string]any {
 			"name": str(""), "type": str("number | state | categorical"), "scalar": boo("single value per run (gauge default)"),
 			"stored": ref("ChartPrefBody"), "invalid": boo("stored pref failed validation — default in effect"),
 			"effective": ref("ChartPrefBody"), "default": ref("ChartPrefBody"),
+		}),
+		"StateSnapshot": obj("Project state snapshot (meta/{project}/state-v{n}.json): the human-entered half of the DB — settings, patterns, windows, defects+links+scopes, mutes, filters, plugin_state. Secrets (api keys, users, sessions) are excluded by construction", map[string]any{
+			"kind":           str("always testorama-state"),
+			"schema_version": num("snapshot schema version; import upgrades older versions through the transformer chain"),
+			"project":        str("owning project"),
+			"created_at":     num("epoch ms"),
+			"sections": obj("section inventory", map[string]any{
+				"settings":     obj("non-secret settings rows", map[string]any{"rows": arr(ref("StateSetting"))}),
+				"patterns":     obj("resolved attachment pattern rules (config-dir deployed; recorded for DR)", map[string]any{"rules": arr(obj("", map[string]any{"pattern": str("glob"), "keep": boo(""), "purge_after_days": num("")}))}),
+				"windows":      obj("case-layer trailing window override", map[string]any{"set": boo(""), "window_testruns": num(""), "window_days": num("")}),
+				"defects":      obj("defects + N:M case links + scopes", map[string]any{"defects": arr(obj("", map[string]any{"id": str(""), "title": str(""), "state": str(""), "category": str("")})), "links": arr(obj("", map[string]any{"defect_id": str(""), "case_id": str("")})), "scopes": arr(obj("", map[string]any{"scope_type": str("label | rsql | project"), "scope_value": str("")}))}),
+				"mutes":        obj("manual + defect-driven mutes", map[string]any{"mutes": arr(obj("", map[string]any{"id": str(""), "case_id": str(""), "until": num("epoch ms, absent = no expiry")}))}),
+				"filters":      obj("saved filters", map[string]any{"filters": arr(obj("", map[string]any{"id": str(""), "name": str(""), "filter": str("")}))}),
+				"plugin_state": obj("plugin key/value plane", map[string]any{"entries": arr(obj("", map[string]any{"plugin": str(""), "key": str(""), "value": str("")}))}),
+			}),
+		}, "kind", "schema_version", "project"),
+		"StateSetting": obj("One non-secret settings row", map[string]any{
+			"name": str(""), "value": str(""), "updated_at": num("epoch ms"), "updated_by": str(""),
+		}),
+		"SnapshotImport": obj("Snapshot import report", map[string]any{
+			"schema_version": num("after upgrade (== current)"),
+			"transformed":    arr(num("version applied by the chain")),
+			"counts":         obj("upsert/skip counters (links_skipped_no_case etc. heal on re-import after re-ingest)", map[string]any{}),
+			"sections":       obj("rows read per section", map[string]any{}),
 		}),
 	}
 }

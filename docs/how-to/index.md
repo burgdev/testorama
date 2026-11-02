@@ -19,6 +19,10 @@ against the current `main` binary. Start with the
 
 - [Configure the server](configure-server.md) — every `TESTORAMA_*` env knob:
   name, default, effect (DB, storage, upload limits, disk cap)
+- [Back up and restore](backup-restore.md) — state snapshots
+  (`meta/{project}/state-v{n}.json`), the debounced snapshot job, and the
+  full disaster-recovery path: fresh DB → migrate → re-ingest raw →
+  import snapshot → reconcile --repair
 
 ## Landing with upcoming changes
 

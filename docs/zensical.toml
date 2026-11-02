@@ -6,10 +6,10 @@
 [project]
 site_name = "Testorama"
 site_description = "Self-hosted, Allure-native test results platform"
-site_url = "https://burgdev.github.io/testorama/"   # adjust if hosted elsewhere; needed for social cards/sitemap
+site_url = "https://burgdev.github.io/testorama/"                     # adjust if hosted elsewhere; needed for social cards/sitemap
 repo_url = "https://github.com/burgdev/testorama"
 repo_name = "burgdev/testorama"
-edit_uri = "edit/main/docs/"          # "edit on GitHub" button → docs/ on main
+edit_uri = "edit/main/docs/"                                          # "edit on GitHub" button → docs/ on main
 
 # Config lives in docs/, so docs_dir is "."; output → docs/_site
 docs_dir = "."
@@ -40,10 +40,12 @@ nav = [
     { "Collect metric history" = "how-to/metrics.md" },
     { "Upload results" = "how-to/upload-results.md" },
     { "Ingest from mounted volumes" = "how-to/volume-mount.md" },
+    { "Configure link templates" = "how-to/link-templates.md" },
     { "Publish from CI" = "how-to/ci-upload.md" },
     { "Use the CLI" = "how-to/cli.md" },
     { "Configure the server" = "how-to/configure-server.md" },
     { "Configure with testorama.toml" = "how-to/configuration.md" },
+    { "Back up and restore" = "how-to/backup-restore.md" },
     { "TLS and reverse proxies" = "how-to/tls-reverse-proxy.md" },
     { "Inspect uploads and health" = "how-to/seed-and-inspect.md" },
   ] },
@@ -89,13 +91,22 @@ custom_dir = "overrides"
 favicon = "assets/favicon.svg"
 # variant = "classic"   # uncomment for the pixel-identical legacy Material look
 features = [
-  "content.action.edit", "content.action.view",
-  "content.code.annotate", "content.code.copy", "content.code.select",
+  "content.action.edit",
+  "content.action.view",
+  "content.code.annotate",
+  "content.code.copy",
+  "content.code.select",
   "content.tabs.link",
-  "navigation.footer", "navigation.indexes", "navigation.instant.prefetch",
-  "navigation.path", "navigation.sections", "navigation.tabs",
-  "navigation.top", "navigation.tracking",
-  "search.highlight", "toc.follow",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant.prefetch",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "toc.follow",
 ]
 
 # Three-way toggle: system → light → dark (pattern from martin/mkdocstrings)

@@ -226,4 +226,4 @@ EOF
   say "err-lane#1 seeded (failed with message+trace+steps)"
 fi
 
-say "done — browse $BASE/p/$PROJECT/testruns"
+say "done — browse $BASE/projects/$PROJECT/testruns"

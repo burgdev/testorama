@@ -11,7 +11,6 @@ import type { CaseItem, ListEnvelope } from '@/api/types'
 import { relTime } from '@/lib/format'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
 import StatusLabel from '@/components/StatusLabel.vue'
-import FilterBar from '@/components/FilterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -23,14 +22,6 @@ const router = useRouter()
 const project = computed(() => (route.params.project as string) ?? '')
 const filter = computed(() => (route.query.filter as string) ?? '')
 const order = computed(() => (route.query.order as string) ?? 'last_seen:desc')
-
-function patchQuery(patch: Record<string, string | undefined>) {
-  const q: Record<string, string> = {}
-  for (const [k, v] of Object.entries({ ...route.query, ...patch })) {
-    if (v !== undefined && v !== '') q[k] = String(v)
-  }
-  router.replace({ query: q })
-}
 
 const cases = ref<CaseItem[]>([])
 const total = ref(0)
@@ -96,6 +87,15 @@ const shown = computed(() =>
   showMutedOnly.value ? healthSorted.value.filter((c) => c.muted) : healthSorted.value,
 )
 const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
+
+/** the empty state's teal verb: clear ?filter= (the builder owns edits) */
+function clearFilter() {
+  const q: Record<string, string> = {}
+  for (const [k, v] of Object.entries(route.query)) {
+    if (v !== undefined && v !== '' && k !== 'filter') q[k] = String(v)
+  }
+  router.replace({ query: q })
+}
 </script>
 
 <template>
@@ -129,11 +129,8 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
       </button>
     </header>
 
-    <FilterBar
-      :filter="filter"
-      @update:filter="(v) => patchQuery({ filter: v || undefined })"
-      @editing="() => {}"
-    />
+    <!-- the filter lives in the topbar (direction doc §3): the chip builder
+     + ?filter= URL state are one global surface for every filterable list -->
 
     <LoadingSkeleton v-if="loading && !cases.length" />
     <ErrorState
@@ -145,7 +142,16 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
       v-else-if="!shown.length"
       :title="filter ? 'No cases match this filter' : 'No cases yet'"
       :hint="filter ? 'Loosen the filter or clear it to see everything.' : 'Upload results and the stable cases appear here.'"
-    />
+    >
+      <button
+        v-if="filter"
+        class="tor-verb"
+        type="button"
+        @click="clearFilter"
+      >
+        Clear the filter
+      </button>
+    </EmptyState>
     <div
       v-else
       class="tablewrap"
@@ -162,7 +168,10 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
             <th scope="col">
               Case
             </th>
-            <th scope="col">
+            <th
+              scope="col"
+              class="num"
+            >
               Runs
             </th>
             <th scope="col">
@@ -339,6 +348,14 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
 .cruns,
 .clast {
   color: var(--color-text-secondary);
+}
+/* mono numerals right-align per the design law (tabular figures compare
+ * down a column); the header follows its column */
+.cruns {
+  text-align: right;
+}
+.ctable th.num {
+  text-align: right;
 }
 .cflake {
   white-space: nowrap;

@@ -18,7 +18,7 @@ import { api, downloadUrl, storedKey } from '@/api/client'
 import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
-import FilterBar from '@/components/FilterBar.vue'
+import { useFilterEditStore } from '@/stores/filterEdit'
 import SavedFiltersMenu from '@/components/SavedFiltersMenu.vue'
 import TestRunTable from '@/components/TestRunTable.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -49,7 +49,8 @@ function patchQuery(patch: Record<string, string | undefined>) {
   // testruns<->detail transition stays a push, so back still works there.
   router.replace({ query: q })
 }
-const setFilter = (v: string) => patchQuery({ filter: v || undefined, saved: undefined })
+// (filter edits themselves now flow through the topbar builder — App.vue's
+// setFilter clears the saved pill in the same single navigation)
 const setOrder = (v: string) => patchQuery({ order: v === 'created:desc' ? undefined : v })
 const setGroupBy = (v: string) => patchQuery({ group_by: v || undefined })
 
@@ -189,9 +190,11 @@ const groupOptions = computed(() => {
 // --- live testruns table (add-ui-complete) -----------------------------------
 const live = useLiveStore()
 /** Auto pill: default ON — patches/refetches pause when the tab hides or
- *  the filter input has focus; the user can also toggle it off. */
+ *  the topbar filter builder has focus (row churn under the cursor is
+ *  worse than a stale counter for the moment it takes to blur); the user
+ *  can also toggle it off. */
 const auto = ref(true)
-const filterEditing = ref(false)
+const filterEdit = useFilterEditStore()
 const docHidden = ref(typeof document !== 'undefined' && document.hidden)
 let liveUnsub: (() => void) | null = null
 let arrivalsTimer: ReturnType<typeof setTimeout> | null = null
@@ -199,9 +202,8 @@ let singleSettle: ReturnType<typeof setTimeout> | null = null
 let disposed = false // set on unmount: the debounced settle fetch must not write rows after
 
 /** Live patches apply only when Auto is on, the tab visible, and the
- *  filter input not focused (row churn under the cursor is worse than a
- *  stale counter for the moment it takes to blur). */
-const liveActive = computed(() => auto.value && !docHidden.value && !filterEditing.value)
+ *  filter not being edited. */
+const liveActive = computed(() => auto.value && !docHidden.value && !filterEdit.editing)
 
 /** Arrivals + grouping changes insert/remove rows — a refetch under the
  *  CURRENT RSQL is the only honest answer (non-matching testruns simply
@@ -442,11 +444,9 @@ onBeforeUnmount(() => loadSeq++)
       </div>
     </header>
 
-    <FilterBar
-      :filter="filter"
-      @update:filter="setFilter"
-      @editing="filterEditing = $event"
-    />
+    <!-- the filter itself lives in the topbar (direction doc §3): chips,
+     power mode, and suggestions are one global surface; this view keeps
+     the saved-filter pill + toolbar. -->
 
     <template v-if="savedId">
       <p
@@ -479,7 +479,16 @@ onBeforeUnmount(() => loadSeq++)
       v-else-if="filteredEmpty"
       :title="filter ? 'No testruns match this filter' : 'No testruns yet'"
       :hint="filter ? 'Loosen the filter or clear it to see everything.' : 'Upload results for this project and testruns appear here.'"
-    />
+    >
+      <button
+        v-if="filter"
+        class="tor-verb"
+        type="button"
+        @click="patchQuery({ filter: undefined, saved: undefined })"
+      >
+        Clear the filter
+      </button>
+    </EmptyState>
     <TestRunTable
       v-else
       :project="project"
@@ -530,7 +539,7 @@ onBeforeUnmount(() => loadSeq++)
   justify-content: flex-end;
 }
 /* Control clusters: thin dividers separate [live/refresh | saved/grouping |
- * export]; every control shares --tor-control-h/--tor-control-radius and
+ * export]; every control shares --tor-control-h/--tor-radius-control and
  * padding 0 12px (DESIGN.md control tokens, review D1). */
 .cluster {
   display: flex;

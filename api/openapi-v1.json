@@ -1965,6 +1965,170 @@
         },
         "type": "object"
       },
+      "RunLinkConfig": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "filters": {
+                "items": {
+                  "description": "raw, first_line, first, lower, upper, strip, truncate:N, join:S, default:S",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "links": {
+                "items": {
+                  "$ref": "#/components/schemas/RunLinkTemplate"
+                },
+                "type": "array"
+              },
+              "namespaces": {
+                "items": {
+                  "description": "testrun | props | var | env",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "RunLinkList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "links": {
+                "items": {
+                  "$ref": "#/components/schemas/RunLinkTemplate"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "RunLinkPreview": {
+        "description": "Preview body",
+        "properties": {
+          "testrun_id": {
+            "description": "run to render against (most recent by default)",
+            "type": "string"
+          },
+          "url_template": {
+            "description": "the template to render",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url_template"
+        ],
+        "type": "object"
+      },
+      "RunLinkPreviewResult": {
+        "description": "Preview render: unresolved placeholders reported, not failed",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "missing": {
+                "items": {
+                  "description": "namespace.key placeholders that stayed empty",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "testrun_id": {
+                "description": "",
+                "type": "string"
+              },
+              "url": {
+                "description": "rendered URL",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "RunLinkTemplate": {
+        "description": "One run link template (PoC shape) with its origin",
+        "properties": {
+          "condition": {
+            "description": "optional RSQL filter over testRun fields — link applies only to matching runs",
+            "type": "string"
+          },
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "disabled templates never render",
+            "type": "boolean"
+          },
+          "icon": {
+            "description": "icon name",
+            "type": "string"
+          },
+          "label": {
+            "description": "display label (defaults to name)",
+            "type": "string"
+          },
+          "locked": {
+            "description": "true = links.yaml-owned (deployment); API writes refuse",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "origin": {
+            "description": "file | api",
+            "type": "string"
+          },
+          "scope": {
+            "description": "run",
+            "type": "string"
+          },
+          "sort_order": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "url_template": {
+            "description": "{testrun.*}/{props.*}/{var.*}/{env.*} placeholders + |filters (percent-encoded by default, |raw opts out)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url_template"
+        ],
+        "type": "object"
+      },
+      "RunLinksSet": {
+        "description": "Replace-the-API-layer body (full replace, all-or-nothing; links.yaml entries stay and win)",
+        "properties": {
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/RunLinkTemplate"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "links"
+        ],
+        "type": "object"
+      },
       "SavedFilter": {
         "description": "",
         "properties": {
@@ -2086,6 +2250,300 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SnapshotImport": {
+        "description": "Snapshot import report",
+        "properties": {
+          "counts": {
+            "description": "upsert/skip counters (links_skipped_no_case etc. heal on re-import after re-ingest)",
+            "properties": {},
+            "type": "object"
+          },
+          "schema_version": {
+            "description": "after upgrade (== current)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sections": {
+            "description": "rows read per section",
+            "properties": {},
+            "type": "object"
+          },
+          "transformed": {
+            "items": {
+              "description": "version applied by the chain",
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "StateSetting": {
+        "description": "One non-secret settings row",
+        "properties": {
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_by": {
+            "description": "",
+            "type": "string"
+          },
+          "value": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StateSnapshot": {
+        "description": "Project state snapshot (meta/{project}/state-v{n}.json): the human-entered half of the DB — settings, patterns, windows, defects+links+scopes, mutes, filters, plugin_state. Secrets (api keys, users, sessions) are excluded by construction",
+        "properties": {
+          "created_at": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "always testorama-state",
+            "type": "string"
+          },
+          "project": {
+            "description": "owning project",
+            "type": "string"
+          },
+          "schema_version": {
+            "description": "snapshot schema version; import upgrades older versions through the transformer chain",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sections": {
+            "description": "section inventory",
+            "properties": {
+              "defects": {
+                "description": "defects + N:M case links + scopes",
+                "properties": {
+                  "defects": {
+                    "items": {
+                      "description": "",
+                      "properties": {
+                        "category": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "state": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "title": {
+                          "description": "",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "links": {
+                    "items": {
+                      "description": "",
+                      "properties": {
+                        "case_id": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "defect_id": {
+                          "description": "",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "scopes": {
+                    "items": {
+                      "description": "",
+                      "properties": {
+                        "scope_type": {
+                          "description": "label | rsql | project",
+                          "type": "string"
+                        },
+                        "scope_value": {
+                          "description": "",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "filters": {
+                "description": "saved filters",
+                "properties": {
+                  "filters": {
+                    "items": {
+                      "description": "",
+                      "properties": {
+                        "filter": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "mutes": {
+                "description": "manual + defect-driven mutes",
+                "properties": {
+                  "mutes": {
+                    "items": {
+                      "description": "",
+                      "properties": {
+                        "case_id": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "until": {
+                          "description": "epoch ms, absent = no expiry",
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "patterns": {
+                "description": "resolved attachment pattern rules (config-dir deployed; recorded for DR)",
+                "properties": {
+                  "rules": {
+                    "items": {
+                      "description": "",
+                      "properties": {
+                        "keep": {
+                          "description": "",
+                          "type": "boolean"
+                        },
+                        "pattern": {
+                          "description": "glob",
+                          "type": "string"
+                        },
+                        "purge_after_days": {
+                          "description": "",
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "plugin_state": {
+                "description": "plugin key/value plane",
+                "properties": {
+                  "entries": {
+                    "items": {
+                      "description": "",
+                      "properties": {
+                        "key": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "plugin": {
+                          "description": "",
+                          "type": "string"
+                        },
+                        "value": {
+                          "description": "",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "settings": {
+                "description": "non-secret settings rows",
+                "properties": {
+                  "rows": {
+                    "items": {
+                      "$ref": "#/components/schemas/StateSetting"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "windows": {
+                "description": "case-layer trailing window override",
+                "properties": {
+                  "set": {
+                    "description": "",
+                    "type": "boolean"
+                  },
+                  "window_days": {
+                    "description": "",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "window_testruns": {
+                    "description": "",
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "schema_version",
+          "project"
+        ],
         "type": "object"
       },
       "Status": {
@@ -2494,6 +2952,90 @@
           "to"
         ],
         "type": "object"
+      },
+      "VarView": {
+        "description": "One {var.*} entry with its origin",
+        "properties": {
+          "description": {
+            "description": "optional note",
+            "type": "string"
+          },
+          "locked": {
+            "description": "true = pinned by TESTORAMA_VARS_FILE / TESTORAMA_VAR_*; API writes refuse",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "value": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VarsPayload": {
+        "description": "Template variables + readable env names",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "env": {
+                "items": {
+                  "description": "readable {env.*} names (TESTORAMA_TEMPLATE_ENV minus secret-shaped)",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "vars": {
+                "items": {
+                  "$ref": "#/components/schemas/VarView"
+                },
+                "type": "array"
+              },
+              "vars_file_error": {
+                "description": "present when TESTORAMA_VARS_FILE could not be read (visible, not fatal)",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "VarsSet": {
+        "description": "Upsert-variables body (each entry validated; locked names refuse the whole PUT with 409)",
+        "properties": {
+          "vars": {
+            "items": {
+              "description": "",
+              "properties": {
+                "description": {
+                  "description": "optional",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "[A-Za-z_][A-Za-z0-9_]*",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "vars"
+        ],
+        "type": "object"
       }
     }
   },
@@ -2811,6 +3353,272 @@
         ]
       }
     },
+    "/api/v1/config/links": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunLinkConfig"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Run link templates (links.yaml entries locked, API rows editable) + the namespaces/filters they may use",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunLinksSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunLinkList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Replace the API-managed link templates (links.yaml entries win and refuse overwrites; unknown placeholders reported at save, not at render)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/config/links/preview": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunLinkPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunLinkPreviewResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Render a template against one test run (most recent by default); unresolved placeholders are reported, not failed",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/config/links/{name}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunLinkList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Delete one API-managed link template (links.yaml-owned names refuse with 409)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/config/vars": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VarsPayload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Template variables: {var.*} with locked/editable origins + the readable {env.*} allowlist",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VarsSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VarsPayload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Upsert editable template variables (deployment-locked names refuse with 409; locked wins at render time)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/config/vars/{name}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VarsSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VarsPayload"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Delete an editable template variable (locked names refuse with 409)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/events": {
       "get": {
         "parameters": [
@@ -3046,7 +3854,7 @@
             }
           },
           {
-            "description": "new | known | fixed | verified | invalid | open | all",
+            "description": "new | known | fixed | verified | invalid | open | closed | all",
             "in": "query",
             "name": "state",
             "schema": {
@@ -4494,6 +5302,120 @@
         "summary": "Distinct testRun-property keys with value samples and run counts",
         "tags": [
           "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/snapshot": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 = also write the snapshot as the next meta/{project}/state-v{n}.json (X-Testorama-Snapshot-Version names it)",
+            "in": "query",
+            "name": "store",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "1 = return the latest stored snapshot (pointer object)",
+            "in": "query",
+            "name": "stored",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "read one stored state-v{N}.json (explicit file)",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StateSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Export the project state snapshot: fresh from the DB by default (?store=1 also persists it as the next meta version), or a stored object (?stored=1 = latest pointer, ?version=N = one state-v{N}.json)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/snapshot/import": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StateSnapshot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotImport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Import a state snapshot: schema_version check (future version = 409), v1→vN transformer chain, idempotent upserts by stable ids; secrets are never snapshotted and never restored",
+        "tags": [
+          "admin"
         ]
       }
     },

@@ -53,10 +53,19 @@ $ testo run -a http://testorama:8080 -p acme -R "ci#42" -d allure-results -- uv 
   append to the existing test run and the re-uploaded
   `environment.properties` **supersedes** attempt 1's `ci.exit_code`.
 - `--format json` prints one event object per line (`test run`, `reuse`,
-  `batch`, `heartbeat`, `signal`, `finish`, `exit`) for CI logging.
+  `batch`, `tus`, `finish`, `exit`) for CI logging; every upload event
+  carries its lane (`"via":"batch"` / `"via":"tus"`).
 
 Batch tuning (`--debounce`, `--settle`, `--batch-files`, `--batch-wait`,
 `--poll`) and `--heartbeat` mirror `watch`.
+
+**Large artifacts upload resumably**: files above `--tus-threshold`
+(default `10MB`, env `TESTORAMA_TUS_THRESHOLD`; `0` = never) leave the
+batch lane and upload via the tus protocol — byte-level resume across
+retries, restarts and kills (a killed `testo` re-run continues at the
+server's offset). Smaller files stay on the batch POST. The same flag
+applies to `watch` and `upload`; see
+[Resumable large-artifact uploads](tus-uploads.md).
 
 ## `testo test …` — reads over the v1 API
 

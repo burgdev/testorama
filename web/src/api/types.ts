@@ -261,6 +261,21 @@ export interface Defect {
   scopeCount?: number
 }
 
+/** GET defects/{id} detail members (provenance + affected-cases facts) */
+export interface DefectLink {
+  caseId: string
+  fullName: string
+  createdAt: number
+}
+
+export interface DefectOccurrence {
+  resultId: string
+  caseId: string
+  testrunId: string
+  status: string
+  createdAt: number
+}
+
 export interface Mute {
   id: string
   projectId: string

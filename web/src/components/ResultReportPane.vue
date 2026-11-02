@@ -13,7 +13,7 @@
  * attachment links). External-report (link mode) testruns show the link
  * card instead (spec 06: external links are NEVER iframed).
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { AttachmentInfo, ResultDetail, ResultItem, ViewerStep } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
@@ -154,6 +154,23 @@ const resultAttachments = computed(() =>
 function stepCount(steps: ViewerStep[]): number {
   return steps.reduce((n, s) => n + 1 + stepCount(s.steps ?? []), 0)
 }
+
+/** roving tabindex (web-brand review 4.1): arrows move focus across the
+ *  tab bar and focus follows selection, Home/End jump — the keyboard
+ *  pattern the filter bar's suggestion list already uses. */
+function onTablistKeydown(e: KeyboardEvent) {
+  const keys = tabs.value.map((t) => t.key)
+  const idx = keys.indexOf(tab.value)
+  let next: number | null = null
+  if (e.key === 'ArrowRight') next = (idx + 1) % keys.length
+  else if (e.key === 'ArrowLeft') next = (idx - 1 + keys.length) % keys.length
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = keys.length - 1
+  if (next === null) return
+  e.preventDefault()
+  tab.value = keys[next]
+  void nextTick(() => document.getElementById(`rrp-tab-${keys[next!]}`)?.focus())
+}
 </script>
 
 <template>
@@ -265,19 +282,23 @@ function stepCount(steps: ViewerStep[]): number {
       </p>
 
       <template v-else>
-        <!-- tab bar -->
+        <!-- tab bar: roving tabindex + arrows (web-brand review 4.1) -->
         <div
           class="tabs"
           role="tablist"
           aria-label="Test report sections"
+          @keydown="onTablistKeydown"
         >
           <button
             v-for="t in tabs"
+            :id="`rrp-tab-${t.key}`"
             :key="t.key"
             class="tab"
             type="button"
             role="tab"
             :aria-selected="tab === t.key"
+            :tabindex="tab === t.key ? 0 : -1"
+            :aria-controls="`rrp-panel-${t.key}`"
             @click="tab = t.key"
           >
             {{ t.label }}<span
@@ -290,7 +311,11 @@ function stepCount(steps: ViewerStep[]): number {
         <!-- Overview: facts left, test body right -->
         <div
           v-if="tab === 'overview'"
+          id="rrp-panel-overview"
           class="overview"
+          role="tabpanel"
+          aria-labelledby="rrp-tab-overview"
+          tabindex="0"
         >
           <aside
             class="facts"
@@ -396,7 +421,11 @@ function stepCount(steps: ViewerStep[]): number {
         <!-- History: prior testruns for this case -->
         <ul
           v-else-if="tab === 'history'"
+          id="rrp-panel-history"
           class="rows"
+          role="tabpanel"
+          aria-labelledby="rrp-tab-history"
+          tabindex="0"
           data-testid="pane-history"
         >
           <li
@@ -424,7 +453,11 @@ function stepCount(steps: ViewerStep[]): number {
         <!-- Retries: same-testrun attempts -->
         <ul
           v-else-if="tab === 'retries'"
+          id="rrp-panel-retries"
           class="rows"
+          role="tabpanel"
+          aria-labelledby="rrp-tab-retries"
+          tabindex="0"
           data-testid="pane-retries"
         >
           <li
@@ -447,7 +480,11 @@ function stepCount(steps: ViewerStep[]): number {
         <!-- Attachments: full chips (preview + download) -->
         <div
           v-else
+          id="rrp-panel-attachments"
           class="atts-tab"
+          role="tabpanel"
+          aria-labelledby="rrp-tab-attachments"
+          tabindex="0"
         >
           <p
             v-if="attLoading"

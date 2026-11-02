@@ -40,7 +40,6 @@
    * (DESIGN.md control tokens — the toolbar reads as one cluster, not a
    * mix of pills and squares; padding 0 12px, gap 8px at the cluster). */
   --tor-control-h: 32px;
-  --tor-control-radius: var(--tor-radius-control);
   --tor-control-pad-x: 12px;
   --tor-control-gap: 8px;
 
@@ -59,6 +58,15 @@
   --tor-chip-text: var(--color-text-primary);
   --tor-surface-card: var(--color-bg-primary);
   --tor-live-pulse: var(--tor-spring-500);
+
+  /* selection + chart segments + rail border: neutral-by-theme aliases
+   * (web-brand review 4.2/4.6 — dark overrides live in brand.css next to
+   * the other dark slots) */
+  --tor-row-selected: var(--color-accent-bg-subtle);
+  --tor-seg-failed: var(--color-status-failed-chart-fill);
+  --tor-seg-broken: var(--color-status-broken-chart-fill);
+  --tor-seg-passed: var(--color-status-passed-chart-fill);
+  --tor-rail-border: var(--color-border-default);
 }
 
 /* shadows: 3 steps, tinted per theme (brand.css owns the surfaces they

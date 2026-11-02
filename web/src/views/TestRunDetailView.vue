@@ -1111,7 +1111,9 @@ onMounted(() => {
   outline-offset: -2px;
 }
 tr.open td {
-  background: var(--color-accent-bg-subtle);
+  /* selection reads NEUTRAL on dark (--tor-row-selected, web-brand
+   * review 4.2): the spring tint on a failed row read "passed-ish" */
+  background: var(--tor-row-selected);
 }
 tr.open .rname-main {
   color: var(--color-intent-primary-text);

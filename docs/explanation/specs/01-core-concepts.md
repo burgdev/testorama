@@ -39,6 +39,13 @@ maps the Allure-format lineage — executor/results files carry the upstream 'la
 vocabulary (build identity in `executor.json`) — onto test runs internally; nothing
 public uses that word.
 
+**Web UI glossary:** the nav reads Test cases / Test runs / Defects / Reports (Settings
+aside; Dashboards reserved), and the URL anatomy follows the API one-to-one —
+`/projects` is the project-selection landing, `/projects/{name}/testcases|testruns|defects|reports`
+scope every view, and one test run's detail lives at `/projects/{name}/testruns/{id}`.
+Live watching is not a separate page: the Test runs table streams (SSE) by default.
+The report viewer nests under its owner server-side (`/testruns/{id}/report`).
+
 * Retry = same case, same test run, multiple results → last result wins for the test run view;
   earlier ones kept as `retry_of`; statuses differ → case flagged flaky for that testrun.
 * Test run counters (passed/failed/broken/skipped/**unknown**/total) count **de-duplicated** results.
@@ -78,8 +85,8 @@ project scope (unrestricted streams only).
 project.created                       testrun.started
 testrun.finished (reason: explicit|implicit-batch|heartbeat|timeout)
 testrun.closed   (explicit close of a finished test run)
-result.ingested (result summary)       case.first_seen
-case.status_changed (kind: regression|new_failure|recovered|flaky)
+result.ingested (result summary)       testcase.first_seen
+testcase.status_changed (kind: regression|new_failure|recovered|flaky)
 defect.created|updated|state_changed   attachment.stored
 ingest.quarantine (unparsable upload quarantined — 02 failure table)
 storage.disk_alarm (ops-internal: ingest paused on disk pressure, no

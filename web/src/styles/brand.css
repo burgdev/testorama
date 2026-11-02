@@ -49,7 +49,9 @@
   --color-border-strong: #aab5b5;
   --color-text-primary: #15201f;
   --color-text-secondary: #46514f;
-  --color-text-muted: #6b7675;
+  /* muted over AA 4.5 on every surface it touches (web-brand review 4.5:
+   * #6b7675 measured 4.40 on primary / 3.97 on canvas); still teal-tinted */
+  --color-text-muted: #5f6b6a;
 
   /* teal accent roles */
   --color-intent-primary-bg: var(--tor-teal-600);
@@ -76,6 +78,11 @@
   --color-status-broken-border: #e8c4c0;
   --color-status-broken-on-bg: #fef4f3;
   --color-status-broken-chart-fill: #c25450;
+
+  /* skipped text lightness nudge over AA (web-brand review 4.5): the
+   * package's slate #64748b measures 4.46/4.03 on primary/canvas — same
+   * hue, one step darker; every other skipped role stays Allure-true */
+  --color-status-skipped-text: #55647a;
 }
 
 /* brand slots — DARK (selector matches Allure's dark block exactly). */
@@ -115,4 +122,20 @@
   --color-status-broken-border: #5c332f;
   --color-status-broken-on-bg: #2a1917;
   --color-status-broken-chart-fill: #8f4a44;
+
+  /* dark selection stays NEUTRAL (web-brand review 4.2): the spring
+   * accent on a failed row read "passed-ish" — selection is a UI state,
+   * not a verdict; light keeps the teal subtle tint via tokens.css */
+  --tor-row-selected: color-mix(in oklab, var(--color-bg-raised) 88%, var(--color-text-primary) 12%);
+
+  /* red chroma wall (review 4.6): dark failing rows stack big failed/
+   * broken segments — the chart-fills damp to ~75% alpha so the red
+   * recedes to data, not alarm */
+  --tor-seg-failed: color-mix(in oklab, var(--color-status-failed-chart-fill) 75%, transparent);
+  --tor-seg-broken: color-mix(in oklab, var(--color-status-broken-chart-fill) 75%, transparent);
+  --tor-seg-passed: var(--color-status-passed-chart-fill);
+
+  /* rail separation: canvas and pane sit one step apart on dark — the
+   * default border vanished; the rail earns the strong step (review 4.6) */
+  --tor-rail-border: var(--color-border-strong);
 }

@@ -1,0 +1,73 @@
+[
+  {
+    "name": "current_status",
+    "kind": "vocab",
+    "values": [
+      "passed",
+      "failed",
+      "broken",
+      "skipped",
+      "unknown"
+    ]
+  },
+  {
+    "name": "first_seen",
+    "kind": "date",
+    "values": null
+  },
+  {
+    "name": "flaky",
+    "kind": "bool",
+    "values": [
+      "true",
+      "false"
+    ]
+  },
+  {
+    "name": "full_name",
+    "kind": "string",
+    "values": null
+  },
+  {
+    "name": "id",
+    "kind": "string",
+    "values": null
+  },
+  {
+    "name": "key_kind",
+    "kind": "vocab",
+    "values": [
+      "testcase-id",
+      "history-id",
+      "full-name-hash"
+    ]
+  },
+  {
+    "name": "last_seen",
+    "kind": "date",
+    "values": null
+  },
+  {
+    "name": "muted",
+    "kind": "bool",
+    "values": [
+      "true",
+      "false"
+    ]
+  },
+  {
+    "name": "name",
+    "kind": "string",
+    "values": null
+  },
+  {
+    "name": "runs",
+    "kind": "number",
+    "values": null
+  },
+  {
+    "name": "stable_key",
+    "kind": "string",
+    "values": null
+  }
+]

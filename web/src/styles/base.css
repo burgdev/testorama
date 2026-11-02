@@ -39,6 +39,35 @@ body {
   overflow: hidden;
 }
 
+/* print escape (web-brand review 4.4): the no-scroll shell would clip a
+ * printed stack trace to one viewport height — printing flows the
+ * document instead: chrome hides, panes open, the page scrolls on paper. */
+@media print {
+  body,
+  #app,
+  .shell {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  .sidenav,
+  .topbar,
+  .skip-link {
+    display: none !important;
+  }
+  .content {
+    overflow: visible;
+    height: auto;
+    max-width: none;
+    padding: 0;
+  }
+  /* every inner pane (results table, trace pre, step trees) opens too */
+  * {
+    overflow: visible !important;
+    text-overflow: clip;
+  }
+}
+
 #app {
   height: 100%;
 }
@@ -221,4 +250,26 @@ a:hover {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* teal verb link: the one accent action of empty states (DESIGN.md
+ * teal-emphasis pass — muted copy over the watermark, one teal verb) */
+.tor-verb {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  color: var(--color-link-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tor-verb:hover {
+  color: var(--color-link-text-hover);
+}
+.tor-verb:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--tor-radius-control);
 }

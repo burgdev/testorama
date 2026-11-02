@@ -111,13 +111,13 @@ const summary = computed(() =>
   height: 100%;
 }
 .seg.passed {
-  background: var(--color-status-passed-chart-fill);
+  background: var(--tor-seg-passed);
 }
 .seg.failed {
-  background: var(--color-status-failed-chart-fill);
+  background: var(--tor-seg-failed);
 }
 .seg.broken {
-  background: var(--color-status-broken-chart-fill);
+  background: var(--tor-seg-broken);
 }
 .seg.skipped {
   background: var(--color-status-skipped-chart-fill);
