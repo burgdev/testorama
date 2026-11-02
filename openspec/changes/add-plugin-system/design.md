@@ -204,3 +204,84 @@ the attached proc: the kill is already in flight when the breaker opens, and a c
 that window must see the state-based `ErrCircuitOpen` refusal, not a proc-based
 `ErrPluginDead` race. (Found by the dispatcher tests; semantically "disabled" has
 always meant "no further calls on this process".)
+
+
+**Slice 2b decisions (server wiring).** Shipped in `internal/server/routes_plugin.go`
+(the plugin plane + registration API), `internal/plugin/tokenstore.go` (DB-backed
+token store, migration 00012), `internal/plugin/host_admin.go` (runtime
+enable/disable), `internal/plugin/registration.go` (registration dir gate), auth
+route specs, the OpenAPI table + golden, and `docs/how-to/plugins.md`.
+
+**D-S2b.1 — Pepper: env > settings > generated-and-PERSISTED; never per-boot
+random.** `TESTORAMA_PLUGIN_PEPPER` (locked env, spec 09 precedence) wins; else the
+secret-shaped settings row `plugins.token_pepper`; else 32 random bytes are minted
+ONCE, persisted through the settings service (audited as a secret), and logged as
+existing — the VALUE is never printed (a pepper is a hashing key, not a credential
+anyone presents; printing it would only mint secret material into logs — this
+deliberately narrows the admin-token bootstrap's print-once convention to a
+say-it-exists-once line). If the pepper cannot be persisted (read-only DB), the
+subsystem stays OFF with a loud line + `plugins.off` alarm — minting under an
+unpersistable pepper guarantees restart invalidation, the exact footgun the 2a
+review flagged (this deviates from the older `auth.KeyPepper` ephemeral fallback,
+which warns precisely because keys die that way). Changing the pepper invalidates
+every token by design; apply changes by env/restart, never at runtime.
+
+**D-S2b.2 — Registration binds identity, never starts processes.** POST
+/api/v1/plugins mints (or rotates — one live token per id) a token binding
+id+scopes; the optional `dir` is VALIDATED (absolute, INSIDE the configured plugin
+root, manifest loads, api range contains the host API, entrypoint passes the
+symlink/digest gate — `plugin.ValidateRegistrationDir`) but the API never spawns:
+boot/reload remain the only process-starting paths, keeping the operator-owned
+directory posture of D-S1.6 (an API that aimed the host at arbitrary executables
+would be an authed-RCE-by-config surface). A registered-but-unloaded plugin
+reports state `unloaded`. Rotate-without-scopes (`POST …/{id}/token` with no
+scopes) keeps the current grant — rotation never silently widens or narrows it,
+and the existence check runs BEFORE any mint so a 404 can never orphan a live
+token nobody has seen. Scope posture: plugins is an ADMIN resource in the auth
+role table (`adminResources`) — `plugins:write` writes, an explicit
+`plugins:read` key reads, and `read:*` does NOT unlock it (the dispatch brief's
+"read surface on read:*" lost to the committed suite-wide grammar; changing it
+would have meant editing `internal/auth/scope.go` outside the slice zone —
+recorded for the orchestrator rather than silently widened).
+
+**D-S2b.3 — Host start is async; per-plugin failures never hold the boot.**
+`initPlugins` builds host+dispatcher and attaches the dispatcher to the ingest
+seam immediately; `host.Start` settles in a goroutine (its settle wait is bounded
+by the host's own derived breaker-ladder budget). A broken plugin would otherwise
+hold server construction hostage for ~30 s; with async start it surfaces as state
+`disabled` in the status list, and a late plugin simply joins the chain on the
+next batch (D-S2a.2). Load failure (broken manifest, load-fatal per D-S1.8) still
+keeps the whole subsystem off + `plugins.off` alarm. Plane lifecycle rides
+`Options.JobsCtx` (nil = Background) — the same test-lifecycle role TriageCtx
+plays; at process exit plugin subprocesses die on stdin EOF (well-behaved) with
+the process-group kill covering deaf ones. A dedicated server Close()/shutdown
+hook for cmd/serve is recorded as cmd-lane follow-up.
+
+**D-S2b.4 — Reload = generation rebuild, tokens/pepper reload-stable.** The
+manager hook compares the EFFECTIVE plugins settings; on change the whole
+generation is drained (ingest source detached → dispatcher drained → host
+stopped) and a fresh host+dispatcher built — rebuilding both closes D-S2a.1's
+stale-lane trap (lanes pin hooks, so lanes never outlive their host). Unchanged
+reload = no-op; rejected reload = last-good keeps serving. The token store and
+pepper are plane-stable across rebuilds (re-peppering on reload would invalidate
+tokens for no operator-visible reason).
+
+**D-S2b.5 — Lifecycle audit is an ASYNC bridge (SQLite write-tx constraint).**
+Transform hooks run INSIDE the ingest write transaction (commitBatch begins the
+tx, then applies the chain), and lifecycle rows (`plugin.timed_out`, …) fire from
+those call paths — a synchronous audit write there deadlocks SQLite's single
+writer (tx waits transform, transform's audit waits writer; found by the hung
+fail-closed IT). The sink hands rows to a buffered channel (256) drained by one
+goroutine; overflow drops are counted + rate-limited-logged (lifecycle audit is
+observability, never correctness — a lagging audit writer is already a loud
+incident). Admin-API rows (register/rotate/…) write synchronously from request
+goroutines — never inside a write tx, so they block-not-deadlock.
+
+**D-S2b.6 — Async 202 lane deferred (cross-zone).** The "inline under a shared
+per-batch budget; exceeding it moves the batch to the async worker" remainder of
+task 1.3 needs the upload handlers (202 shaping, batch-deferral) and the ingest
+budget seam — `internal/server/handlers.go` + `internal/ingest`, both outside the
+slice-2b zone. Nothing plugin-side is missing: the dispatcher's per-plugin lanes
+and global in-flight budget are exactly the machinery the async lane reuses.
+Recorded in tasks.md; the IT suite pins the synchronous semantics that ship
+(fail-open/closed through the full server, including the hung-plugin 409).

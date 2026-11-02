@@ -36,14 +36,29 @@ server wiring stays open below):
 
 Still open (slice 2b — server wiring):
 
-- [ ] 1.1 Registration API + tokens (rotate on re-register) + digests admin + periodic
+- [x] 1.1 Registration API + tokens (rotate on re-register) + digests admin + periodic
       health heartbeat; wire audit sink to the server audit writer; reload integration
       (consumes 1.1a/1.1b primitives)
+      — slice 2b shipped in `internal/server/routes_plugin.go` + `internal/plugin/tokenstore.go`
+      (DB-backed store, migration 00012) + `internal/plugin/host_admin.go` (runtime
+      enable/disable). Pepper: env `TESTORAMA_PLUGIN_PEPPER` > settings row
+      `plugins.token_pepper` > generated-and-PERSISTED once (never a per-boot random;
+      unpersistable pepper = subsystem off + alarm, never silent restart-invalidation).
+      Heartbeat: config key `plugins.heartbeat_interval` (settings) /
+      `TESTORAMA_PLUGIN_HEARTBEAT` (env), OFF unless set (D-S2a.4). Digests admin:
+      status-only visibility of the plugins.yaml pin — pin MANAGEMENT (API writes)
+      needs the config surface and stays with the config lane. Reload: generation
+      rebuild on effective-plugins change (design D-S2b.4). Audit sink: async bridge
+      (design D-S2b.5 — the SQLite write-tx constraint).
 - [ ] 1.2 Event dispatcher (outbox consumer → webhooks, retries, DLQ) + redelivery
       admin API
 - [ ] 1.3 Transform activation, remainder: budget-shared inline calls + async worker
       (202 path), chain record for the async lane (the bounded dispatcher half and the
-      inline seam shipped in 1.3a/1.3b)
+      inline seam shipped in 1.3a/1.3b) — DEFERRED from slice 2b: the 202 intercept
+      lives in the upload handlers + the ingest budget seam (internal/server/
+      handlers.go, internal/ingest), both outside the slice-2b zone; nothing
+      plugin-side is missing (the dispatcher's lanes/budgets are the machinery the
+      async lane reuses). See design D-S2b.6.
 - [ ] 1.4 Schedules runner; render hooks (sidecar locus; CI-fetch contract
       documented); WASM/in-proc lane interface stubs (reserved)
 
@@ -61,5 +76,9 @@ Still open (slice 2b — server wiring):
       circuit, digest pinning, clean-env/secrets, config strict validation + round-trip
 - [ ] 3.1b Integration: register→event→webhook with fake sidecar (retries, DLQ,
       redelivery), transform fail-open/closed + budget→202, token scopes, digest
-      pinning via API (needs 1.1–1.3)
+      pinning via API (needs 1.2–1.3) — the slice-2b half landed as
+      `internal/server/it_plugins_test.go` (register→verify→ingest labels→chain,
+      fail-open disable flow, hung fail-closed 409 through the server, pepper across
+      restart, scope posture incl. read:* NOT unlocking plugins, heartbeat wiring,
+      503-when-off); the webhook/DLQ + 202 halves stay open with 1.2/1.3
 - [ ] 3.2 Dual review, fix, commit
