@@ -449,11 +449,23 @@ type ReportRef struct {
 	URL  string `json:"url,omitempty"`
 }
 
+// RunLink is one rendered link on a testRun (add-link-templates): the
+// template's name/label/icon plus the rendered URL.
+type RunLink struct {
+	Name  string `json:"name"`
+	Label string `json:"label,omitempty"`
+	Icon  string `json:"icon,omitempty"`
+	URL   string `json:"url"`
+}
+
 // TestRunDetail is the full single-testRun view.
 type TestRunDetail struct {
 	TestRunItem
 	Properties map[string]string `json:"properties"`
 	ReportRef  *ReportRef        `json:"reportRef,omitempty"`
+	// Links are the rendered link templates (add-link-templates); empty
+	// when none are configured or applicable.
+	Links []RunLink `json:"links,omitempty"`
 }
 
 // TestRunETag returns the latest event_outbox id for the testRun (the ETag /
@@ -1448,6 +1460,71 @@ func ValidateFilter(f string) *ingest.APIError {
 		return toAPIErr(cerr)
 	}
 	return nil
+}
+
+// TestRunWhere compiles a testRun RSQL filter to a WHERE fragment with
+// positional args (dialect '?' placeholders; callers Rebind for Postgres).
+// Link templates reuse the exact filter-selector semantics for their
+// per-run condition (add-link-templates).
+func TestRunWhere(f string) (string, []any, error) {
+	ast, err := ParseFilter(f)
+	if err != nil {
+		return "", nil, err
+	}
+	if ast == nil {
+		return "", nil, nil
+	}
+	return compileFilter(ast, resolveTestRun)
+}
+
+// GetTestRunItem loads one testRun row by id (any project) — the
+// link-template preview renders against it (add-link-templates).
+func (s *Service) GetTestRunItem(ctx context.Context, testRun string) (*TestRunItem, error) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		"SELECT "+testRunCols+" FROM testruns l WHERE l.id = ?"), testRun)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return nil, sql.ErrNoRows
+	}
+	it, err := scanTestRunInto(rows, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &it, rows.Err()
+}
+
+// TestRunProps loads a testRun's public properties (all sources merged,
+// last source wins per key; internal `_` keys hidden — same posture as
+// GetTestRunDetail). The link-template render context for {props.*}
+// (add-link-templates).
+func (s *Service) TestRunProps(ctx context.Context, testRun string) (map[string]string, error) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT key, value FROM testrun_properties WHERE testrun_id = ? ORDER BY key, source`), testRun)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	props := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		props[k] = v // last source wins per key
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	public := map[string]string{}
+	for k, v := range props {
+		if !strings.HasPrefix(k, "_") {
+			public[k] = v
+		}
+	}
+	return public, nil
 }
 
 // CreateFilter validates and stores a saved filter.

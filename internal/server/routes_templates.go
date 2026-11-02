@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -623,6 +624,17 @@ func (s *Server) renderRunLinks(ctx context.Context, it *query.TestRunItem, prop
 			continue
 		}
 		if !rendered.Complete() {
+			continue
+		}
+		// Scheme gate (catch-up review F3): templates validate syntax,
+		// not schemes — a stored `javascript:`/`data:`/protocol-relative
+		// URL must never reach the API or the embedded viewer. Only
+		// absolute http(s) URLs pass; anything else is skipped and logged
+		// like a failed render (defense in depth — the Vue layer also
+		// neutralizes, but API consumers and the vendored viewer rely on
+		// the server).
+		if u, perr := url.Parse(rendered.Text); perr != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+			s.log.Warn("link template rendered non-http(s) URL; skipped", "link", l.Name, "url", rendered.Text)
 			continue
 		}
 		label := l.Label

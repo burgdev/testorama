@@ -17,3 +17,15 @@
       state equal), cross-version import (craft v1 fixture → v2 transformer),
       debounce coalescing, secret exclusion, size-cap errors
 - [ ] 2.2 Review, fix, test-verify, commit
+
+## Follow-ups (catch-up review, recorded)
+
+- [ ] Cross-replica `?store=1` write race — two replicas storing the same
+      version concurrently (benign last-writer-wins today; a lock or
+      version-guard makes it explicit)
+- [ ] Steady-state churn — a long-lived instance with unchanging state
+      still re-stores on job cadence; skip-store when the fingerprint is
+      unchanged is the cheap fix
+- [ ] Refcount: supersede-path hard-deletes test_results without
+      blobs.refcount-- (retention path does decrement) — bounded ≤1h
+      over-count until ReconcileLedger; same ledger entry as tus 3.1

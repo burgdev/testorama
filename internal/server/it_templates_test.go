@@ -343,6 +343,13 @@ func TestRenderedLinksOnDetailAndReportE2E(t *testing.T) {
 			{"name": "missing", "url_template": "https://git/{props.absent}"},
 			{"name": "off", "url_template": "{var.gitlab_host|raw}/disabled", "enabled": false},
 			{"name": "meta", "url_template": "{var.gitlab_host|raw}/runs/{testrun.id}/status/{testrun.status|raw}"},
+			// scheme gate (catch-up review F3): non-http(s) renders must be
+			// skipped server-side — stored, valid-syntax templates that
+			// render javascript:/data:/protocol-relative URLs contribute no
+			// link to the API or the report links block.
+			{"name": "js", "url_template": "javascript:alert(1)//{props.branch|raw}"},
+			{"name": "data", "url_template": "data:text/html,<b>{props.branch|raw}"},
+			{"name": "rel", "url_template": "//evil.example/{props.branch|raw}"},
 		},
 	})
 	if st != 200 {
