@@ -242,8 +242,13 @@ func (e *env) analysisPacket(ctx context.Context, project, testRunID, focus stri
 		packet.ResultDetails = append(packet.ResultDetails, raw)
 	}
 
-	// 4. The defect register for correlation.
-	defectsRaw, err := e.get(ctx, e.pathOf(project, "/defects", nil))
+	// 4. The defect register for correlation. Review polish: bounded and
+	// explicit — the default 50-row page silently hid older defects from
+	// correlation; 200 newest + the page total in the envelope tell the
+	// agent when the register is bigger than the packet.
+	dq := url.Values{}
+	dq.Set("limit", "200")
+	defectsRaw, err := e.get(ctx, e.pathOf(project, "/defects", dq))
 	if err != nil {
 		return nil, fmt.Errorf("failure-analysis: defects: %w", err)
 	}

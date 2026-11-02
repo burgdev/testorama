@@ -69,7 +69,8 @@ func New(cfg Config) *server.MCPServer {
 		"api_url", cfg.APIURL,
 		"project", cfg.Project,
 		"auth", authMode(cfg.APIKey),
-		"tools", len(ToolInventory)+1, // + the failure-analysis prompt
+		"tools", len(ToolInventory),
+		"prompts", 1, // failure-analysis
 	)
 	return s
 }

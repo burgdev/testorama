@@ -18,6 +18,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -89,11 +90,7 @@ func apiErrResult(what string, err error) *mcp.CallToolResult {
 // asAPIError is errors.As with the apiclient type (kept local so the tool
 // bodies stay one-liners).
 func asAPIError(err error, target **apiclient.APIError) bool {
-	if ae, ok := err.(*apiclient.APIError); ok {
-		*target = ae
-		return true
-	}
-	return false
+	return errors.As(err, target)
 }
 
 // --- wire views (typed mirrors for the COMPOSITE tools only; single-
@@ -435,16 +432,24 @@ func registerQueryTools(s *server.MCPServer, e *env) {
 		if st.Results > 0 {
 			st.PassRate = 100 * float64(st.Passed) / float64(st.Results)
 		}
-		comp, err := json.Marshal(map[string]any{
+		comp := map[string]any{
 			"case":    c,
 			"history": json.RawMessage(hist),
 			"window":  req.GetString("window", "30d"),
 			"stats":   st,
-		})
+		}
+		// Review polish: stats describe the FETCHED page — when the window
+		// holds more than the 500-row cap, say so (get_testrun pattern).
+		if len(rl.Data) == 500 || rl.Page.Total > int64(len(rl.Data)) {
+			comp["truncated"] = true
+			comp["total"] = rl.Page.Total
+			comp["stats_computed_on"] = len(rl.Data)
+		}
+		data, err := json.Marshal(comp)
 		if err != nil {
 			return mcp.NewToolResultErrorf("get_case_history: encode: %v", err), nil
 		}
-		return result(comp), nil
+		return result(data), nil
 	})
 }
 
@@ -661,11 +666,7 @@ func registerReportTools(s *server.MCPServer, e *env) {
 		mcp.WithString("dataset", mcp.Enum("overview", "statistic", "categories", "quality_gate", "tree", "timeline", "result"),
 			mcp.DefaultString("overview"), mcp.Description("which synthesized dataset (default overview)")),
 		mcp.WithString("result_id", mcp.Description("result id — required when dataset=result")),
-		mcp.WithString("project", withToolProjectDescription()),
 	), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		if _, err := e.projectOf(req.GetString("project", "")); err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
 		id, err := req.RequireString("testrun_id")
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
