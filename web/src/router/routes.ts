@@ -2,17 +2,19 @@
  * The route table as data — project-scoped paths so every view is
  * shareable by URL.
  *
- * URL anatomy (openspec add-ui-nav, user decisions):
- *   /projects                     the project-selection landing
- *   /projects/{name}              project home → redirects to Test cases
- *   /projects/{name}/testcases    Test cases (first nav item)
+ * URL anatomy (openspec add-ui-nav + add-ui-refactor, user decisions):
+ *   /projects                     Dashboard (the promoted projects overview
+ *                                 — health + recent runs; the app landing)
+ *   /projects/{name}              project home → redirects to Test runs
  *   /projects/{name}/testruns     Test runs (+ /{testrunId} detail)
+ *   /projects/{name}/testcases    Test cases
  *   /projects/{name}/defects      Defects (?tab=defects|queue|mutes)
- *   /projects/{name}/reports      Reports
  *   /settings                     key + theme + connection
  * The report VIEWER nests under its owner server-side
  * (/testruns/{id}/report, /testruns/{id}/results/{rid}/report — routes_reports)
- * and is never an SPA route. No legacy redirects: alpha, nothing released.
+ * and is never an SPA route: it opens in-place as the report dialog or
+ * the per-result pane (add-ui-refactor — Reports is not a destination).
+ * No legacy redirects: alpha, nothing released.
  *
  * meta.filterable marks the routes whose list reads ?filter= — the topbar
  * filter builder (App.vue) shows itself exactly there.
@@ -27,11 +29,11 @@
 import type { RouteLocation, RouteRecordRaw } from 'vue-router'
 
 export const routes: RouteRecordRaw[] = [
-  { path: '/', redirect: { name: 'projects' } },
-  { path: '/projects', name: 'projects', component: () => import('@/views/ProjectsView.vue') },
+  { path: '/', redirect: { name: 'dashboard' } },
+  { path: '/projects', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
   {
     path: '/projects/:project',
-    redirect: (to: RouteLocation) => ({ name: 'cases', params: to.params }),
+    redirect: (to: RouteLocation) => ({ name: 'testruns', params: to.params }),
   },
   {
     path: '/projects/:project/testcases',
@@ -64,11 +66,6 @@ export const routes: RouteRecordRaw[] = [
     path: '/projects/:project/defects',
     name: 'defects',
     component: () => import('@/views/DefectsView.vue'),
-  },
-  {
-    path: '/projects/:project/reports',
-    name: 'reports',
-    component: () => import('@/views/ReportsView.vue'),
   },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
   {

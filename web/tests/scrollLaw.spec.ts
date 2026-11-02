@@ -1,0 +1,105 @@
+/**
+ * Per-pane scroll law spec (openspec add-ui-refactor): the run-detail
+ * page must never grow a document-level scrollbar — the document and the
+ * shell never scroll, each pane scrolls itself, and the wrapped viewer
+ * scrolls inside its own frame. jsdom does not apply SFC styles to
+ * getComputedStyle (vitest stubs CSS), so the regression pin asserts the
+ * overflow MODEL at its source: the raw style rules that establish it
+ * (base.css, App.vue, TestRunDetailView.vue, ReportDialog.vue) plus the
+ * DOM structure that carries it (body-level fixed dialog, in-pane frame).
+ *
+ * The screenshot regression this pins: a global scrollbar appearing
+ * beside the pane's own — any of these rules going missing reproduces it.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+/** source text of a workspace file (vitest stubs CSS and `?raw` returns
+ *  empty — read the bytes straight off disk instead). */
+function src(rel: string): string {
+  return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
+}
+
+const baseCss = src('../src/styles/base.css')
+const appVue = src('../src/App.vue')
+const detailVue = src('../src/views/TestRunDetailView.vue')
+const dialogVue = src('../src/components/report/ReportDialog.vue')
+const viewerVue = src('../src/components/report/ReportViewer.vue')
+
+/** true when a CSS rule `selector { … decl … }` exists in source (the
+ *  selector must start a rule — plain indexOf would match prose in
+ *  comments, e.g. "body" in the file header). */
+function ruleHas(source: string, selector: string, decl: string): boolean {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`(^|[{};\n])${esc(selector)}\\s*\\{[^}]*${esc(decl)}`)
+  return re.test(source)
+}
+
+describe('per-pane scroll law — the document never scrolls', () => {
+  it('base.css: body is overflow:hidden and #app fills the viewport', () => {
+    expect(ruleHas(baseCss, 'body', 'overflow: hidden')).toBe(true)
+    expect(ruleHas(baseCss, '#app', 'height: 100%')).toBe(true)
+  })
+
+  it('App.vue: the shell is a fixed 100dvh grid with overflow hidden; ONLY the content pane scrolls', () => {
+    expect(ruleHas(appVue, '.shell', 'height: 100dvh')).toBe(true)
+    expect(ruleHas(appVue, '.shell', 'overflow: hidden')).toBe(true)
+    expect(ruleHas(appVue, '.content', 'overflow-y: auto')).toBe(true)
+  })
+
+  it('run detail: the result pane is a FIXED-HEIGHT box that itself never overflows', () => {
+    // sticky top 16 + topbar 48 + content bottom padding 24 = 88 — the
+    // pane exactly fits the scrollport, so only .content (a pane) can
+    // ever scroll, never the document
+    expect(ruleHas(detailVue, '.result-pane', 'height: calc(100dvh - 88px)')).toBe(true)
+    expect(ruleHas(detailVue, '.result-pane', 'overflow: hidden')).toBe(true)
+  })
+
+  it('the wrapped viewer: the frame scrolls INSIDE itself, the pane box does not', () => {
+    expect(ruleHas(viewerVue, '.viewer', 'min-height: 0')).toBe(true)
+    expect(ruleHas(viewerVue, '.viewer-frame', 'border: 0')).toBe(true)
+  })
+
+  it('the report dialog lives OUTSIDE the shell flow: body-level fixed overlay', () => {
+    expect(ruleHas(dialogVue, '.rd-backdrop', 'position: fixed')).toBe(true)
+    expect(ruleHas(dialogVue, '.rd-backdrop', 'inset: 0')).toBe(true)
+    expect(ruleHas(dialogVue, '.rd-body', 'min-height: 0')).toBe(true)
+  })
+})
+
+describe('per-pane scroll law — DOM structure', () => {
+  it('the dialog mounts at body level (never inside a scrolling pane)', async () => {
+    const ReportDialog = (await import('@/components/report/ReportDialog.vue')).default
+    document.body.innerHTML = ''
+    const w = mount(ReportDialog, {
+      props: { src: '/testruns/l/report/', title: 'R', externalHref: '/testruns/l/report/' },
+      attachTo: document.body,
+    })
+    const backdrop = document.body.querySelector(':scope > [data-testid="report-dialog"]')
+    expect(backdrop).not.toBeNull() // direct child of body, outside #app
+    expect(backdrop?.querySelector('iframe')).not.toBeNull()
+    w.unmount()
+    document.body.innerHTML = ''
+  })
+
+  it('the pane renders the viewer as its scrolling body (a frame, not a scrolling div)', async () => {
+    const ResultViewerPane = (await import('@/components/report/ResultViewerPane.vue')).default
+    const result = {
+      id: 'r1', caseId: 'c', stableKey: 'sk', status: 'passed' as const, duration: 1,
+      startMs: 1, stopMs: 2, retryOf: '', isLatest: true, flaky: false,
+      flakyHint: false, seq: 1, createdAt: 1, name: 't',
+    }
+    const w = mount(ResultViewerPane, {
+      props: { project: 'p', testrunId: 'l', result, reportMode: 'embedded' },
+    })
+    expect(w.find('.pane > [data-testid="report-viewer"] iframe').exists()).toBe(true)
+    w.unmount()
+  })
+})

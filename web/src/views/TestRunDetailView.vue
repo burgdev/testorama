@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * TestRun detail: identity header, properties/executor panel, results
- * table with status filter, report card (status endpoint → link or
- * embedded viewer; spec 06 routing decision).
+ * table with status filter, report card (status endpoint → report dialog
+ * or external link; openspec add-ui-refactor: the viewer opens IN-PLACE,
+ * never navigates away — the runs context survives dialog open/close).
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
@@ -17,7 +18,15 @@ import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TorIcon from '@/components/TorIcon.vue'
-import ResultReportPane from '@/components/ResultReportPane.vue'
+
+// lazy per D3: the viewer components (dialog + pane) chunk separately —
+// the main bundle never grows by the report surfaces
+const ResultViewerPane = defineAsyncComponent(
+  () => import('@/components/report/ResultViewerPane.vue'),
+)
+const ReportDialog = defineAsyncComponent(
+  () => import('@/components/report/ReportDialog.vue'),
+)
 
 const route = useRoute()
 const router = useRouter()
@@ -40,7 +49,12 @@ const RESULTS_PAGE = 50
 // report
 const report = ref<ReportStatus | null>(null)
 const reportError = ref('')
-const embeddedOpen = ref(false)
+
+/** the report dialog target (add-ui-refactor): the wrapped viewer opens
+ *  in-place — run-level 'Open report' and the pane's expand both land
+ *  here. Null = closed; the route never changes, so the runs context
+ *  (filters, selection, scroll) is exactly as it was on close. */
+const reportDialog = ref<{ src: string; title: string; externalHref: string } | null>(null)
 
 let seq = 0
 let rseq = 0
@@ -106,7 +120,7 @@ function setStatusFilter(s: string) {
 watch(
   () => [project.value, testrunId.value],
   (_nv, ov) => {
-    embeddedOpen.value = false
+    reportDialog.value = null
     // Only an actual testrun CHANGE drops the pane selection (the old
     // testrun's ?r= must not leak into the new one). The immediate run is
     // the initial mount: a deep-linked ?r= is the payload, not a leak —
@@ -176,10 +190,30 @@ const reportHref = computed(() => {
 })
 const reportIsExternal = computed(() => report.value?.mode === 'link')
 
-// --- per-result report pane (add-ui-complete) --------------------------------
-// Deep-linkable: ?r={resultId} opens the single-test report as a right
-// pane (>=1024px) or dialog (narrow). The pane keeps the list context —
-// clicking rows only patches the query, never navigates away.
+/** run-level report dialog: the wrapped viewer on the full report. The
+ *  external-link button in the dialog carries the canonical /report/ URL
+ *  (same render, standalone). */
+function openReportDialog() {
+  if (!reportHref.value || reportIsExternal.value) return
+  const title = testrun.value?.title || testrun.value?.externalRef || testrunId.value
+  reportDialog.value = {
+    src: reportHref.value,
+    title,
+    externalHref: `/testruns/${testrunId.value}/report/`,
+  }
+}
+
+/** pane expand (per-result): the same dialog on the viewer's native
+ *  single-test route. */
+function openResultDialog(t: { src: string; title: string; externalHref: string }) {
+  reportDialog.value = t
+}
+
+// --- per-result viewer pane (add-ui-refactor: one viewer, single-test
+// route) ------------------------------------------------------------
+// Deep-linkable: ?r={resultId} opens the wrapped viewer's single-test
+// view as a right pane (>=1024px) or dialog (narrow). The pane keeps the
+// list context — clicking rows only patches the query, never navigates.
 const paneResultId = computed(() => (route.query.r as string) ?? '')
 // Deep-linked ?r= can point at a result BEYOND the loaded pages (the
 // list caps at 50/page): when it's not local, fetch that one row by id
@@ -332,7 +366,9 @@ onMounted(() => {
         />
       </header>
 
-      <!-- report card: routing decision from the status endpoint -->
+      <!-- report card: routing decision from the status endpoint. Embedded
+           mode opens the wrapped viewer IN-PLACE (report dialog); link mode
+           is an external anchor — never iframed (spec 06). -->
       <div
         class="report-card"
         data-testid="report-card"
@@ -340,26 +376,31 @@ onMounted(() => {
         <template v-if="report">
           <template v-if="reportHref">
             <a
+              v-if="reportIsExternal"
               class="report-open"
               :href="reportHref"
-              :target="reportIsExternal ? '_blank' : undefined"
-              :rel="reportIsExternal ? 'noopener noreferrer' : undefined"
-              :data-testid="'report-link'"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="report-link"
             >
               <TorIcon
                 name="external"
                 :size="14"
               />
-              {{ reportIsExternal ? 'Open external report' : 'Open report' }}
+              Open external report
             </a>
             <button
-              v-if="!reportIsExternal"
-              class="report-inline"
+              v-else
+              class="report-open"
               type="button"
-              :aria-expanded="embeddedOpen"
-              @click="embeddedOpen = !embeddedOpen"
+              data-testid="report-open"
+              @click="openReportDialog()"
             >
-              {{ embeddedOpen ? 'Hide embedded view' : 'Show embedded view' }}
+              <TorIcon
+                name="play"
+                :size="14"
+              />
+              Open report
             </button>
             <span class="report-meta">mode: {{ report.mode }}<template v-if="report.synthesis_ok && report.synthesis_ok !== 'n/a'"> · synthesis {{ report.synthesis_ok }}</template></span>
           </template>
@@ -382,17 +423,6 @@ onMounted(() => {
         >
           Report status…
         </p>
-      </div>
-      <div
-        v-if="embeddedOpen && reportHref && !reportIsExternal"
-        class="report-frame-wrap"
-      >
-        <iframe
-          :src="reportHref"
-          class="report-frame"
-          title="Embedded Allure report"
-          loading="lazy"
-        />
       </div>
 
       <!-- Executor & properties: a collapsed strip ABOVE the results (review
@@ -623,15 +653,16 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- right pane (desktop): the single-test report beside the list.
-             Renders for ANY ?r= — resolving (loading), honest miss (result
-             pruned / stale link) and fetch error states included. -->
+        <!-- right pane (desktop): the wrapped viewer's single-test route
+             beside the list. Renders for ANY ?r= — resolving (loading),
+             honest miss (result pruned / stale link) and fetch error
+             states included. -->
         <aside
           v-if="paneOpen && paneWide"
           class="result-pane"
           aria-label="Single-test report"
         >
-          <ResultReportPane
+          <ResultViewerPane
             v-if="paneResult"
             :project="project"
             :testrun-id="testrunId"
@@ -639,6 +670,7 @@ onMounted(() => {
             :report-mode="report ? report.mode : 'unknown'"
             :external-url="report?.url"
             @close="closePane"
+            @expand="openResultDialog"
           />
           <div
             v-else-if="paneLoading"
@@ -699,7 +731,7 @@ onMounted(() => {
           role="dialog"
           aria-label="Single-test report"
         >
-          <ResultReportPane
+          <ResultViewerPane
             v-if="paneResult"
             :project="project"
             :testrun-id="testrunId"
@@ -707,6 +739,7 @@ onMounted(() => {
             :report-mode="report ? report.mode : 'unknown'"
             :external-url="report?.url"
             @close="closePane"
+            @expand="openResultDialog"
           />
           <div
             v-else-if="paneLoading"
@@ -736,6 +769,16 @@ onMounted(() => {
           </div>
         </div>
       </NModal>
+
+      <!-- the report dialog: run-level 'Open report' and pane-expand both
+           render the wrapped viewer here, in-place (context preserved). -->
+      <ReportDialog
+        v-if="reportDialog"
+        :src="reportDialog.src"
+        :title="reportDialog.title"
+        :external-href="reportDialog.externalHref"
+        @close="reportDialog = null"
+      />
     </template>
   </section>
 </template>
@@ -831,47 +874,25 @@ onMounted(() => {
   align-items: center;
   gap: 7px;
   padding: 5px 14px;
+  border: 0;
   border-radius: var(--tor-radius-control);
   background: var(--color-intent-primary-bg);
   color: var(--color-intent-primary-on-bg);
   text-decoration: none;
+  font: inherit;
   font-size: var(--tor-text-sm);
   font-weight: 500;
+  cursor: pointer;
 }
 .report-open:hover {
   background: var(--color-intent-primary-bg-hover);
   color: var(--color-intent-primary-on-bg);
-}
-.report-inline {
-  padding: 5px 12px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.report-inline:hover {
-  background: var(--color-control-bg-hover);
 }
 .report-meta,
 .report-none {
   margin: 0;
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
-}
-.report-frame-wrap {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  overflow: hidden;
-  background: var(--color-bg-primary);
-}
-.report-frame {
-  width: 100%;
-  height: 640px;
-  border: 0;
-  display: block;
 }
 
 /* Executor & properties strip (review round 2): collapsed above the
@@ -1028,17 +1049,22 @@ onMounted(() => {
 .rtablewrap .rtable {
   border: 0;
 }
+/* The pane box is a FIXED-HEIGHT column (per-pane scroll law, pinned by
+ * tests/scrollLaw.spec.ts): the sticky offset (16) + topbar (48) + the
+ * content pane's bottom padding (24) — the viewer document scrolls
+ * inside its frame; neither this pane nor the document ever scrolls.
+ * When the topbar grows (filter chips wrap) the excess shows as the
+ * content pane's own scrollbar — a pane, never the document. */
 .result-pane {
   position: sticky;
   top: var(--tor-space-4);
-  max-height: calc(100dvh - 88px);
+  height: calc(100dvh - 88px);
   display: flex;
   flex-direction: column;
   min-width: 0;
   /* One solid surface, never a floating overlay: the pane reads as a
    * panel of the page, opaque in both themes, lifting off the gutter
-   * with the sm shadow (DESIGN.md v2 elevation). The pane component
-   * manages its own padding (raised header runs edge to edge). */
+   * with the sm shadow (DESIGN.md v2 elevation). */
   padding: 0;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-pane);
@@ -1090,15 +1116,15 @@ onMounted(() => {
 }
 .modal-body {
   margin: 6vh auto 0;
-  width: min(720px, 94vw);
-  max-height: 86vh;
-  padding: var(--tor-space-3);
+  width: min(920px, 94vw);
+  height: 80dvh;
+  padding: 0;
   border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
   box-shadow: var(--tor-shadow-overlay);
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  overflow: hidden;
 }
 .clickable {
   cursor: pointer;

@@ -1,13 +1,13 @@
 /**
- * Primitive component tests (openspec add-ui-nav, task 4.7):
+ * Primitive component tests (openspec add-ui-nav → add-ui-refactor):
  * - CounterBar renders segments in the fixed status order (screen-reader
  *   order equals visual order) and drops zero counters;
  * - StatusLabel falls back to the raw status string when the vocabulary
  *   does not know it (ingested reports can carry anything);
- * - ProjectsView redirects straight into a single-project server (the
- *   landing is a stopover only when there is a choice);
- * - the nav contract: TestOps order with Test cases first, Live absent,
- *   Dashboards reserved (visible, not navigable).
+ * - DashboardView (the promoted projects overview) lists projects with
+ *   health and never auto-redirects (it is a nav destination);
+ * - the nav contract: Dashboard · Test runs · Test cases · Defects, no
+ *   Reports entry — the viewer opens from test runs only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -15,8 +15,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import CounterBar from '@/components/CounterBar.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
-import ProjectsView from '@/views/ProjectsView.vue'
-import { NAV_ITEMS, sectionRouteOf } from '@/lib/nav'
+import DashboardView from '@/views/DashboardView.vue'
+import { NAV_ITEMS, FIRST_SECTION, sectionRouteOf } from '@/lib/nav'
 import { routes } from '@/router/routes'
 import type { ProjectItem } from '@/api/types'
 
@@ -91,7 +91,7 @@ describe('StatusLabel fallback', () => {
   })
 })
 
-describe('ProjectsView single-project redirect', () => {
+describe('DashboardView (promoted projects overview)', () => {
   const replace = routerMock.replace
   const push = routerMock.push
 
@@ -100,9 +100,10 @@ describe('ProjectsView single-project redirect', () => {
     setActivePinia(pinia)
     apiMock.mockImplementation((path: string) => {
       if (path === '/api/v1/projects') return Promise.resolve({ data: items })
+      if (path.includes('/testruns')) return Promise.resolve({ data: [] })
       return Promise.reject(new Error(`unmocked ${path}`))
     })
-    const wrapper = mount(ProjectsView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
+    const wrapper = mount(DashboardView, { global: { plugins: [pinia], stubs: { RouterLink: true } } })
     await flushPromises()
     return wrapper
   }
@@ -115,46 +116,47 @@ describe('ProjectsView single-project redirect', () => {
     lastTestRunAt: 1,
   })
 
-  it('one project: redirects straight to Test cases (no stopover)', async () => {
+  it('is a destination, not a stopover: a single-project server stays on the Dashboard', async () => {
     const wrapper = await mountLanding([proj('solo')])
-    expect(replace).toHaveBeenCalledWith({ name: 'cases', params: { project: 'solo' } })
+    expect(replace).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('solo')
     wrapper.unmount()
   })
 
-  it('several projects: the landing list stays, rows navigate on click', async () => {
+  it('project rows navigate to Test runs (FIRST_SECTION) on click', async () => {
     replace.mockClear()
     push.mockClear()
     const wrapper = await mountLanding([proj('alpha'), proj('beta')])
-    expect(replace).not.toHaveBeenCalled() // no auto-redirect with a choice
     const row = wrapper.find('tbody tr')
     await row.trigger('click')
-    expect(push).toHaveBeenCalledWith({ name: 'cases', params: { project: 'alpha' } })
+    expect(push).toHaveBeenCalledWith({ name: FIRST_SECTION, params: { project: 'alpha' } })
     wrapper.unmount()
   })
 })
 
-describe('nav contract (TestOps-informed order)', () => {
-  it('Test cases leads, Defects carries the triage surface, Live is gone', () => {
+describe('nav contract (add-ui-refactor spine)', () => {
+  it('Dashboard leads, Test runs carries the play icon, Reports is gone', () => {
     expect(NAV_ITEMS.map((i) => i.label)).toEqual([
-      'Test cases',
+      'Dashboard',
       'Test runs',
+      'Test cases',
       'Defects',
-      'Reports',
-      'Dashboards',
-    ])
-    expect(NAV_ITEMS[0].name).toBe('cases')
+  ])
+    expect(NAV_ITEMS[0]).toMatchObject({ name: 'dashboard', global: true })
+    expect(NAV_ITEMS.find((i) => i.name === 'testruns')?.icon).toBe('play')
+    // Reports is not a destination: the viewer opens from test runs only
+    expect(NAV_ITEMS.some((i) => i.label === 'Reports')).toBe(false)
     expect(NAV_ITEMS.some((i) => i.label === 'Live')).toBe(false)
-    // every live item carries a router route name (hrefs are built via
+    // every item carries a router route name (hrefs are built via
     // router.resolve — see the real-router test below)
     for (const item of NAV_ITEMS) {
-      if (!item.disabled) expect(item.name).toBeTruthy()
+      expect(item.name).toBeTruthy()
     }
   })
 
-  it('Dashboards is the reserved slot: visible, not navigable', () => {
-    const dash = NAV_ITEMS.find((i) => i.label === 'Dashboards')
-    expect(dash?.disabled).toBe(true)
-    expect(dash?.name).toBeUndefined()
+  it('project switches land on the first project-scoped section, not the Dashboard', () => {
+    expect(FIRST_SECTION).toBe('testruns')
   })
 })
 
@@ -170,8 +172,9 @@ describe('nav targets resolve through the REAL router (the hollow-contract hole)
     await router.push('/projects')
     await router.isReady()
     for (const item of NAV_ITEMS) {
-      if (item.disabled) continue
-      const target = router.resolve({ name: item.name!, params: { project: 'p1' } })
+      const target = item.global
+        ? router.resolve({ name: item.name })
+        : router.resolve({ name: item.name, params: { project: 'p1' } })
       await router.push(target.href)
       expect(router.currentRoute.value.name).toBe(item.name)
       expect(router.currentRoute.value.name).not.toBe('not-found')
@@ -184,8 +187,16 @@ describe('nav targets resolve through the REAL router (the hollow-contract hole)
     expect(sectionRouteOf('testrun-detail')).toBe('testruns')
     expect(sectionRouteOf('case-detail')).toBe('cases')
     // section routes pass through unchanged
-    for (const name of ['cases', 'testruns', 'defects', 'reports']) {
+    for (const name of ['dashboard', 'cases', 'testruns', 'defects']) {
       expect(sectionRouteOf(name)).toBe(name)
     }
+  })
+
+  it('Reports has no route: the old path is not a destination (alpha — no redirects)', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/projects')
+    await router.isReady()
+    await router.push('/projects/p1/reports')
+    expect(router.currentRoute.value.name).toBe('not-found')
   })
 })

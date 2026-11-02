@@ -24,7 +24,7 @@ import ToastStack from '@/components/ToastStack.vue'
 import FilterBuilder from '@/components/FilterBuilder.vue'
 import { useTheme } from '@/composables/useTheme'
 import { useProjectsStore } from '@/stores/projects'
-import { NAV_ITEMS, sectionRouteOf } from '@/lib/nav'
+import { NAV_ITEMS, FIRST_SECTION, sectionRouteOf } from '@/lib/nav'
 import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
 
@@ -32,9 +32,6 @@ const { resolved } = useTheme()
 const route = useRoute()
 const router = useRouter()
 const projects = useProjectsStore()
-
-/** first live nav item — where "open this project" lands (spec scenario) */
-const FIRST_SECTION = NAV_ITEMS.find((i) => i.name)?.name ?? 'cases'
 
 const project = computed(() => (route.params.project as string) ?? '')
 const hasKey = ref(!!storedKey())
@@ -63,7 +60,7 @@ const projectOptions = computed(() => projects.items.map((p) => ({ label: p.id, 
 
 function switchProject(id: string | null) {
   if (!id) return
-  if (route.name === 'settings' || route.name === 'projects') {
+  if (route.name === 'settings' || route.name === 'dashboard') {
     router.push({ name: FIRST_SECTION, params: { project: id } })
     return
   }
@@ -82,9 +79,10 @@ function switchProject(id: string | null) {
  *  Built via router.resolve({name, params}) — the router's own truth:
  *  route NAME ≠ URL segment (cases → /testcases), so hand-concatenated
  *  paths 404 on the first mismatch (the 'Test cases' NotFound bug). */
-function navTarget(name: string): string {
+function navTarget(item: { name: string; global?: boolean }): string {
+  if (item.global) return router.resolve({ name: item.name }).href
   const p = project.value || projects.items[0]?.id || ''
-  return p ? router.resolve({ name, params: { project: p } }).href : '/projects'
+  return p ? router.resolve({ name: item.name, params: { project: p } }).href : '/projects'
 }
 
 /** nav highlight: a detail view highlights its section */
@@ -224,24 +222,14 @@ function onKeyChange() {
             :key="item.label"
           >
             <router-link
-              v-if="item.name"
               class="nav-item"
-              :to="navTarget(item.name)"
+              :to="navTarget(item)"
               :class="{ active: isActive(item.name) }"
               :aria-current="isActive(item.name) ? 'page' : undefined"
             >
               <TorIcon :name="item.icon" />
               <span>{{ item.label }}</span>
             </router-link>
-            <!-- reserved slot: visible so the order reads final, not live -->
-            <span
-              v-else
-              class="nav-item reserved"
-              :title="`${item.label} arrive with the dashboards slot`"
-            >
-              <TorIcon :name="item.icon" />
-              <span>{{ item.label }}</span>
-            </span>
           </li>
           <li class="nav-sep" />
           <li>
@@ -445,15 +433,6 @@ function onKeyChange() {
 }
 .nav-item.active:hover {
   background: var(--color-nav-item-bg-active-hover);
-}
-/* reserved slot (Dashboards): reads as a nav item, does not navigate */
-.nav-item.reserved {
-  color: var(--color-text-muted);
-  cursor: default;
-}
-.nav-item.reserved:hover {
-  background: none;
-  color: var(--color-text-muted);
 }
 .nav-sep {
   height: 1px;

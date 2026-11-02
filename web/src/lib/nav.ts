@@ -1,21 +1,25 @@
 /**
- * Primary nav (openspec add-ui-nav): TestOps-informed order with Test
- * cases first; Live has NO nav item (user decision — the live-updating
- * Test runs table covers it, the SSE store stays); Dashboards is a
- * reserved, not-yet-live slot so the order reads final.
+ * Primary nav (openspec add-ui-refactor): Dashboard · Test runs · Test
+ * cases · Defects (+ Settings below the separator). Dashboard is the
+ * promoted projects overview (health + recent runs) and the app landing;
+ * Reports is NOT a destination — the viewer opens from test-run surfaces
+ * (report dialog + per-result pane). Test runs carries the play/run icon.
+ * Live has no nav item (the live-updating Test runs table covers it; the
+ * SSE store stays).
  */
 export interface NavItem {
-  /** router route name; undefined for reserved slots */
-  name?: string
+  /** router route name */
+  name: string
   label: string
   icon: string
-  /** reserved slot: rendered but not navigable */
-  disabled?: boolean
+  /** global items are not project-scoped (Dashboard = all projects):
+   *  nav hrefs build without a :project param */
+  global?: boolean
 }
 
 /** detail views belong to one project: switching projects maps them to
  *  their section LIST (the stale testrunId/caseId is not the new
- *  project's). Section routes pass through unchanged; '' = unknown. */
+ *  project's). Section routes pass through unchanged. */
 const DETAIL_SECTIONS: Record<string, string> = {
   'testrun-detail': 'testruns',
   'case-detail': 'cases',
@@ -26,10 +30,13 @@ export function sectionRouteOf(routeName: string): string {
   return DETAIL_SECTIONS[routeName] ?? routeName
 }
 
+/** first project-scoped section — where "open this project" lands
+ *  (spec scenario; Dashboard is excluded: it is cross-project). */
+export const FIRST_SECTION = 'testruns'
+
 export const NAV_ITEMS: NavItem[] = [
+  { name: 'dashboard', label: 'Dashboard', icon: 'gauge', global: true },
+  { name: 'testruns', label: 'Test runs', icon: 'play' },
   { name: 'cases', label: 'Test cases', icon: 'layers' },
-  { name: 'testruns', label: 'Test runs', icon: 'list' },
   { name: 'defects', label: 'Defects', icon: 'shield' },
-  { name: 'reports', label: 'Reports', icon: 'file' },
-  { label: 'Dashboards', icon: 'gauge', disabled: true },
 ]
