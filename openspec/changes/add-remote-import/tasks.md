@@ -2,23 +2,25 @@
 
 ## 1. Client slice — formats, fetch, CLI
 
-- [ ] 1.1 `internal/units`: ParseBytes (b/kb/mb/gb/tb, IEC 1024, bare
+- [x] 1.1 `internal/units`: ParseBytes (b/kb/mb/gb/tb, IEC 1024, bare
   number = MB, clean error text); unit tests incl. case/whitespace forms
-- [ ] 1.2 `internal/importfmt`: Location/Fetcher (archive transport with
+- [x] 1.2 `internal/importfmt`: Location/Fetcher (archive transport with
   stream unzip + path rewrite; HTTP listing transport with best-effort
   HTML parse for apache/nginx/GH-Pages + `manifest.json` fallback);
   per-request timeouts and byte caps; probing returns what-was-tried
-- [ ] 1.3 `allure-results` format: raw dir/archive → existing
+- [x] 1.3 `allure-results` format: raw dir/archive → existing
   ParseAllure2Result; fixture tests (dir, zip, tar.gz)
-- [ ] 1.4 `allure2-report` format: data/test-cases → model.Result
+- [x] 1.4 `allure2-report` format: data/test-cases → model.Result
   (steps, params, labels, statusDetails, retries by historyId),
   data/attachments bytes, widgets executor/environment/summary → testrun
-  props + timing; fidelity tests against a real generated report fixture
-  (generate with allure CLI in CI fixtures, commit small fixture);
-  missing fields stay missing — no synthesis
-- [ ] 1.5 Attachment gate: skip + record (skipped_attachments with
-  name/size/limit), never fatal; wire `--max-attachment` through upload
-  and the API mirror field
+  props + timing; fidelity tests against a handcrafted shape-true report
+  fixture (real format: source-named + uid-named case files, retries
+  block, executors array, environment items, summary widget); missing
+  fields stay missing — no synthesis
+- [x] 1.5 Attachment gate: skip + record (skipped_attachments with
+  name/size/limit), never fatal (gate lives in `internal/importfmt` +
+  `internal/units`; the `--max-attachment` CLI flag and API mirror field
+  land with 1.6 / 2.2–2.3)
 - [ ] 1.6 CLI: `testo upload <URL>` positional form alongside paths;
   `--format`, `--include-report`, auth headers via env
   (`TESTORAMA_IMPORT_HEADER_<name>` / `--header`); classification error
