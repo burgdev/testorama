@@ -50,3 +50,42 @@
       one API fetch; future = run-level mount + in-frame hash navigation
 - [ ] Theme flash: frame paints shell-indigo until load-event applies
       inline tokens (cosmetic)
+
+## Web slice 2 — continuation state (orchestrator handoff, post-429)
+
+DONE and committed:
+- [x] PreactIsland bridge + preact pinned 10.29.8 (shared instance) +
+      vitest setupFiles matchMedia polyfill (web-components' charts
+      config calls it at module load) — bridge spec 4/4
+- [x] ReportDialog SPLIT default (docked ~50%, non-modal, no backdrop;
+      fullscreen = the overlay w/ modal semantics; trap fullscreen-only;
+      Esc both modes; backdrop-close fullscreen-only) — specs pinned,
+      125/125 web
+
+REMAINING — the composed test-detail pane (replace ResultViewerPane's
+iframe internals; keep its container contract: same props/emits/slots,
+mounted twice in TestRunDetailView):
+1. Read the synthesized per-result doc shape FIRST: internal/reports/
+   synthesize_result.go + a real doc from the demo server
+   (/testruns/{id}/report/data/test-results/{rid}.json) — status,
+   name, parameters, labels, error fields, testStage steps w/ nested
+   steps + per-step attachment refs, retries, the `testorama` metrics
+   block (sparkline slot keeps working).
+2. Compose from @allurereport/web-components via PreactIsland per
+   SECTION: StatusLabel (verdict pill), Tag (property chips — remember:
+   Tag renders CHILDREN, not name), CodeViewer (error message + trace),
+   Text/Counter where they fit. Steps: Vue-recursive rows using Tag/
+   StatusLabel islands per step (Tree-family props are undocumented in
+   the .d.ts shims — do NOT guess; islands per atom achieve the
+   viewer-consistent look).
+3. Attachments: inline open via the served attachment mount (the
+   original bug) — plain preview first cut (img/video/text by content
+   type); swapping to the package's Attachment component needs
+   AttachmentTestStepResult/AttachmentData shapes verified against
+   @allurereport/core-api + web-commons — ledgered refinement.
+4. ONE fetch per selection (the doc), keep ?r= deep-links + selection
+   follows; 'open in full report' = reportUrls.resultReportUrl; TestOps
+   toolbar (existing container chrome) unchanged.
+5. Specs: fixture render, properties format (chip style), error blocks,
+   steps recursion, attachment inline open, one-fetch assertion,
+   scroll law still green; lazy chunk per D3.
