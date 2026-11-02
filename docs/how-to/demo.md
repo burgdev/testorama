@@ -28,13 +28,13 @@ That recipe composes the same steps you would run by hand:
 
 | Target | What it does |
 |---|---|
-| `just demo serve` | Builds `./cmd/testorama` and starts it in the background: `TESTORAMA_ADDR=127.0.0.1:8080`, `TESTORAMA_AUTH=none`, SQLite + fs storage under `.demo/`. Log: `.demo/serve.log`. |
+| `just demo serve` | Builds `./cmd/testorama` and starts it in the background: `TESTORAMA_ADDR=127.0.0.1:8670`, `TESTORAMA_AUTH=none`, SQLite + fs storage under `.demo/`. Log: `.demo/serve.log`. |
 | `just demo live` | Starts `testorama watch` watching `examples/python/.allure-results`, runs the suite (`uv sync` + `uv run pytest`), then signals the watcher to flush and finish the testrun. |
 | `just demo all` | `demo-live` plus a counter check via the query API, a sample of the live SSE stream, and the report-viewer URL. |
 | `just demo tests` | Just the suite, local only — no server, no upload. Exits non-zero (the failures are shipped on purpose). |
 | `just demo clean` | Stops server/agent and deletes `.demo/` and the results dir. |
 
-The demo port defaults to 8080; override with `DEMO_PORT=18080 just demo all`.
+The demo port defaults to 8670; override with `DEMO_PORT=18080 just demo all`.
 
 ## What you should see
 
@@ -62,7 +62,7 @@ demo: SSE sample (first frames, .demo/sse.log):
 id: …
 event: project.created
 …
-demo: report viewer → http://127.0.0.1:8080/testruns/l…/
+demo: report viewer → http://127.0.0.1:8670/testruns/l…/
 ```
 
 The counters match the pytest summary once you account for the status
@@ -106,7 +106,7 @@ Extraction is **off by default**; flip the demo project's toggle once the
 server is up (the `demo-serve` step leaves it running):
 
 ```console
-$ curl -X PUT http://127.0.0.1:8080/api/v1/projects/demo/metrics/settings \
+$ curl -X PUT http://127.0.0.1:8670/api/v1/projects/demo/metrics/settings \
     -H 'Content-Type: application/json' \
     -d '{"mode": "auto", "dims": [{"key": "device", "class": "identity"}]}'
 $ just demo live        # or demo-all for the full tour
@@ -115,8 +115,8 @@ $ just demo live        # or demo-all for the full tour
 Then query the trend and the per-run summaries:
 
 ```console
-$ curl -s 'http://127.0.0.1:8080/api/v1/projects/demo/metrics/series?name=boot_ms&group_by=env.serial_number'
-$ curl -s http://127.0.0.1:8080/api/v1/projects/demo/metrics
+$ curl -s 'http://127.0.0.1:8670/api/v1/projects/demo/metrics/series?name=boot_ms&group_by=env.serial_number'
+$ curl -s http://127.0.0.1:8670/api/v1/projects/demo/metrics
 ```
 
 The registry lists all three carriers' metrics (`boot_ms` scalar number,

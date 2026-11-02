@@ -272,9 +272,9 @@ config-schema:
 # One command from clean clone to a finished, queryable test run: `just demo all`
 # (docs/how-to/demo.md). Auth story: TESTORAMA_AUTH=none on a loopback bind
 # (spec 08 dev mode — the server refuses that mode on non-loopback binds),
-# so the agent needs no key. Override the port with DEMO_PORT=18080.
+# so the agent needs no key. 8670 (not the crowded 8080); override with DEMO_PORT.
 
-demo_port := env_var_or_default("DEMO_PORT", "8080")
+demo_port := env_var_or_default("DEMO_PORT", "8670")
 demo_base := "http://127.0.0.1:" + demo_port
 
 # Build + start the demo server in the background (sqlite + fs storage under
@@ -627,7 +627,7 @@ _web-test:
 # Dev loop: demo server (auth=none loopback, .demo state — same one
 # `just demo-serve` starts, reused if alive) + Vite HMR on :5173
 # proxying /api, /files and /testruns to the Go server.
-# DEMO_PORT= selects the backend port (default 8080).
+# DEMO_PORT= selects the backend port (default 8670).
 [group('web')]
 _web-dev: _demo-serve
     @echo "web-dev: SPA on http://127.0.0.1:5173 (HMR, proxies /api to {{demo_base}})"
