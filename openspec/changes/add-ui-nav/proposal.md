@@ -13,9 +13,12 @@ carry TestOps-depth provenance and per-launch health bars.
   covers it; the SSE store stays).
 - **URL vocabulary matches the CLI** (user decision): `/p/{project}/testruns/...`,
   `/p/{project}/testcases/...`, and the report viewer becomes
-  `/testreport/{launch}/...` (replacing `/report-viewer/`). Legacy paths 308 to
-  the new slugs (links in old reports/comments keep working). API paths keep
-  `launches` (Allure-format lineage, documented alias).
+  `/testreport/{launch}/...` (replacing `/report-viewer/). **NO legacy
+  redirects — alpha, nothing released** (user decision): rename in place, update
+  every internal link + docs reference. API paths keep `launches` (Allure-format
+  lineage, documented alias). One vocabulary everywhere: plural in URLs AND CLI
+  (testo test runs == /testruns/) — GitHub/K8s/Stripe convention; list and
+  detail share the segment (/testruns + /testruns/{id}).
 - **Metrics: no separate nav item in v1** (user decision) — metric presence is a
   filter/badge on Test cases (`has metrics`), the case detail carries the
   metrics tab (metric slice 2); a dedicated Metrics/Dashboards view ships with
