@@ -194,4 +194,36 @@ seed_lane "live-run-44" "" $((NOW - S50)) live \
 seed_lane "live-run-45" "Python demo suite" $((NOW - S20)) live \
   "test_login:passed:2100" "test_checkout:$B:5400" "test_report:passed:1300"
 
+# --- second project (add-web-brand): a single-project server skips the
+# projects landing (straight redirect) — the demo ships two so `/` renders
+# the projects list/table. The first upload auto-creates the project.
+PROJECT=mobile
+seed_lane "mobile-e2e#7" "Device farm nightly #7" $((NOW - H2400 - M10)) explicit \
+  "device/connect:passed:800" "login/mobile:passed:1500" "cart/ios:$F:2100" \
+  "cart/android:passed:2300" "sync/offline:$B:3400" "report/export:$S:150"
+seed_lane "mobile-e2e#8" "Device farm nightly #8" $((NOW - H1500 - 60000)) explicit \
+  "device/connect:passed:790" "login/mobile:passed:1400" "cart/ios:passed:2050" \
+  "cart/android:passed:2200" "sync/offline:passed:3100" "report/export:passed:120"
+PROJECT=demo
+
+# --- error-panel showcase (add-web-brand): a failed result with a real
+# statusDetails message + trace + step tree — exercises the per-result
+# pane's toned error panel and steps, which flat specs cannot show.
+if create_testrun "err-lane#1" "Error panel showcase"; then
+  ERR_ID=$(cat /tmp/seed-id)
+  cat >/tmp/err-lane.json <<EOF
+[{"uuid":"err-lane-stepcase-$NOW","name":"api/login/timeout",
+  "fullName":"com.demo.api.LoginTimeoutTest.loginTimeout","status":"failed","stage":"finished",
+  "start":$((NOW - S50 - 40000)),"stop":$((NOW - S50 - 10000)),
+  "statusDetails":{"message":"TimeoutError: waiting for selector button[type=submit] failed: timeout 30000ms exceeded",
+  "trace":"TimeoutError: waiting for selector button[type=submit] failed: timeout 30000ms exceeded\n    at Timeout._onTimeout (node:internal/timers:478:11)\n    at LoginFlow.submit (/build/flows/login.ts:88:14)\n    at LoginTimeoutTest.loginTimeout (/build/tests/api/login.spec.ts:41:5)"},
+  "steps":[{"name":"open /login","status":"passed","start":$((NOW - S50 - 40000)),"stop":$((NOW - S50 - 38000)),"parameters":[],"attachments":[],"steps":[]},
+   {"name":"fill credentials","status":"passed","start":$((NOW - S50 - 38000)),"stop":$((NOW - S50 - 35000)),"parameters":[{"name":"user","value":"qa-bot"}],"attachments":[],"steps":[]},
+   {"name":"submit and wait for dashboard","status":"failed","start":$((NOW - S50 - 35000)),"stop":$((NOW - S50 - 10000)),"parameters":[],"attachments":[],"steps":[]}]}]
+EOF
+  post -d "$(cat /tmp/err-lane.json)" "$BASE/api/v1/projects/$PROJECT/testruns/$ERR_ID/results" >/dev/null
+  post -d '{"finish_reason":"explicit"}' "$BASE/api/v1/projects/$PROJECT/testruns/$ERR_ID/finish" >/dev/null
+  say "err-lane#1 seeded (failed with message+trace+steps)"
+fi
+
 say "done — browse $BASE/p/$PROJECT/testruns"

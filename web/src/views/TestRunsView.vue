@@ -347,7 +347,7 @@ onBeforeUnmount(() => loadSeq++)
           v-if="hasAny"
           class="subtitle tor-nums"
         >
-          {{ total.toLocaleString() }} testrun{{ total === 1 ? '' : 'es' }}<template v-if="filter">
+          {{ total.toLocaleString() }} test run{{ total === 1 ? '' : 's' }}<template v-if="filter">
             matching
           </template>
         </p>
@@ -549,7 +549,7 @@ onBeforeUnmount(() => loadSeq++)
   height: var(--tor-control-h);
   padding: 0 var(--tor-control-pad-x);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
@@ -578,7 +578,7 @@ onBeforeUnmount(() => loadSeq++)
   height: var(--tor-control-h);
   padding: 0;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   cursor: pointer;
@@ -595,7 +595,7 @@ onBeforeUnmount(() => loadSeq++)
  * 28px — one geometry for every toolbar control) */
 .groupby :deep(.n-base-selection) {
   --n-height: var(--tor-control-h) !important;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
 }
 .csv {
   display: inline-flex;
@@ -604,7 +604,7 @@ onBeforeUnmount(() => loadSeq++)
   height: var(--tor-control-h);
   padding: 0 var(--tor-control-pad-x);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
@@ -626,7 +626,7 @@ onBeforeUnmount(() => loadSeq++)
   align-self: flex-start;
   margin: 0;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-xs);
   color: var(--color-nav-item-text-active);
   background: var(--color-nav-item-bg-active);

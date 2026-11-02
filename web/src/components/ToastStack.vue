@@ -56,12 +56,10 @@ const { toasts } = storeToRefs(store)
   align-items: flex-start;
   gap: var(--tor-space-2);
   padding: 10px 12px;
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-raised);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
   border: 1px solid var(--color-border-default);
-  box-shadow:
-    0 4px 16px rgb(0 0 0 / 12%),
-    0 1px 3px rgb(0 0 0 / 8%);
+  box-shadow: var(--tor-shadow-md);
   font-size: var(--tor-text-sm);
   color: var(--color-text-primary);
   animation: toast-in var(--tor-motion-base) var(--tor-ease-out);

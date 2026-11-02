@@ -15,6 +15,7 @@ import { absTime, humanDuration, relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import { runStripPoints } from '@/lib/caseHealth'
 import StatusChip from '@/components/StatusChip.vue'
+import StatusLabel from '@/components/StatusLabel.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -351,10 +352,7 @@ const flakyLabel = computed(() =>
             class="trow"
             :data-result="h.id"
           >
-            <StatusChip
-              :status="h.status"
-              compact
-            />
+            <StatusLabel :status="h.status" />
             <div class="tmain">
               <router-link
                 class="ttestrun tor-mono"
@@ -507,6 +505,7 @@ const flakyLabel = computed(() =>
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
   padding: var(--tor-space-3) var(--tor-space-4);
+  box-shadow: var(--tor-shadow-sm);
 }
 .card-title {
   margin: 0;
@@ -629,7 +628,7 @@ const flakyLabel = computed(() =>
 .tbadge {
   padding: 0 6px;
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: 11px;
   color: var(--color-text-muted);
   white-space: nowrap;

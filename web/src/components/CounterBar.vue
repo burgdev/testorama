@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
- * Counters: one stacked proportional bar + numeric readout. Status hues
- * only; tabular figures. Zero counters render no bar segment; the numeric
- * column is always present (screen reader order = visual order).
+ * Counter bar (DESIGN.md v2 §2): ONE 3px segmented bar on a
+ * border-subtle track + inline `label·count` runs — the aggregate
+ * presentation that replaced the row of loud pills. Status hues only;
+ * tabular figures; zero counters render no segment and no run; the
+ * screen-reader order equals the visual order.
  */
 import { computed } from 'vue'
 import type { Counts } from '@/api/types'
@@ -26,6 +28,8 @@ const parts = computed(() =>
     (p) => p.n > 0,
   ),
 )
+/** inline label·count runs: only non-zero statuses, in fixed order */
+const runs = computed(() => parts.value.map((p) => ({ ...p })))
 const summary = computed(() =>
   SEGMENTS.map((s) => `${props.counts[s.key]} ${s.label}`).join(', ') + `, ${props.counts.total} total`,
 )
@@ -52,25 +56,27 @@ const summary = computed(() =>
     </div>
     <span
       v-if="numeric"
-      class="nums tor-mono"
+      class="nums tor-nums"
     >
+      <template v-if="runs.length">
+        <span
+          v-for="(r, i) in runs"
+          :key="r.key"
+          class="run"
+        ><span
+           class="lbl"
+           :class="r.key"
+           :title="r.label"
+         >{{ r.label }}</span>
+          <span class="n">{{ r.n }}</span><span
+            v-if="i < runs.length - 1"
+            class="sep"
+          >·</span></span>
+      </template>
       <span
-        class="n passed"
-        title="passed"
-      >{{ counts.passed }}</span><span class="sep">/</span><span
-        class="n failed"
-        title="failed"
-      >{{ counts.failed }}</span><span class="sep">/</span><span
-        class="n broken"
-        title="broken"
-      >{{ counts.broken }}</span><span class="sep">/</span><span
-        class="n skipped"
-        title="skipped"
-      >{{ counts.skipped }}</span><span
-        v-if="counts.unknown"
-        class="n unknown"
-        title="unknown"
-      >/{{ counts.unknown }}</span>
+        v-else
+        class="none"
+      >0 results</span>
       <span
         v-if="counts.flaky"
         class="flaky"
@@ -86,19 +92,18 @@ const summary = computed(() =>
   align-items: center;
   gap: var(--tor-space-3);
   min-width: 0;
-  /* narrow cards: the numeric readout wraps onto its own line instead of
-   * squeezing the bar to nothing (review D4). */
+  /* narrow cards: the readout wraps onto its own line instead of
+   * squeezing the bar to nothing. */
   flex-wrap: wrap;
   row-gap: var(--tor-space-1);
 }
+/* 3px segmented bar on a quiet track (never a full-bleed slab) */
 .bar {
-  height: 6px;
-  border-radius: 3px;
+  height: 3px;
+  border-radius: var(--tor-radius-pill);
   overflow: hidden;
   display: flex;
   background: var(--color-border-subtle);
-  /* the bar yields first when space runs out (never pushes the card wide),
-   * but keeps a visible track floor */
   flex: 0 1 120px;
   min-width: 24px;
 }
@@ -120,21 +125,48 @@ const summary = computed(() =>
 .seg.unknown {
   background: var(--color-status-unknown-chart-fill);
 }
+/* inline label·count runs: label in the status hue, count primary */
 .nums {
   display: inline-flex;
-  gap: 2px;
+  gap: 5px;
   align-items: baseline;
-  color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
   white-space: nowrap;
-  /* counters are numeric data: tabular figures everywhere (review D8) */
   font-variant-numeric: tabular-nums;
   flex: none;
 }
+.run {
+  display: inline-flex;
+  gap: 4px;
+  align-items: baseline;
+}
 .n {
+  font-weight: 500;
   color: var(--color-text-primary);
 }
+.lbl {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+}
+.lbl.failed {
+  color: var(--color-status-failed-text);
+}
+.lbl.broken {
+  color: var(--color-status-broken-text);
+}
+.lbl.passed {
+  color: var(--color-status-passed-text);
+}
+.lbl.skipped {
+  color: var(--color-status-skipped-text);
+}
+.lbl.unknown {
+  color: var(--color-status-unknown-text);
+}
 .nums .sep {
+  color: var(--color-text-muted);
+}
+.none {
   color: var(--color-text-muted);
 }
 .flaky {

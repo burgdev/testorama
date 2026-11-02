@@ -4,12 +4,15 @@
  * evaluate var() chains.
  *
  * Values are the @allurereport/web-components palette hexes that layer 2
- * (index.css) binds --color-status-*-text to, per scheme. Sourced from
- * their :root palette ramps — do NOT hand-adjust: statuses are the shared
- * language of reports and must stay Allure-true 1:1 (DESIGN.md).
+ * (index.css) binds --color-status-*-text to, per scheme, EXCEPT broken:
+ * the decided v2 override rebinds broken to reddish salmon (#a23b38 light /
+ * #e68a80 dark — brand.css owns the CSS side; these are the same values).
+ * Sourced from their :root palette ramps — do NOT hand-adjust the rest:
+ * statuses are the shared language of reports and must stay Allure-true 1:1
+ * (DESIGN.md). broken is lightness-distinct from failed, never hue-only.
  *
  * failed  light --palette-red-day-darken-4    dark --palette-red-night-base
- * broken  light --palette-orange-day-darken-5 dark --palette-amber-night-base
+ * broken  light OVERRIDE #a23b38              dark OVERRIDE #e68a80
  * passed  light --palette-green-day-darken-5  dark --palette-green-night-base
  * skipped light --palette-slate-day-darken-3  dark --palette-gray-neutral-300
  */
@@ -26,14 +29,14 @@ export interface StatusPalette {
 export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
   light: {
     failed: '#dc2626',
-    broken: '#c2410c',
+    broken: '#a23b38',
     passed: '#15803d',
     skipped: '#64748b',
     unknown: '#7e22ce',
   },
   dark: {
     failed: '#ffaca5',
-    broken: '#fff5b3',
+    broken: '#e68a80',
     passed: '#8ef2a0',
     skipped: '#c3cbd4',
     unknown: '#efbcff',

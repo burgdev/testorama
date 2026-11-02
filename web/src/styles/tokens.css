@@ -1,7 +1,12 @@
 /**
- * Layer 3 — component aliases + density tokens (our additions on top of
- * the Allure semantic vars; see DESIGN.md "Token architecture").
+ * Layer 3 — component aliases + geometry/motion tokens (our additions on
+ * top of the Allure semantic vars; see DESIGN.md "Token architecture").
  * Consumes --color-* (layer 2); never hard-codes palette values.
+ *
+ * v2 (openspec add-web-brand): ONE radius scale (control 6 / card 10 /
+ * pane 12 / popover 8 / pill-for-dots-and-toggles-only), a 3-step shadow
+ * scale per theme, and the full 4/8 spacing grid. The radius and shadow
+ * scales are the law — components never hard-code radii or shadows.
  */
 :root {
   /* type: UI base 14, table 13, code/ids JetBrains Mono 13 */
@@ -11,24 +16,31 @@
   --tor-text-sm: 13px;
   --tor-text-xs: 12px;
 
-  /* spacing: 4px base */
+  /* spacing: 4px base (4/8 grid) */
   --tor-space-1: 4px;
   --tor-space-2: 8px;
   --tor-space-3: 12px;
   --tor-space-4: 16px;
   --tor-space-6: 24px;
   --tor-space-8: 32px;
+  --tor-space-12: 48px;
 
-  /* radius: 4 controls, 8 cards, 12 overlays */
-  --tor-radius-control: 4px;
-  --tor-radius-card: 8px;
-  --tor-radius-overlay: 12px;
+  /* ONE radius scale (fixes the chip=999 / card=8 / control=4 drift):
+   * control for inputs, buttons, chips, badges; card for cards and
+   * metadata blocks; pane for the big list/report surfaces; popover for
+   * menus, dropdowns, dialogs; pill for DOTS AND TOGGLES ONLY, never
+   * chips. */
+  --tor-radius-control: 6px;
+  --tor-radius-card: 10px;
+  --tor-radius-pane: 12px;
+  --tor-radius-popover: 8px;
+  --tor-radius-pill: 999px;
 
   /* control geometry: EVERY toolbar control shares one height + radius
    * (DESIGN.md control tokens — the toolbar reads as one cluster, not a
    * mix of pills and squares; padding 0 12px, gap 8px at the cluster). */
   --tor-control-h: 32px;
-  --tor-control-radius: 4px;
+  --tor-control-radius: var(--tor-radius-control);
   --tor-control-pad-x: 12px;
   --tor-control-gap: 8px;
 
@@ -48,7 +60,18 @@
   --tor-surface-card: var(--color-bg-primary);
   --tor-live-pulse: var(--tor-spring-500);
 }
+
+/* shadows: 3 steps, tinted per theme (brand.css owns the surfaces they
+ * lift off; these ride the same theme switch, same-matching selectors). */
+:root:not([data-theme='dark']) {
+  --tor-shadow-sm: 0 1px 2px rgba(16, 32, 31, 0.06);
+  --tor-shadow-md: 0 4px 12px rgba(16, 32, 31, 0.1);
+  --tor-shadow-overlay: 0 12px 32px rgba(16, 32, 31, 0.18);
+}
 :root[data-theme='dark'] {
+  --tor-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --tor-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.5);
+  --tor-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.6);
   --tor-live-pulse: var(--tor-spring-500);
 }
 

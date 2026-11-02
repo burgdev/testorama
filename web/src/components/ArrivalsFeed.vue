@@ -85,8 +85,9 @@ const EVENT_LABEL: Record<string, string> = {
   flex-direction: column;
   min-height: 0;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
+  border-radius: var(--tor-radius-pane);
   background: var(--color-bg-primary);
+  box-shadow: var(--tor-shadow-sm);
 }
 .feed-head {
   display: flex;

@@ -587,7 +587,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   min-height: var(--tor-control-h);
   padding: 3px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-bg-primary);
   flex-wrap: wrap;
 }
@@ -598,7 +598,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
@@ -621,7 +621,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   align-items: center;
   gap: 6px;
   padding: 1px 4px 1px 9px;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   border: 1px solid var(--tor-chip-border);
   background: var(--tor-chip-bg);
   font-size: var(--tor-text-xs);
@@ -661,7 +661,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   height: 26px;
   padding: 0 26px 0 8px;
   border: 1px solid transparent;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: transparent;
   color: var(--color-text-primary);
   font-family: var(--tor-font-mono);
@@ -709,10 +709,10 @@ function onPopoverKeydown(e: KeyboardEvent) {
   margin: 0;
   padding: 4px;
   list-style: none;
-  background: var(--color-bg-raised);
+  background: var(--color-bg-overlay);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 14%);
+  border-radius: var(--tor-radius-popover);
+  box-shadow: var(--tor-shadow-md);
   max-height: 320px;
   overflow: auto;
 }
@@ -721,7 +721,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   cursor: pointer;
   font-size: var(--tor-text-sm);
 }
@@ -758,10 +758,10 @@ function onPopoverKeydown(e: KeyboardEvent) {
   left: 0;
   width: 340px;
   max-width: calc(100vw - 48px);
-  background: var(--color-bg-raised);
+  background: var(--color-bg-overlay);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 14%);
+  border-radius: var(--tor-radius-popover);
+  box-shadow: var(--tor-shadow-md);
   padding: var(--tor-space-3);
   display: flex;
   flex-direction: column;
@@ -794,7 +794,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   color: var(--color-text-muted);
   cursor: pointer;
   padding: 3px;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   font: inherit;
   font-size: var(--tor-text-xs);
 }
@@ -807,7 +807,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-primary);
   font: inherit;
@@ -830,7 +830,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   width: 100%;
   padding: 5px 8px;
   border: 0;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: none;
   color: var(--color-text-primary);
   font: inherit;
@@ -859,7 +859,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
 }
 .pop-compose :deep(.n-base-selection) {
   --n-height: 28px !important;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
 }
 .pop-value {
   flex: 1;
@@ -867,7 +867,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-primary);
   font-family: var(--tor-font-mono);
@@ -877,7 +877,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   height: 28px;
   padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-intent-primary-bg);
   color: var(--color-intent-primary-on-bg);
   font: inherit;
@@ -902,7 +902,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
   gap: 6px;
   padding: 2px 8px;
   border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   color: var(--color-text-primary);
   font: inherit;
@@ -930,7 +930,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
 .pop-example {
   padding: 2px 8px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: none;
   color: var(--color-text-secondary);
   font: inherit;

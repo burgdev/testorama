@@ -9,7 +9,7 @@ import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { TestRunItem, ListEnvelope, ReportStatus } from '@/api/types'
 import { relTime } from '@/lib/format'
-import StatusChip from '@/components/StatusChip.vue'
+import StatusLabel from '@/components/StatusLabel.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -94,10 +94,7 @@ function href(l: TestRunItem): string {
         :key="l.id"
         class="row"
       >
-        <StatusChip
-          :status="l.verdict || 'unknown'"
-          compact
-        />
+        <StatusLabel :status="l.verdict || 'unknown'" />
         <span class="row-ref tor-mono">{{ l.externalRef || l.title || l.id }}</span>
         <span class="row-when tor-nums">{{ relTime(l.finishedAt || l.createdAt) }}</span>
         <a
@@ -150,8 +147,9 @@ function href(l: TestRunItem): string {
   margin: 0;
   padding: 0;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
+  border-radius: var(--tor-radius-pane);
   background: var(--color-bg-primary);
+  box-shadow: var(--tor-shadow-sm);
   overflow: hidden;
 }
 .row {

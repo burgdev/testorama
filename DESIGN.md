@@ -34,24 +34,35 @@ JetBrainsMono), icons (`allureIcons`), and the Preact web components themselves.
 copy or re-derive those ramps; updates ride the package (pinned per release).
 
 **Our brand is a thin override at the semantic seam** (`web/src/styles/brand.css`, also
-injected into the embedded viewer shell): the brand ramp plus ~12 rebound semantic slots.
-`--palette-*` stays untouched — which is why statuses, charts and syntax remain
-Allure-true 1:1 while intent/link/focus/nav read as Testorama:
+injected into the embedded viewer shell): the v2 brand ramp plus the full surface/border/text
+rebinding. `--palette-*` stays untouched — which is why charts and syntax remain
+Allure-true 1:1 while intent/link/focus/nav and the neutral surfaces read as Testorama.
+**The one decided status override: `broken` → reddish salmon** (`#a23b38` light / `#e68a80`
+dark), lightness-distinct from `failed` and never hue-only (label always present):
 
 ```css
 :root {
-  /* brand ramp (from the logo gradient) */
-  --tor-teal-600: #046C73;  --tor-teal-700: #03565C;
-  --tor-spring-500: #27CA85; --tor-spring-600: #1FA96C;
-  --tor-lime-400: #BDF62E;  --tor-olive-600: #86B709;
+  /* brand ramp v2 — teal (from the logo gradient) + spring (live/brand
+     moments only, never a status hue) */
+  --tor-teal-50: #e9f6f6;  /* … */ --tor-teal-800: #063a3e;
+  --tor-spring-400: #43d99d; --tor-spring-500: #27ca85; --tor-spring-600: #1fa96c;
 
-  /* brand slots — light */
+  /* ONE radius scale (tokens.css): control 6 · card 10 · pane 12 ·
+     popover 8 · pill 999 (dots + toggles only, never chips) */
+  /* shadows (per theme): sm · md · overlay */
+}
+:root:not([data-theme="dark"]) {
+  /* elevation ramp: recessed gutter → pane → raised card → overlay */
+  --color-bg-canvas: #e8edee;  --color-bg-primary: #f6f8f8;
+  --color-bg-raised: #fcfdfd;  --color-bg-overlay: #ffffff;
   --color-intent-primary-bg: var(--tor-teal-600);
   --color-link-text: var(--tor-teal-600);
   --color-focus-ring: var(--tor-teal-600);
   --color-nav-item-text-active: var(--tor-teal-700);
 }
 :root[data-theme="dark"] {
+  --color-bg-canvas: #0e1414;  --color-bg-primary: #141b1b;
+  --color-bg-raised: #1b2424;  --color-bg-overlay: #212c2c;
   --color-intent-primary-bg: var(--tor-spring-600);
   --color-link-text: var(--tor-spring-500);
   --color-focus-ring: var(--tor-spring-500);
@@ -59,30 +70,37 @@ Allure-true 1:1 while intent/link/focus/nav read as Testorama:
 }
 ```
 
-(Hover/active/subtle steps of the brand slots follow the package's darken/lighten
-pattern; the full list lives in `brand.css` — the authoritative file.)
-<!-- /tokens -->
+(Neutral surfaces are teal-tinted — hue ~195, chroma ~0.006 — never `#000`/`#fff`.
+Hover/active/subtle steps follow the package's darken/lighten pattern; the full list lives
+in `brand.css` — the authoritative file.)<!-- /tokens -->
 
 ## Semantic vars (layer 2) — light / dark
 
-Same names as Allure's `semantic.scss`; our values:
+Same names as Allure's `semantic.scss`; v2 values (both themes bound in `brand.css`):
 
 | Group | Light | Dark |
 |---|---|---|
-| `--color-bg-canvas` / `-primary` / `-raised` | n75 / n0 / n0 | n800 / n900 / n850 |
-| `--color-text-primary` / `-secondary` / `-muted` | n800 / n600 / n500 | n100 / n300 / n400 |
-| `--color-border-subtle` / `-default` / `-strong` | n150 / n250 / n600 | n850 / n750 / n300 |
-| `--color-link-text` (hover/active) | teal-600 (teal-700) | spring-500 |
+| `--color-bg-canvas` (recessed gutter, rail) | `#e8edee` | `#0e1414` |
+| `--color-bg-primary` (panes, tables) | `#f6f8f8` | `#141b1b` |
+| `--color-bg-raised` (headers, lifted cards) | `#fcfdfd` | `#1b2424` |
+| `--color-bg-overlay` (menus, dialogs) | `#ffffff` | `#212c2c` |
+| `--color-text-primary` / `-secondary` / `-muted` | `#15201f` / `#46514f` / `#6b7675` | `#e8eeed` / `#aab4b3` / `#7c8887` |
+| `--color-border-subtle` / `-default` / `-strong` | `#e3e8e8` / `#cdd5d5` / `#aab5b5` | `#253030` / `#324040` / `#475858` |
+| `--color-link-text` (hover/active) | teal-600 (teal-700) | spring-500 (spring-400) |
 | `--color-focus-ring` | teal-600 | spring-500 |
-| `--color-intent-primary-bg` (hover/active) | teal-600 (+darken steps) | spring-600 (+darken) |
-| `--color-control-bg` (+hover/active/ghost) | n150/n200/n250 + transparent | n800/n750/n700 |
-| `--color-nav-item-bg-active` / `-text-active` | teal @8–16% / teal-700 | spring @12% / spring-500 |
-| `--color-row-bg-hover` / `-selected` | n75 / n150 | n900 / n850 |
+| `--color-intent-primary-bg` (hover/active) | teal-600 (darken steps) | spring-600 (darken) |
+| `--color-accent-bg-subtle` / `--color-accent-border` | teal 10% / 32% | spring 12% / 34% |
+| `--color-nav-item-bg-active` / `-text-active` | teal @16% / teal-700 | spring @14% / spring-500 |
+| `--color-control-*`, `--color-row-bg-*` | Allure values (composite over tinted bases) | same |
+| `--tor-shadow-sm` / `-md` / `-overlay` | tinted low-alpha | black high-alpha |
 
 **Intent set** (danger/success/warning/info) and **status set**
 (failed/broken/passed/skipped/unknown, each with `-bg -bg-subtle -text -border -on-bg
--chart -chart-fill` roles): keep Allure's day/night values for hue fidelity; audit once
-for AA on our neutrals. **Charts:** categorical ramp 1–8 = `spring, teal, amber, violet,
+-chart -chart-fill` roles): Allure's day/night values **except `broken`** — the decided v2
+override rebinds the whole broken role set to reddish salmon (light `#a23b38` text on
+`#fbeceb` subtle; dark `#e68a80` on `#33211f`), lightness-distinct from failed so a
+broken/failed pair is never hue-only. `statusPalette.ts` (Naive/seemly hex feeds) carries
+the same two values. **Charts:** categorical ramp 1–8 = `spring, teal, amber, violet,
 rose, sky, slate, lime` (brand-led, then complementary); heatmap low/mid/high =
 passed/amber/failed hues. **Syntax/ANSI + decorative 1–5:** inherit Allure values.
 
@@ -91,9 +109,12 @@ passed/amber/failed hues. **Syntax/ANSI + decorative 1–5:** inherit Allure val
 * Scale (ratio ≥1.25 between major steps): `12 · 14 · 18 · 24 · 32` px; UI base 14,
   table cells 13, code/ids `ui-monospace`/JetBrainsMono 13. Body line length 65–75ch.
 * Spacing: 4px base → `4 8 12 16 24 32 48`; table row height 32 (compact density).
-* Radius: `4` controls · `8` cards/panels · `12` overlays. Elevation: 2 shadows + overlay
-  scrim only. Motion: 120/200/320ms, ease-out-quart; never animate layout properties;
-  `prefers-reduced-motion` honored.
+* **ONE radius scale**: `6` controls/chips/badges · `10` cards · `12` panes/report
+  surfaces · `8` popovers/dialogs · pill (`999`) reserved for status dots and toggles —
+  never chips. Elevation: 3 shadows (`sm/md/overlay`) + the 4-step surface ramp; panes
+  lift with `sm` + a 1px border. Motion: 120/200/320ms, ease-out-quart; never animate
+  layout properties; `prefers-reduced-motion` honored. Page never scrolls: the shell is
+  a grid of panes and each pane scrolls itself (thin 8px scrollbars).
 
 ## Fonts
 

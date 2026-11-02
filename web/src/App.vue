@@ -83,11 +83,11 @@ const overrides = computed<GlobalThemeOverrides>(() => {
     textColor3: 'var(--color-text-muted)',
     bodyColor: 'var(--color-bg-canvas)',
     cardColor: 'var(--color-bg-primary)',
-    modalColor: 'var(--color-bg-raised)',
-    popoverColor: 'var(--color-bg-raised)',
+    modalColor: 'var(--color-bg-overlay)',
+    popoverColor: 'var(--color-bg-overlay)',
     tableColor: 'var(--color-bg-primary)',
     inputColor: 'var(--color-control-bg)',
-    actionColor: 'var(--color-bg-secondary)',
+    actionColor: 'var(--color-bg-canvas)',
     hoverColor: 'var(--color-row-bg-hover)',
     borderColor: 'var(--color-border-default)',
     dividerColor: 'var(--color-border-subtle)',
@@ -108,9 +108,6 @@ onMounted(async () => {
   window.addEventListener('tor:unauthorized', onUnauthorized)
   window.addEventListener('tor:keychange', onKeyChange)
   await projects.load()
-  if (route.name === 'root' && projects.items.length) {
-    router.replace({ name: 'testruns', params: { project: projects.items[0].id } })
-  }
 })
 onUnmounted(() => {
   window.removeEventListener('tor:unauthorized', onUnauthorized)
@@ -144,8 +141,8 @@ function onKeyChange() {
       >
         <router-link
           class="brand"
-          :to="project ? `/p/${project}/testruns` : '/'"
-          aria-label="Testorama home"
+          to="/"
+          aria-label="Testorama home (all projects)"
         >
           <!-- the color mark: the sidebar header is the one controlled brand
                moment (DESIGN.md logo system); mono everywhere else. -->
@@ -238,10 +235,12 @@ function onKeyChange() {
 <style scoped>
 .shell {
   display: grid;
-  grid-template-columns: 216px 1fr;
+  grid-template-columns: 240px 1fr;
   grid-template-rows: 48px 1fr;
   grid-template-areas: 'sidenav topbar' 'sidenav content';
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden; /* per-pane scroll law: panes scroll, never the page */
 }
 .skip-link {
   position: absolute;
@@ -258,12 +257,15 @@ function onKeyChange() {
 
 .sidenav {
   grid-area: sidenav;
-  border-right: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-secondary);
+  border-right: 1px solid var(--color-border-default);
+  /* dark rail in BOTH themes: the rail sits on the recessed canvas step
+   * of the elevation ramp — darker than the content panes beside it. */
+  background: var(--color-bg-canvas);
   display: flex;
   flex-direction: column;
   padding: var(--tor-space-3) var(--tor-space-2);
   gap: var(--tor-space-2);
+  overflow-y: auto;
 }
 .brand {
   display: flex;
@@ -298,12 +300,16 @@ function onKeyChange() {
   transition: background var(--tor-motion-fast) var(--tor-ease-out), color var(--tor-motion-fast) var(--tor-ease-out);
 }
 .nav-item:hover {
-  background: var(--color-control-bg-hover);
+  background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
 }
 .nav-item.active {
+  /* full-width tint pill spanning the row (never a side-stripe) */
   background: var(--color-nav-item-bg-active);
   color: var(--color-nav-item-text-active);
+}
+.nav-item.active :deep(svg) {
+  color: var(--color-nav-item-icon-active);
 }
 .nav-item.active:hover {
   background: var(--color-nav-item-bg-active-hover);
@@ -365,10 +371,14 @@ function onKeyChange() {
 .content {
   grid-area: content;
   min-width: 0;
+  min-height: 0;
   padding: var(--tor-space-6);
   max-width: 1440px;
   width: 100%;
   margin: 0 auto;
+  /* per-pane scroll law: the content region is THE scroll pane */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 @media (max-width: 860px) {

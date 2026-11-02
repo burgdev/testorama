@@ -238,7 +238,7 @@ defineExpose({ open })
 }
 .chip-missed {
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   border: 1px solid var(--color-border-strong);
   color: var(--color-text-muted);
 }

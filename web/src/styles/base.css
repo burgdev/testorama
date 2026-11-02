@@ -21,6 +21,11 @@ html {
   color-scheme: dark;
 }
 
+html,
+body {
+  height: 100%;
+}
+
 body {
   margin: 0;
   font-family: var(--tor-font-ui);
@@ -29,10 +34,34 @@ body {
   background: var(--color-bg-canvas);
   color: var(--color-text-primary);
   -webkit-font-smoothing: antialiased;
+  /* per-pane scroll law (DESIGN.md v2): the page never scrolls — the
+   * shell is a fixed grid of panes and each pane scrolls itself. */
+  overflow: hidden;
 }
 
 #app {
-  min-height: 100vh;
+  height: 100%;
+}
+
+/* thin scrollbars: 8px, transparent track, quiet thumb — inside panes
+ * only (the body itself never scrolls). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-default) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-default);
+  border-radius: var(--tor-radius-pill);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-strong);
 }
 
 /* tabular figures on every numeric table/context (DESIGN.md typography) */
@@ -65,8 +94,34 @@ a:hover {
 }
 
 /* --- status vocabulary (chips, dots, bars) ------------------------------ */
-/* Status colors ONLY mean status; every chip also carries a text label or
-   an aria-label — color is never the only signal (DESIGN.md a11y). */
+/* Status colors ONLY mean status; every chip/dot also carries a text label
+   or an aria-label — color is never the only signal (DESIGN.md a11y). */
+
+/* status label: 8px dot + plain status-colored text — the table/tree
+   presentation (the quiet one; solid pills are gone). */
+.tor-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tor-text-sm);
+  line-height: 1;
+  white-space: nowrap;
+}
+.tor-status-label.failed {
+  color: var(--color-status-failed-text);
+}
+.tor-status-label.broken {
+  color: var(--color-status-broken-text);
+}
+.tor-status-label.passed {
+  color: var(--color-status-passed-text);
+}
+.tor-status-label.skipped {
+  color: var(--color-status-skipped-text);
+}
+.tor-status-label.unknown {
+  color: var(--color-status-unknown-text);
+}
 
 .tor-status-dot {
   display: inline-block;
@@ -96,13 +151,16 @@ a:hover {
   align-items: center;
   gap: 6px;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-xs);
   line-height: 18px;
   background: var(--color-bg-primary);
   border: 1px solid var(--tor-chip-border);
   white-space: nowrap;
 }
+/* subtle badge (never solid fill): bg-subtle + border + text, one of the
+ * three status presentations — dot+label for tables/trees, this badge
+ * for pane headers, counter-bar for aggregates (DESIGN.md v2 §2). */
 .tor-status-chip.failed {
   color: var(--color-status-failed-text);
   background: var(--color-status-failed-bg-subtle);

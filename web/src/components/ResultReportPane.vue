@@ -19,6 +19,7 @@ import type { AttachmentInfo, ResultDetail, ResultItem, ViewerStep } from '@/api
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import AttachmentChips from './AttachmentChips.vue'
 import StatusChip from './StatusChip.vue'
+import StatusLabel from './StatusLabel.vue'
 import TorIcon from './TorIcon.vue'
 import StepTree from './StepTree.vue'
 
@@ -161,18 +162,10 @@ function stepCount(steps: ViewerStep[]): number {
     data-testid="result-pane"
   >
     <header class="pane-head">
-      <StatusChip
-        :status="result.status"
-        compact
-      />
+      <StatusChip :status="result.status" />
       <div class="pane-title">
-        <span class="pane-name">{{ result.name || result.fullName || result.stableKey }}</span>
+        <span class="pane-name tor-mono">{{ result.name || result.fullName || result.stableKey }}</span>
         <span class="pane-meta tor-nums">
-          <StatusChip
-            v-if="result.flaky"
-            status="unknown"
-            compact
-          />
           <template v-if="result.flaky">flaky · </template>
           <template v-if="result.retryOf">retry · </template>
           <template v-if="!result.isLatest">superseded · </template>
@@ -411,10 +404,7 @@ function stepCount(steps: ViewerStep[]): number {
             :key="h.id"
             class="row"
           >
-            <StatusChip
-              :status="h.status"
-              compact
-            />
+            <StatusLabel :status="h.status" />
             <span class="row-main">
               <router-link
                 class="row-link tor-mono"
@@ -442,10 +432,7 @@ function stepCount(steps: ViewerStep[]): number {
             :key="r.id"
             class="row"
           >
-            <StatusChip
-              :status="r.status"
-              compact
-            />
+            <StatusLabel :status="r.status" />
             <span class="row-main">{{ r.name || 'attempt' }}</span>
             <span class="row-meta tor-nums">{{ humanDuration(r.duration) }} · {{ relTime(r.start) }}</span>
           </li>
@@ -490,18 +477,25 @@ function stepCount(steps: ViewerStep[]): number {
 .pane {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-2);
   min-height: 0;
   height: 100%;
+  overflow-y: auto;
+  /* no flex gap: content must scroll cleanly under the sticky raised
+   * header — gaps between children would let it peek through */
 }
+/* header strip on the RAISED step: badge + mono test name, one strong
+ * divider below (DESIGN.md v2 §2 — the pane reads as one surface with a
+ * lifted header, not a stack of little cards). */
 .pane-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
   padding: var(--tor-space-2) var(--tor-space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
+  border-bottom: 1px solid var(--color-border-strong);
+  background: var(--color-bg-raised);
 }
 .pane-title {
   flex: 1;
@@ -530,7 +524,7 @@ function stepCount(steps: ViewerStep[]): number {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   cursor: pointer;
@@ -556,6 +550,7 @@ function stepCount(steps: ViewerStep[]): number {
   justify-content: center;
   gap: var(--tor-space-2);
   min-height: 200px;
+  margin: var(--tor-space-2);
   padding: var(--tor-space-4);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-card);
@@ -571,7 +566,7 @@ function stepCount(steps: ViewerStep[]): number {
   height: 26px;
   padding: 0 12px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-primary);
   font: inherit;
@@ -579,12 +574,14 @@ function stepCount(steps: ViewerStep[]): number {
   cursor: pointer;
 }
 
-/* tabs (mirrors the triage tab bar — one visual language) */
+/* tabs: underline tabs (never filled chips) — 2px accent underline on
+ * the selected tab, muted inactive (DESIGN.md v2 §2) */
 .tabs {
   display: flex;
   gap: var(--tor-space-1);
   border-bottom: 1px solid var(--color-border-subtle);
-  padding: 0 var(--tor-space-1);
+  padding: 0 var(--tor-space-2);
+  margin-top: var(--tor-space-2);
 }
 .tab {
   display: inline-flex;
@@ -610,19 +607,19 @@ function stepCount(steps: ViewerStep[]): number {
 }
 .tab-n {
   padding: 0 6px;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-xs);
   background: var(--color-control-bg-hover);
   color: var(--color-text-muted);
 }
 
-/* Overview: facts left, body right */
+/* Overview: facts left, body right (the pane itself scrolls) */
 .overview {
   display: grid;
   grid-template-columns: minmax(200px, 2fr) 3fr;
   gap: var(--tor-space-3);
   min-height: 0;
-  overflow: auto;
+  padding: var(--tor-space-3) var(--tor-space-2);
 }
 @media (max-width: 720px) {
   .overview {
@@ -690,9 +687,11 @@ function stepCount(steps: ViewerStep[]): number {
   color: var(--color-text-secondary);
   font-weight: 400;
 }
+/* error block: a quoted panel, not a saturated slab — failed-bg-subtle,
+ * 1px border, mono body (DESIGN.md v2 §2) */
 .err {
   border: 1px solid var(--color-status-failed-border);
-  border-radius: var(--tor-radius-control);
+  border-radius: var(--tor-radius-card);
   background: var(--color-status-failed-bg-subtle);
   padding: var(--tor-space-3);
 }
@@ -705,9 +704,9 @@ function stepCount(steps: ViewerStep[]): number {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--tor-text-xs);
+  font-family: var(--tor-font-mono);
 }
 .err-msg {
-  font-family: var(--tor-font-ui);
   font-weight: 500;
   color: var(--color-status-failed-text);
 }
@@ -732,8 +731,7 @@ function stepCount(steps: ViewerStep[]): number {
   padding: var(--tor-space-1) var(--tor-space-2);
   display: flex;
   flex-direction: column;
-}
-.row {
+}.row {
   display: flex;
   align-items: center;
   gap: var(--tor-space-3);
@@ -768,10 +766,11 @@ function stepCount(steps: ViewerStep[]): number {
   padding: var(--tor-space-2);
 }
 
-/* link-mode card (unchanged) */
+/* link-mode card */
 .linkcard {
   display: flex;
   gap: var(--tor-space-3);
+  margin: var(--tor-space-2);
   padding: var(--tor-space-4);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-card);

@@ -8,7 +8,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'root', component: () => import('@/views/RootRedirect.vue') },
+    { path: '/', name: 'root', component: () => import('@/views/ProjectsView.vue') },
     {
       path: '/p/:project/testruns',
       name: 'testruns',

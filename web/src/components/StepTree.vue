@@ -111,7 +111,7 @@ const withOpen = computed(() => {
   align-items: baseline;
   gap: 7px;
   padding: 2px 4px;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   cursor: pointer;
   list-style: none;
   font-size: var(--tor-text-sm);
@@ -157,7 +157,7 @@ const withOpen = computed(() => {
   margin: 1px 0 1px 15px;
   padding: 1px 8px;
   border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   color: var(--color-link-text);
   font-size: var(--tor-text-xs);

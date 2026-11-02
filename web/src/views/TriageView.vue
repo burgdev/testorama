@@ -18,6 +18,7 @@ import type { Defect, HistoryItem, ListEnvelope, Mute, TriageSuggestion } from '
 import { humanDuration, relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import StatusChip from '@/components/StatusChip.vue'
+import StatusLabel from '@/components/StatusLabel.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -297,7 +298,6 @@ async function liftMute(m: Mute) {
                 <span class="qkind">{{ selectedSuggestion.kind }} suggestion</span>
                 <StatusChip
                   :status="selectedSuggestion.sampleStatus || 'unknown'"
-                  compact
                 />
               </div>
               <div class="qactions">
@@ -391,10 +391,7 @@ async function liftMute(m: Mute) {
                   :key="h.id"
                   class="arow"
                 >
-                  <StatusChip
-                    :status="h.status"
-                    compact
-                  />
+                  <StatusLabel :status="h.status" />
                   <router-link
                     class="arow-testrun tor-mono"
                     :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.testrun.id }, query: { r: h.id } }"
@@ -563,7 +560,7 @@ async function liftMute(m: Mute) {
 }
 .tab-count {
   padding: 0 7px;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-xs);
   background: var(--color-nav-item-bg-active);
   color: var(--color-nav-item-text-active);
@@ -589,10 +586,11 @@ async function liftMute(m: Mute) {
 .detail,
 .panel {
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
+  border-radius: var(--tor-radius-pane);
   background: var(--color-bg-primary);
   padding: var(--tor-space-3) var(--tor-space-4);
   min-width: 0;
+  box-shadow: var(--tor-shadow-sm);
 }
 .qlist {
   list-style: none;
@@ -609,7 +607,7 @@ async function liftMute(m: Mute) {
   width: 100%;
   padding: var(--tor-space-2);
   border: 0;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: none;
   font: inherit;
   text-align: left;
@@ -694,8 +692,8 @@ async function liftMute(m: Mute) {
   margin: var(--tor-space-2) 0 0;
   padding: var(--tor-space-2);
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-control-radius);
-  background: var(--color-bg-secondary);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-canvas);
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
   max-height: 200px;
@@ -800,7 +798,7 @@ async function liftMute(m: Mute) {
 .qkind {
   padding: 1px 8px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   font-size: 11px;
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -813,7 +811,7 @@ async function liftMute(m: Mute) {
   height: 28px;
   padding: 0 12px;
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
@@ -840,7 +838,7 @@ async function liftMute(m: Mute) {
 }
 .state-chip {
   padding: 1px 8px;
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   font-size: 11px;
   border: 1px solid var(--color-border-default);
   color: var(--color-text-secondary);

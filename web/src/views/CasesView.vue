@@ -10,7 +10,7 @@ import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
 import { relTime } from '@/lib/format'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
-import StatusChip from '@/components/StatusChip.vue'
+import StatusLabel from '@/components/StatusLabel.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -183,10 +183,7 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
             @keydown.enter.prevent="router.push({ name: 'case-detail', params: { project: project, caseId: c.id } })"
           >
             <td>
-              <StatusChip
-                :status="c.currentStatus || 'unknown'"
-                compact
-              />
+              <StatusLabel :status="c.currentStatus || 'unknown'" />
             </td>
             <td class="cname">
               <div class="cname-main">
@@ -269,7 +266,7 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
   height: 32px;
   padding: 0 12px;
   border: 1px solid var(--color-border-default);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
@@ -282,13 +279,15 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
 }
 .tablewrap {
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
+  border-radius: var(--tor-radius-pane);
   overflow-x: auto;
   background: var(--color-bg-primary);
+  box-shadow: var(--tor-shadow-sm);
 }
 .ctable {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--tor-text-sm);
 }
 .ctable th {
@@ -300,7 +299,7 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
   letter-spacing: 0.06em;
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-secondary);
+  background: var(--color-bg-canvas);
   white-space: nowrap;
 }
 .ctable td {
@@ -354,16 +353,16 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
 .flakebar {
   display: inline-block;
   width: 64px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--color-control-bg-hover);
+  height: 3px;
+  border-radius: var(--tor-radius-pill);
+  background: var(--color-border-subtle);
   overflow: hidden;
   vertical-align: middle;
 }
 .flakebar-fill {
   display: block;
   height: 100%;
-  border-radius: 2px;
+  border-radius: var(--tor-radius-pill);
   background: var(--color-status-broken-text);
 }
 .flakebar-fill.zero {
@@ -376,13 +375,14 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
 .badge {
   display: inline-block;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-xs);
   margin-left: 4px;
 }
 .badge.flaky {
   color: var(--color-status-broken-text);
-  background: color-mix(in srgb, var(--color-status-broken-text) 10%, transparent);
+  background: var(--color-status-broken-bg-subtle);
+  border: 1px solid var(--color-status-broken-border);
 }
 .badge.muted {
   color: var(--color-text-muted);

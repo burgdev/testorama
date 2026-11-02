@@ -2,7 +2,7 @@
 /** Live testrun card: identity, lifecycle pulse, counters, freshness. */
 import type { TestRunItem } from '@/api/types'
 import { humanDuration, relTime } from '@/lib/format'
-import StatusChip from './StatusChip.vue'
+import StatusLabel from './StatusLabel.vue'
 import CounterBar from './CounterBar.vue'
 
 defineProps<{ testrun: TestRunItem; now?: number }>()
@@ -19,10 +19,7 @@ const emit = defineEmits<{ open: [id: string] }>()
     @keydown.enter.prevent="emit('open', testrun.id)"
   >
     <header class="card-head">
-      <StatusChip
-        :status="testrun.lifecycle === 'live' ? 'unknown' : (testrun.verdict || 'unknown')"
-        compact
-      />
+      <StatusLabel :status="testrun.lifecycle === 'live' ? 'unknown' : (testrun.verdict || 'unknown')" />
       <span
         v-if="testrun.lifecycle === 'live'"
         class="livetag"
@@ -44,7 +41,7 @@ const emit = defineEmits<{ open: [id: string] }>()
     <CounterBar
       class="card-counters"
       :counts="testrun.counters"
-      :bar-width="'100%'"
+      bar-width="100%"
     />
     <footer class="card-foot tor-nums">
       <span
@@ -72,6 +69,7 @@ const emit = defineEmits<{ open: [id: string] }>()
   background: var(--color-bg-primary);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-card);
+  box-shadow: var(--tor-shadow-sm);
   cursor: pointer;
   min-width: 0;
   transition: border-color var(--tor-motion-fast) var(--tor-ease-out);
@@ -124,10 +122,6 @@ const emit = defineEmits<{ open: [id: string] }>()
 }
 .card-counters {
   align-self: stretch;
-}
-.card-counters :deep(.bar) {
-  height: 8px;
-  border-radius: 4px;
 }
 .card-foot {
   display: flex;

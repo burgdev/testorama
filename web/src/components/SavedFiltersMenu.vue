@@ -264,7 +264,7 @@ const ordered = computed(() => {
   height: var(--tor-control-h);
   padding: 0 var(--tor-control-pad-x);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
@@ -282,10 +282,10 @@ const ordered = computed(() => {
   left: 0;
   width: 360px;
   max-width: calc(100vw - 48px);
-  background: var(--color-bg-raised);
+  background: var(--color-bg-overlay);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 14%);
+  border-radius: var(--tor-radius-popover);
+  box-shadow: var(--tor-shadow-md);
   padding: var(--tor-space-3);
   display: flex;
   flex-direction: column;

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-/** Table skeleton: shape-matched to the testrun table (no spinners in content). */
+/** Table skeleton (no spinners in content): quiet rows on the pane
+ *  surface, opacity shimmer (static under reduced-motion), shape-matched
+ *  to the testrun table. */
 defineProps<{ rows?: number }>()
 const ROWS = 8
 </script>
@@ -36,6 +38,10 @@ const ROWS = 8
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-1);
+  padding: var(--tor-space-2) 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-pane);
+  background: var(--color-bg-primary);
 }
 .skel-row {
   display: grid;
@@ -49,9 +55,9 @@ const ROWS = 8
   opacity: 0.5;
 }
 .skel-block {
-  height: 12px;
-  border-radius: 3px;
-  background: var(--color-control-bg);
+  height: 10px;
+  border-radius: var(--tor-radius-control);
+  background: var(--color-border-subtle);
   animation: skel 1.4s ease-in-out infinite;
 }
 @keyframes skel {

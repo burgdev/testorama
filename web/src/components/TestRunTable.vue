@@ -8,7 +8,7 @@ import { computed, nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { humanDuration, pct, relTime } from '@/lib/format'
-import StatusChip from './StatusChip.vue'
+import StatusLabel from './StatusLabel.vue'
 import CounterBar from './CounterBar.vue'
 import TorIcon from './TorIcon.vue'
 
@@ -165,7 +165,10 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
               />
             </button>
           </th>
-          <th scope="col">
+          <th
+            scope="col"
+            class="num"
+          >
             Duration
           </th>
           <th
@@ -261,10 +264,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
           @focus="focusedRow = i"
         >
           <td>
-            <StatusChip
-              :status="l.verdict || 'unknown'"
-              compact
-            />
+            <StatusLabel :status="l.verdict || 'unknown'" />
           </td>
           <td class="refcell">
             <div class="refstack">
@@ -302,7 +302,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
           <td class="muted tor-nums">
             {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
           </td>
-          <td class="muted tor-nums">
+          <td class="muted tor-mono num">
             {{ duration(l) }}
           </td>
           <td><CounterBar :counts="l.counters" /></td>
@@ -334,15 +334,18 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
 <style scoped>
 .tablewrap {
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
+  border-radius: var(--tor-radius-pane);
   /* QA5: narrow viewports scroll the table horizontally instead of
    * clipping columns (white-space: nowrap cells need the room). */
   overflow-x: auto;
   background: var(--color-bg-primary);
+  /* the list pane lifts off the canvas gutter (DESIGN.md v2 elevation) */
+  box-shadow: var(--tor-shadow-sm);
 }
 .ltable {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--tor-text-sm);
 }
 th {
@@ -354,7 +357,8 @@ th {
   letter-spacing: 0.06em;
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-secondary);
+  /* recessed strip inside the pane (the canvas step of the ramp) */
+  background: var(--color-bg-canvas);
   white-space: nowrap;
 }
 th button {
@@ -427,7 +431,8 @@ tbody tr:last-child td {
   text-overflow: ellipsis;
 }
 .muted {
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 .lifecycle {
   display: inline-flex;
@@ -443,7 +448,7 @@ tbody tr:last-child td {
   margin-left: 6px;
   padding: 0 6px;
   border: 1px solid var(--color-status-failed-border);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: 11px;
   color: var(--color-status-failed-text);
   cursor: help;

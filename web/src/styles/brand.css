@@ -1,18 +1,31 @@
 /**
- * BRAND LAYER (DESIGN.md): thin override at the semantic seam of the
- * Allure web-components variable system. Layer 1 (--palette-*) and the
- * status/intent values stay Allure-true 1:1 (statuses are the shared
- * language of reports, not brand territory); only the brand slots rebound
- * to the Testorama ramp (teal/spring from the logo gradient).
+ * BRAND LAYER (DESIGN.md, token set v2): the Testorama binding at the
+ * semantic seam of the Allure web-components variable system. Layer 1
+ * (--palette-*) stays untouched; statuses stay Allure-true 1:1 except
+ * **broken** (decided override: reddish salmon, lightness-distinct from
+ * failed — never hue-only). Only the brand slots rebound here: surfaces,
+ * borders, text, intent/link/focus/nav, accent, and broken.
  *
- * This file is the authoritative brand binding for the SPA. The same
+ * v2 direction (openspec add-web-brand / design.md): teal-tinted neutrals
+ * (hue ~195, never #000/#fff), a 4-step elevation ramp
+ * (canvas → primary → raised → overlay), a 3-step border scale, and the
+ * teal ramp carrying identity at the interaction points. The same
  * rebinding is injected into the embedded report shell (add-reports lane).
  */
 
-/* brand ramp (from the logo gradient) */
+/* brand ramp (teal from the logo gradient) + spring (live/brand moments
+ * only — never a status hue) */
 :root {
+  --tor-teal-50: #e9f6f6;
+  --tor-teal-100: #cdeaea;
+  --tor-teal-200: #a3d6d7;
+  --tor-teal-300: #6cbcbe;
+  --tor-teal-400: #2f989c;
+  --tor-teal-500: #0a7f86;
   --tor-teal-600: #046c73;
   --tor-teal-700: #03565c;
+  --tor-teal-800: #063a3e;
+  --tor-spring-400: #43d99d;
   --tor-spring-500: #27ca85;
   --tor-spring-600: #1fa96c;
 }
@@ -26,34 +39,80 @@
  * dark selector and comes later) looked correct. Same specificity +
  * later import = our binding wins in both schemes. */
 :root:not([data-theme='dark']) {
+  /* elevation: recessed gutter → pane → raised card → overlay */
+  --color-bg-canvas: #e8edee;
+  --color-bg-primary: #f6f8f8;
+  --color-bg-raised: #fcfdfd;
+  --color-bg-overlay: #ffffff;
+  --color-border-subtle: #e3e8e8;
+  --color-border-default: #cdd5d5;
+  --color-border-strong: #aab5b5;
+  --color-text-primary: #15201f;
+  --color-text-secondary: #46514f;
+  --color-text-muted: #6b7675;
+
+  /* teal accent roles */
   --color-intent-primary-bg: var(--tor-teal-600);
   --color-intent-primary-bg-hover: #035b62;
   --color-intent-primary-bg-active: var(--tor-teal-700);
-  --color-intent-primary-text: var(--tor-teal-700);
   --color-intent-primary-on-bg: #f4fbfa;
+  --color-intent-primary-text: var(--tor-teal-700);
+  --color-accent-bg-subtle: color-mix(in oklab, var(--tor-teal-600) 10%, transparent);
+  --color-accent-border: color-mix(in oklab, var(--tor-teal-600) 32%, transparent);
   --color-link-text: var(--tor-teal-600);
   --color-link-text-hover: var(--tor-teal-700);
   --color-link-text-active: var(--tor-teal-700);
   --color-focus-ring: var(--tor-teal-600);
-  --color-nav-item-bg-active: color-mix(in oklab, var(--tor-teal-600) 12%, transparent);
+  --color-nav-item-bg-active: color-mix(in oklab, var(--tor-teal-500) 16%, transparent);
   --color-nav-item-bg-active-hover: color-mix(in oklab, var(--tor-teal-600) 18%, transparent);
   --color-nav-item-text-active: var(--tor-teal-700);
   --color-nav-item-icon-active: var(--tor-teal-700);
+
+  /* broken → reddish salmon, lightness-distinct from failed (NOT amber).
+   * The only status override: every other status role stays Allure-true. */
+  --color-status-broken-text: #a23b38;
+  --color-status-broken-bg: #c25450;
+  --color-status-broken-bg-subtle: #fbeceb;
+  --color-status-broken-border: #e8c4c0;
+  --color-status-broken-on-bg: #fef4f3;
+  --color-status-broken-chart-fill: #c25450;
 }
 
 /* brand slots — DARK (selector matches Allure's dark block exactly). */
 :root[data-theme='dark'] {
+  --color-bg-canvas: #0e1414;
+  --color-bg-primary: #141b1b;
+  --color-bg-raised: #1b2424;
+  --color-bg-overlay: #212c2c;
+  --color-border-subtle: #253030;
+  --color-border-default: #324040;
+  --color-border-strong: #475858;
+  --color-text-primary: #e8eeed;
+  --color-text-secondary: #aab4b3;
+  --color-text-muted: #7c8887;
+
+  /* spring carries the interaction accent on dark */
   --color-intent-primary-bg: var(--tor-spring-600);
   --color-intent-primary-bg-hover: #23b679;
   --color-intent-primary-bg-active: #1a9665;
-  --color-intent-primary-text: var(--tor-spring-500);
   --color-intent-primary-on-bg: #06251a;
+  --color-intent-primary-text: var(--tor-spring-500);
+  --color-accent-bg-subtle: color-mix(in oklab, var(--tor-spring-500) 12%, transparent);
+  --color-accent-border: color-mix(in oklab, var(--tor-spring-500) 34%, transparent);
   --color-link-text: var(--tor-spring-500);
-  --color-link-text-hover: #43d99d;
-  --color-link-text-active: #43d99d;
+  --color-link-text-hover: var(--tor-spring-400);
+  --color-link-text-active: var(--tor-spring-400);
   --color-focus-ring: var(--tor-spring-500);
   --color-nav-item-bg-active: color-mix(in oklab, var(--tor-spring-500) 14%, transparent);
   --color-nav-item-bg-active-hover: color-mix(in oklab, var(--tor-spring-500) 20%, transparent);
   --color-nav-item-text-active: var(--tor-spring-500);
   --color-nav-item-icon-active: var(--tor-spring-500);
+
+  /* broken → lightness-lifted salmon, distinct from dark-theme failed */
+  --color-status-broken-text: #e68a80;
+  --color-status-broken-bg: #8f4a44;
+  --color-status-broken-bg-subtle: #33211f;
+  --color-status-broken-border: #5c332f;
+  --color-status-broken-on-bg: #2a1917;
+  --color-status-broken-chart-fill: #8f4a44;
 }

@@ -11,6 +11,7 @@ import { api } from '@/api/client'
 import type { TestRunDetail, ListEnvelope, ReportStatus, ResultItem } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import StatusChip from '@/components/StatusChip.vue'
+import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -567,10 +568,7 @@ onMounted(() => {
                   @keydown.enter.prevent="openResult(r)"
                 >
                   <td>
-                    <StatusChip
-                      :status="r.status"
-                      compact
-                    />
+                    <StatusLabel :status="r.status" />
                   </td>
                   <td class="rname">
                     <div class="rname-main">
@@ -584,7 +582,7 @@ onMounted(() => {
                       {{ r.message }}
                     </div>
                   </td>
-                  <td class="tor-nums rdur">
+                  <td class="tor-mono rdur">
                     {{ humanDuration(r.duration) }}
                   </td>
                   <td class="tor-nums rwhen">
@@ -919,7 +917,7 @@ onMounted(() => {
 .prop-chip {
   padding: 1px 8px;
   border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   font-size: 11px;
   color: var(--color-text-secondary);
@@ -1023,8 +1021,9 @@ onMounted(() => {
   min-width: 0;
   overflow-x: auto;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
+  border-radius: var(--tor-radius-pane);
   background: var(--color-bg-primary);
+  box-shadow: var(--tor-shadow-sm);
 }
 .rtablewrap .rtable {
   border: 0;
@@ -1032,18 +1031,19 @@ onMounted(() => {
 .result-pane {
   position: sticky;
   top: var(--tor-space-4);
-  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 88px);
   display: flex;
   flex-direction: column;
   min-width: 0;
   /* One solid surface, never a floating overlay: the pane reads as a
-   * panel of the page, opaque in both themes (user report: "no
-   * background"). */
-  padding: var(--tor-space-2);
+   * panel of the page, opaque in both themes, lifting off the gutter
+   * with the sm shadow (DESIGN.md v2 elevation). The pane component
+   * manages its own padding (raised header runs edge to edge). */
+  padding: 0;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
+  border-radius: var(--tor-radius-pane);
   background: var(--color-bg-primary);
-  box-shadow: 0 1px 8px rgb(0 0 0 / 8%);
+  box-shadow: var(--tor-shadow-sm);
   overflow: hidden;
 }
 /* deep-link resolution states: loading / honest miss / fetch error */
@@ -1071,7 +1071,7 @@ onMounted(() => {
 }
 .pane-state-btn {
   border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-control-radius);
+  border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
@@ -1093,8 +1093,9 @@ onMounted(() => {
   width: min(720px, 94vw);
   max-height: 86vh;
   padding: var(--tor-space-3);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-raised);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--tor-shadow-overlay);
   display: flex;
   flex-direction: column;
   overflow: auto;
@@ -1110,7 +1111,10 @@ onMounted(() => {
   outline-offset: -2px;
 }
 tr.open td {
-  background: var(--color-nav-item-bg-active);
+  background: var(--color-accent-bg-subtle);
+}
+tr.open .rname-main {
+  color: var(--color-intent-primary-text);
 }
 .results-count {
   color: var(--color-text-muted);
@@ -1128,7 +1132,7 @@ tr.open td {
   gap: 6px;
   padding: 3px 10px;
   border: 1px solid var(--tor-chip-border);
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
   color: var(--color-text-secondary);
   font: inherit;
@@ -1170,12 +1174,10 @@ tr.open td {
 }
 .rtable {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--tor-text-sm);
   background: var(--color-bg-primary);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  overflow: hidden;
 }
 .rtable th {
   text-align: left;
@@ -1185,7 +1187,7 @@ tr.open td {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   padding: 8px 12px;
-  background: var(--color-bg-secondary);
+  background: var(--color-bg-canvas);
   border-bottom: 1px solid var(--color-border-subtle);
 }
 .rtable td {
@@ -1215,8 +1217,9 @@ tr.open td {
 }
 .rdur,
 .rwhen {
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .badges {
   white-space: nowrap;
@@ -1225,7 +1228,7 @@ tr.open td {
   display: inline-block;
   padding: 0 7px;
   margin-left: 4px;
-  border-radius: 999px;
+  border-radius: var(--tor-radius-control);
   font-size: var(--tor-text-xs);
   border: 1px solid var(--tor-chip-border);
   color: var(--color-text-secondary);
