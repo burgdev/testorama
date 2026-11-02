@@ -66,6 +66,9 @@ builds:
         github.com/burgdev/testorama/internal/version.Version=v{{ .Version }}
 
 archives:
+    extra_files:
+      - src: examples/clients/testo.sh
+
   - id: testorama
     ids:
       - testorama

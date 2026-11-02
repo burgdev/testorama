@@ -320,3 +320,26 @@ prefix.
   when to prefer it over `testo run`
 - [Upload results](upload-results.md) — the one-shot batch lane
 - The API these commands ride: `testo admin openapi`
+
+## Minimal bash client: `testo.sh`
+
+`examples/clients/testo.sh` is the no-binary escape hatch — plain `bash`
+plus `curl` **or** `wget` (auto-detected) and `zip`. Two modes:
+
+```sh
+TESTORAMA_API_URL=http://testorama:8080 \
+TESTORAMA_PROJECT=acme TESTORAMA_TESTRUN_REF=ci#42 \
+TESTORAMA_API_KEY=tk_... \
+  testo.sh upload allure-results        # one-shot; the run finishes
+
+  testo.sh watch  allure-results        # poll; live uploads while tests
+                                        # run; a final upload on exit
+                                        # finishes the run
+```
+
+Optional env: `TITLE`, `QUIET` (debounce seconds), `POLL`. Auth is the
+same `Authorization: Bearer` key as the CLI. It is safe to re-run:
+uploads are idempotent (the server content-hash dedupes), and finished
+runs simply grow their counters on later files — the same semantics the
+full clients ride. The script ships in the release archive next to
+`testo-client`.
