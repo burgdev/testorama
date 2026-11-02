@@ -1,14 +1,72 @@
-# Testorama
+<p align="center">
+  <img src="docs/assets/logo.svg" width="96" alt="Testorama logo" />
+  <br />
+  <strong>Testorama</strong>
+</p>
 
-Self-hosted, Allure-native test results platform: aggregate every run, query anything,
-watch test runs live, embed Allure reports, extend with plugins. One small Go binary —
-SQLite by default, Postgres + S3 when you grow.
+<p align="center">Self-hosted test results — every run, every case, one place.</p>
 
-* [PRODUCT.md](PRODUCT.md) — what it is, for whom, positioning, principles
-* [DESIGN.md](DESIGN.md) — design system: brand tokens, logo rules, UX principles
-* [Docs](https://burgdev.github.io/testorama/) — quickstart, how-tos, reference
-* [Architecture & specs](docs/explanation/) — decision log + the 13-part spec suite
-* Status: implementation tracked as [OpenSpec changes](openspec/changes/README.md)
+---
 
-AGPL-3.0 core (plugin exception, Apache-2.0 SDK). "Allure" is qameta's trademark;
-Testorama is Allure-compatible, not affiliated.
+> ⚠️ **Alpha.** Testorama is pre-release software: APIs and configuration
+> will still change, and instances should expect to rebuild their data
+> between versions. Try it, break it, tell us how.
+
+Testorama collects your test results, makes them searchable and live, and
+shows them the way your team already reads them — **Allure**. One small Go
+binary: SQLite by default, Postgres and S3 when you grow.
+
+## What you get
+
+- **Allure, served** — your results render in an embedded Allure viewer,
+  per run and per test. No report generation step, nothing to re-run.
+- **Live test runs** — watch runs stream in over SSE: results land,
+  counters move, broken runs turn red while CI is still running.
+- **Query anything** — a filter builder over every field (labels,
+  environment, params, timing, verdicts) with RSQL under the hood.
+- **Triage that sticks** — flaky detection, retry chains, mute noise,
+  group failures into defects and track them to fixed.
+- **Trend metrics** — duration, pass rate, any attachment-carried metric
+  per case, plotted over time.
+- **Links & templates** — `{branch}`, `{env.*}`, any property rendered
+  into commit links, tracker issues, dashboards.
+- **Built for CI** — `testo run/watch/upload` for every pipeline,
+  resumable large-artifact uploads, a zero-dependency curl uploader, and
+  ingest straight from a mounted volume.
+- **For LLM agents too** — a built-in MCP server (`testo mcp`) that lets
+  coding agents read runs, drill into failures, and triage.
+
+## Quick start
+
+```bash
+# from source (Go 1.24+)
+just build
+
+# start a server — loopback, no auth, free port, prints the URL
+./bin/testorama serve
+
+# push your Allure results
+./bin/testorama upload --url http://127.0.0.1:PORT --project my-project \
+    --testrun-ref "$(git rev-parse --short HEAD)" path/to/allure-results/
+```
+
+Open the printed URL, click through to your project — done. Authentication,
+TLS, Postgres, S3 and quotas are one config file away
+([configuration](https://burgdev.github.io/testorama/how-to/configuration/)).
+
+## Learn more
+
+- [Documentation](https://burgdev.github.io/testorama/) — quickstart,
+  how-tos, reference
+- [CLI handbook](https://burgdev.github.io/testorama/how-to/cli/) — run,
+  watch, upload, query, triage from the terminal
+- [CI uploads](https://burgdev.github.io/testorama/how-to/ci-upload/) —
+  curl, CLI, or the [GitHub Action](.github/actions/upload/)
+
+---
+
+**Developing** — build, test, and release mechanics live in
+[DEVELOPMENT.md](DEVELOPMENT.md).
+
+AGPL-3.0 core (plugin exception, Apache-2.0 SDK). "Allure" is qameta's
+trademark; Testorama is Allure-compatible, not affiliated.
