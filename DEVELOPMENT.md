@@ -293,3 +293,7 @@ $ git-cliff --config .cliff/cliff-api.toml --unreleased    # domain filter
   return post-1.0.)
 - Demo port is 8670 (`DEMO_PORT` overrides); tailscale-style binds need
   `DEMO_ADDR=0.0.0.0:…` + `TESTORAMA_AUTH_INSECURE_BIND=1`.
+- **Squash-at-quiescence list** (non-bisectable pairs — atomic, fix by
+  squashing when no lane writes): `505b2b8`+`1174160` (event constants),
+  `d5060f0`+`c73dbad` (user WIP pair; ReportSnapshotProp definition
+  split). Do it at first-release prep at the latest.
