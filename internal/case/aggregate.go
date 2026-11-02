@@ -432,7 +432,7 @@ func (m *Maintainer) emitStatusChanged(ctx context.Context, tx *sql.Tx, emit fun
 	if kind != KindFlaky {
 		payload["from"] = from // "" only for new_failure (first sighting)
 	}
-	if err := emit(events.New(events.CaseStatusChanged, projectID, testRunID, payload)); err != nil {
+	if err := emit(events.New(events.TestCaseStatusChanged, projectID, testRunID, payload)); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, m.db.Rebind(`

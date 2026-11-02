@@ -14,17 +14,17 @@ import (
 
 // Event types written by the data plane (canonical names).
 const (
-	ProjectCreated     = "project.created"
-	TestRunStarted     = "testrun.started"
-	TestRunFinished    = "testrun.finished" // reason: explicit|implicit-batch|heartbeat|timeout
-	ResultIngested     = "result.ingested"
-	CaseFirstSeen      = "case.first_seen"
-	CaseStatusChanged  = "case.status_changed" // kind: regression|new_failure|recovered|flaky (canonical order, spec 01)
-	AttachmentStored   = "attachment.stored"
-	IngestQuarantine   = "ingest.quarantine"
-	StorageDiskAlarm   = "storage.disk_alarm"
-	TestRunClosedEvent = "testrun.closed"
-	JobFinished        = "job.finished" // background job registry (spec 09); payload carries outcome + duration + summary
+	ProjectCreated        = "project.created"
+	TestRunStarted        = "testrun.started"
+	TestRunFinished       = "testrun.finished" // reason: explicit|implicit-batch|heartbeat|timeout
+	ResultIngested        = "result.ingested"
+	TestCaseFirstSeen     = "testcase.first_seen"
+	TestCaseStatusChanged = "testcase.status_changed" // kind: regression|new_failure|recovered|flaky (canonical order, spec 01)
+	AttachmentStored      = "attachment.stored"
+	IngestQuarantine      = "ingest.quarantine"
+	StorageDiskAlarm      = "storage.disk_alarm"
+	TestRunClosedEvent    = "testrun.closed"
+	JobFinished           = "job.finished" // background job registry (spec 09); payload carries outcome + duration + summary
 )
 
 // TestRunFinished reasons (normative set).
