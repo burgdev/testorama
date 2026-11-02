@@ -296,4 +296,17 @@ $ git-cliff --config .cliff/cliff-api.toml --unreleased    # domain filter
 - **Squash-at-quiescence list** (non-bisectable pairs — atomic, fix by
   squashing when no lane writes): `505b2b8`+`1174160` (event constants),
   `d5060f0`+`c73dbad` (user WIP pair; ReportSnapshotProp definition
-  split). Do it at first-release prep at the latest.
+  split), and the window `7d2e253..c377c21` (streaming swept the verdict
+  junit_test pin two commits before model.Counts.NewFails existed; the
+  verdict commit missed routes_templates + its ~14-file consumer layer,
+  which the mislabeled docs catch-all `c377c21` then absorbed along with
+  a stray streaming IT — every interior tree is red; catch-up #5). Do it
+  at first-release prep at the latest.
+- **Shared-file rule** (catch-up #5 root cause — three entanglement
+  incidents: cfgfile, junit_test, routes_templates/model): lane briefs
+  MUST declare shared-file touchpoints (files another lane's zone owns
+  or that carry another lane's content). Before any pathspec commit,
+  diff every file outside the lane's declared zone and ask whose content
+  it carries; if it's foreign, either stage it with the owner's commit
+  or restore it — never guess. When a lane finishes, its final message
+  must enumerate every touched file including files outside its zone.
