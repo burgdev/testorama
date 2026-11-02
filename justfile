@@ -278,7 +278,7 @@ _demo-serve:
     fi
     @go build -o .demo/testorama ./cmd/testorama
     @echo "demo: starting server at {{demo_base}} — auth=none (loopback only), sqlite+fs under .demo/, log .demo/serve.log"
-    @(TESTORAMA_ADDR=127.0.0.1:{{demo_port}} \
+    @(TESTORAMA_ADDR=${DEMO_ADDR:-127.0.0.1:{{demo_port}}} \
         TESTORAMA_DB=sqlite://.demo/testorama.db \
         TESTORAMA_STORAGE=fs://.demo/data \
         TESTORAMA_AUTH=none \
