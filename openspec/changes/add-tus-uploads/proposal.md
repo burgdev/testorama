@@ -1,7 +1,7 @@
 ## Why
 
 Large artifacts (video recordings, traces, dumps) over flaky links need
-byte-resumable uploads; retry-the-batch is wrong above ~20MB. tusd embedded as
+byte-resumable uploads; retry-the-batch is wrong above ~10MB. tusd embedded as
 a library (user decision) gives the battle-tested tus protocol — chunks,
 offsets, checksums, expiration — as an http.Handler on our mux; tusgo is the
 client for `testo`. Single binary preserved.
@@ -16,7 +16,7 @@ client for `testo`. Single binary preserved.
 - CompleteUploads consumer: sha256 the finished file → PutIfAbsent (same
   content-addressed store, dedup + ledger) → attachments row → same post-commit
   pipeline (events, metrics hook). Staging cleaned after ingest.
-- Client: `testo upload`/`watch` route files >20MB (tunable) through tusgo;
+- Client: `testo upload`/`watch` route files >10MB (tunable) through tusgo;
   smaller files stay on the batch POST (journal retry — correct for small/many).
 - Middleware audit: every ResponseWriter wrapper gains Unwrap() (tusd v2
   ResponseController requirement); add if missing.
