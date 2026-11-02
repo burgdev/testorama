@@ -6,6 +6,10 @@
  * not implement it, so importing the package in tests explodes before
  * any test runs. The stub answers "no preference" for everything,
  * which keeps chart sizing code on its fallback paths.
+ *
+ * ResizeObserver: echarts' VChart (MetricPlot) observes its container at
+ * MOUNT time (autoresize) — jsdom lacks it. A no-op observer keeps the
+ * mount path alive; sizing assertions never run against jsdom anyway.
  */
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
   window.matchMedia = ((query: string) => ({
@@ -18,4 +22,13 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
     removeEventListener: () => {},
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia
+}
+
+if (typeof window !== 'undefined' && typeof window.ResizeObserver !== 'function') {
+  class RO {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  window.ResizeObserver = RO as unknown as typeof window.ResizeObserver
 }

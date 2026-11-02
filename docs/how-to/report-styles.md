@@ -1,0 +1,132 @@
+# Report styles
+
+How the `/testruns/{id}/report/` namespace works: which style serves at
+which path, the hash semantics of the composed (testorama) style, how
+before/after fixture stages reach the report, and how future styles join
+the namespace.
+
+## The style namespace
+
+A run's report is a namespace of STYLES — short nouns, one route segment
+each:
+
+| Path | Serves |
+| --- | --- |
+| `/testruns/{id}/report/` | The **default**: an uploaded report-snapshot artifact when the run carries one (zip download), else the **testorama** style served directly — no redirect |
+| `/testruns/{id}/report/testorama/` | **testorama** — Testorama's composed report view (tree + results list + the tabbed test detail) |
+| `/testruns/{id}/report/awesome/` | **awesome** — the vendored Allure Awesome app, always available (an artifact takeover never hides it) |
+| `/testruns/{id}/report/compare-awesome-testorama/` | **compare-awesome-testorama** — dev-only parity page: awesome and testorama side-by-side, same `#rid` (the `compare` segment alone is **reserved** for future comparison features and 404s as an unknown style) |
+| anything else | 404 naming the known styles |
+
+Both styles share one synthesized dataset: data files
+(`widgets/*.json`, `data/test-results/*.json`, `data/attachments/*`)
+answer identically — bytes and ETag — under either style prefix, and the
+awesome style keeps the `?dims=` filtered synthesis
+([results-tree how-to](results-tree.md)) and the metric
+augmentation hook unchanged.
+
+Unknown styles 404 rather than falling back onto a default: a typo'd
+style should be discoverable, and future styles (`table`, `agent`, …)
+join as additive route segments without touching the others — one
+`case` in `routes_reports.go`'s style dispatch plus a client route.
+
+## The testorama style's hash semantics
+
+The composed view is deep-route mounted (the server serves the SPA shell
+at the style path; the app router resolves the view). Its URL grammar
+matches Awesome's own:
+
+- **no hash** — the full report: tree sidebar (group by suites /
+  behaviors / packages / any label key), the selected group's results
+  list, nothing selected yet. Tree levels cap at 200 children (1000
+  max): a truncated level shows a *showing N of M* indicator with a
+  load-more affordance on **both** surfaces (the tree sidebar and the
+  results list) — never a silent truncation.
+- **`#rid`** — the full report WITH that test selected. The rid resolves
+  through the loaded list when possible, else a one-row `id==` fetch
+  (deep links work beyond the first page).
+- **`?layout=single#rid`** — detail-only: the same composed detail
+  component, standalone at full width.
+
+Selecting a test updates the hash via `replaceState` — deep-linkable
+without history spam. The same view renders in the report dialog (full
+layout, or single layout when expanded from a result pane): one
+implementation, three mounts — pane, dialog, standalone URL.
+
+The detail's tabs:
+
+- **Overview** — properties, links, error, and ALL THREE stage groups:
+  *Set up* (`beforeStages`), *Test body* (the run steps), *Tear down*
+  (`afterStages`), each with its own steps recursion and inline
+  attachment opens.
+- **History** — the case's attempts across runs, fetched server-side
+  from the case history API; status chips drive the server-side filter
+  (multiple chips OR — a result has one status, so ANDing two would
+  match zero rows). The result's dimension chips (labels/params/env)
+  render as context.
+- **Retries** — the same-run attempt chain.
+- **Metrics** — the case's series per reported metric (this result's
+  points highlighted) with a link to the full case metrics.
+- **Attachments** — every attachment of the result in one list
+  (result-level and stage/step-nested, deduped by blob id).
+
+## Before/after stages (setup and teardown)
+
+Allure adapters record fixture setup/teardown as **containers** or
+report-entity stages; Testorama's result model stores the test body
+steps only. Producers that want stages ride them through the result
+file's `steps` field as the **staged carrier**:
+
+```json
+{
+  "steps": {
+    "testStage":    [ {"name": "open dashboard", "status": "passed"} ],
+    "beforeStages": [ {"name": "session", "status": "passed",
+                        "steps": [ … ],
+                        "attachments": [ {"name": "init.json", "source": "…", "type": "application/json"} ] } ],
+    "afterStages":  [ … ]
+  }
+}
+```
+
+- A classic `steps` ARRAY parses exactly as before — existing uploads
+  are byte-identical.
+- With the carrier, synthesis splits the groups into the detail doc's
+  `steps` / `setup` / `teardown`, and BOTH styles render all three
+  (Awesome's own *Set up* / *Tear down* sections read the same fields).
+- Stage attachment refs must also appear in the result-level
+  `attachments` array (the model's only attachment concept) so the
+  ingest links their bytes.
+
+The demo suite produces the carrier for real
+(`examples/python/conftest.py` folds each result's allure-pytest
+containers into its result file at session finish); the
+`dashboard_session` fixture on `test_cart_export_csv` is the stage-rich
+demo result.
+
+## The compare page (dev-only)
+
+`/testruns/{id}/report/compare-awesome-testorama/` renders the two
+styles side-by-side on one shared `#rid` — functional parity, not pixel
+parity. It is a development tool (not part of product navigation):
+trivially removable, two frames and a header.
+
+Hash sharing, honestly: a frame's `replaceState`/`hashchange` never
+fires the parent's `hashchange`, so the two real channels are the
+address bar (a parent hash change re-boots both frames on the new
+`#rid`) and our composed view, which posts its selection to the parent
+(re-booting the awesome frame onto it, without rebooting itself). The
+vendored awesome app cannot post back — clicks inside it do not sync
+out, by design (never forked).
+
+## Serving contract notes
+
+- The style paths sit behind the same viewer guard as the pre-namespace
+  mount (`testRuns:read`, project isolation) — auth precedes any style
+  dispatch or synthesis.
+- The testorama style root serves the SPA shell with the app shell's
+  exact CSP/cache headers (`script-src 'self'`, nosniff, revalidate) —
+  the nonce'd inline-boot contract is the AWESOME shell's, unchanged.
+- Traversal probes below the mount (incl. `%2e%2e`-escaped forms) are
+  rejected with 400 before any style-dependent branch, exactly as
+  before.

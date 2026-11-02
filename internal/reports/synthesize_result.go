@@ -156,7 +156,10 @@ func (s *Synthesizer) AttachmentsFor(ctx context.Context, project, testRun, resu
 			Size:   a.Size,
 			Hash:   a.Hash,
 			Missed: a.Missing,
-			URL:    "/testruns/" + testRun + "/report/data/attachments/" + a.Hash,
+			// URL under the AWESOME style prefix (D0.4 relocated the
+			// pre-namespace mount; data files answer under both styles — the
+			// awesome prefix keeps these URLs on the vendored mount's contract).
+			URL: "/testruns/" + testRun + "/report/awesome/data/attachments/" + a.Hash,
 		})
 	}
 	return out, nil

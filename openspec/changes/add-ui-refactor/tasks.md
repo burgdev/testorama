@@ -126,14 +126,24 @@ pathspec commit; 142/142 web):
 
 ## Report styles (D0.4, this lane)
 
+REVIEW FIX PASS (verdict FIX FIRST, 2 HIGH + 2 MED + lows): history
+multi-status chips join with ',' (RSQL OR — ';' ANDs to zero rows) +
+multi-chip spec; truncated tree levels surface showing-N-of-M +
+load-more on both surfaces (sidebar + list); ReportStyleView declares
+the dialog's testrun-id prop (route fallback); compare page sync via
+postMessage (comments were false as written); group_by switch clears
+the stale list (select(null)); custom-label typing debounced ~300ms;
+dead testoramaStyleHref removed; the parity page renamed to
+`/report/compare-awesome-testorama/` everywhere ('compare' reserved).
+
 - [x] 3.1 Style routing (routes_reports.go): /report/testorama/ (SPA
       shell at the style root + data files below it), /report/awesome/
       (the pre-namespace mount relocated — data files + augmentation
       hook unchanged), base /report/ = artifact takeover else the
-      testorama style SERVED DIRECTLY (no redirect), /report/compare/
-      (SPA shell), unknown style 404 naming the namespace; traversal
-      guard hoisted before style dispatch; takeover sub-paths still 404
-      naming the snapshot
+      testorama style SERVED DIRECTLY (no redirect),
+      /report/compare-awesome-testorama/ (SPA shell), unknown style 404
+      naming the namespace; traversal guard hoisted before style
+      dispatch; takeover sub-paths still 404 naming the snapshot
 - [x] 3.2 Style e2e (it_report_styles_test.go): routing matrix (testorama
       vs awesome vs base-direct vs compare vs unknown), SPA-shell CSP
       contract identical to GET /, data files byte-identical under both
@@ -166,8 +176,9 @@ pathspec commit; 142/142 web):
       preselected result for pane expand); pane/dialog/standalone share
       the composed components; the dialog iframe retires (ReportViewer
       survives on the compare page)
-- [x] 3.8 Compare page: /report/compare/ two frames on one #rid (dev
-      parity tool, not in product nav)
+- [x] 3.8 Compare page: /report/compare-awesome-testorama/ two frames
+      on one #rid (dev parity tool, not in product nav; 'compare' alone
+      stays reserved)
 - [x] 3.9 Web specs: reportStyleView.spec (hash semantics, layouts,
       embedded mode, compare frames, URL lib) 8/8; composedResultDetail
       extended (stage groups, tabs, history server-side + chips,

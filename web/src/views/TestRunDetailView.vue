@@ -55,7 +55,13 @@ const reportError = ref('')
  *  in-place — run-level 'Open report' and the pane's expand both land
  *  here. Null = closed; the route never changes, so the runs context
  *  (filters, selection, scroll) is exactly as it was on close. */
-const reportDialog = ref<{ src: string; title: string; externalHref: string } | null>(null)
+const reportDialog = ref<{
+  testrunId: string
+  layout: 'full' | 'single'
+  resultId?: string
+  title: string
+  externalHref: string
+} | null>(null)
 
 let seq = 0
 let rseq = 0
@@ -191,23 +197,25 @@ const reportHref = computed(() => {
 })
 const reportIsExternal = computed(() => report.value?.mode === 'link')
 
-/** run-level report dialog: the wrapped viewer on the full report. The
- *  external-link button in the dialog carries the canonical /report/ URL
- *  (same render, standalone). */
+/** run-level report dialog: the composed style view (tree + list +
+ *  detail — D0.4: the dialog body is OUR report, not an iframe of the
+ *  vendored app). The external-link button carries the canonical
+ *  /report/ URL (same view, standalone). */
 function openReportDialog() {
   if (!reportHref.value || reportIsExternal.value) return
   const title = testrun.value?.title || testrun.value?.externalRef || testrunId.value
   reportDialog.value = {
-    src: reportHref.value,
+    testrunId: testrunId.value,
+    layout: 'full',
     title,
     externalHref: canonicalReportUrl(testrunId.value),
   }
 }
 
-/** pane expand (per-result): the same dialog on the viewer's native
- *  single-test route. */
-function openResultDialog(t: { src: string; title: string; externalHref: string }) {
-  reportDialog.value = t
+/** pane expand (per-result): the same dialog on the single-test layout —
+ *  the composed detail standalone, full width. */
+function openResultDialog(t: { testrunId: string; resultId: string; title: string; externalHref: string }) {
+  reportDialog.value = { ...t, layout: 'single' }
 }
 
 // --- per-result viewer pane (add-ui-refactor: one viewer, single-test
@@ -775,7 +783,9 @@ onMounted(() => {
            render the wrapped viewer here, in-place (context preserved). -->
       <ReportDialog
         v-if="reportDialog"
-        :src="reportDialog.src"
+        :testrun-id="reportDialog.testrunId"
+        :layout="reportDialog.layout"
+        :result-id="reportDialog.resultId"
         :title="reportDialog.title"
         :external-href="reportDialog.externalHref"
         @close="reportDialog = null"

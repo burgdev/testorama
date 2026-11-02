@@ -62,6 +62,25 @@ export const routes: RouteRecordRaw[] = [
     name: 'testrun-detail',
     component: () => import('@/views/TestRunDetailView.vue'),
   },
+  // The report style namespace (add-ui-refactor D0.4) is DEEP-ROUTE
+  // mounted: the server serves the SAME SPA shell at these paths
+  // (routes_reports.go), the router resolves the style view here. The
+  // hash (#rid) and ?layout=single are the view's own semantics.
+  {
+    path: '/testruns/:testrunId/report',
+    name: 'report-style',
+    component: () => import('@/views/ReportStyleView.vue'),
+  },
+  {
+    path: '/testruns/:testrunId/report/testorama',
+    name: 'report-style-testorama',
+    component: () => import('@/views/ReportStyleView.vue'),
+  },
+  {
+    path: '/testruns/:testrunId/report/compare-awesome-testorama',
+    name: 'report-compare',
+    component: () => import('@/views/ReportCompareView.vue'),
+  },
   {
     path: '/projects/:project/defects',
     name: 'defects',

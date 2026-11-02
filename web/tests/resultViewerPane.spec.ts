@@ -149,20 +149,23 @@ describe('ResultViewerPane (composed detail, D0.3)', () => {
     w.unmount()
   })
 
-  it('the hand-built pane is retired: no tab bar, no custom steps/facts widgets', async () => {
+  it('the composed detail carries the D0.4 tab bar (Overview/History/Retries/Metrics/Attachments); no custom steps/facts widgets', async () => {
     const w = await mountPane()
-    expect(w.find('[role="tablist"]').exists()).toBe(false)
+    const tabs = w.find('[role="tablist"]')
+    expect(tabs.exists()).toBe(true)
+    expect(tabs.find('[data-testid="detail-tab-overview"]').exists()).toBe(true)
     expect(w.findComponent({ name: 'StepTree' }).exists()).toBe(false)
     w.unmount()
   })
 
-  it('expand emits the dialog target: full-report single-test deep-link + canonical external link', async () => {
+  it('expand emits the dialog target: single-test layout on the composed style + canonical external link', async () => {
     const w = await mountPane()
     w.find('[data-testid="pane-expand"]').trigger('click')
     const emitted = w.emitted('expand')
     expect(emitted).toHaveLength(1)
     expect(emitted![0][0]).toEqual({
-      src: `/testruns/${TESTRUN}/report/#${result.id}`,
+      testrunId: TESTRUN,
+      resultId: result.id,
       title: 'test_login_succeeds',
       externalHref: `/testruns/${TESTRUN}/report/`,
     })

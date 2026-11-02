@@ -1,24 +1,31 @@
 <script setup lang="ts">
 /**
- * ReportDialog (openspec add-ui-refactor): the report viewer opens
- * IN-PLACE — a near-full-viewport overlay around the wrapped viewer
- * (ReportViewer), never a navigation. The runs context (filters,
- * selection, scroll) survives untouched: opening and closing only mounts
- * and unmounts this overlay, the route never changes.
+ * ReportDialog (openspec add-ui-refactor, D0.4): the report opens
+ * IN-PLACE — a docked split panel (default) or the fullscreen overlay —
+ * and its BODY is the composed style view (ReportStyleView: tree + list
+ * + the tabbed detail; one implementation, three mounts — pane, dialog,
+ * standalone style URL). The runs context (filters, selection, scroll)
+ * survives untouched: opening and closing only mounts and unmounts this
+ * overlay, the route never changes.
  *
- * Chrome (D0.2 — TestOps glue lives AROUND the viewer): fullscreen
- * toggle, external-link button (canonical report URL, target=_blank) and
- * close. Esc closes; focus moves into the dialog on open and returns to
- * the opener on close.
+ * Chrome (D0.2 — TestOps glue lives AROUND the view): fullscreen toggle,
+ * external-link button (canonical report URL, target=_blank) and close.
+ * Esc closes; focus moves into the dialog on open and returns to the
+ * opener on close. Pane-expand opens the same dialog with
+ * layout=single + the result preselected (the detail, full width).
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
-import ReportViewer from './ReportViewer.vue'
+import ReportStyleView from '@/views/ReportStyleView.vue'
 
 const props = defineProps<{
-  /** the viewer mount URL (same-origin) */
-  src: string
-  /** dialog accessible name / viewer frame title */
+  /** the testrun whose report renders (the composed style view body) */
+  testrunId: string
+  /** full report (tree + list + detail) or single-test detail-only */
+  layout?: 'full' | 'single'
+  /** layout=single preselection (the pane-expand target) */
+  resultId?: string
+  /** dialog accessible name */
   title: string
   /** canonical standalone URL for the external-link button */
   externalHref: string
@@ -141,9 +148,10 @@ function onBackdrop(e: MouseEvent) {
           </div>
         </header>
         <div class="rd-body">
-          <ReportViewer
-            :src="props.src"
-            :title="props.title"
+          <ReportStyleView
+            :testrun-id="props.testrunId"
+            :layout="props.layout ?? 'full'"
+            :result-id="props.resultId"
           />
         </div>
       </div>
@@ -210,9 +218,10 @@ function onBackdrop(e: MouseEvent) {
           </div>
         </header>
         <div class="rd-body">
-          <ReportViewer
-            :src="props.src"
-            :title="props.title"
+          <ReportStyleView
+            :testrun-id="props.testrunId"
+            :layout="props.layout ?? 'full'"
+            :result-id="props.resultId"
           />
         </div>
       </div>

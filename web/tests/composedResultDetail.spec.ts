@@ -77,6 +77,23 @@ const doc: ResultDetail = {
       ],
     },
   ],
+  setup: [
+    {
+      stepId: 'sb0', name: 'dashboard_session', status: 'passed', type: 'step', parameters: [],
+      steps: [
+        { stepId: 'sb1', name: 'allocate session', status: 'passed', type: 'step', parameters: [], steps: [] },
+        { type: 'attachment', name: 'session-init.json', link: { id: 'hash-sess', name: 'session-init.json', contentType: 'application/json', contentLength: 48 } },
+      ],
+    },
+  ],
+  teardown: [
+    {
+      stepId: 'sa0', name: 'dashboard_session::1', status: 'passed', type: 'step', parameters: [],
+      steps: [
+        { stepId: 'sa1', name: 'release session', status: 'passed', type: 'step', parameters: [], steps: [] },
+      ],
+    },
+  ],
   error: { message: 'AssertionError: 5898 != 6797', trace: 'E   assert 5898 == 6797\ntest_demo.py:42: AssertionError' },
   testCase: { id: 'case-9', name: 'test_checkout_total' },
   history: [
@@ -110,14 +127,22 @@ const seriesEnv = {
   },
 }
 
-async function mountDetail(props: Record<string, unknown> = {}) {
+/** case history answer (the History tab's server-side rows) */
+const historyEnv = {
+  data: [
+    { ...result, id: 'r2a1072eb744ab', createdAt: 1793600000000, testrun: { id: 'l1', title: 'current run', lifecycle: 'finished', createdAt: 1793600000000 } },
+    { ...result, id: 'rprior', createdAt: 1793590000000, status: 'passed', testrun: { id: 'lprior', title: 'nightly #41', lifecycle: 'finished', createdAt: 1793590000000 } },
+  ],
+}
+
+async function mountDetail(props: Record<string, unknown> = {}, stubs: Record<string, boolean> = {}) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const { routes } = await import('@/router/routes')
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push('/projects/demo/testruns/l1')
   const w = mount(ComposedResultDetail, {
     props: { project: 'demo', testrunId: 'l1', result, ...props },
-    global: { plugins: [router] },
+    global: { plugins: [router], stubs },
   })
   await flushPromises()
   return w
@@ -130,6 +155,7 @@ beforeEach(() => {
     const u = typeof url === 'string' ? url : url.toString()
     if (u.includes('/data/test-results/')) return doc
     if (u.includes('/metrics/series')) return seriesEnv
+    if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
     return { data: {} }
   })
   apiBlobMock.mockResolvedValue({
@@ -226,12 +252,18 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('attachments: inline open by content type (image element, zip download, missed inert)', async () => {
+  it('attachments tab: every attachment in one list, inline open by content type (image element, zip download, missed inert)', async () => {
     const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-attachments"]').trigger('click')
+    await flushPromises()
     const atts = w.find('[data-testid="composed-attachments"]')
     expect(atts.exists()).toBe(true)
     expect(atts.find('[data-att-kind="download"]').exists()).toBe(true)
     expect(atts.find('[data-att-kind="missed"]').exists()).toBe(true)
+    // result-level + stage/step-nested refs dedupe into ONE list (5
+    // distinct blob ids: png + zip + gone + the setup stage's json + the
+    // step-nested log)
+    expect(atts.findAll('[data-att-kind]')).toHaveLength(5)
 
     // inline open: click the image chip → the AUTHENTICATED fetch
     // (apiBlob — element srcs carry no Bearer, review F2) resolves to an
@@ -245,6 +277,59 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(preview.exists()).toBe(true)
     expect(preview.attributes('src')).toMatch(/^blob:/)
     expect(String(apiBlobMock.mock.calls.at(-1)?.[0])).toContain('hash-png')
+    w.unmount()
+  })
+
+  it('D0.4 stage groups: SETUP and TEARDOWN render as first-class sections with their own recursion', async () => {
+    const w = await mountDetail()
+    const setup = w.find('[data-testid="composed-setup"]')
+    expect(setup.exists()).toBe(true)
+    expect(setup.text()).toContain('Set up')
+    expect(setup.text()).toContain('dashboard_session')
+    expect(setup.findAll('[data-testid="step-leaf"]').length).toBeGreaterThan(0)
+
+    const teardown = w.find('[data-testid="composed-teardown"]')
+    expect(teardown.exists()).toBe(true)
+    expect(teardown.text()).toContain('Tear down')
+    expect(teardown.text()).toContain('release session')
+
+    // the test body section carries its own (distinct) recursion — all
+    // three groups coexist on Overview
+    const body = w.find('[data-testid="composed-steps"]')
+    expect(body.text()).toContain('Test body')
+    expect(body.text()).toContain('assert total')
+    w.unmount()
+  })
+
+  it('a doc without stages renders no setup/teardown sections', async () => {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return { ...doc, setup: undefined, teardown: undefined }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    expect(w.find('[data-testid="composed-setup"]').exists()).toBe(false)
+    expect(w.find('[data-testid="composed-teardown"]').exists()).toBe(false)
+    expect(w.find('[data-testid="composed-steps"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('metrics tab: one full plot per metric ref with the case-series link', async () => {
+    // echarts cannot canvas-render in jsdom — stub the plot and pin the
+    // composed inputs (title + option props) instead
+    const w = await mountDetail({}, { MetricPlot: true })
+    await w.find('[data-testid="detail-tab-metrics"]').trigger('click')
+    await flushPromises()
+    const panel = w.find('[data-testid="detail-panel-metrics"]')
+    expect(panel.exists()).toBe(true)
+    expect(panel.text()).toContain('p95')
+    const plot = panel.findComponent({ name: 'MetricPlot' })
+    expect(plot.exists()).toBe(true)
+    const series = (plot.props('option') as { series?: { type?: string }[] }).series
+    expect(series?.[0]?.type).toBe('line')
+    expect(panel.find('.metrics-open').text()).toContain('View full series')
     w.unmount()
   })
 
@@ -285,16 +370,58 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('retries and history rows render with per-row status pills', async () => {
+  it('retries and history tabs render rows with per-row status pills (history server-side)', async () => {
     const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-retries"]').trigger('click')
     const retries = w.find('[data-testid="composed-retries"]')
+    expect(retries.exists()).toBe(true)
     expect(retries.text()).toContain('broken')
+
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
     const history = w.find('[data-testid="composed-history"]')
+    expect(history.exists()).toBe(true)
     expect(history.text()).toContain('passed')
-    // history rows deep-link the prior testrun via the SPA route
+    // the history rows came from the case history API, server-side
+    const histCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/testcases/') && String(u).includes('/results'))
+    expect(histCalls).toHaveLength(1)
+    // prior runs deep-link the SPA route; the current run renders inert
     const link = history.find('a')
     expect(link.exists()).toBe(true)
     expect(link.attributes('href')).toBe('/projects/demo/testruns/lprior')
+    expect(history.text()).toContain('this testrun')
+    w.unmount()
+  })
+
+  it('history status chips drive the server-side filter', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-chip-failed"]').trigger('click')
+    await flushPromises()
+    const calls = apiMock.mock.calls.filter(([u]) => String(u).includes('/testcases/'))
+    const last = calls.at(-1)!
+    const params = (last[1] as { params?: Record<string, string> })?.params
+    expect(params?.filter).toBe('status==failed')
+    w.unmount()
+  })
+
+  it('multiple status chips OR (RSQL ","): ";" would AND two statuses to zero rows', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-chip-failed"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-chip-broken"]').trigger('click')
+    await flushPromises()
+    const calls = apiMock.mock.calls.filter(([u]) => String(u).includes('/testcases/'))
+    const last = calls.at(-1)!
+    const params = (last[1] as { params?: Record<string, string> })?.params
+    // a result has ONE status: the server grammar ANDs ';' (rsql.go:
+    // andExpr binds tighter) — status==failed;status==broken matches
+    // nothing. Multiple chips must join with ',' (OR).
+    expect(params?.filter).toBe('status==failed,status==broken')
+    expect(params?.filter).not.toContain(';')
     w.unmount()
   })
 

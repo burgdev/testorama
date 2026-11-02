@@ -72,8 +72,11 @@ round 4).** Styles are short, meaningful, extensible nouns:
   segment, never a fork.
 - Base `/testruns/{id}/report/` -> artifact takeover wins, else the
   testorama style.
-- `/testruns/{id}/report/compare/#rid` — dev-only parity page: Awesome
-  and ours side-by-side, same hash (two frames; trivially removable).
+- `/testruns/{id}/report/compare-awesome-testorama/#rid` — dev-only
+  parity page: Awesome and ours side-by-side, same hash (two frames;
+  trivially removable). The bare `compare` segment is RESERVED for
+  future comparison features (e.g. result-compare) — the parity page
+  answers only at its full name.
 One implementation, three mounts: pane, dialog, and the testorama
 style share the composed components.
 

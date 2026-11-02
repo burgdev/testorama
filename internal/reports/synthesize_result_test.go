@@ -286,7 +286,7 @@ func TestAttachmentsFor(t *testing.T) {
 	if a.Missed {
 		t.Error("attachment with a live blob must not be flagged missed")
 	}
-	if a.URL != "/testruns/"+testRun+"/report/data/attachments/"+a.Hash {
+	if a.URL != "/testruns/"+testRun+"/report/awesome/data/attachments/"+a.Hash {
 		t.Errorf("attachment URL = %q", a.URL)
 	}
 

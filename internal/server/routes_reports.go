@@ -24,6 +24,7 @@ import (
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/reports"
+	"github.com/burgdev/testorama/web"
 )
 
 // viewerScope is the read surface the viewer requires (same scope as
@@ -149,8 +150,28 @@ func reportUnavailable(w http.ResponseWriter, status int, reason, guidance strin
 	})
 }
 
-// handleReportViewer serves the embedded viewer: the synthesized shell at
-// the mount root, vendored/brand assets, and the synthesized data files.
+// handleReportViewer serves the report style namespace (add-ui-refactor
+// D0.4): /testruns/{id}/report/{style}/… where style is one of
+//
+//	testorama  OUR composed report view — the SPA shell at the style root
+//	           (deep-route mounted; the view is API-driven), synthesized
+//	           data files below it (the doc fetches + compare parity pin)
+//	awesome    the vendored web-awesome app (the pre-namespace mount,
+//	           relocated; always available — an artifact takeover never
+//	           hides it), its data files + augmentation hook unchanged
+//	compare-awesome-testorama
+//	           the dev-only parity page (also the SPA shell; two frames
+//	           client-side). 'compare' ALONE is a reserved segment for
+//	           future comparison features (user decision, D0.4) — this
+//	           page answers only at its full name.
+//	(base)     artifact takeover when the testRun carries a report
+//	           snapshot, else the testorama style SERVED DIRECTLY at the
+//	           base path (no redirect — the alpha rule; D0.4: the
+//	           testorama style is the default)
+//
+// Unknown styles 404 naming the known set. The pre-namespace contract
+// survives inside the awesome style byte-for-byte (shell nonce/CSP,
+// vendored assets, synthesized data files, ?dims= filtered synthesis).
 func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 	testRun := r.PathValue("testRun")
 	if err := validTestRunID(testRun); err != nil {
@@ -175,25 +196,129 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Report-snapshot negotiation (add-ui-refactor D0 / spec "Uploaded
-	// custom report takes over"): a testRun carrying an uploaded
-	// pre-generated report serves THAT artifact at this URL; otherwise the
-	// vendored synthesized mount answers (single seam — swapping in the
-	// wrapped-viewer SPA shell later is this one branch).
 	p := strings.TrimPrefix(r.URL.Path, "/testruns/"+testRun+"/report/")
-	if art, aerr := s.reports.ReportArtifact(r.Context(), testRun); aerr == nil {
-		s.serveReportArtifact(w, r, art, p)
-		return
-	} else if errors.Is(aerr, reports.ErrArtifactStale) {
-		reportUnavailable(w, http.StatusNotFound,
-			"the report_snapshot link is stale",
-			"the linked snapshot is not registered for this testRun or was pruned; re-import with --include-report or clear the property")
-		return
-	} else if !errors.Is(aerr, reports.ErrNoArtifact) {
-		s.writeErr(w, aerr)
+
+	// TRAVERSAL GUARD (defense in depth, BEFORE any style-dependent
+	// branch — the pre-namespace contract, unchanged): ServeMux never
+	// dispatches a literal dot-dot path (it redirects to the cleaned
+	// path), but %-escaped dots (%2e%2e) survive the mux's escaped-path
+	// cleaning and arrive here DECODED — p is cut from r.URL.Path, so
+	// "…/report/%2e%2e/%2e%2e/etc/passwd" yields p="../../etc/passwd". No
+	// legitimate style, asset, synthesized data file, or attachment id
+	// contains a dot-dot segment (or a backslash, the windows-separator
+	// smuggling form the vendored/brand guards reject): reject at the
+	// mount with 400 rather than relying on every downstream lookup to
+	// miss — an unknown-style 404 here would leak the dispatch shape and
+	// lose the mount's uniform traversal answer.
+	if strings.Contains(p, "\\") || hasDotDotSegment(p) {
+		reportUnavailable(w, http.StatusBadRequest,
+			"malformed path below the report mount",
+			"dot-dot segments are never valid below the mount")
 		return
 	}
 
+	style, rest := cutStyleSegment(p)
+	switch style {
+	case "", "index.html":
+		// BASE: report-snapshot negotiation (add-ui-refactor D0 / spec
+		// "Uploaded custom report takes over") — a testRun carrying an
+		// uploaded pre-generated report serves THAT artifact here;
+		// otherwise the DEFAULT style (testorama) serves directly, no
+		// redirect. The takeover applies ONLY to the base: the named
+		// styles stay available beside it (awesome is the escape hatch
+		// onto the vendored app, testorama reads through the API).
+		if art, aerr := s.reports.ReportArtifact(r.Context(), testRun); aerr == nil {
+			s.serveReportArtifact(w, r, art, p)
+			return
+		} else if errors.Is(aerr, reports.ErrArtifactStale) {
+			reportUnavailable(w, http.StatusNotFound,
+				"the report_snapshot link is stale",
+				"the linked snapshot is not registered for this testRun or was pruned; re-import with --include-report or clear the property; the named styles (/report/awesome/, /report/testorama/) stay available")
+			return
+		} else if !errors.Is(aerr, reports.ErrNoArtifact) {
+			s.writeErr(w, aerr)
+			return
+		}
+		s.serveReportStyleShell(w, r)
+	case "testorama":
+		// OUR composed view: the SPA shell at the style root (the client
+		// router owns /testruns/{id}/report/testorama/ — hash semantics,
+		// ?layout=single), the same synthesized data files as the awesome
+		// style below it (data files under BOTH styles — the compare page
+		// and future styles share the contract).
+		if rest == "" || rest == "index.html" {
+			s.serveReportStyleShell(w, r)
+			return
+		}
+		s.serveReportStyleData(w, r, testRun, rest)
+	case "awesome":
+		// The vendored web-awesome app — today's mount, relocated. Always
+		// available (a report_snapshot takeover never hides it): its data
+		// files + the metric-s2 augmentation hook are the pre-namespace
+		// contract, unchanged (serveViewerTree below serves the shell,
+		// brand/vendored assets, attachments and synthesized data).
+		s.serveReportStyleData(w, r, testRun, rest)
+	case "compare-awesome-testorama":
+		// Dev-only parity page (D0.4): the SPA shell again — the client
+		// route renders awesome + testorama side-by-side on the same #rid.
+		// The long name keeps 'compare' reserved for future comparison
+		// features (user decision).
+		s.serveReportStyleShell(w, r)
+	default:
+		// Unknown first segment. Under a report-snapshot takeover the base
+		// tree belongs to the artifact — and a zip never expands into
+		// sub-paths — so these answer the snapshot's explicit 404; without
+		// an artifact it is simply an unknown style: 404 naming the
+		// namespace (future styles are additive route segments, never a
+		// silent fallback onto a default).
+		if art, aerr := s.reports.ReportArtifact(r.Context(), testRun); aerr == nil {
+			s.serveReportArtifact(w, r, art, p)
+			return
+		} else if errors.Is(aerr, reports.ErrArtifactStale) {
+			reportUnavailable(w, http.StatusNotFound,
+				"the report_snapshot link is stale",
+				"the linked snapshot is not registered for this testRun or was pruned; re-import with --include-report or clear the property; the named styles (/report/awesome/, /report/testorama/) stay available")
+			return
+		} else if !errors.Is(aerr, reports.ErrNoArtifact) {
+			s.writeErr(w, aerr)
+			return
+		}
+		reportUnavailable(w, http.StatusNotFound,
+			"unknown report style "+style,
+			"styles are /testruns/{id}/report/testorama/ (default) and /testruns/{id}/report/awesome/; future styles join as route segments")
+	}
+}
+
+// cutStyleSegment splits the mount-relative path into its leading style
+// segment and the remainder below it (both slash-free at the seams:
+// "testorama/data/x.json" -> "testorama", "data/x.json").
+func cutStyleSegment(p string) (style, rest string) {
+	if i := strings.IndexByte(p, '/'); i >= 0 {
+		return p[:i], p[i+1:]
+	}
+	return p, ""
+}
+
+// serveReportStyleShell serves the SPA shell AT the report style path
+// (deep-route mounted: the client router owns /testruns/{id}/report/
+// testorama/ and /compare-awesome-testorama/). The shell contract is the
+// app shell's — the same bytes, cache and CSP as GET / (script-src 'self';
+// the SPA has no inline scripts) — served through routes_ui's file
+// contract so the two can never drift. Unbuilt binaries serve the honest
+// not-built notice.
+func (s *Server) serveReportStyleShell(w http.ResponseWriter, r *http.Request) {
+	if !web.Built() {
+		s.serveUINotBuilt(w)
+		return
+	}
+	s.serveUIFile(w, r, "index.html")
+}
+
+// serveReportStyleData serves the synthesized viewer tree below a named
+// style: the memoized snapshot, ?dims= filtered synthesis, then the exact
+// pre-namespace serving contract (serveViewerTree — shell/brand/vendored
+// assets, attachments, data files, ETag semantics).
+func (s *Server) serveReportStyleData(w http.ResponseWriter, r *http.Request, testRun, rest string) {
 	snap, err := s.reports.SnapshotFor(r.Context(), "", testRun) // memoized: ~20 fetches per page view share one build (review F4)
 	if err != nil {
 		s.handleViewerBuildErr(w, err)
@@ -209,7 +334,7 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 			"dims filters are key=value pairs, e.g. ?dims=platform=android&dims=serial=X")
 		return
 	}
-	s.serveViewerTree(w, r, snap.Filtered(dims), testRun, p)
+	s.serveViewerTree(w, r, snap.Filtered(dims), testRun, rest)
 }
 
 // serveReportArtifact streams the report-snapshot artifact AS-IS (a zip

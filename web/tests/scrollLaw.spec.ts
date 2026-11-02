@@ -98,9 +98,14 @@ describe('per-pane scroll law — the document never scrolls', () => {
 describe('per-pane scroll law — DOM structure', () => {
   it('the dialog mounts at body level (never inside a scrolling pane)', async () => {
     const ReportDialog = (await import('@/components/report/ReportDialog.vue')).default
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const { routes } = await import('@/router/routes')
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/projects/demo/testruns/l')
     document.body.innerHTML = ''
     const w = mount(ReportDialog, {
-      props: { src: '/testruns/l/report/', title: 'R', externalHref: '/testruns/l/report/' },
+      props: { testrunId: 'l', title: 'R', externalHref: '/testruns/l/report/' },
+      global: { plugins: [router] },
       attachTo: document.body,
     })
     // body-level in BOTH modes: split dock (default) and fullscreen
@@ -108,7 +113,10 @@ describe('per-pane scroll law — DOM structure', () => {
     const bodyLevel = document.body.querySelector(
       ':scope > [data-testid="report-dialog-split"], :scope > [data-testid="report-dialog"]')
     expect(bodyLevel).not.toBeNull() // direct child of body, outside #app
-    expect(bodyLevel?.querySelector('iframe')).not.toBeNull()
+    // D0.4: the body is the composed style view (no iframe in the dialog —
+    // the style view scrolls inside .rd-body)
+    expect(bodyLevel?.querySelector('[data-testid="report-style-view"]')).not.toBeNull()
+    expect(bodyLevel?.querySelector('iframe')).toBeNull()
     w.unmount()
     document.body.innerHTML = ''
   })

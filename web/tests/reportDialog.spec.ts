@@ -1,10 +1,12 @@
 /**
- * ReportDialog spec (openspec add-ui-refactor): the viewer opens IN-PLACE
- * — near-full-viewport overlay, fullscreen toggle, external-link button
- * (target=_blank to the canonical report URL), close on button/Esc/
- * backdrop. Opening and closing never touches the route: the runs context
- * (filters, selection, scroll) is unchanged by construction — the dialog
- * owns no navigation surface, and this spec pins that.
+ * ReportDialog spec (openspec add-ui-refactor D0.4): the report opens
+ * IN-PLACE — docked split panel (default) or fullscreen overlay — and the
+ * BODY is the composed style view (ReportStyleView — same component as
+ * the standalone style URL; one implementation, three mounts).
+ * external-link button (target=_blank to the canonical report URL), close
+ * on button/Esc/backdrop. Opening and closing never touches the route: the
+ * runs context (filters, selection, scroll) is unchanged by construction —
+ * the dialog owns no navigation surface, and this spec pins that.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
@@ -15,23 +17,37 @@ vi.mock('@/composables/useTheme', async () => {
 })
 
 const ReportDialog = (await import('@/components/report/ReportDialog.vue')).default
+const { createRouter, createMemoryHistory } = await import('vue-router')
+const { routes } = await import('@/router/routes')
+
+async function testRouter() {
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push('/projects/demo/testruns/l1')
+  return router
+}
 
 interface DialogProps {
-  src: string
+  testrunId: string
+  layout?: 'full' | 'single'
+  resultId?: string
   title: string
   externalHref: string
 }
 
-function mountDialog(props: Partial<DialogProps> = {}) {
-  return mount(ReportDialog, {
+async function mountDialog(props: Partial<DialogProps> = {}) {
+  // the style-view body reads the route (dialog mounts still resolve one —
+  // the app always installs the router; tests provide a memory router)
+  const w = mount(ReportDialog, {
     props: {
-      src: '/testruns/l1/report/',
+      testrunId: 'l1',
       title: 'demo run',
       externalHref: '/testruns/l1/report/',
       ...props,
     } as DialogProps,
+    global: { plugins: [await testRouter()] },
     attachTo: document.body,
   })
+  return w
 }
 
 function q(sel: string): HTMLElement | null {
@@ -47,11 +63,14 @@ afterEach(() => {
 })
 
 describe('ReportDialog', () => {
-  it('opens in SPLIT view (docked, non-modal, runs context stays live)', () => {
-    const w = mountDialog()
+  it('opens in SPLIT view (docked, non-modal, runs context stays live)', async () => {
+    const w = await mountDialog()
     const split = q('[data-testid="report-dialog-split"]')
     expect(split).not.toBeNull()
-    expect(split?.querySelector('iframe')?.getAttribute('src')).toBe('/testruns/l1/report/')
+    // the body is the composed style view — NOT an iframe (D0.4: the
+    // dialog renders OUR report; the vendored app lives at its style URL)
+    expect(split?.querySelector('iframe')).toBeNull()
+    expect(split?.querySelector('[data-testid="report-style-view"]')).not.toBeNull()
     expect(q('.rd-card')).not.toBeNull()
     // non-modal by design: no backdrop, no aria-modal
     expect(q('[data-testid="report-dialog"]')).toBeNull()
@@ -60,7 +79,7 @@ describe('ReportDialog', () => {
   })
 
   it('is a dialog: role + label always; aria-modal only when fullscreen', async () => {
-    const w = mountDialog({ title: 'nightly #42' })
+    const w = await mountDialog({ title: 'nightly #42' })
     let card = q('.rd-card')
     expect(card?.getAttribute('role')).toBe('dialog')
     expect(card?.getAttribute('aria-label')).toBe('nightly #42')
@@ -74,8 +93,8 @@ describe('ReportDialog', () => {
     w.unmount()
   })
 
-  it('external-link button opens the canonical report URL in a new tab', () => {
-    const w = mountDialog({ externalHref: '/testruns/l9/report/' })
+  it('external-link button opens the canonical report URL in a new tab', async () => {
+    const w = await mountDialog({ externalHref: '/testruns/l9/report/' })
     const a = q('[data-testid="report-dialog-external"]') as HTMLAnchorElement
     expect(a.getAttribute('href')).toBe('/testruns/l9/report/')
     expect(a.getAttribute('target')).toBe('_blank')
@@ -84,7 +103,7 @@ describe('ReportDialog', () => {
   })
 
   it('fullscreen toggle: split -> overlay modal -> back to split', async () => {
-    const w = mountDialog()
+    const w = await mountDialog()
     const btn = q('[data-testid="report-dialog-fullscreen"]') as HTMLButtonElement
     expect(q('[data-testid="report-dialog-split"]')).not.toBeNull()
     btn.click()
@@ -106,18 +125,18 @@ describe('ReportDialog', () => {
     vi.spyOn(window.history, 'replaceState').mockImplementation(replace)
 
     // one mounted dialog per close path — q() must not hit a stale frame
-    const w = mountDialog()
+    const w = await mountDialog()
     ;(q('[data-testid="report-dialog-close"]') as HTMLButtonElement).click()
     expect(w.emitted('close')).toHaveLength(1)
     w.unmount()
 
-    const w2 = mountDialog()
+    const w2 = await mountDialog()
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     expect(w2.emitted('close')).toHaveLength(1)
     w2.unmount()
 
     // backdrop-close only exists in FULLSCREEN (split has no backdrop)
-    const w3 = mountDialog()
+    const w3 = await mountDialog()
     ;(q('[data-testid="report-dialog-fullscreen"]') as HTMLButtonElement).click()
     await vi.waitFor(() => expect(q('[data-testid="report-dialog"]')).not.toBeNull())
     ;(q('[data-testid="report-dialog"]') as HTMLElement).dispatchEvent(
@@ -134,7 +153,7 @@ describe('ReportDialog', () => {
     const opener = document.createElement('button')
     document.body.appendChild(opener)
     opener.focus()
-    const w = mountDialog()
+    const w = await mountDialog()
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(q('[data-testid="report-dialog-close"]')),
     )

@@ -30,7 +30,10 @@ const props = defineProps<{
   externalUrl?: string
 }>()
 
-const emit = defineEmits<{ close: []; expand: [target: { src: string; title: string; externalHref: string }] }>()
+const emit = defineEmits<{
+  close: []
+  expand: [target: { testrunId: string; resultId: string; title: string; externalHref: string }]
+}>()
 
 const resultTitle = computed(
   () => props.result.name || props.result.fullName || props.result.stableKey,
@@ -42,7 +45,8 @@ const fullReportHref = computed(() => resultReportUrl(props.testrunId, props.res
 
 function expand() {
   emit('expand', {
-    src: fullReportHref.value,
+    testrunId: props.testrunId,
+    resultId: props.result.id,
     title: resultTitle.value,
     externalHref: canonicalReportUrl(props.testrunId),
   })

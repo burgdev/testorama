@@ -620,6 +620,13 @@ func (s *Snapshot) summary() map[string]any {
 		"plugin":     "Awesome",
 		"pluginId":   "awesome",
 		"meta":       map[string]any{"reportId": s.Meta.ID, "singleFile": false, "withTestResultsLinks": true},
+		// testorama block (same convention as the per-result doc — NOT
+		// viewer data; the vendored build ignores unknown keys): the style
+		// view's BOOT RESOLUTION — the deep-route mount carries no project
+		// param, and every /api/v1 read below the report is project-scoped.
+		// One data-file fetch (the style prefixes serve the same dataset)
+		// resolves it for external deep links with zero app context.
+		"testorama": map[string]any{"project": s.Meta.ProjectID},
 	}
 }
 
@@ -1225,6 +1232,7 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 		breadcrumbs = append(breadcrumbs, groupPath)
 	}
 	attachments := s.attachmentLinks(r, false)
+	bodySteps, setup, teardown := bodyStages(s, r, r.Steps)
 	retries := []map[string]any{}
 	for i := range s.Results {
 		att := &s.Results[i]
@@ -1263,15 +1271,15 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 		"groupedLabels": grouped,
 		"parameters":    parseParams(r.Parameters),
 		"links":         parseLinks(r.Links),
-		"steps":         convertSteps(s, r, r.Steps),
+		"steps":         bodySteps,
 		"error":         errorOf(r),
 		"testCase": map[string]any{
 			"id": r.CaseID, "allureId": r.Label("ALLURE_ID"),
 			"name": r.CaseName, "fullName": r.CaseFullName,
 		},
 		"environment":  "default",
-		"setup":        []any{},
-		"teardown":     []any{},
+		"setup":        setup,
+		"teardown":     teardown,
 		"history":      history,
 		"retries":      retries,
 		"breadcrumbs":  breadcrumbs,
@@ -1349,52 +1357,143 @@ func convertSteps(s *Snapshot, r *ResultRow, raw string) []map[string]any {
 	if raw == "" || json.Unmarshal([]byte(raw), &steps) != nil {
 		return []map[string]any{}
 	}
-	var conv func(in []map[string]any, prefix string) []map[string]any
-	conv = func(in []map[string]any, prefix string) []map[string]any {
-		out := []map[string]any{}
-		for i, st := range in {
-			name, _ := st["name"].(string)
-			status, _ := st["status"].(string)
-			stepID := hashID("s", prefix+"|"+strconv.Itoa(i)+"|"+name)
-			children := []map[string]any{}
-			if sub, ok := st["steps"].([]any); ok {
-				for _, raw := range sub {
-					if m, ok := raw.(map[string]any); ok {
-						children = append(children, m)
-					}
-				}
-			}
-			conv2 := conv(children, stepID)
-			if atts, ok := st["attachments"].([]any); ok {
-				for _, raw := range atts {
-					m, ok := raw.(map[string]any)
-					if !ok {
-						continue
-					}
-					attName, _ := m["name"].(string)
-					if link := s.stepAttachmentLink(r, attName); link != nil {
-						conv2 = append(conv2, map[string]any{"link": link, "type": "attachment"})
-					}
-				}
-			}
-			params := []paramView{}
-			if p, ok := st["parameters"].([]any); ok {
-				for _, raw := range p {
-					if m, ok := raw.(map[string]any); ok {
-						n, _ := m["name"].(string)
-						params = append(params, paramView{Name: n, Value: m["value"]})
-					}
-				}
-			}
-			out = append(out, map[string]any{
-				"stepId": stepID, "name": name, "status": status,
-				"steps": conv2, "parameters": params, "type": "step",
-				"hasSimilarErrorInSubSteps": false,
-			})
-		}
-		return out
+	return convStepList(s, r, steps, "")
+}
+
+// stagedBody is the per-result test body split into its three stage
+// groups (add-ui-refactor D0.4: the testorama style — and the vendored
+// viewer's own Set up / Tear down sections — render all three).
+//
+// CARRIER CONVENTION (documented in docs/how-to/report-styles.md): the
+// stored raw steps JSON is either the classic allure2 result-file ARRAY
+// (test-stage steps only — every existing upload) or the staged OBJECT
+// {"testStage": […], "beforeStages": […], "afterStages": […]} where the
+// stage entries carry the StageResult shape the Allure report entity
+// uses (name/status/steps/attachments/parameters). The model layer has
+// no before/after-stage concept, so producers that want stages (the
+// demo suite's container-merge, any uploader adopting the convention)
+// ride them through the raw steps column verbatim; classic arrays parse
+// exactly as before — byte-identical snapshots for existing data.
+func stagedBody(s *Snapshot, r *ResultRow, raw string) (steps, setup, teardown []map[string]any) {
+	var staged struct {
+		TestStage    []map[string]any `json:"testStage"`
+		BeforeStages []map[string]any `json:"beforeStages"`
+		AfterStages  []map[string]any `json:"afterStages"`
 	}
-	return conv(steps, "")
+	if raw == "" || json.Unmarshal([]byte(raw), &staged) != nil {
+		return []map[string]any{}, []map[string]any{}, []map[string]any{}
+	}
+	if staged.TestStage == nil {
+		staged.TestStage = []map[string]any{}
+	}
+	return convStepList(s, r, staged.TestStage, ""),
+		convStageList(s, r, staged.BeforeStages, "before"),
+		convStageList(s, r, staged.AfterStages, "after")
+}
+
+// convStageList converts before/after stages into the viewer's step
+// shape: one node per stage (its name carries the fixture identity),
+// children = the stage's own steps recursion + attachment children —
+// the exact node shape convertSteps emits, so both report styles and
+// StepRows render stages with the same machinery.
+func convStageList(s *Snapshot, r *ResultRow, stages []map[string]any, group string) []map[string]any {
+	out := []map[string]any{}
+	for i, stage := range stages {
+		name, _ := stage["name"].(string)
+		if name == "" {
+			name = group
+		}
+		status, _ := stage["status"].(string)
+		stepID := hashID("s", group+"|"+strconv.Itoa(i)+"|"+name)
+		children := []map[string]any{}
+		if sub, ok := stage["steps"].([]any); ok {
+			for _, raw := range sub {
+				if m, ok := raw.(map[string]any); ok {
+					children = append(children, m)
+				}
+			}
+		}
+		conv := convStepList(s, r, children, stepID)
+		if atts, ok := stage["attachments"].([]any); ok {
+			for _, raw := range atts {
+				m, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
+				attName, _ := m["name"].(string)
+				if link := s.stepAttachmentLink(r, attName); link != nil {
+					conv = append(conv, map[string]any{"link": link, "type": "attachment"})
+				}
+			}
+		}
+		out = append(out, map[string]any{
+			"stepId": stepID, "name": name, "status": status,
+			"steps": conv, "parameters": []paramView{}, "type": "step",
+			"hasSimilarErrorInSubSteps": false,
+		})
+	}
+	return out
+}
+
+// bodyStages splits the raw stored steps JSON into the three stage
+// groups: a classic array keeps the pre-stage contract (test steps only,
+// byte-identical), the staged object fills setup/teardown too.
+func bodyStages(s *Snapshot, r *ResultRow, raw string) (steps, setup, teardown []map[string]any) {
+	var arr []map[string]any
+	if raw != "" && json.Unmarshal([]byte(raw), &arr) == nil {
+		return convStepList(s, r, arr, ""), []map[string]any{}, []map[string]any{}
+	}
+	return stagedBody(s, r, raw)
+}
+
+// convStepList converts one allure2 step list into the viewer's step
+// shape: recursion over sub-steps, attachment links folded in as
+// children, per-step parameters — the same layout the CLI build emits.
+// Shared by the classic test-steps array and the staged carrier's three
+// groups (identical node shape everywhere).
+func convStepList(s *Snapshot, r *ResultRow, in []map[string]any, prefix string) []map[string]any {
+	out := []map[string]any{}
+	for i, st := range in {
+		name, _ := st["name"].(string)
+		status, _ := st["status"].(string)
+		stepID := hashID("s", prefix+"|"+strconv.Itoa(i)+"|"+name)
+		children := []map[string]any{}
+		if sub, ok := st["steps"].([]any); ok {
+			for _, raw := range sub {
+				if m, ok := raw.(map[string]any); ok {
+					children = append(children, m)
+				}
+			}
+		}
+		conv2 := convStepList(s, r, children, stepID)
+		if atts, ok := st["attachments"].([]any); ok {
+			for _, raw := range atts {
+				m, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
+				attName, _ := m["name"].(string)
+				if link := s.stepAttachmentLink(r, attName); link != nil {
+					conv2 = append(conv2, map[string]any{"link": link, "type": "attachment"})
+				}
+			}
+		}
+		params := []paramView{}
+		if p, ok := st["parameters"].([]any); ok {
+			for _, raw := range p {
+				if m, ok := raw.(map[string]any); ok {
+					n, _ := m["name"].(string)
+					params = append(params, paramView{Name: n, Value: m["value"]})
+				}
+			}
+		}
+		out = append(out, map[string]any{
+			"stepId": stepID, "name": name, "status": status,
+			"steps": conv2, "parameters": params, "type": "step",
+			"hasSimilarErrorInSubSteps": false,
+		})
+	}
+	return out
 }
 
 func (s *Snapshot) stepAttachmentLink(r *ResultRow, name string) map[string]any {

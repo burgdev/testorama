@@ -97,6 +97,93 @@ def allure_metrics(
     )
 
 
+def _stage_has_content(stage: dict) -> bool:
+    """Content-bearing stage: steps or attachments (lambda-only teardowns
+    from allure-pytest carry neither and stay invisible, like a generated
+    Allure report's hasContent:false entries)."""
+    return bool(stage.get("steps") or stage.get("attachments"))
+
+
+def _collect_attachment_refs(node: dict, out: list, seen: set) -> None:
+    """Every attachment ref in a stage tree (stage-level AND step-level —
+    allure-pytest nests fixture attaches inside their steps)."""
+    for att in node.get("attachments") or []:
+        source = att.get("source")
+        if source and source not in seen:
+            seen.add(source)
+            out.append(att)
+    for step in node.get("steps") or []:
+        _collect_attachment_refs(step, out, seen)
+
+
+def _merge_stage_containers() -> None:
+    """Fold container befores/afters into each child result's ``steps``.
+
+    allure-pytest writes fixture setup/teardown as *containers*
+    (uuid + children + befores/afters); Testorama ingests result files, not
+    containers. Each result whose uuid appears in a container's children
+    carries that container's stages as the STAGED CARRIER object
+    ``{"testStage": [...], "beforeStages": [...], "afterStages": [...]}``
+    (docs/how-to/report-styles.md — the one shape that rides the existing
+    ingest verbatim, no schema change). Stage attachment refs append to the
+    result-level ``attachments`` array so the ingest links their bytes
+    (stage-internal refs never reach the result file otherwise).
+    """
+    containers: dict[str, dict] = {}
+    for path in RESULTS_DIR.glob("*-container.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("uuid"):
+            containers[data["uuid"]] = data
+    if not containers:
+        return
+    for path in RESULTS_DIR.glob("*-result.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        uuid = data.get("uuid")
+        if not uuid:
+            continue
+        befores: list[dict] = []
+        afters: list[dict] = []
+        for container in containers.values():
+            if uuid not in (container.get("children") or []):
+                continue
+            befores += [s for s in container.get("befores") or [] if _stage_has_content(s)]
+            afters += [s for s in container.get("afters") or [] if _stage_has_content(s)]
+        if not befores and not afters:
+            continue
+        attachments = data.setdefault("attachments", [])
+        known_sources = {a.get("source") for a in attachments}
+        for stage in befores + afters:
+            for att in _collect_refs(stage):
+                source = att.get("source")
+                if source and source not in known_sources:
+                    known_sources.add(source)
+                    attachments.append(
+                        {
+                            "name": att.get("name", ""),
+                            "source": source,
+                            "type": att.get("type", ""),
+                        }
+                    )
+        data["steps"] = {
+            "testStage": data.get("steps") or [],
+            "beforeStages": befores,
+            "afterStages": afters,
+        }
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _collect_refs(stage: dict) -> list:
+    refs: list = []
+    _collect_attachment_refs(stage, refs, set())
+    return refs
+
+
 @pytest.fixture(scope="session", autouse=True)
 def environment_properties():
     """Write environment.properties into the results dir (test run properties)."""
@@ -122,7 +209,7 @@ def pytest_sessionfinish(session, exitstatus):
     pytest summary for parameterized and retried tests (spec 01: adapters
     send IDs).
 
-    Two allure-pytest quirks need compensating for:
+    Three allure-pytest quirks need compensating for:
 
     1. Every parameterized variant of one test gets the SAME testCaseId
        (fullName and the id hash both exclude the parameters), which would
@@ -137,8 +224,14 @@ def pytest_sessionfinish(session, exitstatus):
        name in the upload zip), making upload order match chronological
        order. Unparameterized, unretried results keep the adapter-written
        ids untouched.
+
+    3. Fixture setup/teardown lands in *container* files, which Testorama
+       does not ingest — the demo folds each result's container stages into
+       its result file as the staged ``steps`` carrier (report-styles
+       how-to), so before/after stages render in the report styles.
     """
     yield  # run after allure-pytest has flushed all result files
+    _merge_stage_containers()
     by_history = {}
     for path in RESULTS_DIR.glob("*-result.json"):
         try:

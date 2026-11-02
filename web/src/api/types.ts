@@ -105,6 +105,42 @@ export interface Suggestion {
   count?: number
 }
 
+/** GET /api/v1/projects/{p}/testruns/{l}/results/tree (add-ui-refactor
+ * D0.4: the server-side grouped tree — one lazy level per request). */
+export interface TreeNode {
+  type: 'group' | 'result'
+  key: string
+  name: string
+  /** expansion token for ?node= (opaque escaped path) */
+  path: string
+  counters: { total: number; passed: number; failed: number; broken: number; skipped: number; unknown: number; flaky?: number }
+  expandable: boolean
+  result?: ResultItem
+}
+
+export interface TreeResult {
+  groupBy: string
+  levels: string[]
+  node: string
+  nodeName?: string
+  children: TreeNode[]
+  truncated: boolean
+  totalChildren: number
+  results: number
+}
+
+/** One tree level's cap state (from TreeResult.truncated/totalChildren):
+ *  what the API returned vs how many children exist. A >limit-children
+ *  level truncates — both surfaces (the sidebar tree and the style view's
+ *  results list) show a "showing N of M" indicator with a load-more
+ *  affordance (a higher ?limit= refetch, server-capped), never silent
+ *  truncation. */
+export interface TreeLevelCap {
+  loaded: number
+  total: number
+  limit: number
+}
+
 /** GET /api/v1/projects/{p}/testruns/{l}/report */
 export interface ReportStatus {
   mode: 'embedded' | 'link'
@@ -181,6 +217,10 @@ export interface ResultDetail {
   parameters?: { name: string; value: unknown }[]
   links?: ViewerLink[]
   steps: ViewerStep[]
+  /** fixture setup stages (the staged carrier, docs/how-to/report-styles.md) */
+  setup?: ViewerStep[]
+  /** fixture teardown stages */
+  teardown?: ViewerStep[]
   error: { message?: string; trace?: string }
   testCase?: { id: string; name?: string; fullName?: string }
   history: { id: string; name?: string; status: string; timestamp: number; duration: number }[]

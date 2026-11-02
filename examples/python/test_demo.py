@@ -125,13 +125,43 @@ def test_search_returns_results(rng):
     )
 
 
+# --- setup/teardown stages (report styles demo) --------------------------
+
+
+@pytest.fixture
+def dashboard_session(rng):
+    """Function-scoped fixture with real stage content (report styles demo).
+
+    allure-pytest records fixture bodies as container before/after stages;
+    conftest folds them into the result's staged steps carrier, so this
+    test carries SETUP and TEARDOWN sections (steps + attachments) in the
+    report styles — the demo's stage-rich result for visual parity.
+    """
+    session_id = f"sess-{rng.randrange(0xFFFF):04x}"
+    with allure.step(f"allocate dashboard session {session_id}"):
+        allure.attach(
+            json.dumps({"session": session_id, "region": "eu-demo", "ttl_s": 60}),
+            name="session-init.json",
+            attachment_type=allure.attachment_type.JSON,
+        )
+    with allure.step("warm cache"):
+        pass
+    yield session_id
+    with allure.step(f"release dashboard session {session_id}"):
+        allure.attach(
+            f"dashboard session {session_id} released cleanly\n",
+            name="teardown-log.txt",
+            attachment_type=allure.attachment_type.TEXT,
+        )
+
+
 @allure.epic("Demo")
 @allure.feature("Cart")
 @allure.story("CSV export")
 @allure.severity(allure.severity_level.MINOR)
 @allure.tag("metrics")
 @allure.label("env", "lab-rack-1")  # second env bucket for grouped charts
-def test_cart_export_csv():
+def test_cart_export_csv(dashboard_session):
     cart = _fake_cart()
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=["sku", "title", "qty", "price_cents"])

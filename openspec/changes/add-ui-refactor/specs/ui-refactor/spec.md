@@ -157,3 +157,17 @@ run steps, teardown) with attachments, and tabs for History
 - **WHEN** a result has beforeStages or afterStages
 - **THEN** the testorama style renders them as first-class sections
   alongside run steps
+
+#### Scenario: History filtered by a status set
+
+- **WHEN** the History tab selects multiple status chips (e.g. failed
+  and broken)
+- **THEN** the server-side filter ORs the statuses — attempts matching
+  either status are listed, never zero rows
+
+#### Scenario: Truncated tree levels surface their cap
+
+- **WHEN** a tree level exceeds the children cap (200 default, 1000
+  max)
+- **THEN** both tree surfaces show a showing-N-of-M indicator with a
+  load-more affordance — never a silent truncation
