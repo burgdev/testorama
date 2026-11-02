@@ -80,6 +80,10 @@ type Server struct {
 	// the role set includes worker; nil on api-only processes.
 	jobs *ops.Registry
 
+	// tus resumable-upload plane (add-tus-uploads) — wired in tus.go;
+	// nil when staging construction failed (patterns answer 503).
+	tus *tusPlane
+
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
 }
@@ -172,6 +176,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.initAuth()
 	s.initTriage(opts)
 	s.initVersioning()
+	s.initTus()
 	s.routes()
 	// Job registry (spec 09): worker-role processes own the recurring
 	// maintenance behind DB leases (jobs.go). Tests control the loop's
@@ -182,6 +187,10 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 			jobsCtx = context.Background()
 		}
 		s.jobs = s.startJobs(jobsCtx)
+		// Staged-upload expiration rides the same registry (hourly sweep,
+		// default 24h TTL — tus.go). EnsureJob is the post-Start lane: the
+		// ops package's static table belongs to a parallel slice.
+		s.registerTusJanitor(jobsCtx)
 	}
 	return s
 }
@@ -275,6 +284,7 @@ func (s *Server) routes() {
 	s.routesReports(m)
 	s.routesUI(m)
 	s.routesMetrics(m)
+	s.routesTus(m)
 }
 
 // storageScheme extracts the backend name for metric labels

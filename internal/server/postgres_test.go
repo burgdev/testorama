@@ -126,7 +126,7 @@ func TestPostgresParity(t *testing.T) {
 		}
 	}
 	evs := outboxEvents(t, e, testRunID)
-	for _, want := range []string{"testrun.started", "result.ingested", "case.first_seen",
+	for _, want := range []string{"testrun.started", "result.ingested", "testcase.first_seen",
 		"testrun.finished", "attachment.stored"} {
 		if !contains(joinNonEmpty(evs), want) {
 			t.Errorf("postgres outbox missing %q: %v", want, evs)

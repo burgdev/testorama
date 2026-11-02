@@ -385,7 +385,7 @@ func TestBatchUploadIdempotencyAndImplicitFinish(t *testing.T) {
 	// Event outbox: started, per-result ingested, first-seen, finished.
 	evs := outboxEvents(t, e, testRunID)
 	joined := strings.Join(evs, ",")
-	for _, want := range []string{"testrun.started", "result.ingested", "case.first_seen", "testrun.finished", "attachment.stored"} {
+	for _, want := range []string{"testrun.started", "result.ingested", "testcase.first_seen", "testrun.finished", "attachment.stored"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("outbox missing %q: %v", want, evs)
 		}
@@ -942,6 +942,15 @@ func TestConcurrentIdenticalUploadsIdempotent(t *testing.T) {
 	const racers = 4
 	statusCodes := make([]int, racers)
 	bodies := make([]map[string]any, racers)
+	// Racers hand their result to a single collector over a buffered
+	// channel — goroutines own their in-flight result, the collector owns
+	// the slices (no shared-collection writes from goroutines).
+	type racerRes struct {
+		i    int
+		code int
+		body map[string]any
+	}
+	resCh := make(chan racerRes, racers)
 	var wg sync.WaitGroup
 	for i := 0; i < racers; i++ {
 		wg.Add(1)
@@ -950,15 +959,20 @@ func TestConcurrentIdenticalUploadsIdempotent(t *testing.T) {
 			req, err := http.NewRequest(http.MethodPost,
 				e.ts.URL+"/api/v1/projects/race1/uploads", bytes.NewReader(payload))
 			if err != nil {
-				statusCodes[i], bodies[i] = 0, map[string]any{"error": err.Error()}
+				resCh <- racerRes{i, 0, map[string]any{"error": err.Error()}}
 				return
 			}
 			req.Header.Set("Content-Type", contentType)
 			req.Header.Set("X-Testrun-Ref", "same#1")
-			statusCodes[i], bodies[i] = e.doQuiet(req)
+			code, body := e.doQuiet(req)
+			resCh <- racerRes{i, code, body}
 		}(i)
 	}
 	wg.Wait()
+	close(resCh)
+	for r := range resCh {
+		statusCodes[r.i], bodies[r.i] = r.code, r.body
+	}
 
 	testRunID := testRunIDForRef("race1", "same#1")
 	for i := 0; i < racers; i++ {
@@ -1037,6 +1051,15 @@ func TestConcurrentChangedContentUploadsVersioned(t *testing.T) {
 	var wg sync.WaitGroup
 	statusCodes := make([]int, 2)
 	bodies := make([]map[string]any, 2)
+	// Same collector idiom as the identical-racers test above: goroutines
+	// transfer their result over a buffered channel, the single collector
+	// owns the slices (no shared-collection writes from goroutines).
+	type variantRes struct {
+		i    int
+		code int
+		body map[string]any
+	}
+	resCh := make(chan variantRes, 2)
 	for i := 0; i < 2; i++ {
 		wg.Add(1)
 		go func(i int) {
@@ -1044,15 +1067,20 @@ func TestConcurrentChangedContentUploadsVersioned(t *testing.T) {
 			req, err := http.NewRequest(http.MethodPost,
 				e.ts.URL+"/api/v1/projects/race2/uploads?live=1", bytes.NewReader(payloads[i]))
 			if err != nil {
-				statusCodes[i], bodies[i] = 0, map[string]any{"error": err.Error()}
+				resCh <- variantRes{i, 0, map[string]any{"error": err.Error()}}
 				return
 			}
 			req.Header.Set("Content-Type", contentTypes[i])
 			req.Header.Set("X-Testrun-Ref", "chg#1")
-			statusCodes[i], bodies[i] = e.doQuiet(req)
+			code, body := e.doQuiet(req)
+			resCh <- variantRes{i, code, body}
 		}(i)
 	}
 	wg.Wait()
+	close(resCh)
+	for r := range resCh {
+		statusCodes[r.i], bodies[r.i] = r.code, r.body
+	}
 	for i := 0; i < 2; i++ {
 		if statusCodes[i] != http.StatusOK {
 			t.Fatalf("variant %d = %d: %v", i, statusCodes[i], bodies[i])

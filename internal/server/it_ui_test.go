@@ -79,8 +79,9 @@ func TestUIShell(t *testing.T) {
 		t.Error("asset response not stable across fetches")
 	}
 
-	// SPA history-mode fallback: client route serves the shell.
-	fb, fbody := e.get(t, "/p/demo/testruns")
+	// SPA history-mode fallback: client route serves the shell
+	// (add-ui-nav: /projects/{name}/… leads the URL anatomy).
+	fb, fbody := e.get(t, "/projects/demo/testruns")
 	if fb.StatusCode != 200 || !strings.Contains(fbody, `id="app"`) {
 		t.Errorf("SPA fallback: status %d, shell=%v", fb.StatusCode, strings.Contains(fbody, `id="app"`))
 	}

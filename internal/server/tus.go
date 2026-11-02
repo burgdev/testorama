@@ -1,0 +1,994 @@
+// tus resumable-upload plane (openspec: add-tus-uploads) — the protocol
+// mount for large artifacts (videos, traces, dumps) where retry-the-batch
+// is wrong and byte-level resume is right.
+//
+//	Mount (per-method patterns, in server.go routes() → routesTus):
+//
+//	  POST   /api/v1/projects/{p}/testruns/{t}/attachments/upload       creation (+creation-with-upload)
+//	  HEAD   /api/v1/projects/{p}/testruns/{t}/attachments/upload/{id}  offset query (resume)
+//	  PATCH  /api/v1/projects/{p}/testruns/{t}/attachments/upload/{id}  append bytes
+//	  DELETE /api/v1/projects/{p}/testruns/{t}/attachments/upload/{id}  terminate
+//	  OPTIONS …upload[/id]                                             protocol discovery
+//
+// AUTH: the middleware table (internal/auth routes.go) pins every pattern
+// above to testruns:write, project-isolated — the wrapper itself never
+// scope-checks (spec 08: single enforcement point). The wrapper DOES
+// validate ids and binding before tusd runs (defense in depth):
+//
+//   - the tus {id} must be server-shaped ([A-Za-z0-9_-]{1,64}): tusd's
+//     filestore joins the id into a filesystem path (infoPath = dir/id.info),
+//     so an unvalidated id would be a traversal-class hole. The mux's
+//     single-segment wildcard and its dot-dot redirect are the outer layer;
+//     this is the inner one — the same reserved-plane discipline the UI
+//     catch-all applies (routes_ui.go): never let a foreign shape reach a
+//     path join.
+//   - creation validates (project, testRun) exist and the testRun is not
+//     closed, then INJECTS the binding into Upload-Metadata (trproject,
+//     trtestrun — overwriting any client-supplied copies): the staged .info
+//     file durably records which project/testRun the upload belongs to.
+//   - HEAD/PATCH/DELETE re-check the recorded binding against the URL:
+//     a client may not operate on another project's staged upload by
+//     rewriting the URL (the middleware isolates the URL project; the
+//     binding check isolates the UPLOAD).
+//
+// STAGING: tusd filestore + filelocker in {storage_root}/tus-staging/
+// (storage.FS.StagingDir — sibling of blobs/, invisible to GC/quota/list).
+// Staging is disposable raw bytes; completion promotes them into the
+// content-addressed blob store via the SAME PutIfAbsent + attachments-row
+// + blobs-ledger transaction + attachment.stored outbox event the batch
+// path uses (internal/ingest storeAttachmentBlob is unexported and its
+// package is owned by a parallel slice — the SQL is mirrored here and
+// pinned by tests that assert parity with the batch lane).
+//
+// CHECKSUM: tusd v2 dropped the tus 1.0.0 checksum extension (deprecated
+// in the protocol); integrity rides Upload-Metadata instead: a sha256 key
+// (base64, tus metadata format — raw digest bytes OR the 64-char hex
+// string; both accepted) is verified against the finished file by the
+// completion consumer — end-to-end across resume boundaries, not
+// per-chunk. The wrapper NORMALIZES the declared value to hex at
+// creation: raw digest bytes are not valid UTF-8 and the staged .info is
+// a JSON round trip (encoding/json replaces invalid UTF-8), so an
+// un-normalized checksum could never verify after a server restart
+// (pinned by TestTusResumeAcrossServerRestart). A mismatch rejects the
+// upload: staged bytes deleted, no attachment row, tus.upload_rejected
+// event, loud log.
+//
+// LOCATION: creation answers a RELATIVE Location (the mount path + id):
+// proxy-proof (no scheme/host guessing), resolved by clients against the
+// request URL. tusd computes an absolute URL from its static BasePath —
+// unusable under a per-project mount — so the wrapper rewrites the header
+// on the way out (locationWriter).
+//
+// EXPIRATION: staged uploads older than the TTL (TESTORAMA_TUS_TTL,
+// default 24h) are swept by a registry job (tus-expire, hourly) when this
+// process owns the worker role. Completed uploads are deleted by the
+// consumer immediately — EXCEPT failed promotes (blob-store or row-insert
+// errors), which are KEPT: the sweep reaps them with every other abandoned
+// partial, and the tus.upload_rejected event explains why they never
+// became attachments (review fix: silent loss on row-insert failure).
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tus/tusd/v2/pkg/filelocker"
+	"github.com/tus/tusd/v2/pkg/filestore"
+	tusd "github.com/tus/tusd/v2/pkg/handler"
+	xslog "golang.org/x/exp/slog"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/events"
+	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/ops"
+	"github.com/burgdev/testorama/internal/storage"
+)
+
+// tus mount layout: the protocol subtree under the testRun API.
+const (
+	tusMountSegment  = "upload"      // final path segment of the mount
+	tusStagingDir    = "tus-staging" // storage-root sibling (never inside blobs/)
+	tusJobName       = "tus-expire"
+	tusMetaProject   = "trproject" // binding metadata keys (server-injected)
+	tusMetaTestRun   = "trtestrun"
+	tusMetaChecksum  = "sha256"     // client-declared end-to-end checksum
+	tusMetaResultRef = "resultfile" // optional: declaring result's source file
+)
+
+// tusIDRe is the server-shaped tus id allowlist: tusd's uid tokens are
+// URL-safe base (xid); anything else (dots, slashes, escapes) is refused
+// BEFORE the filestore joins the id into a path.
+var tusIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// tusPlane is the mounted tus protocol: the unrouted tusd handler (each
+// method dispatched by OUR mux), the filestore for staging, and the
+// completion consumer. A nil plane (construction failed, e.g. no staging
+// dir) still serves the patterns — with 503s — so the route table, the
+// auth specs and the OpenAPI artifact stay in lockstep (drift tests pin
+// all three to the mounted patterns).
+type tusPlane struct {
+	handler    *tusd.UnroutedHandler
+	store      filestore.FileStore
+	stagingDir string
+	srv        *Server
+	maxSize    int64
+	ttl        time.Duration
+	workers    int // completion-pool width (see consume)
+}
+
+// initTus builds the plane. Failures are loud but non-fatal: the rest of
+// the server boots (batch uploads keep working); the tus patterns answer
+// 503 with a pointer to the failure.
+func (s *Server) initTus() {
+	opts := tusOptionsFromEnv(os.Getenv)
+	s.tus = s.buildTus(opts)
+	if s.tus != nil {
+		go s.tus.consume(s.log)
+	}
+}
+
+// buildTus resolves staging, store and handler; nil (with a loud log) when
+// the plane cannot come up.
+func (s *Server) buildTus(opts tusOptions) *tusPlane {
+	dir, err := s.tusStagingDir(opts.StagingDir)
+	if err != nil {
+		s.log.Error("tus: staging dir unusable; resumable uploads disabled", "err", err.Error())
+		return nil
+	}
+	store := filestore.New(dir)
+	locker := filelocker.New(dir)
+	composer := tusd.NewStoreComposer()
+	store.UseIn(composer)
+	locker.UseIn(composer)
+	h, err := tusd.NewUnroutedHandler(tusd.Config{
+		StoreComposer: composer,
+		// Empty BasePath: the wrapper rewrites Location to the per-project
+		// mount (tusd's static BasePath cannot express a parameterized one).
+		BasePath:              "/",
+		MaxSize:               opts.MaxSize,
+		DisableDownload:       true, // staging is not a serving plane; blobs serve via /files
+		NotifyCompleteUploads: true,
+		AcquireLockTimeout:    2 * time.Minute,
+		Logger:                newTusLogger(s.log),
+	})
+	if err != nil {
+		s.log.Error("tus: handler construction failed; resumable uploads disabled", "err", err.Error())
+		return nil
+	}
+	return &tusPlane{handler: h, store: store, stagingDir: dir, srv: s,
+		maxSize: opts.MaxSize, ttl: opts.TTL, workers: opts.Workers}
+}
+
+// tusStagingDir resolves the staging plane location: explicit override >
+// fs storage root sibling (the default) > TMPDIR fallback (non-fs
+// backends, e.g. S3 — local staging still required; loud because TMPDIR
+// is often small and volatile).
+func (s *Server) tusStagingDir(override string) (string, error) {
+	if override != "" {
+		if err := os.MkdirAll(override, 0o755); err != nil {
+			return "", fmt.Errorf("tus: create TESTORAMA_TUS_STAGING_DIR %q: %w", override, err)
+		}
+		return override, nil
+	}
+	if fs := storage.AsFS(s.store); fs != nil {
+		return fs.StagingDir(tusStagingDir)
+	}
+	fallback := filepath.Join(os.TempDir(), "testorama-"+tusStagingDir)
+	s.log.Warn("tus: storage backend has no local root; staging in the OS temp dir "+
+		"(set TESTORAMA_TUS_STAGING_DIR for a durable location)", "dir", fallback)
+	if err := os.MkdirAll(fallback, 0o755); err != nil {
+		return "", fmt.Errorf("tus: create temp staging dir: %w", err)
+	}
+	return fallback, nil
+}
+
+// tusOptions are the boot-time knobs. Env-only by design for this slice
+// (the config package belongs to a parallel change); migration TODO: fold
+// into limits.* once that lands.
+type tusOptions struct {
+	MaxSize    int64         // 0 = unlimited
+	TTL        time.Duration // staged-upload expiration
+	StagingDir string        // override (non-fs backends)
+	Workers    int           // parallel completion promotions (1..64)
+}
+
+func tusOptionsFromEnv(getenv func(string) string) tusOptions {
+	opts := tusOptions{TTL: 24 * time.Hour, MaxSize: 5120 << 20, Workers: 4}
+	if v := strings.TrimSpace(getenv("TESTORAMA_TUS_MAX_MB")); v != "" {
+		if mb, err := strconv.Atoi(v); err == nil && mb >= 0 {
+			opts.MaxSize = int64(mb) << 20 // 0 = unlimited (tusd semantics)
+		}
+	}
+	if v := strings.TrimSpace(getenv("TESTORAMA_TUS_TTL")); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			opts.TTL = d
+		}
+	}
+	opts.StagingDir = strings.TrimSpace(getenv("TESTORAMA_TUS_STAGING_DIR"))
+	if v := strings.TrimSpace(getenv("TESTORAMA_TUS_WORKERS")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 64 {
+			opts.Workers = n
+		}
+	}
+	return opts
+}
+
+// --- routes ---------------------------------------------------------------------
+
+// routesTus mounts the per-method protocol patterns. Always mounted — even
+// without a live plane (503) — so mux/auth/OpenAPI stay in lockstep.
+func (s *Server) routesTus(m *http.ServeMux) {
+	const mount = "/api/v1/projects/{project}/testruns/{testRun}/attachments/upload"
+	m.HandleFunc("POST "+mount, s.tusCreate)
+	m.HandleFunc("HEAD "+mount+"/{id}", s.tusResource)
+	m.HandleFunc("PATCH "+mount+"/{id}", s.tusResource)
+	m.HandleFunc("DELETE "+mount+"/{id}", s.tusResource)
+	m.HandleFunc("OPTIONS "+mount, s.tusResource)
+	m.HandleFunc("OPTIONS "+mount+"/{id}", s.tusResource)
+}
+
+// tusUnavailable answers the 503 every pattern gives when the plane is down.
+func (s *Server) tusUnavailable(w http.ResponseWriter) {
+	s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{
+		Status: 503, Code: "tus-unavailable",
+		Message: "the resumable-upload plane is not running on this process " +
+			"(check the serve log for the staging-dir failure)",
+	})
+}
+
+// tusCreate is the POST wrapper: validate binding → inject metadata →
+// delegate → rewrite Location to the per-project mount.
+func (s *Server) tusCreate(w http.ResponseWriter, r *http.Request) {
+	if s.tus == nil {
+		s.tusUnavailable(w)
+		return
+	}
+	project, testRun := r.PathValue("project"), r.PathValue("testRun")
+	if !s.tus.validateBinding(w, r.Context(), project, testRun) {
+		return // response written (404/409, ingest-shaped)
+	}
+	// Inject the binding into Upload-Metadata: strip client copies of the
+	// reserved keys, then add ours — plus checksum normalization (hex is
+	// JSON-durable in the staged .info; raw digest bytes are not). The
+	// .info file carries the binding durably across restarts (resume after
+	// reboot keeps project isolation).
+	meta := tusd.ParseMetadataHeader(r.Header.Get("Upload-Metadata"))
+	delete(meta, tusMetaProject)
+	delete(meta, tusMetaTestRun)
+	if err := normalizeChecksumMeta(meta); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, &ingest.APIError{
+			Status: 400, Code: "invalid-upload-metadata",
+			Message: "sha256 metadata must be the 32 raw digest bytes or the 64-char hex string (base64-encoded per tus)",
+		})
+		return
+	}
+	meta[tusMetaProject] = project
+	meta[tusMetaTestRun] = testRun
+	r2 := r.Clone(r.Context())
+	r2.URL.Path = "/"
+	r2.Header.Set("Upload-Metadata", tusd.SerializeMetadataHeader(meta))
+
+	lw := &locationWriter{ResponseWriter: w, mount: r.URL.Path}
+	s.tus.handler.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.tus.handler.PostFile(w, r)
+	})).ServeHTTP(lw, r2)
+}
+
+// tusResource is the HEAD/PATCH/DELETE/OPTIONS wrapper: validate the id
+// shape, re-check the staged upload's binding against the URL, delegate.
+func (s *Server) tusResource(w http.ResponseWriter, r *http.Request) {
+	if s.tus == nil {
+		s.tusUnavailable(w)
+		return
+	}
+	project, testRun := r.PathValue("project"), r.PathValue("testRun")
+	id := r.PathValue("id")
+	if id != "" && !tusIDRe.MatchString(id) {
+		// Traversal-class guard: tusd's filestore joins this id into a
+		// filesystem path; dots and separators must never reach it.
+		s.writeJSON(w, http.StatusNotFound, &ingest.APIError{
+			Status: 404, Code: "upload-not-found", Message: "no such upload"})
+		return
+	}
+	// OPTIONS (no id) skips the binding check: it is protocol discovery,
+	// it touches no staged file.
+	if id != "" {
+		upload, err := s.tus.store.GetUpload(r.Context(), id)
+		if err != nil {
+			s.tus.delegate(w, r, id) // tusd answers 404 for unknown ids
+			return
+		}
+		info, ierr := upload.GetInfo(r.Context())
+		if ierr != nil {
+			s.tus.delegate(w, r, id)
+			return
+		}
+		if info.MetaData[tusMetaProject] != project || info.MetaData[tusMetaTestRun] != testRun {
+			// No-leak 404, foreign-project shape: the upload is not this
+			// URL's to touch (the middleware already isolated the URL's
+			// project; this isolates the UPLOAD).
+			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{
+				Status: 404, Code: "upload-not-found", Message: "no such upload"})
+			return
+		}
+	}
+	s.tus.delegate(w, r, id)
+}
+
+// delegate rewrites the request path to the stripped form tusd's unrouted
+// handlers expect ("/" or "/{id}") and dispatches by method. OPTIONS never
+// reaches the inner handler — tusd's Middleware answers discovery itself.
+func (p *tusPlane) delegate(w http.ResponseWriter, r *http.Request, id string) {
+	stripped := "/"
+	if id != "" {
+		stripped = "/" + id
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL.Path = stripped
+	lw := &locationWriter{ResponseWriter: w, mount: strings.TrimSuffix(r.URL.Path, "/"+id)}
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodHead:
+			p.handler.HeadFile(w, r)
+		case http.MethodPatch:
+			p.handler.PatchFile(w, r)
+		case http.MethodDelete:
+			p.handler.DelFile(w, r)
+		}
+	})
+	p.handler.Middleware(inner).ServeHTTP(lw, r2)
+}
+
+// validateBinding enforces the pre-create rules (task 1.1): the project
+// and testRun must exist and the testRun must not be closed. Error shapes
+// mirror the ingest lane (byte-identical codes: project-not-found /
+// testrun-not-found / testrun-closed) so clients see one failure surface.
+func (p *tusPlane) validateBinding(w http.ResponseWriter, ctx context.Context, project, testRun string) bool {
+	var lifecycle string
+	err := p.srv.db.Read.QueryRowContext(ctx, p.srv.db.Rebind(
+		`SELECT lifecycle FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&lifecycle)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Distinguish unknown project from unknown testRun without leaking
+		// foreign projects (the middleware's no-leak 404 posture).
+		var n int
+		if qerr := p.srv.db.Read.QueryRowContext(ctx, p.srv.db.Rebind(
+			`SELECT COUNT(1) FROM projects WHERE id = ?`), project).Scan(&n); qerr == nil && n == 0 {
+			p.srv.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "project-not-found",
+				Message:  "project " + strconv.Quote(project) + " does not exist",
+				Guidance: "create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS"})
+			return false
+		}
+		p.srv.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "testrun-not-found",
+			Message:  "no testRun " + strconv.Quote(testRun) + " in this project",
+			Guidance: "create the testRun first (POST /api/v1/projects/{p}/testruns)"})
+		return false
+	}
+	if err != nil {
+		p.srv.writeErr(w, err)
+		return false
+	}
+	if lifecycle == "closed" {
+		p.srv.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "testrun-closed",
+			Message:  "testRun " + strconv.Quote(testRun) + " is closed; uploads are rejected",
+			Guidance: "re-open is not supported; use a new testRun"})
+		return false
+	}
+	return true
+}
+
+// normalizeChecksumMeta rewrites the declared sha256 value into its
+// canonical 64-char lowercase hex form. tusd decodes the header's base64
+// into RAW digest bytes — not valid UTF-8, so the .info JSON round trip
+// replaces them with U+FFFD and a checksum declared before a restart
+// could never verify after it. Hex is JSON-durable; a client that sent
+// hex directly passes through (case-folded). Values that are neither a
+// 32-byte digest nor a 64-char hex string are an error (fail loud, not
+// fail-open on the end-to-end integrity check).
+func normalizeChecksumMeta(meta map[string]string) error {
+	v, ok := meta[tusMetaChecksum]
+	if !ok {
+		return nil
+	}
+	if h := checksumHex(v); h != "" {
+		meta[tusMetaChecksum] = h
+		return nil
+	}
+	return fmt.Errorf("unusable sha256 metadata (%d bytes)", len(v))
+}
+
+// checksumHex interprets a declared sha256 value — raw digest bytes
+// (base64-decoded by tusd) or an ASCII hex string — as canonical hex;
+// "" when the value is not a usable digest.
+func checksumHex(declared string) string {
+	if len(declared) == 64 && isHexString(declared) {
+		return strings.ToLower(declared)
+	}
+	if len(declared) == 32 {
+		return hex.EncodeToString([]byte(declared))
+	}
+	return ""
+}
+
+// isHexString reports whether s consists solely of hex digits.
+func isHexString(s string) bool {
+	for _, c := range s {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+// --- Location header ------------------------------------------------------------
+
+// locationWriter rewrites tusd's absolute Location (static BasePath +
+// id) into the per-project mount-relative form. Implements Unwrap so
+// http.NewResponseController (tusd v2's deadline control) reaches the
+// native writer through this wrapper.
+type locationWriter struct {
+	http.ResponseWriter
+	mount   string // the mount path this response belongs to
+	rewrote bool
+}
+
+// Unwrap exposes the wrapped writer (ResponseController requirement).
+func (lw *locationWriter) Unwrap() http.ResponseWriter { return lw.ResponseWriter }
+
+// WriteHeader rewrites Location once, before any byte leaves: keep only
+// the trailing id segment of whatever tusd composed and rebase it on the
+// mount. Ids are single segments by construction (creation minted them),
+// so the trailing-segment cut is total.
+func (lw *locationWriter) WriteHeader(code int) {
+	if !lw.rewrote {
+		lw.rewrote = true
+		if loc := lw.Header().Get("Location"); loc != "" && lw.mount != "" {
+			id := path.Base(strings.TrimSuffix(loc, "/"))
+			lw.Header().Set("Location", strings.TrimSuffix(lw.mount, "/")+"/"+id)
+		}
+	}
+	lw.ResponseWriter.WriteHeader(code)
+}
+
+// Write covers handlers that write without an explicit WriteHeader
+// (implicit 200): the header rewrite must still happen first.
+func (lw *locationWriter) Write(p []byte) (int, error) {
+	if !lw.rewrote {
+		lw.WriteHeader(http.StatusOK)
+	}
+	return lw.ResponseWriter.Write(p)
+}
+
+// --- completion consumer ----------------------------------------------------------
+
+// consume drains CompleteUploads forever through a bounded worker pool:
+// hash the finished file, verify the declared checksum, promote into the
+// blob store + attachments rows, emit the pipeline events, delete the
+// staged file. Every step is best-effort-loud: a failed promote logs and
+// emits a rejection event but never crashes the consumer (the staged file
+// stays for the TTL sweep to reap — retry-by-operator on the event).
+//
+// The pool is the throughput fix: tusd's notify channel is UNBUFFERED and
+// the send happens inline in the request goroutine ("CompleteUploads <- ev"
+// right before the 204 leaves), so a single consumer would hold every
+// other upload's PATCH response hostage while it streams one multi-GB
+// sha256. N finishers run in parallel; jobs itself stays unbuffered so
+// backpressure lands on the dispatcher only while ALL workers are busy
+// (bounded queueing, never unbounded memory).
+func (p *tusPlane) consume(log *slog.Logger) {
+	poolConsume(p.handler.CompleteUploads, func(ev tusd.HookEvent) {
+		p.finish(log, ev)
+	}, p.workers)
+}
+
+// poolConsume runs process over every event from source with n parallel
+// workers (min 1) until source closes; returns when in-flight jobs finish.
+func poolConsume[T any](source <-chan T, process func(T), n int) {
+	if n < 1 {
+		n = 1
+	}
+	var wg sync.WaitGroup
+	jobs := make(chan T)
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for ev := range jobs {
+				process(ev)
+			}
+		}()
+	}
+	for ev := range source {
+		jobs <- ev
+	}
+	close(jobs)
+	wg.Wait()
+}
+
+// tusRejected emits the outbox event + loud log for a rejected/failed
+// completion (visible on the SSE stream, like every ingest outcome).
+func (p *tusPlane) emit(ctx context.Context, typ, project, testRun string, payload map[string]any) {
+	e := events.New(typ, project, testRun, payload)
+	payloadJSON, err := json.Marshal(e.Payload)
+	if err != nil {
+		return
+	}
+	_, _ = p.srv.db.Write.ExecContext(ctx, p.srv.db.Rebind(
+		`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		e.ID, e.Type, e.ProjectID, e.TestRunID, e.Actor, payloadJSON, e.CreatedAt)
+}
+
+// finish promotes one completed upload (task 1.1/1.2 core path).
+func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
+	ctx := context.Background()
+	id := ev.Upload.ID
+	project := ev.Upload.MetaData[tusMetaProject]
+	testRun := ev.Upload.MetaData[tusMetaTestRun]
+	name := ev.Upload.MetaData["filename"]
+	mime := ev.Upload.MetaData["mime"]
+	declared := ev.Upload.MetaData[tusMetaChecksum]
+	resultFile := ev.Upload.MetaData[tusMetaResultRef]
+	// Staged cleanup is deferred but SKIPPABLE: loss paths that already
+	// touched the blob store keep the bytes (TTL sweep owns them then;
+	// deleting would destroy the only recoverable copy — review fix).
+	keepStaged := false
+	defer func() {
+		if !keepStaged {
+			p.removeStaged(id)
+		}
+	}()
+
+	if project == "" || testRun == "" || name == "" {
+		// Pre-injection clients cannot occur (the wrapper injects), but a
+		// corrupt .info would land here — loud, visible, done.
+		log.Error("tus: completed upload without usable binding; staged file dropped", "id", id)
+		p.emit(ctx, "tus.upload_rejected", project, testRun,
+			map[string]any{"id": id, "reason": "missing-binding-or-filename"})
+		return
+	}
+	base := sanitizeUploadName(name)
+
+	// Hash the finished staged file (streaming; large artifacts never
+	// buffer) and verify the declared checksum when present.
+	f, err := os.Open(path.Join(p.stagingDir, id))
+	if err != nil {
+		log.Error("tus: staged file unreadable at completion", "id", id, "err", err.Error())
+		return
+	}
+	h := sha256.New()
+	size, err := io.Copy(h, f)
+	f.Close()
+	if err != nil {
+		log.Error("tus: staged file unreadable at completion", "id", id, "err", err.Error())
+		return
+	}
+	hash := hex.EncodeToString(h.Sum(nil))
+	if declared != "" {
+		// Upload-Metadata values arrive base64-encoded on the wire; tusd's
+		// ParseMetadataHeader already decodes them. The wrapper normalizes
+		// to hex at creation (restart durability — see normalizeChecksumMeta);
+		// the raw-digest form is still tolerated for robustness (e.g. an
+		// in-flight staged upload from an older build).
+		declared = checksumHex(declared)
+		if declared != hash {
+			log.Warn("tus: checksum mismatch; upload rejected", "id", id, "name", base, "size", size)
+			p.emit(ctx, "tus.upload_rejected", project, testRun,
+				map[string]any{"id": id, "name": base, "size": size, "reason": "checksum-mismatch"})
+			return
+		}
+	}
+
+	// Mime parity with the batch lane (review fix): ingest stores
+	// effectiveMime(content, declared) — declared wins unless empty or a
+	// generic bucket, then magic bytes. The tus lane must record the SAME
+	// effective mime for the same bytes, not the bare (possibly empty)
+	// declared value. Pinned by TestTusMimeParityWithBatchLane.
+	mime = p.effectiveMimeOf(id, mime)
+
+	// Result linkage: attachments reference a result (schema NOT NULL).
+	// Explicit resultFile wins; else the late-attachment scan (a result in
+	// this testRun declaring this source), mirroring the batch lane's
+	// out-of-order tolerance (spec 02).
+	links := p.resolveLinks(ctx, testRun, base, resultFile)
+	if len(links) == 0 {
+		log.Warn("tus: no result references this attachment; staged file dropped",
+			"id", id, "name", base, "size", size,
+			"hint", "upload results first, or declare resultFile in Upload-Metadata")
+		p.emit(ctx, "tus.upload_rejected", project, testRun,
+			map[string]any{"id": id, "name": base, "size": size, "reason": "no-result-references"})
+		return
+	}
+
+	// Promote into the content-addressed store — the SAME put-if-absent +
+	// ref-row + ledger transaction the batch lane runs (parity pinned by
+	// tests): dedup by hash, ledger refcounts exact.
+	f, err = os.Open(path.Join(p.stagingDir, id))
+	if err != nil {
+		log.Error("tus: staged file vanished before promote", "id", id, "err", err.Error())
+		return
+	}
+	obj, existed, err := p.srv.store.PutIfAbsent(ctx, blobKeyTus(hash), f)
+	f.Close()
+	if err != nil {
+		log.Error("tus: blob promote failed (staged file kept until TTL sweep)", "id", id, "err", err.Error())
+		p.emit(ctx, "tus.upload_rejected", project, testRun,
+			map[string]any{"id": id, "name": base, "reason": "blob-store-error"})
+		return
+	}
+	storedAny := false
+	for _, link := range links {
+		if p.insertAttachment(ctx, project, testRun, link.resultID, link.name, mime, size, hash, obj.Size, existed) {
+			storedAny = true
+		}
+	}
+	if !storedAny {
+		// LOSS PATH (review fix): PutIfAbsent already landed the blob —
+		// possibly a NEW blob no row references — and the attachments
+		// transaction failed for every link. Mirror the blob-store-error
+		// path above: emit the rejection event (a log alone leaves SSE
+		// clients waiting forever and the orphaned blob invisible to quota
+		// reconcile) and KEEP the staged file — deleting here destroys the
+		// only recoverable copy of the payload. The TTL sweep owns these
+		// bytes; the event carries the reason.
+		log.Error("tus: attachment row insert failed for every link (staged file kept until TTL sweep)",
+			"id", id, "name", base)
+		keepStaged = true
+		p.emit(ctx, "tus.upload_rejected", project, testRun,
+			map[string]any{"id": id, "name": base, "reason": "attachment-row-error"})
+		return
+	}
+	p.srv.audit.Record(ctx, auth.AuditEntry{
+		Actor: "system", Action: "tus.upload_stored", Target: blobKeyTus(hash),
+		After: map[string]any{"id": id, "name": base, "size": size, "testRun": testRun, "project": project},
+	})
+	log.Info("tus: upload stored", "id", id, "name", base, "size", size,
+		"hash", hash, "dedup", existed, "results", len(links))
+}
+
+// attLinkTus is the resolved result linkage for one attachment.
+type attLinkTus struct {
+	resultID string
+	name     string
+}
+
+// resolveLinks finds the result rows an attachment belongs to: an explicit
+// resultFile declaration first, else every result in the testRun whose
+// declared attachment sources match the file's base name (late-attachment
+// linking, same shape as the batch lane's scan).
+func (p *tusPlane) resolveLinks(ctx context.Context, testRun, base, resultFile string) []attLinkTus {
+	if resultFile != "" {
+		var id string
+		err := p.srv.db.Read.QueryRowContext(ctx, p.srv.db.Rebind(
+			`SELECT id FROM test_results WHERE testrun_id = ? AND filename = ? ORDER BY seq DESC LIMIT 1`),
+			testRun, resultFile).Scan(&id)
+		if err == nil {
+			return []attLinkTus{{resultID: id, name: base}}
+		}
+		return nil // explicit declaration that does not resolve: no silent fallback
+	}
+	rows, err := p.srv.db.Read.QueryContext(ctx, p.srv.db.Rebind(
+		`SELECT id, attachments_json FROM test_results WHERE testrun_id = ?`), testRun)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var links []attLinkTus
+	for rows.Next() {
+		var id, refs string
+		if err := rows.Scan(&id, &refs); err != nil {
+			return nil
+		}
+		for _, att := range decodeAttachmentRefs(refs) {
+			if path.Base(att.source) == base {
+				links = append(links, attLinkTus{resultID: id, name: att.name})
+			}
+		}
+	}
+	return links
+}
+
+// attRef is one declared attachment reference on a result JSON.
+type attRef struct{ name, source string }
+
+// decodeAttachmentRefs reads a result's attachments_json (tolerant: any
+// parse failure reads as zero refs — the linkage scan is best-effort, the
+// explicit resultFile lane is the authoritative one).
+func decodeAttachmentRefs(refsJSON string) []attRef {
+	if refsJSON == "" || refsJSON == "[]" {
+		return nil
+	}
+	var raw []struct {
+		Name   string `json:"name"`
+		Source string `json:"source"`
+	}
+	if err := json.Unmarshal([]byte(refsJSON), &raw); err != nil {
+		return nil
+	}
+	out := make([]attRef, 0, len(raw))
+	for _, r := range raw {
+		if r.Source != "" {
+			out = append(out, attRef{name: r.Name, source: r.Source})
+		}
+	}
+	return out
+}
+
+// insertAttachment runs the batch lane's ref-row + ledger transaction
+// (mirrored from ingest storeAttachmentBlob; parity pinned by tests):
+// ON CONFLICT (result_id, name, hash) DO NOTHING dedupes, the blobs
+// ledger increments only on a NEW ref row.
+func (p *tusPlane) insertAttachment(ctx context.Context, project, testRun, resultID, name, mime string,
+	size int64, hash string, storedSize int64, dedup bool) bool {
+	now := nowMillis()
+	tx, terr := p.srv.db.Write.BeginTx(ctx, nil)
+	if terr != nil {
+		return false
+	}
+	q := func(s string) string { return p.srv.db.Rebind(s) }
+	res, ierr := tx.ExecContext(ctx, q(`
+		INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (result_id, name, hash) DO NOTHING`),
+		ids.New(), project, testRun, resultID, name, mime,
+		size, hash, blobKeyTus(hash), now)
+	if ierr == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			_, ierr = tx.ExecContext(ctx, q(`
+				INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at)
+				VALUES (?, ?, ?, 1, ?)
+				ON CONFLICT (hash) DO UPDATE SET
+					refcount = blobs.refcount + 1,
+					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
+					compressed_size = CASE WHEN blobs.compressed_size = 0 THEN excluded.compressed_size ELSE blobs.compressed_size END`),
+				hash, size, storedSize, now)
+		}
+	}
+	if ierr != nil {
+		_ = tx.Rollback()
+		return false
+	}
+	if cerr := tx.Commit(); cerr != nil {
+		return false
+	}
+	p.emit(ctx, events.AttachmentStored, project, testRun,
+		map[string]any{"name": name, "hash": hash, "ref": blobKeyTus(hash),
+			"dedup": dedup, "resultId": resultID, "via": "tus"})
+	return true
+}
+
+// --- mime parity (batch-lane mirror) ---------------------------------------------
+
+// tusMimeSniffLen is the head the mime sniff reads: the ingest lane's
+// sniffMime probes at most 512 bytes (magic prefixes are ≤12; the text
+// probe caps at 512), so a bounded head sees everything the sniffer can.
+const tusMimeSniffLen = 512
+
+// effectiveMimeOf applies the batch lane's effectiveMime policy over a
+// bounded head of the staged file. An unreadable head keeps the declared
+// value verbatim (the promote below re-opens the file and fails loudly
+// if it is truly gone).
+func (p *tusPlane) effectiveMimeOf(id, declared string) string {
+	f, err := os.Open(path.Join(p.stagingDir, id))
+	if err != nil {
+		return declared
+	}
+	defer f.Close()
+	head := make([]byte, tusMimeSniffLen)
+	n, _ := io.ReadFull(f, head) // short head is fine (sniff probes ≤512B)
+	return effectiveMimeTus(head[:n], declared)
+}
+
+// effectiveMimeTus mirrors ingest's effectiveMime (unexported there and
+// that package belongs to a parallel slice — like the promote SQL, this
+// copy is pinned to the original by tests): declared type wins, empty or
+// generic buckets fall back to magic bytes.
+func effectiveMimeTus(head []byte, declared string) string {
+	switch strings.ToLower(strings.TrimSpace(declared)) {
+	case "", "application/octet-stream", "binary/octet-stream", "application/binary":
+		if m := sniffMimeTus(head); m != "" {
+			return m
+		}
+	}
+	return declared
+}
+
+// sniffMimeTus mirrors ingest's sniffMime. Keep in lockstep with
+// internal/ingest/helpers.go — behavior parity is pinned by
+// TestTusEffectiveMimeMirror + TestTusMimeParityWithBatchLane.
+func sniffMimeTus(b []byte) string {
+	switch {
+	case len(b) >= 8 && bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")):
+		return "image/png"
+	case len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF:
+		return "image/jpeg"
+	case len(b) >= 6 && (bytes.HasPrefix(b, []byte("GIF87a")) || bytes.HasPrefix(b, []byte("GIF89a"))):
+		return "image/gif"
+	case len(b) >= 12 && bytes.Equal(b[:4], []byte("RIFF")) && bytes.Equal(b[8:12], []byte("WEBP")):
+		return "image/webp"
+	case len(b) >= 4 && bytes.HasPrefix(b, []byte("%PDF")):
+		return "application/pdf"
+	case len(b) >= 4 && bytes.Equal(b[:4], []byte("PK\x03\x04")):
+		return "application/zip"
+	}
+	// No binary magic: treat NUL-free leading bytes as text.
+	if n := len(b); n > 0 {
+		probe := n
+		if probe > 512 {
+			probe = 512
+		}
+		if !bytes.ContainsRune(b[:probe], 0) {
+			return "text/plain; charset=utf-8"
+		}
+	}
+	return ""
+}
+
+// removeStaged deletes the staged bytes + info + lock sidecars (idempotent).
+func (p *tusPlane) removeStaged(id string) {
+	for _, suffix := range []string{"", ".info", ".lock"} {
+		if err := os.Remove(filepath.Join(p.stagingDir, id+suffix)); err != nil && !os.IsNotExist(err) {
+			p.srv.log.Warn("tus: staged file cleanup failed", "file", id+suffix, "err", err.Error())
+		}
+	}
+}
+
+// --- expiration ------------------------------------------------------------------
+
+// sweepStaged reaps abandoned uploads: every staging entry (upload, .info,
+// .lock) whose newest mtime is older than ttl. Completed uploads are
+// removed by the consumer at completion, so survivors here are crashed or
+// abandoned partials — plus failed promotes, which finish() deliberately
+// leaves for this sweep (see the loss-path comment there). Returns
+// (examined, deleted, bytesFreed).
+func (p *tusPlane) sweepStaged(now time.Time) (int, int64, error) {
+	entries, err := os.ReadDir(p.stagingDir)
+	if err != nil {
+		return 0, 0, err
+	}
+	// Group sidecars by upload id: an upload is stale when ALL its files
+	// are older than ttl (a fresh PATCH touches the data file; the .info
+	// may lag without the upload being abandoned).
+	groups := map[string]time.Time{}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		id := strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".info"), ".lock")
+		if !tusIDRe.MatchString(id) {
+			continue // foreign file in the staging dir — leave it alone
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if t, ok := groups[id]; !ok || info.ModTime().After(t) {
+			groups[id] = info.ModTime()
+		}
+	}
+	var deleted int
+	var freed int64
+	for id, lastTouch := range groups {
+		if now.Sub(lastTouch) < p.ttl {
+			continue
+		}
+		for _, suffix := range []string{"", ".info", ".lock"} {
+			fp := filepath.Join(p.stagingDir, id+suffix)
+			if st, err := os.Stat(fp); err == nil && !st.IsDir() {
+				if err := os.Remove(fp); err == nil {
+					freed += st.Size()
+				}
+			}
+		}
+		deleted++
+	}
+	return len(groups), freed, nil
+}
+
+// registerTusJanitor puts the sweep on the jobs registry (hourly) when
+// this process owns jobs. Registered from the SERVER wiring via
+// EnsureJob — the ops package's own job table is owned by a parallel
+// slice; EnsureJob is the supported post-Start registration lane
+// (same mechanism as the volume watcher's dynamic jobs).
+func (s *Server) registerTusJanitor(ctx context.Context) {
+	if s.jobs == nil || s.tus == nil {
+		return
+	}
+	err := s.jobs.EnsureJob(ctx, ops.Job{
+		Name:     tusJobName,
+		Interval: time.Hour,
+		Run: func(ctx context.Context) (map[string]any, error) {
+			n, freed, err := s.tus.sweepStaged(time.Now())
+			if err != nil {
+				return nil, err
+			}
+			if n > 0 || freed > 0 {
+				s.log.Info("tus: staging swept", "uploads", n, "bytesFreed", freed)
+			}
+			return map[string]any{"uploadsSeen": n, "bytesFreed": freed}, nil
+		},
+	})
+	if err != nil {
+		s.log.Error("tus: expiration job registration failed (staged uploads will outlive their TTL)", "err", err.Error())
+	}
+}
+
+// blobKeyTus mirrors the ingest lane's content-addressed key (blobs/{sha256}
+// — the logical key; the fs backend fans it out on disk). Pinned to the
+// ingest constant by test (it lives in an unexported helper there).
+func blobKeyTus(hash string) string { return "blobs/" + hash }
+
+// --- tusd logger adapter ----------------------------------------------------------
+
+// tusd v2 logs through the golang.org/x/exp/slog prototype (its own Logger
+// and Handler types — not log/slog aliases). tusLogHandler adapts them onto
+// the server's slog: Warn/Error pass through at their level, Info drops to
+// Debug — tusd logs "RequestIncoming" at Info on every request and that is
+// noise, while its network/deadline warnings stay operationally loud.
+type tusLogHandler struct{ inner *slog.Logger }
+
+func newTusLogger(server *slog.Logger) *xslog.Logger {
+	return xslog.New(tusLogHandler{inner: server.With("plane", "tus")})
+}
+
+// Enabled reports whether the inner logger handles the mapped level.
+func (h tusLogHandler) Enabled(_ context.Context, lvl xslog.Level) bool {
+	return h.inner.Enabled(context.Background(), mapTusLevel(lvl))
+}
+
+// Handle converts one x/exp record into a log/slog record.
+func (h tusLogHandler) Handle(_ context.Context, r xslog.Record) error {
+	out := slog.NewRecord(r.Time, mapTusLevel(r.Level), r.Message, r.PC)
+	var attrs []any
+	r.Attrs(func(a xslog.Attr) bool {
+		attrs = append(attrs, slog.Any(a.Key, a.Value.Any()))
+		return true
+	})
+	if len(attrs) > 0 {
+		out.Add(attrs...)
+	}
+	return h.inner.Handler().Handle(context.Background(), out)
+}
+
+// WithAttrs keeps the adapter through slog's With (the wrapper's attrs
+// ride on the inner logger instead — the adapter is level-stable).
+func (h tusLogHandler) WithAttrs(attrs []xslog.Attr) xslog.Handler {
+	conv := make([]any, 0, len(attrs))
+	for _, a := range attrs {
+		conv = append(conv, slog.Any(a.Key, a.Value.Any()))
+	}
+	return tusLogHandler{inner: h.inner.With(conv...)}
+}
+
+// WithGroup forwards group naming to the inner logger.
+func (h tusLogHandler) WithGroup(name string) xslog.Handler {
+	return tusLogHandler{inner: h.inner.WithGroup(name)}
+}
+
+// mapTusLevel maps x/exp levels onto log/slog levels (same numbering;
+// Info → Debug per the adapter policy).
+func mapTusLevel(lvl xslog.Level) slog.Level {
+	switch lvl {
+	case xslog.LevelWarn, xslog.LevelError:
+		return slog.Level(lvl)
+	default:
+		return slog.LevelDebug
+	}
+}

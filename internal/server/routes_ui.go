@@ -68,16 +68,17 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 	if !web.Built() {
 		// The notice is a stand-in for the SPA shell, so it serves exactly
 		// where a built binary serves the shell: the client router's own
-		// paths (/, /settings, /p/…). A universal notice would resurrect the
-		// traversal hole one plane over — GET /files/../etc/passwd redirects
-		// to /etc/passwd, which no plane owns, and must not 200.
-		if clean == "/" || clean == "/settings" || strings.HasPrefix(clean, "/p/") {
+		// paths (/, /settings, /projects…). A universal notice would
+		// resurrect the traversal hole one plane over — GET
+		// /files/../etc/passwd redirects to /etc/passwd, which no plane owns,
+		// and must not 200.
+		if isShellPath(clean) {
 			s.serveUINotBuilt(w)
 			return
 		}
 		s.writeJSON(w, http.StatusNotFound, map[string]any{
 			"status": 404, "error": "not-found",
-			"message": "no such path; the web app lives at /, /p/{project}/… and /settings",
+			"message": "no such path; the web app lives at /, /projects/{project}/… and /settings",
 		})
 		return
 	}
@@ -92,21 +93,30 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// SPA history-mode fallback — but ONLY for paths the client router owns
-	// (/p/…, /settings, and the root). The restriction is a security
+	// (/, /projects…, /settings). The restriction is a security
 	// contract, not a nicety: net/http redirects dot-dot paths
 	// (GET /files/../etc/passwd → 3xx → GET /etc/passwd), and a universal
 	// fallback would turn that probe into a 200 shell — the /files and
 	// /testruns-viewer traversal tests pin exactly that. Unknown paths on
 	// this plane 404 instead. The not-built notice above follows the same
 	// allowlist for the same reason.
-	if clean == "/" || clean == "/settings" || strings.HasPrefix(clean, "/p/") {
+	if isShellPath(clean) {
 		s.serveUIIndex(w, r)
 		return
 	}
 	s.writeJSON(w, http.StatusNotFound, map[string]any{
 		"status": 404, "error": "not-found",
-		"message": "no such path; the web app lives at /, /p/{project}/… and /settings",
+		"message": "no such path; the web app lives at /, /projects/{project}/… and /settings",
 	})
+}
+
+// isShellPath reports whether the cleaned path is a client-router route
+// (openspec add-ui-nav: /projects/{name}/… leads the URL anatomy; /projects
+// alone is the selection landing). The SPA serves everything under it and
+// the root/settings pair.
+func isShellPath(clean string) bool {
+	return clean == "/" || clean == "/settings" || clean == "/projects" ||
+		strings.HasPrefix(clean, "/projects/")
 }
 
 // serveUIIndex writes the shell with revalidate-always semantics: the

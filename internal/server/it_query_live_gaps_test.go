@@ -6,7 +6,7 @@
 //  2. date-literal coercion on properties (lexical ISO-day semantics),
 //  3. CSV export scenario "full filtered result ignoring limit/offset"
 //     (sync stream + filtered async job download),
-//  4. canonical registry events (case.first_seen, attachment.stored) on
+//  4. canonical registry events (testcase.first_seen, attachment.stored) on
 //     the multiplexed SSE wire, not just in the outbox table,
 //  5. subscriber registry under a connect/disconnect storm while events
 //     broadcast — race-blind spot (mutex-guarded registry + broadcast).
@@ -259,7 +259,7 @@ func TestCSVExportFilteredJob(t *testing.T) {
 // --- 4. registry events on the multiplexed SSE wire -------------------------------
 
 // TestSSERegistryEventsOnStream asserts the registry events that are only
-// checked against the outbox table elsewhere (case.first_seen,
+// checked against the outbox table elsewhere (testcase.first_seen,
 // attachment.stored) actually ride the multiplexed SSE stream with ids —
 // the stream is the transport, the table is not — alongside the other
 // registry + view-only events of one batch.
@@ -272,16 +272,16 @@ func TestSSERegistryEventsOnStream(t *testing.T) {
 		allureFixture(t), map[string]string{"X-Testrun-Ref": "registry-1"})
 
 	// Collect frames until the full expected set is present (wire order:
-	// started, case.first_seen, result.ingested×3, testrun.finished, then
+	// started, testcase.first_seen, result.ingested×3, testrun.finished, then
 	// standalone attachment.stored and view-only project.activity).
 	want := map[string]string{
-		"project.created":   "",
-		"testrun.started":   "",
-		"case.first_seen":   "caseId",
-		"result.ingested":   "",
-		"testrun.finished":  "implicit-batch",
-		"attachment.stored": `"screenshot"`, // result's declared attachment name + hash
-		"project.activity":  "",
+		"project.created":     "",
+		"testrun.started":     "",
+		"testcase.first_seen": "caseId",
+		"result.ingested":     "",
+		"testrun.finished":    "implicit-batch",
+		"attachment.stored":   `"screenshot"`, // result's declared attachment name + hash
+		"project.activity":    "",
 	}
 	got := map[string]sseFrame{}
 	deadline := time.Now().Add(5 * time.Second)

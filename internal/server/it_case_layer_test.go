@@ -325,7 +325,7 @@ func TestCaseLayerStatusChangedEvents(t *testing.T) {
 	})
 
 	// End-to-end on the wire: the regression rides the SSE stream.
-	f := conn.wait(t, 5*time.Second, "case.status_changed", "regression")
+	f := conn.wait(t, 5*time.Second, "testcase.status_changed", "regression")
 	if !strings.Contains(f.data, `"kind":"regression"`) || !strings.Contains(f.data, "hist-scen checkout") {
 		t.Fatalf("SSE regression frame: %+v", f)
 	}
@@ -383,7 +383,7 @@ func TestCaseLayerStatusChangedEvents(t *testing.T) {
 }
 
 // TestCaseLayerIntraTxEventOrderStable pins the intra-transaction outbox
-// contract (FIX review): two case.status_changed events committed by ONE
+// contract (FIX review): two testcase.status_changed events committed by ONE
 // ingest transaction (a regression and the same testRun's flaky) must
 // replay in emission order — transition first, then flaky — on every run.
 // Ids are minted per-transaction with a nonce+sequence suffix
@@ -532,13 +532,13 @@ func TestCaseLayerReconcileDrift(t *testing.T) {
 
 // --- helpers ------------------------------------------------------------------
 
-// statusChangedPayloads returns every case.status_changed payload raw, in
+// statusChangedPayloads returns every testcase.status_changed payload raw, in
 // outbox order (assertions match substrings; no SQL LIKE — payloads are
 // stored as JSON bytes/BLOBs).
 func statusChangedPayloads(t *testing.T, e *env) []string {
 	t.Helper()
 	rows, err := e.dbh.Read.QueryContext(context.Background(),
-		`SELECT payload FROM event_outbox WHERE event_type = ? ORDER BY id`, "case.status_changed")
+		`SELECT payload FROM event_outbox WHERE event_type = ? ORDER BY id`, "testcase.status_changed")
 	if err != nil {
 		t.Fatalf("query status changes: %v", err)
 	}
@@ -554,7 +554,7 @@ func statusChangedPayloads(t *testing.T, e *env) []string {
 	return out
 }
 
-// statusChangedKinds returns the case.status_changed kinds for one case's
+// statusChangedKinds returns the testcase.status_changed kinds for one case's
 // stable key, in outbox order. Payloads are stored as JSON bytes (BLOBs in
 // SQLite — LIKE never matches them), so filtering happens in Go.
 func statusChangedKinds(t *testing.T, e *env, stableKey string) []string {

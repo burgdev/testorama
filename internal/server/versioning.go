@@ -193,6 +193,15 @@ type shapingWriter struct {
 	buf      bytes.Buffer
 }
 
+// Unwrap exposes the wrapped writer (net/http ResponseController
+// requirement): the tus plane (tusd v2) controls read/write deadlines
+// through http.NewResponseController, which unwraps EVERY wrapper until it
+// reaches a writer implementing the deadline hooks — without Unwrap here
+// tusd degrades to NetworkControlError warnings and drops stalled uploads
+// only on transport close, not on deadline (docs/_advanced-topics/
+// usage-package.md, tusd #1100/#1107).
+func (sw *shapingWriter) Unwrap() http.ResponseWriter { return sw.ResponseWriter }
+
 func (sw *shapingWriter) WriteHeader(code int) {
 	if sw.shaper != nil && strings.HasPrefix(sw.Header().Get("Content-Type"), "application/json") {
 		sw.buffered = true

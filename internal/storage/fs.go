@@ -45,6 +45,28 @@ func NewFS(dir string) (*FS, error) {
 // Root returns the absolute data directory (disk-cap checks, manual delete).
 func (f *FS) Root() string { return f.root }
 
+// StagingDir reserves (and creates) a disposable staging plane as a
+// directory under the root — a SIBLING of blobs/ and tmp/, never inside
+// either: blob sweeps and Put's atomic-rename namespace must never see
+// staging bytes. name must be one safe segment (no separators, no
+// traversal — ValidateKey plus a single-segment check) and must not
+// collide with the reserved namespaces. Callers own lifecycle: content
+// here is raw, unaccounted, and swept by TTL (tus uploads,
+// add-tus-uploads).
+func (f *FS) StagingDir(name string) (string, error) {
+	if err := ValidateKey(name); err != nil {
+		return "", err
+	}
+	if strings.Contains(name, "/") || name == "tmp" || name == "blobs" {
+		return "", fmt.Errorf("storage: staging dir %q must be a single unreserved segment", name)
+	}
+	dir := filepath.Join(f.root, name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("storage: create staging dir %q: %w", dir, err)
+	}
+	return dir, nil
+}
+
 // blobsPrefix is the content-addressed attachment namespace (spec 03).
 const blobsPrefix = "blobs/"
 
