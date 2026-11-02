@@ -50,6 +50,16 @@ just build
     --testrun-ref "$(git rev-parse --short HEAD)" path/to/allure-results/
 ```
 
+No results handy? Run the bundled demo suite first — a pytest +
+allure-pytest suite exercising every status, retries, and attachment
+type (needs [uv](https://docs.astral.sh/uv/)):
+
+```bash
+cd examples/python && uv sync && uv run pytest
+cd .. && ./bin/testorama upload --url http://127.0.0.1:PORT \
+    --project demo --testrun-ref demo-1 examples/python/.allure-results/
+```
+
 Open the printed URL, click through to your project — done. Authentication,
 TLS, Postgres, S3 and quotas are one config file away
 ([configuration](https://burgdev.github.io/testorama/how-to/configuration/)).

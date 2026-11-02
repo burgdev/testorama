@@ -1,6 +1,19 @@
 # testorama — canonical developer entry point (openspec change: bootstrap-project)
 
+# Every recipe runs with TMPDIR on /home — the root fs sits under a ~90%
+# disk cap and go test's default /tmp usage trips it (ingest 507s).
+# Lanes NEVER set or override this per-command (AGENTS.md).
+export TMPDIR := env_var_or_default("HOME", "/tmp") / ".tmp-ci"
+
 default: build
+
+# Lane/dev environment setup — run once per worktree (agents: FIRST)
+setup:
+    @mkdir -p "$TMPDIR"
+    @go version
+    @node --version 2>/dev/null || echo "node missing — web lanes need it"
+    @command -v pnpm >/dev/null && pnpm --version || echo "pnpm missing — web lanes need it (corepack enable)"
+    @echo "TMPDIR=$TMPDIR"
 
 # Build the static binary into bin/
 build:
@@ -10,7 +23,42 @@ build:
 # -timeout 20m: the server package's full integration suite under -race
 # runs 7-10 min on CI-class hardware — the 10m default flakes there.
 test:
+    @mkdir -p "$TMPDIR"
     go test ./... -race -count=1 -timeout 20m
+
+# Focused suite — the lane inner loop:
+#   just testf 'TestE2ETus' ./cmd/testorama
+testf RUN PKG="./...":
+    @mkdir -p "$TMPDIR"
+    go test -race -count=1 -run '{{RUN}}' -timeout 20m {{PKG}}
+
+# Fast iteration gate (lane inner loop): cached tests on what you
+# touched — no -count=1 (let the cache work), no forced race (use testf
+# for focused race runs). ~30-90s warm.
+fast PKG="./...":
+    @mkdir -p "$TMPDIR"
+    go test {{PKG}}
+
+# Full gate — catch-up reviews, releases, nightly: everything + web +
+# docs + the committed-tree check.
+ci-full: ci
+    just web-test
+    just web-build
+    just docs-build
+    just check-committed
+
+vet:
+    go vet ./...
+
+# Build + vet the COMMITTED tree (post-pathspec-commit gate): the
+# working tree has masked missed files twice — history must always build.
+check-committed:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    d="$(mktemp -d "$TMPDIR/commitcheck.XXXXXX")"
+    git archive HEAD | tar -x -C "$d"
+    (cd "$d" && go build ./... && go vet ./internal/... ./cmd/...)
+    echo "committed tree OK"
 
 # Lint (golangci-lint if installed, otherwise go vet)
 lint:
