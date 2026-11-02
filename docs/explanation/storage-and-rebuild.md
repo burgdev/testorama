@@ -36,14 +36,17 @@ The visible consequences you rely on:
 ```text
 p/{project}/l/{testrunId}/raw/…        uploaded bytes, immutable (…-v2, -v3 …)
 p/{project}/l/{testrunId}/quarantine/… rejected files, kept for retry
-blobs/{sha256}                        attachments, content-addressed
+blobs/{sha256[:2]}/{sha256}           attachments, content-addressed (fs fanout;
+                                       S3 stores the same logical key flat)
 tmp/…                                 staging; atomic rename into place
 ```
 
 Two deliberate choices deserve explanation:
 
 **Attachments are content-addressed, not path-addressed.** A screenshot is
-stored once per *content* (`blobs/<sha256>`), no matter how many test runs
+stored once per *content* (`blobs/<sha256>`, fanned out on disk as
+`blobs/<sha256[:2]>/<sha256>` — 256 leaf directories so backups and rsync
+never face a million-entry folder), no matter how many test runs
 reference it — the same failure screenshot across a 50-shard matrix job costs
 one blob. Deletion is correspondingly careful: a blob dies only when nothing
 references it (today via the manual test run-storage delete, which never

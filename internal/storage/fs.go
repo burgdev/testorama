@@ -14,6 +14,15 @@ import (
 
 // FS is the local-filesystem backend (default): data dir, atomic writes
 // (tmp+rename), fsync on close; works on a bind-mounted volume (spec 03).
+//
+// Blob fanout: content-addressed blob keys (blobs/ + 64-hex sha256) are
+// stored one level deep on disk, blobs/{hash[:2]}/{hash} — Docker-registry
+// style, 256 leaf dirs, so rsync/tar/backup tooling never faces a
+// million-entry directory (openspec add-fs-sharding). The LOGICAL key —
+// what callers pass and what the attachments.ref column and the S3 backend
+// (flat, no directory penalty) carry — stays blobs/{hash}. The mapping
+// lives in exactly two functions below: path() (key → disk) and unshardKey
+// (disk → key). No caller outside this file knows about the fanout.
 type FS struct {
 	root string
 }
@@ -36,11 +45,72 @@ func NewFS(dir string) (*FS, error) {
 // Root returns the absolute data directory (disk-cap checks, manual delete).
 func (f *FS) Root() string { return f.root }
 
+// blobsPrefix is the content-addressed attachment namespace (spec 03).
+const blobsPrefix = "blobs/"
+
+// sha256HexLen is the length of a hex-encoded sha256 (blob hashes).
+const sha256HexLen = 64
+
+func isLowerHex(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// blobKeyHash returns the sha256 hex of a content-addressed blob key
+// (blobs/{hash}), or "" for every other key. Only exact system-generated
+// blob keys fan out; anything else maps 1:1.
+func blobKeyHash(key string) string {
+	h, ok := strings.CutPrefix(key, blobsPrefix)
+	if !ok || len(h) != sha256HexLen || !isLowerHex(h) {
+		return ""
+	}
+	return h
+}
+
+// path maps a logical key to its on-disk path. Blob keys fan out one level
+// (blobs/{hash[:2]}/{hash}); all other keys map 1:1. ValidateKey runs first,
+// so traversal can never reach the fanout rewrite.
 func (f *FS) path(key string) (string, error) {
 	if err := ValidateKey(key); err != nil {
 		return "", err
 	}
+	if h := blobKeyHash(key); h != "" {
+		return filepath.Join(f.root, blobsPrefix, h[:2], h), nil
+	}
 	return filepath.Join(f.root, filepath.FromSlash(key)), nil
+}
+
+// unshardKey maps an on-disk relative path (slash form, root-relative) back
+// to its logical key. Sharded blobs (blobs/{xy}/{hash}) collapse to
+// blobs/{hash}; note the shard prefix is the hash's first two chars, so a
+// flattened key still has every prefix of its hash — List's prefix
+// containment holds for blob prefixes ("blobs/", "blobs/ab", …).
+//
+// A 64-hex file sitting FLAT under blobs/ is a pre-fanout stray (alpha:
+// no migration — dev storage roots regenerate). Reporting it would be a
+// lie: Get/Delete resolve it to the sharded path. It is invisible; delete
+// the storage root to reclaim it.
+func unshardKey(rel string) (key string, visible bool) {
+	rest, ok := strings.CutPrefix(rel, blobsPrefix)
+	if !ok {
+		return rel, true
+	}
+	if shard, h, slash := strings.Cut(rest, "/"); slash {
+		if len(shard) == 2 && isLowerHex(shard) &&
+			len(h) == sha256HexLen && isLowerHex(h) && strings.HasPrefix(h, shard) {
+			return blobsPrefix + h, true
+		}
+		return rel, true // not a shard pair (e.g. blobs/readme.txt/inner) — 1:1
+	}
+	if len(rest) == sha256HexLen && isLowerHex(rest) {
+		return "", false // legacy flat blob: unreachable by design
+	}
+	return rel, true // stray non-blob file directly under blobs/ — 1:1
 }
 
 // Put stores content at key via tmp+rename and returns its sha256.
@@ -176,7 +246,10 @@ func (f *FS) Delete(ctx context.Context, key string) error {
 }
 
 // List returns objects under prefix, ordered by key. A trailing slash is
-// tolerated and stripped (directory-style prefixes).
+// tolerated and stripped (directory-style prefixes). Sharded blobs are
+// flattened back to their logical keys (blobs/{hash}), so callers — the GC
+// sweep, rebuild scans — see one flat namespace while WalkDir descends the
+// 256 shard directories.
 func (f *FS) List(ctx context.Context, prefix string) ([]Object, error) {
 	prefix = strings.TrimSuffix(prefix, "/")
 	if prefix != "" {
@@ -203,11 +276,15 @@ func (f *FS) List(ctx context.Context, prefix string) ([]Object, error) {
 		if err != nil {
 			return err
 		}
+		key, visible := unshardKey(filepath.ToSlash(rel))
+		if !visible {
+			return nil // legacy flat blob: unreachable, unreportable
+		}
 		info, err := d.Info()
 		if err != nil {
 			return err
 		}
-		objs = append(objs, Object{Key: filepath.ToSlash(rel), Size: info.Size(), ModTime: info.ModTime()})
+		objs = append(objs, Object{Key: key, Size: info.Size(), ModTime: info.ModTime()})
 		return nil
 	})
 	if err != nil {
@@ -234,9 +311,31 @@ func (f *FS) DeletePrefix(ctx context.Context, prefix string) (int, error) {
 		}
 		n++
 	}
-	// Best-effort cleanup of now-empty directories.
+	// Best-effort cleanup of now-empty directories: shard leaves under
+	// the prefix first (post-order), then the upward walk.
+	f.pruneEmptyUnder(filepath.Join(f.root, filepath.FromSlash(prefix)))
 	f.pruneDirs(prefix)
 	return n, nil
+}
+
+// pruneEmptyUnder removes empty directories under base, deepest first
+// (children before parents; os.Remove refuses non-empty dirs anyway, so
+// this is best-effort hygiene). The blob fanout adds a leaf level
+// (blobs/{xy}/) that would otherwise linger empty after DeletePrefix.
+func (f *FS) pruneEmptyUnder(base string) {
+	var dirs []string
+	_ = filepath.WalkDir(base, func(p string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() && p != f.root {
+			dirs = append(dirs, p)
+		}
+		return nil
+	})
+	sort.Slice(dirs, func(i, j int) bool {
+		return strings.Count(dirs[i], string(filepath.Separator)) > strings.Count(dirs[j], string(filepath.Separator))
+	})
+	for _, dir := range dirs {
+		_ = os.Remove(dir)
+	}
 }
 
 func (f *FS) pruneDirs(prefix string) {

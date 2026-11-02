@@ -8,6 +8,11 @@
 //	p/{project}/l/{testRunId}/raw/…      uploaded bytes, unchanged
 //	p/{project}/l/{testRunId}/quarantine/…  unparsable / rejected files
 //	blobs/{sha256}                      content-addressed attachments
+//	                                     (logical key; the fs backend fans
+//	                                     these out on disk as
+//	                                     blobs/{sha256[:2]}/{sha256} —
+//	                                     256 leaf dirs, Docker-registry
+//	                                     style; S3 stores the flat key)
 //	tmp/…                               staging; atomic rename into final paths
 //
 // Backends: fs (default; atomic tmp+rename, fsync on close) and s3

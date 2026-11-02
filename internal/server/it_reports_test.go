@@ -187,6 +187,92 @@ func TestReportViewerShell(t *testing.T) {
 	}
 }
 
+// TestReportViewerTraversalRejected pins the traversal class end to end
+// at BOTH viewer mounts (testRun + per-result). Three probe forms:
+//
+//  1. RAW dot-dot — ServeMux never serves an uncleaned path: it computes
+//     cleanPath on the ESCAPED path and redirects (3xx) to the cleaned
+//     one. The probe must not be a 200, and must not have been served at
+//     the uncleaned URL.
+//  2. CLEANED-FOLLOW — a redirect-following client lands on the cleaned
+//     path (/testruns/etc/passwd: matches no viewer pattern, third
+//     segment is "passwd" not "report"/"results"), which falls to the UI
+//     catch-all and MUST answer the reserved-plane JSON 404 — never a
+//     shell. This is the exact regression: handleUIShell's not-built
+//     early-return answered 200 HTML for these paths in binaries without
+//     the web bundle, ahead of the reserved-plane check.
+//  3. %-ESCAPED dots (%2e%2e) — the mux's cleaning operates on the
+//     escaped path, so these are NOT redirected: they dispatch into
+//     handleReportViewer/handleResultViewer, whose TrimPrefix over the
+//     DECODED r.URL.Path yields literal ".." segments in p. The mount's
+//     traversal guard must reject them with 400 before any lookup.
+func TestReportViewerTraversalRejected(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedEmbedded(t, e, "trav", "trav#1", false)
+	// The per-result mount needs a (testRun, result) pair that actually
+	// resolves: handleResultViewer 404s a foreign result id BEFORE
+	// serveViewerTree's guard runs (no-oracle ordering), so seed one
+	// testRun whose result we own.
+	rid, results := seedEmbeddedResult(t, e, "trav", "trav#2", false)
+	result := resultID(results[0])
+
+	// A client that does NOT follow redirects: pin the raw first hop.
+	nofollow := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+
+	mounts := []string{
+		"testRun mount:    /testruns/{id}/report",
+		"/testruns/" + id + "/report",
+		"result mount:     /testruns/{id}/results/{rid}/report",
+		"/testruns/" + rid + "/results/" + result + "/report",
+	}
+	for i := 0; i+1 < len(mounts); i += 2 {
+		label, mount := mounts[i], mounts[i+1]
+
+		// Form 1: raw dot-dot — must redirect (mux never serves uncleaned),
+		// never 200.
+		resp, err := nofollow.Get(e.ts.URL + mount + "/../../etc/passwd")
+		if err != nil {
+			t.Fatalf("%s: raw probe: %v", label, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode < 300 || resp.StatusCode >= 400 {
+			t.Errorf("%s: raw dot-dot = %d, want a 3xx redirect (the uncleaned path is never served)", label, resp.StatusCode)
+		}
+
+		// Form 2: follow the redirect — the cleaned path must land on the
+		// reserved-plane 404 (JSON), not a shell of any kind.
+		status, hdr, body := getRaw(t, e, mount+"/../../etc/passwd")
+		if status != http.StatusNotFound {
+			t.Errorf("%s: cleaned-follow = %d (%s), want 404", label, status, body)
+		}
+		if ct := hdr.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+			t.Errorf("%s: cleaned-follow content-type = %q, want the plane's JSON 404", label, ct)
+		}
+
+		// Form 3: escaped dots — no redirect happens; the handler's own
+		// guard must reject with 400 (both spellings: per-segment %2e%2e
+		// and joined %2e%2e%2f).
+		for _, probe := range []string{
+			"/%2e%2e/%2e%2e/etc/passwd",
+			"/%2e%2e%2f%2e%2e%2fetc%2fpasswd",
+		} {
+			status, _, body = getRaw(t, e, mount+probe)
+			if status != http.StatusBadRequest {
+				t.Errorf("%s: escaped probe %s = %d (%s), want 400 (mount traversal guard)", label, probe, status, body)
+			}
+			var je struct {
+				Error string `json:"error"`
+			}
+			_ = json.Unmarshal(body, &je)
+			if je.Error != "report-unavailable" {
+				t.Errorf("%s: escaped probe %s error = %q, want report-unavailable", label, probe, je.Error)
+			}
+		}
+	}
+}
+
 // --- synthesized data files + caching ----------------------------------------------
 
 func TestReportViewerDataFiles(t *testing.T) {
@@ -325,7 +411,10 @@ func TestReportViewerAttachments(t *testing.T) {
 	}
 
 	// Retention prunes the blob: placeholder + partial synthesis health.
-	if err := os.Remove(filepath.Join(e.store.Root(), filepath.FromSlash(ref))); err != nil {
+	// Prune through the storage API, not a hand-built path — the fs
+	// backend fans blobs out (blobs/{hash[:2]}/{hash}) while ref stays the
+	// logical flat key.
+	if err := e.store.Delete(context.Background(), ref); err != nil {
 		t.Fatalf("prune blob: %v", err)
 	}
 	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/data/attachments/"+hash)
