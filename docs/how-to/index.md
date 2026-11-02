@@ -15,7 +15,7 @@ against the current `main` binary. Start with the
   attachment size gates
 - [Ingest from mounted volumes](volume-mount.md) — server-side watching of
   shared results directories
-- [Publish from CI](ci-upload.md) — `scripts/ci-upload.sh`, `testorama
+- [Publish from CI](ci-upload.md) — `scripts/testo.sh`, `testorama
   publish` / `agent`, and ready-made steps for GitHub Actions, Jenkins,
   and GitLab CI
 - [Inspect uploads and health](seed-and-inspect.md) — batch status, file

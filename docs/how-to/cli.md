@@ -316,14 +316,14 @@ prefix.
 
 ## Where to go next
 
-- [Publish from CI](ci-upload.md) — the zero-dependency curl script and
+- [Publish from CI](ci-upload.md) — the zero-dependency bash client and
   when to prefer it over `testo run`
 - [Upload results](upload-results.md) — the one-shot batch lane
 - The API these commands ride: `testo admin openapi`
 
 ## Minimal bash client: `testo.sh`
 
-`examples/clients/testo.sh` is the no-binary escape hatch — plain `bash`
+`scripts/testo.sh` is the no-binary escape hatch — plain `bash`
 plus `curl` **or** `wget` (auto-detected) and `zip`. Two modes:
 
 ```sh

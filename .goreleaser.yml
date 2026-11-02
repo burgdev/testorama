@@ -67,7 +67,7 @@ builds:
 
 archives:
     extra_files:
-      - src: examples/clients/testo.sh
+      - src: scripts/testo.sh
 
   - id: testorama
     ids:

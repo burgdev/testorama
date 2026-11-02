@@ -12,7 +12,7 @@ library inside the same binary.
 > `testo run` route files above 10 MB (tunable, `--tus-threshold`) through
 > the embedded [tusgo](https://github.com/tus/tusgo) client; smaller files
 > stay on the batch POST. See [The client (`testo`)](#the-client-testo)
-> below. `ci-upload.sh` stays batch-only (curl has no tus
+> below. `testo.sh` stays batch-only (curl has no tus
 > implementation — documented there).
 >
 > Browser clients (`tus-js-client` and friends) **cannot** talk to this
@@ -180,7 +180,7 @@ $ testo upload … --format json     # tus progress as NDJSON events:
 - **Checksum**: the client streams the file once, declares the sha256 as
   tus metadata, and the server verifies it end-to-end at completion — a
   corrupted resume is rejected (`tus.upload_rejected`), never stored.
-- **`ci-upload.sh` stays batch-only**: it is the zero-dependency
+- **`testo.sh` stays batch-only**: it is the zero-dependency
   curl+zip path by design; curl has no tus client. Large-artifact CI
   should use `testo upload` (or `testo run`) instead.
 

@@ -157,7 +157,7 @@ call, idempotent by construction.
 - Keep the server running for other people: [Self-host](self-host.md)
 - All upload lanes (zip, multipart, per-result JSON, live mode):
   [Upload results](../how-to/upload-results.md)
-- Wire it into a pipeline in one step (`scripts/ci-upload.sh`, the GitHub
+- Wire it into a pipeline in one step (`scripts/testo.sh`, the GitHub
   Action, Jenkins, GitLab): [Publish from CI](../how-to/ci-upload.md)
 - Every env knob (DB, storage, limits): [Configure the server](../how-to/configure-server.md)
 - How files are laid out and why uploads never overwrite:

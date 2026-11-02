@@ -7,7 +7,7 @@ in the same idempotent `/uploads` pipeline with `X-Testrun-Ref` resolution
 | Lane | Tool | When |
 | --- | --- | --- |
 | `testorama testo run -- <cmd>` | the repo binary | **The default.** Wraps your whole test command: live uploads while it runs, test run finished with its exit code + duration (see [Use the CLI](cli.md)) |
-| `scripts/ci-upload.sh` | bash + curl + zip | Zero install — works on any runner with bash, no binary download |
+| `scripts/testo.sh` | bash + curl|wget + zip | Zero install — works on any runner with bash, no binary download |
 | `testorama upload` | the repo binary | One batch, streaming zip, `--report-url` link mode |
 | `testorama watch` | the repo binary | Live updates while the suite runs (advanced; `testo run` embeds this lane) |
 
@@ -15,11 +15,11 @@ All snippets below run against `http://localhost:8080` and are verified
 end-to-end (real server, real script/binary) by the `TestE2E*` suite in
 `cmd/testorama/e2e_test.go`.
 
-## scripts/ci-upload.sh — the zero-dependency default
+## scripts/testo.sh — the zero-dependency default
 
 One script, two modes:
 
-- **`--once`** (default): zip everything in the results dir, POST one batch,
+- **`upload`** (default): zip everything in the results dir, POST one batch,
   the server auto-finishes the testrun. This is the normal "step is done,
   ship the results" lane.
 - **`--live`**: watch the results dir for the whole step and upload
@@ -28,8 +28,8 @@ One script, two modes:
   batches (heartbeats every 60 s) — dashboards update while the suite runs.
 
 ```console
-$ scripts/ci-upload.sh --api-url http://testorama:8080 --project acme \
-    --testrun-ref "ci-tests#42" --results-dir allure-results --once \
+$ scripts/testo.sh --api-url http://testorama:8080 --project acme \
+    --testrun-ref "ci-tests#42" --results-dir allure-results upload \
     --title "main branch"
 {"batchId":"…","testrunId":"…","lifecycle":"finished","verdict":"passed",…}
 ```
@@ -45,13 +45,13 @@ Every flag has an environment fallback, so CI config stays in variables:
 | `--report-dir DIR` | — | — (zipped under `report/`) |
 | `--api-key KEY` | `TESTORAMA_API_KEY` | — (auth mode `none` needs none) |
 | `--title TEXT` | — | the ref |
-| `--live` / `--once` | — | `--once` |
+| `--live` / `upload` | — | `upload` |
 | `--poll-ms N` | — | `1000` (live mode) |
 | `--retries N` | — | `5` per batch |
 | — | `TESTORAMA_QUEUE_DIR` | `./.testorama-queue` next to the results dir |
 | — | `TESTORAMA_HEARTBEAT_SECS` | `60` (live mode) |
 
-**Portability:** the script needs bash, curl, zip and **GNU find**
+**Portability:** the script needs bash, curl, zip and **POSIX find**
 (`find -printf`) — the stock toolset of GitHub-hosted Ubuntu runners and
 mainstream Linux CI images. On macOS runners install `findutils`
 (`brew install findutils`, then `gfind`) or run the step in a Linux
@@ -142,13 +142,13 @@ whole job:
 ```
 
 `test run-ref` defaults to `<job>#<run_number>` when omitted. The action wraps
-`scripts/ci-upload.sh`, so behavior (debounce, retries, exit codes) is
+`scripts/testo.sh`, so behavior (debounce, retries, exit codes) is
 identical to running the script directly — including the GNU-find
 requirement above (stock on GitHub-hosted Ubuntu runners).
 
 ## Jenkins
 
-The script needs bash, curl, zip and GNU find — present on stock
+The script needs bash, curl, zip and POSIX find — present on stock
 `agent`-style images. Batch mode in a `post` block:
 
 ```groovy
@@ -157,10 +157,10 @@ pipeline {
   post {
     always {
       sh '''
-        ./scripts/ci-upload.sh \
+        ./scripts/testo.sh \
           --api-url "$TESTORAMA_URL" --project acme \
           --testrun-ref "${JOB_NAME}#${BUILD_NUMBER}" \
-          --results-dir allure-results --once
+          --results-dir allure-results upload
       '''
     }
   }
@@ -173,7 +173,7 @@ background step and let the stage's `SIGTERM` finish the test run:
 ```groovy
 stage('Tests') {
   steps {
-    sh './scripts/ci-upload.sh --api-url "$TESTORAMA_URL" --project acme \
+    sh './scripts/testo.sh --api-url "$TESTORAMA_URL" --project acme \
           --testrun-ref "${JOB_NAME}#${BUILD_NUMBER}" --live & wait $!'
     sh './gradlew test'   // writes allure-results/ as it goes
   }
@@ -189,10 +189,10 @@ upload-results:
   before_script:
     - apk add --no-cache bash curl zip
   script:
-    - bash scripts/ci-upload.sh
+    - bash scripts/testo.sh
         --api-url "$TESTORAMA_URL" --project acme
         --testrun-ref "$CI_JOB_NAME#$CI_PIPELINE_ID"
-        --results-dir allure-results --once
+        --results-dir allure-results upload
 ```
 
 ## What to put in the test run ref
