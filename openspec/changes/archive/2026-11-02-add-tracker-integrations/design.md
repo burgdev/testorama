@@ -59,6 +59,13 @@ notes, dedup automation across trackers.
   when a client-shaping field changes — token, base URL, pacing knobs):
   rate_per_min pacing state must survive across jobs; a fresh client per
   job reset the min-interval clock every call.
+  *Hardening follow-up (catch-up review #4 F2):* the lane's base_url now
+  passes an always-on http(s)-only scheme gate at `Def.validate()` — the
+  one choke point both definition layers (trackers.yaml and API bodies)
+  parse through — and `trackers.netguard = true` in testorama.toml opts
+  the whole lane into the remote-import SSRF netguard (private
+  destinations refused at dial time; deliberately off by default because
+  on-prem Jira Data Center targets private addresses).
 - **Terminal 4xx parks, transient errors retry**: 4xx except 408/429 is
   deterministic — retrying burns the backoff schedule for the same
   answer. Parking pins attempts at the cap so the claim query never

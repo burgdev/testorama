@@ -1,0 +1,885 @@
+package cfgfile
+
+// testorama.toml — the global config file (change add-config-file).
+//
+// This package is the FILE LAYER of testorama.toml, split out of
+// internal/config (openspec add-thin-client): the client commands
+// (run/watch/upload) resolve [cli] settings through the SAME discovery,
+// decode and strict validation as the server — without dragging the
+// server config's heavy closure (obs, auth→db, plugins) into the thin
+// testo-client binary. internal/config imports this package and keeps
+// its exported surface stable via thin wrappers.
+//
+// One file replaces the demo's ~8-env-var spray and the systemd unit's
+// env block. Layering: defaults < testorama.toml < config dir (YAML,
+// spec 09) < env < DB runtime overrides. Env ALWAYS wins over the file
+// (12-factor: CI injects env into a container that also mounts a file).
+//
+// The file is boot-time only — no hot reload (restart to apply), unlike
+// the config dir. Discovery, first hit wins and missing-is-fine:
+//
+//	--config PATH > ./testorama.toml
+//	              > $XDG_CONFIG_HOME/testorama/config.toml
+//	              > /etc/testorama/testorama.toml
+//
+// Strict validation: unknown keys fail with a nearest-match suggestion
+// (edit distance over the known schema); secret-shaped names
+// (key/token/password/secret) are rejected outright — secrets live in
+// env or the settings DB, never in a file that gets committed/pushed.
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	toml "github.com/BurntSushi/toml"
+
+	"github.com/burgdev/testorama/internal/apiversion"
+)
+
+// Origins reported by doctor/export for the loaded file.
+const (
+	FileOriginExplicit = "explicit" // --config PATH
+	FileOriginCWD      = "cwd"      // ./testorama.toml
+	FileOriginXDG      = "xdg"      // $XDG_CONFIG_HOME/testorama/config.toml
+	FileOriginSystem   = "system"   // /etc/testorama/testorama.toml
+)
+
+// systemConfigFile is the last discovery candidate (var so tests can
+// stub the /etc probe without root).
+var systemConfigFile = "/etc/testorama/testorama.toml"
+
+// explicitConfigFile holds the --config path (main strips the flag
+// before subcommand dispatch; every FromEnv caller — serve, doctor,
+// migrate, job, config — then resolves through it).
+var explicitConfigFile struct {
+	sync.Mutex
+	path string
+}
+
+// SetExplicitConfigFile pins the config file path (--config). Takes
+// precedence over all discovery candidates. An explicit-but-missing
+// path is a startup error, not a silent skip.
+func SetExplicitConfigFile(path string) {
+	explicitConfigFile.Lock()
+	defer explicitConfigFile.Unlock()
+	explicitConfigFile.path = path
+}
+
+// Discover walks the discovery order and returns the first
+// existing file plus its origin ("" when no file is configured — a
+// perfectly valid env-only deployment). An explicit path that cannot be
+// stat'd fails loudly: the operator named it, a typo must not boot a
+// default-configured server.
+//
+// Dotfile twins (add-config-ux): every location accepts both spellings —
+// the canonical name and its dot-twin (cwd: testorama.toml /
+// .testorama.toml; the XDG dir: config.toml / .config.toml; system:
+// testorama.toml / .testorama.toml). The canonical name wins within a
+// directory; when BOTH exist there, the duplicate is reported as a
+// warning so the operator deletes one instead of editing the ignored
+// twin for a week (loud, not silent).
+func Discover() (path, origin string, warnings []string, err error) {
+	explicitConfigFile.Lock()
+	explicit := explicitConfigFile.path
+	explicitConfigFile.Unlock()
+	if explicit != "" {
+		if _, serr := os.Stat(explicit); serr != nil {
+			return "", "", nil, fmt.Errorf("config: --config %s: %w", explicit, serr)
+		}
+		return explicit, FileOriginExplicit, nil, nil
+	}
+	probe := func(dir, canonical, dotfile string) (string, []string, bool) {
+		hasC := fileExists(filepath.Join(dir, canonical))
+		hasD := fileExists(filepath.Join(dir, dotfile))
+		switch {
+		case hasC && hasD:
+			return filepath.Join(dir, canonical), []string{fmt.Sprintf(
+				"config: both %s and %s exist in %s — using %s; remove one (the dotfile is ignored)",
+				canonical, dotfile, dir, canonical)}, true
+		case hasC:
+			return filepath.Join(dir, canonical), nil, true
+		case hasD:
+			return filepath.Join(dir, dotfile), nil, true
+		}
+		return "", nil, false
+	}
+	if cwd, derr := os.Getwd(); derr == nil {
+		if cand, warns, ok := probe(cwd, "testorama.toml", ".testorama.toml"); ok {
+			return cand, FileOriginCWD, warns, nil
+		}
+	}
+	if xdg, xerr := os.UserConfigDir(); xerr == nil {
+		if cand, warns, ok := probe(filepath.Join(xdg, "testorama"), "config.toml", ".config.toml"); ok {
+			return cand, FileOriginXDG, warns, nil
+		}
+	}
+	if cand, warns, ok := probe(filepath.Dir(systemConfigFile), filepath.Base(systemConfigFile), ".testorama.toml"); ok {
+		return cand, FileOriginSystem, warns, nil
+	}
+	return "", "", nil, nil
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// Root is the TOML mirror of the env knobs. It is decoded on its
+// own — never into Config — so the env mapping stays untouched and
+// "key present" stays distinguishable from zero (pointer fields).
+// Secrets have NO fields here: any secret-shaped key in the file is an
+// unknown key and fails with a set-via-env pointer.
+//
+// The struct is ALSO the JSON Schema source (schema.go reflect-walks
+// it — keep the field doc comments operator-facing: they become the
+// editor hovers of the generated schema, so name the env var and the
+// default in each).
+type Root struct {
+	// HTTP listener, API surface, TLS and proxy trust.
+	Server *Server `toml:"server"`
+	// The database backing the API.
+	DB *DB `toml:"db"`
+	// Where report files and objects live.
+	Storage *Storage `toml:"storage"`
+	// Upload and live test-run behavior.
+	Ingest *Ingest `toml:"ingest"`
+	// Deployment-time authentication mode and opt-ins.
+	Auth *Auth `toml:"auth"`
+	// Metrics and tracing self-plane.
+	Observability *Observability `toml:"observability"`
+	// Background-job cadence and export limits.
+	Jobs *Jobs `toml:"jobs"`
+	// Upload body/file/part/zip hardening caps.
+	Limits *Limits `toml:"limits"`
+	// Remote-import server-side knobs (add-remote-import D3): SSRF
+	// posture and per-import caps. Credentials never live here — the
+	// [imports] section has no credential fields and imports.yaml in the
+	// config dir owns the secret store.
+	Imports *Imports `toml:"imports"`
+	// Issue-tracker outbound hardening (catch-up review #4 F2): the
+	// http(s) base_url scheme gate is always on (enforced in the
+	// tracker package at both def layers); this section carries the
+	// opt-in netguard for private tracker destinations. Definitions
+	// live in trackers.yaml (config dir) or the API — never here.
+	Trackers *Trackers `toml:"trackers"`
+	// Client-side defaults for the CLI family (run/watch/upload).
+	// Server-ignored: these knobs steer the CLIENT commands a repo runs
+	// (project, api_url, discovery_root, env_file) — the team-shared
+	// baseline a repository can commit next to its tests. Read via
+	// LoadClientSettings (client.go); flags always win over it.
+	CLI *CLI `toml:"cli"`
+}
+
+// CLI is the [cli] section: client-side defaults for run, watch and
+// upload. Every key is optional; values are validated with the same
+// strictness as the server sections (non-empty, slug-shaped project,
+// http(s) api_url) so a typo fails at load with file context.
+type CLI struct {
+	// Project id the CLI family uploads to when -p / TESTORAMA_PROJECT
+	// are absent. Must be a project id slug (lowercase letters, digits,
+	// dashes). Flag and env always win over this value.
+	Project *string `toml:"project"`
+	// Server base URL for run/watch/upload when -a / TESTORAMA_API_URL
+	// are absent. Must be an http(s) URL.
+	APIURL *string `toml:"api_url"`
+	// Root of the results-dir autodiscovery walk (`testo run` without
+	// -d): the results directory may sit at any depth below it. Relative
+	// paths resolve against the working directory. Default: the working
+	// directory itself.
+	DiscoveryRoot *string `toml:"discovery_root"`
+	// KEY=VALUE properties file (one per line, # comments) whose entries
+	// ride the testrun as properties and expand {KEY} placeholders in
+	// --testrun-ref / --title templates (volume-watcher parity).
+	EnvFile *string `toml:"env_file"`
+}
+
+type Server struct {
+	// HTTP listen address. Default "127.0.0.1:0": loopback with a
+	// kernel-picked free port (the bound URL is logged at boot) — set an
+	// explicit address (":8080", "0.0.0.0:9000") when CI or other
+	// machines need a predictable port. Must not be empty; remove the
+	// line to keep the default. Env: TESTORAMA_ADDR.
+	Addr *string `toml:"addr"`
+	// Externally visible service URL (links, webhooks). Env:
+	// TESTORAMA_BASE_URL.
+	BaseURL *string `toml:"base_url"`
+	// Project-default API version: "latest" (the default) or a dated
+	// code. Env: TESTORAMA_API_VERSION.
+	APIVersion *string `toml:"api_version"`
+	// This process's role set: "api" (HTTP only), "worker" (job
+	// registry only) or "all" (the default — the single-box setup).
+	// Env: TESTORAMA_ROLES.
+	Roles *string `toml:"roles"`
+	// Config-as-code directory (spec 09 layout); empty = env-only
+	// configuration. Env: TESTORAMA_CONFIG_DIR.
+	ConfigDir *string `toml:"config_dir"`
+	// Outbox tail / progress poll interval (SSE). Go duration string;
+	// default 200ms. Env: TESTORAMA_SSE_POLL.
+	SSEPollInterval *string `toml:"sse_poll_interval"`
+	// Event-outbox retention size (live resume window). Default 4096.
+	// Env: TESTORAMA_EVENT_WINDOW.
+	EventWindow *int `toml:"event_window"`
+	// Per-key read rate cap per minute; 0 disables. Default 600. Env:
+	// TESTORAMA_RATE_READ.
+	RateReadPerMin *int `toml:"rate_read_per_min"`
+	// Reverse-proxy CIDRs whose X-Forwarded-For is honored when
+	// resolving client IPs (rate limits + audit). Default empty = the
+	// header is never trusted. Env: TESTORAMA_TRUSTED_PROXIES
+	// (comma-separated).
+	TrustedProxies []string `toml:"trusted_proxies"`
+	// Built-in TLS listener: static cert/key files (see TLS).
+	TLS *TLS `toml:"tls"`
+}
+
+// TLS is the optional built-in TLS listener ([server.tls]): static
+// cert/key files, plus the opt-in plain :80 → https redirect. ACME stays
+// out of scope — a reverse proxy (Caddy) remains the recommended TLS
+// story; this is the proxy-less / airgapped option.
+type TLS struct {
+	// PEM certificate file. Both cert_file and key_file must be set
+	// together; must not be empty when the section is present. Env:
+	// TESTORAMA_TLS_CERT_FILE.
+	CertFile *string `toml:"cert_file"`
+	// PEM private-key file (a PATH, not a secret — the pointed-at file
+	// holds the key material and is never the config file). Env:
+	// TESTORAMA_TLS_KEY_FILE.
+	KeyFile *string `toml:"key_file"`
+	// Extra plain :80 listener that 308-redirects every request to the
+	// https URL. Default false — proxied deployments do NOT want it (the
+	// proxy owns port 80). Env: TESTORAMA_TLS_REDIRECT_HTTP.
+	RedirectHTTP *bool `toml:"redirect_http"`
+}
+
+type DB struct {
+	// Database: sqlite://path or postgres://dsn. Must not be empty when
+	// present. Env: TESTORAMA_DB.
+	URL *string `toml:"url"`
+}
+
+type Storage struct {
+	// Storage backend: fs://dir or s3://bucket/prefix. Must not be
+	// empty when present. Env: TESTORAMA_STORAGE.
+	URL *string `toml:"url"`
+	// Disk-alarm ratio, in (0,1]. Default 0.9. Env: TESTORAMA_DISK_CAP.
+	DiskCap *float64 `toml:"disk_cap"`
+}
+
+type Ingest struct {
+	// Create a project on first ingest. Default true. Env:
+	// TESTORAMA_AUTO_CREATE_PROJECTS.
+	AutoCreateProjects *bool `toml:"auto_create_projects"`
+	// Auto-finish live test runs after this inactivity (spec 05 finish
+	// detection). Go duration string; default 15m. Env:
+	// TESTORAMA_HEARTBEAT_TIMEOUT.
+	HeartbeatTimeout *string `toml:"heartbeat_timeout"`
+	// Per-key ingest rate cap per minute; 0 disables. Default 100. Env:
+	// TESTORAMA_RATE_INGEST.
+	RatePerMin *int `toml:"rate_per_min"`
+}
+
+type Auth struct {
+	// Deployment-time auth mode: none (default — loopback-safe),
+	// single-admin or keys. Env: TESTORAMA_AUTH.
+	Mode *string `toml:"mode"`
+	// single-admin mode's optional anonymous viewer (config-dir
+	// parity; no env var — path-keyed knob).
+	AnonymousRead *bool `toml:"anonymous_read"`
+	// Explicit opt-in for auth=none on a non-loopback bind (trusted
+	// intranet / reverse-proxy-fronted only; a WARN is logged at boot —
+	// /metrics keeps its scrape token). Env: TESTORAMA_AUTH_INSECURE_BIND.
+	InsecureBind *bool `toml:"insecure_bind"`
+}
+
+type Observability struct {
+	// OpenTelemetry self plane: "off"/empty (the default) or
+	// "otel://host:4317" (OTLP gRPC traces + metrics). Env:
+	// TESTORAMA_OTEL.
+	OTelEndpoint *string `toml:"otel_endpoint"`
+	// Cap on active metric series; <= 0 = default. Default 20000.
+	// Env: TESTORAMA_METRICS_MAX_SERIES.
+	MetricsMaxSeries *int `toml:"metrics_max_series"`
+}
+
+type Jobs struct {
+	// Finisher + outbox-prune interval. Go duration string; default
+	// 30s. Env: TESTORAMA_SWEEP_INTERVAL.
+	SweepInterval *string `toml:"sweep_interval"`
+	// Row cap for synchronous CSV export (beyond it exports go async).
+	// Default 100000. Env: TESTORAMA_EXPORT_CAP.
+	ExportCapRows *int `toml:"export_cap_rows"`
+	// Lifetime of an async export job, creation to eviction. Go
+	// duration string; default 15m. Env: TESTORAMA_EXPORT_TTL.
+	ExportJobTTL *string `toml:"export_job_ttl"`
+	// Bound on live (created, not yet downloaded/expired) export jobs;
+	// beyond it export requests get 429 guidance. Default 2. Env:
+	// TESTORAMA_MAX_EXPORT_JOBS.
+	MaxExportJobs *int `toml:"max_export_jobs"`
+}
+
+type Limits struct {
+	// Cap on a single upload request body, in MB. Default 100. Env:
+	// TESTORAMA_MAX_BODY. Must be a positive integer.
+	MaxBodyMB *int `toml:"max_body_mb"`
+	// Cap on one file inside an upload, in MB. Default 50. Env:
+	// TESTORAMA_MAX_FILE. Must be a positive integer.
+	MaxFileMB *int `toml:"max_file_mb"`
+	// Cap on multipart part count. Default 20000. Env:
+	// TESTORAMA_MAX_PARTS. Must be a positive integer.
+	MaxParts *int `toml:"max_multipart_parts"`
+	// Cap on total uncompressed zip content as a multiple of
+	// max_body_mb. Default 10. Env: TESTORAMA_ZIP_FACTOR. Must be a
+	// positive integer.
+	ZipBombFactor *int `toml:"zip_bomb_factor"`
+}
+
+// Imports is the [imports] section: remote-import server-side
+// defaults (add-remote-import D3). No secret fields exist here — named
+// credentials (bearer/header values) live in imports.yaml in the config
+// dir, the deployment secret surface; any credential-shaped key in this
+// section is refused by the secret-shaped-name check.
+type Imports struct {
+	// Allow private destinations (loopback, RFC1918, link-local, ULA …)
+	// for server-side import fetches. Default false: the SSRF guard
+	// refuses them. Intranet artifact hosts opt in explicitly. Hot
+	// override: allow_private_hosts in imports.yaml (config dir).
+	AllowPrivateHosts *bool `toml:"allow_private_hosts"`
+	// Attachment gate in whole MB: attachments larger than this are
+	// skipped and recorded during import (never fatal). Default 0 = no
+	// gate (only the hard file cap applies). A request may lower it via
+	// max_attachment_bytes, never raise it above this ceiling.
+	MaxAttachmentMB *int `toml:"max_attachment_mb"`
+	// Cap on any single fetched file, in whole MB. Default 64.
+	MaxFileMB *int `toml:"max_file_mb"`
+	// Cap on the summed import size, in whole MB. Default 512.
+	MaxTotalMB *int `toml:"max_total_mb"`
+	// Cap on how many files one import may emit. Default 10000.
+	MaxFiles *int `toml:"max_files"`
+	// Per-HTTP-request timeout, a Go duration string. Default "30s".
+	RequestTimeout *string `toml:"request_timeout"`
+}
+
+// Trackers is the [trackers] section: the issue-tracker outbound
+// lane's hardening knobs (catch-up review #4 F2). No secret fields and
+// no definitions live here — trackers.yaml in the config dir owns the
+// locked def layer (with secrets), the API owns the editable one.
+type Trackers struct {
+	// Route every outbound tracker fetch through the SSRF netguard:
+	// private destinations (loopback, RFC1918, link-local incl. cloud
+	// metadata, ULA, CGNAT …) refuse at dial time; redirects stay
+	// same-host. Default false — on-prem Jira Data Center targets
+	// private addresses legitimately. Opting in is the explicit
+	// cloud-trackers-only posture: on-prem base_urls fail with visible
+	// job errors. Boot-time only; restart to apply.
+	Netguard *bool `toml:"netguard"`
+}
+
+// KeySet is the closed key set: section -> leaf keys. Drives
+// unknown-key suggestions and doubles as the schema documentation.
+var KeySet = map[string][]string{
+	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "trusted_proxies"},
+	"server.tls":    {"cert_file", "key_file", "redirect_http"},
+	"db":            {"url"},
+	"storage":       {"url", "disk_cap"},
+	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min"},
+	"auth":          {"mode", "anonymous_read", "insecure_bind"},
+	"observability": {"otel_endpoint", "metrics_max_series"},
+	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
+	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
+	"imports":       {"allow_private_hosts", "max_attachment_mb", "max_file_mb", "max_total_mb", "max_files", "request_timeout"},
+	"trackers":      {"netguard"},
+	"cli":           {"project", "api_url", "discovery_root", "env_file"},
+}
+
+// nonSecretFileKeys are key-SHAPED names that are not secret VALUES:
+// server.tls.key_file is a filesystem PATH (the file it points at holds
+// the secret — and that file is never the config file), so it stays
+// allowed while key/token/password/secret values keep being refused.
+var nonSecretFileKeys = map[string]bool{
+	"server.tls.key_file": true,
+}
+
+// secretishFileKey reports whether a TOML key name is secret-shaped:
+// anything key/token/password/secret/credential is refused in the file,
+// pointing at env/settings-DB instead (secrets never live in a committed
+// file). "credential" joined the set with add-remote-import: import
+// credentials are named imports.yaml entries, never TOML values.
+func secretishFileKey(name string) bool {
+	n := strings.ToLower(name)
+	for _, frag := range []string{"token", "password", "secret", "key", "credential"} {
+		if strings.Contains(n, frag) {
+			return true
+		}
+	}
+	return false
+}
+
+// secretEnvFor names the env var a rejected secret-shaped key should be
+// set through (known keys map to their env var; anything else gets the
+// generic pointer).
+func secretEnvFor(leaf string) string {
+	switch strings.ToLower(leaf) {
+	case "admin_token":
+		return "TESTORAMA_ADMIN_TOKEN"
+	case "key_pepper":
+		return "TESTORAMA_KEY_PEPPER"
+	case "metrics_token":
+		return "TESTORAMA_METRICS_TOKEN"
+	case "credentials", "credential":
+		return "imports.yaml in the config dir (TESTORAMA_CONFIG_DIR) — credentials are named entries there, referenced by name in remote-import requests"
+	}
+	return "the matching TESTORAMA_* env var"
+}
+
+// Load reads, decodes and validates one config file. Parse
+// errors carry file:line; unknown keys carry a nearest-match
+// suggestion; secret-shaped keys are rejected with an env pointer.
+func Load(path string) (*Root, error) {
+	raw, rerr := os.ReadFile(path)
+	if rerr != nil {
+		return nil, fmt.Errorf("config: %s unreadable: %w", path, rerr)
+	}
+	var root Root
+	md, err := toml.NewDecoder(bytes.NewReader(raw)).Decode(&root)
+	if err != nil {
+		var pe toml.ParseError
+		if errors.As(err, &pe) {
+			return nil, fmt.Errorf("config: %s:%d: %w", path, pe.Position.Line, err)
+		}
+		return nil, fmt.Errorf("config: %s: %w", path, err)
+	}
+	if err := validateConfigFile(path, raw, &root, md); err != nil {
+		return nil, err
+	}
+	return &root, nil
+}
+
+// validateConfigFile enforces the strict-file contract: no secrets, no
+// unknown keys, enum/range/duration values valid — all with file
+// context so a typo fails at boot, not at first use. raw (the file
+// bytes) backs the file:line position of empty-boot-value errors.
+func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) error {
+	// Secrets first: a secret-shaped key gets the pointed-at-env error,
+	// not the generic unknown-key one.
+	for _, k := range md.Keys() {
+		if len(k) == 0 {
+			continue
+		}
+		leaf := k[len(k)-1]
+		if nonSecretFileKeys[k.String()] {
+			continue // path-shaped, not a secret value (see the map's doc)
+		}
+		if secretishFileKey(leaf) {
+			return fmt.Errorf("config: %s: %s is a secret — secrets never live in the config file; set it via env (%s) or the settings DB",
+				path, k.String(), secretEnvFor(leaf))
+		}
+	}
+	for _, k := range md.Undecoded() {
+		got := k.String()
+		if sug, ok := nearestFileKey(got); ok {
+			return fmt.Errorf("config: %s: unknown key %q — did you mean %q?", path, got, sug)
+		}
+		secs := make([]string, 0, len(KeySet))
+		for s := range KeySet {
+			secs = append(secs, s)
+		}
+		sortStrings(secs)
+		return fmt.Errorf("config: %s: unknown key %q (known sections: %s)", path, got, strings.Join(secs, ", "))
+	}
+
+	// Values (file-sourced, so the messages name the file, not the env).
+	// Empty-string boot values are never intentional: `addr = ""` boots
+	// auth=keys on a RANDOM port (net.Listen("") binds :0) and empty
+	// db/storage URLs die context-free at first connect. Reject at the
+	// source, with position (removing the line keeps the default).
+	keyPos := func(section, key string) string {
+		if ln := fileKeyLine(raw, section, key); ln > 0 {
+			return fmt.Sprintf("%s:%d", path, ln)
+		}
+		return path
+	}
+	nonEmpty := func(section, key string, v *string) error {
+		if v == nil || strings.TrimSpace(*v) != "" {
+			return nil
+		}
+		return fmt.Errorf("config: %s: %s.%s must not be empty — remove the line to keep the default, or set a value",
+			keyPos(section, key), section, key)
+	}
+	dur := func(section, key, raw string) error {
+		d, derr := time.ParseDuration(raw)
+		switch {
+		case derr != nil:
+			return fmt.Errorf("config: %s: %s.%s must be a Go duration (e.g. \"15m\"), got %q", path, section, key, raw)
+		case d <= 0:
+			return fmt.Errorf("config: %s: %s.%s must be positive, got %q", path, section, key, raw)
+		}
+		return nil
+	}
+	pos := func(section, key string, v int) error {
+		if v <= 0 {
+			return fmt.Errorf("config: %s: %s.%s must be a positive integer, got %d", path, section, key, v)
+		}
+		return nil
+	}
+	if s := root.Server; s != nil {
+		if err := nonEmpty("server", "addr", s.Addr); err != nil {
+			return err
+		}
+		if len(s.TrustedProxies) > 0 {
+			// Same parse the server runs: a malformed CIDR must fail at
+			// load (with file context), not at the first forwarded request.
+			if _, perr := ParseProxyCIDRs(s.TrustedProxies); perr != nil {
+				return fmt.Errorf("config: %s: server.trusted_proxies: %w", path, perr)
+			}
+		}
+		if t := s.TLS; t != nil {
+			if err := nonEmpty("server.tls", "cert_file", t.CertFile); err != nil {
+				return err
+			}
+			if err := nonEmpty("server.tls", "key_file", t.KeyFile); err != nil {
+				return err
+			}
+			if cerr := ValidateTLSCertPair(deref(t.CertFile), deref(t.KeyFile)); cerr != nil {
+				return fmt.Errorf("config: %s: %w", keyPos("server.tls", "cert_file"), cerr)
+			}
+		}
+		if s.SSEPollInterval != nil {
+			if err := dur("server", "sse_poll_interval", *s.SSEPollInterval); err != nil {
+				return err
+			}
+		}
+		if s.Roles != nil && !ValidRole(*s.Roles) {
+			return fmt.Errorf("config: %s: server.roles must be one of api|worker|all, got %q", path, *s.Roles)
+		}
+		if s.APIVersion != nil {
+			if err := apiversion.Default().ValidateDefault(*s.APIVersion); err != nil {
+				return fmt.Errorf("config: %s: server.api_version: %w", path, err)
+			}
+		}
+	}
+	if d := root.DB; d != nil {
+		if err := nonEmpty("db", "url", d.URL); err != nil {
+			return err
+		}
+	}
+	if st := root.Storage; st != nil {
+		if err := nonEmpty("storage", "url", st.URL); err != nil {
+			return err
+		}
+		if st.DiskCap != nil {
+			if *st.DiskCap <= 0 || *st.DiskCap > 1 {
+				return fmt.Errorf("config: %s: storage.disk_cap must be in (0,1], got %g", path, *st.DiskCap)
+			}
+		}
+	}
+	if i := root.Ingest; i != nil && i.HeartbeatTimeout != nil {
+		if err := dur("ingest", "heartbeat_timeout", *i.HeartbeatTimeout); err != nil {
+			return err
+		}
+	}
+	if a := root.Auth; a != nil && a.Mode != nil && !ValidAuthMode(*a.Mode) {
+		return fmt.Errorf("config: %s: auth.mode must be one of none|single-admin|keys, got %q", path, *a.Mode)
+	}
+	if o := root.Observability; o != nil && o.OTelEndpoint != nil {
+		if _, err := NormalizeOTelEndpoint(*o.OTelEndpoint); err != nil {
+			return fmt.Errorf("config: %s: observability.otel_endpoint: %w", path, err)
+		}
+	}
+	if j := root.Jobs; j != nil {
+		if j.SweepInterval != nil {
+			if err := dur("jobs", "sweep_interval", *j.SweepInterval); err != nil {
+				return err
+			}
+		}
+		if j.ExportJobTTL != nil {
+			if err := dur("jobs", "export_job_ttl", *j.ExportJobTTL); err != nil {
+				return err
+			}
+		}
+	}
+	if l := root.Limits; l != nil {
+		for key, v := range map[string]*int{
+			"max_body_mb":         l.MaxBodyMB,
+			"max_file_mb":         l.MaxFileMB,
+			"max_multipart_parts": l.MaxParts,
+			"zip_bomb_factor":     l.ZipBombFactor,
+		} {
+			if v != nil {
+				if err := pos("limits", key, *v); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if im := root.Imports; im != nil {
+		// max_attachment_mb is the one imports knob where 0 is a legal,
+		// meaningful value (no gate) — the rest are strictly positive.
+		if im.MaxAttachmentMB != nil && *im.MaxAttachmentMB < 0 {
+			return fmt.Errorf("config: %s: imports.max_attachment_mb must be a non-negative integer (0 = no attachment gate), got %d",
+				path, *im.MaxAttachmentMB)
+		}
+		for key, v := range map[string]*int{
+			"max_file_mb":  im.MaxFileMB,
+			"max_total_mb": im.MaxTotalMB,
+			"max_files":    im.MaxFiles,
+		} {
+			if v != nil {
+				if err := pos("imports", key, *v); err != nil {
+					return err
+				}
+			}
+		}
+		if im.RequestTimeout != nil {
+			if err := dur("imports", "request_timeout", *im.RequestTimeout); err != nil {
+				return err
+			}
+		}
+	}
+	if cli := root.CLI; cli != nil {
+		if err := nonEmpty("cli", "project", cli.Project); err != nil {
+			return err
+		}
+		if err := nonEmpty("cli", "api_url", cli.APIURL); err != nil {
+			return err
+		}
+		if err := nonEmpty("cli", "discovery_root", cli.DiscoveryRoot); err != nil {
+			return err
+		}
+		if err := nonEmpty("cli", "env_file", cli.EnvFile); err != nil {
+			return err
+		}
+		if cli.Project != nil && !projectSlugRe.MatchString(*cli.Project) {
+			return fmt.Errorf("config: %s: cli.project must be a project id slug (lowercase letters, digits, dashes — the same shape the git fallback slugifies to), got %q",
+				keyPos("cli", "project"), *cli.Project)
+		}
+		if cli.APIURL != nil {
+			if u, uerr := url.Parse(*cli.APIURL); uerr != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+				return fmt.Errorf("config: %s: cli.api_url must be an http(s) URL like \"http://testorama:8080\", got %q",
+					keyPos("cli", "api_url"), *cli.APIURL)
+			}
+		}
+	}
+	return nil
+}
+
+// projectSlugRe is the project-id shape the [cli] section and the CLI's
+// git/cwd fallback slugifier produce: lowercase letters, digits, dashes.
+var projectSlugRe = regexp.MustCompile(`^[a-z0-9-]+$`)
+
+// deref reads a pointer's value ("" for nil — pointer fields keep
+// present/absent distinguishable, validation wants the plain value).
+func deref[T any](v *T) T {
+	var zero T
+	if v == nil {
+		return zero
+	}
+	return *v
+}
+
+// fileKeyLine locates the 1-based line of `key =` for section in raw:
+// a bare key under its [section] header or a dotted `section.key =`.
+// 0 = not found (caller falls back to path-only context). Runs only
+// after a successful parse, so the key exists in any sane layout;
+// inline tables and quoted keys fall back gracefully.
+func fileKeyLine(raw []byte, section, key string) int {
+	inSec := false
+	for i, ln := range strings.Split(string(raw), "\n") {
+		t := strings.TrimSpace(ln)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+			inSec = t == "["+section+"]"
+			continue
+		}
+		if (inSec && isKeyAssign(t, key)) || isKeyAssign(t, section+"."+key) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// isKeyAssign reports whether line begins with `key =` (space/tab
+// between the key and `=` optional).
+func isKeyAssign(line, key string) bool {
+	rest, ok := strings.CutPrefix(line, key)
+	return ok && (strings.HasPrefix(rest, "=") ||
+		strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "\t"))
+}
+
+// nearestFileKey suggests the closest known key for an unknown one:
+// candidates are the section names and every section.leaf path; a
+// suggestion is offered when the edit distance is small relative to
+// the name (typos), otherwise the caller lists the sections.
+func nearestFileKey(got string) (string, bool) {
+	best, bestD := "", -1
+	consider := func(cand string) {
+		if d := editDistance(strings.ToLower(got), strings.ToLower(cand)); bestD < 0 || d < bestD {
+			best, bestD = cand, d
+		}
+	}
+	for sec, leaves := range KeySet {
+		consider(sec)
+		for _, leaf := range leaves {
+			consider(sec + "." + leaf)
+		}
+	}
+	if bestD <= 2 || bestD*3 <= len(got) {
+		return best, true
+	}
+	return "", false
+}
+
+// editDistance is Levenshtein distance (suggestion quality only — not
+// security-sensitive).
+func editDistance(a, b string) int {
+	if len(a) == 0 {
+		return len(b)
+	}
+	if len(b) == 0 {
+		return len(a)
+	}
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := 0; j <= len(b); j++ {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = minInt(prev[j]+1, minInt(cur[j-1]+1, prev[j-1]+cost))
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func sortStrings(s []string) {
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+}
+
+// ParseProxyCIDRs is the shared validator behind auth.NewProxyTrust and
+// auth.Replace (boot and reload parse identically — a list that boots
+// must also reload, and vice versa). It lives in this leaf package so
+// file validation does not import the auth package (whose service layer
+// pulls the database); auth delegates here. Pure net.ParseCIDR/IP work.
+func ParseProxyCIDRs(cidrs []string) ([]*net.IPNet, error) {
+	parsed := make([]*net.IPNet, 0, len(cidrs))
+	for _, raw := range cidrs {
+		entry := strings.TrimSpace(raw)
+		if entry == "" {
+			return nil, fmt.Errorf("auth: trusted proxy entry is empty (got %q)", raw)
+		}
+		if _, ipnet, err := net.ParseCIDR(entry); err == nil {
+			parsed = append(parsed, ipnet)
+			continue
+		}
+		if ip := net.ParseIP(entry); ip != nil {
+			bits := 32
+			if ip.To4() == nil {
+				bits = 128
+			}
+			parsed = append(parsed, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+			continue
+		}
+		return nil, fmt.Errorf("auth: trusted proxy %q is not a CIDR or IP", raw)
+	}
+	return parsed, nil
+}
+
+// NormalizeOTelEndpoint validates the TESTORAMA_OTEL / observability.
+// otel_endpoint spelling: empty or "off" disables; anything else must be
+// otel://host:port. Moved from internal/obs (same reason as
+// ParseProxyCIDRs: the obs package imports the OTLP SDK); obs delegates
+// here so env, file and config-dir validation stay one code path.
+func NormalizeOTelEndpoint(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == OTelOff {
+		return "", nil
+	}
+	const scheme = "otel://"
+	if !strings.HasPrefix(raw, scheme) {
+		return "", fmt.Errorf("TESTORAMA_OTEL must be %q or otel://host:port, got %q", "off", raw)
+	}
+	host := strings.TrimPrefix(raw, scheme)
+	if host == "" || !strings.Contains(host, ":") {
+		return "", fmt.Errorf("TESTORAMA_OTEL endpoint needs host:port, got %q", raw)
+	}
+	return host, nil
+}
+
+// ValidRole reports whether r is a legal server.roles value.
+func ValidRole(r string) bool {
+	switch r {
+	case RoleAPI, RoleWorker, RoleAll:
+		return true
+	}
+	return false
+}
+
+// ValidAuthMode reports whether m is a legal auth.mode value.
+func ValidAuthMode(m string) bool {
+	switch m {
+	case AuthNone, AuthSingleAdmin, AuthKeys:
+		return true
+	}
+	return false
+}
+
+// ValidateTLSCertPair enforces the both-or-neither contract of
+// server.tls.cert_file / key_file (env or file context is added by the
+// caller). A cert without its key (or vice versa) would boot plain HTTP
+// while the operator believes TLS is on — fail at the boundary instead.
+func ValidateTLSCertPair(certFile, keyFile string) error {
+	if (certFile == "") != (keyFile == "") {
+		return fmt.Errorf("config: tls cert_file and key_file must be set together (got cert=%q key=%q)", certFile, keyFile)
+	}
+	return nil
+}
+
+// Role/auth enum tokens (mirrored from internal/config — the file layer
+// validates them before the config package overlays anything; the
+// constants live here so this package stays dependency-light).
+const (
+	RoleAPI         = "api"
+	RoleWorker      = "worker"
+	RoleAll         = "all"
+	AuthNone        = "none"
+	AuthSingleAdmin = "single-admin"
+	AuthKeys        = "keys"
+
+	// OTelOff is the observability.otel_endpoint / TESTORAMA_OTEL
+	// disable token ("off" — the SDK is never initialized). obs.OTelOff
+	// aliases it from the heavy side.
+	OTelOff = "off"
+)
+
+// SecretishFileKey reports whether a TOML key name is secret-shaped:
+// anything key/token/password/secret/credential is refused in the file,
+// pointing at env/settings-DB instead (secrets never live in a
+// committed file). Exported for the config package's export tests,
+// which assert no secret-shaped key leaks into an export.
+func SecretishFileKey(name string) bool { return secretishFileKey(name) }

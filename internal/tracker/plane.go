@@ -88,6 +88,9 @@ type Plane struct {
 	log     *slog.Logger
 	audit   func(ctx context.Context, actor, action, target string, before, after any)
 	poll    time.Duration
+	// netguard is the trackers.netguard opt-in: guarded outbound
+	// lanes for every tracker (see PlaneOptions.Netguard).
+	netguard bool
 
 	// whLimit guards the public webhook mount per source IP (flood
 	// control that runs before the body read — see ratelimit.go).
@@ -113,12 +116,18 @@ type PlaneOptions struct {
 	// WebhookRatePerMin overrides the per-IP webhook admission budget
 	// (0 = default 60/min; see ratelimit.go).
 	WebhookRatePerMin int
+	// Netguard routes ALL outbound tracker fetches through the SSRF
+	// netguard (config [trackers] netguard = true): private base_urls
+	// refuse at dial time — the cloud-trackers-only hardening posture.
+	// Default false: on-prem Jira Data Center targets private addresses
+	// legitimately, so the guard is an operator opt-in, not the default.
+	Netguard bool
 }
 
 // NewPlane builds the engine.
 func NewPlane(d *db.DB, tri *triage.Service, store *Store, opts PlaneOptions) *Plane {
 	p := &Plane{db: d, tri: tri, store: store, vars: opts.Vars, baseURL: opts.BaseURL,
-		log: slog.Default(), audit: opts.Audit, poll: opts.Poll}
+		log: slog.Default(), audit: opts.Audit, poll: opts.Poll, netguard: opts.Netguard}
 	if p.vars == nil {
 		p.vars = func(context.Context) map[string]string { return nil }
 	}
@@ -154,7 +163,7 @@ func (p *Plane) clientFor(def *Def) *Client {
 	if cc := p.clients[def.Name]; cc != nil && cc.fp == fp {
 		return cc.c
 	}
-	cc := &cachedClient{fp: fp, c: NewClient(*def)}
+	cc := &cachedClient{fp: fp, c: NewClient(*def, p.netguard)}
 	p.clients[def.Name] = cc
 	return cc.c
 }

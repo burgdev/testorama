@@ -394,6 +394,7 @@ func TestSchemaDefaultsMirrorDefaultConfig(t *testing.T) {
 		"imports.max_total_mb":             c.Imports.MaxTotalBytes >> 20,
 		"imports.max_files":                c.Imports.MaxFiles,
 		"imports.request_timeout":          c.Imports.RequestTimeout,
+		"trackers.netguard":                c.Trackers.Netguard,
 	}
 	got := map[string]any{}
 	var walk func(obj map[string]any, prefix string)
@@ -477,7 +478,7 @@ func TestExportTOMLSchemaDirective(t *testing.T) {
 // float + latest (alpha policy) — the directive URL pins the major
 // float and the embedded schema_version matches SchemaVersion().
 func TestSchemaVersionNaming(t *testing.T) {
-	if got, want := SchemaVersion(), "1.1.0"; got != want {
+	if got, want := SchemaVersion(), "1.2.0"; got != want {
 		t.Fatalf("SchemaVersion() = %q, want %q (bump with intent — see schema.go)", got, want)
 	}
 	doc, err := FileSchema()

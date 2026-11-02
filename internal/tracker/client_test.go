@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/netguard"
 )
 
 // ghStub is a GitHub-shaped stub: it records requests and answers with
@@ -91,7 +94,7 @@ func TestGitHubClientCreateCommentClose(t *testing.T) {
 	def := Def{Name: "gh", Type: TypeGitHub, BaseURL: ts.URL, Repo: "org/repo",
 		Token: "tok", Labels: []string{"testorama"}, TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
-	c := NewClient(def)
+	c := NewClient(def, false)
 
 	key, url, err := c.CreateIssue(context.Background(), "[product] boom", "body text", def.Labels)
 	if err != nil {
@@ -174,7 +177,7 @@ func TestJiraClientCreateCommentTransition(t *testing.T) {
 	def := Def{Name: "jira", Type: TypeJira, BaseURL: ts.URL, Project: "QA",
 		Token: "jtok", TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
-	c := NewClient(def)
+	c := NewClient(def, false)
 
 	key, url, err := c.CreateIssue(context.Background(), "sum", "desc", nil)
 	if err != nil || key != "QA-7" || url != ts.URL+"/browse/QA-7" {
@@ -206,7 +209,7 @@ func TestClientCallErrorSurfacesStatus(t *testing.T) {
 	def := Def{Name: "gh", Type: TypeGitHub, BaseURL: ts.URL, Repo: "org/repo",
 		Token: "t", TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
-	_, _, err := NewClient(def).CreateIssue(context.Background(), "t", "b", nil)
+	_, _, err := NewClient(def, false).CreateIssue(context.Background(), "t", "b", nil)
 	callErr, ok := err.(*CallError)
 	if !ok {
 		t.Fatalf("want CallError, got %v", err)
@@ -225,7 +228,7 @@ func TestClientTimeoutPerCall(t *testing.T) {
 	def := Def{Name: "gh", Type: TypeGitHub, BaseURL: ts.URL, Repo: "org/repo",
 		TimeoutMS: 40, RatePerMin: 6000}
 	def.ApplyDefaults()
-	_, _, err := NewClient(def).CreateIssue(context.Background(), "t", "b", nil)
+	_, _, err := NewClient(def, false).CreateIssue(context.Background(), "t", "b", nil)
 	if err == nil {
 		t.Fatal("slow tracker must time out")
 	}
@@ -239,7 +242,7 @@ func TestClientRateLimitPacesCalls(t *testing.T) {
 	def := Def{Name: "gh", Type: TypeGitHub, BaseURL: ts.URL, Repo: "org/repo",
 		TimeoutMS: 2000, RatePerMin: 6000}
 	def.ApplyDefaults()
-	c := NewClient(def)
+	c := NewClient(def, false)
 	start := time.Now()
 	if _, _, err := c.CreateIssue(context.Background(), "t1", "b", nil); err != nil {
 		t.Fatal(err)
@@ -249,5 +252,41 @@ func TestClientRateLimitPacesCalls(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed < 8*time.Millisecond {
 		t.Fatalf("rate limiter not pacing: %s", elapsed)
+	}
+}
+
+// TestClientNetguardRefusesPrivateBaseURL (catch-up review #4 F2): with
+// trackers.netguard on, the lane's dials route through the SSRF netguard
+// — an httptest server is a LOOPBACK destination, so the guarded client
+// refuses before any connection and the stub sees zero requests. The
+// default (unguarded) lane dials it fine: on-prem private targets are
+// the posture the opt-in deliberately gives up.
+func TestClientNetguardRefusesPrivateBaseURL(t *testing.T) {
+	stub := newGHStub()
+	ts := httptest.NewServer(stub.handler())
+	t.Cleanup(ts.Close)
+
+	def := Def{Name: "gh", Type: TypeGitHub, BaseURL: ts.URL, Repo: "org/repo",
+		TimeoutMS: 2000, RatePerMin: 6000}
+	def.ApplyDefaults()
+
+	// Guarded: refused, zero connections.
+	_, _, err := NewClient(def, true).CreateIssue(context.Background(), "t", "b", nil)
+	if err == nil {
+		t.Fatal("guarded lane must refuse a loopback base_url")
+	}
+	if !netguard.Refused(err) || !strings.Contains(err.Error(), "private") {
+		t.Fatalf("want a netguard private refusal, got: %v", err)
+	}
+	if n := stub.hitCount(); n != 0 {
+		t.Fatalf("guarded lane reached the stub %d times — the guard must refuse pre-dial", n)
+	}
+
+	// Default: the same loopback base_url is a legitimate target.
+	if _, _, err := NewClient(def, false).CreateIssue(context.Background(), "t", "b", nil); err != nil {
+		t.Fatalf("default lane must allow private base_urls: %v", err)
+	}
+	if n := stub.hitCount(); n != 1 {
+		t.Fatalf("default lane: want exactly 1 stub hit, got %d", n)
 	}
 }

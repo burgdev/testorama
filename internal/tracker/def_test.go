@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -119,5 +120,82 @@ func TestEnvKeyMapping(t *testing.T) {
 	}
 	if got := envKey("Jira Ops", envWebhookSuffix); got != "TESTORAMA_TRACKER_JIRA_OPS_WEBHOOK_SECRET" {
 		t.Fatalf("env key: %s", got)
+	}
+}
+
+// TestBaseURLSchemeGate (catch-up review #4 F2): validate() is the one
+// gate BOTH layers parse through, so non-http(s) base_urls must refuse
+// identically from trackers.yaml entries and API bodies — the same
+// http(s)-only family the link-template scheme gate enforces.
+func TestBaseURLSchemeGate(t *testing.T) {
+	good := []string{
+		"https://jira.example.com",             // canonical https
+		"http://jira.internal:8080",            // plain http, on-prem port
+		"https://gh.enterprise.example/api/v3", // path suffix is fine
+	}
+	for _, base := range good {
+		for _, path := range []string{"file", "api"} {
+			var err error
+			if path == "file" {
+				_, err = ParseFileDefs([]map[string]any{
+					{"name": "jira-1", "type": "jira", "project": "QA", "base_url": base}})
+			} else {
+				_, err = ParseBodyDef(map[string]any{
+					"name": "jira-1", "type": "jira", "project": "QA", "base_url": base})
+			}
+			if err != nil {
+				t.Errorf("%s layer accepted nothing — %q must pass: %v", path, base, err)
+			}
+		}
+	}
+	bad := []string{
+		"javascript:alert(1)",   // script scheme
+		"data:text/plain,boom",  // data scheme
+		"ftp://files.example/x", // other network scheme
+		"file:///etc/hostname",  // local file scheme
+		"//jira.example.com",    // protocol-relative (schemeless)
+		"https://",              // scheme but no host
+	}
+	for _, base := range bad {
+		for _, path := range []string{"file", "api"} {
+			var err error
+			if path == "file" {
+				_, err = ParseFileDefs([]map[string]any{
+					{"name": "jira-1", "type": "jira", "project": "QA", "base_url": base}})
+			} else {
+				_, err = ParseBodyDef(map[string]any{
+					"name": "jira-1", "type": "jira", "project": "QA", "base_url": base})
+			}
+			if err == nil {
+				t.Errorf("%s layer accepted %q — must refuse", path, base)
+				continue
+			}
+			var be *BadBaseURLError
+			if !errors.As(err, &be) {
+				t.Errorf("%s layer: %q refusal is %T, want *BadBaseURLError", path, base, err)
+				continue
+			}
+			if be.Tracker != "jira-1" || !strings.Contains(err.Error(), "http(s)") {
+				t.Errorf("%s layer: error %q must name the def and the http(s) rule", path, err)
+			}
+		}
+	}
+}
+
+// TestBaseURLSchemeGateGithubExplicit: github base_url defaults to
+// https, but an EXPLICIT base_url gets the identical gate — the check
+// runs post-ApplyDefaults on the effective URL either way.
+func TestBaseURLSchemeGateGithubExplicit(t *testing.T) {
+	if _, err := ParseBodyDef(map[string]any{
+		"name": "gh", "type": "github", "repo": "o/r", "base_url": "//gh.enterprise"}); err == nil {
+		t.Fatal("schemeless explicit github base_url accepted")
+	}
+	// no base_url → the https default must keep passing the gate
+	defs, err := ParseFileDefs([]map[string]any{{"name": "gh", "type": "github", "repo": "o/r"}})
+	if err != nil {
+		t.Fatalf("default github base must pass the gate: %v", err)
+	}
+	if err := defs[0].validate(); err != nil { // idempotent on re-validate
+		t.Fatalf("re-validate: %v", err)
 	}
 }

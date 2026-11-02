@@ -44,7 +44,9 @@ naming it refuse with `409`.
 Jira trackers use `project: QA` (the key issues file under) and
 `base_url: https://jira.example.com` instead of `repo`; issue states in
 `close_map` are Jira **transition names** (`Done`, `Won't Do`), matched
-case-insensitively.
+case-insensitively. `base_url` must be an **absolute http(s) URL** — see
+[Security posture](#6-security-posture) — and is validated the same way
+at both definition layers.
 
 **Jira auth**: Testorama sends `Authorization: Bearer <token>`. That is
 what current Jira Cloud (2024+) API tokens and Data Center **personal
@@ -188,3 +190,51 @@ legitimate retries land once capacity refills.
 State snapshots carry the API-managed definitions and the defect↔issue
 mappings (`trackers`, `tracker_issues` sections) — see
 [Back up and restore](backup-restore.md).
+
+## 6. Security posture
+
+The outbound lane speaks to where your issues live, and `base_url` is
+part of that surface — a definition an authenticated `config:write`
+caller saves decides which host the server dials. Two gates apply:
+
+**Scheme gate (always on).** `base_url` must be an absolute `http(s)`
+URL with a host. `javascript:`, `data:`, `ftp:`, `file:` and
+protocol-relative (`//host`) forms are refused **at save time** — at
+both definition layers (a `trackers.yaml` entry fails the whole file,
+an API body answers `400` naming the tracker). This is the same
+http(s)-only family the [link-template](link-templates.md) scheme gate
+enforces for rendered URLs.
+
+**Netguard (opt-in).** Private tracker targets are *legitimate by
+default*: on-prem Jira Data Center lives at `10.x`/`192.168.x`/loopback
+addresses, so Testorama does not deny them out of the box. Deployments
+whose trackers are all cloud-hosted can opt into the SSRF netguard —
+the same guard remote imports default to — for the tracker lane:
+
+```toml
+# testorama.toml
+[trackers]
+netguard = true
+```
+
+With `netguard = true` every outbound tracker fetch routes through the
+guard: private destinations (loopback, RFC1918, link-local including
+cloud metadata, ULA, CGNAT …) refuse **at dial time**, DNS is resolved
+and every address checked before connecting (no rebinding window), and
+redirects stay same-host with no https→http downgrade. Refused jobs
+fail visibly with a `netguard:` reason in `last_error` and stay
+retryable — flip the knob off (restart to apply) and they recover.
+
+> **Choosing it is choosing cloud-only.** The knob deliberately breaks
+> on-prem trackers: an operator setting `netguard = true` is asserting
+> "every tracker base_url is public" — a private `base_url` (including
+> one someone later saves through the API) refuses from then on. Treat
+> it as a hardening tripwire against `config:write` holders pointing
+> the sync at internal addresses, not as a compatibility setting.
+
+The threat model in one sentence: an authenticated caller with tracker
+write access can aim the server's outbound HTTP at a host of their
+choosing — the scheme gate keeps that surface HTTP(S)-only, and
+`trackers.netguard` lets an operator additionally pin it to public
+destinations. Secrets (tokens) never ride `base_url`; they stay in
+`trackers.yaml` / `TESTORAMA_TRACKER_*` env.

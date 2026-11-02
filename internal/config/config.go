@@ -16,6 +16,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/apiversion"
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/config/cfgfile"
 	"github.com/burgdev/testorama/internal/obs"
 )
 
@@ -156,6 +157,13 @@ type Config struct {
 	// config dir overlays allow_private_hosts hot and owns the credential
 	// store (credentials never live in testorama.toml — refused there).
 	Imports Imports
+	// Trackers carries the issue-tracker plane's hardening knobs
+	// (catch-up review #4 F2). The base_url scheme gate (absolute
+	// http(s) only) is ALWAYS on — enforced in the tracker package at
+	// both def layers; this section's netguard knob is the opt-in
+	// private-destination denial for the outbound fetch lane. Boot-time
+	// only (testorama.toml [trackers]); restart to apply.
+	Trackers Trackers
 	// ConfigFile is the testorama.toml that participated in this
 	// resolution ("" = none — env-only configuration; discovery in
 	// file.go). Boot-time layer: no hot reload, env always wins.
@@ -189,20 +197,13 @@ const (
 )
 
 // Role values (spec 09 growth path: same binary, roles split api/worker).
+// The tokens live in cfgfile (file-layer validation needs them without
+// importing this package); these aliases keep the exported surface.
 const (
-	RoleAll    = "all"
-	RoleAPI    = "api"
-	RoleWorker = "worker"
+	RoleAll    = cfgfile.RoleAll
+	RoleAPI    = cfgfile.RoleAPI
+	RoleWorker = cfgfile.RoleWorker
 )
-
-// ValidRole reports whether r is a known role value.
-func ValidRole(r string) bool {
-	switch r {
-	case RoleAll, RoleAPI, RoleWorker:
-		return true
-	}
-	return false
-}
 
 // RunsJobs reports whether the role set runs background jobs (worker).
 // The empty role (hand-built configs, pre-dating the knob) means all —
@@ -213,21 +214,13 @@ func RunsJobs(role string) bool { return role == "" || role == RoleAll || role =
 // role means all (see RunsJobs).
 func ServesHTTP(role string) bool { return role == "" || role == RoleAll || role == RoleAPI }
 
-// Auth mode values (spec 08).
+// Auth mode values (spec 08). Tokens aliased from cfgfile (see the
+// role block above for why).
 const (
-	AuthNone        = "none"
-	AuthSingleAdmin = "single-admin"
-	AuthKeys        = "keys"
+	AuthNone        = cfgfile.AuthNone
+	AuthSingleAdmin = cfgfile.AuthSingleAdmin
+	AuthKeys        = cfgfile.AuthKeys
 )
-
-// ValidAuthMode reports whether m is a known deployment-time auth mode.
-func ValidAuthMode(m string) bool {
-	switch m {
-	case AuthNone, AuthSingleAdmin, AuthKeys:
-		return true
-	}
-	return false
-}
 
 // envKeys are the knobs the precedence resolver overlays with config-dir
 // values when the environment did not set them (spec 09: one env var never
@@ -269,7 +262,7 @@ func FromEnv() (*Config, error) {
 	}
 	c := defaultConfig()
 	if root != nil {
-		if aerr := root.apply(c, path); aerr != nil {
+		if aerr := applyFileRoot(root, c, path); aerr != nil {
 			return nil, aerr
 		}
 	}
@@ -376,6 +369,20 @@ func (i Imports) WithDefaults() Imports {
 	d.MaxAttachmentBytes = i.MaxAttachmentBytes // 0 = no gate, a legal value
 	d.AllowPrivateHosts = i.AllowPrivateHosts
 	return d
+}
+
+// Trackers is the issue-tracker plane's knob set (catch-up review #4
+// F2). Unlike Imports, the safe-by-default posture here is UNGUARDED:
+// trackers legitimately target on-prem Jira Data Center at private
+// addresses, so the netguard is a hardening OPT-IN, not a default.
+type Trackers struct {
+	// Netguard routes every outbound tracker fetch through the SSRF
+	// netguard with private destinations denied (loopback, RFC1918,
+	// link-local incl. cloud metadata, ULA, CGNAT …; same-host-only
+	// redirects). Opting in is the cloud-trackers-only posture — an
+	// on-prem base_url refuses with a visible job error, which is the
+	// operator's explicit choice. Default false.
+	Netguard bool
 }
 
 // applyEnv overlays the process environment onto a base config
@@ -589,17 +596,6 @@ func splitCommaList(v string) []string {
 		}
 	}
 	return out
-}
-
-// ValidateTLSCertPair enforces the both-or-neither contract of
-// server.tls.cert_file / key_file (env or file context is added by the
-// caller). A cert without its key (or vice versa) would boot plain HTTP
-// while the operator believes TLS is on — fail at the boundary instead.
-func ValidateTLSCertPair(certFile, keyFile string) error {
-	if (certFile == "") != (keyFile == "") {
-		return fmt.Errorf("config: tls cert_file and key_file must be set together (got cert=%q key=%q)", certFile, keyFile)
-	}
-	return nil
 }
 
 // ValidateTLSRedirect rejects redirect_http=true without a cert/key

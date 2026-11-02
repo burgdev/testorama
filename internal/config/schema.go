@@ -43,7 +43,7 @@ import (
 // under the alpha two-file policy).
 const (
 	SchemaMajor = 1
-	SchemaMinor = 1
+	SchemaMinor = 2
 	SchemaPatch = 0
 )
 
@@ -73,9 +73,11 @@ func SchemaDirectiveURL() string {
 
 // fileSrcString is the mirror-struct source, embedded so doc-comment
 // extraction works regardless of the working directory (the golden test
-// and `just config-schema` run from anywhere).
+// and `just config-schema` run from anywhere). The structs live in the
+// cfgfile leaf package since add-thin-client; the embed follows them
+// (go:embed accepts subpackage paths — just not parent ones).
 //
-//go:embed file.go
+//go:embed cfgfile/file.go
 var fileSrcString string
 
 // FileSchemaJSON renders the testorama.toml JSON Schema as deterministic
@@ -123,7 +125,8 @@ func FileSchema() (map[string]any, error) {
 		sec := schemaForStruct(sf.Type.Elem(), name, docs)
 		// The section description is the fileRoot FIELD doc ("Server:
 		// listener, API surface…"), not the type doc — one hover per hop.
-		if d := docs["fileRoot."+sf.Name]; d != "" {
+		// (Root is the cfgfile spelling of fileRoot.)
+		if d := docs["Root."+sf.Name]; d != "" {
 			sec["description"] = d
 		}
 		props[name] = sec
@@ -166,7 +169,7 @@ const fileRootDescription = "testorama.toml — Testorama's global config file. 
 
 // schemaForStruct maps one section struct to an object schema. path is
 // the dotted TOML path ("server", "server.tls") used for hint lookup;
-// docs carries type.field doc comments keyed "fileServer.Addr".
+// docs carries type.field doc comments keyed "Server.Addr".
 func schemaForStruct(t reflect.Type, path string, docs map[string]string) map[string]any {
 	props := map[string]any{}
 	for i := 0; i < t.NumField(); i++ {
@@ -323,6 +326,7 @@ var schemaDefaults = map[string]any{
 	"imports.max_total_mb":             fileDefaults.Imports.MaxTotalBytes >> 20,
 	"imports.max_files":                fileDefaults.Imports.MaxFiles,
 	"imports.request_timeout":          durDefault(fileDefaults.Imports.RequestTimeout),
+	"trackers.netguard":                fileDefaults.Trackers.Netguard,
 }
 
 // durDefault renders a time.Duration as the file-facing default
@@ -391,9 +395,9 @@ var envOnlyKnobs = []envOnlyKnob{
 // type docs), whitespace-collapsed to single lines.
 func mirrorDocs() (map[string]string, error) {
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "file.go", fileSrcString, parser.ParseComments)
+	f, err := parser.ParseFile(fset, "cfgfile/file.go", fileSrcString, parser.ParseComments)
 	if err != nil {
-		return nil, fmt.Errorf("config schema: parse embedded file.go: %w", err)
+		return nil, fmt.Errorf("config schema: parse embedded cfgfile/file.go: %w", err)
 	}
 	clean := func(g *ast.CommentGroup) string {
 		if g == nil {

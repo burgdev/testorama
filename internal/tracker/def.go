@@ -16,6 +16,7 @@ package tracker
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -112,6 +113,33 @@ type View struct {
 	Origin           string            `json:"origin"`
 }
 
+// BadBaseURLError names the tracker definition whose base_url failed the
+// http(s) scheme gate (catch-up review #4 F2): validate() refuses every
+// non-http(s) scheme and schemeless/hostless form at BOTH layers — file
+// defs and API bodies — the same family the link-template scheme gate
+// enforces for rendered URLs. The typed shape lets callers and tests
+// match on the refusal specifically, not on message text.
+type BadBaseURLError struct {
+	Tracker string
+	BaseURL string
+}
+
+func (e *BadBaseURLError) Error() string {
+	return fmt.Sprintf("tracker %q: base_url must be an absolute http(s) URL like \"https://jira.example.com\", got %q",
+		e.Tracker, e.BaseURL)
+}
+
+// validateBaseURL is the scheme gate: absolute http(s) with a host.
+// javascript:/data:/file:/ftp: and protocol-relative //host forms all
+// refuse (fail closed on parse errors too).
+func validateBaseURL(name, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return &BadBaseURLError{Tracker: name, BaseURL: raw}
+	}
+	return nil
+}
+
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 
 // ApplyDefaults fills empty optional fields with the surface defaults
@@ -195,6 +223,15 @@ func (d *Def) validate() error {
 		return fmt.Errorf("tracker %q: type must be github or jira, got %q", d.Name, d.Type)
 	}
 	d.ApplyDefaults()
+	// Scheme gate (catch-up review #4 F2): base_url reaches a live
+	// http.Client — a javascript:/data:/file: or schemeless form must
+	// never get that far, whichever layer wrote it (file or API body;
+	// both parse through here). Runs after ApplyDefaults so the GitHub
+	// default (https://api.github.com) is checked too — and github defs
+	// with an explicit base_url get the identical gate as jira ones.
+	if err := validateBaseURL(d.Name, d.BaseURL); err != nil {
+		return err
+	}
 	for _, tpl := range []struct{ what, text string }{
 		{"issue_title", d.IssueTitle}, {"issue_body", d.IssueBody}, {"comment_template", d.CommentTpl},
 	} {
@@ -422,7 +459,9 @@ func ParseFileDefs(raw []map[string]any) ([]Def, error) {
 	for i, m := range raw {
 		d, err := parseDef(m, true)
 		if err != nil {
-			return nil, fmt.Errorf("trackers.yaml: entry %d: %v", i, err)
+			// %w: the typed refusal (e.g. *BadBaseURLError) stays
+			// matchable through the file-layer context.
+			return nil, fmt.Errorf("trackers.yaml: entry %d: %w", i, err)
 		}
 		if names[d.Name] {
 			return nil, fmt.Errorf("trackers.yaml: duplicate tracker name %q", d.Name)

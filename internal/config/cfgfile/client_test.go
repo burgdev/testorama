@@ -1,4 +1,4 @@
-package config
+package cfgfile
 
 // client_test.go — the [cli] section (add-config-ux + add-run-autodiscovery):
 // parsing through LoadClientSettings, strict validation (slug project,

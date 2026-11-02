@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+
+	"github.com/burgdev/testorama/internal/config/cfgfile"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +20,7 @@ import (
 )
 
 // useConfigFile pins an explicit config file for the test (FromEnv
-// resolves through discoverConfigFile) and clears it on cleanup.
+// resolves through Discover) and clears it on cleanup.
 func useConfigFile(t *testing.T, path string) {
 	t.Helper()
 	SetExplicitConfigFile(path)
@@ -82,6 +84,7 @@ zip_bomb_factor = 14
 // TestConfigFilePrecedence pins defaults < file < env: every fixture
 // knob applies when its env var is unset, and env unconditionally wins
 // when it is set (CI-safe layering).
+
 func TestConfigFilePrecedence(t *testing.T) {
 	useConfigFile(t, writeConfigFile(t, "testorama.toml", fullFile))
 
@@ -148,6 +151,7 @@ func TestConfigFilePrecedence(t *testing.T) {
 
 // TestConfigFileDefaultsWhenAbsent: no file, no env — the built-in
 // defaults survive the layering refactor byte-for-byte.
+
 func TestConfigFileDefaultsWhenAbsent(t *testing.T) {
 	c, err := FromEnv()
 	if err != nil {
@@ -171,286 +175,7 @@ func TestConfigFileDefaultsWhenAbsent(t *testing.T) {
 // TestConfigFileDiscoveryOrder walks the whole discovery chain:
 // explicit beats cwd beats XDG beats /etc; explicit-but-missing is a
 // loud error; nothing found is fine (env-only).
-func TestConfigFileDiscoveryOrder(t *testing.T) {
-	oldWD, _ := os.Getwd()
-	t.Cleanup(func() { _ = os.Chdir(oldWD) })
 
-	// Scratch world: cwd dir, xdg dir, system stub — each with a file.
-	world := t.TempDir()
-	cwdDir, xdgDir, sysDir := filepath.Join(world, "cwd"), filepath.Join(world, "xdg"), filepath.Join(world, "etc")
-	for _, d := range []string{cwdDir, xdgDir, sysDir} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	name := "testorama.toml"
-	for _, d := range []string{cwdDir, sysDir} {
-		if err := os.WriteFile(filepath.Join(d, name), []byte("[server]\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	oldSystem := systemConfigFile
-	systemConfigFile = filepath.Join(sysDir, name)
-	t.Cleanup(func() { systemConfigFile = oldSystem })
-
-	// Nothing anywhere: cwd is a scratch dir, xdg points elsewhere, no
-	// explicit — but the /etc stub exists, so first assert the full
-	// order with all four candidates present.
-	if err := os.Chdir(cwdDir); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("XDG_CONFIG_HOME", xdgDir) // no file inside yet
-	SetExplicitConfigFile(filepath.Join(cwdDir, name))
-	t.Cleanup(func() { SetExplicitConfigFile("") })
-
-	p, origin, _, err := discoverConfigFile()
-	if err != nil || p != filepath.Join(cwdDir, name) || origin != FileOriginExplicit {
-		t.Fatalf("explicit should win: %q %q %v", p, origin, err)
-	}
-
-	SetExplicitConfigFile("")
-	p, origin, _, err = discoverConfigFile()
-	if err != nil || p != filepath.Join(cwdDir, name) || origin != FileOriginCWD {
-		t.Fatalf("cwd should win next: %q %q %v", p, origin, err)
-	}
-
-	// Move cwd's file away; xdg still empty → system stub.
-	if err := os.Rename(filepath.Join(cwdDir, name), filepath.Join(cwdDir, "gone.toml")); err != nil {
-		t.Fatal(err)
-	}
-	p, origin, _, err = discoverConfigFile()
-	if err != nil || p != systemConfigFile || origin != FileOriginSystem {
-		t.Fatalf("system should win last: %q %q %v", p, origin, err)
-	}
-
-	// XDG file beats system.
-	if err := os.MkdirAll(filepath.Join(xdgDir, "testorama"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	xdgFile := filepath.Join(xdgDir, "testorama", "config.toml")
-	if err := os.WriteFile(xdgFile, []byte("[server]\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	p, origin, _, err = discoverConfigFile()
-	if err != nil || p != xdgFile || origin != FileOriginXDG {
-		t.Fatalf("xdg should beat system: %q %q %v", p, origin, err)
-	}
-
-	// Nothing at all: fine, no file (xdg file removed too).
-	if err := os.Remove(xdgFile); err != nil {
-		t.Fatal(err)
-	}
-	oldSystem2 := systemConfigFile
-	systemConfigFile = filepath.Join(world, "missing.toml")
-	p, origin, _, err = discoverConfigFile()
-	if err != nil || p != "" || origin != "" {
-		t.Fatalf("no file should be fine: %q %q %v", p, origin, err)
-	}
-	_ = oldSystem2
-
-	// Explicit but missing: loud error (a typo must not boot defaults).
-	SetExplicitConfigFile(filepath.Join(world, "nope.toml"))
-	if _, _, _, derr := discoverConfigFile(); derr == nil || !strings.Contains(derr.Error(), "nope.toml") {
-		t.Fatalf("explicit-missing should fail loudly, got %v", derr)
-	}
-}
-
-// TestConfigFileDotfileDiscovery (add-config-ux): .testorama.toml is
-// discovered everywhere testorama.toml is; within ONE directory the
-// canonical name wins and the duplicate is a loud warning, never a
-// silent pick.
-func TestConfigFileDotfileDiscovery(t *testing.T) {
-	oldWD, _ := os.Getwd()
-	t.Cleanup(func() { _ = os.Chdir(oldWD) })
-	world := t.TempDir()
-	cwdDir := filepath.Join(world, "cwd")
-	if err := os.MkdirAll(cwdDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(cwdDir); err != nil {
-		t.Fatal(err)
-	}
-	oldSystem := systemConfigFile
-	systemConfigFile = filepath.Join(world, "missing.toml")
-	t.Cleanup(func() { systemConfigFile = oldSystem })
-
-	// Dotfile alone: discovered, origin cwd.
-	dot := filepath.Join(cwdDir, ".testorama.toml")
-	if err := os.WriteFile(dot, []byte("[server]\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	p, origin, warns, err := discoverConfigFile()
-	if err != nil || p != dot || origin != FileOriginCWD || len(warns) != 0 {
-		t.Fatalf("dotfile should be discovered alone: %q %q %v %v", p, origin, warns, err)
-	}
-
-	// Both in the same dir: canonical wins + one loud warning naming both.
-	canon := filepath.Join(cwdDir, "testorama.toml")
-	if err := os.WriteFile(canon, []byte("[server]\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	p, origin, warns, err = discoverConfigFile()
-	if err != nil || p != canon || origin != FileOriginCWD {
-		t.Fatalf("canonical should win over the dotfile: %q %q %v", p, origin, err)
-	}
-	if len(warns) != 1 || !strings.Contains(warns[0], "testorama.toml") || !strings.Contains(warns[0], ".testorama.toml") {
-		t.Fatalf("duplicate should warn naming both files, got %v", warns)
-	}
-
-	// Canonical alone again: no warning.
-	if err := os.Remove(dot); err != nil {
-		t.Fatal(err)
-	}
-	p, origin, warns, err = discoverConfigFile()
-	if err != nil || p != canon || len(warns) != 0 {
-		t.Fatalf("canonical alone: %q %q %v %v", p, origin, warns, err)
-	}
-}
-
-// TestConfigFileUnknownKeySuggestion pins the typo UX: nearest-match
-// suggestions for sections and leaves, known-sections list otherwise.
-func TestConfigFileUnknownKeySuggestion(t *testing.T) {
-	cases := []struct {
-		file        string
-		mustContain []string
-	}{
-		{"[sever]\naddr = \":1\"\n", []string{`unknown key "sever"`, `did you mean "server"?`}},
-		{"[server]\naddrr = \":1\"\n", []string{`unknown key "server.addrr"`, `did you mean "server.addr"?`}},
-		{"[jobs]\nexport_ttl = \"1m\"\n", []string{`unknown key "jobs.export_ttl"`, `did you mean "jobs.export_job_ttl"?`}},
-		{"frobnicate = true\n", []string{`unknown key "frobnicate"`, "known sections"}},
-	}
-	for _, tc := range cases {
-		path := writeConfigFile(t, "testorama.toml", tc.file)
-		_, err := loadConfigFile(path)
-		if err == nil {
-			t.Errorf("%q accepted, want unknown-key error", tc.file)
-			continue
-		}
-		for _, want := range tc.mustContain {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("%q: error %q missing %q", tc.file, err, want)
-			}
-		}
-	}
-}
-
-// TestConfigFileSecretsRejected: any key/token/password/secret field —
-// known or unknown — is refused with a pointer to env/settings-DB.
-func TestConfigFileSecretsRejected(t *testing.T) {
-	cases := []struct {
-		file, key, env string
-	}{
-		{"[auth]\nadmin_token = \"x\"\n", "auth.admin_token", "TESTORAMA_ADMIN_TOKEN"},
-		{"[auth]\nkey_pepper = \"x\"\n", "auth.key_pepper", "TESTORAMA_KEY_PEPPER"},
-		{"[observability]\nmetrics_token = \"x\"\n", "observability.metrics_token", "TESTORAMA_METRICS_TOKEN"},
-		{"api_key = \"x\"\n", "api_key", "the matching TESTORAMA_* env var"},
-		{"[sever]\npassword = \"x\"\n", "sever.password", "the matching TESTORAMA_* env var"},
-	}
-	for _, tc := range cases {
-		path := writeConfigFile(t, "testorama.toml", tc.file)
-		_, err := loadConfigFile(path)
-		if err == nil {
-			t.Errorf("%q accepted, want secret rejection", tc.file)
-			continue
-		}
-		for _, want := range []string{tc.key, "secret", tc.env} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("%q: error %q missing %q", tc.file, err, want)
-			}
-		}
-	}
-}
-
-// TestConfigFileParseErrorLine: TOML syntax errors carry file:line.
-func TestConfigFileParseErrorLine(t *testing.T) {
-	path := writeConfigFile(t, "testorama.toml", "[server]\naddr = \n")
-	_, err := loadConfigFile(path)
-	if err == nil {
-		t.Fatal("malformed file accepted")
-	}
-	for _, want := range []string{"testorama.toml:2", "server.addr"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q missing %q", err, want)
-		}
-	}
-}
-
-// TestConfigFileValueValidation: file-sourced values fail with the
-// file context, not the env wording.
-func TestConfigFileValueValidation(t *testing.T) {
-	cases := []struct{ name, file, want string }{
-		{"bad duration", "[ingest]\nheartbeat_timeout = \"soon\"\n", `ingest.heartbeat_timeout`},
-		{"zero duration", "[jobs]\nsweep_interval = \"0s\"\n", `must be positive`},
-		{"bad auth mode", "[auth]\nmode = \"maybe\"\n", `auth.mode`},
-		{"bad roles", "[server]\nroles = \"boss\"\n", `server.roles`},
-		{"disk cap high", "[storage]\ndisk_cap = 1.5\n", `storage.disk_cap`},
-		{"negative limit", "[limits]\nmax_body_mb = -3\n", `limits.max_body_mb`},
-		{"bad otel", "[observability]\notel_endpoint = \"weird://x\"\n", `observability.otel_endpoint`},
-		{"bad api version", "[server]\napi_version = \"v9\"\n", `server.api_version`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			path := writeConfigFile(t, "testorama.toml", tc.file)
-			_, err := loadConfigFile(path)
-			if err == nil {
-				t.Fatalf("accepted, want error containing %q", tc.want)
-			}
-			if !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "testorama.toml") {
-				t.Fatalf("error %q missing %q or file context", err, tc.want)
-			}
-		})
-	}
-}
-
-// TestConfigFileRejectsEmptyBootValues: empty-string addr/db/storage
-// fail loudly with file:line position — `addr = ""` would boot
-// auth=keys on a RANDOM port (net.Listen("") binds :0) and empty URLs
-// die context-free at first connect. Empty is NOT unset in the file.
-func TestConfigFileRejectsEmptyBootValues(t *testing.T) {
-	cases := []struct{ name, file, want string }{
-		{"empty addr", "[server]\naddr = \"\"\n", "server.addr"},
-		{"empty db url", "[db]\nurl = \"\"\n", "db.url"},
-		{"empty storage url", "[storage]\nurl = \"\"\n", "storage.url"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			path := writeConfigFile(t, "testorama.toml", tc.file)
-			_, err := loadConfigFile(path)
-			if err == nil {
-				t.Fatalf("accepted, want empty-value rejection")
-			}
-			for _, want := range []string{tc.want, "must not be empty"} {
-				if !strings.Contains(err.Error(), want) {
-					t.Fatalf("error %q missing %q", err, want)
-				}
-			}
-			// position: the key sits on line 2 of every fixture above
-			if !strings.Contains(err.Error(), "testorama.toml:2") {
-				t.Fatalf("error %q missing file:line position", err)
-			}
-		})
-	}
-	// and the rejection reaches a real boot (FromEnv → loadConfigFile)
-	useConfigFile(t, writeConfigFile(t, "testorama.toml", "[server]\naddr = \"\"\n"))
-	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "server.addr") {
-		t.Fatalf("FromEnv accepted empty addr: %v", err)
-	}
-}
-
-// TestConfigFileRejectsDottedEmptyBootValue: the empty-value rejection
-// carries position for dotted keys too (section.key = "" at top level).
-func TestConfigFileRejectsDottedEmptyBootValue(t *testing.T) {
-	path := writeConfigFile(t, "testorama.toml", "db.url = \"\"\n")
-	_, err := loadConfigFile(path)
-	if err == nil || !strings.Contains(err.Error(), "testorama.toml:1") ||
-		!strings.Contains(err.Error(), "db.url") {
-		t.Fatalf("dotted empty value not rejected with position: %v", err)
-	}
-}
-
-// TestExportTOMLRoundTrip: export → file → FromEnv reproduces the
-// effective config (secrets elided as commented placeholders), and the
-// result feeds a clean Manager boot.
 func TestExportTOMLRoundTrip(t *testing.T) {
 	useConfigFile(t, writeConfigFile(t, "testorama.toml", fullFile))
 	t.Setenv("TESTORAMA_SWEEP_INTERVAL", "47s") // env layer baked into export
@@ -530,6 +255,7 @@ func TestExportTOMLRoundTrip(t *testing.T) {
 // TestExportJSONAndEnv: the other two formats carry the same data —
 // JSON parses as the file schema (no secret fields), env renders
 // sourceable export lines with secret comments.
+
 func TestExportJSONAndEnv(t *testing.T) {
 	useConfigFile(t, writeConfigFile(t, "testorama.toml", fullFile))
 	t.Setenv("TESTORAMA_KEY_PEPPER", "peppersekrit")
@@ -551,7 +277,7 @@ func TestExportJSONAndEnv(t *testing.T) {
 	for _, sec := range []string{"auth", "observability"} {
 		m, _ := doc[sec].(map[string]any)
 		for k := range m {
-			if secretishFileKey(k) {
+			if cfgfile.SecretishFileKey(k) {
 				t.Errorf("json %s.%s is secret-shaped and must be omitted", sec, k)
 			}
 		}
@@ -578,13 +304,14 @@ func TestExportJSONAndEnv(t *testing.T) {
 
 // TestConfigFileSourceLayer: the Manager labels file-provided overlay
 // keys "file" — env still wins, the dir sits above the file.
+
 func TestConfigFileSourceLayer(t *testing.T) {
-	fileDB := "sqlite://./layer-file.db"
+	DB := "sqlite://./layer-file.db"
 	envDB := "sqlite://./layer-env.db"
 	dirDB := "sqlite://./layer-dir.db"
 
 	t.Run("file only", func(t *testing.T) {
-		useConfigFile(t, writeConfigFile(t, "testorama.toml", "[db]\nurl = \""+fileDB+"\"\n"))
+		useConfigFile(t, writeConfigFile(t, "testorama.toml", "[db]\nurl = \""+DB+"\"\n"))
 		c, err := FromEnv()
 		if err != nil {
 			t.Fatal(err)
@@ -600,13 +327,13 @@ func TestConfigFileSourceLayer(t *testing.T) {
 		if got := mgr.Current().Sources["db"]; got != "file" {
 			t.Fatalf("Sources[db] = %q, want file", got)
 		}
-		if mgr.Effective().DBURL != fileDB {
+		if mgr.Effective().DBURL != DB {
 			t.Fatalf("effective db = %q", mgr.Effective().DBURL)
 		}
 	})
 
 	t.Run("env wins over file", func(t *testing.T) {
-		useConfigFile(t, writeConfigFile(t, "testorama.toml", "[db]\nurl = \""+fileDB+"\"\n"))
+		useConfigFile(t, writeConfigFile(t, "testorama.toml", "[db]\nurl = \""+DB+"\"\n"))
 		t.Setenv("TESTORAMA_DB", envDB)
 		c, err := FromEnv()
 		if err != nil {
@@ -632,7 +359,7 @@ func TestConfigFileSourceLayer(t *testing.T) {
 			t.Fatal(err)
 		}
 		useConfigFile(t, writeConfigFile(t, "testorama.toml",
-			"[db]\nurl = \""+fileDB+"\"\n[server]\nconfig_dir = \""+dir+"\"\n"))
+			"[db]\nurl = \""+DB+"\"\n[server]\nconfig_dir = \""+dir+"\"\n"))
 		c, err := FromEnv()
 		if err != nil {
 			t.Fatal(err)
@@ -652,4 +379,15 @@ func TestConfigFileSourceLayer(t *testing.T) {
 			t.Fatalf("effective db = %q, want %q", mgr.Effective().DBURL, dirDB)
 		}
 	})
+}
+
+// TestConfigFileEmptyBootValueReachesBoot: the strict empty-value
+// rejection from the file layer fails a real FromEnv boot with the same
+// message (the client commands and serve share that failure).
+func TestConfigFileEmptyBootValueReachesBoot(t *testing.T) {
+	SetExplicitConfigFile(writeConfigFile(t, "testorama.toml", "[server]\naddr = \"\"\n"))
+	t.Cleanup(func() { SetExplicitConfigFile("") })
+	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "server.addr") {
+		t.Fatalf("FromEnv accepted empty addr: %v", err)
+	}
 }

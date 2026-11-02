@@ -303,9 +303,10 @@ func (s *Server) initTracker(opts Options) {
 	s.trkStore = tracker.NewStore(s.db, s.buildTrackersFileFn(opts), os.Getenv)
 	audit := s.audit
 	s.trk = tracker.NewPlane(s.db, s.tri, s.trkStore, tracker.PlaneOptions{
-		Vars:    func(ctx context.Context) map[string]string { return s.vars.Effective(ctx) },
-		BaseURL: s.cfg.BaseURL,
-		Poll:    opts.TrackerPoll,
+		Vars:     func(ctx context.Context) map[string]string { return s.vars.Effective(ctx) },
+		BaseURL:  s.cfg.BaseURL,
+		Poll:     opts.TrackerPoll,
+		Netguard: s.cfg.Trackers.Netguard, // hardening opt-in: guarded lanes, cloud-only trackers
 		Audit: func(ctx context.Context, actor, action, target string, before, after any) {
 			audit.Record(ctx, auth.AuditEntry{Actor: actor, Action: action, Target: target,
 				Before: before, After: after})

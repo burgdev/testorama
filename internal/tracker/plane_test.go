@@ -334,7 +334,7 @@ func TestPlaneRateLimitedDef(t *testing.T) {
 	if !ok {
 		t.Fatal("def")
 	}
-	c := NewClient(*def)
+	c := NewClient(*def, false)
 	start := time.Now()
 	ctx := context.Background()
 	if _, _, err := c.CreateIssue(ctx, "a", "b", nil); err != nil {
@@ -676,5 +676,74 @@ func TestPlaneMarkerNotHijackable(t *testing.T) {
 	link, lerr := h.store.LinkByIssue(ctx, "gh-main", "79")
 	if lerr != nil || link == nil || link.DefectID != h.defect.ID {
 		t.Fatalf("mapping must adopt the real defect: %v %v", link, lerr)
+	}
+}
+
+// TestPlaneNetguardRoutesFetchesThroughGuard (catch-up review #4 F2):
+// PlaneOptions.Netguard is the [trackers] netguard wiring — every lane
+// the plane hands out is guarded, so a def whose base_url points at a
+// loopback stub fails the job with the netguard refusal visible in
+// last_error and the stub sees ZERO requests. The default plane (same
+// harness, flag off) files the issue against the same loopback stub —
+// every other test in this file is that arm.
+func TestPlaneNetguardRoutesFetchesThroughGuard(t *testing.T) {
+	stub := newGHStub()
+	ts := httptest.NewServer(stub.handler())
+	t.Cleanup(ts.Close)
+
+	dir := t.TempDir()
+	ctx := context.Background()
+	d, err := db.Open(ctx, "sqlite://"+dir+"/test.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := d.Write.ExecContext(ctx,
+		`INSERT INTO projects (id, name, description, created_at) VALUES ('p1', 'p1', '', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	tri := triage.NewService(d, triage.DefaultSettings())
+	store := NewStore(d, nil, nil)
+	plane := NewPlane(d, tri, store, PlaneOptions{Netguard: true})
+	def, err := ParseBodyDef(map[string]any{
+		"name": "gh-main", "type": "github", "base_url": ts.URL, "repo": "org/repo",
+		"timeout_ms": 2000, "rate_per_min": 6000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceAPI(ctx, []Def{def}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	defect, err := tri.CreateDefect(ctx, "tester", "p1", "checkout broken", "product", "", nil, nil, "seed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tri.Transition(ctx, "tester", "p1", defect.ID, triage.StateKnown, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := plane.Step(ctx); err != nil {
+		t.Fatalf("step: %v", err)
+	}
+	jobs, err := plane.Jobs(ctx, "p1", "gh-main", "failed", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 {
+		t.Fatalf("want 1 failed job, got %d", len(jobs))
+	}
+	if !strings.Contains(jobs[0].LastError, "netguard") || !strings.Contains(jobs[0].LastError, "private") {
+		t.Fatalf("last_error must carry the netguard private refusal: %q", jobs[0].LastError)
+	}
+	if n := stub.hitCount(); n != 0 {
+		t.Fatalf("guarded plane reached the stub %d times — no connection may escape the guard", n)
+	}
+	// The failure is not a terminal 4xx: the job stays retryable so an
+	// operator flipping netguard off (or fixing base_url) recovers it.
+	if jobs[0].Attempts > maxAttempts {
+		t.Fatalf("refusal must not park the job: attempts=%d", jobs[0].Attempts)
 	}
 }

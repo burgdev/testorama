@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/burgdev/testorama/internal/netguard"
 )
 
 // respCap bounds one response body read.
@@ -44,9 +46,21 @@ type Client struct {
 	last time.Time
 }
 
-// NewClient builds the lane. Tests may inject a transport through def.
-func NewClient(def Def) *Client {
-	return &Client{def: def, hc: &http.Client{}}
+// NewClient builds the lane. guarded = trackers.netguard (the
+// cloud-trackers-only hardening opt-in): every dial routes through the
+// SSRF netguard — private destinations (loopback, RFC1918, link-local,
+// cloud metadata, ULA …) refuse, redirects stay same-host. Default
+// (unguarded) keeps on-prem Jira Data Center working: private base_urls
+// are a legitimate deployment target, so the guard is an operator
+// choice, not a default. Tests may inject a transport through def
+// (unguarded lanes only — a transport swap replaces the guard).
+func NewClient(def Def, guarded bool) *Client {
+	c := &Client{def: def, hc: &http.Client{}}
+	if guarded {
+		g := netguard.New(netguard.Options{}) // AllowPrivate stays false
+		c.hc = &http.Client{Transport: g.Transport(), CheckRedirect: g.CheckRedirect}
+	}
+	return c
 }
 
 // SetTransport swaps the HTTP transport (tests point the lane at a stub).
