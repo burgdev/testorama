@@ -21,13 +21,10 @@ import (
 // nostyle, no charm dependency) with a 1s ticker so the clock advances
 // between file callbacks; on a non-TTY it prints sparsely (every 5000th
 // file / phase flips) so logs stay greppable. ↑ appears once the upload
-// phase starts (totals from the spool walk; unknown totals render as a
-// bare counter). The import's summary meta line reports final counts.
-//
-// v1 note: "fetched" meta lines from FetchURLSource are parsed here to
-// avoid a third signature churn; the streaming lane replaces the parse
-// with structured callbacks (its preflight also learns TOTALS, growing
-// a percentage — see add-streaming-import).
+// phase starts (totals from the preflight estimate when the transport
+// measured them exactly; unknown totals render as a bare counter). The
+// streaming lane feeds both segments with structured callbacks (emitter
+// Progress → fetched, per-batch staged bytes → uploaded).
 type progressLine struct {
 	w       io.Writer
 	isTTY   bool
@@ -157,23 +154,6 @@ func (p *progressLine) render() {
 	}
 	p.active = true
 	fmt.Fprint(p.w, b.String())
-}
-
-// parseFetched extracts cumulative (files, bytes) from a "fetched …"
-// meta line (the FetchURLSource Progress format). Best-effort: on any
-// parse miss it reports zeros and the caller keeps the last state.
-func parseFetched(line string) (int, int64) {
-	var n int
-	var size string
-	if _, err := fmt.Sscanf(line, "fetched %d files (%s", &n, &size); err != nil {
-		return 0, 0
-	}
-	size = strings.TrimSuffix(strings.TrimSpace(size), ")")
-	size = strings.TrimSuffix(size, "—") // " (108.1MB) — file" splits at the space
-	if b, err := units.ParseBytes(strings.Fields(size)[0]); err == nil {
-		return n, b
-	}
-	return n, 0
 }
 
 func elapsed(from time.Time) string {

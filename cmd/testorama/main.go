@@ -33,9 +33,9 @@ func main() {
 	// slog.Info and the CLI lanes share the handler.
 	commands.SetupLogging(os.Stderr)
 	// Fat-only capabilities injected into the shared command package
-	// before dispatch: the remote-import URL source (importfmt registry)
-	// lives here so the thin binary never links it.
-	commands.FetchURLSource = full.FetchURLSource
+	// before dispatch: the remote-import streaming URL source (importfmt
+	// registry) lives here so the thin binary never links it.
+	commands.StreamURLSource = full.StreamURLSource
 	// Persistent --config: recognized anywhere before/among the args and
 	// stripped before dispatch, so every subcommand (serve, doctor,
 	// migrate, job, config…) resolves through the same file without each

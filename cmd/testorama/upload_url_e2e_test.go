@@ -10,7 +10,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
-	"github.com/burgdev/testorama/internal/commands"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/commands"
 )
 
 // serveReportFixture serves importfmt's committed report fixture as a
@@ -160,5 +162,164 @@ func TestE2EUploadURLHeaderEnv(t *testing.T) {
 	}
 	if resH.Counts.Total != 4 {
 		t.Fatalf("header-authed import landed wrong counts: %s", stdout)
+	}
+}
+
+// --- streaming lane (add-streaming-import, review findings 2 & 5) --------------
+
+// genLargeResultsZip writes a >100 MiB allure-results zip (STORE method —
+// the payload bytes stay on the wire; 120 results + 110 × 1 MiB
+// attachments ≈ 110 MiB) and serves it range-capable: one whole-archive
+// POST would exceed the server's default 100 MB body cap (the 413 class),
+// the streaming lane must land it in bounded batches.
+func genLargeResultsZip(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	p := filepath.Join(dir, "big-allure-results.zip")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	zw := zip.NewWriter(f)
+	for i := 0; i < 120; i++ {
+		w, cerr := zw.CreateHeader(&zip.FileHeader{
+			Name:   fmt.Sprintf("allure-results/u%03d-result.json", i),
+			Method: zip.Store,
+		})
+		if cerr != nil {
+			t.Fatal(cerr)
+		}
+		if _, err = w.Write([]byte(fmt.Sprintf(
+			`{"uuid":"u%03d","name":"case %d","status":"passed","start":1700000000000,"stop":1700000001000}`, i, i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	buf := make([]byte, 1<<20)
+	for i := range buf { // incompressible-ish fill: store keeps the size anyway
+		buf[i] = byte(i * 31)
+	}
+	for i := 0; i < 110; i++ {
+		w, cerr := zw.CreateHeader(&zip.FileHeader{
+			Name:   fmt.Sprintf("allure-results/u%03d-attachment.bin", i),
+			Method: zip.Store,
+		})
+		if cerr != nil {
+			t.Fatal(cerr)
+		}
+		if _, err = io.Copy(w, bytes.NewReader(buf)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// TestE2EUploadURLStreamingLargeZip kills the 413 class end to end: a
+// 110 MiB zip through the NEW CLI path (preflight + ranged members +
+// bounded batch POSTs + final-batch finish) against a real server with
+// the default 100 MB body cap — the old spool-then-one-POST lane died
+// with HTTP 413 here; the streaming lane must finish the run with all
+// 120 results and never POST more than one batch per request.
+func TestE2EUploadURLStreamingLargeZip(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	p := genLargeResultsZip(t)
+	fr, err := os.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fr.Close() })
+	st, err := fr.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Size() <= 100<<20 {
+		t.Fatalf("generated zip too small to prove the point: %d bytes", st.Size())
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/zip")
+		http.ServeContent(w, r, "", time.Time{}, io.NewSectionReader(fr, 0, st.Size()))
+	}))
+	t.Cleanup(srv.Close)
+
+	stdout, stderr, err := e2eRun(t, bin, "upload",
+		"--api-url", base, "--project", "e2e-url", "--testrun-ref", "url#big",
+		"--format", "json", "--batch-bytes", "32mb", "--retries", "2", srv.URL+"/big.zip")
+	if err != nil {
+		t.Fatalf("streaming upload of a %d-byte zip failed (the 413 class must be dead): %v\nstdout:%s\nstderr:\n%s",
+			st.Size(), err, stdout, stderr)
+	}
+	var res commands.BatchResult
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &res); err != nil {
+		t.Fatalf("stdout not one JSON object: %v\nstdout:%s\nstderr:%s", err, stdout, stderr)
+	}
+	// The batch count from the CLI's summary line (evidence for the report).
+	n := 0
+	if _, serr := fmt.Sscanf(stderr, "%s", new(string)); serr == nil {
+		for _, line := range strings.Split(stderr, "\n") {
+			if strings.Contains(line, " in ") && strings.Contains(line, " batches") {
+				if _, e := fmt.Sscanf(line[strings.Index(line, " in ")+4:], "%d", &n); e != nil {
+					t.Logf("batch-count parse: %v (%q)", e, line)
+				}
+			}
+		}
+	}
+	l := e2eWaitTestRun(t, base, "e2e-url", "url#big",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 30*time.Second)
+	if l.Counts.Total != 120 || l.Counts.Passed != 120 {
+		t.Fatalf("counts = %+v (stderr: %s)", l.Counts, stderr)
+	}
+	if l.Verdict != "passed" {
+		t.Fatalf("verdict = %s", l.Verdict)
+	}
+	t.Logf("streamed %s (%d bytes) in %d batches; run finished with %d results",
+		"the large zip", st.Size(), n, l.Counts.Total)
+	if n != 0 && n < 4 {
+		t.Fatalf("only %d batches for a %d-byte zip at 32mb — batching suspect", n, st.Size())
+	}
+}
+
+// TestE2EUploadURLResumeZeroBatchFinish pins finding 5 end to end: a
+// re-run of a fully-landed source with the same ref (shared spool dir)
+// posts NOTHING, resolves the ref and finishes explicitly — exit 0, the
+// run stays finished, the counts unchanged.
+func TestE2EUploadURLResumeZeroBatchFinish(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	src := serveReportFixture(t)
+	spool := t.TempDir()
+	env := append(os.Environ(), "TESTORAMA_IMPORT_SPOOL="+spool)
+
+	args := []string{"upload", "--api-url", base, "--project", "e2e-url",
+		"--testrun-ref", "url#resume", "--format", "json"}
+	stdout1, stderr1, err := e2eRunEnv(t, env, bin, append(args, src)...)
+	if err != nil {
+		t.Fatalf("first run: %v\nstdout:%s\nstderr:\n%s", err, stdout1, stderr1)
+	}
+	l1 := e2eWaitTestRun(t, base, "e2e-url", "url#resume",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+
+	// Second run, same source + same ref: zero batches, explicit finish.
+	stdout2, stderr2, err := e2eRunEnv(t, env, bin, append(args, src)...)
+	if err != nil {
+		t.Fatalf("zero-batch re-run: %v\nstdout:%s\nstderr:\n%s", err, stdout2, stderr2)
+	}
+	if !strings.Contains(stderr2, "nothing to upload") {
+		t.Fatalf("re-run did not take the zero-batch path:\n%s", stderr2)
+	}
+	var res commands.BatchResult
+	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout2)), &res); err != nil {
+		t.Fatalf("stdout not one JSON object: %v\n%s", err, stdout2)
+	}
+	if res.Lifecycle != "finished" {
+		t.Fatalf("zero-batch outcome lifecycle = %s (stdout: %s)", res.Lifecycle, stdout2)
+	}
+	// The run is still the SAME run, finished, with unchanged counts.
+	l2 := e2eTestRunByRef(t, base, "e2e-url", "url#resume")
+	if l2.ID != l1.ID || l2.Lifecycle != "finished" || l2.Counts.Total != l1.Counts.Total {
+		t.Fatalf("run changed across the zero-batch re-run: %+v vs %+v", l1, l2)
 	}
 }

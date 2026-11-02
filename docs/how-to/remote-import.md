@@ -69,15 +69,47 @@ testo upload --api-url http://testorama:8080 --project acme \
 ```
 
 The client classifies and transforms the location **locally** (same
-format registry as the server), then streams the results through the
-normal batch/tus lanes — no server-side fetch happens. Flags:
+format registry as the server), then **streams the results in bounded
+batches** through the normal batch upload lane — `?live=1` on every
+batch but the last, whose POST carries the implicit finish — so a
+multi-GB report never buffers whole and no single request exceeds the
+server's `max_body_mb` (the >100 MB one-shot 413 class is gone). On a
+range-serving host a zip is indexed through its central directory over
+`Range` requests and fetched member-by-member — nothing stages; disk
+stays bounded at one batch (the spooled batch directory is deleted the
+moment its POST lands). No server-side fetch happens. Flags:
 
 | flag | meaning |
 |---|---|
 | `--import-format F` | force `allure-results` \| `allure2-report` \| `allure3-report` \| `junit` (skip sniffing); env `TESTORAMA_IMPORT_FORMAT` |
 | `--max-attachment 512kb` | attachment cap in human units (`b/kb/mb/gb`, bare number = MB). Oversized attachments are **skipped and recorded**, never fatal; env `TESTORAMA_IMPORT_MAX_ATTACHMENT` |
+| `--max-files N` / `--max-total 8gb` | import caps (default 200000 files / 8 GiB): the preflight refuses an over-cap source **before any report body is fetched**, with the projected numbers |
+| `--batch-files 256` / `--batch-bytes 64mb` | streaming batch bounds (files / bytes per batch, human units). Keep `--batch-bytes` under the server's `max_body_mb` (default 100 MB) |
+| `--resume` | keep the per-source resume journal (default true; `--resume=false` re-imports everything — server idempotency makes re-uploads harmless) |
 | `--header "NAME: VALUE"` | request header for private artifact hosts (repeatable); env `TESTORAMA_IMPORT_HEADER_<NAME>` adds more |
 | `--include-report` | zip the fetched location and attach it as the run's report snapshot — the run's report URL then serves the original report |
+
+The URL lane posts batches through the batch upload lane only — the
+tus routing threshold applies to `--results-dir` uploads (a URL batch
+is bounded by `--batch-bytes`, so resumable per-file uploads are not
+needed on this lane).
+
+**Preflight line.** Before the first report body is fetched the CLI
+prints what the transport knows — `source … (archive): 4,096 files,
+1.2GiB` (exact numbers where the transport measures them, `~` where it
+approximates, `unknown` where it cannot know) — and an over-cap source
+refuses there, with the projection in the error.
+
+**Zero-batch resume (the finish contract).** A re-run of a source whose
+files all landed in a previous run (same ref, same spool) POSTs
+nothing: the CLI resolves the ref's testrun and finishes it explicitly.
+This is sound by the journal's invariant — `live=1` never rides a
+final batch, so the run that landed the files finished with its own
+last POST — and the explicit resolve+finish also covers a ref pointed
+at a spool whose marks landed under a different one (the journal is
+bound to source URL **and** ref; a new ref re-imports in full). The
+contract: **a successful `testo upload <URL>` always leaves the ref's
+run existing and finished.**
 
 Exit codes match the dir form: `0` ok, `1` import/upload failure,
 `2` server unreachable.
@@ -99,6 +131,12 @@ on the `project.<id>` / `testRun.<id>` topics; the final frame carries
 the report: imported/deduped counts, skipped attachments, warnings. Job
 status: `GET …/remote-import/{id}` — bound to the owning project/run
 (a wrong project or ref answers the same 404 as an unknown job id).
+
+Phases: `fetch` → `preflight` (the sizing estimate below) → `classify`
+→ `batch` (one frame per landed batch, with cumulative counts — the run
+grows live in the UI during the import) → `import` (totals) → `finish` →
+`snapshot` (when requested) → `done`. Failures surface as `phase:
+failed` with the full error envelope.
 
 Body fields: `url`, `format`, `include_report`, `max_attachment_bytes`,
 `credential`, `finish`. Unknown fields are a pointed 400 — never a
@@ -162,7 +200,75 @@ attachment gate (`max_attachment_bytes`), never raise it above the
 deployment ceiling. Over-cap files fail the import with a typed error —
 never a silent truncation.
 
-## Report snapshots
+## Preflight sizing (fail fast, transport-honest)
+
+After classification is knowable and **before any report body is
+fetched**, the import asks the transport what it can know about the
+source's size — and refuses (HTTP `413`, code `cap-exceeded`, the
+projected numbers in the message) when the projection is over the
+caps. What each transport can say, honestly marked:
+
+| Source | File count | Total bytes |
+|---|---|---|
+| zip on a range-serving host | **exact** (central directory over `Range` requests — no body) | **exact** (uncompressed sum) |
+| zip without range support | unknown | compressed total from `HEAD` (a lower bound) |
+| tar.gz | **exact** — streamed once, no staging, aborting at the cap crossing | **exact** (uncompressed) |
+| Apache-style listing (sizes) | **exact** | **exact** (sum) |
+| bare/nginx-style listing | **exact** | unknown |
+| static report host | **~approximate** (the report's own index) | unknown |
+| `manifest.json` | **exact** | unknown |
+| lone JUnit XML | 1 | `HEAD` length |
+
+What the transport cannot tell stays unknown — the mid-stream caps
+remain the backstop either way (an over-cap source fails with the same
+typed errors at the first offending file). A `tar.gz` preflight streams
+the archive once to count without materializing it, and stops at the
+cap crossing — a gzip bomb refuses at cap bytes. **Honest cost:** for
+an in-cap `tar.gz` the count pass IS a full transfer of the compressed
+bytes, and the import then downloads the archive again — a deliberate
+double transfer (over-cap sources stop at the crossing and never pay
+the second download; counting during the real pass would commit
+batches before the caps are proven).
+
+## Streaming batches, bounded disk
+
+The import lands in **bounded batches** (default 256 files / 64 MiB)
+through the same idempotent ingest path as every other transport:
+
+- **Live by construction** — every batch commit fires an SSE
+  `import.progress` frame with cumulative counts; the run appears and
+  grows in the web UI during a multi-GB upload, and finishes
+  (`implicit-batch`) when the last batch commits. Run-level lifecycle
+  remains the completeness contract — there is no per-result uploaded
+  flag (it would lie during retries).
+- **Zip over ranges** — a zip on a range-serving host (nginx, S3, GH
+  Pages, …) is indexed through its central directory over `Range`
+  requests and every member is fetched as its own byte range: nothing
+  stages, disk stays bounded at one batch, and a hostile/lying
+  central directory is refused (offsets validated with overflow-safe
+  checks, the directory read capped at 64 MiB, decompression bounded
+  by the declared sizes). No-range hosts fall back to the staged
+  download (bounded by `max_file_mb` as ever).
+- **Memory bounded at two batches** — the streaming engine holds the
+  current batch plus the held-back one (≤ ~2× the batch byte cap);
+  disk holds one spooled batch directory at a time.
+- **Bounded member reads at scale** — the zip range index carries a
+  path map and a sorted offset list built once, so opening each of
+  200k members is O(log n), not a rescan of the index per open.
+
+## Resume journal (client lane)
+
+The import engine (`internal/importfmt`) keeps an on-disk journal in
+a **per-source spool directory** (a hash-of-URL directory under the
+spool parent — `os.TempDir()/testorama-import`, or `TESTORAMA_IMPORT_SPOOL`
+to relocate it): every landed batch marks its files, so an interrupted
+`testo upload <URL>` re-run skips completed files and fetches only the
+remainder, and a fully-completed re-run no-ops through the zero-batch
+finish path above (server idempotency makes any re-upload harmless).
+The journal is bound to the source URL **and** the testrun ref: a
+re-run under a different ref starts a fresh import ("already landed"
+is a claim about one run, not the server); a different source in the
+same dir is refused with a pointer at the mismatch.
 
 `--include-report` / `"include_report": true` zips **exactly what the
 import fetched** (for static report hosts: the report tree the import

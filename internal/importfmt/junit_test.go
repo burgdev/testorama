@@ -246,9 +246,13 @@ func TestJUnitMatchingCountersVsFileUpload(t *testing.T) {
 	// 10 genuine testcases across the three files (surefire: failure/
 	// error/disabled/pass/pass; pytest: two failures incl. the raised
 	// exception — pytest reports uncaught exceptions as <failure> — /
-	// skip/pass/pass).
+	// skip/pass/pass). No defects are linked in this fixture, so all 4
+	// fails (3 failed + 1 broken) are NEW (add-run-verdict-known-fails:
+	// newFails = fails with no open-defect link) and the verdict stays
+	// failed.
 	want := ingest.BatchResult{}.Counts
 	want.Passed, want.Failed, want.Broken, want.Skipped, want.Total, want.Flaky = 4, 3, 1, 2, 10, 0
+	want.NewFails = 4
 	if fromURL.Counts != want {
 		t.Fatalf("counters = %+v, want %+v", fromURL.Counts, want)
 	}

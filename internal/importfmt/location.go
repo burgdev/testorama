@@ -122,10 +122,10 @@ func openLocation(ctx context.Context, rawURL string, opts Options) (*Location, 
 		probe("GET", u.String(), strconv.Itoa(status), http.StatusText(status))
 	case looksLikeZip(body):
 		probe("GET", u.String(), "archive", "zip magic")
-		return loc.openArchive(ctx, u.String())
+		return loc.openArchive(ctx, u.String(), true)
 	case looksLikeGzip(body):
 		probe("GET", u.String(), "archive", "gzip magic")
-		return loc.openArchive(ctx, u.String())
+		return loc.openArchive(ctx, u.String(), false)
 	case status == 200 && (strings.Contains(ctype, "json") || looksLikeJSON(body)):
 		// The URL may BE a manifest; the location root is its directory.
 		if mf, ok := parseManifest(body); ok {

@@ -1,12 +1,20 @@
 package full
 
-// urlsource.go — the remote-import fetch lane for `upload <URL>`
-// (add-remote-import), split out of the light commands package with
-// add-thin-client: importfmt's registry pulls the server-side
-// ingest/plugin closure, so the implementation lives here and the fat
-// binary's main injects it into commands.FetchURLSource. The thin
-// testo-client builds without it — a URL positional there fails with a
-// clear refusal, flags and exit codes otherwise identical.
+// urlsource.go — the remote-import STREAMING lane for `upload <URL>`
+// (add-remote-import + add-streaming-import), split out of the light
+// commands package with add-thin-client: importfmt's registry pulls the
+// server-side ingest/plugin closure, so the implementation lives here
+// and the fat binary's main injects it into commands.StreamURLSource.
+// The thin testo-client builds without it — a URL positional there
+// fails with a clear refusal, flags and exit codes otherwise identical.
+//
+// The lane: transport-honest preflight (EstimateSource — an over-cap
+// source refuses BEFORE any report body is fetched), then classify and
+// stream in bounded batches through the importfmt Emitter + Spooler —
+// each batch staged under the CLI's per-source spool root, zipped and
+// POSTed by the CLI (commands.publishURLStream), journal-marked after
+// the POST lands. Disk stays bounded at one batch; a multi-GB zip on a
+// range-serving host never stages at all (ziprange transport).
 
 import (
 	"archive/zip"
@@ -17,13 +25,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/burgdev/testorama/internal/commands"
 	"github.com/burgdev/testorama/internal/importfmt"
-	"github.com/burgdev/testorama/internal/units"
 )
 
 // --- URL source (add-remote-import) ---------------------------------------------
@@ -46,42 +52,48 @@ func (t headerTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.base.RoundTrip(req)
 }
 
-// fetchURLSource is the client-side import lane: classify the published
-// URL (archive / listing / Allure 2 report) through the SAME importfmt
-// registry the server uses, transform to an allure-results-shaped batch
-// and spool it to a temp dir — from there the normal batch/tus lanes
-// upload it unchanged. Returns the still-open location when --include-
-// report needs it (nil-able; the caller Closes it).
-func FetchURLSource(ctx context.Context, rawURL, formatID string, gate int64, maxFiles int, maxTotal int64,
-	headers map[string]string, keepOpen bool, meta func(string, ...any)) (commands.URLSnapshot, string, error) {
-	if meta == nil {
-		meta = func(string, ...any) {}
-	}
+// StreamURLSource is commands.StreamURLSource's implementation: the
+// fat-binary seam for `testo upload <URL>`. spoolRoot is the CLI's
+// PER-SOURCE directory (hash of the URL under the spool parent) — the
+// journal and the batch staging dirs live there together, so concurrent
+// imports never collide (Spooler.Root contract).
+func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOptions, spoolRoot string,
+	onEstimate func(commands.URLEstimate),
+	onBatch func(commands.URLStreamBatch) error,
+	onProgress func(files int, bytes int64, current string)) (*commands.URLStreamResult, error) {
+
 	tr := http.RoundTripper(http.DefaultTransport)
-	if len(headers) > 0 {
-		tr = headerTripper{base: tr, headers: headers}
+	if len(o.Headers) > 0 {
+		tr = headerTripper{base: tr, headers: o.Headers}
 	}
 	opts := importfmt.Options{
 		HTTPClient:         &http.Client{Timeout: 60 * time.Second, Transport: tr},
-		MaxAttachmentBytes: gate,
-		MaxFiles:           maxFiles,
-		MaxTotalBytes:      maxTotal,
-		// Per-file fetch progress (importfmt's budget funnel), throttled:
-		// every 100th file keeps an 11k-file import from spamming stderr;
-		// the import's summary meta line below reports the final counts.
-		Progress: func(files int, bytes int64, current string) {
-			if files%100 == 0 {
-				if current != "" {
-					meta("fetched %d files (%s) — %s", files, units.Format(bytes), current)
-				} else {
-					meta("fetched %d files (%s)", files, units.Format(bytes))
-				}
-			}
-		},
+		MaxAttachmentBytes: o.Gate,
+		MaxFiles:           o.MaxFiles,
+		MaxTotalBytes:      o.MaxTotal,
+		Progress:           onProgress, // per emitted file, cumulative counts
 	}
+
+	// Preflight (fail fast, transport-honest): what the transport can
+	// know about the source, and the typed over-cap refusal — BEFORE any
+	// report body is fetched (the 413-class fail-fast).
+	est, eerr := importfmt.EstimateSource(ctx, rawURL, opts)
+	if eerr != nil {
+		return nil, eerr
+	}
+	if oerr := est.OverCap(opts.MaxFiles, opts.MaxTotalBytes); oerr != nil {
+		return nil, oerr
+	}
+	if onEstimate != nil {
+		onEstimate(commands.URLEstimate{
+			Transport: est.Transport, Files: est.Files, FilesExact: est.FilesExact,
+			Bytes: est.Bytes, BytesExact: est.BytesExact, Notes: est.Notes,
+		})
+	}
+
 	loc, err := importfmt.OpenLocation(ctx, rawURL, opts)
 	if err != nil {
-		return nil, "", err // includes the honest ClassifyError envelope
+		return nil, err // includes the honest ClassifyError envelope
 	}
 	// The recorder remembers every path the import actually opened — the
 	// snapshot zips exactly those (static report hosts are not walkable).
@@ -89,62 +101,67 @@ func FetchURLSource(ctx context.Context, rawURL, formatID string, gate int64, ma
 	rec.Attach(loc)
 	reg := importfmt.NewRegistry()
 	var format importfmt.Format
-	if formatID != "" {
-		f, ok := reg.Get(formatID)
+	if o.FormatID != "" {
+		f, ok := reg.Get(o.FormatID)
 		if !ok {
 			loc.Close()
-			return nil, "", fmt.Errorf("unknown --import-format %q (registered: %s)",
-				formatID, strings.Join(reg.IDs(), ", "))
+			return nil, fmt.Errorf("unknown --import-format %q (registered: %s)",
+				o.FormatID, strings.Join(reg.IDs(), ", "))
 		}
 		format = f
 	} else {
 		f, cerr := reg.Classify(ctx, loc)
 		if cerr != nil {
 			loc.Close()
-			return nil, "", cerr
+			return nil, cerr
 		}
 		format = f
 	}
-	meta("source %s classified as %s", rawURL, format.ID())
-	out, ierr := format.Import(ctx, loc, opts)
-	if ierr != nil {
-		loc.Close()
-		return nil, "", fmt.Errorf("import %s: %w", format.ID(), ierr)
-	}
-	out.SourceURL = rawURL
-	out.Report.Format = format.ID()
-	meta("imported %d results, %d attachments, %d skipped attachments, %d ignored files",
-		out.Report.Results, out.Report.Attachments, len(out.Report.SkippedAttachments), out.Report.Ignored)
-	for _, warn := range out.Report.Warnings {
-		meta("warning: %s", warn)
+
+	// Resume journal, bound to the source URL + ref in the per-source
+	// spool root (--resume=false skips it entirely).
+	var j *importfmt.Journal
+	if !o.NoResume {
+		j, err = importfmt.OpenJournal(spoolRoot, rawURL, o.Ref)
+		if err != nil {
+			loc.Close()
+			return nil, err
+		}
 	}
 
-	// Spool the batch to disk so the EXISTING lanes (batch zip stream,
-	// tus partitioning, offline journal) run unchanged.
-	dir, derr := os.MkdirTemp("", "testorama-import-*")
-	if derr != nil {
-		loc.Close()
-		return nil, "", derr
+	// Bounded batches: the emitter flushes each batch through the
+	// spooler (one staging dir, removed after the CLI's callback
+	// returns), the journal marks the batch's keys once its POST landed.
+	sp := &importfmt.Spooler{Root: spoolRoot}
+	sink := func(bctx context.Context, b *importfmt.StreamBatch) error {
+		return sp.Land(b, func(dir string, files []string) error {
+			return onBatch(commands.URLStreamBatch{Index: b.Index, Last: b.Last, Dir: dir, Files: files})
+		})
 	}
-	for _, f := range out.Files {
-		if !filepath.IsLocal(f.Name) || strings.Contains(f.Name, "..") {
-			continue // importfmt emits sanitized relative names; defense here too
-		}
-		p := filepath.Join(dir, filepath.FromSlash(f.Name))
-		if merr := os.MkdirAll(filepath.Dir(p), 0o755); merr != nil {
+	out, serr := importfmt.StreamFormat(ctx, format, loc, opts,
+		importfmt.StreamConfig{BatchFiles: o.BatchFiles, BatchBytes: o.BatchBytes}, j, sink)
+	if serr != nil {
+		if !o.KeepOpen {
 			loc.Close()
-			return nil, "", merr
 		}
-		if werr := os.WriteFile(p, f.Content, 0o644); werr != nil {
-			loc.Close()
-			return nil, "", werr
-		}
+		return nil, fmt.Errorf("import %s: %w", format.ID(), serr)
 	}
-	if !keepOpen {
+	res := &commands.URLStreamResult{
+		Format:      out.Report.Format,
+		Files:       out.Report.Files,
+		Results:     out.Report.Results,
+		Attachments: out.Report.Attachments,
+		Skipped:     len(out.Report.SkippedAttachments),
+		Ignored:     out.Report.Ignored,
+		Resumed:     out.Report.Resumed,
+		Warnings:    out.Report.Warnings,
+	}
+	if o.KeepOpen {
+		res.Snapshot = &urlSnapshot{loc: loc, rec: rec}
+	} else {
 		loc.Close()
-		return nil, dir, nil
 	}
-	return &urlSnapshot{loc: loc, rec: rec}, dir, nil
+	return res, nil
 }
 
 // urlSnapshot holds the still-open location plus the recorder of what

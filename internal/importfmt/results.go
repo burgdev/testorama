@@ -38,38 +38,73 @@ func (AllureResultsFormat) Sniff(ctx context.Context, loc *Location) (bool, erro
 // errStopWalk aborts a walk early (a match was found).
 var errStopWalk = fmt.Errorf("importfmt: stop walk")
 
-// Import walks the location and assembles the batch: result files and
-// context files verbatim; attachment files through the size gate;
-// everything else ignored (counted). The gate is never fatal; the output
-// caps (Options.MaxFiles / MaxTotalBytes) fail with typed errors.
+// Import walks the location and assembles one whole-batch output —
+// the same walk as StreamImport over a collector sink (stream.go).
 func (AllureResultsFormat) Import(ctx context.Context, loc *Location, opts Options) (*Output, error) {
-	opts = opts.withDefaults()
 	rep := &ImportReport{Format: IDAllureResults}
+	col := NewCollector()
+	em := NewEmitter(ctx, opts, CollectorOptions(), col.Sink, rep, nil)
+	out, err := allureResultsWalk(ctx, loc, opts, em)
+	if err != nil {
+		return nil, err
+	}
+	if cerr := em.Close(); cerr != nil {
+		return nil, cerr
+	}
+	out.Files = col.Files()
+	return out, nil
+}
+
+// StreamImport implements StreamingFormat: the walk emits each file
+// through the emitter (journal-skipped source files are never
+// re-fetched).
+func (AllureResultsFormat) StreamImport(ctx context.Context, loc *Location, opts Options, _ StreamConfig, em *Emitter) (*Output, error) {
+	return allureResultsWalk(ctx, loc, opts, em)
+}
+
+// allureResultsWalk walks the location and emits the batch: result
+// files and context files verbatim; attachment files through the size
+// gate; everything else ignored (counted). The gate is never fatal;
+// the output caps (Options.MaxFiles / MaxTotalBytes) fail with typed
+// errors mid-stream through the emitter's budget.
+func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emitter) (*Output, error) {
+	opts = opts.withDefaults()
+	rep := em.Report()
 	out := &Output{Report: rep}
-	bud := newBudget(opts)
+	resumed := 0 // journal-skipped result files: the location DID yield
+	// results — a full resume must not refuse as empty (the re-published
+	// source with only new attachments left is the canonical case).
 	err := loc.Walk(ctx, "", func(fi FileInfo) error {
 		base := path.Base(fi.Path)
 		switch {
 		case ingest.IsAllure2Result(base):
+			if em.Skip(fi.Path) {
+				resumed++
+				return nil // resumed: this file's batch already landed
+			}
 			data, err := loc.ReadFile(ctx, fi.Path, opts.MaxFileBytes)
 			if err != nil {
 				return err
 			}
-			if berr := bud.add(base, int64(len(data))); berr != nil {
-				return berr
+			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: data}); aerr != nil {
+				return aerr
 			}
-			out.Files = append(out.Files, ingest.FileInput{Name: base, Content: data})
 			rep.Results++
 		case ingest.IsAllure2Context(base):
+			if em.Skip(fi.Path) {
+				return nil
+			}
 			data, err := loc.ReadFile(ctx, fi.Path, opts.MaxFileBytes)
 			if err != nil {
 				return err
 			}
-			if berr := bud.add(base, int64(len(data))); berr != nil {
-				return berr
+			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: data}); aerr != nil {
+				return aerr
 			}
-			out.Files = append(out.Files, ingest.FileInput{Name: base, Content: data})
 		case ingest.IsAllure2Attachment(base):
+			if em.Skip(fi.Path) {
+				return nil
+			}
 			data, size, over, err := loc.ReadFileGated(ctx, fi.Path, opts.MaxAttachmentBytes)
 			if err != nil {
 				return err
@@ -78,10 +113,9 @@ func (AllureResultsFormat) Import(ctx context.Context, loc *Location, opts Optio
 				rep.addSkip(base, size, opts.MaxAttachmentBytes)
 				return nil // skip + record, never fatal
 			}
-			if berr := bud.add(base, int64(len(data))); berr != nil {
-				return berr
+			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: data}); aerr != nil {
+				return aerr
 			}
-			out.Files = append(out.Files, ingest.FileInput{Name: base, Content: data})
 			rep.Attachments++
 		default:
 			rep.Ignored++ // history/, containers.json, stray files: present but unused
@@ -91,9 +125,8 @@ func (AllureResultsFormat) Import(ctx context.Context, loc *Location, opts Optio
 	if err != nil {
 		return nil, err
 	}
-	if rep.Results == 0 {
-		return nil, fmt.Errorf("importfmt: %s: no allure2 result files found at %s", IDAllureResults, loc.URL)
+	if rep.Results == 0 && resumed == 0 {
+		return nil, fmt.Errorf("importfmt: %s: no allure2 result files found at %s: %w", IDAllureResults, loc.URL, ErrNoResults)
 	}
-	rep.Files = len(out.Files)
 	return out, nil
 }

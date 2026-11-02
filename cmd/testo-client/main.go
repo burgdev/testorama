@@ -34,7 +34,7 @@ func main() {
 	// knob); under nostyle the auto format is always json — CI logs get
 	// structured lines, humans read the fat binary on a TTY.
 	commands.SetupLogging(os.Stderr)
-	// commands.FetchURLSource stays nil: the URL-source lane is
+	// commands.StreamURLSource stays nil: the URL-source lane is
 	// fat-binary wiring (see Upload's refusal path).
 	args, cfgPath, err := commands.SplitConfigFlag(os.Args[1:])
 	if err != nil {

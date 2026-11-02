@@ -1,0 +1,301 @@
+package commands
+
+// upload_stream_test.go — the streaming URL lane's wiring (add-streaming-import,
+// review finding 2): per-batch POSTs through the batch upload lane with
+// live=1 on every batch but the last, the per-source spool root, the thin
+// refusal, and the ZERO-BATCH finish path (finding 5: a full resume posts
+// nothing and resolves + finishes the ref's run explicitly). The import
+// engine behind the seam is exercised by importfmt's own suite and the
+// fat-binary e2e; here a fake StreamURLSource drives the CLI side.
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeImportServer accepts the batch/testrun/finish calls the URL lane
+// makes and records them.
+type fakeImportServer struct {
+	mu       sync.Mutex
+	srv      *httptest.Server
+	uploads  []string // live param per batch POST ("" = absent)
+	zipped   [][]string
+	created  int
+	finished int
+}
+
+func newFakeImportServer(t *testing.T) *fakeImportServer {
+	t.Helper()
+	f := &fakeImportServer{}
+	mux := http.NewServeMux()
+	view := func(lifecycle, verdict string) map[string]any {
+		return map[string]any{
+			"id": "tr-1", "projectId": "p1", "externalRef": "ci#1",
+			"lifecycle": lifecycle, "verdict": verdict,
+			"counters": map[string]any{"passed": 1, "total": 1},
+		}
+	}
+	mux.HandleFunc("POST /api/v1/projects/{p}/uploads", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.uploads = append(f.uploads, r.URL.Query().Get("live"))
+		f.mu.Unlock()
+		var names []string
+		if body, err := io.ReadAll(r.Body); err == nil {
+			if zr, zerr := zip.NewReader(bytes.NewReader(body), int64(len(body))); zerr == nil {
+				for _, zf := range zr.File {
+					names = append(names, zf.Name)
+				}
+			}
+		}
+		f.mu.Lock()
+		f.zipped = append(f.zipped, names)
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"batchId": "b-1", "testrunId": "tr-1", "externalRef": "ci#1",
+			"lifecycle": "live", "verdict": "unknown",
+			"counters": map[string]any{"passed": 1, "total": 1},
+		})
+	})
+	mux.HandleFunc("POST /api/v1/projects/{p}/testruns", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.created++
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(view("live", "unknown"))
+	})
+	mux.HandleFunc("POST /api/v1/projects/{p}/testruns/{id}/finish", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.finished++
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(view("finished", "passed"))
+	})
+	f.srv = httptest.NewServer(mux)
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+// fakeStream stages count files across the given batch layout and drives
+// the seam; it records the spool root it was handed.
+type fakeStream struct {
+	mu        sync.Mutex
+	t         *testing.T
+	gotRoot   string
+	gotOpts   URLStreamOptions
+	estimates []URLEstimate
+	progress  [][2]int64
+}
+
+func (f *fakeStream) install(t *testing.T) {
+	t.Helper()
+	f.t = t
+	prev := StreamURLSource
+	StreamURLSource = f.run
+	t.Cleanup(func() { StreamURLSource = prev })
+}
+
+func (f *fakeStream) run(ctx context.Context, rawURL string, o URLStreamOptions, spoolRoot string,
+	onEstimate func(URLEstimate), onBatch func(URLStreamBatch) error,
+	onProgress func(int, int64, string)) (*URLStreamResult, error) {
+	f.mu.Lock()
+	f.gotRoot, f.gotOpts = spoolRoot, o
+	f.mu.Unlock()
+	if onEstimate != nil {
+		onEstimate(URLEstimate{Transport: "archive", Files: 3, FilesExact: true, Bytes: 300, BytesExact: true})
+	}
+	// Two batches: 2 files then 1 (the Last one) — real staged files so
+	// the CLI's zip+POST runs for real.
+	batches := [][]string{{"a-result.json", "b-attachment.png"}, {"c-result.json"}}
+	for i, names := range batches {
+		dir := filepath.Join(tDir(f.t), fmt.Sprintf("batch-%d", i))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+		for _, n := range names {
+			if err := os.WriteFile(filepath.Join(dir, n), []byte("content-of-"+n), 0o644); err != nil {
+				return nil, err
+			}
+		}
+		if err := onBatch(URLStreamBatch{Index: i + 1, Last: i == len(batches)-1, Dir: dir, Files: names}); err != nil {
+			return nil, err
+		}
+		if onProgress != nil {
+			onProgress(len(names), int64(100 * (i + 1)), names[0])
+		}
+	}
+	return &URLStreamResult{Format: "allure-results", Files: 3, Results: 2, Attachments: 1}, nil
+}
+
+func tDir(t *testing.T) string {
+	t.Helper()
+	d := filepath.Join(t.TempDir(), "staging")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// TestUploadURLStreamingBatches pins the wire contract: every batch but
+// the last POSTs with live=1, the last POSTs without it (the implicit
+// finish rides it), and each POST carries a valid zip of exactly the
+// staged files.
+func TestUploadURLStreamingBatches(t *testing.T) {
+	f := newFakeImportServer(t)
+	fs := &fakeStream{}
+	fs.install(t)
+
+	out := captureStdout(t, func() error {
+		return Upload([]string{
+			"--api-url", f.srv.URL, "--project", "p1", "--testrun-ref", "ci#1",
+			"--format", "text", "--retries", "1", "http://src.test/report.zip",
+		})
+	})
+	if !strings.Contains(out, "testrun tr-1") {
+		t.Fatalf("stdout missing the outcome line:\n%s", out)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.uploads) != 2 {
+		t.Fatalf("batch POSTs = %d, want 2", len(f.uploads))
+	}
+	if f.uploads[0] != "1" || f.uploads[1] != "" {
+		t.Fatalf("live params = %v, want [1 ] (live=1 on every batch but the last)", f.uploads)
+	}
+	if len(f.zipped[0]) != 2 || len(f.zipped[1]) != 1 ||
+		f.zipped[1][0] != "c-result.json" {
+		t.Fatalf("batch zips wrong: %v / %v", f.zipped[0], f.zipped[1])
+	}
+	if f.created != 0 || f.finished != 0 {
+		t.Fatalf("explicit create/finish on a batched import: created=%d finished=%d", f.created, f.finished)
+	}
+}
+
+// TestUploadURLStreamingZeroBatchFinish pins finding 5's CLI side: a
+// full resume (zero batches) POSTs nothing and closes the lifecycle
+// itself — resolve + explicit finish. A successful URL upload always
+// leaves the ref's run existing and finished.
+func TestUploadURLStreamingZeroBatchFinish(t *testing.T) {
+	f := newFakeImportServer(t)
+	prev := StreamURLSource
+	StreamURLSource = func(ctx context.Context, rawURL string, o URLStreamOptions, spoolRoot string,
+		onEstimate func(URLEstimate), onBatch func(URLStreamBatch) error,
+		onProgress func(int, int64, string)) (*URLStreamResult, error) {
+		if onEstimate != nil {
+			onEstimate(URLEstimate{Transport: "archive", Files: -1})
+		}
+		return &URLStreamResult{Format: "allure-results", Files: 0, Resumed: 7}, nil
+	}
+	t.Cleanup(func() { StreamURLSource = prev })
+
+	out := captureStdout(t, func() error {
+		return Upload([]string{
+			"--api-url", f.srv.URL, "--project", "p1", "--testrun-ref", "ci#1",
+			"--format", "text", "--retries", "1", "http://src.test/report.zip",
+		})
+	})
+	if !strings.Contains(out, "finished") {
+		t.Fatalf("stdout missing the finished outcome:\n%s", out)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.uploads) != 0 {
+		t.Fatalf("zero-batch resume POSTed %d batches, want 0", len(f.uploads))
+	}
+	if f.created != 1 || f.finished != 1 {
+		t.Fatalf("resolve/finish calls = %d/%d, want 1/1", f.created, f.finished)
+	}
+}
+
+// TestUploadURLSpoolRootPerSource pins the spool discipline: the root is
+// a hash-of-URL directory under the spool parent (env-overridable) —
+// stable for one URL, distinct for two, never shared.
+func TestUploadURLSpoolRootPerSource(t *testing.T) {
+	parent := t.TempDir()
+	t.Setenv("TESTORAMA_IMPORT_SPOOL", parent)
+	f := newFakeImportServer(t)
+
+	var roots sync.Map
+	prev := StreamURLSource
+	StreamURLSource = func(ctx context.Context, rawURL string, o URLStreamOptions, spoolRoot string,
+		onEstimate func(URLEstimate), onBatch func(URLStreamBatch) error,
+		onProgress func(int, int64, string)) (*URLStreamResult, error) {
+		roots.Store(rawURL, spoolRoot)
+		return &URLStreamResult{Format: "allure-results", Resumed: 1}, nil
+	}
+	t.Cleanup(func() { StreamURLSource = prev })
+
+	for _, u := range []string{"http://a.test/x.zip", "http://b.test/x.zip", "http://a.test/x.zip"} {
+		if err := Upload([]string{
+			"--api-url", f.srv.URL, "--project", "p1", "--testrun-ref", "ci#1",
+			"--retries", "1", u,
+		}); err != nil {
+			t.Fatalf("upload %s: %v", u, err)
+		}
+	}
+	a, _ := roots.Load("http://a.test/x.zip")
+	b, _ := roots.Load("http://b.test/x.zip")
+	if a == b {
+		t.Fatalf("two sources share the spool root %v", a)
+	}
+	if got, want := a.(string), filepath.Join(parent, urlSpoolKey("http://a.test/x.zip")); got != want {
+		t.Fatalf("spool root = %s, want %s", got, want)
+	}
+	if !strings.HasPrefix(a.(string), parent) {
+		t.Fatalf("spool root %s outside the parent %s", a, parent)
+	}
+}
+
+// TestUploadURLThinRefusal pins the thin-client behavior: with the seam
+// unwired a URL positional is a usage refusal, not a crash.
+func TestUploadURLThinRefusal(t *testing.T) {
+	if StreamURLSource != nil {
+		t.Skip("seam wired (fat build)")
+	}
+	err := Upload([]string{
+		"--api-url", "http://x.test", "--project", "p1", "--testrun-ref", "ci#1",
+		"http://src.test/report.zip",
+	})
+	if _, ok := err.(UsageError); !ok {
+		t.Fatalf("err = %v (%T), want a UsageError", err, err)
+	}
+	if !strings.Contains(err.Error(), "full testorama binary") {
+		t.Fatalf("refusal does not point at the fat binary: %v", err)
+	}
+}
+
+// captureStdout swaps os.Stdout for a pipe, runs fn, restores.
+func captureStdout(t *testing.T, fn func() error) string {
+	t.Helper()
+	old := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	done := make(chan string)
+	go func() {
+		raw, _ := io.ReadAll(r)
+		done <- string(raw)
+	}()
+	ferr := fn()
+	_ = w.Close()
+	os.Stdout = old
+	out := <-done
+	if ferr != nil {
+		t.Fatalf("Upload failed: %v\nstdout:\n%s", ferr, out)
+	}
+	return out
+}

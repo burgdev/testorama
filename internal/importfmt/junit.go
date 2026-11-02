@@ -55,17 +55,40 @@ func (JUnitFormat) Sniff(ctx context.Context, loc *Location) (bool, error) {
 	return found, nil
 }
 
-// Import walks the location and assembles the batch: every
+// Import walks the location and assembles one whole-batch output —
+// the same walk as StreamImport over a collector sink (stream.go).
+func (JUnitFormat) Import(ctx context.Context, loc *Location, opts Options) (*Output, error) {
+	rep := &ImportReport{Format: IDJUnit}
+	col := NewCollector()
+	em := NewEmitter(ctx, opts, CollectorOptions(), col.Sink, rep, nil)
+	out, err := junitWalk(ctx, loc, opts, em)
+	if err != nil {
+		return nil, err
+	}
+	if cerr := em.Close(); cerr != nil {
+		return nil, cerr
+	}
+	out.Files = col.Files()
+	return out, nil
+}
+
+// StreamImport implements StreamingFormat.
+func (JUnitFormat) StreamImport(ctx context.Context, loc *Location, opts Options, _ StreamConfig, em *Emitter) (*Output, error) {
+	return junitWalk(ctx, loc, opts, em)
+}
+
+// junitWalk walks the location and emits the batch: every
 // testsuites/testsuite-rooted *.xml file byte-identical (via the fetch
 // caps — an over-cap XML is a typed error, never a truncation); every
 // other file ignored (counted). Nested paths keep their location-relative
 // names — multi-module trees (module-a/TEST-x.xml) must not collide, and
 // the names match what a zip upload of the same tree would carry.
-func (JUnitFormat) Import(ctx context.Context, loc *Location, opts Options) (*Output, error) {
+func junitWalk(ctx context.Context, loc *Location, opts Options, em *Emitter) (*Output, error) {
 	opts = opts.withDefaults()
-	rep := &ImportReport{Format: IDJUnit}
+	rep := em.Report()
 	out := &Output{Report: rep}
-	bud := newBudget(opts)
+	resumed := 0 // journal-skipped reports: the location DID yield JUnit
+	// XML — a full resume must not refuse as empty.
 	err := loc.Walk(ctx, "", func(fi FileInfo) error {
 		if fi.IsDir {
 			return nil
@@ -92,24 +115,26 @@ func (JUnitFormat) Import(ctx context.Context, loc *Location, opts Options) (*Ou
 			rep.Ignored++
 			return nil
 		}
+		if em.Skip(fi.Path) {
+			resumed++
+			return nil // resumed: this file's batch already landed
+		}
 		data, rerr := loc.ReadFile(ctx, fi.Path, opts.MaxFileBytes)
 		if rerr != nil {
 			return rerr
 		}
-		if berr := bud.add(fi.Path, int64(len(data))); berr != nil {
-			return berr
+		if aerr := em.Add(fi.Path, ingest.FileInput{Name: fi.Path, Content: data}); aerr != nil {
+			return aerr
 		}
-		out.Files = append(out.Files, ingest.FileInput{Name: fi.Path, Content: data})
 		rep.Results++
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if rep.Results == 0 {
-		return nil, fmt.Errorf("importfmt: %s: no JUnit XML reports at %s", IDJUnit, loc.URL)
+	if rep.Results == 0 && resumed == 0 {
+		return nil, fmt.Errorf("importfmt: %s: no JUnit XML reports at %s: %w", IDJUnit, loc.URL, ErrNoResults)
 	}
-	rep.Files = len(out.Files)
 	return out, nil
 }
 

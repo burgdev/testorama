@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 
@@ -160,27 +161,49 @@ type a3Fixture struct {
 	Steps  []a3StepEntry `json:"steps"`
 }
 
-// Import transforms the report into an ingest batch.
+// Import transforms the report into one whole-batch output — the
+// same walk as StreamImport over a collector sink (stream.go).
 func (Allure3ReportFormat) Import(ctx context.Context, loc *Location, opts Options) (*Output, error) {
-	opts = opts.withDefaults()
 	rep := &ImportReport{Format: IDAllure3Report}
-	out := &Output{Report: rep}
-	bud := newBudget(opts)
+	col := NewCollector()
+	em := NewEmitter(ctx, opts, CollectorOptions(), col.Sink, rep, nil)
+	out, err := a3ReportWalk(ctx, loc, opts, em)
+	if err != nil {
+		return nil, err
+	}
+	if cerr := em.Close(); cerr != nil {
+		return nil, cerr
+	}
+	out.Files = col.Files()
+	return out, nil
+}
 
-	records, err := collectA3Records(ctx, loc, opts, rep)
+// StreamImport implements StreamingFormat.
+func (Allure3ReportFormat) StreamImport(ctx context.Context, loc *Location, opts Options, _ StreamConfig, em *Emitter) (*Output, error) {
+	return a3ReportWalk(ctx, loc, opts, em)
+}
+
+// a3ReportWalk emits the report's records, attachment bytes and
+// shell/environment facts through the emitter.
+func a3ReportWalk(ctx context.Context, loc *Location, opts Options, em *Emitter) (*Output, error) {
+	opts = opts.withDefaults()
+	rep := em.Report()
+	out := &Output{Report: rep}
+
+	records, err := collectA3Records(ctx, loc, opts, rep, em)
 	if err != nil {
 		return nil, err
 	}
 	if len(records) == 0 {
-		return nil, fmt.Errorf("importfmt: %s: no test results under %s at %s",
-			IDAllure3Report, a3ResultsDir, loc.URL)
+		return nil, fmt.Errorf("importfmt: %s: no test results under %s at %s: %w",
+			IDAllure3Report, a3ResultsDir, loc.URL, ErrNoResults)
 	}
 
 	// Result files: every attempt (its own file, or the retries block on
 	// hosts where the file is not reachable).
 	attLinks := map[string]bool{} // link id → missed-only (false = live ref)
 	for _, rec := range records {
-		if err := emitA3Result(out, bud, rec, rep, attLinks); err != nil {
+		if err := emitA3Result(em, rec.source, rec.rec, attLinks); err != nil {
 			return nil, err
 		}
 		rep.Results++
@@ -188,27 +211,35 @@ func (Allure3ReportFormat) Import(ctx context.Context, loc *Location, opts Optio
 
 	// Attachment bytes for every referenced link (record-level union,
 	// step-nested, setup/teardown), through the gate.
-	if err := importA3Attachments(ctx, loc, out, rep, bud, opts, attLinks); err != nil {
+	if err := importA3Attachments(ctx, loc, em, opts, attLinks); err != nil {
 		return nil, err
 	}
 
 	// Shell options (executor + run summary) and the environment widget.
-	if err := importA3Shell(ctx, loc, out, rep, bud, opts); err != nil {
+	if err := importA3Shell(ctx, loc, out, em, opts); err != nil {
 		return nil, err
 	}
-	if err := importA3Environment(ctx, loc, out, rep, bud, opts); err != nil {
+	if err := importA3Environment(ctx, loc, em, opts); err != nil {
 		return nil, err
 	}
-	rep.Files = len(out.Files)
 	return out, nil
+}
+
+// a3Record pairs one parsed record with the source path it came from
+// (the emitter's journal key).
+type a3Record struct {
+	source string
+	rec    a3Result
 }
 
 // collectA3Records enumerates and parses every result record: listing
 // first, then the test-results.json index on static hosts. Retry ids
 // named by a latest record but not enumerable as files are fetched
 // directly (they ship as files on listing hosts); a 404 falls back to
-// the retries block itself — it carries the full record.
-func collectA3Records(ctx context.Context, loc *Location, opts Options, rep *ImportReport) ([]a3Result, error) {
+// the retries block itself — it carries the full record. Journal-
+// skipped records keep their ids in the seen set (a resumed run must
+// not re-add them as orphans) but are not re-fetched.
+func collectA3Records(ctx context.Context, loc *Location, opts Options, rep *ImportReport, em *Emitter) ([]a3Record, error) {
 	paths := map[string]bool{} // data/test-results/<id>.json → seen
 	if entries, err := loc.List(ctx, a3ResultsDir); err == nil {
 		for _, e := range entries {
@@ -222,7 +253,7 @@ func collectA3Records(ctx context.Context, loc *Location, opts Options, rep *Imp
 		}
 	}
 
-	var records []a3Result
+	var records []a3Record
 	seen := map[string]bool{}
 	read := func(p string) (a3Result, bool, error) {
 		data, err := loc.ReadFile(ctx, p, opts.MaxFileBytes)
@@ -247,6 +278,12 @@ func collectA3Records(ctx context.Context, loc *Location, opts Options, rep *Imp
 	}
 	sort.Strings(sorted)
 	for _, p := range sorted {
+		// The record's id is derivable from the file name — a resumed
+		// run registers the id without re-fetching the bytes.
+		if em.Skip(p) {
+			seen[strings.TrimSuffix(path.Base(p), ".json")] = true
+			continue
+		}
 		rec, skip, err := read(p)
 		if err != nil {
 			if isMissing(err) {
@@ -258,38 +295,44 @@ func collectA3Records(ctx context.Context, loc *Location, opts Options, rep *Imp
 		if skip {
 			continue
 		}
-		records = append(records, rec)
+		records = append(records, a3Record{source: p, rec: rec})
 		seen[rec.ID] = true
 	}
 
 	// Retry-chained attempts without their own reachable file (static
 	// hosts): fetch by id, else convert the retries entry verbatim.
 	for i := 0; i < len(records); i++ {
-		for _, rt := range records[i].Retries {
+		for _, rt := range records[i].rec.Retries {
 			if rt.ID == "" || seen[rt.ID] || !validUID(rt.ID) {
 				continue
 			}
 			seen[rt.ID] = true
 			p := childPath(a3ResultsDir, rt.ID+".json")
+			if em.Skip(p) {
+				continue // resumed: the retry's batch already landed
+			}
 			if rec, skip, err := read(p); err == nil && !skip {
-				records = append(records, rec)
+				records = append(records, a3Record{source: p, rec: rec})
 				continue
 			} else if err != nil && !isMissing(err) {
 				return nil, err
 			}
-			records = append(records, rt) // the retries block IS a full record
+			// The retries block IS a full record; journal-keyed to the
+			// parent file + retry id (it has no file of its own here).
+			records = append(records, a3Record{source: records[i].source + "#" + rt.ID, rec: rt})
 		}
 	}
 	return records, nil
 }
 
-// emitA3Result converts one record to the allure2 result-file shape and
-// adds it to the batch. attLinks collects every attachment link id
-// referenced anywhere in the record (body, steps, fixtures) — those
-// bytes are fetched from data/attachments afterwards. A link id only
-// ever referenced with missed:true stays flagged (warning, no fetch);
-// any live reference clears the flag.
-func emitA3Result(out *Output, bud *budget, rec a3Result, rep *ImportReport, attLinks map[string]bool) error {
+// emitA3Result converts one record to the allure2 result-file shape
+// and emits it. attLinks collects every attachment link id referenced
+// anywhere in the record (body, steps, fixtures) — those bytes are
+// fetched from data/attachments afterwards. A link id only ever
+// referenced with missed:true stays flagged (warning, no fetch); any
+// live reference clears the flag.
+func emitA3Result(em *Emitter, key string, rec a3Result, attLinks map[string]bool) error {
+	rep := em.Report()
 	rf := resultFile{
 		UUID:       rec.ID,
 		HistoryID:  rec.HistoryID,
@@ -370,10 +413,9 @@ func emitA3Result(out *Output, bud *budget, rec a3Result, rep *ImportReport, att
 	if err != nil {
 		return fmt.Errorf("importfmt: encode %s: %w", name, err)
 	}
-	if berr := bud.add(name, int64(len(data))); berr != nil {
-		return berr
+	if aerr := em.Add(key, ingest.FileInput{Name: name, Content: data}); aerr != nil {
+		return aerr
 	}
-	out.Files = append(out.Files, ingest.FileInput{Name: name, Content: data})
 	return nil
 }
 
@@ -450,12 +492,13 @@ func a3Params(ps []a3Param) []model.Param {
 	return out
 }
 
-// importA3Attachments fetches every referenced attachment exactly once.
-// Links only ever referenced with missed:true (absent upstream when the
-// report was generated) warn and skip — never fatal, never fetched; a
-// live link whose bytes are missing warns too.
-func importA3Attachments(ctx context.Context, loc *Location, out *Output,
-	rep *ImportReport, bud *budget, opts Options, links map[string]bool) error {
+// importA3Attachments fetches every referenced attachment exactly
+// once. Links only ever referenced with missed:true (absent upstream
+// when the report was generated) warn and skip — never fatal, never
+// fetched; a live link whose bytes are missing warns too.
+// Journal-skipped attachments are never re-fetched.
+func importA3Attachments(ctx context.Context, loc *Location, em *Emitter, opts Options, links map[string]bool) error {
+	rep := em.Report()
 	names := make([]string, 0, len(links))
 	for n := range links {
 		names = append(names, n)
@@ -467,6 +510,9 @@ func importA3Attachments(ctx context.Context, loc *Location, out *Output,
 			continue
 		}
 		p := childPath(a3AttachDir, name)
+		if em.Skip(p) {
+			continue // resumed: the attachment's batch already landed
+		}
 		data, size, over, err := loc.ReadFileGated(ctx, p, opts.MaxAttachmentBytes)
 		if err != nil {
 			if isMissing(err) {
@@ -479,10 +525,9 @@ func importA3Attachments(ctx context.Context, loc *Location, out *Output,
 			rep.addSkip(name, size, opts.MaxAttachmentBytes)
 			continue // skip + record, never fatal
 		}
-		if berr := bud.add(name, int64(len(data))); berr != nil {
-			return berr
+		if aerr := em.Add(p, ingest.FileInput{Name: name, Content: data}); aerr != nil {
+			return aerr
 		}
-		out.Files = append(out.Files, ingest.FileInput{Name: name, Content: data})
 		rep.Attachments++
 	}
 	return nil
@@ -502,9 +547,13 @@ type a3ShellOptions struct {
 // executor (verbatim → executor.json, the external-ref source) and the
 // run summary (reportName + timing). A missing index.html was never
 // written (or was trimmed away) — absent, not an error; an UNAVAILABLE
-// one warns (never reads as absent).
-func importA3Shell(ctx context.Context, loc *Location, out *Output,
-	rep *ImportReport, bud *budget, opts Options) error {
+// one warns (never reads as absent). The executor emission carries a
+// stable journal key so a resumed run does not re-ship it.
+func importA3Shell(ctx context.Context, loc *Location, out *Output, em *Emitter, opts Options) error {
+	rep := em.Report()
+	if em.Skip("index.html#executor") {
+		return nil
+	}
 	data, err := loc.ReadFile(ctx, "index.html", opts.MaxFileBytes)
 	if err != nil {
 		if !isMissing(err) {
@@ -521,10 +570,9 @@ func importA3Shell(ctx context.Context, loc *Location, out *Output,
 	// or `{}` block carries nothing).
 	exec := strings.TrimSpace(string(opts2.Executor))
 	if len(exec) > 2 && exec != "null" {
-		if berr := bud.add("executor.json", int64(len(opts2.Executor))); berr != nil {
-			return berr
+		if aerr := em.Add("index.html#executor", ingest.FileInput{Name: "executor.json", Content: opts2.Executor}); aerr != nil {
+			return aerr
 		}
-		out.Files = append(out.Files, ingest.FileInput{Name: "executor.json", Content: opts2.Executor})
 	}
 	if name := opts2.ReportName; name != "" || opts2.RunSummary.Start > 0 || opts2.RunSummary.Stop > 0 {
 		out.Run = &RunSummary{ReportName: name, StartMs: opts2.RunSummary.Start, StopMs: opts2.RunSummary.Stop}
@@ -556,8 +604,11 @@ func parseA3ShellOptions(html []byte) (a3ShellOptions, bool) {
 // importA3Environment converts widgets/allure_environment.json (the
 // [{name, values[]}] widget — what the CLI wrote from the source results
 // dir's environment.properties) back into environment.properties.
-func importA3Environment(ctx context.Context, loc *Location, out *Output,
-	rep *ImportReport, bud *budget, opts Options) error {
+func importA3Environment(ctx context.Context, loc *Location, em *Emitter, opts Options) error {
+	rep := em.Report()
+	if em.Skip("widgets/allure_environment.json") {
+		return nil
+	}
 	data, err := loc.ReadFile(ctx, "widgets/allure_environment.json", opts.MaxFileBytes)
 	if err != nil {
 		if !isMissing(err) {
@@ -566,10 +617,9 @@ func importA3Environment(ctx context.Context, loc *Location, out *Output,
 		return nil
 	}
 	if content, ok := environmentPropertiesFromWidget(data); ok {
-		if berr := bud.add("environment.properties", int64(len(content))); berr != nil {
-			return berr
+		if aerr := em.Add("widgets/allure_environment.json", ingest.FileInput{Name: "environment.properties", Content: content}); aerr != nil {
+			return aerr
 		}
-		out.Files = append(out.Files, ingest.FileInput{Name: "environment.properties", Content: content})
 	}
 	return nil
 }

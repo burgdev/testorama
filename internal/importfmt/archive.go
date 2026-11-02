@@ -14,11 +14,25 @@ import (
 	"strings"
 )
 
-// openArchive downloads the whole URL (bounded by MaxFileBytes) to a temp
-// file and indexes it as zip or tar.gz. Zip needs random access (central
-// directory at the end), tar.gz is streamed per open; both stage to disk so
-// arbitrarily-shaped archives work without buffering memory.
-func (l *Location) openArchive(ctx context.Context, target string) (*Location, error) {
+// openArchive indexes the URL as a zip or tar.gz. A zip on a
+// range-serving host is indexed through the central directory over
+// Range requests — no staging, bounded disk (add-streaming-import);
+// everything else downloads the whole URL (bounded by MaxFileBytes) to
+// a temp file. Zip needs random access (central directory at the
+// end), tar.gz is streamed per open; staging keeps arbitrarily-shaped
+// archives working without buffering memory.
+func (l *Location) openArchive(ctx context.Context, target string, zipMagic bool) (*Location, error) {
+	if zipMagic {
+		// Range-served zip: index the members through the central
+		// directory — a multi-GB archive never stages.
+		if z, ok, _ := openZipRange(ctx, l, target); ok {
+			l.Kind = KindArchive
+			l.f = z
+			return l, nil
+		}
+		// No ranges (or the directory would not parse): the staged
+		// download below, bounded by MaxFileBytes as ever.
+	}
 	// fetchFile streams to memory here; for large archives stage to disk.
 	tmp, err := os.CreateTemp("", "testorama-import-*.bin")
 	if err != nil {
@@ -107,11 +121,14 @@ func (l *Location) openArchive(ctx context.Context, target string) (*Location, e
 }
 
 // archiveEntry is one indexed regular file. orig keeps the on-disk name
-// (pre path-rewrite) so Open can find it in the archive.
+// (pre path-rewrite) so Open can find it in the archive; meta carries
+// the central-directory record on range-served zips (nil on staged
+// archives — the staged reader finds members by name).
 type archiveEntry struct {
 	path string // rewritten, relative to the (possibly stripped) base
 	orig string
 	size int64
+	meta *zipRangeEntry
 }
 
 // indexEntries rewrites archive paths: unsafe names are skipped (zip-slip

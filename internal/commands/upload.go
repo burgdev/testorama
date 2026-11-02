@@ -13,6 +13,8 @@ package commands
 import (
 	"archive/zip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +32,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/burgdev/testorama/internal/apiclient"
 	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/config/cfgfile"
 	"github.com/burgdev/testorama/internal/units"
@@ -69,6 +72,17 @@ func Upload(args []string) error {
 		"with a URL source: request header `NAME: VALUE` (repeatable; env TESTORAMA_IMPORT_HEADER_<NAME> adds more)")
 	includeReport := fs.Bool("include-report", false,
 		"with a URL source: also snapshot the fetched location as the testRun's report artifact")
+	// Streaming-batch knobs (add-streaming-import): the URL lane uploads
+	// bounded batches instead of one whole-archive POST (the >100 MB
+	// single-request 413 class). Defaults mirror the engine's
+	// importfmt.DefaultStreamBatchFiles/Bytes (the shared package keeps
+	// plain copies — it must not link the importfmt registry).
+	batchFilesFlag := fs.Int("batch-files", 256,
+		"with a URL source: files per streaming batch (keep --batch-bytes under the server's max_body_mb, default 100MB)")
+	batchBytesFlag := fs.String("batch-bytes", "64mb",
+		"with a URL source: bytes per streaming batch in human units (b/kb/mb/gb; bare number = MB)")
+	resumeFlag := fs.Bool("resume", true,
+		"with a URL source: keep the per-source resume journal in the spool dir (default true; --resume=false re-imports everything — server idempotency makes re-uploads harmless)")
 	fs.Usage = SubUsage(fs, "testo upload --api-url URL --project P --testrun-ref REF [--results-dir DIR | SOURCE-URL] [flags]",
 		"testorama upload --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
 		"testo upload --api-url http://testorama:8080 --project acme --testrun-ref ci#42 https://ci.example.test/artifacts/42/allure-report --include-report")
@@ -118,6 +132,13 @@ func Upload(args []string) error {
 			return UsageError{fmt.Errorf("upload: --max-total: %v", merr)}
 		}
 		maxTotalB = m
+	}
+	batchBytesN, berr := units.ParseBytes(*batchBytesFlag)
+	if berr != nil || batchBytesN <= 0 {
+		return UsageError{fmt.Errorf("upload: --batch-bytes: %v (want e.g. 64mb)", berr)}
+	}
+	if *batchFilesFlag <= 0 {
+		return UsageError{errors.New("upload: --batch-files must be ≥ 1")}
 	}
 	reqHeaders, herr := importRequestHeaders(*headers)
 	if herr != nil {
@@ -174,12 +195,9 @@ func Upload(args []string) error {
 		pl = newProgressLine(os.Stderr)
 		defer pl.end()
 	}
-	spoolBytes := int64(0)
 
-	var snap URLSnapshot // held open for --include-report
-	root := ""
 	if srcURL != "" {
-		if FetchURLSource == nil {
+		if StreamURLSource == nil {
 			// The thin build refuses the FEATURE, not the flags: every
 			// flag parsed above identically; the fat binary owns the
 			// remote-import registry (importfmt pulls the server ingest
@@ -187,39 +205,21 @@ func Upload(args []string) error {
 			// sheds). Usage error: wrong tool, wrong invocation shape.
 			return UsageErr("upload: URL sources need the full testorama binary (this is testo-client) — install testorama or pass --results-dir")
 		}
-		var err error
-		snap, root, err = FetchURLSource(ctx, srcURL, *importFormat, gate, *maxFiles, maxTotalB, reqHeaders, *includeReport,
-			func(f string, a ...any) {
-				if pl != nil && len(f) >= 8 && f[:8] == "fetched " {
-					if n, b := parseFetched(fmt.Sprintf(f, a...)); n > 0 {
-						pl.fetched(n, b)
-					}
-					return
-				}
-				if pl != nil {
-					pl.newline()
-				}
-				fmt.Fprintf(os.Stderr, "testorama upload: "+f+"\n", a...)
-			})
-		if err != nil {
-			return fmt.Errorf("upload: %w", err)
-		}
-		if snap != nil {
-			defer snap.Close()
-		}
-		if pl != nil {
-			spoolBytes = dirBytes(root)
-			pl.uploadPhase(spoolBytes)
-		}
-	} else {
-		var err error
-		root, err = filepath.Abs(*resultsDir)
-		if err != nil {
-			return err
-		}
-		if st, serr := os.Stat(root); serr != nil || !st.IsDir() {
-			return fmt.Errorf("upload: results dir %s is not a directory", root)
-		}
+		return publishURLStream(ctx, cl, pl, urlStreamArgs{
+			srcURL: srcURL, project: proj, ref: ref, title: uploadTitle,
+			formatID: *importFormat, gate: gate, maxFiles: *maxFiles, maxTotal: maxTotalB,
+			headers: reqHeaders, keepOpen: *includeReport, retries: *retries,
+			batchFiles: *batchFilesFlag, batchBytes: batchBytesN, resume: *resumeFlag,
+			format: *format, envProps: envProps,
+		})
+	}
+
+	root, err := filepath.Abs(*resultsDir)
+	if err != nil {
+		return err
+	}
+	if st, serr := os.Stat(root); serr != nil || !st.IsDir() {
+		return fmt.Errorf("upload: results dir %s is not a directory", root)
 	}
 
 	// tus routing (openspec add-tus-uploads): files above the threshold
@@ -231,31 +231,12 @@ func Upload(args []string) error {
 	}
 
 	if len(big) > 0 {
-		err := publishTUS(ctx, cl, root, proj, ref, uploadTitle,
+		return publishTUS(ctx, cl, root, proj, ref, uploadTitle,
 			*reportURL, *format, *retries, big, small, envProps)
-		if err == nil && snap != nil {
-			if serr := snap.Upload(ctx, cl, proj, ref, *format); serr != nil {
-				return fmt.Errorf("upload: report snapshot: %w", serr)
-			}
-		}
-		if err == nil && pl != nil {
-			pl.uploaded(spoolBytes)
-		}
-		return err
 	}
-	if _, err := publishBatchLane(ctx, cl, root, proj, ref, uploadTitle,
-		*reportURL, *format, *retries, envProps); err != nil {
-		return err
-	}
-	if snap != nil {
-		if serr := snap.Upload(ctx, cl, proj, ref, *format); serr != nil {
-			return fmt.Errorf("upload: report snapshot: %w", serr)
-		}
-	}
-	if pl != nil {
-		pl.uploaded(spoolBytes)
-	}
-	return nil
+	_, err = publishBatchLane(ctx, cl, root, proj, ref, uploadTitle,
+		*reportURL, *format, *retries, envProps)
+	return err
 }
 
 // publishBatchLane is the plain batch POST lane (zips root, one request,
@@ -310,31 +291,265 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 		enc := json.NewEncoder(os.Stdout)
 		_ = enc.Encode(res)
 	} else {
-		// Charm polish (task 1.x): verdict + counters colored on a TTY,
-		// the identical plain lines when piped (CI greps stay stable).
-		if ui.Styled() {
-			fmt.Printf("testrun %s (%s) %s/%s — %s\n", ui.Dim(res.TestRunID), res.ExternalRef,
-				ui.Status(res.Lifecycle), ui.Status(res.Verdict), ui.CountsLine(CliCounts(res.Counts)))
-			fmt.Printf("batch %s: %s\n", ui.Dim(res.BatchID), ui.CountsLine(CliCounts(res.Counts)))
-		} else {
-			fmt.Printf("testrun %s (%s) %s/%s — %s\n", res.TestRunID, res.ExternalRef,
-				res.Lifecycle, res.Verdict, res.Counts)
-			fmt.Printf("batch %s: %s\n", res.BatchID, res.Counts)
-		}
+		printUploadOutcome(res)
 	}
 	return res, nil
 }
 
-// --- URL source (add-remote-import) ---------------------------------------------
+// printUploadOutcome renders the final counters line(s) (TTY-colored
+// via cli, plain when piped — CI greps stay stable). Shared by the
+// batch lane and the streaming URL lane.
+func printUploadOutcome(res batchResult) {
+	ui := cli.New(os.Stdout)
+	if ui.Styled() {
+		fmt.Printf("testrun %s (%s) %s/%s — %s\n", ui.Dim(res.TestRunID), res.ExternalRef,
+			ui.Status(res.Lifecycle), ui.Status(res.Verdict), ui.CountsLine(CliCounts(res.Counts)))
+		fmt.Printf("batch %s: %s\n", ui.Dim(res.BatchID), ui.CountsLine(CliCounts(res.Counts)))
+	} else {
+		fmt.Printf("testrun %s (%s) %s/%s — %s\n", res.TestRunID, res.ExternalRef,
+			res.Lifecycle, res.Verdict, res.Counts)
+		fmt.Printf("batch %s: %s\n", res.BatchID, res.Counts)
+	}
+}
+
+// --- streaming URL lane (add-streaming-import, review finding 2) ---------------
+
+// urlStreamArgs bundles the parsed flags publishURLStream needs.
+type urlStreamArgs struct {
+	srcURL     string
+	project    string
+	ref        string
+	title      string
+	formatID   string
+	gate       int64
+	maxFiles   int
+	maxTotal   int64
+	headers    map[string]string
+	keepOpen   bool
+	retries    int
+	batchFiles int
+	batchBytes int64
+	resume     bool
+	format     string
+	envProps   map[string]string
+}
+
+// importSpoolParent is the streaming lane's spool parent directory
+// (env TESTORAMA_IMPORT_SPOOL overrides; default os.TempDir()+
+// /testorama-import — stable across runs so resume works).
+func importSpoolParent() string {
+	if p := os.Getenv("TESTORAMA_IMPORT_SPOOL"); p != "" {
+		return p
+	}
+	return filepath.Join(os.TempDir(), "testorama-import")
+}
+
+// urlSpoolKey derives the stable per-source spool dir name (16 hex of
+// the URL's SHA-256): stable across runs (resume), unique per source
+// (concurrent imports never share a staging root — the Spooler's
+// batch-%06d dirs and the journal are per-source by construction).
+func urlSpoolKey(rawURL string) string {
+	sum := sha256.Sum256([]byte(rawURL))
+	return hex.EncodeToString(sum[:8])
+}
+
+// uploadLaneFail maps a failed HTTP stage to the lane's exit-code
+// contract (parity with publishBatchLane): an APIError is an upload
+// failure (exit 1), anything else is server-unreachable (exit 2).
+func uploadLaneFail(stage string, err error) error {
+	var ae *apiError
+	if errors.As(err, &ae) {
+		return fmt.Errorf("upload: %s: %w", stage, err)
+	}
+	fmt.Fprintln(os.Stderr, "upload: server unreachable: "+err.Error())
+	os.Exit(2)
+	return nil
+}
+
+// publishURLStream is the URL lane: preflight sizing (fail fast,
+// transport-honest), then bounded batches — each staged to a per-source
+// spool dir, zipped and POSTed through the batch upload lane with
+// ?live=1 on every batch but the LAST (the last one carries the
+// implicit finish). Disk stays bounded at one batch; nothing over the
+// server's max_body_mb is ever POSTed whole (the >100 MB one-shot 413
+// class is dead). The zero-batch full-resume path resolves the ref and
+// finishes explicitly (finding 5): a successful URL upload always
+// leaves the ref's run existing and finished.
+func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlStreamArgs) error {
+	spoolRoot := filepath.Join(importSpoolParent(), urlSpoolKey(a.srcURL))
+
+	var (
+		batches int
+		upBytes int64
+		lastRes batchResult
+	)
+	res, serr := StreamURLSource(ctx, a.srcURL, URLStreamOptions{
+		FormatID: a.formatID, Ref: a.ref, Gate: a.gate,
+		MaxFiles: a.maxFiles, MaxTotal: a.maxTotal, Headers: a.headers,
+		BatchFiles: a.batchFiles, BatchBytes: a.batchBytes,
+		NoResume: !a.resume, KeepOpen: a.keepOpen,
+	}, spoolRoot,
+		func(est URLEstimate) {
+			// Preflight, before any report body is fetched: print the
+			// projection (the refusal for over-cap sources happened inside
+			// the seam) and seed the upload segment's total when the
+			// transport measured it exactly.
+			if pl != nil {
+				pl.newline()
+			}
+			count := "unknown"
+			if est.Files >= 0 {
+				count = tildeMark(est.FilesExact) + humanCount(int(est.Files)) + " files"
+			}
+			bytes := "unknown"
+			if est.Bytes >= 0 {
+				bytes = tildeMark(est.BytesExact) + units.Format(est.Bytes)
+			}
+			fmt.Fprintf(os.Stderr, "testorama upload: source %s (%s): %s, %s\n", a.srcURL, est.Transport, count, bytes)
+			if pl != nil {
+				if est.Bytes > 0 && est.BytesExact {
+					pl.uploadPhase(est.Bytes)
+				} else {
+					pl.uploadPhase(0)
+				}
+			}
+		},
+		func(b URLStreamBatch) error {
+			// One batch: zip the staged dir (streaming pipe — a retry
+			// rebuilds the body, pipes are single-consumption) and POST
+			// it through the batch lane. live=1 on every batch but the
+			// last; the last POST carries the implicit finish.
+			nb := dirBytes(b.Dir)
+			var res batchResult
+			perr := Retry(ctx, a.retries, time.Second, func() error {
+				body := apiclient.ZipFiles(ctx, b.Dir, b.Files)
+				r, perr := cl.PostUploadBatch(ctx, a.project, a.ref, a.title, !b.Last, body)
+				body.Finish(perr)
+				if perr == nil {
+					res = r
+				}
+				return perr
+			})
+			if perr != nil {
+				return uploadLaneFail("batch upload", perr)
+			}
+			batches++
+			lastRes = res
+			upBytes += nb
+			if pl != nil {
+				pl.uploaded(upBytes)
+			}
+			return nil
+		},
+		func(files int, bytes int64, _ string) {
+			if pl != nil {
+				pl.fetched(files, bytes)
+			}
+		})
+	if serr != nil {
+		if pl != nil {
+			pl.newline()
+		}
+		return fmt.Errorf("upload: %w", serr)
+	}
+	if res.Snapshot != nil {
+		defer res.Snapshot.Close()
+	}
+	for _, w := range res.Warnings {
+		fmt.Fprintf(os.Stderr, "testorama upload: warning: %s\n", w)
+	}
+
+	// The zero-batch path (finding 5): every file was journal-skipped —
+	// nothing was POSTed, so the ref's run gets its finish HERE. By the
+	// journal's own invariant the previous run's final batch already
+	// finished it (live=1 never rides the final batch), but an explicit
+	// resolve+finish also covers a fresh ref pointed at a spool dir whose
+	// marks landed under another one — the contract: a successful URL
+	// upload always leaves the ref's run existing and finished.
+	if batches == 0 {
+		fmt.Fprintf(os.Stderr, "testorama upload: nothing to upload — %d files of this source already landed in a previous run (%s)\n",
+			res.Resumed, spoolRoot)
+		out, zerr := finishStreamedRun(ctx, cl, a)
+		if zerr != nil {
+			return zerr
+		}
+		if a.format == "json" {
+			_ = json.NewEncoder(os.Stdout).Encode(out)
+		} else {
+			printUploadOutcome(out)
+		}
+		if res.Snapshot != nil {
+			if uerr := res.Snapshot.Upload(ctx, cl, a.project, a.ref, a.format); uerr != nil {
+				return fmt.Errorf("upload: report snapshot: %w", uerr)
+			}
+		}
+		return nil
+	}
+
+	fmt.Fprintf(os.Stderr, "testorama upload: imported %d results, %d attachments (%d skipped, %d ignored) in %d batches\n",
+		res.Results, res.Attachments, res.Skipped, res.Ignored, batches)
+	if a.format == "json" {
+		_ = json.NewEncoder(os.Stdout).Encode(lastRes)
+	} else {
+		printUploadOutcome(lastRes)
+	}
+	if res.Snapshot != nil {
+		if uerr := res.Snapshot.Upload(ctx, cl, a.project, a.ref, a.format); uerr != nil {
+			return fmt.Errorf("upload: report snapshot: %w", uerr)
+		}
+	}
+	return nil
+}
+
+// finishStreamedRun resolves the ref's testrun idempotently (201 fresh
+// / 200 existing) and finishes it explicitly (idempotent on an already
+// finished run; closed runs keep their stored finish snapshot). Returns
+// the batchResult-shaped view the lane prints.
+func finishStreamedRun(ctx context.Context, cl *client, a urlStreamArgs) (batchResult, error) {
+	lv, status, rerr := resolveTestRun(ctx, cl, a.project, a.ref, a.title)
+	if rerr != nil {
+		return batchResult{}, uploadLaneFail("resolve testrun", rerr)
+	}
+	fbody, _ := json.Marshal(map[string]any{"executor": executorFromEnv()})
+	var fin testRunView
+	if ferr := Retry(ctx, 5, time.Second, func() error {
+		return cl.CallBytes(ctx, "POST",
+			"/api/v1/projects/"+url.PathEscape(a.project)+
+				"/testruns/"+url.PathEscape(lv.ID)+"/finish",
+			"application/json", fbody, &fin, nil)
+	}); ferr != nil {
+		var ae *apiError
+		if errors.As(ferr, &ae) && (ae.Status == http.StatusConflict) {
+			// Closed or already-finished: the lifecycle is complete.
+			fin = testRunView(lv)
+		} else {
+			return batchResult{}, uploadLaneFail("finish", ferr)
+		}
+	}
+	return batchResult{
+		ProjectID: a.project, TestRunID: fin.ID, TestRunTitle: fin.Title,
+		ExternalRef: fin.ExternalRef, Lifecycle: fin.Lifecycle, Verdict: fin.Verdict,
+		Counts: fin.Counts, Created: status == http.StatusCreated,
+	}, nil
+}
+
+// tildeMark marks approximate preflight numbers (~).
+func tildeMark(exact bool) string {
+	if exact {
+		return ""
+	}
+	return "~"
+}
+
+// --- URL source (add-remote-import + add-streaming-import) -------------
 //
-// The remote-import fetcher is FAT-BINARY WIRING (openspec
-// add-thin-client): it classifies a published URL through the importfmt
-// registry — whose package pulls the server's ingest/plugin closure —
-// so it cannot live in this light package. The full binary's main
-// injects the implementation before dispatch; the thin client leaves
-// it nil and a URL positional fails with a pointer at the fat binary
-// (flags parse identically everywhere — the feature, not the surface,
-// is what the thin build refuses).
+// The remote-import STREAMING lane is FAT-BINARY WIRING (openspec
+// add-thin-client): importfmt's registry — whose package pulls the
+// server's ingest/plugin closure — cannot live in this light package.
+// The full binary's main injects StreamURLSource before dispatch; the
+// thin client leaves it nil and a URL positional fails with a pointer
+// at the fat binary (flags parse identically everywhere — the feature,
+// not the surface, is what the thin build refuses).
 
 // URLSnapshot is a still-open fetched location: Close releases it,
 // Upload streams it into the remote-import snapshot lane
@@ -344,11 +559,66 @@ type URLSnapshot interface {
 	Upload(ctx context.Context, cl *Client, project, ref, format string) error
 }
 
-// FetchURLSource fetches, classifies and spools a URL source to a temp
-// dir (the importfmt lane). Wired by the full main; nil in the thin
-// build.
-var FetchURLSource func(ctx context.Context, rawURL, formatID string, gate int64, maxFiles int, maxTotal int64,
-	headers map[string]string, keepOpen bool, meta func(string, ...any)) (URLSnapshot, string, error)
+// URLEstimate is the preflight sizing of a URL source in plain types
+// (this package must not link importfmt; -1 = unknown, the Exact flags
+// mark measurements).
+type URLEstimate struct {
+	Transport  string
+	Files      int64
+	FilesExact bool
+	Bytes      int64
+	BytesExact bool
+	Notes      []string
+}
+
+// URLStreamOptions carries the streaming lane's knobs across the seam.
+type URLStreamOptions struct {
+	FormatID   string
+	Ref        string // journal ref binding (marks reset under a new ref)
+	Gate       int64  // attachment gate
+	MaxFiles   int
+	MaxTotal   int64
+	Headers    map[string]string
+	BatchFiles int
+	BatchBytes int64
+	NoResume   bool // --resume=false: import everything, no journal
+	KeepOpen   bool // --include-report: return a live URLSnapshot
+}
+
+// URLStreamBatch is one landed batch: the staging directory (removed
+// after the callback returns — land must not hold references into it)
+// and the staged file names, slash-separated and relative to Dir.
+type URLStreamBatch struct {
+	Index int
+	Last  bool
+	Dir   string
+	Files []string
+}
+
+// URLStreamResult is the streaming import's outcome (plain report
+// counts; the files flowed through the batches).
+type URLStreamResult struct {
+	Format      string
+	Files       int
+	Results     int
+	Attachments int
+	Skipped     int
+	Ignored     int
+	Resumed     int
+	Warnings    []string
+	Snapshot    URLSnapshot // non-nil when KeepOpen was set
+}
+
+// StreamURLSource runs the streaming URL import: transport-honest
+// preflight (onEstimate, before any report body is fetched — an
+// over-cap source refuses there), then classify + emit in bounded
+// batches, each staged to disk under spoolRoot and handed to onBatch
+// (removed when it returns). onProgress fires per emitted file with
+// cumulative counts. Wired by the full main; nil in the thin build.
+var StreamURLSource func(ctx context.Context, rawURL string, o URLStreamOptions, spoolRoot string,
+	onEstimate func(est URLEstimate),
+	onBatch func(b URLStreamBatch) error,
+	onProgress func(files int, bytes int64, current string)) (*URLStreamResult, error)
 
 // importRequestHeaders merges --header `NAME: VALUE` flags with
 // TESTORAMA_IMPORT_HEADER_<NAME> env entries (the env suffix IS the header

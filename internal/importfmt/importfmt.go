@@ -56,16 +56,16 @@ type Options struct {
 	// self-nesting listing (a directory whose listing includes itself)
 	// must not recurse forever. Overflows fail with ErrWalkTooDeep.
 	MaxWalkDepth int
-	// MaxFiles caps how many files one Import may emit (default 10_000):
-	// a hostile or enormous location must not size the batch. Overflows
-	// fail with ErrTooManyFiles.
+	// MaxFiles caps how many files one Import may emit (default
+	// 200_000): a hostile or enormous location must not size the batch.
+	// Overflows fail with ErrTooManyFiles.
 	MaxFiles int
 	// Progress, when set, is called after every fetched file with the
 	// running count, byte total, and current path — the upload command
 	// renders it (TTY single-line / plain interval); never blocks the
 	// fetch loop.
 	Progress func(files int, bytes int64, current string)
-	// MaxTotalBytes caps the sum of emitted file bytes (default 512 MiB).
+	// MaxTotalBytes caps the sum of emitted file bytes (default 8 GiB).
 	// Overflows fail with ErrTooManyBytes.
 	MaxTotalBytes int64
 }
@@ -95,7 +95,10 @@ type ImportReport struct {
 	Attachments        int                 `json:"attachments"`
 	SkippedAttachments []SkippedAttachment `json:"skipped_attachments,omitempty"`
 	Ignored            int                 `json:"ignored"` // present-but-unused files (history/, containers.json, …)
-	Probes             []Probe             `json:"probes,omitempty"`
+	// Resumed counts files a resume journal skipped because their batch
+	// had already landed in a previous run (streaming imports).
+	Resumed int     `json:"resumed,omitempty"`
+	Probes  []Probe `json:"probes,omitempty"`
 	// Warnings names source-level oddities that degraded — but did not
 	// abort — the import: widgets that were unavailable (transient fetch
 	// error, as opposed to legitimately missing), index entries whose

@@ -216,28 +216,62 @@ type resultStep struct {
 	Parameters    []model.Param           `json:"parameters,omitempty"`
 }
 
-// Import transforms the report into an ingest batch.
+// Import transforms the report into one whole-batch output — the
+// same walk as StreamImport over a collector sink (stream.go).
 func (Allure2ReportFormat) Import(ctx context.Context, loc *Location, opts Options) (*Output, error) {
-	opts = opts.withDefaults()
 	rep := &ImportReport{Format: IDAllure2Report}
+	col := NewCollector()
+	em := NewEmitter(ctx, opts, CollectorOptions(), col.Sink, rep, nil)
+	out, err := a2ReportWalk(ctx, loc, opts, em)
+	if err != nil {
+		return nil, err
+	}
+	if cerr := em.Close(); cerr != nil {
+		return nil, cerr
+	}
+	out.Files = col.Files()
+	return out, nil
+}
+
+// StreamImport implements StreamingFormat: case files, retry orphans,
+// attachments and widgets emit through the emitter in bounded
+// batches; journal-skipped keys ("<case-file>" and
+// "<case-file>#<retry-uid>") are never re-fetched.
+func (Allure2ReportFormat) StreamImport(ctx context.Context, loc *Location, opts Options, _ StreamConfig, em *Emitter) (*Output, error) {
+	return a2ReportWalk(ctx, loc, opts, em)
+}
+
+// a2ReportWalk transforms the report into emitted files: every case
+// entity becomes one allure2 result-file shape; retry entries without
+// their own file become synthetic results (deferred until the case
+// pass has the full uid set — a report ships EVERY attempt as a file,
+// extra.retries entries that also have a file must not import twice);
+// referenced attachment bytes ride the size gate; widgets contribute
+// executor/environment/run facts.
+func a2ReportWalk(ctx context.Context, loc *Location, opts Options, em *Emitter) (*Output, error) {
+	opts = opts.withDefaults()
+	rep := em.Report()
 	out := &Output{Report: rep}
-	bud := newBudget(opts)
 
 	caseFiles, err := enumerateCaseFiles(ctx, loc)
 	if err != nil {
 		return nil, err
 	}
 	if len(caseFiles) == 0 {
-		return nil, fmt.Errorf("importfmt: %s: no test cases under %s at %s",
-			IDAllure2Report, reportCasesDir, loc.URL)
+		return nil, fmt.Errorf("importfmt: %s: no test cases under %s at %s: %w",
+			IDAllure2Report, reportCasesDir, loc.URL, ErrNoResults)
 	}
 
-	// Pass 1: parse every case file; index uids (a report ships EVERY
-	// attempt as its own file — extra.retries entries that also have a
-	// file must not be imported twice).
-	cases := make([]reportCase, 0, len(caseFiles))
-	fileNames := make([]string, 0, len(caseFiles))
+	// Pass 1: parse every case file (fetched even on resume — the
+	// orphan scan needs the content); index uids. Emissions skip when
+	// the journal says the file's batch landed.
+	type parsed struct {
+		rc   reportCase
+		file string
+	}
+	cases := make([]parsed, 0, len(caseFiles))
 	uids := map[string]bool{}
+	attRefs := map[string]bool{}
 	for _, cf := range caseFiles {
 		data, rerr := loc.ReadFile(ctx, cf, opts.MaxFileBytes)
 		if rerr != nil {
@@ -260,29 +294,28 @@ func (Allure2ReportFormat) Import(ctx context.Context, loc *Location, opts Optio
 			rep.addWarning("case file %s carries an unsafe uid %q — skipped", cf, rc.UID)
 			continue
 		}
-		cases = append(cases, rc)
-		fileNames = append(fileNames, cf)
+		cases = append(cases, parsed{rc: rc, file: cf})
 		if rc.UID != "" {
 			uids[rc.UID] = true
 		}
+		if !em.Skip(cf) {
+			name := resultFileName(cf, rc.UID)
+			if err := emitResult(em, cf, name, rc, attRefs); err != nil {
+				return nil, err
+			}
+			rep.Results++
+		}
 	}
 	if len(cases) == 0 {
-		return nil, fmt.Errorf("importfmt: %s: no usable test cases under %s at %s",
-			IDAllure2Report, reportCasesDir, loc.URL)
+		return nil, fmt.Errorf("importfmt: %s: no usable test cases under %s at %s: %w",
+			IDAllure2Report, reportCasesDir, loc.URL, ErrNoResults)
 	}
 
-	// Pass 2: emit result files (every case file — latest attempts AND
-	// the hidden earlier-attempt files — then orphaned retry entries).
-	attRefs := map[string]bool{}
-	for i, rc := range cases {
-		name := resultFileName(fileNames[i], rc.UID)
-		if err := emitResult(out, bud, name, rc, attRefs); err != nil {
-			return nil, err
-		}
-		rep.Results++
-	}
-	for _, rc := range cases {
-		for _, rt := range retriesOf(rc) {
+	// Pass 2: orphaned retry entries (own-file retries were indexed in
+	// pass 1; these keys are "<case-file>#<uid>" so a resumed run can
+	// land them independently of the parent's own result).
+	for _, c := range cases {
+		for _, rt := range retriesOf(c.rc) {
 			if rt.UID == "" || uids[rt.UID] {
 				continue // has its own file — already imported in full
 			}
@@ -290,9 +323,13 @@ func (Allure2ReportFormat) Import(ctx context.Context, loc *Location, opts Optio
 				continue // hostile retry uid: never reaches a path/name
 			}
 			uids[rt.UID] = true
+			key := c.file + "#" + rt.UID
+			if em.Skip(key) {
+				continue
+			}
 			name := resultFileName(rt.UID+"-result.json", rt.UID)
-			if err := emitResult(out, bud, name, reportCase{
-				UID: rt.UID, HistoryID: rc.HistoryID, TestCaseID: rc.TestCaseID,
+			if err := emitResult(em, key, name, reportCase{
+				UID: rt.UID, HistoryID: c.rc.HistoryID, TestCaseID: c.rc.TestCaseID,
 				Status: rt.Status, Time: rt.Time,
 				StatusMessage: rt.StatusDetails,
 			}, attRefs); err != nil {
@@ -304,15 +341,14 @@ func (Allure2ReportFormat) Import(ctx context.Context, loc *Location, opts Optio
 
 	// Attachments: fetch data/attachments/<source> for every referenced
 	// attachment (including refs nested inside steps) through the gate.
-	if err := importReportAttachments(ctx, loc, out, rep, bud, opts, attRefs); err != nil {
+	if err := importReportAttachments(ctx, loc, em, opts, attRefs); err != nil {
 		return nil, err
 	}
 
 	// Widgets: executor / environment / summary.
-	if err := importReportWidgets(ctx, loc, out, rep, bud, opts); err != nil {
+	if err := importReportWidgets(ctx, loc, out, em, opts); err != nil {
 		return nil, err
 	}
-	rep.Files = len(out.Files)
 	return out, nil
 }
 
@@ -431,11 +467,11 @@ func resultFileName(reportPath, uid string) string {
 	return strings.TrimSuffix(base, ".json") + "-result.json"
 }
 
-// emitResult converts one entity to the result-file shape and adds it to
-// the batch. attRefs collects every attachment source referenced anywhere
-// in the record (stage-level, before/after stages, nested steps) — those
-// bytes are fetched from data/attachments afterwards.
-func emitResult(out *Output, bud *budget, name string, rc reportCase, attRefs map[string]bool) error {
+// emitResult converts one entity to the result-file shape and emits
+// it. attRefs collects every attachment source referenced anywhere
+// in the record (stage-level, before/after stages, nested steps) —
+// those bytes are fetched from data/attachments afterwards.
+func emitResult(em *Emitter, key, name string, rc reportCase, attRefs map[string]bool) error {
 	rf := resultFile{
 		UUID:       rc.UID,
 		HistoryID:  rc.HistoryID,
@@ -519,10 +555,9 @@ func emitResult(out *Output, bud *budget, name string, rc reportCase, attRefs ma
 	if err != nil {
 		return fmt.Errorf("importfmt: encode %s: %w", name, err)
 	}
-	if berr := bud.add(name, int64(len(data))); berr != nil {
-		return berr
+	if aerr := em.Add(key, ingest.FileInput{Name: name, Content: data}); aerr != nil {
+		return aerr
 	}
-	out.Files = append(out.Files, ingest.FileInput{Name: name, Content: data})
 	return nil
 }
 
@@ -571,10 +606,12 @@ func sdTrace(sd *reportSD) string {
 	return sd.Trace
 }
 
-// importReportAttachments fetches every referenced attachment exactly once.
-// Refs come from emitResult's walk (stage-level AND per-step).
-func importReportAttachments(ctx context.Context, loc *Location, out *Output,
-	rep *ImportReport, bud *budget, opts Options, refs map[string]bool) error {
+// importReportAttachments fetches every referenced attachment exactly
+// once. Refs come from emitResult's walk (stage-level AND per-step).
+// Journal-skipped attachments are never re-fetched.
+func importReportAttachments(ctx context.Context, loc *Location, em *Emitter,
+	opts Options, refs map[string]bool) error {
+	rep := em.Report()
 	names := make([]string, 0, len(refs))
 	for n := range refs {
 		names = append(names, n)
@@ -582,6 +619,9 @@ func importReportAttachments(ctx context.Context, loc *Location, out *Output,
 	sort.Strings(names)
 	for _, name := range names {
 		p := reportAttachDir + "/" + name
+		if em.Skip(p) {
+			continue // resumed: the attachment's batch already landed
+		}
 		data, size, over, err := loc.ReadFileGated(ctx, p, opts.MaxAttachmentBytes)
 		if err != nil {
 			if isMissing(err) {
@@ -594,10 +634,9 @@ func importReportAttachments(ctx context.Context, loc *Location, out *Output,
 			rep.addSkip(name, size, opts.MaxAttachmentBytes)
 			continue // skip + record, never fatal
 		}
-		if berr := bud.add(name, int64(len(data))); berr != nil {
-			return berr
+		if aerr := em.Add(p, ingest.FileInput{Name: name, Content: data}); aerr != nil {
+			return aerr
 		}
-		out.Files = append(out.Files, ingest.FileInput{Name: name, Content: data})
 		rep.Attachments++
 	}
 	return nil
@@ -635,9 +674,11 @@ func environmentPropertiesFromWidget(data []byte) ([]byte, bool) {
 // importReportWidgets converts the run-level widgets. A widget that is
 // MISSING (404 / absent archive entry) was never written upstream — fine.
 // A widget that is UNAVAILABLE (transport error, 5xx) must not read as
-// absent: it lands in Report.Warnings (review fix 7).
-func importReportWidgets(ctx context.Context, loc *Location, out *Output,
-	rep *ImportReport, bud *budget, opts Options) error {
+// absent: it lands in Report.Warnings (review fix 7). Emitted widget
+// files carry stable journal keys ("widgets/<name>") so a resumed run
+// does not re-ship them.
+func importReportWidgets(ctx context.Context, loc *Location, out *Output, em *Emitter, opts Options) error {
+	rep := em.Report()
 	readWidget := func(name string) ([]byte, error) {
 		data, err := loc.ReadFile(ctx, widgetsDir+"/"+name, opts.MaxFileBytes)
 		if err != nil && !isMissing(err) {
@@ -647,40 +688,41 @@ func importReportWidgets(ctx context.Context, loc *Location, out *Output,
 	}
 	// Executor: single-object executor.json (older reports) or the
 	// executors.json array (current) — latest buildOrder wins.
-	if data, err := readWidget("executor.json"); err == nil {
-		if berr := bud.add("executor.json", int64(len(data))); berr != nil {
-			return berr
-		}
-		out.Files = append(out.Files, ingest.FileInput{Name: "executor.json", Content: data})
-	} else if data, err := readWidget("executors.json"); err == nil {
-		var list []json.RawMessage
-		if jerr := json.Unmarshal(data, &list); jerr == nil && len(list) > 0 {
-			best, order := -1, int64(-1)
-			for i, raw := range list {
-				var ex struct {
-					BuildOrder int64 `json:"buildOrder"`
+	if !em.Skip(widgetsDir + "/executor.json") {
+		if data, err := readWidget("executor.json"); err == nil {
+			if aerr := em.Add(widgetsDir+"/executor.json", ingest.FileInput{Name: "executor.json", Content: data}); aerr != nil {
+				return aerr
+			}
+		} else if data, err := readWidget("executors.json"); err == nil {
+			var list []json.RawMessage
+			if jerr := json.Unmarshal(data, &list); jerr == nil && len(list) > 0 {
+				best, order := -1, int64(-1)
+				for i, raw := range list {
+					var ex struct {
+						BuildOrder int64 `json:"buildOrder"`
+					}
+					if json.Unmarshal(raw, &ex) == nil && ex.BuildOrder > order {
+						best, order = i, ex.BuildOrder
+					}
 				}
-				if json.Unmarshal(raw, &ex) == nil && ex.BuildOrder > order {
-					best, order = i, ex.BuildOrder
+				if best < 0 {
+					best = 0
+				}
+				content := list[best]
+				if aerr := em.Add(widgetsDir+"/executor.json", ingest.FileInput{Name: "executor.json", Content: content}); aerr != nil {
+					return aerr
 				}
 			}
-			if best < 0 {
-				best = 0
-			}
-			content := list[best]
-			if berr := bud.add("executor.json", int64(len(content))); berr != nil {
-				return berr
-			}
-			out.Files = append(out.Files, ingest.FileInput{Name: "executor.json", Content: content})
 		}
 	}
 	// Environment: array of {name, values[]} → environment.properties.
-	if data, err := readWidget("environment.json"); err == nil {
-		if content, ok := environmentPropertiesFromWidget(data); ok {
-			if berr := bud.add("environment.properties", int64(len(content))); berr != nil {
-				return berr
+	if !em.Skip(widgetsDir + "/environment.json") {
+		if data, err := readWidget("environment.json"); err == nil {
+			if content, ok := environmentPropertiesFromWidget(data); ok {
+				if aerr := em.Add(widgetsDir+"/environment.json", ingest.FileInput{Name: "environment.properties", Content: content}); aerr != nil {
+					return aerr
+				}
 			}
-			out.Files = append(out.Files, ingest.FileInput{Name: "environment.properties", Content: content})
 		}
 	}
 	// Summary: report name + run timing (statistic deliberately ignored —

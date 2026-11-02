@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -247,15 +248,21 @@ var anchorRe = regexp.MustCompile(`(?i)<a\s[^>]*href\s*=\s*(?:"([^"]*)"|'([^']*)
 
 // parseListing extracts directory entries from a listing page. ok=false
 // means "this body is not a listing" (no usable anchors under the base).
+// Entry sizes are best-effort: Apache/nginx autoindex pages carry a
+// size cell after each anchor ("1.2K" / "344"), and parseListingSize
+// rejects date/time tokens ("2024-01-15", "12:34") — entries without
+// a parseable size keep Size=-1 (unknown until opened).
 func parseListing(body []byte, base *url.URL) ([]FileInfo, bool) {
 	dirPath := base.Path
 	if !strings.HasSuffix(dirPath, "/") {
 		dirPath += "/"
 	}
+	s := string(body)
+	matches := anchorRe.FindAllStringSubmatchIndex(s, -1)
 	var out []FileInfo
 	seen := map[string]bool{}
-	for _, m := range anchorRe.FindAllStringSubmatch(string(body), -1) {
-		href := firstNonEmptyStr(m[1], m[2], m[3])
+	for mi, m := range matches {
+		href := firstNonEmptyStr(submatch(s, m, 1), submatch(s, m, 2), submatch(s, m, 3))
 		href = strings.TrimSpace(href)
 		if href == "" || strings.HasPrefix(href, "#") ||
 			strings.HasPrefix(href, "mailto:") || strings.HasPrefix(href, "javascript:") {
@@ -284,9 +291,66 @@ func parseListing(body []byte, base *url.URL) ([]FileInfo, bool) {
 			continue
 		}
 		seen[name] = true
-		out = append(out, FileInfo{Path: name, IsDir: isDir, Size: -1})
+		entry := FileInfo{Path: name, IsDir: isDir, Size: -1}
+		// Size cell: the text between this anchor and the next one holds
+		// the entry's metadata row (tags stripped first — apache table
+		// cells glue the size to markup); the first parseable size token
+		// wins, and date/time tokens never parse.
+		regionEnd := len(s)
+		if mi+1 < len(matches) {
+			regionEnd = matches[mi+1][0]
+		}
+		region := listingTagRe.ReplaceAllString(s[m[1]:regionEnd], " ")
+		for _, f := range strings.Fields(region) {
+			if n, ok := parseListingSize(f); ok {
+				entry.Size = n
+				break
+			}
+		}
+		out = append(out, entry)
 	}
 	return out, len(out) > 0
+}
+
+// submatch extracts one submatch's text from an index-based match.
+func submatch(s string, m []int, group int) string {
+	if len(m) < 2*group+2 || m[2*group] < 0 {
+		return ""
+	}
+	return s[m[2*group]:m[2*group+1]]
+}
+
+// listingTagRe strips markup from a listing metadata region so size
+// tokens are reachable (apache cells glue sizes to tags).
+var listingTagRe = regexp.MustCompile(`(?i)<[^>]*>`)
+
+// parseListingSize parses one listing size cell ("344", "1.2K", "3M",
+// "512B") to bytes. Date/time tokens ("2024-01-15", "12:34", "-") do
+// not parse — a cell that is not an unambiguous size keeps the entry
+// size unknown, never a guessed number.
+func parseListingSize(tok string) (int64, bool) {
+	tok = strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(tok, ","), "B"), "b"))
+	if tok == "" || tok == "-" {
+		return 0, false
+	}
+	mult := int64(1)
+	switch tok[len(tok)-1] {
+	case 'K', 'k':
+		mult, tok = 1<<10, tok[:len(tok)-1]
+	case 'M', 'm':
+		mult, tok = 1<<20, tok[:len(tok)-1]
+	case 'G', 'g':
+		mult, tok = 1<<30, tok[:len(tok)-1]
+	}
+	if tok == "" {
+		return 0, false
+	}
+	var n float64
+	var err error
+	if n, err = strconv.ParseFloat(tok, 64); err != nil || n < 0 {
+		return 0, false
+	}
+	return int64(n * float64(mult)), true
 }
 
 func firstNonEmptyStr(ss ...string) string {
