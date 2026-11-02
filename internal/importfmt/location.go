@@ -78,10 +78,15 @@ func (o Options) withDefaults() Options {
 		o.MaxWalkDepth = 64
 	}
 	if o.MaxFiles <= 0 {
-		o.MaxFiles = 10000
+		// Real integration suites: 10k+ case files plus attachments (a
+		// first real-world import died at 10,001). Generous headroom —
+		// the BYTES caps remain the meaningful guard.
+		o.MaxFiles = 200_000
 	}
 	if o.MaxTotalBytes <= 0 {
-		o.MaxTotalBytes = 512 << 20
+		// Large suites carry video/diff attachments; 512MiB was tight.
+		// Typed errors name the limit; CLI flags override.
+		o.MaxTotalBytes = 8 << 30
 	}
 	if o.HTTPClient == nil {
 		o.HTTPClient = &http.Client{Timeout: o.RequestTimeout}
