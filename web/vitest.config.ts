@@ -8,6 +8,7 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   test: {
+    setupFiles: ['tests/setup.ts'],
     environment: 'jsdom',
     include: ['tests/**/*.spec.ts'],
     // 5s defaults flake on loaded machines and CI-class runners (the
