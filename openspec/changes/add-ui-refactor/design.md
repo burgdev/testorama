@@ -56,6 +56,27 @@ are CONCURRENT — see Implementation notes). The mix:
   fetch/XHR remap, title writes, scroll locks, CSS bleed, localStorage
   keys, listener teardown — and single-instance stays the hard wall.
 
+**D0.4 — Report styles: a /report/{style}/ namespace (user decision,
+round 4).** Styles are short, meaningful, extensible nouns:
+- `/testruns/{id}/report/testorama/` — OUR composed view (the DEFAULT):
+  no hash -> full report with test selection (tree sidebar on the
+  results-tree API + list + detail, Awesome-like); `#rid` -> the FULL
+  report with that test selected (Awesome's own hash semantic — parity
+  by construction); `?layout=single#rid` -> detail-only (the pane
+  component standalone). Tabs: Overview (setup / run steps / teardown —
+  all three stage groups + attachments inline), History (ours, with the
+  D6 dimension filters), Retries, Metrics, Attachments.
+- `/testruns/{id}/report/awesome/` — the vendored web-awesome app
+  (today's mount, relocated; always available — free, Allure-first).
+- Future styles are additive (`table`, `agent`, ...) — each a route
+  segment, never a fork.
+- Base `/testruns/{id}/report/` -> artifact takeover wins, else the
+  testorama style.
+- `/testruns/{id}/report/compare/#rid` — dev-only parity page: Awesome
+  and ours side-by-side, same hash (two frames; trivially removable).
+One implementation, three mounts: pane, dialog, and the testorama
+style share the composed components.
+
 **D0.3 — Composed viewer is the product direction (user decision, round 3).
 ** The long game: OUR report surfaces are composed from
 `@allurereport/web-components` (the hard rendering parts — primitives,

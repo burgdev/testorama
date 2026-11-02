@@ -128,3 +128,32 @@ builder and metrics) driving server-side result filtering.
 - **WHEN** the History tab filters `platform=android`
 - **THEN** only results with that label are listed, filtered
   server-side
+
+### Requirement: Report styles namespace
+
+The report mount MUST expose styles as route segments:
+`/report/testorama/` (composed view, the default) and
+`/report/awesome/` (the vendored app). The base path MUST serve an
+uploaded artifact when present, else the testorama style. Hash
+semantics MUST match: no hash -> full report with selection; `#rid` ->
+full report with that test selected; `?layout=single#rid` -> detail
+only. The testorama style MUST render all three stage groups (setup,
+run steps, teardown) with attachments, and tabs for History
+(dimension-filtered), Retries, Metrics, and Attachments.
+
+#### Scenario: Style routing
+
+- **WHEN** `/report/testorama/` and `/report/awesome/` are opened
+- **THEN** each renders its style; future styles may join the namespace
+  without touching the others
+
+#### Scenario: Hash parity
+
+- **WHEN** the same `#rid` opens in both styles
+- **THEN** both show the full report with that test selected
+
+#### Scenario: Setup and teardown render
+
+- **WHEN** a result has beforeStages or afterStages
+- **THEN** the testorama style renders them as first-class sections
+  alongside run steps
