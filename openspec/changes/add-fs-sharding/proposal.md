@@ -20,3 +20,15 @@ scale (comfortable).
 
 ### New Capabilities
 - `fs-sharding`: 2-hex fanout for the filesystem blob store
+
+## Why 256 leaf dirs (the math)
+
+2 hex chars = 16^2 = 256 shards. Leaf size at scale: 18M blobs -> ~71k/leaf;
+100M blobs -> ~390k/leaf (still fine — Docker registry runs petabytes this way;
+git runs billions of loose objects with the same single-level fanout). Deeper
+fanout (ab/cd/) adds 65k directories to save nothing that matters and complicates
+the walk. Fixed 256 is the sweet spot: bounded leaves, 256-entry top listing,
+one-level GC walk. Positioning: fs comfortably handles tens of millions of
+blobs; beyond that S3 is the designed answer (flat keys, no dir physics).
+storage.blob_leaf_max gauge lands with observability follow-ups so operators
+see growth before it matters.
