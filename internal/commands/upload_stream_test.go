@@ -133,7 +133,7 @@ func (f *fakeStream) run(ctx context.Context, rawURL string, o URLStreamOptions,
 			return nil, err
 		}
 		if onProgress != nil {
-			onProgress(len(names), int64(100 * (i + 1)), names[0])
+			onProgress(len(names), int64(100*(i+1)), names[0])
 		}
 	}
 	return &URLStreamResult{Format: "allure-results", Files: 3, Results: 2, Attachments: 1}, nil
