@@ -1,8 +1,11 @@
 ## 1. Structure
 
 - [ ] 1.1 Nav rename + order (Test cases first, Test runs, Defects, Reports,
-      Settings; Dashboards placeholder); launch->Test runs UI-label mapping (API
-      untouched); glossary line (launch=run alias) in docs
+      Settings; Dashboards placeholder); Live nav item REMOVED (live table covers
+      it); launch->Test runs UI-label mapping (API untouched); glossary line in docs
+- [ ] 1.1b URL slugs: /testruns/, /testcases/, /testreport/{launch}/ (replaces
+      /report-viewer/); legacy paths 308-redirect; deep links (?r=, hash routes)
+      preserved through the rename; metrics presence badge/filter on cases
 - [ ] 1.2 Project landing + top-bar selector prominence
 - [ ] 1.3 Filter builder rewrite: chip pairs + popover (search/checkbox/No-value/
       conditions submenu); power-RSQL mode toggle; saved-filter + URL interplay

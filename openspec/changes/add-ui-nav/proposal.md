@@ -7,10 +7,19 @@ carry TestOps-depth provenance and per-launch health bars.
 
 ## What Changes
 
-- Nav restructure: **Test cases** (renamed from Cases; first item), **Test runs**
-  (UI label for launches — API/DB keep `launch`, documented), **Defects** (renamed
-  view with tabs: Open defects / Queue / Mutes), Reports, Settings; Dashboards slot
-  reserved. TestOps nav order adopted.
+- Nav restructure: **Test cases** (first item), **Test runs**, **Defects** (tabs:
+  Open defects / Queue / Mutes), Reports, Settings; Dashboards slot reserved.
+  **Live nav item REMOVED** (user decision — the live-updating Test runs table
+  covers it; the SSE store stays).
+- **URL vocabulary matches the CLI** (user decision): `/p/{project}/testruns/...`,
+  `/p/{project}/testcases/...`, and the report viewer becomes
+  `/testreport/{launch}/...` (replacing `/report-viewer/`). Legacy paths 308 to
+  the new slugs (links in old reports/comments keep working). API paths keep
+  `launches` (Allure-format lineage, documented alias).
+- **Metrics: no separate nav item in v1** (user decision) — metric presence is a
+  filter/badge on Test cases (`has metrics`), the case detail carries the
+  metrics tab (metric slice 2); a dedicated Metrics/Dashboards view ships with
+  the Dashboards slot later.
 - Project flow: landing screen selecting a project when none in URL (>1 project:
   picker; 1 project: auto-redirect); prominent project selector in the top bar
   (breadcrumb-style, TestOps pattern).
