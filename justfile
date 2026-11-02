@@ -55,6 +55,7 @@ build what="":
 # (internal) dev build — no strip flags, fastest iteration
 [group('build')]
 _build-dev:
+    @mkdir -p "$TMPDIR"
     go build -o bin/testorama ./cmd/testorama
 
 # Web workspace: just web [install|build|test|dev|seed] (default build)
@@ -103,6 +104,7 @@ help:
 # (internal) release-flavor build — dispatcher: just build [dev|release]
 [group('build')]
 _build-release:
+    @mkdir -p "$TMPDIR"
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
 
 # Run all tests (integration-first, race detector on — matches CI).
@@ -139,12 +141,14 @@ _ci-full: _ci
 
 [group('verify')]
 vet:
+    @mkdir -p "$TMPDIR"
     go vet ./...
 
 # Build + vet the COMMITTED tree (post-pathspec-commit gate): the
 # working tree has masked missed files twice — history must always build.
 [group('verify')]
 _check-committed:
+    @mkdir -p "$TMPDIR"
     #!/usr/bin/env bash
     set -euo pipefail
     d="$(mktemp -d "$TMPDIR/commitcheck.XXXXXX")"
@@ -155,6 +159,7 @@ _check-committed:
 # Lint (golangci-lint if installed, otherwise go vet)
 [group('verify')]
 lint:
+    @mkdir -p "$TMPDIR"
     @command -v golangci-lint >/dev/null && golangci-lint run ./... || go vet ./...
 
 # Format every Go file we own (root module + future plugin/sdk modules)
@@ -186,6 +191,7 @@ ci-upload *args:
 # Agent/publish/CI-script integration tests only (spawn a real server)
 [group('verify')]
 e2e: build
+    @mkdir -p "$TMPDIR"
     go test ./cmd/testorama -run '^TestE2E' -count=1 -v -timeout 5m
 
 # Build the container image
@@ -244,6 +250,7 @@ _ci: fmt lint test build
 # The golden test (internal/server/openapi_test.go) fails CI on drift.
 [group('generate')]
 openapi:
+    @mkdir -p "$TMPDIR"
     go run ./cmd/testorama openapi > api/openapi-v1.json
 
 # Regenerate schemas/config.v{major}.json + config.v{major.minor}.json +
@@ -255,6 +262,7 @@ openapi:
 # (config.v{major.minor.patch}.json) are added by `just release`.
 [group('generate')]
 config-schema:
+    @mkdir -p "$TMPDIR"
     go test ./internal/config -run TestSchemaGolden -update-golden
 
 ### demo ### — runnable example suite + live agent lane (openspec: add-demo-examples)
@@ -392,6 +400,8 @@ release *args:
     # first: a newline in an arg could smuggle a fake JUST_ARGS delimiter
     # line and end the heredoc early, so replace() keeps the transport a
     # single line (quotes and $() stay inert inside the quoted heredoc).
+    mkdir -p "$TMPDIR"
+
     read -r -a argv <<'JUST_ARGS'
     {{replace(args, "\n", " ")}}
     JUST_ARGS
