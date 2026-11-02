@@ -64,3 +64,4 @@ Queue additions (approved):
 - add-cli-restructure (SPECCED — absorbs add-cli-flags) — verb groups get/set/triage + admin, two-level help, pflag; dispatch after add-tls frees serve.go
 - add-ui-nav (SPECCED — TestOps-informed nav/project flow/chip filters/defects depth) — after ui-complete + cli-restructure
 - add-link-templates (SPECCED — PoC port: template engine, {var}/{env} settings, link templates) — before add-tracker-integrations (it consumes the engine)
+- add-api-vocabulary (SPECCED, PRIORITY — before ui-nav/cli-restructure so all lanes build on final names) — testrun/testcase rename across API/scopes/events/consumers
