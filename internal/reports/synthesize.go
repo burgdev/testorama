@@ -124,6 +124,13 @@ type Snapshot struct {
 	Policy   HistoryPolicy
 	partial  bool // some attachment blobs are pruned/missing
 	etag     string
+
+	// MetricRefs maps result id → the metrics its attachments extracted
+	// (add-metric-history slice 2): per-result details carry them as a
+	// testorama block so the UI pane + tier-2 augmentation can offer
+	// series views that survive raw pruning. Read-only by convention
+	// (shared with derived per-result snapshots).
+	MetricRefs map[string][]MetricRef
 }
 
 // Partial reports whether synthesis had to degrade (pruned blobs) — the
@@ -249,6 +256,13 @@ func (s *Synthesizer) Build(ctx context.Context, project, testRun string) (*Snap
 		}
 	}
 	if snap.CaseHist, err = st.caseHistory(ctx, caseIDs, 15); err != nil {
+		return nil, err
+	}
+
+	// Metric refs from the metrics table (add-metric-history slice 2):
+	// detection for the pane sparklines + tier-2 augmentation, independent
+	// of attachment blobs (a metric row outlives its pruned blob).
+	if snap.MetricRefs, err = st.metricsForTestRun(ctx, testRun); err != nil {
 		return nil, err
 	}
 
@@ -1226,8 +1240,28 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 		"attachments":  attachments,
 		"order":        r.Seq,
 		"categories":   []any{},
+		// testorama block (add-metric-history slice 2): NOT viewer data —
+		// the vendored build ignores unknown keys. Carries what the UI pane
+		// and the tier-2 shell augmentation need to offer metric series for
+		// THIS result (project + case for deep links; metric refs from the
+		// metrics table, surviving attachment pruning).
+		"testorama": map[string]any{
+			"project": s.Meta.ProjectID,
+			"caseId":  r.CaseID,
+			"metrics": metricRefs(s.MetricRefs[r.ID]),
+		},
 	}
 	return marshal(detail)
+}
+
+// metricRefs returns the result's metric refs as a JSON-safe non-nil
+// slice (absent metrics marshal as [], never null — client code treats
+// the field as always-present).
+func metricRefs(refs []MetricRef) []MetricRef {
+	if refs == nil {
+		return []MetricRef{}
+	}
+	return refs
 }
 
 func errorOf(r *ResultRow) map[string]any {

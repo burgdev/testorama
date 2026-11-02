@@ -1,0 +1,247 @@
+/**
+ * MetricHistoryPanel + MetricSparkline component tests (add-metric-history
+ * slice 2): the fetch/render contract (registry → series → chart prefs),
+ * deep links round-tripping through the URL, and the sparkline's pure-SVG
+ * honesty (no HTML sink for hostile metric names). MetricPlot (echarts
+ * canvas) is stubbed — its option assembly is covered by metricCharts.spec.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
+import MetricSparkline from '@/components/MetricSparkline.vue'
+import type { ChartView, RegistryItem, SeriesResult } from '@/api/types'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+// jsdom lacks matchMedia; MetricPlot → useTheme reads the color-scheme
+// media query at MODULE scope (the component is stubbed, but the import
+// chain still loads it — the mock must be hoisted above the imports).
+vi.mock('@/composables/useTheme', () => ({
+  useTheme: () => ({
+    mode: { value: 'system' as const },
+    resolved: { value: 'light' as const },
+    set: vi.fn(),
+    toggle: vi.fn(),
+  }),
+}))
+
+const registry: RegistryItem[] = [
+  { name: 'boot_ms', type: 'number', units: ['ms'], quarantined: 0, unitConflict: false,
+    cases: 1, points: 12, dense: false, scalar: true, earliestAt: 1, latestAt: 2 },
+  { name: 'battery_v', type: 'number', units: ['v'], quarantined: 0, unitConflict: false,
+    cases: 1, points: 48, dense: true, scalar: false, earliestAt: 1, latestAt: 2 },
+]
+
+function seriesResponse(name: string, groups: { group: string; points: unknown[] }[]): { data: SeriesResult } {
+  return {
+    data: {
+      metric: { ...registry[0], name, points: groups.reduce((n, g) => n + g.points.length, 0) },
+      series: groups.map((g) => ({ group: g.group, points: g.points as never })),
+      runs: null,
+      total: groups.reduce((n, g) => n + g.points.length, 0),
+    },
+  }
+}
+
+const chartView: { data: ChartView } = {
+  data: {
+    name: 'boot_ms',
+    type: 'number',
+    scalar: true,
+    effective: {
+      query: {},
+      option: {
+        tooltip: { trigger: 'axis' },
+        xAxis: { type: 'time' },
+        yAxis: { type: 'value', name: 'boot_ms' },
+        series: [{ type: 'line', name: 'boot_ms', symbol: 'none' }],
+      },
+    },
+    default: { query: {}, option: {} },
+  },
+}
+
+function point(t: number, v: number, dims?: Record<string, string>) {
+  return { capturedAt: t, value: v, unit: 'ms', caseId: 'case-1', testrunId: 'run-1',
+    resultId: 'res-1', ...(dims ? { dims } : {}) }
+}
+
+function testRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', name: 'root', component: { template: '<div />' } }],
+  })
+}
+
+async function mountPanel(query: Record<string, string> = {}, props: Record<string, unknown> = {}) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const router = testRouter()
+  const url = new URLSearchParams(query)
+  await router.push(`/?${url.toString()}`)
+  const wrapper = mount(MetricHistoryPanel, {
+    props: { project: 'demo', ...props },
+    global: {
+      plugins: [pinia, router],
+      stubs: { MetricPlot: { template: '<div class="plot-stub" />' } },
+    },
+  })
+  await flushPromises()
+  return { wrapper, router }
+}
+
+beforeEach(() => {
+  apiMock.mockReset()
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('MetricHistoryPanel', () => {
+  it('fetches registry + series + chart and renders the plot (default first metric)', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/metrics')) return { data: registry }
+      if (path.includes('/metrics/series')) {
+        return seriesResponse('boot_ms', [{ group: '', points: [point(1, 1100), point(2, 1200)] }])
+      }
+      if (path.includes('/chart')) return chartView
+      if (path.includes('/results')) return { data: [] }
+      throw new Error('unexpected fetch ' + path)
+    })
+    const { wrapper } = await mountPanel()
+    expect(apiMock).toHaveBeenCalledTimes(3) // registry, series, chart (no case → no history fetch)
+    const seriesCall = apiMock.mock.calls.find((c) => String(c[0]).includes('/metrics/series'))!
+    expect(String(seriesCall[0])).toContain('name=boot_ms')
+    expect(String(seriesCall[0])).toContain('from=') // 30d default window
+    expect(wrapper.find('[data-testid="metric-picker"]').exists()).toBe(true)
+    expect(wrapper.find('.plot-stub').exists()).toBe(true)
+    expect(wrapper.text()).toContain('boot_ms')
+    expect(wrapper.text()).toContain('2 points')
+  })
+
+  it('case-scoped panel sends the case filter and renders the status strip', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/metrics')) return { data: registry }
+      if (path.includes('/metrics/series')) {
+        return seriesResponse('boot_ms', [{ group: '', points: [point(1, 1100)] }])
+      }
+      if (path.includes('/chart')) return chartView
+      if (path.includes('/results')) {
+        return { data: [
+          { id: 'a', caseId: 'case-1', stableKey: 's', status: 'passed', duration: 1, startMs: 1, stopMs: 2, retryOf: '', isLatest: true, flaky: false, flakyHint: false, seq: 1, createdAt: 10, testrun: { id: 'run-1', lifecycle: 'finished', createdAt: 10 } },
+          { id: 'b', caseId: 'case-1', stableKey: 's', status: 'failed', duration: 1, startMs: 1, stopMs: 2, retryOf: '', isLatest: true, flaky: false, flakyHint: false, seq: 2, createdAt: 20, testrun: { id: 'run-2', lifecycle: 'finished', createdAt: 20 } },
+        ] }
+      }
+      throw new Error('unexpected fetch ' + path)
+    })
+    const { wrapper } = await mountPanel({}, { caseId: 'case-1' })
+    const seriesCall = apiMock.mock.calls.find((c) => String(c[0]).includes('/metrics/series'))!
+    expect(String(seriesCall[0])).toContain('case=case-1')
+    const strip = wrapper.find('[data-testid="metric-status-strip"]')
+    expect(strip.exists()).toBe(true)
+    expect(strip.findAll('.strip-dot').length).toBe(2)
+  })
+
+  it('deep links: name/from/dims/group_by from the URL drive the series query', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/metrics')) return { data: registry }
+      if (path.includes('/metrics/series')) {
+        return seriesResponse('battery_v', [{ group: 'lab', points: [point(1, 3.9, { device: 'SN-42' })] }])
+      }
+      if (path.includes('/chart')) return chartView
+      throw new Error('unexpected fetch ' + path)
+    })
+    const { router } = await mountPanel({ name: 'battery_v', from: '7d', group_by: 'label.env' }, { caseId: 'case-1' })
+    await flushPromises()
+    const seriesCall = apiMock.mock.calls.find((c) => String(c[0]).includes('/metrics/series'))!
+    const url = String(seriesCall[0])
+    expect(url).toContain('name=battery_v')
+    expect(url).toContain('group_by=label.env')
+    expect(router.currentRoute.value.query).toEqual({ name: 'battery_v', from: '7d', group_by: 'label.env' })
+  })
+
+  it('dims multi-select options come from the observed series points', async () => {
+    apiMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/metrics')) return { data: registry }
+      if (path.includes('/metrics/series')) {
+        return seriesResponse('boot_ms', [
+          { group: '', points: [point(1, 1, { device: 'A' }), point(2, 2, { device: 'B' })] },
+        ])
+      }
+      if (path.includes('/chart')) return chartView
+      throw new Error('unexpected fetch ' + path)
+    })
+    const { wrapper } = await mountPanel({}, { caseId: 'case-1' })
+    const dimsSelect = wrapper
+      .findAllComponents({ name: 'Select' })
+      .find((c) => c.props('multiple') === true)
+    expect(dimsSelect).toBeTruthy()
+    const opts = (dimsSelect!.props('options') as { label: string }[]).map((o) => o.label)
+    expect(opts.some((l) => l.startsWith('device=A'))).toBe(true)
+    expect(opts.some((l) => l.startsWith('device=B'))).toBe(true)
+  })
+
+  it('empty registry renders the extraction hint, no plot', async () => {
+    apiMock.mockResolvedValue({ data: [] })
+    const { wrapper } = await mountPanel()
+    expect(wrapper.find('[data-testid="metric-history-panel"]').text()).toContain('No metrics extracted')
+    expect(wrapper.find('.plot-stub').exists()).toBe(false)
+  })
+
+  it('unsafe stored pref falls back to the default and surfaces a notice', async () => {
+    const unsafeChart = JSON.parse(JSON.stringify(chartView)) as typeof chartView
+    unsafeChart.data.effective.option = { series: [{ name: 'function evil()' }] }
+    unsafeChart.data.default.option = chartView.data.effective.option
+    apiMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/metrics')) return { data: registry }
+      if (path.includes('/metrics/series')) {
+        return seriesResponse('boot_ms', [{ group: '', points: [point(1, 1100)] }])
+      }
+      if (path.includes('/chart')) return unsafeChart
+      throw new Error('unexpected fetch ' + path)
+    })
+    const { wrapper } = await mountPanel({}, { caseId: 'case-1' })
+    expect(wrapper.find('.pref-note').text()).toContain('default applied')
+    expect(wrapper.find('.plot-stub').exists()).toBe(true) // default pref renders
+  })
+})
+
+describe('MetricSparkline', () => {
+  it('renders value + unit + polyline for a history', () => {
+    const wrapper = mount(MetricSparkline, {
+      props: {
+        name: 'boot_ms',
+        unit: 'ms',
+        points: [
+          { t: 1, v: 1000 },
+          { t: 2, v: 1100 },
+          { t: 3, v: 1234 },
+        ],
+        highlightAt: [3],
+      },
+    })
+    expect(wrapper.find('polyline').attributes('points')).toBeTruthy()
+    expect(wrapper.text()).toContain('1,234')
+    expect(wrapper.text()).toContain('ms')
+    expect(wrapper.findAll('circle').length).toBe(1) // this run's point
+  })
+
+  it('hostile metric name renders as text, never as markup', () => {
+    const wrapper = mount(MetricSparkline, {
+      props: { name: '<img src=x onerror=alert(1)>', points: [{ t: 1, v: 1 }, { t: 2, v: 2 }] },
+    })
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.find('.spark-name').text()).toContain('<img')
+  })
+
+  it('single point: honest first-point note instead of a fake trend', () => {
+    const wrapper = mount(MetricSparkline, {
+      props: { name: 'boot_ms', points: [{ t: 1, v: 1 }] },
+    })
+    expect(wrapper.find('polyline').exists()).toBe(false)
+    expect(wrapper.text()).toContain('first point')
+  })
+})

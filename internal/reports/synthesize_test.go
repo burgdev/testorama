@@ -712,7 +712,14 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 	}
 
 	// Retention prunes the blob: explicit placeholders, never fabricated.
-	if err := os.Remove(filepath.Join(e.st.Root(), filepath.FromSlash(ref))); err != nil {
+	// The fs blob store fans content-addressed keys out one level
+	// (blobs/{hash[:2]}/{hash} — add-fs-sharding), so the on-disk path of
+	// the blobs/{hash} ref is the sharded one.
+	onDisk := filepath.FromSlash(ref)
+	if rest, ok := strings.CutPrefix(onDisk, "blobs/"); ok && len(rest) == 64 {
+		onDisk = filepath.Join("blobs", rest[:2], rest)
+	}
+	if err := os.Remove(filepath.Join(e.st.Root(), onDisk)); err != nil {
 		t.Fatalf("prune blob: %v", err)
 	}
 	snap = e.build(testRun)

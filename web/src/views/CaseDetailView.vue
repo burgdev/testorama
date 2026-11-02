@@ -8,7 +8,7 @@
  * legend; hover/touch a dot for the run's detail).
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
@@ -19,9 +19,11 @@ import StatusLabel from '@/components/StatusLabel.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
 const route = useRoute()
+const router = useRouter()
 const toast = useToastStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
@@ -156,6 +158,16 @@ const flakyLabel = computed(() =>
       ? 'flaky'
       : '',
 )
+
+// --- tabs: Overview | Metrics (add-metric-history slice 2) --------------------
+// The Metrics tab hosts the plot panel (deep link: ?tab=metrics; the
+// standalone route /testcases/{id}/metrics renders the same panel for
+// sharing + the tier-2 iframe).
+type CaseTab = 'overview' | 'metrics'
+const tab = computed<CaseTab>(() => (route.query.tab === 'metrics' ? 'metrics' : 'overview'))
+function setTab(t: CaseTab) {
+  router.replace({ query: t === 'overview' ? {} : { tab: t } })
+}
 </script>
 
 <template>
@@ -283,102 +295,146 @@ const flakyLabel = computed(() =>
         </button>
       </form>
 
-      <div class="chart-card">
-        <div class="card-title-row">
-          <h2 class="card-title">
-            Runs over time
-          </h2>
-          <p
-            v-if="history.length"
-            class="card-sub tor-nums"
-          >
-            {{ history.length }} run{{ history.length === 1 ? '' : 's' }} · oldest → newest
-          </p>
-        </div>
-        <p
-          v-if="!history.length"
-          class="empty-note"
+      <!-- tabs: Overview | Metrics (roving tabindex pattern like the pane) -->
+      <div
+        class="ctabs"
+        role="tablist"
+        aria-label="Case sections"
+      >
+        <button
+          class="ctab"
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'overview'"
+          data-testid="case-tab-overview"
+          @click="setTab('overview')"
         >
-          No retained results yet.
-        </p>
-        <div
-          v-else
-          class="runstrip-wrap"
-          data-testid="case-run-strip"
+          Overview
+        </button>
+        <button
+          class="ctab"
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'metrics'"
+          data-testid="case-tab-metrics"
+          @click="setTab('metrics')"
         >
-          <div
-            class="runstrip"
-            role="img"
-            :aria-label="`${history.length} runs, oldest to newest: ${history.map((h) => h.status).join(', ')}`"
-          >
-            <template
-              v-for="(p, i) in strip"
-              :key="p.run.id"
-            >
-              <span
-                class="run-dot"
-                :class="p.run.status"
-                :style="{ left: `${(p.frac * 100).toFixed(2)}%` }"
-                :title="runTitle(i)"
-                :data-status="p.run.status"
-                @mouseenter="hovered = i"
-                @mouseleave="hovered = null"
-              />
-            </template>
-          </div>
-          <p class="runstrip-edge tor-nums">
-            {{ absTime(strip[0]?.run.createdAt ?? 0) }} · {{ absTime(strip.at(-1)?.run.createdAt ?? 0) }}
-          </p>
-        </div>
+          Metrics
+        </button>
+        <router-link
+          v-if="tab === 'metrics'"
+          class="ctab-open"
+          :to="{ name: 'case-metrics', params: { project, caseId } }"
+        >
+          open standalone ↗
+        </router-link>
       </div>
 
-      <div class="timeline-card">
-        <h2 class="card-title">
-          History <span class="tor-nums">{{ history.length }}</span>
-        </h2>
-        <EmptyState
-          v-if="!history.length"
-          title="No history"
-          hint="This case has no retained results."
-        />
-        <ul
-          v-else
-          class="timeline"
-          data-testid="case-history"
-        >
-          <li
-            v-for="h in history"
-            :key="h.id"
-            class="trow"
-            :data-result="h.id"
+      <template v-if="tab === 'overview'">
+        <div class="chart-card">
+          <div class="card-title-row">
+            <h2 class="card-title">
+              Runs over time
+            </h2>
+            <p
+              v-if="history.length"
+              class="card-sub tor-nums"
+            >
+              {{ history.length }} run{{ history.length === 1 ? '' : 's' }} · oldest → newest
+            </p>
+          </div>
+          <p
+            v-if="!history.length"
+            class="empty-note"
           >
-            <StatusLabel :status="h.status" />
-            <div class="tmain">
-              <router-link
-                class="ttestrun tor-mono"
-                :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.testrun.id } }"
-                :title="h.testrun.title || h.testrun.externalRef || h.testrun.id"
-              >{{ h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14) }}</router-link>
-              <span
-                v-if="h.message"
-                class="tmsg"
-                :title="h.message"
-              >{{ h.message }}</span>
-              <span
-                v-if="h.retryOf"
-                class="tbadge"
-              >retry</span>
-              <span
-                v-if="!h.isLatest"
-                class="tbadge"
-              >superseded</span>
+            No retained results yet.
+          </p>
+          <div
+            v-else
+            class="runstrip-wrap"
+            data-testid="case-run-strip"
+          >
+            <div
+              class="runstrip"
+              role="img"
+              :aria-label="`${history.length} runs, oldest to newest: ${history.map((h) => h.status).join(', ')}`"
+            >
+              <template
+                v-for="(p, i) in strip"
+                :key="p.run.id"
+              >
+                <span
+                  class="run-dot"
+                  :class="p.run.status"
+                  :style="{ left: `${(p.frac * 100).toFixed(2)}%` }"
+                  :title="runTitle(i)"
+                  :data-status="p.run.status"
+                  @mouseenter="hovered = i"
+                  @mouseleave="hovered = null"
+                />
+              </template>
             </div>
-            <span class="tmeta tor-nums">
-              {{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}
-            </span>
-          </li>
-        </ul>
-      </div>
+            <p class="runstrip-edge tor-nums">
+              {{ absTime(strip[0]?.run.createdAt ?? 0) }} · {{ absTime(strip.at(-1)?.run.createdAt ?? 0) }}
+            </p>
+          </div>
+        </div>
+
+        <div class="timeline-card">
+          <h2 class="card-title">
+            History <span class="tor-nums">{{ history.length }}</span>
+          </h2>
+          <EmptyState
+            v-if="!history.length"
+            title="No history"
+            hint="This case has no retained results."
+          />
+          <ul
+            v-else
+            class="timeline"
+            data-testid="case-history"
+          >
+            <li
+              v-for="h in history"
+              :key="h.id"
+              class="trow"
+              :data-result="h.id"
+            >
+              <StatusLabel :status="h.status" />
+              <div class="tmain">
+                <router-link
+                  class="ttestrun tor-mono"
+                  :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.testrun.id } }"
+                  :title="h.testrun.title || h.testrun.externalRef || h.testrun.id"
+                >{{ h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14) }}</router-link>
+                <span
+                  v-if="h.message"
+                  class="tmsg"
+                  :title="h.message"
+                >{{ h.message }}</span>
+                <span
+                  v-if="h.retryOf"
+                  class="tbadge"
+                >retry</span>
+                <span
+                  v-if="!h.isLatest"
+                  class="tbadge"
+                >superseded</span>
+              </div>
+              <span class="tmeta tor-nums">
+                {{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}
+              </span>
+            </li>
+          </ul>
+        </div>
+      </template>
+
+      <MetricHistoryPanel
+        v-else
+        :project="project"
+        :case-id="caseId"
+        data-testid="case-metrics-tab"
+      />
     </template>
   </section>
 </template>
@@ -498,6 +554,40 @@ const flakyLabel = computed(() =>
 }
 .muteform label:not(.until) .minput {
   min-width: 320px;
+}
+.ctabs {
+  display: flex;
+  gap: var(--tor-space-1);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.ctab {
+  appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.ctab:hover {
+  color: var(--color-text-primary);
+}
+.ctab[aria-selected='true'] {
+  color: var(--color-nav-item-text-active);
+  border-bottom-color: var(--color-nav-item-text-active);
+  font-weight: 500;
+}
+.ctab-open {
+  align-self: center;
+  margin-left: auto;
+  font-size: var(--tor-text-xs);
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.ctab-open:hover {
+  text-decoration: underline;
 }
 .chart-card,
 .timeline-card {

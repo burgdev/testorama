@@ -79,15 +79,16 @@ func resultSnapshot(snap *Snapshot, resultID string) (*Snapshot, error) {
 	meta.Title = firstNonEmpty(r.Name, r.CaseName, resultID)
 
 	out := &Snapshot{
-		Meta:     &meta,
-		Results:  attempts,
-		Latest:   []ResultRow{*r},
-		byID:     map[string]*ResultRow{},
-		retries:  map[string]int{},
-		Trend:    snap.Trend,
-		CaseHist: map[string][]CaseHistoryItem{r.CaseID: snap.CaseHist[r.CaseID]},
-		Policy:   snap.Policy,
-		partial:  snap.partial, // refined below: only this case's attachments matter
+		Meta:       &meta,
+		Results:    attempts,
+		Latest:     []ResultRow{*r},
+		byID:       map[string]*ResultRow{},
+		retries:    map[string]int{},
+		Trend:      snap.Trend,
+		CaseHist:   map[string][]CaseHistoryItem{r.CaseID: snap.CaseHist[r.CaseID]},
+		Policy:     snap.Policy,
+		MetricRefs: snap.MetricRefs, // read-only share (slice2: pane + augmentation)
+		partial:    snap.partial,    // refined below: only this case's attachments matter
 	}
 	for i := range attempts {
 		out.byID[attempts[i].ID] = &attempts[i]

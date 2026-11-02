@@ -187,6 +187,99 @@ export interface ResultDetail {
   retries: { id: string; name?: string; status: string; start: number; duration: number }[]
   breadcrumbs: string[][]
   attachments: { used?: boolean; link: ViewerAttachmentLink }[]
+  /** Testorama annotation (add-metric-history slice 2): metric refs for
+   *  THIS result from the metrics table — survives attachment pruning. */
+  testorama?: TestoramaBlock
+}
+
+/** metric registry items — GET /api/v1/projects/{p}/metrics (add-metric-history) */
+export interface RegistryItem {
+  name: string
+  type: string
+  units?: string[] | null
+  quarantined: number
+  unitConflict: boolean
+  cases: number
+  points: number
+  dense: boolean
+  scalar: boolean
+  earliestAt: number
+  latestAt: number
+}
+
+export interface SeriesPoint {
+  capturedAt: number
+  value?: number
+  valueStr?: string
+  unit?: string
+  quarantine?: boolean
+  caseId: string
+  testrunId: string
+  resultId: string
+  dims?: Record<string, string>
+}
+
+export interface SeriesGroup {
+  group: string
+  points: SeriesPoint[]
+}
+
+export interface RunSummary {
+  testrunId: string
+  caseId: string
+  name: string
+  unit?: string
+  count: number
+  min?: number
+  max?: number
+  mean?: number
+  p95?: number
+  firstAt: number
+  lastAt: number
+}
+
+/** GET /api/v1/projects/{p}/metrics/series — one filtered series query */
+export interface SeriesResult {
+  metric: RegistryItem
+  groupBy?: string
+  series: SeriesGroup[] | null
+  runs: RunSummary[] | null
+  total: number
+}
+
+export interface ChartQuery {
+  group_by?: string
+  filters?: Record<string, string>
+}
+
+export interface ChartPref {
+  query: ChartQuery
+  /** ECharts option JSON — JSON-safe subset, NOT HTML-safe (see lib/metricCharts) */
+  option: unknown
+}
+
+/** GET /api/v1/projects/{p}/metrics/{name}/chart — stored/default/effective */
+export interface ChartView {
+  name: string
+  type: string
+  scalar: boolean
+  stored?: ChartPref
+  invalid?: boolean
+  effective: ChartPref
+  default: ChartPref
+}
+
+/** one extracted metric ref (the testorama block on viewer result details) */
+export interface MetricRef {
+  name: string
+  unit?: string
+  type: string
+}
+
+export interface TestoramaBlock {
+  project: string
+  caseId: string
+  metrics: MetricRef[]
 }
 
 /** GET /api/v1/projects/{p}/testcases items */
@@ -219,6 +312,13 @@ export interface HistoryItem extends ResultItem {
     verdict?: Verdict
     createdAt: number
   }
+}
+
+export interface MetricHistoryPoint {
+  capturedAt: number
+  value: number
+  state?: string
+  current?: boolean
 }
 
 /** triage surface (spec 12) */

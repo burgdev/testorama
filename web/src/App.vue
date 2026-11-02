@@ -41,6 +41,11 @@ const hasKey = ref(!!storedKey())
 
 /** the topbar filter exists only on routes whose list reads ?filter= */
 const filterable = computed(() => route.meta.filterable === true)
+
+/** embed mode (add-metric-history slice 2): ?embed=1 renders bare content
+ *  — the tier-2 viewer augmentation iframes the metrics page same-origin
+ *  and the app chrome (sidenav/topbar) would eat the small frame. */
+const embedMode = computed(() => route.query.embed === '1')
 const filter = computed(() => (route.query.filter as string) ?? '')
 
 /** one navigation per filter change; a manual edit clears the saved pill
@@ -176,7 +181,19 @@ function onKeyChange() {
     :theme="resolved === 'dark' ? darkTheme : null"
     :theme-overrides="overrides"
   >
-    <div class="shell">
+    <!-- embed mode (?embed=1): the tier-2 iframe mount — content only -->
+    <div
+      v-if="embedMode"
+      class="embed-shell"
+    >
+      <main id="main">
+        <router-view />
+      </main>
+    </div>
+    <div
+      v-else
+      class="shell"
+    >
       <a
         href="#main"
         class="skip-link"
@@ -342,6 +359,9 @@ function onKeyChange() {
 </template>
 
 <style scoped>
+.embed-shell {
+  min-height: 100vh;
+}
 .shell {
   display: grid;
   grid-template-columns: 240px 1fr;

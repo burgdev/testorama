@@ -19,6 +19,7 @@ export interface NavItem {
 const DETAIL_SECTIONS: Record<string, string> = {
   'testrun-detail': 'testruns',
   'case-detail': 'cases',
+  'case-metrics': 'cases',
 }
 
 export function sectionRouteOf(routeName: string): string {

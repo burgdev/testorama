@@ -126,6 +126,42 @@ type TrendPoint struct {
 	Unknown     int64
 }
 
+// MetricRef is one extracted metric a result carried into the metrics
+// table (add-metric-history): the tier-2 shell augmentation and the UI's
+// result pane read these to offer series links + sparklines WITHOUT
+// touching attachment blobs — the refs survive raw pruning.
+type MetricRef struct {
+	ResultID string `json:"-"`
+	Name     string `json:"name"`
+	Unit     string `json:"unit,omitempty"`
+	Type     string `json:"type"`
+}
+
+// metricsForTestRun lists the distinct metric refs per result for one
+// testRun (one indexed read — ix_metric_rows_testrun; the extraction hook
+// wrote them at ingest, pruning never touches this table).
+func (st *store) metricsForTestRun(ctx context.Context, testRun string) (map[string][]MetricRef, error) {
+	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
+		SELECT DISTINCT result_id, name, unit, type
+		FROM metric_rows WHERE testrun_id = ?`), testRun)
+	if err != nil {
+		return nil, fmt.Errorf("reports: load metric refs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string][]MetricRef{}
+	for rows.Next() {
+		var m MetricRef
+		if err := rows.Scan(&m.ResultID, &m.Name, &m.Unit, &m.Type); err != nil {
+			return nil, fmt.Errorf("reports: scan metric ref: %w", err)
+		}
+		out[m.ResultID] = append(out[m.ResultID], m)
+	}
+	for _, ms := range out {
+		sort.Slice(ms, func(i, j int) bool { return ms[i].Name < ms[j].Name })
+	}
+	return out, rows.Err()
+}
+
 // CaseHistoryItem is a case's latest result in some testRun (drives the
 // per-result history view).
 type CaseHistoryItem struct {

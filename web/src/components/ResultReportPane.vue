@@ -15,9 +15,18 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '@/api/client'
-import type { AttachmentInfo, ResultDetail, ResultItem, ViewerStep } from '@/api/types'
+import type {
+  AttachmentInfo,
+  MetricRef,
+  ResultDetail,
+  ResultItem,
+  SeriesResult,
+  ViewerStep,
+} from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
+import { normalizeGroups } from '@/lib/metricCharts'
 import AttachmentChips from './AttachmentChips.vue'
+import MetricSparkline from './MetricSparkline.vue'
 import StatusChip from './StatusChip.vue'
 import StatusLabel from './StatusLabel.vue'
 import TorIcon from './TorIcon.vue'
@@ -44,6 +53,45 @@ let dseq = 0
 const attachments = ref<AttachmentInfo[]>([])
 const attLoading = ref(false)
 
+/** metric history for the case (add-metric-history slice 2): the
+ *  testorama block on the result detail names this result's metrics; the
+ *  sparklines plot the case-scoped series with this run highlighted. */
+interface MetricHistory {
+  ref: MetricRef
+  points: { t: number; v: number }[]
+  highlightAt: number[]
+}
+const metricHistory = ref<MetricHistory[]>([])
+
+async function loadMetrics(tor: ResultDetail['testorama']) {
+  if (!tor?.metrics?.length) {
+    metricHistory.value = []
+    return
+  }
+  const results = await Promise.all(
+    tor.metrics.map(async (m) => {
+      try {
+        const env = await api<{ data: SeriesResult }>(
+          `/api/v1/projects/${encodeURIComponent(props.project)}/metrics/series?` +
+            new URLSearchParams({ name: m.name, case: tor.caseId, limit: '2000' }),
+        )
+        const pts = normalizeGroups(env.data.series).flatMap((g) => g.points)
+        return {
+          ref: m,
+          points: pts
+            .filter((p) => typeof p.value === 'number')
+            .map((p) => ({ t: p.capturedAt, v: p.value as number }))
+            .sort((a, b) => a.t - b.t),
+          highlightAt: pts.filter((p) => p.resultId === props.result.id).map((p) => p.capturedAt),
+        } as MetricHistory
+      } catch {
+        return { ref: m, points: [], highlightAt: [] } as MetricHistory
+      }
+    }),
+  )
+  metricHistory.value = results
+}
+
 // Declared BEFORE the immediate watcher below: its callback resets tab
 // during setup — a declaration below the watch is a TDZ throw once
 // minified ("Cannot access 'h' before initialization").
@@ -65,6 +113,7 @@ async function load() {
     const data = await api<ResultDetail>(`${viewerBase.value}/data/test-results/${props.result.id}.json`)
     if (mySeq !== dseq) return
     detail.value = data
+    void loadMetrics(data.testorama)
   } catch (err) {
     if (mySeq !== dseq) return
     detailError.value = (err as Error).message
@@ -398,6 +447,30 @@ function onTablistKeydown(e: KeyboardEvent) {
               >
                 No test steps information available.
               </p>
+            </section>
+
+            <section
+              v-if="metricHistory.length"
+              class="metrics-sec"
+              aria-label="Metric history"
+            >
+              <h3 class="sec-title">
+                Metrics <span class="tor-nums sec-n">{{ metricHistory.length }}</span>
+              </h3>
+              <div class="metrics-row">
+                <MetricSparkline
+                  v-for="mh in metricHistory"
+                  :key="mh.ref.name"
+                  :name="mh.ref.name"
+                  :unit="mh.ref.unit"
+                  :points="mh.points"
+                  :highlight-at="mh.highlightAt"
+                />
+              </div>
+              <router-link
+                class="metrics-open"
+                :to="{ name: 'case-metrics', params: { project: project, caseId: detail.testorama?.caseId ?? result.caseId } }"
+              >View full series →</router-link>
             </section>
 
             <section
@@ -761,6 +834,22 @@ function onTablistKeydown(e: KeyboardEvent) {
   font-size: var(--tor-text-sm);
 }
 
+/* metric history cards */
+.metrics-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.metrics-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tor-space-2);
+}
+.metrics-open {
+  align-self: flex-start;
+  font-size: var(--tor-text-sm);
+  color: var(--color-link-text);
+}
 /* history / retries rows */
 .rows {
   list-style: none;

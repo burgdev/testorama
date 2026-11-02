@@ -27,7 +27,7 @@
 
 ## 2. Slice 2 — visual (with/after add-ui-shell)
 
-- [ ] 2.1 Plot page: time window, dims multi-select, breakdown-by, status overlay,
+- [x] 2.1 Plot page: time window, dims multi-select, breakdown-by, status overlay,
       deep links; vue-echarts with the stored option JSON
       HARD REQUIREMENT (review F5): the render path MUST sanitize ECharts
       tooltip/formatter HTML — stored prefs are function-safe (JSON-safe
