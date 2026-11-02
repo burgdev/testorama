@@ -17,11 +17,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -44,6 +47,8 @@ func publishCmd(args []string) error {
 	format := fs.String("format", "text", "output: text | json")
 	retries := fs.Int("retries", 4, "upload attempts (exponential backoff, 30s cap)")
 	timeout := fs.Duration("timeout", 5*time.Minute, "per-attempt HTTP timeout")
+	tusThreshold := fs.String("tus-threshold", firstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
+		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
 	fs.Usage = subUsage(fs, "testorama upload --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]",
 		"testorama upload --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
 		"testorama upload --format json --report-url https://reports.acme.test/42")
@@ -63,6 +68,10 @@ func publishCmd(args []string) error {
 	if *retries < 1 {
 		return errors.New("upload: --retries must be ≥ 1")
 	}
+	tusLimit, terr := tusThresholdFromFlag(*tusThreshold)
+	if terr != nil {
+		return fmt.Errorf("upload: %w", terr)
+	}
 	root, err := filepath.Abs(*resultsDir)
 	if err != nil {
 		return err
@@ -71,10 +80,23 @@ func publishCmd(args []string) error {
 		return fmt.Errorf("upload: results dir %s is not a directory", root)
 	}
 
+	// tus routing (openspec add-tus-uploads): files above the threshold
+	// leave the batch lane. With none above, the batch lane runs exactly
+	// as before — zero behavior change below the threshold.
+	big, small, perr := partitionByThreshold(root, tusLimit)
+	if perr != nil {
+		return perr
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	cl := newClient(*apiURL, *apiKey, *timeout)
+	if len(big) > 0 {
+		return publishTUS(ctx, cl, root, *project, *testRunRef, *title,
+			*reportURL, *format, *retries, big, small)
+	}
+
 	q := url.Values{}
 	if *title != "" {
 		q.Set("title", *title)
@@ -239,4 +261,343 @@ func zipDirStream(ctx context.Context, root, reportURL string) (io.Reader, error
 		_ = pw.Close()
 	}()
 	return pr, nil
+}
+
+// partitionByThreshold splits a results dir's regular files by the tus
+// routing threshold (openspec add-tus-uploads): files strictly above it
+// upload resumably; the rest stay on the batch lane. Sorted for
+// determinism.
+func partitionByThreshold(root string, threshold int64) (big, small []string, err error) {
+	err = filepath.WalkDir(root, func(p string, d os.DirEntry, werr error) error {
+		if werr != nil || !d.Type().IsRegular() {
+			return nil
+		}
+		rel, rerr := filepath.Rel(root, p)
+		if rerr != nil {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		if threshold > 0 {
+			if info, ierr := d.Info(); ierr == nil && info.Size() > threshold {
+				big = append(big, rel)
+				return nil
+			}
+		}
+		small = append(small, rel)
+		return nil
+	})
+	sort.Strings(big)
+	sort.Strings(small)
+	return big, small, err
+}
+
+// publishTUS is the tus-routed upload lane: resolve the testrun
+// idempotently (the batch lane's X-Testrun-Ref auto-resolution replaced by
+// an explicit create), batch the small files against the testrun-SCOPED
+// upload path (never auto-finishes — the tus uploads and the explicit
+// finish own the lifecycle), upload each big file resumably, then finish.
+//
+// Ordering matters: results land before big attachments (the tus
+// completion consumer links an upload only to already-ingested results).
+// Output parity with the batch lane: the last JSON line is a
+// batchResult-shaped object carrying the POST-FINISH lifecycle/verdict;
+// tus progress events precede it. Exit codes match the batch lane (1
+// upload/finish failure, 2 server-unreachable).
+func publishTUS(ctx context.Context, cl *client, root, project, ref, title, reportURL,
+	format string, retries int, big, small []string) error {
+	ui := cli.New(os.Stdout)
+	pg := &progress{format: format, w: os.Stdout, prefix: "testorama upload"}
+	var spin *cli.Spinner
+	if format != "json" {
+		spin = ui.Spinner("uploading " + root + " (tus lane)")
+	}
+	fail := func(stage string, err error) error {
+		if format != "json" {
+			spin.Stop("upload failed: " + err.Error())
+		}
+		var ae *apiError
+		if errors.As(err, &ae) {
+			return fmt.Errorf("upload: %s: %w", stage, err)
+		}
+		fmt.Fprintln(os.Stderr, "upload: server unreachable: "+err.Error())
+		os.Exit(2)
+		return nil
+	}
+
+	// 1. Idempotent testrun create (201 fresh / 200 reuse — the wire call
+	// the watch lane's prepare uses).
+	lv, status, rerr := resolveTestRun(ctx, cl, project, ref, title)
+	if rerr != nil {
+		return fail("resolve testrun", rerr)
+	}
+	pg.event("testrun", "testrunId", lv.ID, "externalRef", ref, "lifecycle", lv.Lifecycle)
+
+	// The offline journal doubles as the tus location store: a killed
+	// re-run of the SAME command resumes from the server offset.
+	jr, jerr := openJournal(ref)
+	if jerr != nil {
+		return jerr
+	}
+	lane := &tusLane{
+		base: cl.base, apiKey: cl.apiKey, project: project, testRunID: lv.ID,
+		pg: pg, journal: jr, tty: format != "json" && cliTTY(os.Stdout),
+		retries: retries, // --retries governs the tus attempt budget too (review fix)
+	}
+
+	// 2. Small files batch first (results land before big attachments),
+	// with the executor/report-url merge the batch lane applies. The zip
+	// STREAMS (io.Pipe → chunked body, like the batch lane's zipDirStream —
+	// review fix: the in-memory zip buffered the whole batch, which can
+	// still be hundreds of MB near the threshold); each retry attempt
+	// re-zips from disk (a pipe is single-consumption).
+	var res batchResult
+	haveBatch := false
+	if present := existingFiles(root, small); len(present) > 0 {
+		upPath := "/api/v1/projects/" + url.PathEscape(project) +
+			"/testruns/" + url.PathEscape(lv.ID) + "/uploads"
+		var zipped []string
+		perr := retry(ctx, retries, time.Second, func() error {
+			zs := zipSelectedStream(ctx, root, present, reportURL)
+			err := cl.call(ctx, "POST", upPath, "application/zip", zs, &res, nil)
+			zipped = zs.finish(err)
+			return err
+		})
+		if len(zipped) > 0 {
+			haveBatch = true
+		}
+		if perr != nil {
+			jr.add(zipped) // offline queue: a re-run replays it
+			return fail("batch upload", perr)
+		}
+	}
+	if format != "json" {
+		if haveBatch {
+			spin.Stop("uploaded batch " + res.BatchID + "; large files via tus")
+		} else {
+			spin.Stop("large files via tus")
+		}
+	}
+
+	// 3. Big files, one resumable upload each. Result JSONs first (see the
+	// ORDERING note in tus.go — the residual big↔big promotion race is
+	// accepted and documented there). One ref index for the whole round
+	// (per-file scans re-walked the tree — review fix).
+	sort.SliceStable(big, func(i, j int) bool {
+		return strings.HasSuffix(big[i], ".json") && !strings.HasSuffix(big[j], ".json")
+	})
+	refIdx := scanAllResultRefs(root)
+
+	// Liveness while the transfers run (review fix — the flagship case):
+	// the small batch stamped activity once, but a single big transfer can
+	// outlast the server's heartbeat timeout (default 15m); the staleness
+	// finisher would finish the testrun underneath the upload and the
+	// remaining attachments would land on a finished run (or 409 once
+	// closed). The side heartbeater beats until the last transfer returns;
+	// interval from tusHeartbeatInterval (env TESTORAMA_TUS_HEARTBEAT,
+	// default 60s — watch/run reuse their --heartbeat flag instead).
+	beat := func(bctx context.Context) {
+		if err := cl.callBytes(bctx, "POST",
+			"/api/v1/projects/"+url.PathEscape(project)+
+				"/testruns/"+url.PathEscape(lv.ID)+"/heartbeat",
+			"", nil, nil, nil); err != nil {
+			pg.event("warn", "message", "heartbeat failed: "+err.Error())
+			return
+		}
+		pg.event("heartbeat", "at", time.Now().UnixMilli())
+	}
+	var upErr error
+	whileHeartbeat(ctx, tusHeartbeatInterval(), beat, func() {
+		for _, rel := range big {
+			resultFile := ""
+			if refs := refIdx[path.Base(rel)]; len(refs) == 1 {
+				resultFile = refs[0] // explicit linkage; multiple refs: the server's scan links all
+			}
+			if uerr := lane.uploadFile(ctx, root, rel, resultFile); uerr != nil {
+				// The journal keeps the upload location — re-running the same
+				// command resumes from the server offset, not from zero.
+				upErr = fmt.Errorf("file %s failed after retries (re-run to resume): %w", rel, uerr)
+				return
+			}
+		}
+	})
+	if upErr != nil {
+		// Exit-code parity with the batch lane (review fix): tusFail wraps
+		// a known HTTP status in *apiError → exit 1; a plain transport
+		// failure after the retry budget → exit 2 (server unreachable).
+		return fail("tus", upErr)
+	}
+
+	// 4. Explicit finish (executor context rides like the agent lanes).
+	fbody, _ := json.Marshal(map[string]any{"executor": executorFromEnv()})
+	var fin testRunView
+	if ferr := retry(ctx, 5, time.Second, func() error {
+		return cl.callBytes(ctx, "POST",
+			"/api/v1/projects/"+url.PathEscape(project)+
+				"/testruns/"+url.PathEscape(lv.ID)+"/finish",
+			"application/json", fbody, &fin, nil)
+	}); ferr != nil {
+		return fail("finish", ferr)
+	}
+	pg.event("finish", "testrunId", fin.ID, "lifecycle", fin.Lifecycle, "verdict", fin.Verdict)
+
+	// 5. Output parity: batchResult shape carrying the post-finish view.
+	out := batchResult{
+		ProjectID: project, TestRunID: fin.ID, TestRunTitle: fin.Title,
+		ExternalRef: fin.ExternalRef, Lifecycle: fin.Lifecycle, Verdict: fin.Verdict,
+		Counts: fin.Counts, Created: status == http.StatusCreated,
+	}
+	if haveBatch {
+		out.BatchID = res.BatchID
+	}
+	if format == "json" {
+		_ = json.NewEncoder(os.Stdout).Encode(out)
+		return nil
+	}
+	if ui.Styled() {
+		fmt.Printf("testrun %s (%s) %s/%s — %s\n", ui.Dim(out.TestRunID), out.ExternalRef,
+			ui.Status(out.Lifecycle), ui.Status(out.Verdict), ui.CountsLine(cliCounts(out.Counts)))
+	} else {
+		fmt.Printf("testrun %s (%s) %s/%s — %s\n", out.TestRunID, out.ExternalRef,
+			out.Lifecycle, out.Verdict, out.Counts)
+	}
+	if haveBatch {
+		if ui.Styled() {
+			fmt.Printf("batch %s: %s\n", ui.Dim(out.BatchID), ui.CountsLine(cliCounts(out.Counts)))
+		} else {
+			fmt.Printf("batch %s: %s\n", out.BatchID, out.Counts)
+		}
+	}
+	return nil
+}
+
+// existingFiles filters rels to files still present on disk (skipping
+// vanished entries up front keeps the empty-batch skip semantics of the
+// old buffered zip; the last-instant vanishing race is handled inside
+// the stream writer, which skips per entry).
+func existingFiles(root string, rels []string) []string {
+	out := make([]string, 0, len(rels))
+	for _, rel := range rels {
+		if st, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil && st.Mode().IsRegular() {
+			out = append(out, rel)
+		}
+	}
+	return out
+}
+
+// zipStream is a streaming zip of a selected file list (io.Pipe →
+// chunked request body): memory use is O(1) in batch size, matching the
+// batch lane's zipDirStream (review fix: the previous zipSelected
+// buffered the whole batch in a bytes.Buffer). The writer goroutine
+// applies the executor/report-url merge the batch lane applies: a
+// pre-existing executor.json merged with --report-url, or a synthesized
+// one when --report-url is set and none exists (the server stores
+// reportUrl as the testrun's report.url property, link mode — spec 06).
+// finish MUST be called after the request returns, success or failure.
+type zipStream struct {
+	pr     *io.PipeReader
+	pw     *io.PipeWriter
+	done   chan struct{}
+	zipped []string // written only by the goroutine; safe after done closes
+}
+
+// zipSelectedStream starts the stream; the caller passes the *zipStream
+// itself as the request body (it implements io.Reader).
+func zipSelectedStream(ctx context.Context, root string, rels []string, reportURL string) *zipStream {
+	sorted := append([]string(nil), rels...)
+	sort.Strings(sorted)
+	zs := &zipStream{done: make(chan struct{})}
+	zs.pr, zs.pw = io.Pipe()
+	go func() {
+		defer close(zs.done)
+		zw := zip.NewWriter(zs.pw)
+		writeErr := func(err error) {
+			_ = zw.Close()
+			_ = zs.pw.CloseWithError(err)
+		}
+		sawExecutor := false
+		for _, rel := range sorted {
+			if ctx.Err() != nil {
+				writeErr(ctx.Err())
+				return
+			}
+			if filepath.Base(rel) == "executor.json" && reportURL != "" {
+				sawExecutor = true
+				exec := map[string]any{}
+				if raw, rerr := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))); rerr == nil {
+					_ = json.Unmarshal(raw, &exec)
+				}
+				exec["reportUrl"] = reportURL
+				if _, ok := exec["type"]; !ok {
+					exec["type"] = "testorama-publish"
+				}
+				if raw, merr := json.Marshal(exec); merr == nil {
+					if w, cerr := zw.Create(rel); cerr == nil {
+						_, _ = w.Write(raw)
+						zs.zipped = append(zs.zipped, rel)
+					}
+				}
+				continue
+			}
+			f, oerr := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+			if oerr != nil {
+				continue
+			}
+			info, serr := f.Stat()
+			if serr != nil || !info.Mode().IsRegular() {
+				_ = f.Close()
+				continue
+			}
+			hdr, herr := zip.FileInfoHeader(info)
+			if herr != nil {
+				_ = f.Close()
+				continue
+			}
+			hdr.Name = rel
+			hdr.Method = zip.Deflate
+			w, cerr := zw.CreateHeader(hdr)
+			if cerr != nil {
+				_ = f.Close()
+				continue
+			}
+			_, copyErr := io.Copy(w, f)
+			_ = f.Close()
+			if copyErr != nil {
+				// Unlike the buffered form, a mid-entry copy failure cannot
+				// be skipped: the entry is already half-written into the body.
+				writeErr(copyErr)
+				return
+			}
+			zs.zipped = append(zs.zipped, rel)
+		}
+		// Synthesize executor.json when --report-url is set but the results
+		// dir carries none (same merge as the batch lane's zipDirStream).
+		if reportURL != "" && !sawExecutor {
+			exec, _ := json.Marshal(map[string]any{"type": "testorama-publish", "reportUrl": reportURL})
+			if w, cerr := zw.Create("executor.json"); cerr == nil {
+				_, _ = w.Write(exec)
+			}
+		}
+		if err := zw.Close(); err != nil {
+			_ = zs.pw.CloseWithError(err)
+			return
+		}
+		_ = zs.pw.Close()
+	}()
+	return zs
+}
+
+func (z *zipStream) Read(p []byte) (int, error) { return z.pr.Read(p) }
+
+// finish reports the entry list that actually went in (vanished files
+// skipped; the journal replays exactly those) and is safe to call after
+// the request returns, success or failure: a non-nil reqErr unblocks the
+// writer when the body was never consumed (e.g. connect refused before
+// the first byte — the pipe would otherwise block the goroutine forever).
+// Idempotent on an already-closed pipe.
+func (z *zipStream) finish(reqErr error) []string {
+	if reqErr != nil {
+		_ = z.pw.CloseWithError(reqErr)
+	}
+	<-z.done
+	return z.zipped
 }

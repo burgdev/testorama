@@ -67,6 +67,14 @@ server's offset). Smaller files stay on the batch POST. The same flag
 applies to `watch` and `upload`; see
 [Resumable large-artifact uploads](tus-uploads.md).
 
+Long transfers heartbeat: a multi-GB upload blocks the client's flow,
+so the tus lane keeps the test run live on a side heartbeater — `watch`/
+`run` reuse `--heartbeat` (default 60s); `upload` beats every 60s (env
+`TESTORAMA_TUS_HEARTBEAT`). Per-request transport deadlines (dial/TLS
+30s, response headers 120s) keep stalled peers from hanging the lane,
+and `upload --retries` covers the tus attempt budget with batch-lane
+exit-code semantics (1 = API failure, 2 = unreachable).
+
 ## `testo test …` — reads over the v1 API
 
 | Command | What it shows |

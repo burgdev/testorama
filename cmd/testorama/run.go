@@ -63,6 +63,8 @@ func testoRunCmd(args []string) error {
 	timeout := fs.Duration("timeout", 60*time.Second, "per-request HTTP timeout")
 	grace := fs.Duration("grace", 10*time.Second,
 		"window after a forwarded signal before the command is SIGKILLed (the tail flush + finish have their own 2min budget)")
+	tusThreshold := fs.String("tus-threshold", firstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
+		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
 	// The `--` terminator is the child-argv contract: everything after it
 	// is opaque. reorderPositionals preserves the token (pflag stops flag
 	// parsing at it); additionally disabling interspersed parsing once a
@@ -102,6 +104,10 @@ func testoRunCmd(args []string) error {
 	if *grace <= 0 {
 		return usageErr("testo run: --grace must be positive (e.g. 10s)")
 	}
+	tusLimit, terr := tusThresholdFromFlag(*tusThreshold)
+	if terr != nil {
+		return usageErr("testo run: %v", terr)
+	}
 	ref := *testRunRef
 	if ref == "" {
 		ref = "run-" + time.Now().UTC().Format("20060102-150405")
@@ -133,7 +139,8 @@ func testoRunCmd(args []string) error {
 		title: firstNonEmpty(*title, ref), pg: pg, embedded: true,
 		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
 		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
-		uploaded: map[string]string{}, last: map[string]fileSig{},
+		tusThreshold: tusLimit,
+		uploaded:     map[string]string{}, last: map[string]fileSig{},
 		changed: map[string]time.Time{}, pendingSet: map[string]bool{},
 	}
 	prepCtx, prepCancel := context.WithTimeout(sigCtx, 60*time.Second)

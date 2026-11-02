@@ -1,0 +1,650 @@
+// tus_e2e_test.go — real-server e2e for the tus client slice (openspec
+// add-tus-uploads, task 1.3): threshold routing across the upload, watch
+// and run lanes (via:tus vs via:batch events, blob + attachment row +
+// SSE attachment.stored), threshold=0 forcing the batch lane, and the
+// mid-upload SIGKILL → restart resume — offset evidence from the resumed
+// event, the server's staging bytes, and a byte-counting throttling proxy
+// (no full re-upload).
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math/rand"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// tusVideoFixture writes one result JSON declaring a big attachment plus
+// the attachment itself (incompressible random bytes — real video shape).
+func tusVideoFixture(t *testing.T, dir, videoName string, size int64) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "00-video-result.json"), []byte(fmt.Sprintf(
+		`{"name":"records the session","fullName":"Video.session","status":"passed",
+		  "start":1767139200000,"stop":1767139202000,
+		  "attachments":[{"name":"session video","source":%q,"type":"video/mp4"}]}`,
+		videoName)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rng := rand.New(rand.NewSource(42)) //nolint:gosec — fixture bytes, not crypto
+	buf := make([]byte, 1<<20)
+	f, err := os.Create(filepath.Join(dir, videoName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written int64
+	for written < size {
+		n := len(buf)
+		if rem := size - written; rem < int64(n) {
+			n = int(rem)
+		}
+		rng.Read(buf[:n])
+		if _, err := f.Write(buf[:n]); err != nil {
+			t.Fatal(err)
+		}
+		written += int64(n)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// tusSSEWatch subscribes to the server's event stream and forwards every
+// `event:` frame line on the channel — subscribe BEFORE the action and
+// assert async completions (the tus consumer fires after the last PATCH).
+// The topic filter is the star: routing keys (testrun.<id>) are not known
+// before the run creates the testrun; frames are matched by type line.
+func tusSSEWatch(t *testing.T, base string) <-chan string {
+	t.Helper()
+	return tusSSEWatchTopic(t, base, "*")
+}
+
+func tusSSEWatchTopic(t *testing.T, base, topic string) <-chan string {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		base+"/api/v1/events?topics="+url.QueryEscape(topic), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		cancel()
+		t.Fatalf("SSE connect: %v", err)
+	}
+	ch := make(chan string, 16)
+	go func() {
+		defer close(ch)
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			if line := sc.Text(); strings.HasPrefix(line, "event: ") {
+				ch <- line
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		cancel()
+		_ = resp.Body.Close()
+	})
+	return ch
+}
+
+// tusWaitFrame waits for an event line on ch, failing on timeout.
+func tusWaitFrame(t *testing.T, ch <-chan string, want string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.After(timeout)
+	for {
+		select {
+		case line, ok := <-ch:
+			if !ok {
+				t.Fatalf("SSE stream closed before %q", want)
+			}
+			if strings.Contains(line, want) {
+				t.Logf("SSE frame: %s", line)
+				return
+			}
+		case <-deadline:
+			t.Fatalf("no %q SSE frame within %s", want, timeout)
+		}
+	}
+}
+
+// startE2EServerEnvStorage boots the real server like startE2EServer but
+// returns the storage root too, with extra env layered on top (the
+// heartbeat-starvation e2e drives the staleness finisher on test cadence
+// via TESTORAMA_HEARTBEAT_TIMEOUT/TESTORAMA_SWEEP_INTERVAL).
+func startE2EServerEnvStorage(t *testing.T, extraEnv ...string) (base, storage string) {
+	t.Helper()
+	bin := testoramaBin(t)
+	tmp := t.TempDir()
+	storage = filepath.Join(tmp, "store")
+	port := freePort(t)
+	base = "http://127.0.0.1:" + strconv.Itoa(port)
+	cmd := exec.Command(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
+	cmd.Env = append(os.Environ(),
+		"TESTORAMA_AUTH=none",
+		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
+		"TESTORAMA_STORAGE=fs://"+storage,
+		"TESTORAMA_DISK_CAP=1",
+	)
+	cmd.Env = append(cmd.Env, extraEnv...)
+	var logs syncBuf
+	cmd.Stdout = &logs
+	cmd.Stderr = &logs
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start server: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		_ = cmd.Wait()
+	})
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — probe loop
+		if err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return base, storage
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("server never became healthy; logs:\n%s", logs.String())
+	return "", ""
+}
+
+// startE2EServerStorage boots the real server like startE2EServer but
+// returns the storage root too (the resume test observes the tus staging
+// dir: partial bytes = the server's offset, empty = promoted + cleaned).
+func startE2EServerStorage(t *testing.T) (base, storage string) {
+	t.Helper()
+	return startE2EServerEnvStorage(t)
+}
+
+// e2ePeekTestRun reads the testrun's current view ONCE (no polling, no
+// failure) — the mid-flight liveness asserts use it.
+func e2ePeekTestRun(t *testing.T, base, project, ref string) (e2eTestRunItem, bool) {
+	t.Helper()
+	resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50") //nolint:noctx — e2e poll
+	if err != nil {
+		return e2eTestRunItem{}, false
+	}
+	defer resp.Body.Close()
+	var list struct {
+		Data []e2eTestRunItem `json:"data"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&list) != nil {
+		return e2eTestRunItem{}, false
+	}
+	for _, l := range list.Data {
+		if l.ExternalRef == ref {
+			return l, true
+		}
+	}
+	return e2eTestRunItem{}, false
+}
+
+// stagedSizes reports the byte sizes of the files currently staged in the
+// server's tus staging dir (the raw partial upload = the server offset).
+func stagedSizes(t *testing.T, staging string) []int64 {
+	t.Helper()
+	ents, err := os.ReadDir(staging)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		t.Fatal(err)
+	}
+	var out []int64
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), ".info") {
+			continue // the tusd sidecar, not bytes
+		}
+		if info, err := e.Info(); err == nil {
+			out = append(out, info.Size())
+		}
+	}
+	return out
+}
+
+// throttleTUSProxy fronts the server, throttling tus PATCH bodies (step
+// bytes per pause — a "slow link" slow enough to outlast the test-lowered
+// heartbeat timeout, fast enough to finish) and counting the body bytes it
+// forwarded (full-re-upload detection: a resumed run must not re-send
+// confirmed bytes).
+func throttleTUSProxy(t *testing.T, base string, step int, pause time.Duration) (proxyURL string, patchBytes *atomic.Int64) {
+	t.Helper()
+	target, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count atomic.Int64
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(target)
+			if r.Out.Method == http.MethodPatch && strings.Contains(r.Out.URL.Path, "/attachments/upload/") {
+				r.Out.Body = &slowBody{rc: r.Out.Body, count: &count, step: step, pause: pause}
+			}
+		},
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: proxy} //nolint:gosec — test harness, loopback only
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return "http://" + ln.Addr().String(), &count
+}
+
+// slowTUSProxy is throttleTUSProxy's 256 KiB/50 ms preset (≈5 MB/s — the
+// resume test's "flaky link").
+func slowTUSProxy(t *testing.T, base string) (proxyURL string, patchBytes *atomic.Int64) {
+	t.Helper()
+	return throttleTUSProxy(t, base, 256<<10, 50*time.Millisecond)
+}
+
+type slowBody struct {
+	rc    io.ReadCloser
+	count *atomic.Int64
+	step  int
+	pause time.Duration
+	read  int64
+}
+
+func (b *slowBody) Read(p []byte) (int, error) {
+	if len(p) > b.step {
+		p = p[:b.step]
+	}
+	n, err := b.rc.Read(p)
+	b.read += int64(n)
+	b.count.Add(int64(n))
+	if b.read >= int64(b.step) {
+		b.read = 0
+		time.Sleep(b.pause)
+	}
+	return n, err
+}
+
+func (b *slowBody) Close() error { return b.rc.Close() }
+
+// TestE2ETusUploadRouting: an 11 MB attachment declared by a result JSON
+// routes through tus (progress events, via:tus, done with sha256), the
+// small batch lands first, the blob + attachment row appear (SSE
+// attachment.stored), and the testrun finishes with the batch-lane output
+// shape (last JSON line = batchResult, post-finish lifecycle).
+func TestE2ETusUploadRouting(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	const video = "video-1-attachment.mp4"
+	const size = 11<<20 + 12345
+	tusVideoFixture(t, dir, video, size)
+	sse := tusSSEWatch(t, base)
+
+	stdout, stderr, err := e2eRun(t, bin, "upload",
+		"--api-url", base, "--project", "e2e-tus", "--testrun-ref", "tus#1",
+		"--results-dir", dir, "--format", "json")
+	if err != nil {
+		t.Fatalf("upload: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+	}
+	got := stdout
+	for _, want := range []string{
+		`"event":"tus"`, `"file":"` + video + `"`, `"via":"tus"`, `"total":` + strconv.Itoa(size),
+		`"event":"tus.done"`, `"sha256":"`,
+		`"event":"finish"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output missing %q\nstdout:\n%s", want, got)
+		}
+	}
+	// The last JSON line is the batchResult-shaped object, post-finish.
+	lines := strings.Split(strings.TrimSpace(got), "\n")
+	var res batchResult
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &res); err != nil {
+		t.Fatalf("last line not a batchResult: %v\n%s", err, lines[len(lines)-1])
+	}
+	if res.Lifecycle != "finished" || res.TestRunID == "" || res.BatchID == "" {
+		t.Errorf("final object = %+v; want finished testrun with a batch id", res)
+	}
+	if res.Counts.Total != 1 {
+		t.Errorf("counters = %s; want the one result ingested", res.Counts)
+	}
+	// Blob + attachment row via the completion pipeline's SSE event.
+	tusWaitFrame(t, sse, "attachment.stored", 15*time.Second)
+	e2eWaitTestRun(t, base, "e2e-tus", "tus#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" && l.Counts.Total == 1 },
+		10*time.Second)
+}
+
+// TestE2ETusThresholdZeroForcesBatch: --tus-threshold 0 keeps an 11 MB
+// file on the batch POST (no tus events; the attachment still lands —
+// same SSE event, batch lane).
+func TestE2ETusThresholdZeroForcesBatch(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	const video = "video-batch-attachment.mp4"
+	tusVideoFixture(t, dir, video, 11<<20)
+	sse := tusSSEWatch(t, base)
+
+	stdout, stderr, err := e2eRun(t, bin, "upload",
+		"--api-url", base, "--project", "e2e-tus", "--testrun-ref", "tus#0",
+		"--results-dir", dir, "--format", "json", "--tus-threshold", "0")
+	if err != nil {
+		t.Fatalf("upload: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+	}
+	if strings.Contains(stdout, `"event":"tus"`) || strings.Contains(stdout, `"via":"tus"`) {
+		t.Errorf("threshold 0 must never route to tus:\n%s", stdout)
+	}
+	tusWaitFrame(t, sse, "attachment.stored", 15*time.Second)
+	e2eWaitTestRun(t, base, "e2e-tus", "tus#0",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+}
+
+// TestE2ETusWatchOnceRouting: the watch lane routes the same way — small
+// files as via:batch batches (the pre-existing batch event, now tagged),
+// the big file via tus, finish last.
+func TestE2ETusWatchOnceRouting(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	const video = "video-watch-attachment.mp4"
+	tusVideoFixture(t, dir, video, 11<<20)
+	sse := tusSSEWatch(t, base)
+
+	stdout, stderr, err := e2eRun(t, bin, "watch", "--once",
+		"--api-url", base, "--project", "e2e-tus", "--testrun-ref", "watch#1",
+		"--results-dir", dir, "--format", "json",
+		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms")
+	if err != nil {
+		t.Fatalf("watch --once: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+	}
+	got := stdout
+	for _, want := range []string{
+		`"event":"batch"`, `"via":"batch"`, // the small lane is tagged
+		`"event":"tus"`, `"via":"tus"`, // the big file routed
+		`"event":"tus.done"`,
+		`"event":"finish"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output missing %q\nstdout:\n%s", want, got)
+		}
+	}
+	tusWaitFrame(t, sse, "attachment.stored", 15*time.Second)
+	e2eWaitTestRun(t, base, "e2e-tus", "watch#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" && l.Counts.Total == 1 },
+		10*time.Second)
+}
+
+// TestE2ETusRunInheritsWatch: `testo run` embeds the watch agent — the
+// same routing applies while the wrapped command runs, and the child's
+// exit code still propagates.
+func TestE2ETusRunInheritsWatch(t *testing.T) {
+	base := startE2EServer(t)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	const video = "video-run-attachment.mp4"
+	tusVideoFixture(t, dir, video, 11<<20)
+	sse := tusSSEWatch(t, base)
+
+	out := &syncBuf{}
+	cmd := exec.Command(bin, "run",
+		"--api-url", base, "--project", "e2e-tus", "--testrun-ref", "run#1",
+		"--results-dir", dir, "--format", "json",
+		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
+		"--", "bash", bashScriptFile(t, "sleep 2; exit 0"))
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("testo run: %v\noutput:\n%s", err, out.String())
+	}
+	got := out.String()
+	if !strings.Contains(got, `"via":"tus"`) || !strings.Contains(got, `"event":"tus.done"`) {
+		t.Errorf("testo run did not route the big file through tus:\n%s", got)
+	}
+	tusWaitFrame(t, sse, "attachment.stored", 15*time.Second)
+	e2eWaitTestRun(t, base, "e2e-tus", "run#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" && l.Counts.Total == 1 },
+		10*time.Second)
+}
+
+// TestE2ETusResumeAfterKill — the resume contract end-to-end: SIGKILL the
+// client mid-transfer, restart the SAME command, and prove it resumes from
+// the server offset instead of re-uploading:
+//
+//   - the offline journal holds the upload location across the kill;
+//   - the server's staging dir holds exactly the confirmed bytes (offset);
+//   - the restarted run emits resumed:true at exactly that offset;
+//   - the throttling proxy's byte count for the resumed run covers only
+//     the remaining bytes (a full re-upload would re-send everything).
+func TestE2ETusResumeAfterKill(t *testing.T) {
+	base, storage := startE2EServerStorage(t)
+	proxy, patchBytes := slowTUSProxy(t, base)
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	tmp := t.TempDir() // the CHILD's TMPDIR — the journal lives there
+	const video = "video-resume-attachment.mp4"
+	const total = int64(24 << 20)
+	tusVideoFixture(t, dir, video, total)
+	sse := tusSSEWatch(t, base)
+
+	upArgs := []string{"upload",
+		"--api-url", proxy, "--project", "e2e-tus", "--testrun-ref", "resume#1",
+		"--results-dir", dir, "--format", "json"}
+
+	// Run 1: die mid-transfer once ~2 chunks (4 MiB) are confirmed.
+	out1 := &syncBuf{}
+	cmd := exec.Command(bin, upArgs...)
+	cmd.Stdout, cmd.Stderr = out1, out1
+	cmd.Env = append(os.Environ(), "TMPDIR="+tmp)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitOutput(t, out1, `"offset":4194304`, 30*time.Second)
+	_ = cmd.Process.Kill() // SIGKILL: no cleanup, no journal flush beyond what persisted
+	_ = cmd.Wait()
+
+	// The journal persisted the upload location (it is written at creation,
+	// before the first PATCH — a kill can never lose it). The journal lives
+	// in the CHILD's TMPDIR — read the exact file, not the test's TempDir.
+	journalPath := filepath.Join(tmp, "testorama-agent-"+url.QueryEscape("resume#1")+".jsonl")
+	jdata, err := os.ReadFile(journalPath)
+	if err != nil {
+		t.Fatalf("journal file: %v", err)
+	}
+	if !strings.Contains(string(jdata), video) || !strings.Contains(string(jdata), "\"location\":\"/api/v1/") {
+		t.Fatalf("journal has no located entry for %s: %s", video, jdata)
+	}
+
+	// The server staged exactly the confirmed bytes; let the aborted
+	// in-flight chunk settle first (the dead connection needs a moment).
+	staging := filepath.Join(storage, "tus-staging")
+	offset := stagedStable(t, staging)
+	if offset < 4<<20 || offset >= total {
+		t.Fatalf("staged offset = %d; want ≥4MiB and < total (%d)", offset, total)
+	}
+
+	// Run 2: the same command resumes from the recorded location.
+	patchBytes.Store(0)
+	out2 := &syncBuf{}
+	cmd2 := exec.Command(bin, upArgs...)
+	cmd2.Stdout, cmd2.Stderr = out2, out2
+	cmd2.Env = append(os.Environ(), "TMPDIR="+tmp)
+	if err := cmd2.Run(); err != nil {
+		t.Fatalf("resume run: %v\noutput:\n%s", err, out2.String())
+	}
+	got := out2.String()
+
+	// resumed:true at exactly the pre-kill server offset — not zero.
+	re := regexp.MustCompile(`"offset":(\d+)[^}]*"resumed":true`)
+	m := re.FindStringSubmatch(got)
+	if m == nil {
+		t.Fatalf("no resumed:true event in output:\n%s", got)
+	}
+	resumedAt, _ := strconv.ParseInt(m[1], 10, 64)
+	if resumedAt != offset {
+		t.Errorf("resumed offset = %d; want the staged offset %d", resumedAt, offset)
+	}
+	if !strings.Contains(got, `"event":"tus.done"`) {
+		t.Errorf("resumed run did not complete:\n%s", got)
+	}
+
+	// No full re-upload: the proxy forwarded only the remaining bytes
+	// (plus one in-flight chunk of slack) on the resumed run.
+	if b := patchBytes.Load(); b > (total-offset)+(2<<20) {
+		t.Errorf("resumed run re-sent %d bytes (offset %d, total %d) — full re-upload?",
+			b, offset, total)
+	}
+
+	// Completion promoted the staged bytes — the consumer is async, so
+	// gate on its SSE event first, THEN poll staging empty (removeStaged is
+	// deferred inside the same finish() pass).
+	tusWaitFrame(t, sse, "attachment.stored", 15*time.Second)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if s := stagedSizes(t, staging); len(s) == 0 {
+			break
+		} else if time.Now().After(deadline) {
+			t.Errorf("staging not cleaned after completion: %v", s)
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	e2eWaitTestRun(t, base, "e2e-tus", "resume#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" && l.Counts.Total == 1 },
+		10*time.Second)
+}
+
+// stagedStable waits until the staged byte count stops moving (the dead
+// client's in-flight chunk aborts asynchronously) and returns it.
+func stagedStable(t *testing.T, staging string) int64 {
+	t.Helper()
+	var last int64 = -1
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		var sum int64
+		for _, s := range stagedSizes(t, staging) {
+			sum += s
+		}
+		if sum == last {
+			return sum
+		}
+		last = sum
+		time.Sleep(400 * time.Millisecond)
+	}
+	return last
+}
+
+// TestE2ETusHeartbeatKeepsRunLiveDuringSlowUpload — the flagship
+// starvation case (review fix): a tus transfer slower than the server's
+// heartbeat timeout must not get its testrun auto-finished mid-flight.
+// The upload lane heartbeats from a side goroutine while its
+// single-threaded flow is blocked inside the transfer; the finish then
+// carries the attachment. The negative arm (guard disabled via
+// TESTORAMA_TUS_HEARTBEAT=0) proves the staleness finisher actually fires
+// in this setup, so the positive arm's liveness assert is not vacuous.
+func TestE2ETusHeartbeatKeepsRunLiveDuringSlowUpload(t *testing.T) {
+	base, _ := startE2EServerEnvStorage(t,
+		"TESTORAMA_HEARTBEAT_TIMEOUT=2s",
+		"TESTORAMA_SWEEP_INTERVAL=250ms")
+	proxy, _ := throttleTUSProxy(t, base, 128<<10, 100*time.Millisecond) // ≈1.25 MB/s
+	bin := testoramaBin(t)
+	dir := t.TempDir()
+	const video = "video-slow-attachment.mp4"
+	const size = 8 << 20 // ≈6.7 s through the throttle — well past the 2 s timeout
+	tusVideoFixture(t, dir, video, size)
+	sse := tusSSEWatch(t, base)
+
+	// arm runs one upload through the throttled proxy, polling the
+	// testrun's lifecycle every 200 ms from the first tus progress event
+	// (transfer underway) until the process exits. Reports whether any
+	// mid-run poll saw the run leave "live" (the auto-finish firing under
+	// the transfer).
+	arm := func(ref, hbEnv string) (nonLiveMid bool, out string, runErr error) {
+		outBuf := &syncBuf{}
+		cmd := exec.Command(bin, "upload",
+			"--api-url", proxy, "--project", "e2e-hb", "--testrun-ref", ref,
+			"--results-dir", dir, "--format", "json", "--tus-threshold", "1MB")
+		cmd.Stdout, cmd.Stderr = outBuf, outBuf
+		cmd.Env = append(os.Environ(), "TMPDIR="+t.TempDir(), hbEnv)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		exited := make(chan error, 1)
+		go func() { exited <- cmd.Wait() }()
+		waited := false
+		t.Cleanup(func() { // belt: never leak a hung child (no-op when reaped)
+			if !waited {
+				_ = cmd.Process.Kill()
+				<-exited
+			}
+		})
+		waitOutput(t, outBuf, `"via":"tus"`, 20*time.Second) // transfer underway
+		// Hard deadline: a hung child fails loudly (with its output) instead
+		// of stalling the test forever.
+		armDeadline := time.After(75 * time.Second)
+		for done := false; !done; {
+			select {
+			case runErr = <-exited:
+				done = true
+				waited = true
+			case <-armDeadline:
+				_ = cmd.Process.Kill()
+				runErr = fmt.Errorf("upload did not exit within 75s")
+				done, waited = true, true
+			case <-time.After(200 * time.Millisecond):
+				if l, ok := e2ePeekTestRun(t, base, "e2e-hb", ref); ok && l.Lifecycle != "live" {
+					nonLiveMid = true
+				}
+			}
+		}
+		return nonLiveMid, outBuf.String(), runErr
+	}
+
+	// Positive arm: the side heartbeater keeps the run live through the
+	// whole >timeout transfer; the finish carries the attachment.
+	nonLive, out, runErr := arm("hb-live#1", "TESTORAMA_TUS_HEARTBEAT=300ms")
+	if runErr != nil {
+		t.Fatalf("heartbeating upload failed: %v\noutput:\n%s", runErr, out)
+	}
+	if nonLive {
+		t.Errorf("testrun left 'live' mid-transfer despite heartbeats (starved liveness)\n%s", out)
+	}
+	if !strings.Contains(out, `"event":"heartbeat"`) {
+		t.Errorf("no heartbeat events in output:\n%s", out)
+	}
+	if !strings.Contains(out, `"event":"tus.done"`) {
+		t.Errorf("transfer did not complete:\n%s", out)
+	}
+	tusWaitFrame(t, sse, "attachment.stored", 15*time.Second)
+	e2eWaitTestRun(t, base, "e2e-hb", "hb-live#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" && l.Counts.Total == 1 },
+		10*time.Second)
+
+	// Negative arm (the control): guard disabled → the staleness finisher
+	// fires mid-transfer (non-live observed while the process was still
+	// uploading). Proves the sweep runs on test cadence here, i.e. the
+	// positive arm genuinely exercised the starvation scenario. The exit
+	// code is NOT asserted: the explicit finish racing an already-finished
+	// run may legitimately fail — that is the bug being demonstrated.
+	nonLive, out, _ = arm("hb-quiet#1", "TESTORAMA_TUS_HEARTBEAT=0")
+	if !nonLive {
+		t.Errorf("disabled-heartbeat control arm: testrun stayed live through a >timeout quiet transfer — the finisher never fired (positive arm would be vacuous)\n%s", out)
+	}
+}

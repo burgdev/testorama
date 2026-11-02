@@ -122,15 +122,53 @@ $ testo upload … --format json     # tus progress as NDJSON events:
   strictly above it upload one-by-one via tus; everything else stays on
   the batch POST. `0` disables tus entirely (everything batches — the
   pre-tus behavior). Units: `B`, `KB`/`KiB`, `MB`/`MiB`, `GB`/`GiB`,
-  `TB`/`TiB`; a bare number is bytes.
+  `TB`/`TiB`; a bare number is bytes. Values that would overflow int64
+  are rejected loudly (they used to wrap negative and silently disable
+  tus forever).
 - **Events**: `--format json` marks the lane on every event —
   `"via":"batch"` on batch events, `"via":"tus"` on tus progress
   (`offset`/`total` per ~2 MiB, `"resumed":true` when an upload picks up
-  from a server offset) and `tus.done` (carries the end-to-end `sha256`).
+  from a server offset) and `tus.done` (carries the end-to-end `sha256`),
+  plus `heartbeat` events while a long transfer's liveness guard runs.
   Text mode prints per-file lines and an in-place progress line on a TTY.
+- **Liveness during long transfers**: the server auto-finishes a live
+  testrun whose last activity (batch, heartbeat) is older than
+  `TESTORAMA_HEARTBEAT_TIMEOUT` (default 15 m). A multi-GB transfer
+  blocks the client's single-threaded flow, so every long tus transfer
+  runs under a side heartbeater: `watch`/`run` reuse their `--heartbeat`
+  flag (default 60 s), `upload` beats every 60 s (env
+  `TESTORAMA_TUS_HEARTBEAT`, `0` disables). Without this, a transfer
+  slower than the server timeout would get its own testrun finished
+  mid-flight — attachments would land on a finished run (or 409 once
+  closed).
+- **Per-request deadlines**: the tus lane's HTTP transport carries
+  per-request deadlines — dial/TLS 30 s, response headers 120 s — so a
+  silently stalled peer (connection accepted, then nothing) fails into
+  the retry budget instead of hanging forever. Body streaming is
+  deliberately unbounded: a slow-but-live link may take arbitrarily long
+  to push one artifact, which is the point of the lane. `--timeout` does
+  NOT bound tus transfers (a 2 GB upload legitimately outlasts any fixed
+  per-attempt timeout); it bounds the batch POST and the control calls
+  (testrun create, finish, heartbeats).
+- **Retries & exit codes**: `upload --retries` governs the tus attempt
+  budget too (each retry re-HEADs the offset and continues from the
+  server's byte — confirmed bytes are never re-sent). Exit codes match
+  the batch lane: `1` for API-shaped failures after the budget (a 4xx
+  like a closed testrun, or 5xxs that never recovered), `2` when the
+  server is unreachable after the budget. `watch`/`run` keep their fixed
+  tus budget (9 attempts).
 - **Ordering**: result JSONs always land before big attachments (a batch
   flushes first; `watch` defers a big file whose referencing result hasn't
   landed yet). Upload the results dir as a whole — the linkage works out.
+  One residual race is accepted: the server promotes completions through
+  a bounded worker pool, so ordering among *big* files (a >threshold
+  result JSON followed by a big file referencing it) is not guaranteed
+  server-side. It is accepted because that pairing is already lossy one
+  level deeper — the tus consumer only writes attachment rows, never
+  result rows, so the big result JSON itself is dropped as unlinked
+  whatever the order (real-world results are KB-sized and land on the
+  synchronous batch lane first). The server-side net is a tracked
+  follow-up in the change's tasks.md.
 - **Resume**: two layers. Every retry re-HEADs the offset and continues
   from the server's byte (in-process, automatic on 5xx/429/network
   errors). Across processes, the upload `Location` is journaled the

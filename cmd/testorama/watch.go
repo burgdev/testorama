@@ -43,6 +43,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -73,6 +74,8 @@ func agentCmd(args []string) error {
 	heartbeat := fs.Duration("heartbeat", 60*time.Second, "heartbeat interval while watching")
 	poll := fs.Duration("poll", 2*time.Second, "polling fallback interval (network mounts)")
 	timeout := fs.Duration("timeout", 60*time.Second, "per-request HTTP timeout")
+	tusThreshold := fs.String("tus-threshold", firstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
+		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
 	fs.Usage = subUsage(fs, "testorama watch --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]",
 		"testorama watch --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
 		"(CI tip: `testo run -- <cmd>` wraps this lane around your command)")
@@ -92,6 +95,10 @@ func agentCmd(args []string) error {
 	if *format != "text" && *format != "json" {
 		return fmt.Errorf("watch: unknown --format %q (text|json)", *format)
 	}
+	tusLimit, err := tusThresholdFromFlag(*tusThreshold)
+	if err != nil {
+		return fmt.Errorf("watch: %w", err)
+	}
 	root, err := filepath.Abs(*resultsDir)
 	if err != nil {
 		return err
@@ -110,7 +117,8 @@ func agentCmd(args []string) error {
 		title: *title, once: *once, pg: pg,
 		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
 		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
-		uploaded: map[string]string{}, last: map[string]fileSig{},
+		tusThreshold: tusLimit,
+		uploaded:     map[string]string{}, last: map[string]fileSig{},
 		changed: map[string]time.Time{}, pendingSet: map[string]bool{},
 	}
 	if err := a.prepare(ctx); err != nil {
@@ -121,6 +129,16 @@ func agentCmd(args []string) error {
 		return a.onceMode(ctx)
 	}
 	return a.loop(ctx)
+}
+
+// cliTTY is the text-mode progress-line gate: only a terminal gets the
+// in-place \\r updates (piped/CI output stays line-clean).
+func cliTTY(f *os.File) bool {
+	st, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return st.Mode()&os.ModeCharDevice != 0
 }
 
 // retry (shared with upload/run through this package): exponential
@@ -179,6 +197,12 @@ type agent struct {
 	batchWait  time.Duration
 	heartbeat  time.Duration
 	poll       time.Duration
+
+	// tus routing (openspec add-tus-uploads): files above tusThreshold
+	// upload resumably one-by-one; 0 = never. tusLane is bound in prepare
+	// once the testRun id is known.
+	tusThreshold int64
+	tus          *tusLane
 
 	// watcher state (single goroutine: the run loop)
 	last       map[string]fileSig   // last observed signature per path
@@ -244,6 +268,15 @@ func (a *agent) prepare(ctx context.Context) error {
 	for _, e := range jr.entries {
 		for _, f := range e.Files {
 			a.journalSet[f] = true
+		}
+	}
+	// tus lane binds once both the testRun id and the journal exist (the
+	// lane journals upload locations for cross-process resume).
+	if a.tusThreshold > 0 {
+		a.tus = &tusLane{
+			base: a.cl.base, apiKey: a.cl.apiKey, project: a.project,
+			testRunID: lv.ID, pg: a.pg, journal: a.journal,
+			tty: a.pg.format != "json" && cliTTY(os.Stdout),
 		}
 	}
 
@@ -314,7 +347,6 @@ func (a *agent) loop(ctx context.Context) error {
 	hbTick := time.NewTicker(a.heartbeat)
 	defer hbTick.Stop()
 
-	var lastBeat int64
 	for {
 		select {
 		case <-ctx.Done():
@@ -357,14 +389,30 @@ func (a *agent) loop(ctx context.Context) error {
 				}
 				return a.signalShutdown()
 			}
-			if err := a.cl.callBytes(ctx, "POST", a.testRunPath("/heartbeat"), "", nil, nil, nil); err != nil {
-				a.pg.event("warn", "message", "heartbeat failed: "+err.Error())
-			} else {
-				lastBeat = time.Now().UnixMilli()
-				a.pg.event("heartbeat", "at", lastBeat)
-			}
+			a.heartbeatOnce(ctx)
 		}
 	}
+}
+
+// heartbeatOnce posts one liveness beat (the loop's ticker and the
+// long-transfer side heartbeater share it).
+func (a *agent) heartbeatOnce(ctx context.Context) {
+	if err := a.cl.callBytes(ctx, "POST", a.testRunPath("/heartbeat"), "", nil, nil, nil); err != nil {
+		a.pg.event("warn", "message", "heartbeat failed: "+err.Error())
+		return
+	}
+	a.pg.event("heartbeat", "at", time.Now().UnixMilli())
+}
+
+// beatDuring runs fn while a side goroutine keeps heartbeating at the
+// agent's cadence — the long-transfer liveness guard (review fix, the
+// flagship starvation case): the watch loop is single-goroutine, so a
+// multi-minute tus upload inside flushTUS/drainJournal would otherwise
+// starve the heartbeat tick and the server's staleness finisher would
+// auto-finish the testrun mid-flight (attachments then land on a
+// finished run, or 409 once closed).
+func (a *agent) beatDuring(ctx context.Context, fn func()) {
+	whileHeartbeat(ctx, a.heartbeat, a.heartbeatOnce, fn)
 }
 
 // signalShutdown announces the shutdown signal and hands control to the
@@ -469,9 +517,13 @@ func sigKey(s fileSig) string {
 	return strconv.FormatInt(s.size, 10) + ":" + strconv.FormatInt(s.mod, 10)
 }
 
-// flushBatch uploads one batch (≤ batchFiles). On success the files are
-// marked uploaded; on failure they move to the offline journal and are
-// retried by drainJournal. Returns the batch ack when the upload landed.
+// flushBatch uploads one flush round (≤ batchFiles small files as a
+// batch; files above the tus threshold leave the batch lane and upload
+// resumably one-by-one AFTER the batch — results land before the big
+// attachments that reference them, the ordering the tus completion
+// consumer needs). Small-file failures move to the offline journal;
+// big-file failures journal their upload location for offset resume.
+// Returns the batch ack when a batch landed.
 func (a *agent) flushBatch(ctx context.Context) (*batchResult, error) {
 	if len(a.pending) == 0 {
 		return nil, nil
@@ -480,11 +532,52 @@ func (a *agent) flushBatch(ctx context.Context) (*batchResult, error) {
 	if len(take) > a.batchFiles {
 		take = take[:a.batchFiles]
 	}
-	data, zipped, err := zipFiles(a.root, take)
+	// tus routing: partition by size (a.tus == nil ⇔ threshold 0 = never).
+	var small, big []string
+	inFlight := map[string]bool{}
+	for _, rel := range take {
+		if a.tus != nil && a.last[rel].size > a.tusThreshold {
+			big = append(big, rel)
+		} else {
+			small = append(small, rel)
+			inFlight[rel] = true
+		}
+	}
 	for _, rel := range take {
 		delete(a.pendingSet, rel)
 	}
 	a.pending = a.pending[len(take):]
+
+	var res *batchResult
+	if len(small) > 0 {
+		r, err := a.postBatch(ctx, small)
+		if err != nil {
+			return nil, err
+		}
+		res = r
+	}
+	// Big result JSONs first: a pathological >threshold *.json tus-completes
+	// before the videos referencing it can defer on it. One ref index per
+	// flush round (review fix: the per-file scan re-walked the whole tree
+	// per big file per tick — O(files×jsons)).
+	sort.SliceStable(big, func(i, j int) bool {
+		return strings.HasSuffix(big[i], ".json") && !strings.HasSuffix(big[j], ".json")
+	})
+	var refIdx map[string][]string
+	if len(big) > 0 {
+		refIdx = scanAllResultRefs(a.root)
+	}
+	for _, rel := range big {
+		a.flushTUS(ctx, rel, inFlight, refIdx[path.Base(rel)])
+	}
+	return res, nil
+}
+
+// postBatch zips files and POSTs them as one batch (the small-file lane).
+// On failure the files move to the offline journal and are retried by
+// drainJournal. Returns the batch ack when the upload landed.
+func (a *agent) postBatch(ctx context.Context, files []string) (*batchResult, error) {
+	data, zipped, err := zipFiles(a.root, files)
 	if err != nil {
 		return nil, err
 	}
@@ -508,15 +601,66 @@ func (a *agent) flushBatch(ctx context.Context) (*batchResult, error) {
 		a.uploaded[rel] = sigKey(a.last[rel])
 	}
 	a.pg.event("batch", "files", len(zipped), "batchId", res.BatchID,
-		"counters", res.Counts, "lifecycle", res.Lifecycle, "verdict", res.Verdict)
+		"counters", res.Counts, "lifecycle", res.Lifecycle, "verdict", res.Verdict,
+		"via", "batch")
 	return &res, nil
 }
 
-// flushAll drains the pending queue in batches.
+// flushTUS routes one big file through the tus lane. refs is the
+// pre-resolved result-ref list for this file (one scanAllResultRefs
+// index per flush round — see flushBatch). A file whose referencing
+// result JSON has not landed yet (not uploaded, not in this flush's
+// batch) is DEFERRED back to the pending head: the tus completion
+// consumer links uploads only to already-ingested results — a video
+// completing before its result would be dropped (the batch lane tolerates
+// both orders; the tus lane does not).
+func (a *agent) flushTUS(ctx context.Context, rel string, inFlight map[string]bool, refs []string) {
+	if a.tus == nil {
+		return // threshold 0 (or an agent built without the lane): never tus
+	}
+	for _, r := range refs {
+		if _, ok := a.uploaded[r]; ok || inFlight[r] {
+			continue // on the server, or landing in this flush's batch
+		}
+		// Defer: the referencing result is still pending or journaled; the
+		// next flush retries once it lands.
+		a.pending = append([]string{rel}, a.pending...)
+		a.pendingSet[rel] = true
+		return
+	}
+	resultFile := ""
+	if len(refs) == 1 {
+		resultFile = refs[0] // explicit linkage; multiple refs: the server's scan links all
+	}
+	// Heartbeat while the transfer runs: this call blocks the
+	// single-goroutine loop for potentially minutes (see beatDuring).
+	a.beatDuring(ctx, func() {
+		if err := a.tus.uploadFile(ctx, a.root, rel, resultFile); err != nil {
+			a.pg.event("queue", "file", rel, "via", "tus", "reason", err.Error())
+			if _, _, ok := a.journal.tusEntry(rel); !ok {
+				a.journal.add([]string{rel}) // no location yet: a later drain creates fresh
+			}
+			a.journalSet[rel] = true
+			return
+		}
+		a.uploaded[rel] = sigKey(a.last[rel])
+	})
+}
+
+// flushAll drains the pending queue in batches. The journal drains inside
+// the loop: a big file deferred until its result batch lands needs that
+// batch's journal entry replayed before the tus upload can proceed. A
+// round with no net progress (deferred or blocked) stops the loop instead
+// of hot-spinning — the watch loop / journal retries re-enter naturally.
 func (a *agent) flushAll(ctx context.Context) error {
 	for len(a.pending) > 0 {
+		before := len(a.pending) + len(a.journal.entries)
 		if _, err := a.flushBatch(ctx); err != nil && ctx.Err() == nil {
 			return err
+		}
+		a.drainJournal(ctx)
+		if len(a.pending)+len(a.journal.entries) >= before && len(a.pending) > 0 {
+			break // deferred (tus ordering) or blocked; retried on the next cycle
 		}
 	}
 	a.drainJournal(ctx)
@@ -527,34 +671,109 @@ func (a *agent) flushAll(ctx context.Context) error {
 // zipped fresh; vanished files are skipped). It iterates a COPY of the
 // entries: journal.remove rewrites the slice in place (the entries[:0]
 // filter), and ranging over the mutated backing array skips entries.
+//
+// Located entries (tus uploads that died mid-transfer) resume from the
+// recorded location — Sync + continue at the server offset, never a
+// re-upload from zero. Plain entries carrying big files re-route to the
+// tus lane (they failed there); threshold 0 drains everything as batches.
 func (a *agent) drainJournal(ctx context.Context) {
 	entries := append([]journalEntry(nil), a.journal.entries...)
+	// One ref index per drain pass, built lazily (only passes with big
+	// files pay the walk — see flushBatch).
+	var refIdx map[string][]string
+	refIndex := func() map[string][]string {
+		if refIdx == nil {
+			refIdx = scanAllResultRefs(a.root)
+		}
+		return refIdx
+	}
 	for _, e := range entries {
 		entry := e
-		data, zipped, err := zipFiles(a.root, entry.Files)
-		if err != nil || len(zipped) == 0 {
+		if entry.Location != "" {
+			if len(entry.Files) != 1 || a.tus == nil {
+				// Malformed located entry, or the agent restarted with the
+				// lane off: fall through to the batch drain below.
+				entry.Location = ""
+			} else {
+				rel := entry.Files[0]
+				uperr := error(nil)
+				a.beatDuring(ctx, func() { // liveness during a resumed transfer
+					uperr = a.tus.uploadFile(ctx, a.root, rel, "")
+				})
+				if uperr != nil {
+					continue // keep; the next cycle resumes from the offset
+				}
+				a.journal.remove(entry.ID)
+				delete(a.journalSet, rel)
+				a.uploaded[rel] = sigKey(a.last[rel])
+				continue
+			}
+		}
+		var small, big []string
+		if a.tus != nil {
+			for _, f := range entry.Files {
+				if a.last[f].size > a.tusThreshold {
+					big = append(big, f)
+				} else {
+					small = append(small, f)
+				}
+			}
+		} else {
+			small = entry.Files
+		}
+		if len(big) > 0 {
+			// Big files leave this entry: small files batch first (results
+			// land), then the big ones re-enter as their own (located or
+			// plain) tus entries via flushTUS.
+			if len(small) > 0 {
+				if _, err := a.postJournalBatch(ctx, small); err != nil {
+					return // server down: keep the entry; next cycle retries
+				}
+			}
 			a.journal.remove(entry.ID)
 			for _, f := range entry.Files {
 				delete(a.journalSet, f)
 			}
+			for _, rel := range big {
+				a.flushTUS(ctx, rel, nil, refIndex()[path.Base(rel)])
+			}
 			continue
 		}
-		var res batchResult
-		if err := retry(ctx, 3, time.Second, func() error {
-			return a.cl.callBytes(ctx, "POST", a.testRunPath("/uploads"),
-				"application/zip", data, &res, nil)
-		}); err != nil {
+		res, perr := a.postJournalBatch(ctx, entry.Files)
+		if perr != nil {
 			return // keep the entry; next cycle retries
 		}
 		a.journal.remove(entry.ID)
 		for _, f := range entry.Files {
 			delete(a.journalSet, f)
-			a.uploaded[f] = sigKey(a.last[f])
 		}
-		a.pg.event("batch", "files", len(zipped), "batchId", res.BatchID,
-			"counters", res.Counts, "lifecycle", res.Lifecycle, "verdict", res.Verdict,
-			"source", "journal")
+		if res == nil {
+			continue // everything vanished; entry dropped, nothing to mark
+		}
 	}
+}
+
+// postJournalBatch POSTs one zipped journal batch with bounded retries;
+// the caller owns entry bookkeeping.
+func (a *agent) postJournalBatch(ctx context.Context, files []string) (*batchResult, error) {
+	data, zipped, err := zipFiles(a.root, files)
+	if err != nil || len(zipped) == 0 {
+		return nil, nil // vanished: nothing to send
+	}
+	var res batchResult
+	if err := retry(ctx, 3, time.Second, func() error {
+		return a.cl.callBytes(ctx, "POST", a.testRunPath("/uploads"),
+			"application/zip", data, &res, nil)
+	}); err != nil {
+		return nil, err
+	}
+	for _, f := range zipped {
+		a.uploaded[f] = sigKey(a.last[f])
+	}
+	a.pg.event("batch", "files", len(zipped), "batchId", res.BatchID,
+		"counters", res.Counts, "lifecycle", res.Lifecycle, "verdict", res.Verdict,
+		"source", "journal", "via", "batch")
+	return &res, nil
 }
 
 // finishWith sends the explicit finish. exec is the executor context
@@ -710,6 +929,10 @@ type journal struct {
 type journalEntry struct {
 	ID    int64    `json:"id"`
 	Files []string `json:"files"`
+	// Location is the tus upload URL for one-file entries (openspec
+	// add-tus-uploads): a restart resumes from the server offset instead
+	// of re-uploading from zero. Empty = a plain batch entry.
+	Location string `json:"location,omitempty"`
 }
 
 func openJournal(ref string) (*journal, error) {
@@ -750,6 +973,71 @@ func (j *journal) add(files []string) {
 	j.entries = append(j.entries, journalEntry{ID: j.nextID, Files: files})
 	j.nextID++
 	j.persist()
+}
+
+// addLocated records a created tus upload (one file per entry) so a
+// killed process resumes instead of re-creating. Persisted immediately —
+// the entry must survive a SIGKILL between creation and first byte.
+func (j *journal) addLocated(file, location string) {
+	j.entries = append(j.entries, journalEntry{ID: j.nextID, Files: []string{file}, Location: location})
+	j.nextID++
+	j.persist()
+}
+
+// tusEntry finds the located entry owning file (0, "", false when none).
+func (j *journal) tusEntry(file string) (int64, string, bool) {
+	for _, e := range j.entries {
+		if e.Location != "" && len(e.Files) == 1 && e.Files[0] == file {
+			return e.ID, e.Location, true
+		}
+	}
+	return 0, "", false
+}
+
+// removeTUS drops EVERY located entry owning file (completion cleanup;
+// review fix — it dropped only the first match). Sweep-recreate cycles
+// can leave a stale twin behind the live entry (tusEntry resolves
+// first-match, and a swept location only proves dead on its next Sync):
+// the completed file obsoletes ALL of its located entries; dropping just
+// one would leave the stale twin to mis-resolve (and re-sweep) on the
+// next open of the same file.
+func (j *journal) removeTUS(file string) {
+	out := j.entries[:0]
+	dropped := false
+	for _, e := range j.entries {
+		if e.Location != "" && len(e.Files) == 1 && e.Files[0] == file {
+			dropped = true
+			continue
+		}
+		out = append(out, e)
+	}
+	j.entries = out
+	if dropped {
+		j.persist()
+	}
+}
+
+// dropLocated removes the located entry carrying exactly this location
+// (a swept/expired upload): dead weight that would otherwise shadow
+// fresher twins on tusEntry's first-match resolution. No-op when no
+// entry matches (a location created fresh this attempt never journaled).
+func (j *journal) dropLocated(location string) {
+	if location == "" {
+		return
+	}
+	out := j.entries[:0]
+	dropped := false
+	for _, e := range j.entries {
+		if e.Location != "" && e.Location == location {
+			dropped = true
+			continue
+		}
+		out = append(out, e)
+	}
+	j.entries = out
+	if dropped {
+		j.persist()
+	}
 }
 
 func (j *journal) remove(id int64) {
