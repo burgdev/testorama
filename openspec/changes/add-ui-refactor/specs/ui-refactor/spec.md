@@ -14,6 +14,27 @@ report viewer MUST open from test-run surfaces.
 - **THEN** no Reports entry appears and the viewer is reachable from
   test runs only
 
+### Requirement: Standalone report URL renders the same viewer
+
+The standalone `/testruns/{id}/report/` URL MUST render the same
+wrapped viewer as the dialog and pane — UNLESS the testrun carries an
+uploaded pre-generated report (report-snapshot artifact), in which case
+that report MUST be served as-is at the URL.
+
+#### Scenario: Same render standalone
+
+- **WHEN** a testrun without an uploaded report is opened at its
+  `/report/` URL
+- **THEN** the page is the SPA shell mounting the wrapped viewer on
+  the run's synthesized datasets — identical rendering to the dialog
+
+#### Scenario: Uploaded custom report takes over
+
+- **WHEN** a testrun has a report-snapshot artifact (remote import with
+  `--include-report`)
+- **THEN** `/report/` serves the uploaded static report, not the
+  synthesized viewer
+
 ### Requirement: Report dialog
 
 Opening a report from a test run MUST open the embedded viewer in an

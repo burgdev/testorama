@@ -41,8 +41,15 @@ DIALOG (fullscreen toggle + external link) and the PER-TEST pane
 (single-test route). We do NOT assemble our own detail pane from
 lower-level components — no component surgery, no parallel design
 system. Spike first (in-container boot against API data); fallback:
-the proven `?embed=1` iframe. The standalone `/testruns/{id}/report/`
-URL stays server-vendored (shareable, JS-free, external-link target).
+the proven `?embed=1` iframe. **The standalone `/testruns/{id}/report/` URL
+joins the one-render model**: the server negotiates — if the testrun
+carries an uploaded pre-generated report (the `report_snapshot`
+artifact from add-remote-import `--include-report`, or any future
+custom-report upload), THAT static report is served as-is; otherwise
+the route serves the SPA shell, which mounts the same wrapped viewer
+fed by the synthesized datasets. One render everywhere; the
+server-vendored mount retires once the wrapper spike proves in-container
+boot (it remains the spike's fallback only).
 
 **D0.1 — Version pinning.** web-awesome is pinned (3.16.0);
 `@allurereport/web-components` remains a dep for icons/palette only.
