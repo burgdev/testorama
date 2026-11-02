@@ -1,0 +1,318 @@
+// Package importfmt implements pluggable remote-import formats
+// (openspec add-remote-import D1/D2): a Location abstraction over the two
+// source transports (single archive, HTTP directory listing + manifest
+// fallback), a registry of ImportFormat implementations, and the in-the-box
+// formats allure-results and allure2-report.
+//
+// Contract: Import produces a batch of ingest.FileInput — the exact shapes
+// a local allure-results upload would produce — plus run-level facts from
+// report widgets. That keeps the guarantee from the ingest spec: remote
+// imports pass through the same parse, dedupe and testRun-resolution path
+// as batch results, and re-imports dedupe through the existing idempotent
+// upserts (no new identity scheme).
+//
+// Fidelity rule: missing fields stay missing. Nothing is synthesized —
+// values absent from the source (executor, timing, labels, retries) remain
+// absent downstream.
+package importfmt
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/burgdev/testorama/internal/ingest"
+)
+
+// Format IDs registered by core.
+const (
+	IDAllureResults = "allure-results"
+	IDAllure2Report = "allure2-report"
+)
+
+// Options carries fetch-level limits plus the attachment gate. Zero values
+// get defaults; a nil HTTPClient gets a default client with the request
+// timeout (server lanes inject a netguard-wired client).
+type Options struct {
+	// HTTPClient fetches every URL; nil = default client.
+	HTTPClient *http.Client
+	// RequestTimeout bounds each HTTP request (default 30s).
+	RequestTimeout time.Duration
+	// SniffBytes caps the classification read (default 64 KiB).
+	SniffBytes int64
+	// MaxFileBytes caps any single fetched file or archive (default
+	// 64 MiB); larger files are an error, never a silent truncation.
+	MaxFileBytes int64
+	// MaxAttachmentBytes gates attachments: oversized attachments are
+	// skipped and recorded in the ImportReport, never fatal. 0 = no gate.
+	MaxAttachmentBytes int64
+	// MaxWalkDepth bounds directory recursion depth (default 64) — a
+	// self-nesting listing (a directory whose listing includes itself)
+	// must not recurse forever. Overflows fail with ErrWalkTooDeep.
+	MaxWalkDepth int
+	// MaxFiles caps how many files one Import may emit (default 10_000):
+	// a hostile or enormous location must not size the batch. Overflows
+	// fail with ErrTooManyFiles.
+	MaxFiles int
+	// MaxTotalBytes caps the sum of emitted file bytes (default 512 MiB).
+	// Overflows fail with ErrTooManyBytes.
+	MaxTotalBytes int64
+}
+
+// Probe records one classification attempt (the "what was tried" of the
+// classification error envelope).
+type Probe struct {
+	URL     string `json:"url"`
+	Method  string `json:"method"`
+	Outcome string `json:"outcome"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+// SkippedAttachment records one gate skip (name, size, limit — spec).
+type SkippedAttachment struct {
+	Name  string `json:"name"`
+	Size  int64  `json:"size"`
+	Limit int64  `json:"limit"`
+}
+
+// ImportReport summarizes one import: counts plus the gate skips and
+// classification probes (surfaced in batch responses and job progress).
+type ImportReport struct {
+	Format             string              `json:"format"`
+	Files              int                 `json:"files"`
+	Results            int                 `json:"results"`
+	Attachments        int                 `json:"attachments"`
+	SkippedAttachments []SkippedAttachment `json:"skipped_attachments,omitempty"`
+	Ignored            int                 `json:"ignored"` // present-but-unused files (history/, containers.json, …)
+	Probes             []Probe             `json:"probes,omitempty"`
+	// Warnings names source-level oddities that degraded — but did not
+	// abort — the import: widgets that were unavailable (transient fetch
+	// error, as opposed to legitimately missing), index entries whose
+	// files never materialized, and similar. Empty on a clean import.
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// addSkip appends a gate record, keeping the slice nil when empty.
+func (r *ImportReport) addSkip(name string, size, limit int64) {
+	r.SkippedAttachments = append(r.SkippedAttachments,
+		SkippedAttachment{Name: name, Size: size, Limit: limit})
+}
+
+// addWarning records one non-fatal degradation.
+func (r *ImportReport) addWarning(format string, args ...any) {
+	r.Warnings = append(r.Warnings, fmt.Sprintf(format, args...))
+}
+
+// budget caps an Import's output as it accumulates (Options.MaxFiles /
+// MaxTotalBytes): one file too many or one byte too many fails the import
+// with the typed error instead of letting a hostile location size the
+// batch (client DoS today, server memory in the jobs slice).
+type budget struct {
+	maxFiles int
+	maxBytes int64
+	files    int
+	bytes    int64
+}
+
+func newBudget(o Options) *budget {
+	return &budget{maxFiles: o.MaxFiles, maxBytes: o.MaxTotalBytes}
+}
+
+// add accounts for one emitted file of n bytes.
+func (b *budget) add(name string, n int64) error {
+	b.files++
+	b.bytes += n
+	if b.files > b.maxFiles {
+		return fmt.Errorf("%w (%d > %d, at %s)", ErrTooManyFiles, b.files, b.maxFiles, name)
+	}
+	if b.bytes > b.maxBytes {
+		return fmt.Errorf("%w (%d > %d bytes, at %s)", ErrTooManyBytes, b.bytes, b.maxBytes, name)
+	}
+	return nil
+}
+
+// RunSummary carries run-level facts extracted from report widgets. It is
+// nil when the source carries none; individual zero fields mean "absent
+// upstream", never "zero".
+type RunSummary struct {
+	ReportName string `json:"reportName,omitempty"`
+	StartMs    int64  `json:"startMs,omitempty"`
+	StopMs     int64  `json:"stopMs,omitempty"`
+}
+
+// Output is what an Import produces.
+type Output struct {
+	// Files is the normalized allure-results-shaped batch (result files,
+	// attachment files, executor.json, environment.properties) — feed it
+	// to ingest.IngestBatch unchanged.
+	Files []ingest.FileInput
+	// Report is the import report (always non-nil).
+	Report *ImportReport
+	// Run carries widget-derived run facts; nil when the source has none.
+	Run *RunSummary
+	// SourceURL names where the batch came from (provenance for callers).
+	SourceURL string
+}
+
+// Format is one import format. Implementations must be safe for concurrent
+// use. Sniff must be cheap (bounded probes); Import does the full walk.
+type Format interface {
+	// ID is the registry key and the --format value.
+	ID() string
+	// Sniff reports whether loc holds this format's shape.
+	Sniff(ctx context.Context, loc *Location) (bool, error)
+	// Import transforms the location into an ingest batch.
+	Import(ctx context.Context, loc *Location, opts Options) (*Output, error)
+}
+
+// Registry holds formats keyed by ID (registration order = sniff order).
+type Registry struct {
+	byID  map[string]Format
+	order []string
+}
+
+// NewRegistry returns a registry with the core formats registered
+// (sniff order: report first — a report root also lists widget files that
+// could look like loose results entries; the report check is cheaper and
+// more specific than the results walk).
+func NewRegistry() *Registry {
+	return &Registry{
+		byID: map[string]Format{
+			IDAllure2Report: &Allure2ReportFormat{},
+			IDAllureResults: &AllureResultsFormat{},
+		},
+		order: []string{IDAllure2Report, IDAllureResults},
+	}
+}
+
+// Register adds a format; duplicate IDs are rejected (plugin formats and
+// core formats share one namespace).
+func (r *Registry) Register(f Format) error {
+	id := f.ID()
+	if id == "" {
+		return fmt.Errorf("importfmt: format ID must not be empty")
+	}
+	if _, dup := r.byID[id]; dup {
+		return fmt.Errorf("importfmt: format %q already registered", id)
+	}
+	r.byID[id] = f
+	r.order = append(r.order, id)
+	return nil
+}
+
+// Get resolves a format by ID (--format bypasses sniffing).
+func (r *Registry) Get(id string) (Format, bool) {
+	f, ok := r.byID[id]
+	return f, ok
+}
+
+// IDs lists registered format IDs in sniff order.
+func (r *Registry) IDs() []string {
+	out := make([]string, len(r.order))
+	copy(out, r.order)
+	return out
+}
+
+// Classify sniffs the location against every format in order and returns
+// the first match. No match is a *ClassifyError naming every probe.
+func (r *Registry) Classify(ctx context.Context, loc *Location) (Format, error) {
+	var tried []string
+	for _, id := range r.order {
+		f := r.byID[id]
+		ok, err := f.Sniff(ctx, loc)
+		if err != nil {
+			tried = append(tried, fmt.Sprintf("%s: error: %v", id, err))
+			continue
+		}
+		if ok {
+			return f, nil
+		}
+		tried = append(tried, id+": no")
+	}
+	return nil, &ClassifyError{
+		URL: loc.URL.String(), Probes: loc.Probes,
+		FormatsTried: tried,
+	}
+}
+
+// ClassifyError is the honest classification failure: it names the URL,
+// every transport/format probe attempted, and their outcomes.
+type ClassifyError struct {
+	URL          string
+	Probes       []Probe
+	FormatsTried []string
+}
+
+func (e *ClassifyError) Error() string {
+	var b strings.Builder
+	b.WriteString("cannot classify location ")
+	b.WriteString(e.URL)
+	b.WriteString(": no registered format matched")
+	for _, p := range e.Probes {
+		b.WriteString("; probed ")
+		b.WriteString(p.Method)
+		b.WriteByte(' ')
+		b.WriteString(p.URL)
+		b.WriteString(" → ")
+		b.WriteString(p.Outcome)
+		if p.Detail != "" {
+			b.WriteString(" (")
+			b.WriteString(p.Detail)
+			b.WriteByte(')')
+		}
+	}
+	for _, f := range e.FormatsTried {
+		b.WriteString("; format ")
+		b.WriteString(f)
+	}
+	return b.String()
+}
+
+// OpenLocation classifies rawURL into a Location (transport + probes).
+// Callers must Close the location when done (archive transport stages a
+// temp file).
+func OpenLocation(ctx context.Context, rawURL string, opts Options) (*Location, error) {
+	return openLocation(ctx, rawURL, opts)
+}
+
+// ImportURL is the one-shot convenience: open, classify (or force a format
+// ID when non-empty), import. errors.As(*ClassifyError) carries the probes.
+func (r *Registry) ImportURL(ctx context.Context, rawURL string, formatID string, opts Options) (*Output, error) {
+	loc, err := openLocation(ctx, rawURL, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer loc.Close()
+	var f Format
+	if formatID != "" {
+		gf, ok := r.Get(formatID)
+		if !ok {
+			return nil, fmt.Errorf("importfmt: unknown format %q (registered: %s)",
+				formatID, strings.Join(r.IDs(), ", "))
+		}
+		f = gf
+	} else {
+		f, err = r.Classify(ctx, loc)
+		if err != nil {
+			return nil, err
+		}
+	}
+	out, err := f.Import(ctx, loc, opts)
+	if err != nil {
+		return nil, err
+	}
+	out.SourceURL = loc.URL.String()
+	out.Report.Format = f.ID()
+	out.Report.Probes = append(out.Report.Probes, loc.Probes...)
+	sortFiles(out.Files)
+	return out, nil
+}
+
+// sortFiles orders the batch deterministically by name (stable import
+// reports, stable raw-version comparisons).
+func sortFiles(files []ingest.FileInput) {
+	sort.SliceStable(files, func(i, j int) bool { return files[i].Name < files[j].Name })
+}

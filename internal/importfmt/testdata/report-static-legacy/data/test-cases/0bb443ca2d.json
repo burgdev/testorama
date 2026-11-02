@@ -1,0 +1,32 @@
+{
+  "uid": "0bb443ca2d",
+  "name": "user can log in",
+  "fullName": "org.demo.LoginTest.userCanLogIn",
+  "historyId": "hist-login-1",
+  "testCaseId": "tc-login",
+  "time": {
+    "start": 1719000020000,
+    "stop": 1719000026000,
+    "duration": 6000
+  },
+  "status": "passed",
+  "statusDetails": {
+    "known": false,
+    "muted": false,
+    "flaky": true
+  },
+  "stage": "finished",
+  "steps": [],
+  "attachments": [],
+  "parameters": [
+    { "name": "browser", "value": "chrome" }
+  ],
+  "labels": [
+    { "name": "suite", "value": "Login" },
+    { "name": "story", "value": "valid credentials" }
+  ],
+  "retry": true,
+  "hidden": true,
+  "retriesCount": 0,
+  "retriesStatusChange": false
+}

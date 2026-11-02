@@ -1,0 +1,40 @@
+{
+  "uid": "7cd99e31ab",
+  "name": "user can check out",
+  "fullName": "org.demo.CheckoutTest.userCanCheckOut",
+  "historyId": "hist-checkout-1",
+  "testCaseId": "tc-checkout",
+  "time": {
+    "start": 1719000010000,
+    "stop": 1719000012500,
+    "duration": 2500
+  },
+  "status": "passed",
+  "statusDetails": {
+    "known": false,
+    "muted": false,
+    "flaky": false
+  },
+  "stage": "finished",
+  "steps": [
+    {
+      "name": "place order",
+      "status": "passed",
+      "stage": "finished",
+      "time": { "start": 1719000010000, "stop": 1719000012500, "duration": 2500 }
+    }
+  ],
+  "attachments": [],
+  "parameters": [
+    { "name": "browser", "value": "chrome" },
+    { "name": "currency", "value": "EUR", "excluded": false }
+  ],
+  "labels": [
+    { "name": "suite", "value": "Checkout" },
+    { "name": "severity", "value": "critical" }
+  ],
+  "retry": false,
+  "hidden": false,
+  "retriesCount": 0,
+  "retriesStatusChange": false
+}

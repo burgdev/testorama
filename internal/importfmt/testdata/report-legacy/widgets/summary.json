@@ -1,0 +1,18 @@
+{
+  "reportName": "Demo CI #42",
+  "time": {
+    "start": 1719000000000,
+    "stop": 1719000026000,
+    "duration": 26000,
+    "maxDuration": 9000,
+    "sumDuration": 17500
+  },
+  "statistic": {
+    "total": 2,
+    "passed": 1,
+    "failed": 1,
+    "broken": 0,
+    "skipped": 0,
+    "unknown": 0
+  }
+}

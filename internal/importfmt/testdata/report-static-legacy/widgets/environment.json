@@ -1,0 +1,4 @@
+[
+  { "name": "browser", "values": ["chrome"] },
+  { "name": "environment", "values": ["staging", "eu-1"] }
+]

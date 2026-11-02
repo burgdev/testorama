@@ -1,0 +1,20 @@
+[
+  {
+    "name": "jenkins",
+    "type": "jenkins",
+    "buildName": "demo-job",
+    "buildOrder": 41,
+    "reportName": "Demo CI #41",
+    "reportUrl": "https://ci.example/job/demo/41/",
+    "buildUrl": "https://ci.example/job/demo/41/"
+  },
+  {
+    "name": "jenkins",
+    "type": "jenkins",
+    "buildName": "demo-job",
+    "buildOrder": 42,
+    "reportName": "Demo CI #42",
+    "reportUrl": "https://ci.example/job/demo/42/",
+    "buildUrl": "https://ci.example/job/demo/42/"
+  }
+]
