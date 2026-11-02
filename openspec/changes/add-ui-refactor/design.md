@@ -56,6 +56,24 @@ are CONCURRENT — see Implementation notes). The mix:
   fetch/XHR remap, title writes, scroll locks, CSS bleed, localStorage
   keys, listener teardown — and single-instance stays the hard wall.
 
+**D0.3 — Composed viewer is the product direction (user decision, round 3).
+** The long game: OUR report surfaces are composed from
+`@allurereport/web-components` (the hard rendering parts — primitives,
+theming, Attachment/CodeViewer/Tree/Timeline/Tag/StatusLabel) with OUR
+integration (SPA routing, FilterBuilder vocabulary, tree API, metrics).
+Staged:
+- Now: detail pane composed (in flight); standalone /report/ keeps the
+  vendored web-awesome app (branded via shell tokens, artifact
+  negotiation unchanged).
+- Next: the composed pane grows into a composed full-report SPA view —
+  tree sidebar on the results tree API (landed), stats header
+  (Counter/StatusLabel), Timeline component, categories from our data.
+- Swap the standalone URL to the composed view at honest parity
+  (search/filters/i18n assessed); web-awesome remains for uploaded
+  artifact reports and as reference. End state: one codebase, one
+  theming, custom attachment viewers everywhere, no iframe.
+Not a fork: the library is a pinned dependency; we never modify it.
+
 **D0.1 — Version pinning.** web-awesome is pinned (3.16.0);
 `@allurereport/web-components` remains a dep for icons/palette only.
 Upgrades re-run palette parity + visual gates.
