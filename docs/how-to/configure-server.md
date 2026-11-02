@@ -81,7 +81,7 @@ testorama: serving on http://127.0.0.1:8080 (db=postgres storage=fs auth=none)
 ```
 
 Same behavior, more concurrent writers (SQLite serializes writers on one box;
-Postgres takes a launch-row lock per batch). Migrations run on boot for both.
+Postgres takes a test run-row lock per batch). Migrations run on boot for both.
 You can apply them ahead of deploys without serving:
 
 ```console
@@ -132,7 +132,7 @@ CI-driven installs that must not conjure projects from typos:
 $ TESTORAMA_AUTO_CREATE_PROJECTS=false ./bin/testorama serve
 ```
 
-Uploads (and launch creates) for unknown projects then fail with `404
+Uploads (and test run creates) for unknown projects then fail with `404
 project-not-found`. Note there is no explicit create-project endpoint in
 this change — projects come into existence only via implicit creation, so
 this flag is for installs where every project is bootstrapped with the flag

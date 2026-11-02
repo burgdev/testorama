@@ -24,7 +24,7 @@ type ApiKey struct {
 type Attachment struct {
 	ID        string
 	ProjectID string
-	LaunchID  string
+	TestrunID string
 	ResultID  string
 	Name      string
 	Mime      string
@@ -32,6 +32,7 @@ type Attachment struct {
 	Hash      string
 	Ref       string
 	StoredAt  int64
+	DeletedAt *int64
 }
 
 type AuditLog struct {
@@ -45,20 +46,91 @@ type AuditLog struct {
 	CreatedAt int64
 }
 
+type Blob struct {
+	Hash           string
+	Size           int64
+	CompressedSize int64
+	Refcount       int64
+	StoredAt       int64
+}
+
+type CaseAggregate struct {
+	CaseID              string
+	ProjectID           string
+	CurrentStatus       string
+	LastSeen            int64
+	LastTestrunID       string
+	Runs                int64
+	FlakyEver           int64
+	WindowTestruns      int64
+	WindowFlakyTestruns int64
+	FlakyPct            float64
+	DurationsJson       string
+	DurationP50         int64
+	DurationP95         int64
+	UpdatedAt           int64
+	UpdatedReason       string
+}
+
+type CaseReconcileRun struct {
+	ID               string
+	StartedAt        int64
+	FinishedAt       int64
+	CasesChecked     int64
+	CasesDrifted     int64
+	MaxFlakyPctDelta float64
+	Epsilon          float64
+	Status           string
+	DetailsJson      string
+}
+
+type CaseStatusHistory struct {
+	ID         string
+	CaseID     string
+	ProjectID  string
+	TestrunID  string
+	ResultID   string
+	Kind       string
+	FromStatus string
+	ToStatus   string
+	CreatedAt  int64
+}
+
+type CaseWindowConfig struct {
+	ProjectID      string
+	WindowTestruns int64
+	WindowDays     int64
+}
+
 type Defect struct {
-	ID        string
-	ProjectID string
-	Title     string
-	State     string
-	Category  string
-	CreatedBy string
-	CreatedAt int64
-	UpdatedAt int64
+	ID               string
+	ProjectID        string
+	Title            string
+	State            string
+	Category         string
+	CreatedBy        string
+	CreatedAt        int64
+	UpdatedAt        int64
+	Fingerprint      string
+	Message          string
+	FixedAt          *int64
+	VerifiedAt       *int64
+	Occurrences      int64
+	LastOccurrenceAt *int64
 }
 
 type DefectLink struct {
 	DefectID  string
 	CaseID    string
+	CreatedAt int64
+}
+
+type DefectOccurrence struct {
+	DefectID  string
+	ResultID  string
+	ProjectID string
+	CaseID    string
+	TestrunID string
 	CreatedAt int64
 }
 
@@ -73,7 +145,7 @@ type EventOutbox struct {
 	ID        string
 	EventType string
 	ProjectID string
-	LaunchID  string
+	TestrunID string
 	Actor     string
 	Payload   string
 	CreatedAt int64
@@ -87,35 +159,67 @@ type Identity struct {
 	CreatedAt int64
 }
 
-type Launch struct {
-	ID             string
-	ProjectID      string
-	ExternalRef    *string
-	Title          string
-	Lifecycle      string
-	FinishReason   *string
-	FinishedAt     *int64
-	CreatedAt      int64
-	StartedAt      *int64
-	EndedAt        *int64
-	Verdict        *string
-	ResultSeq      int64
-	CntPassed      int64
-	CntFailed      int64
-	CntBroken      int64
-	CntSkipped     int64
-	CntUnknown     int64
-	CntTotal       int64
-	CntFlaky       int64
-	Normalizer     string
-	TransformChain string
+type Job struct {
+	Name           string
+	Owner          string
+	LeaseUntil     int64
+	HeartbeatAt    int64
+	Runs           int64
+	LastRunAt      *int64
+	LastOutcome    string
+	LastDurationMs int64
 }
 
-type LaunchProperty struct {
-	LaunchID string
-	Key      string
-	Value    string
-	Source   string
+type MetricChartPref struct {
+	ProjectID string
+	Name      string
+	PrefJson  string
+	UpdatedAt int64
+}
+
+type MetricRow struct {
+	ID           string
+	ProjectID    string
+	TestrunID    string
+	ResultID     string
+	CaseID       string
+	Attachment   string
+	Name         string
+	Unit         string
+	Type         string
+	ValueNum     *float64
+	ValueStr     string
+	CapturedAt   int64
+	DimsJson     string
+	IdentityJson string
+	Dense        int64
+	Quarantine   int64
+	CreatedAt    int64
+}
+
+type MetricRunSummary struct {
+	ID           string
+	ProjectID    string
+	TestrunID    string
+	CaseID       string
+	Name         string
+	Unit         string
+	IdentityJson string
+	Cnt          int64
+	Min          *float64
+	Max          *float64
+	Mean         *float64
+	P95          *float64
+	FirstAt      int64
+	LastAt       int64
+	UpdatedAt    int64
+}
+
+type MetricsConfig struct {
+	ProjectID string
+	Mode      string
+	DimsJson  string
+	UpdatedAt int64
 }
 
 type Mute struct {
@@ -126,6 +230,8 @@ type Mute struct {
 	Reason    string
 	Until     *int64
 	CreatedAt int64
+	DefectID  string
+	CreatedBy string
 }
 
 type PluginRegistration struct {
@@ -179,14 +285,14 @@ type Setting struct {
 }
 
 type TestCase struct {
-	ID                string
-	ProjectID         string
-	StableKey         string
-	KeyKind           string
-	FullName          string
-	Name              string
-	FirstSeenLaunchID string
-	FirstSeenAt       int64
+	ID                 string
+	ProjectID          string
+	StableKey          string
+	KeyKind            string
+	FullName           string
+	Name               string
+	FirstSeenTestrunID string
+	FirstSeenAt        int64
 }
 
 type TestLabel struct {
@@ -197,7 +303,7 @@ type TestLabel struct {
 
 type TestResult struct {
 	ID              string
-	LaunchID        string
+	TestrunID       string
 	ProjectID       string
 	CaseID          string
 	Filename        string
@@ -224,22 +330,82 @@ type TestResult struct {
 	Normalizer      string
 	AttachmentsJson string
 	CreatedAt       int64
+	RawDeletedAt    *int64
+}
+
+type Testrun struct {
+	ID             string
+	ProjectID      string
+	ExternalRef    *string
+	Title          string
+	Lifecycle      string
+	FinishReason   *string
+	FinishedAt     *int64
+	CreatedAt      int64
+	StartedAt      *int64
+	EndedAt        *int64
+	Verdict        *string
+	ResultSeq      int64
+	CntPassed      int64
+	CntFailed      int64
+	CntBroken      int64
+	CntSkipped     int64
+	CntUnknown     int64
+	CntTotal       int64
+	CntFlaky       int64
+	Normalizer     string
+	TransformChain string
+}
+
+type TestrunProperty struct {
+	TestrunID string
+	Key       string
+	Value     string
+	Source    string
 }
 
 type Triage struct {
 	ID        string
 	ProjectID string
-	DefectID  string
-	ResultID  string
+	DefectID  *string
+	ResultID  *string
 	Actor     string
 	Note      string
 	CreatedAt int64
 }
 
+type TriageConsumer struct {
+	ID          int64
+	LastEventID string
+	UpdatedAt   int64
+}
+
+type TriageSuggestion struct {
+	ID            string
+	ProjectID     string
+	Kind          string
+	Fingerprint   string
+	DefectID      *string
+	CaseID        string
+	ResultID      string
+	Category      string
+	State         string
+	SampleStatus  string
+	SampleMessage string
+	SampleTrace   string
+	Occurrences   int64
+	FirstSeenAt   int64
+	LastSeenAt    int64
+	ResolvedAt    *int64
+	ResolvedBy    string
+	UpdatedAt     int64
+	LastResultID  string
+}
+
 type UploadBatch struct {
 	ID               string
 	ProjectID        string
-	LaunchID         string
+	TestrunID        string
 	Live             int64
 	TransformSkipped int64
 	CreatedAt        int64
@@ -249,7 +415,7 @@ type UploadBatch struct {
 type UploadFile struct {
 	ID          string
 	BatchID     string
-	LaunchID    string
+	TestrunID   string
 	ProjectID   string
 	Filename    string
 	Version     int64

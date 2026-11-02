@@ -1,6 +1,6 @@
 // TEST-VERIFY pen-test round (change add-auth-config): adversarial SSE
 // topic shapes against the enforcement middleware (comma-joined, repeated
-// params, whitespace, %-escapes — nothing may smuggle a launch topic or a
+// params, whitespace, %-escapes — nothing may smuggle a testRun topic or a
 // foreign project past the check), admin-token bootstrap edges (env wins,
 // stored digest reused, CORRUPT digest re-minted instead of locking out),
 // and deterministic pins of the soft-revocation barrier (both critical
@@ -20,7 +20,7 @@ import (
 // --- SSE topic bypass shapes (unit; e2e variants in it_auth_pen_test.go) ---
 
 // TestSSETopicBypassShapesDeniedToProjectKeys throws every encoding shape
-// an attacker could use to smuggle a launch.<id> topic (cross-project
+// an attacker could use to smuggle a testRun.<id> topic (cross-project
 // frame leak) or a foreign project.<id> past checkProject. All parts of
 // every topics value — comma-joined AND repeated — are checked.
 func TestSSETopicBypassShapesDeniedToProjectKeys(t *testing.T) {
@@ -34,17 +34,17 @@ func TestSSETopicBypassShapesDeniedToProjectKeys(t *testing.T) {
 	denials := []struct {
 		label string
 		query string
-		want  int // 403 = launch/global denial, 404 = foreign project no-leak
+		want  int // 403 = testRun/global denial, 404 = foreign project no-leak
 	}{
-		{"launch hidden after own project", "/api/v1/events?topics=project.own,launch.victim-id", 403},
-		{"launch first, own project after", "/api/v1/events?topics=launch.victim-id,project.own", 403},
-		{"percent-encoded comma", "/api/v1/events?topics=project.own%2Claunch.victim-id", 403},
-		{"leading space", "/api/v1/events?topics=%20launch.victim-id", 403},
-		{"trailing space", "/api/v1/events?topics=launch.victim-id%20", 403},
-		{"plus-encoded space", "/api/v1/events?topics=+launch.victim-id", 403},
-		{"space inside after prefix", "/api/v1/events?topics=launch.%20victim-id", 403},
-		{"repeated param smuggles launch", "/api/v1/events?topics=project.own&topics=launch.victim-id", 403},
-		{"star mixed with launch", "/api/v1/events?topics=*%2Claunch.victim-id", 403},
+		{"testRun hidden after own project", "/api/v1/events?topics=project.own,testrun.victim-id", 403},
+		{"testRun first, own project after", "/api/v1/events?topics=testrun.victim-id,project.own", 403},
+		{"percent-encoded comma", "/api/v1/events?topics=project.own%2Ctestrun.victim-id", 403},
+		{"leading space", "/api/v1/events?topics=%20testrun.victim-id", 403},
+		{"trailing space", "/api/v1/events?topics=testrun.victim-id%20", 403},
+		{"plus-encoded space", "/api/v1/events?topics=+testrun.victim-id", 403},
+		{"space inside after prefix", "/api/v1/events?topics=testrun.%20victim-id", 403},
+		{"repeated param smuggles testRun", "/api/v1/events?topics=project.own&topics=testrun.victim-id", 403},
+		{"star mixed with testRun", "/api/v1/events?topics=*%2Ctestrun.victim-id", 403},
 		{"star then own project", "/api/v1/events?topics=*%2Cproject.own", 403},
 		{"own project then star", "/api/v1/events?topics=project.own,*", 403},
 		{"repeated param smuggles star", "/api/v1/events?topics=project.own&topics=*", 403},
@@ -66,7 +66,7 @@ func TestSSETopicBypassShapesDeniedToProjectKeys(t *testing.T) {
 		}
 		// No existence oracle: the denial must not echo the probed id.
 		if strings.Contains(string(raw), "victim-id") {
-			t.Errorf("%s: body echoes the probed launch id: %s", d.label, raw)
+			t.Errorf("%s: body echoes the probed testRun id: %s", d.label, raw)
 		}
 	}
 }
@@ -99,24 +99,24 @@ func TestSSEStarShapesAllowedForUnrestrictedPrincipals(t *testing.T) {
 	}
 }
 
-// TestSSECaseVariantTopicIsNotALaunchTopic pins that the launch-prefix
-// match is case-exact: "LAUNCH.x" is NOT treated as a launch topic by the
+// TestSSECaseVariantTopicIsNotATestRunTopic pins that the testRun-prefix
+// match is case-exact: "TESTRUN.x" is NOT treated as a testRun topic by the
 // middleware (it passes), and the live manager's topic matching is
 // case-exact too — so such a subscription delivers nothing (pinned
 // end-to-end in TestSSEScopedStreamDeliversNoForeignFramesIntegration).
 // If either side ever became case-insensitive alone, this pair would leak.
-func TestSSECaseVariantTopicIsNotALaunchTopic(t *testing.T) {
+func TestSSECaseVariantTopicIsNotATestRunTopic(t *testing.T) {
 	mw, _, c := mwEnv(t, ModeKeys, nil)
 	tok, _, err := storeOf(mw).Create(context.Background(),
 		NewKey{Name: "scoped", Projects: []string{"own"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Mixed case is not a launch topic for the middleware…
-	resp := c.do("GET", "/api/v1/events?topics=LAUNCH.victim-id", tok)
+	// Mixed case is not a testRun topic for the middleware…
+	resp := c.do("GET", "/api/v1/events?topics=TESTRUN.victim-id", tok)
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		t.Fatalf("case-variant launch topic = %d, want pass-through 200 (exact-case parse)", resp.StatusCode)
+		t.Fatalf("case-variant testRun topic = %d, want pass-through 200 (exact-case parse)", resp.StatusCode)
 	}
 	// …and it counts as an explicit topic (not the global stream), so no
 	// 403 "unrestricted key" either — the shape is simply never delivered.

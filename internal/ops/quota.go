@@ -19,7 +19,7 @@
 //	   attachments floor → raw.passed → raw.failed → result rows —
 //	   oldest-first (stored_at / created_at) within each tier, AGE-BLIND
 //	   (the ladder's day cutoffs do not apply), stopping the moment the
-//	   scope is within its limit. Live launches are never touched (the
+//	   scope is within its limit. Live testRuns are never touched (the
 //	   same guard as the gc purge); keep-rule protection holds through
 //	   the rows tier (a result carrying a live keep-rule attachment is
 //	   never hard-deleted). The attachment tiers TOMBSTONE refs and
@@ -517,7 +517,7 @@ var rawTierStatuses = map[quotaTier][]string{
 // deletion verb — the blob objects die at the next GC sweep); the raw
 // tiers mark raw pruned (raw_deleted_at; the objects die at the next GC
 // sweep); the rows tier hard-deletes result rows, maintaining the ledger
-// for their cascaded live refs in the same tx. Live launches are never
+// for their cascaded live refs in the same tx. Live testRuns are never
 // touched (the same guard as the gc purge). Returns over=true when the
 // limit could not be met (unreachable).
 func enforceQuotaScope(ctx context.Context, d *db.DB, view RetentionView, opts QuotaOptions,
@@ -601,11 +601,11 @@ func scopeArgs(global bool, project string) []any {
 	return []any{project}
 }
 
-// liveLaunchGuard keeps every tier away from live launches (the gc purge's
-// own guard): a launch still ingesting must survive quota enforcement —
+// liveTestRunGuard keeps every tier away from live testRuns (the gc purge's
+// own guard): a testRun still ingesting must survive quota enforcement —
 // its refs, raw and rows all stay until it finishes (the next pass then
 // applies the ladder).
-const liveLaunchGuard = ` NOT EXISTS (SELECT 1 FROM launches l WHERE l.id = %s.launch_id AND l.lifecycle = 'live')`
+const liveTestRunGuard = ` NOT EXISTS (SELECT 1 FROM testruns l WHERE l.id = %s.testrun_id AND l.lifecycle = 'live')`
 
 type quotaHashStat struct {
 	size int64
@@ -644,7 +644,7 @@ func quotaAccountFree(stats map[string]*quotaHashStat, hash string, freed *int64
 
 // quotaWalkAttachments pages through the scope's live attachment rows
 // oldest-first (keyset on (stored_at, id)), tombstoning every eligible ref
-// until the scope is within limit. Eligible: the launch is not live, not
+// until the scope is within limit. Eligible: the testRun is not live, not
 // keep-rule-protected, blob size known (> 0 — a size-0 legacy row frees
 // nothing the ledger can see), and in the requested tier (large = size
 // over the row's project ladder.large_size). Returns done=true when the
@@ -663,7 +663,7 @@ func quotaWalkAttachments(ctx context.Context, d *db.DB, view RetentionView, opt
 			WHERE a.deleted_at IS NULL%s AND %s
 			  AND (a.stored_at > ? OR (a.stored_at = ? AND a.id > ?))
 			ORDER BY a.stored_at, a.id
-			LIMIT %d`, scopeWhere(global, project, "a"), fmt.Sprintf(liveLaunchGuard, "a"), quotaPageSize)),
+			LIMIT %d`, scopeWhere(global, project, "a"), fmt.Sprintf(liveTestRunGuard, "a"), quotaPageSize)),
 			append(scopeArgs(global, project), curStored, curStored, curID)...)
 		if err != nil {
 			return false, fmt.Errorf("quota: candidate scan: %w", err)
@@ -757,7 +757,7 @@ func quotaWalkAttachments(ctx context.Context, d *db.DB, view RetentionView, opt
 
 // quotaWalkRawTier is the raw.passed / raw.failed rung: it marks raw
 // pruned (raw_deleted_at) oldest-first by result creation, AGE-BLIND and
-// live-launch-guarded — the ladder's next sacrifice after the
+// live-testRun-guarded — the ladder's next sacrifice after the
 // attachments floor, before any result row is touched. The raw objects
 // die at the next GC sweep (files whose every result is pruned). Raw is
 // outside the blob ledger, so this rung frees no ledger bytes and can
@@ -776,7 +776,7 @@ func quotaWalkRawTier(ctx context.Context, d *db.DB, opts QuotaOptions, s *Quota
 			WHERE r.raw_deleted_at IS NULL AND r.status IN (%s)%s AND %s
 			  AND (r.created_at > ? OR (r.created_at = ? AND r.id > ?))
 			ORDER BY r.created_at, r.id
-			LIMIT %d`, marks, scopeWhere(global, project, "r"), fmt.Sprintf(liveLaunchGuard, "r"), quotaPageSize)),
+			LIMIT %d`, marks, scopeWhere(global, project, "r"), fmt.Sprintf(liveTestRunGuard, "r"), quotaPageSize)),
 			append(append(toAny(statuses), scopeArgs(global, project)...), curCreated, curCreated, curID)...)
 		if err != nil {
 			return fmt.Errorf("quota: raw scan: %w", err)
@@ -823,13 +823,13 @@ func quotaWalkRawTier(ctx context.Context, d *db.DB, opts QuotaOptions, s *Quota
 }
 
 // quotaWalkRowsTier is the final rung: it hard-deletes result rows
-// oldest-first by creation, AGE-BLIND and live-launch-guarded, skipping
+// oldest-first by creation, AGE-BLIND and live-testRun-guarded, skipping
 // results that still carry a live keep-rule-protected attachment (keep
 // binds every tier — "quota unreachable", not "delete the protected
 // thing"). Children cascade (attachments, labels); the ledger is
 // maintained for the cascaded live refs in the same tx, so the freed
-// hashes leave the scope's usage immediately. Aggregates and launch rows
-// are never touched (aggregates live forever; launches are their own,
+// hashes leave the scope's usage immediately. Aggregates and testRun rows
+// are never touched (aggregates live forever; testRuns are their own,
 // blunter ladder rung that quota does not take).
 func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts QuotaOptions, s *QuotaSummary,
 	stats map[string]*quotaHashStat, global bool, project string,
@@ -842,7 +842,7 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 			WHERE TRUE%s AND %s
 			  AND (r.created_at > ? OR (r.created_at = ? AND r.id > ?))
 			ORDER BY r.created_at, r.id
-			LIMIT %d`, scopeWhere(global, project, "r"), fmt.Sprintf(liveLaunchGuard, "r"), quotaPageSize)),
+			LIMIT %d`, scopeWhere(global, project, "r"), fmt.Sprintf(liveTestRunGuard, "r"), quotaPageSize)),
 			append(scopeArgs(global, project), curCreated, curCreated, curID)...)
 		if err != nil {
 			return false, fmt.Errorf("quota: rows scan: %w", err)

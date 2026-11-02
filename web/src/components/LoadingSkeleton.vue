@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Table skeleton: shape-matched to the launch table (no spinners in content). */
+/** Table skeleton: shape-matched to the testrun table (no spinners in content). */
 defineProps<{ rows?: number }>()
 const ROWS = 8
 </script>

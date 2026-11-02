@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Live grid (spec 05 UI contract): launch cards for live launches,
+ * Live grid (spec 05 UI contract): testrun cards for live testruns,
  * arrivals feed, connection state honestly displayed, pause/resume.
  * The SSE store owns transport (reconnect, polling fallback); this view
  * owns the fetch-true-up the store calls back into.
@@ -8,11 +8,11 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
-import type { LaunchItem, ListEnvelope } from '@/api/types'
+import type { TestRunItem, ListEnvelope } from '@/api/types'
 import { storeToRefs } from 'pinia'
 import { useLiveStore, type ConnState } from '@/stores/live'
 import { storedKey } from '@/api/client'
-import LaunchCard from '@/components/LaunchCard.vue'
+import TestRunCard from '@/components/TestRunCard.vue'
 import ArrivalsFeed from '@/components/ArrivalsFeed.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -25,7 +25,7 @@ const live = useLiveStore()
 const { conn, paused } = storeToRefs(live)
 
 const project = computed(() => (route.params.project as string) ?? '')
-const launches = ref<LaunchItem[]>([])
+const testruns = ref<TestRunItem[]>([])
 const loading = ref(true)
 const error = ref<Error | null>(null)
 const tick = ref(Date.now())
@@ -35,11 +35,11 @@ let tickTimer: ReturnType<typeof setInterval> | null = null
 async function fetchLive() {
   const mySeq = ++seq
   try {
-    const env = await api<ListEnvelope<LaunchItem>>(`/api/v1/projects/${project.value}/launches`, {
+    const env = await api<ListEnvelope<TestRunItem>>(`/api/v1/projects/${project.value}/testruns`, {
       params: { filter: 'lifecycle==live', limit: 100, order: 'start:desc' },
     })
     if (mySeq !== seq) return
-    launches.value = env.data
+    testruns.value = env.data
     error.value = null
   } catch (err) {
     if (mySeq !== seq) return
@@ -51,7 +51,7 @@ async function fetchLive() {
 
 onMounted(() => {
   void fetchLive()
-  // SSE-driven true-ups (launch.progress coalesced ≤1/s per launch on the
+  // SSE-driven true-ups (testrun.progress coalesced ≤1/s per testrun on the
   // server) land debounced so a busy grid stays at a bounded fetch rate.
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
   const refreshDebounced = () => {
@@ -113,7 +113,7 @@ const CONN_TONE: Record<ConnState, 'ok' | 'warn' | 'off'> = {
         </p>
       </div>
       <p class="hint">
-        Launches in progress stream here. Reports render when a launch finishes.
+        Test runs in progress stream here. Reports render when a testrun finishes.
       </p>
     </header>
 
@@ -126,34 +126,34 @@ const CONN_TONE: Record<ConnState, 'ok' | 'warn' | 'off'> = {
           @retry="fetchLive()"
         />
         <EmptyState
-          v-else-if="!launches.length"
+          v-else-if="!testruns.length"
           title="Nothing running"
-          hint="Launches stay on this grid while they ingest results. Start a run (testo watch, CI upload with ?live=1) and watch it land here."
+          hint="Test runs stay on this grid while they ingest results. Start a run (testo watch, CI upload with ?live=1) and watch it land here."
         />
         <div
           v-else
           class="cards"
           data-testid="live-cards"
         >
-          <LaunchCard
-            v-for="l in launches"
+          <TestRunCard
+            v-for="l in testruns"
             :key="l.id"
-            :launch="l"
+            :testrun="l"
             :now="tick"
-            @open="(id) => router.push({ name: 'launch-detail', params: { project: project, launchId: id } })"
+            @open="(id) => router.push({ name: 'testrun-detail', params: { project: project, testrunId: id } })"
           />
         </div>
         <details
-          v-if="!loading && !error && launches.length"
+          v-if="!loading && !error && testruns.length"
           class="finished-note"
         >
           <summary>
             <TorIcon
               name="help"
               :size="12"
-            /> Where did finished launches go?
+            /> Where did finished testruns go?
           </summary>
-          They move to Launches (verdict recorded); the embedded report opens from the launch page.
+          They move to Test runs (verdict recorded); the embedded report opens from the testrun page.
         </details>
       </div>
       <ArrivalsFeed class="feed" />

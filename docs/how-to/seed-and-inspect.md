@@ -15,7 +15,7 @@ is the receipt, including for rejected uploads:
 ```console
 $ curl -s http://localhost:8080/api/v1/uploads/e221d87a6ddec7ab0a836673fe126824
 {"id":"e221d87a6ddec7ab0a836673fe126824","projectId":"demo",
- "launchId":"lda32ac7f49378c440096ce74","createdAt":1793464197526,
+ "testrunId":"lda32ac7f49378c440096ce74","createdAt":1793464197526,
  "files":[
    {"filename":"00-login-passed-result.json","status":"stored","version":1,"hash":"1a3f2f1c…"},
    {"filename":"01-checkout-failed-result.json","status":"stored","version":1,"hash":"a34e9471…"}]}
@@ -29,7 +29,7 @@ Per-file `status` meanings:
 | `noop` | Byte-identical re-upload of a known version; counters unchanged |
 | `quarantined` | Unparsable or rejected; parked, not indexed (`detail` says why) |
 
-`version` is the immutable raw version of that filename in the launch: `1`
+`version` is the immutable raw version of that filename in the test run: `1`
 first sight, `2+` after changed content under the same name. Unknown batch id
 → `404 batch-not-found`.
 
@@ -38,24 +38,24 @@ first sight, `2+` after changed content under the same name. Unknown batch id
 Quarantine is Testorama's *never silently drop, never half-index* answer:
 
 - **Parse failure** (one bad `*-result.json` inside a good batch): that file
-  is stored under the launch's `quarantine/` prefix with
+  is stored under the test run's `quarantine/` prefix with
   `"detail":"unparsable; quarantined"`; the rest of the batch is indexed
   normally. The batch response still counts the file with status
   `quarantined` — a 200, not an error.
-- **Upload to a closed launch**: the whole batch is rejected with
-  `409 launch-closed` **and** every file is quarantined under the launch
+- **Upload to a closed test run**: the whole batch is rejected with
+  `409 testrun-closed` **and** every file is quarantined under the test run
   prefix. The error body carries a `batchId` — query it (above) to see
   exactly what was parked:
 
   ```json
-  {"status":409,"error":"launch-closed",
-   "message":"launch lda32ac7f4… is closed; results are rejected",
-   "guidance":"files were quarantined under the launch prefix; create a new launch",
+  {"status":409,"error":"testrun-closed",
+   "message":"test run lda32ac7f4… is closed; results are rejected",
+   "guidance":"files were quarantined under the test run prefix; create a new test run",
    "batchId":"570a4d648643b99afb8494f48e8eddeb"}
   ```
 
 Quarantined files stay in storage (find them under
-`p/<project>/l/<launchId>/quarantine/…`) until you delete the launch storage —
+`p/<project>/l/<testrunId>/quarantine/…`) until you delete the test run storage —
 nothing auto-purges them in this change; garbage collection lands with the
 `add-storage-ops` change.
 
@@ -104,17 +104,17 @@ When `disk.over` is true, ingest pauses: uploads answer
 that is the guard against a CI box silently filling its disk. Use this
 endpoint for container health checks.
 
-## Free space from one launch (disk hygiene)
+## Free space from one test run (disk hygiene)
 
-When a launch's raw files are big and no longer needed, drop its stored
+When a test run's raw files are big and no longer needed, drop its stored
 objects — raw and quarantine — while the DB index keeps the history
 (counters and queries survive):
 
 ```console
-$ curl -s -X DELETE http://localhost:8080/api/v1/projects/demo/launches/lda32ac7f49378c440096ce74/storage
+$ curl -s -X DELETE http://localhost:8080/api/v1/projects/demo/testruns/lda32ac7f49378c440096ce74/storage
 {"prefix":"p/demo/l/lda32ac7f49378c440096ce74","deleted":2}
 ```
 
-Attachments under `blobs/` are content-addressed and shared across launches —
+Attachments under `blobs/` are content-addressed and shared across test runs —
 they are never deleted by this endpoint. This is the M0 manual valve; TTL
 retention and garbage collection land with the `add-storage-ops` change.

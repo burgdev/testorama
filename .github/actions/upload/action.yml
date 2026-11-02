@@ -1,7 +1,7 @@
 name: 'Testorama upload'
 description: >-
   Upload Allure2 / JUnit test results to a self-hosted Testorama
-  server. Batch mode (default) posts one zip and finishes the launch;
+  server. Batch mode (default) posts one zip and finishes the test run;
   live mode watches the results directory for the whole step and
   finishes on exit. Requires bash, curl, zip and GNU find (find -printf)
   — the stock toolset of GitHub-hosted Ubuntu runners.
@@ -14,10 +14,10 @@ inputs:
   project:
     description: 'Project id (env TESTORAMA_PROJECT)'
     required: true
-  launch-ref:
+  testrun-ref:
     description: >-
-      Launch external ref, e.g. ci-tests#42
-      (env TESTORAMA_LAUNCH_REF)
+      Test run external ref, e.g. ci-tests#42
+      (env TESTORAMA_TESTRUN_REF)
     required: false
     default: ''
   results-dir:
@@ -37,7 +37,7 @@ inputs:
     required: false
     default: 'false'
   title:
-    description: 'Launch title'
+    description: 'Test run title'
     required: false
     default: ''
   api-key:
@@ -67,14 +67,14 @@ runs:
         if [ '${{ inputs.live }}' = 'true' ]; then
           mode='--live'
         fi
-        ref='${{ inputs.launch-ref }}'
+        ref='${{ inputs.testrun-ref }}'
         if [ -z "$ref" ]; then
           ref="${{ github.job }}#${{ github.run_number }}"
         fi
         bash "${{ github.action_path }}/../../../scripts/ci-upload.sh" \
           --api-url '${{ inputs.api-url }}' \
           --project '${{ inputs.project }}' \
-          --launch-ref "$ref" \
+          --testrun-ref "$ref" \
           --results-dir '${{ inputs.results-dir }}' \
           --report-dir '${{ inputs.report-dir }}' \
           --poll-ms '${{ inputs.poll-ms }}' \

@@ -13,7 +13,7 @@ import TorIcon from './TorIcon.vue'
 
 defineProps<{
   project: string
-  launchId: string
+  testrunId: string
   attachments: AttachmentInfo[]
   /** compact = row of chips (pane header); full = stacked with preview */
   compact?: boolean

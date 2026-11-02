@@ -54,12 +54,12 @@ func main() {
 		err = agentCmd(args[1:])
 	case "upload":
 		err = publishCmd(args[1:])
-	case "run", "launches", "launch", "cases", "case", "defects",
+	case "run", "testruns", "testrun", "testcases", "testcase", "defects",
 		"mute", "unmute", "triage", "properties":
-		// Query family + run are top-level (user decision): `testorama launches`.
+		// Query family + run are top-level (user decision): `testorama testruns`.
 		// The `testo` group below stays as the alias path — and `testo` doubles
 		// as the short binary alias (alias testo=testorama / Docker symlink),
-		// so `testo launches` works via argv without any dispatch magic.
+		// so `testo testruns` works via argv without any dispatch magic.
 		err = testoCmd(args)
 	case "testo":
 		err = testoCmd(args[1:])
@@ -147,13 +147,13 @@ usage:
                                      loopback, kernel-picked port; the bound URL is logged at boot).
                                      --insecure: allow auth=none on non-loopback binds
                                      (intranet/proxy-fronted; you own the consequences)
-  testorama run [--launch-ref REF] [--title T] [--results-dir DIR] -- <command...>
-                                     PRIMARY CI ENTRY (mirrors allurectl watch -- <cmd>): create a launch,
+  testorama run [--testrun-ref REF] [--title T] [--results-dir DIR] -- <command...>
+                                     PRIMARY CI ENTRY (mirrors allurectl watch -- <cmd>): create a testrun,
                                      watch + upload the results dir live while the command runs, then
-                                     finish the launch with the command's exit code + duration.
+                                     finish the testrun with the command's exit code + duration.
                                      The command is opaque (uv/poetry/npm/pytest — env is never touched).
-  testorama launches [--filter RSQL] [--json]    query family over the v1 API:
-  testorama launch <id> [--results] [--failed-only] [--json]
+  testorama testruns [--filter RSQL] [--json]    query family over the v1 API:
+  testorama testrun <id> [--results] [--failed-only] [--json]
   testorama cases [--filter] [--flaky] [--muted] [--json]
   testorama case <name> [--history] [--window 30d] [--json]
   testorama defects [--state new|known|fixed|verified] [--category] [--json]
@@ -162,10 +162,10 @@ usage:
   testorama properties [--keys] [--json]
                            (the query family also groups under 'testo'; testo is also the
                            short binary alias — alias testo=testorama or the Docker
-                           symlink — so 'testo launches' etc. work as-is)
-  testorama watch    --api-url URL --project P --launch-ref REF [--results-dir DIR] [--once]
+                           symlink — so 'testo testruns' etc. work as-is)
+  testorama watch    --api-url URL --project P --testrun-ref REF [--results-dir DIR] [--once]
                                      live watcher: debounced batch uploads, heartbeat, explicit finish
-  testorama upload   --api-url URL --project P --launch-ref REF [--results-dir DIR]
+  testorama upload   --api-url URL --project P --testrun-ref REF [--results-dir DIR]
                                      batch: zip results, upload once, print counters, exit
   testorama migrate                    apply database migrations and exit
   testorama job run <name> [--dry-run]  one-shot registry run (gc, audit-prune) for central scheduling
@@ -207,7 +207,7 @@ configuration (environment):
   TESTORAMA_ZSTD_LEVEL     zstd level 1..22 (default 3)
   TESTORAMA_ZSTD_SKIP      extra skip-list entries (builtin names or hex:<magic>)
   TESTORAMA_RETENTION_*    retention ladder overrides (attachments_large_days, attachments_days,
-                          raw_passed_days, raw_failed_days, result_grace_days, launch_days,
+                          raw_passed_days, raw_failed_days, result_grace_days, testrun_days,
                           large_size_mb, audit_days)
   TESTORAMA_CASE_DURATION_CAP   distinct-duration entries kept per case (default 10000; must match across serve/reconcile/rebuild — exceeding it quantizes durations to power-of-ten ms buckets, percentiles read low by <1 bucket)
 

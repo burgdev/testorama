@@ -89,7 +89,7 @@ func storeOf(mw *Middleware) *KeyStore { return mw.cfg.Store }
 
 func TestMiddlewareNoneModePassthrough(t *testing.T) {
 	_, _, c := mwEnv(t, ModeNone, nil)
-	resp := c.do("POST", "/api/v1/projects/ci/launches", "")
+	resp := c.do("POST", "/api/v1/projects/ci/testruns", "")
 	if resp.StatusCode != 200 {
 		t.Fatalf("none mode denied: %d", resp.StatusCode)
 	}
@@ -97,7 +97,7 @@ func TestMiddlewareNoneModePassthrough(t *testing.T) {
 
 func TestMiddleware401MissingAndInvalid(t *testing.T) {
 	_, _, c := mwEnv(t, ModeKeys, nil)
-	resp := c.do("GET", "/api/v1/projects/ci/launches", "")
+	resp := c.do("GET", "/api/v1/projects/ci/testruns", "")
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("missing key = %d, want 401", resp.StatusCode)
 	}
@@ -105,7 +105,7 @@ func TestMiddleware401MissingAndInvalid(t *testing.T) {
 		t.Fatal("401 must carry WWW-Authenticate")
 	}
 	// invalid token is indistinguishable from missing (no validity leak)
-	inv := c.do("GET", "/api/v1/projects/ci/launches", "tor_notarealtoken0000000000000000000000000000000000000000")
+	inv := c.do("GET", "/api/v1/projects/ci/testruns", "tor_notarealtoken0000000000000000000000000000000000000000")
 	if inv.StatusCode != 401 {
 		t.Fatalf("invalid key = %d, want 401", inv.StatusCode)
 	}
@@ -117,7 +117,7 @@ func TestMiddleware401MissingAndInvalid(t *testing.T) {
 func TestMiddlewareAdminTokenAllScopes(t *testing.T) {
 	mw, _, c := mwEnv(t, ModeKeys, nil)
 	for _, path := range []string{
-		"/api/v1/projects/ci/launches",
+		"/api/v1/projects/ci/testruns",
 		"/api/v1/admin/keys",
 		"/api/v1/settings",
 	} {
@@ -132,10 +132,10 @@ func TestMiddlewareAdminTokenAllScopes(t *testing.T) {
 func TestMiddlewareKeyHappyPath(t *testing.T) {
 	mw, _, c := mwEnv(t, ModeKeys, nil)
 	tok := mint(t, mw, nil)
-	if resp := c.do("GET", "/api/v1/projects/ci/launches", tok); resp.StatusCode != 200 {
+	if resp := c.do("GET", "/api/v1/projects/ci/testruns", tok); resp.StatusCode != 200 {
 		t.Fatalf("read denied: %d", resp.StatusCode)
 	}
-	if resp := c.do("POST", "/api/v1/projects/ci/launches", tok); resp.StatusCode != 200 {
+	if resp := c.do("POST", "/api/v1/projects/ci/testruns", tok); resp.StatusCode != 200 {
 		t.Fatalf("write denied: %d", resp.StatusCode)
 	}
 }
@@ -158,7 +158,7 @@ func TestMiddleware404NoLeakCrossProject(t *testing.T) {
 	tok := mint(t, mw, nil) // scoped to "ci"
 	// foreign project (exists or not) is a 404 identical to the genuine
 	// unknown-project shape — never a 403 revealing existence.
-	foreign := c.do("GET", "/api/v1/projects/other-team/launches", tok)
+	foreign := c.do("GET", "/api/v1/projects/other-team/testruns", tok)
 	if foreign.StatusCode != http.StatusNotFound {
 		t.Fatalf("cross-project = %d, want 404", foreign.StatusCode)
 	}
@@ -166,7 +166,7 @@ func TestMiddleware404NoLeakCrossProject(t *testing.T) {
 	if b1["error"] != "project-not-found" {
 		t.Fatalf("cross-project body = %v", b1)
 	}
-	nonexistent := c.do("GET", "/api/v1/projects/never-existed/launches", tok)
+	nonexistent := c.do("GET", "/api/v1/projects/never-existed/testruns", tok)
 	b2 := bodyJSON(t, nonexistent)
 	// Same status + code; the only difference is the caller's own project
 	// name echoed back — the response cannot distinguish "exists but
@@ -178,7 +178,7 @@ func TestMiddleware404NoLeakCrossProject(t *testing.T) {
 		t.Fatalf("nonexistent message = %v", b2["message"])
 	}
 	// allowed project still passes
-	if resp := c.do("GET", "/api/v1/projects/ci/launches", tok); resp.StatusCode != 200 {
+	if resp := c.do("GET", "/api/v1/projects/ci/testruns", tok); resp.StatusCode != 200 {
 		t.Fatalf("own project denied: %d", resp.StatusCode)
 	}
 }
@@ -227,7 +227,7 @@ func TestMiddlewareEventsTopicIsolation(t *testing.T) {
 
 func TestMiddlewareQueryStringKeyRejected(t *testing.T) {
 	_, ts, _ := mwEnv(t, ModeKeys, nil)
-	req, _ := http.NewRequest("GET", ts.URL+"/api/v1/projects/ci/launches?key=tor_supersecretkey1234567890123456789012", nil)
+	req, _ := http.NewRequest("GET", ts.URL+"/api/v1/projects/ci/testruns?key=tor_supersecretkey1234567890123456789012", nil)
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -248,7 +248,7 @@ func TestMiddlewareRateLimited429(t *testing.T) {
 	tok := mint(t, mw, nil)
 	var last *http.Response
 	for i := 0; i < 3; i++ {
-		last = c.do("POST", "/api/v1/projects/ci/launches", tok)
+		last = c.do("POST", "/api/v1/projects/ci/testruns", tok)
 	}
 	if last.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("third write = %d, want 429", last.StatusCode)
@@ -257,12 +257,12 @@ func TestMiddlewareRateLimited429(t *testing.T) {
 		t.Fatal("429 must carry Retry-After")
 	}
 	// reads unaffected
-	if resp := c.do("GET", "/api/v1/projects/ci/launches", tok); resp.StatusCode != 200 {
+	if resp := c.do("GET", "/api/v1/projects/ci/testruns", tok); resp.StatusCode != 200 {
 		t.Fatalf("read throttled by write bucket: %d", resp.StatusCode)
 	}
 	// admin tokens are not key-rate-capped
 	for i := 0; i < 5; i++ {
-		if resp := c.do("POST", "/api/v1/projects/ci/launches", "tor_adminsecret"); resp.StatusCode != 200 {
+		if resp := c.do("POST", "/api/v1/projects/ci/testruns", "tor_adminsecret"); resp.StatusCode != 200 {
 			t.Fatalf("admin write rate-limited: %d", resp.StatusCode)
 		}
 	}
@@ -270,15 +270,15 @@ func TestMiddlewareRateLimited429(t *testing.T) {
 
 func TestMiddlewareSingleAdminAnonymousRead(t *testing.T) {
 	_, _, c := mwEnv(t, ModeSingleAdmin, func(cfg *MiddlewareConfig) { cfg.AnonymousRead = true })
-	if resp := c.do("GET", "/api/v1/projects/ci/launches", ""); resp.StatusCode != 200 {
+	if resp := c.do("GET", "/api/v1/projects/ci/testruns", ""); resp.StatusCode != 200 {
 		t.Fatalf("anonymous read denied: %d", resp.StatusCode)
 	}
-	if resp := c.do("POST", "/api/v1/projects/ci/launches", ""); resp.StatusCode != 401 {
+	if resp := c.do("POST", "/api/v1/projects/ci/testruns", ""); resp.StatusCode != 401 {
 		t.Fatalf("anonymous write allowed: %d", resp.StatusCode)
 	}
 	// opt-out
 	_, _, c2 := mwEnv(t, ModeSingleAdmin, nil)
-	if resp := c2.do("GET", "/api/v1/projects/ci/launches", ""); resp.StatusCode != 401 {
+	if resp := c2.do("GET", "/api/v1/projects/ci/testruns", ""); resp.StatusCode != 401 {
 		t.Fatalf("anonymous read allowed when off: %d", resp.StatusCode)
 	}
 }
@@ -334,7 +334,7 @@ func TestMiddlewareIPRateTrustedProxySeparateBuckets(t *testing.T) {
 		cfg.TrustedProxies = trustFor(t, "127.0.0.0/8")
 	})
 	tok := mint(t, mw, nil)
-	const p = "/api/v1/projects/ci/launches"
+	const p = "/api/v1/projects/ci/testruns"
 	for i := 0; i < 2; i++ {
 		if got := doXFF(t, ts.URL, p, tok, "203.0.113.9"); got != 200 {
 			t.Fatalf("client A request %d = %d, want 200", i+1, got)
@@ -362,7 +362,7 @@ func TestMiddlewareIPRateUntrustedForwardedIgnored(t *testing.T) {
 		cfg.TrustedProxies = trustFor(t, "10.0.0.0/8")
 	})
 	tok := mint(t, mw, nil)
-	const p = "/api/v1/projects/ci/launches"
+	const p = "/api/v1/projects/ci/testruns"
 	// Two different spoofed forwarded values: if the header were
 	// honored these would be separate buckets and all three pass.
 	if got := doXFF(t, ts.URL, p, tok, "1.1.1.1"); got != 200 {

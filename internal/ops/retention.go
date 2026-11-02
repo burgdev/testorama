@@ -1,6 +1,6 @@
 // Retention semantics (spec 03, authoritative): a layered ladder —
 // attachments.large → attachments → raw.passed → raw.failed → result rows
-// → launch rows; aggregates live forever — plus per-project first-match
+// → testRun rows; aggregates live forever — plus per-project first-match
 // attachment pattern rules (keep / purge_after on name globs, type: mime
 // globs, case: full-name globs). The ladder is validated monotonic where
 // layers nest (see Ladder.Validate); invalid patterns are rejected at
@@ -26,7 +26,7 @@ type Ladder struct {
 	RawPassedDays        int // raw of passed/skipped results (default 14)
 	RawFailedDays        int // raw of failed/broken/unknown results (default 180)
 	ResultGraceDays      int // result rows live their raw TTL + grace (default 30)
-	LaunchDays           int // launch metadata rows (default 365)
+	TestRunDays          int // testRun metadata rows (default 365)
 	LargeSizeBytes       int64
 }
 
@@ -37,7 +37,7 @@ const (
 	defRawPassedDays   = 14
 	defRawFailedDays   = 180
 	defResultGraceDays = 30
-	defLaunchDays      = 365
+	defTestRunDays     = 365
 	defLargeSizeBytes  = 10 << 20 // 10 MB
 )
 
@@ -49,7 +49,7 @@ func DefaultLadder() Ladder {
 		RawPassedDays:        defRawPassedDays,
 		RawFailedDays:        defRawFailedDays,
 		ResultGraceDays:      defResultGraceDays,
-		LaunchDays:           defLaunchDays,
+		TestRunDays:          defTestRunDays,
 		LargeSizeBytes:       defLargeSizeBytes,
 	}
 }
@@ -57,7 +57,7 @@ func DefaultLadder() Ladder {
 // Validate enforces the monotonic ladder where layers nest (spec 03:
 // "config validated monotonic"): a large attachment cannot outlive the
 // general attachment floor; successes die no later than failures; result
-// rows (raw TTL + grace) must expire before launch rows so the cascade
+// rows (raw TTL + grace) must expire before testRun rows so the cascade
 // never deletes live results early.
 func (l Ladder) Validate() error {
 	for name, v := range map[string]int{
@@ -66,7 +66,7 @@ func (l Ladder) Validate() error {
 		"raw_passed_days":        l.RawPassedDays,
 		"raw_failed_days":        l.RawFailedDays,
 		"result_grace_days":      l.ResultGraceDays,
-		"launch_days":            l.LaunchDays,
+		"testrun_days":           l.TestRunDays,
 	} {
 		if v <= 0 {
 			return fmt.Errorf("retention: %s must be positive, got %d", name, v)
@@ -83,9 +83,9 @@ func (l Ladder) Validate() error {
 		return fmt.Errorf("retention: raw_passed_days (%d) must not exceed raw_failed_days (%d)",
 			l.RawPassedDays, l.RawFailedDays)
 	}
-	if max := l.RawFailedDays + l.ResultGraceDays; max > l.LaunchDays {
-		return fmt.Errorf("retention: launch_days (%d) must cover raw_failed_days + result_grace_days (%d)",
-			l.LaunchDays, max)
+	if max := l.RawFailedDays + l.ResultGraceDays; max > l.TestRunDays {
+		return fmt.Errorf("retention: testrun_days (%d) must cover raw_failed_days + result_grace_days (%d)",
+			l.TestRunDays, max)
 	}
 	return nil
 }
@@ -244,7 +244,7 @@ type EnvLadder struct {
 
 // RetentionFromEnv parses the TESTORAMA_RETENTION_* knobs (all optional):
 // _ATTACHMENTS_LARGE_DAYS, _ATTACHMENTS_DAYS, _RAW_PASSED_DAYS,
-// _RAW_FAILED_DAYS, _RESULT_GRACE_DAYS, _LAUNCH_DAYS, _LARGE_SIZE_MB and
+// _RAW_FAILED_DAYS, _RESULT_GRACE_DAYS, _TESTRUN_DAYS, _LARGE_SIZE_MB and
 // _AUDIT_DAYS. Malformed or non-positive values fail loudly.
 func RetentionFromEnv(getenv func(string) string) (EnvLadder, error) {
 	var out EnvLadder
@@ -263,7 +263,7 @@ func RetentionFromEnv(getenv func(string) string) (EnvLadder, error) {
 		{"TESTORAMA_RETENTION_RAW_PASSED_DAYS", &l.RawPassedDays},
 		{"TESTORAMA_RETENTION_RAW_FAILED_DAYS", &l.RawFailedDays},
 		{"TESTORAMA_RETENTION_RESULT_GRACE_DAYS", &l.ResultGraceDays},
-		{"TESTORAMA_RETENTION_LAUNCH_DAYS", &l.LaunchDays},
+		{"TESTORAMA_RETENTION_TESTRUN_DAYS", &l.TestRunDays},
 	}
 	for _, e := range ints {
 		v := strings.TrimSpace(getenv(e.key))
@@ -317,8 +317,8 @@ func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, erro
 		if r.ResultGraceDays != nil {
 			view.Global.ResultGraceDays = *r.ResultGraceDays
 		}
-		if r.LaunchDays != nil {
-			view.Global.LaunchDays = *r.LaunchDays
+		if r.TestRunDays != nil {
+			view.Global.TestRunDays = *r.TestRunDays
 		}
 		if r.LargeSizeMB != nil {
 			view.Global.LargeSizeBytes = int64(*r.LargeSizeMB) << 20
@@ -344,8 +344,8 @@ func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, erro
 	if e.ResultGraceDays != 0 {
 		view.Global.ResultGraceDays = e.ResultGraceDays
 	}
-	if e.LaunchDays != 0 {
-		view.Global.LaunchDays = e.LaunchDays
+	if e.TestRunDays != 0 {
+		view.Global.TestRunDays = e.TestRunDays
 	}
 	if e.LargeSizeBytes != 0 {
 		view.Global.LargeSizeBytes = e.LargeSizeBytes
@@ -376,8 +376,8 @@ func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, erro
 			if pf.Retention.ResultGraceDays != nil {
 				pr.Ladder.ResultGraceDays = *pf.Retention.ResultGraceDays
 			}
-			if pf.Retention.LaunchDays != nil {
-				pr.Ladder.LaunchDays = *pf.Retention.LaunchDays
+			if pf.Retention.TestRunDays != nil {
+				pr.Ladder.TestRunDays = *pf.Retention.TestRunDays
 			}
 			if pf.Retention.LargeSizeMB != nil {
 				pr.Ladder.LargeSizeBytes = int64(*pf.Retention.LargeSizeMB) << 20

@@ -149,13 +149,13 @@ func TestKeyLifecycleAndAudit(t *testing.T) {
 	id, token := e.createKey(keyBody("ci-key", []string{"ci"}, []string{"results:write", "read:*"}, ""))
 
 	// use it: full CI lane on its own project
-	status, _, body := e.call("POST", "/api/v1/projects/ci/launches", token,
+	status, _, body := e.call("POST", "/api/v1/projects/ci/testruns", token,
 		strings.NewReader(`{"external_ref":"ci#1"}`), nil)
 	if status != http.StatusCreated {
-		t.Fatalf("launch create with key = %d: %v", status, body)
+		t.Fatalf("testRun create with key = %d: %v", status, body)
 	}
 	// both carriers work
-	status, _, _ = e.call("GET", "/api/v1/projects/ci/launches", "", nil,
+	status, _, _ = e.call("GET", "/api/v1/projects/ci/testruns", "", nil,
 		map[string]string{"X-Testorama-Key": token})
 	if status != http.StatusOK {
 		t.Fatalf("X-Testorama-Key carrier = %d", status)
@@ -184,7 +184,7 @@ func TestKeyLifecycleAndAudit(t *testing.T) {
 	if status, _, _ := e.admin("DELETE", "/api/v1/admin/keys/"+id, nil); status != http.StatusOK {
 		t.Fatalf("revoke = %d", status)
 	}
-	if status, _, _ := e.call("GET", "/api/v1/projects/ci/launches", token, nil, nil); status != http.StatusUnauthorized {
+	if status, _, _ := e.call("GET", "/api/v1/projects/ci/testruns", token, nil, nil); status != http.StatusUnauthorized {
 		t.Fatalf("revoked key still works: %d", status)
 	}
 	// double revoke → 404
@@ -211,7 +211,7 @@ func TestKeyExpiryRejected(t *testing.T) {
 	e := newAuthEnv(t, nil)
 	past := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
 	_, token := e.createKey(keyBody("expired", []string{"ci"}, nil, `,"expires_at":"`+past+`"`))
-	if status, _, _ := e.call("GET", "/api/v1/projects/ci/launches", token, nil, nil); status != http.StatusUnauthorized {
+	if status, _, _ := e.call("GET", "/api/v1/projects/ci/testruns", token, nil, nil); status != http.StatusUnauthorized {
 		t.Fatalf("expired key accepted: %d", status)
 	}
 }
@@ -231,18 +231,18 @@ func TestCrossProjectNoLeakIntegration(t *testing.T) {
 	e := newAuthEnv(t, nil)
 	// seed two projects via admin
 	for _, p := range []string{"alpha", "beta"} {
-		e.call("POST", "/api/v1/projects/"+p+"/launches", adminToken,
+		e.call("POST", "/api/v1/projects/"+p+"/testruns", adminToken,
 			strings.NewReader(`{"external_ref":"seed"}`), nil)
 	}
 	_, token := e.createKey(keyBody("alpha-only", []string{"alpha"}, nil, ""))
 
 	// own project: fine
-	if status, _, _ := e.call("GET", "/api/v1/projects/alpha/launches", token, nil, nil); status != http.StatusOK {
+	if status, _, _ := e.call("GET", "/api/v1/projects/alpha/testruns", token, nil, nil); status != http.StatusOK {
 		t.Fatal("own project denied")
 	}
 	// foreign existing project vs never-existing: identical denial shape
-	s1, _, b1 := e.call("GET", "/api/v1/projects/beta/launches", token, nil, nil)
-	s2, _, b2 := e.call("GET", "/api/v1/projects/beta-never-existed/launches", token, nil, nil)
+	s1, _, b1 := e.call("GET", "/api/v1/projects/beta/testruns", token, nil, nil)
+	s2, _, b2 := e.call("GET", "/api/v1/projects/beta-never-existed/testruns", token, nil, nil)
 	if s1 != http.StatusNotFound || s2 != http.StatusNotFound {
 		t.Fatalf("cross-project = %d/%d, want 404/404", s1, s2)
 	}
@@ -271,7 +271,7 @@ func TestCrossProjectNoLeakIntegration(t *testing.T) {
 func TestScopeDenialNamesScopeIntegration(t *testing.T) {
 	e := newAuthEnv(t, nil)
 	_, token := e.createKey(keyBody("viewer", []string{"ci"}, []string{"read:*"}, ""))
-	status, _, body := e.call("POST", "/api/v1/projects/ci/launches", token,
+	status, _, body := e.call("POST", "/api/v1/projects/ci/testruns", token,
 		strings.NewReader(`{"external_ref":"x"}`), nil)
 	if status != http.StatusForbidden {
 		t.Fatalf("write with viewer key = %d", status)
@@ -285,7 +285,7 @@ func TestScopeDenialNamesScopeIntegration(t *testing.T) {
 		t.Fatalf("admin surface denial = %d %v", status, body)
 	}
 	// but the read lane works
-	if status, _, _ := e.call("GET", "/api/v1/projects/ci/launches", token, nil, nil); status != http.StatusOK {
+	if status, _, _ := e.call("GET", "/api/v1/projects/ci/testruns", token, nil, nil); status != http.StatusOK {
 		t.Fatal("viewer read denied")
 	}
 }
@@ -296,16 +296,16 @@ func TestAuthModesIntegration(t *testing.T) {
 		c.AuthMode = config.AuthSingleAdmin
 		c.AnonymousRead = true
 	})
-	if status, _, _ := e.call("GET", "/api/v1/projects/any/launches", "", nil, nil); status != http.StatusOK {
+	if status, _, _ := e.call("GET", "/api/v1/projects/any/testruns", "", nil, nil); status != http.StatusOK {
 		t.Fatal("anonymous read denied in single-admin+anon-read")
 	}
-	if status, _, _ := e.call("POST", "/api/v1/projects/any/launches", "",
+	if status, _, _ := e.call("POST", "/api/v1/projects/any/testruns", "",
 		strings.NewReader(`{"external_ref":"x"}`), nil); status != http.StatusUnauthorized {
 		t.Fatal("anonymous write allowed")
 	}
 	// none mode: no auth at all
 	e2 := newAuthEnv(t, func(c *config.Config) { c.AuthMode = config.AuthNone })
-	if status, _, _ := e2.call("POST", "/api/v1/projects/any/launches", "",
+	if status, _, _ := e2.call("POST", "/api/v1/projects/any/testruns", "",
 		strings.NewReader(`{"external_ref":"x"}`), nil); status != http.StatusCreated {
 		t.Fatal("none mode denied")
 	}
@@ -443,7 +443,7 @@ func TestResolutionOrderMatrixWithKeyPins(t *testing.T) {
 		t.Fatalf("revoked key still pins: v=%s floored=%q", v, h.Get("Testorama-Version-Floored"))
 	}
 	if status, _, _ := func() (int, http.Header, map[string]any) {
-		req, _ := http.NewRequest("GET", ts.URL+"/api/v1/projects/ci/launches", nil)
+		req, _ := http.NewRequest("GET", ts.URL+"/api/v1/projects/ci/testruns", nil)
 		req.Header.Set("Authorization", "Bearer "+floored)
 		resp, err := ts.Client().Do(req)
 		if err != nil {
@@ -466,8 +466,8 @@ func TestRateLimit429Integration(t *testing.T) {
 		c.RateReadPerMin = 1000
 	})
 	_, token := e.createKey(keyBody("limited", []string{"ci"}, nil, ""))
-	launches := func() int {
-		req, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/projects/ci/launches",
+	testRuns := func() int {
+		req, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/projects/ci/testruns",
 			strings.NewReader(`{"external_ref":"r"}`))
 		req.Header.Set("Authorization", "Bearer "+token)
 		resp, err := e.client.Do(req)
@@ -479,12 +479,12 @@ func TestRateLimit429Integration(t *testing.T) {
 	}
 	var last int
 	for i := 0; i < 4; i++ {
-		last = launches()
+		last = testRuns()
 	}
 	if last != http.StatusTooManyRequests {
 		t.Fatalf("4th ingest = %d, want 429", last)
 	}
-	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/projects/ci/launches", nil)
+	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/projects/ci/testruns", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := e.client.Do(req)
 	if err != nil {
@@ -624,7 +624,7 @@ func TestConfigReloadLastGoodAndAlarmIntegration(t *testing.T) {
 	if status, body := do("POST", "/api/v1/admin/config/reload", nil); status != http.StatusOK {
 		t.Fatalf("reload = %d %v", status, body)
 	}
-	req, _ := http.NewRequest("POST", ts.URL+"/api/v1/projects/ci/launches/L1/uploads",
+	req, _ := http.NewRequest("POST", ts.URL+"/api/v1/projects/ci/testruns/L1/uploads",
 		strings.NewReader(strings.Repeat("x", 2<<20)))
 	req.Header.Set("Authorization", "Bearer "+adminToken)
 	resp, err := ts.Client().Do(req)
@@ -648,7 +648,7 @@ func TestConfigReloadLastGoodAndAlarmIntegration(t *testing.T) {
 		t.Fatalf("status = %v", data)
 	}
 	// last good still in force (1 MB cap still enforced)
-	req2, _ := http.NewRequest("POST", ts.URL+"/api/v1/projects/ci/launches/L1/uploads",
+	req2, _ := http.NewRequest("POST", ts.URL+"/api/v1/projects/ci/testruns/L1/uploads",
 		strings.NewReader(strings.Repeat("x", 2<<20)))
 	req2.Header.Set("Authorization", "Bearer "+adminToken)
 	resp2, err := ts.Client().Do(req2)
@@ -694,11 +694,11 @@ func TestQueryStringKeyRejectedIntegration(t *testing.T) {
 	e := newAuthEnv(t, nil)
 	_, token := e.createKey(keyBody("qs", []string{"ci"}, nil, ""))
 	// the token IS valid via headers…
-	if status, _, _ := e.call("GET", "/api/v1/projects/ci/launches", token, nil, nil); status != http.StatusOK {
+	if status, _, _ := e.call("GET", "/api/v1/projects/ci/testruns", token, nil, nil); status != http.StatusOK {
 		t.Fatal("valid key rejected via header")
 	}
 	// …but is refused in a query string (access-log hazard, spec 08)
-	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/projects/ci/launches?key="+token, nil)
+	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/projects/ci/testruns?key="+token, nil)
 	resp, err := e.client.Do(req)
 	if err != nil {
 		t.Fatal(err)

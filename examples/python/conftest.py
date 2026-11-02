@@ -2,7 +2,7 @@
 
 The session fixture writes ``environment.properties`` into the Allure
 results dir — Testorama picks it up during ingest and surfaces the entries
-as launch properties. ``DEMO_SEED`` (optional) seeds the RNG used by the
+as test run properties. ``DEMO_SEED`` (optional) seeds the RNG used by the
 flaky test so a whole run becomes deterministic; see docs/how-to/demo.md.
 
 ``allure_metrics`` attaches scalar measurements in Testorama's long-CSV
@@ -99,7 +99,7 @@ def allure_metrics(
 
 @pytest.fixture(scope="session", autouse=True)
 def environment_properties():
-    """Write environment.properties into the results dir (launch properties)."""
+    """Write environment.properties into the results dir (test run properties)."""
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     lines = [
         "demo.suite=python-pytest",
@@ -118,7 +118,7 @@ def environment_properties():
 
 @pytest.hookimpl(wrapper=True)
 def pytest_sessionfinish(session, exitstatus):
-    """Post-process the results dir so Testorama's launch counters match the
+    """Post-process the results dir so Testorama's test run counters match the
     pytest summary for parameterized and retried tests (spec 01: adapters
     send IDs).
 

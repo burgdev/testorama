@@ -118,8 +118,8 @@ func startE2EServer(t *testing.T) string {
 	return ""
 }
 
-// e2eLaunchItem mirrors one item of the launches list response.
-type e2eLaunchItem struct {
+// e2eTestRunItem mirrors one item of the testruns list response.
+type e2eTestRunItem struct {
 	ID          string `json:"id"`
 	ExternalRef string `json:"externalRef"`
 	Title       string `json:"title"`
@@ -128,41 +128,41 @@ type e2eLaunchItem struct {
 	Counts      counts `json:"counters"`
 }
 
-// e2eLaunchByRef finds the launch with this external ref (fails when absent).
-func e2eLaunchByRef(t *testing.T, base, project, ref string) e2eLaunchItem {
+// e2eTestRunByRef finds the testrun with this external ref (fails when absent).
+func e2eTestRunByRef(t *testing.T, base, project, ref string) e2eTestRunItem {
 	t.Helper()
-	resp, err := http.Get(base + "/api/v1/projects/" + project + "/launches?limit=50") //nolint:noctx — e2e probe
+	resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50") //nolint:noctx — e2e probe
 	if err != nil {
-		t.Fatalf("list launches: %v", err)
+		t.Fatalf("list testruns: %v", err)
 	}
 	defer resp.Body.Close()
 	var list struct {
-		Data []e2eLaunchItem `json:"data"`
+		Data []e2eTestRunItem `json:"data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
-		t.Fatalf("decode launches: %v", err)
+		t.Fatalf("decode testruns: %v", err)
 	}
 	for _, l := range list.Data {
 		if l.ExternalRef == ref {
 			return l
 		}
 	}
-	t.Fatalf("no launch with external ref %q (have %d launches)", ref, len(list.Data))
-	return e2eLaunchItem{}
+	t.Fatalf("no testrun with external ref %q (have %d testruns)", ref, len(list.Data))
+	return e2eTestRunItem{}
 }
 
-// e2eWaitLaunch polls until cond passes; fails on timeout.
-func e2eWaitLaunch(t *testing.T, base, project, ref string, cond func(e2eLaunchItem) bool,
-	timeout time.Duration) e2eLaunchItem {
+// e2eWaitTestRun polls until cond passes; fails on timeout.
+func e2eWaitTestRun(t *testing.T, base, project, ref string, cond func(e2eTestRunItem) bool,
+	timeout time.Duration) e2eTestRunItem {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
-	var last e2eLaunchItem
+	var last e2eTestRunItem
 	var found bool
 	for time.Now().Before(deadline) {
-		resp, err := http.Get(base + "/api/v1/projects/" + project + "/launches?limit=50") //nolint:noctx — e2e poll
+		resp, err := http.Get(base + "/api/v1/projects/" + project + "/testruns?limit=50") //nolint:noctx — e2e poll
 		if err == nil {
 			var list struct {
-				Data []e2eLaunchItem `json:"data"`
+				Data []e2eTestRunItem `json:"data"`
 			}
 			if json.NewDecoder(resp.Body).Decode(&list) == nil {
 				_ = resp.Body.Close()
@@ -181,10 +181,10 @@ func e2eWaitLaunch(t *testing.T, base, project, ref string, cond func(e2eLaunchI
 		time.Sleep(150 * time.Millisecond)
 	}
 	if !found {
-		t.Fatalf("launch %q never appeared within %s", ref, timeout)
+		t.Fatalf("testrun %q never appeared within %s", ref, timeout)
 	}
 	t.Fatalf("condition never met within %s; last state: %+v", timeout, last)
-	return e2eLaunchItem{}
+	return e2eTestRunItem{}
 }
 
 // e2eWriteFixture copies one ingest testdata file into dir.
@@ -272,17 +272,17 @@ func TestE2ECIUploadOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	stdout, stderr, err := e2eRun(t, "bash", "../../scripts/ci-upload.sh",
-		"--api-url", base, "--project", "e2e-ci", "--launch-ref", "ci-once#1",
+		"--api-url", base, "--project", "e2e-ci", "--testrun-ref", "ci-once#1",
 		"--results-dir", dir, "--report-dir", reportDir,
 		"--once", "--title", "CI once")
 	if err != nil {
 		t.Fatalf("ci-upload.sh: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
 	}
-	if !strings.Contains(stdout, `"launchId"`) {
+	if !strings.Contains(stdout, `"testrunId"`) {
 		t.Fatalf("script did not print a batch response:\n%s", stdout)
 	}
-	l := e2eWaitLaunch(t, base, "e2e-ci", "ci-once#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	l := e2eWaitTestRun(t, base, "e2e-ci", "ci-once#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	// Counters are case-based (last-write-wins per case): login passed,
 	// checkout's passed retry wins over the failed run → flaky=1.
 	if l.Counts.Total != 2 || l.Counts.Failed != 0 || l.Counts.Passed != 2 || l.Counts.Flaky != 1 {
@@ -296,13 +296,13 @@ func TestE2ECIUploadOnce(t *testing.T) {
 	}
 }
 
-// The live CI lane: batches stream while the script watches, the launch
+// The live CI lane: batches stream while the script watches, the testrun
 // stays live between them, SIGTERM uploads the tail and finishes.
 func TestE2ECIUploadLive(t *testing.T) {
 	base := startE2EServer(t)
 	dir := t.TempDir()
 	cmd := exec.Command("bash", "../../scripts/ci-upload.sh",
-		"--api-url", base, "--project", "e2e-live", "--launch-ref", "ci-live#1",
+		"--api-url", base, "--project", "e2e-live", "--testrun-ref", "ci-live#1",
 		"--results-dir", dir, "--live", "--poll-ms", "200")
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
@@ -322,13 +322,13 @@ func TestE2ECIUploadLive(t *testing.T) {
 	go func() { exited <- cmd.Wait() }()
 
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
-	e2eWaitLaunch(t, base, "e2e-live", "ci-live#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
+	e2eWaitTestRun(t, base, "e2e-live", "ci-live#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
 
 	e2eWriteFixture(t, dir, "01-checkout-failed-result.json")
-	e2eWaitLaunch(t, base, "e2e-live", "ci-live#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 2 },
+	e2eWaitTestRun(t, base, "e2e-live", "ci-live#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 2 },
 		20*time.Second)
 
 	_ = cmd.Process.Signal(syscall.SIGTERM)
@@ -340,8 +340,8 @@ func TestE2ECIUploadLive(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("script did not exit within 30s of SIGTERM")
 	}
-	final := e2eWaitLaunch(t, base, "e2e-live", "ci-live#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	final := e2eWaitTestRun(t, base, "e2e-live", "ci-live#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	if final.Counts.Total != 2 || final.Verdict != "failed" {
 		t.Fatalf("final state: %+v", final)
 	}
@@ -355,7 +355,7 @@ func TestE2EWatchLive(t *testing.T) {
 	bin := testoramaBin(t)
 	dir := t.TempDir()
 	cmd := exec.Command(bin, "watch",
-		"--api-url", base, "--project", "e2e-agent", "--launch-ref", "agent-live#1",
+		"--api-url", base, "--project", "e2e-agent", "--testrun-ref", "agent-live#1",
 		"--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms",
 		"--batch-wait", "800ms", "--heartbeat", "1s")
@@ -377,15 +377,15 @@ func TestE2EWatchLive(t *testing.T) {
 	go func() { exited <- cmd.Wait() }()
 
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
-	l := e2eWaitLaunch(t, base, "e2e-agent", "agent-live#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
+	l := e2eWaitTestRun(t, base, "e2e-agent", "agent-live#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
 
-	// The second batch must surface on the launch's SSE topic.
-	e2eSSEWait(t, base, "launch."+l.ID, "result.ingested",
+	// The second batch must surface on the testrun's SSE topic.
+	e2eSSEWait(t, base, "testrun."+l.ID, "result.ingested",
 		func() { e2eWriteFixture(t, dir, "01-checkout-failed-result.json") })
-	e2eWaitLaunch(t, base, "e2e-agent", "agent-live#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 2 },
+	e2eWaitTestRun(t, base, "e2e-agent", "agent-live#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 2 },
 		20*time.Second)
 
 	_ = cmd.Process.Signal(syscall.SIGTERM)
@@ -397,8 +397,8 @@ func TestE2EWatchLive(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("watch did not exit within 30s of SIGTERM")
 	}
-	final := e2eWaitLaunch(t, base, "e2e-agent", "agent-live#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	final := e2eWaitTestRun(t, base, "e2e-agent", "agent-live#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	if final.Counts.Total != 2 || final.Verdict != "failed" {
 		t.Fatalf("final state: %+v", final)
 	}
@@ -465,7 +465,7 @@ func TestE2EWatchSIGTERMMidBatch(t *testing.T) {
 
 	out := &syncBuf{}
 	cmd := exec.Command(bin, "watch", "--api-url", stall.URL, "--project", "e2e-sig",
-		"--launch-ref", ref, "--results-dir", dir, "--format", "json",
+		"--testrun-ref", ref, "--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms")
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {
@@ -497,8 +497,8 @@ func TestE2EWatchSIGTERMMidBatch(t *testing.T) {
 	}
 	// The aborted batch still reached the server (shutdown flush on the
 	// fresh context) and the explicit finish landed.
-	final := e2eWaitLaunch(t, base, "e2e-sig", ref,
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	final := e2eWaitTestRun(t, base, "e2e-sig", ref,
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	if final.Counts.Total != 1 || final.Verdict != "passed" {
 		t.Fatalf("final state: %+v", final)
 	}
@@ -513,8 +513,8 @@ func TestE2EWatchSIGTERMMidBatch(t *testing.T) {
 	}
 }
 
-// The batch lane: one upload command → finished launch, printed counters,
-// and --report-url stored as the launch's report.url property (link mode).
+// The batch lane: one upload command → finished testrun, printed counters,
+// and --report-url stored as the testrun's report.url property (link mode).
 func TestE2EUpload(t *testing.T) {
 	base := startE2EServer(t)
 	bin := testoramaBin(t)
@@ -527,7 +527,7 @@ func TestE2EUpload(t *testing.T) {
 		e2eWriteFixture(t, dir, f)
 	}
 	stdout, stderr, err := e2eRun(t, bin, "upload",
-		"--api-url", base, "--project", "e2e-pub", "--launch-ref", "pub#1",
+		"--api-url", base, "--project", "e2e-pub", "--testrun-ref", "pub#1",
 		"--results-dir", dir, "--title", "Publish e2e", "--format", "json",
 		"--report-url", "https://reports.example.test/pub-1")
 	if err != nil {
@@ -542,8 +542,8 @@ func TestE2EUpload(t *testing.T) {
 		res.Counts.Flaky != 1 {
 		t.Fatalf("batch response: %+v", res)
 	}
-	l := e2eWaitLaunch(t, base, "e2e-pub", "pub#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	l := e2eWaitTestRun(t, base, "e2e-pub", "pub#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	if l.Title != "Publish e2e" {
 		t.Fatalf("title: got %q, want %q", l.Title, "Publish e2e")
 	}
@@ -625,7 +625,7 @@ func TestE2ECIUploadOfflineQueue(t *testing.T) {
 
 	// Phase 1 — server down: the live script parks every batch.
 	cmd := exec.Command("bash", "../../scripts/ci-upload.sh",
-		"--api-url", deadURL, "--project", "e2e-q", "--launch-ref", "ci-q#1",
+		"--api-url", deadURL, "--project", "e2e-q", "--testrun-ref", "ci-q#1",
 		"--results-dir", dir, "--live", "--poll-ms", "200", "--retries", "1")
 	cmd.Env = env
 	var logs syncBuf
@@ -665,7 +665,7 @@ func TestE2ECIUploadOfflineQueue(t *testing.T) {
 	// Phase 2 — server up: a rerun with the same ref drains the queue.
 	base := startE2EServer(t)
 	stdout, stderr, err := e2eRunEnv(t, env, "bash", "../../scripts/ci-upload.sh",
-		"--api-url", base, "--project", "e2e-q", "--launch-ref", "ci-q#1",
+		"--api-url", base, "--project", "e2e-q", "--testrun-ref", "ci-q#1",
 		"--results-dir", dir, "--once")
 	if err != nil {
 		t.Fatalf("drain rerun: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
@@ -673,8 +673,8 @@ func TestE2ECIUploadOfflineQueue(t *testing.T) {
 	if n := parkedZips(t, queue); n != 0 {
 		t.Fatalf("queue still has %d parked zips after a successful rerun", n)
 	}
-	l := e2eWaitLaunch(t, base, "e2e-q", "ci-q#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	l := e2eWaitTestRun(t, base, "e2e-q", "ci-q#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	// The parked batch and the fresh once-mode batch carry the same files —
 	// idempotent upserts must not double-count them.
 	if l.Counts.Total != 2 || l.Counts.Passed != 1 || l.Counts.Failed != 1 {
@@ -708,7 +708,7 @@ func TestE2ECIUploadRetryPolicy(t *testing.T) {
 			env := append(os.Environ(), "TESTORAMA_QUEUE_DIR="+queue)
 			_, stderr, err := e2eRunEnv(t, env, "bash", "../../scripts/ci-upload.sh",
 				"--api-url", srv.URL, "--project", "e2e-retry",
-				"--launch-ref", "ci-retry#1", "--results-dir", dir,
+				"--testrun-ref", "ci-retry#1", "--results-dir", dir,
 				"--once", "--retries", "2")
 			if err == nil {
 				t.Fatalf("script must exit non-zero on http %d", tc.code)
@@ -728,7 +728,7 @@ func TestE2ECIUploadRetryPolicy(t *testing.T) {
 // --- tests: watch journal & once mode ----------------------------------------------
 
 // Journal replay across restarts: run 1 dies abruptly with a batch in the
-// offline journal (uploads blocked at the proxy); run 2 — same launch ref,
+// offline journal (uploads blocked at the proxy); run 2 — same testrun ref,
 // NO new result files — must drain the journal on its own eval ticks.
 // Regression for journal starvation: the drain used to run only after a
 // pending-file flush, so a restart with no new files never replayed.
@@ -739,8 +739,8 @@ func TestE2EWatchJournalRestart(t *testing.T) {
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
 	ref := fmt.Sprintf("agent-jr-%d#1", time.Now().UnixNano())
 
-	// The proxy forwards launch create/heartbeat but 400s uploads+finish —
-	// a fast, deterministic stand-in for "the server broke after launch
+	// The proxy forwards testrun create/heartbeat but 400s uploads+finish —
+	// a fast, deterministic stand-in for "the server broke after testrun
 	// creation" (400 is permanent, so no retry backoff delays the park).
 	target, err := url.Parse(base)
 	if err != nil {
@@ -760,7 +760,7 @@ func TestE2EWatchJournalRestart(t *testing.T) {
 	// Run 1: the batch fails permanently → parked in the journal on disk.
 	out1 := &syncBuf{}
 	cmd1 := exec.Command(bin, "watch", "--api-url", failing.URL, "--project", "e2e-jr",
-		"--launch-ref", ref, "--results-dir", dir, "--format", "json",
+		"--testrun-ref", ref, "--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms")
 	cmd1.Stdout, cmd1.Stderr = out1, out1
 	if err := cmd1.Start(); err != nil {
@@ -783,7 +783,7 @@ func TestE2EWatchJournalRestart(t *testing.T) {
 	// Run 2: same ref, no new files — the journal must drain on eval ticks.
 	out2 := &syncBuf{}
 	cmd2 := exec.Command(bin, "watch", "--api-url", base, "--project", "e2e-jr",
-		"--launch-ref", ref, "--results-dir", dir, "--format", "json",
+		"--testrun-ref", ref, "--results-dir", dir, "--format", "json",
 		"--debounce", "150ms", "--settle", "100ms", "--poll", "250ms")
 	cmd2.Stdout, cmd2.Stderr = out2, out2
 	if err := cmd2.Start(); err != nil {
@@ -800,8 +800,8 @@ func TestE2EWatchJournalRestart(t *testing.T) {
 		}
 	})
 
-	e2eWaitLaunch(t, base, "e2e-jr", ref,
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
+	e2eWaitTestRun(t, base, "e2e-jr", ref,
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
 	waitOutput(t, out2, `"source":"journal"`, 5*time.Second)
 
@@ -814,8 +814,8 @@ func TestE2EWatchJournalRestart(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("watch run 2 did not exit within 30s of SIGTERM")
 	}
-	final := e2eWaitLaunch(t, base, "e2e-jr", ref,
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	final := e2eWaitTestRun(t, base, "e2e-jr", ref,
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	if final.Counts.Total != 1 || final.Verdict != "passed" {
 		t.Fatalf("final state: %+v", final)
 	}
@@ -829,13 +829,13 @@ func TestE2EWatchOnce(t *testing.T) {
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
 	e2eWriteFixture(t, dir, "01-checkout-failed-result.json")
 	stdout, stderr, err := e2eRun(t, bin, "watch", "--api-url", base,
-		"--project", "e2e-agent-once", "--launch-ref", "agent-once#1",
+		"--project", "e2e-agent-once", "--testrun-ref", "agent-once#1",
 		"--results-dir", dir, "--once", "--debounce", "100ms", "--settle", "100ms")
 	if err != nil {
 		t.Fatalf("watch --once: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
 	}
-	l := e2eWaitLaunch(t, base, "e2e-agent-once", "agent-once#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	l := e2eWaitTestRun(t, base, "e2e-agent-once", "agent-once#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	if l.Counts.Total != 2 || l.Verdict != "failed" {
 		t.Fatalf("final state: %+v", l)
 	}
@@ -845,7 +845,7 @@ func TestE2EWatchOnce(t *testing.T) {
 
 // upload --report-url must MERGE into a pre-existing executor.json (not
 // drop it, not keep the stale URL): the server stores the merged executor
-// fields as launch properties. Regression for the executor.json merge.
+// fields as testrun properties. Regression for the executor.json merge.
 func TestE2EUploadExecutorMerge(t *testing.T) {
 	base := startE2EServer(t)
 	bin := testoramaBin(t)
@@ -857,13 +857,13 @@ func TestE2EUploadExecutorMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	stdout, stderr, err := e2eRun(t, bin, "upload", "--api-url", base, "--project", "e2e-merge",
-		"--launch-ref", "merge#1", "--results-dir", dir, "--format", "json",
+		"--testrun-ref", "merge#1", "--results-dir", dir, "--format", "json",
 		"--report-url", "https://new.example.test/424242")
 	if err != nil {
 		t.Fatalf("upload: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
 	}
-	e2eWaitLaunch(t, base, "e2e-merge", "merge#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	e2eWaitTestRun(t, base, "e2e-merge", "merge#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	resp, err := http.Get(base + "/api/v1/projects/e2e-merge/properties") //nolint:noctx — e2e probe
 	if err != nil {
 		t.Fatal(err)
@@ -877,7 +877,7 @@ func TestE2EUploadExecutorMerge(t *testing.T) {
 		"https://ci.example.test/job/merge/424242", // build.url preserved
 	} {
 		if !strings.Contains(string(body), want) {
-			t.Errorf("launch properties miss %q; properties: %s", want, body)
+			t.Errorf("testrun properties miss %q; properties: %s", want, body)
 		}
 	}
 	if strings.Contains(string(body), "https://old.example.test/424242") {
@@ -948,7 +948,7 @@ func TestActionInputsMapToScriptFlags(t *testing.T) {
 
 // Heartbeat starvation: while writes stream continuously (the size signature
 // never settles, so batches cannot flush), the live script must still
-// heartbeat on schedule — a stale launch would be auto-finished server-side
+// heartbeat on schedule — a stale testrun would be auto-finished server-side
 // mid-suite. TESTORAMA_HEARTBEAT_SECS shortens the interval for the test.
 func TestE2ECIUploadHeartbeatDuringWrites(t *testing.T) {
 	base := startE2EServer(t)
@@ -956,7 +956,7 @@ func TestE2ECIUploadHeartbeatDuringWrites(t *testing.T) {
 	e2eWriteFixture(t, dir, "00-login-passed-result.json")
 
 	cmd := exec.Command("bash", "../../scripts/ci-upload.sh",
-		"--api-url", base, "--project", "e2e-hb", "--launch-ref", "ci-hb#1",
+		"--api-url", base, "--project", "e2e-hb", "--testrun-ref", "ci-hb#1",
 		"--results-dir", dir, "--live", "--poll-ms", "200")
 	cmd.Env = append(os.Environ(),
 		"TESTORAMA_HEARTBEAT_SECS=2", "TESTORAMA_QUEUE_DIR="+t.TempDir())
@@ -977,9 +977,9 @@ func TestE2ECIUploadHeartbeatDuringWrites(t *testing.T) {
 		}
 	})
 
-	// First batch lands → the script knows its launch id.
-	e2eWaitLaunch(t, base, "e2e-hb", "ci-hb#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
+	// First batch lands → the script knows its testrun id.
+	e2eWaitTestRun(t, base, "e2e-hb", "ci-hb#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "live" && l.Counts.Total == 1 },
 		20*time.Second)
 
 	// Continuous writes: the (name,size) signature changes every poll, so
@@ -1019,8 +1019,8 @@ func TestE2ECIUploadHeartbeatDuringWrites(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("script did not exit within 30s of SIGTERM")
 	}
-	final := e2eWaitLaunch(t, base, "e2e-hb", "ci-hb#1",
-		func(l e2eLaunchItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	final := e2eWaitTestRun(t, base, "e2e-hb", "ci-hb#1",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
 	if final.Counts.Total < 1 || final.Verdict != "passed" {
 		t.Fatalf("final state: %+v", final)
 	}

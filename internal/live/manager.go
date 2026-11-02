@@ -1,7 +1,7 @@
 // Package live implements the SSE event stream (spec 05): one multiplexed
 // stream per session, ids from the event_outbox, Last-Event-ID resume with
-// resume:reset on window overflow, view-only launch.progress (coalesced
-// ≤1/s per launch) and project.activity frames, and the heartbeat-timeout
+// resume:reset on window overflow, view-only testrun.progress (coalesced
+// ≤1/s per testRun) and project.activity frames, and the heartbeat-timeout
 // finish detection loop (spec 05 finish detection, reason: timeout).
 package live
 
@@ -24,11 +24,11 @@ type Options struct {
 	PollInterval time.Duration
 	// Window is the event_outbox retention size (4096, spec 05).
 	Window int
-	// HeartbeatTimeout is the inactivity timeout for live launches (15m).
+	// HeartbeatTimeout is the inactivity timeout for live testRuns (15m).
 	HeartbeatTimeout time.Duration
 	// SweepInterval is the finisher + prune interval (30s).
 	SweepInterval time.Duration
-	// Metrics feeds the launch-duration histogram from the timeout
+	// Metrics feeds the testRun-duration histogram from the timeout
 	// finisher (spec 11); nil = unmetered (bare-constructor tests).
 	Metrics *obs.Metrics
 }
@@ -38,7 +38,7 @@ const (
 	defaultWindow   = 4096
 	defaultTimeout  = 15 * time.Minute
 	defaultSweep    = 30 * time.Second
-	progressMinSend = time.Second // launch.progress coalescing bound
+	progressMinSend = time.Second // testrun.progress coalescing bound
 	activityEvery   = 2 * time.Second
 	errStreakStop   = 5
 )
@@ -50,7 +50,7 @@ type Frame struct {
 	Event     string
 	Data      []byte // pre-marshaled JSON
 	ProjectID string
-	LaunchID  string
+	TestRunID string
 }
 
 type subscriber struct {
@@ -78,8 +78,8 @@ func (s *subscriber) matches(f Frame) bool {
 			return true
 		}
 	}
-	if f.LaunchID != "" {
-		if _, ok := s.topics["launch."+f.LaunchID]; ok {
+	if f.TestRunID != "" {
+		if _, ok := s.topics["testrun."+f.TestRunID]; ok {
 			return true
 		}
 	}
@@ -158,7 +158,7 @@ func New(d *db.DB, opt Options) *Manager {
 		activity: map[string]activityState{}}
 }
 
-// Start launches the poll and sweep loops until ctx is canceled. The
+// Start testRuns the poll and sweep loops until ctx is canceled. The
 // tailer cursor is initialized to the current outbox max FIRST — otherwise
 // the first poll would replay the whole retained window as live frames to
 // every subscriber connected since boot. The loops also stop themselves
@@ -234,7 +234,7 @@ func (m *Manager) closeSubsLocked() {
 	}
 }
 
-// Subscribe registers a subscriber (topics: project.<id> / launch.<id> / "*";
+// Subscribe registers a subscriber (topics: project.<id> / testRun.<id> / "*";
 // empty = all) seeded with the client's Last-Event-ID.
 //
 // "*" semantics are explicit: "*" (or an empty list) is match-all and is
@@ -296,8 +296,8 @@ func (m *Manager) broadcast(f Frame) {
 	}
 }
 
-// pollOnce tails the outbox, then diffs live-launch counters for
-// launch.progress and outbox launch events for project.activity.
+// pollOnce tails the outbox, then diffs live-testRun counters for
+// testrun.progress and outbox testRun events for project.activity.
 func (m *Manager) pollOnce(ctx context.Context) error {
 	if err := m.tail(ctx); err != nil {
 		return err
@@ -309,13 +309,13 @@ func (m *Manager) pollOnce(ctx context.Context) error {
 }
 
 // tail reads new outbox rows past the high-water mark, broadcasts them,
-// and derives project.activity summaries from launch lifecycle events.
+// and derives project.activity summaries from testRun lifecycle events.
 func (m *Manager) tail(ctx context.Context) error {
 	m.mu.Lock()
 	cursor := m.maxID
 	m.mu.Unlock()
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
-		`SELECT id, event_type, project_id, launch_id, actor, payload
+		`SELECT id, event_type, project_id, testrun_id, actor, payload
 		 FROM event_outbox WHERE id > ? ORDER BY id LIMIT 1000`), cursor)
 	if err != nil {
 		return err
@@ -325,7 +325,7 @@ func (m *Manager) tail(ctx context.Context) error {
 	var batch []outboxEvt
 	for rows.Next() {
 		var e outboxEvt
-		if err := rows.Scan(&e.id, &e.typ, &e.project, &e.launch, &e.actor, &e.payload); err != nil {
+		if err := rows.Scan(&e.id, &e.typ, &e.project, &e.testRun, &e.actor, &e.payload); err != nil {
 			return err
 		}
 		batch = append(batch, e)
@@ -342,20 +342,20 @@ func (m *Manager) tail(ctx context.Context) error {
 		if e.project != "" {
 			data["project"] = e.project
 		}
-		if e.launch != "" {
-			data["launch"] = e.launch
+		if e.testRun != "" {
+			data["testrun"] = e.testRun
 		}
 		raw, merr := json.Marshal(data)
 		if merr != nil {
 			continue
 		}
-		m.broadcast(Frame{ID: e.id, Event: e.typ, Data: raw, ProjectID: e.project, LaunchID: e.launch})
+		m.broadcast(Frame{ID: e.id, Event: e.typ, Data: raw, ProjectID: e.project, TestRunID: e.testRun})
 	}
-	// project.activity (view-only feed badge) rides launch lifecycle events;
+	// project.activity (view-only feed badge) rides testRun lifecycle events;
 	// emitted after the batch so the tail loop never blocks on per-event
 	// enrichment reads.
 	for _, e := range batch {
-		if e.typ == events.LaunchStarted || e.typ == events.LaunchFinished || e.typ == events.LaunchClosedEvent {
+		if e.typ == events.TestRunStarted || e.typ == events.TestRunFinished || e.typ == events.TestRunClosedEvent {
 			m.emitActivity(e)
 		}
 	}
@@ -370,7 +370,7 @@ func (m *Manager) tail(ctx context.Context) error {
 }
 
 // payloadMap decodes an outbox payload into a non-nil map. Payloads may be
-// "null" (e.g. launch.closed carries no payload) or non-object legacy
+// "null" (e.g. testrun.closed carries no payload) or non-object legacy
 // rows — those become empty maps so routing fields can still be merged.
 func payloadMap(payload string) map[string]any {
 	data := map[string]any{}
@@ -392,11 +392,11 @@ func (m *Manager) MaxID() string { return m.highWater() }
 
 // outboxEvt is one tailer row.
 type outboxEvt struct {
-	id, typ, project, launch, actor, payload string
+	id, typ, project, testRun, actor, payload string
 }
 
 // emitActivity sends one project.activity summary (view-only feed badge,
-// rate-capped) for a launch lifecycle transition observed on the outbox.
+// rate-capped) for a testRun lifecycle transition observed on the outbox.
 // The summary is built from the outbox row alone — no per-event DB read in
 // the tail loop (counters/verdict refresh comes from the next list fetch).
 func (m *Manager) emitActivity(e outboxEvt) {
@@ -407,18 +407,18 @@ func (m *Manager) emitActivity(e outboxEvt) {
 	}
 	m.actSilent = time.Now()
 	m.progMu.Unlock()
-	if e.project == "" || e.launch == "" {
+	if e.project == "" || e.testRun == "" {
 		return
 	}
 	kind := "finished"
 	switch e.typ {
-	case events.LaunchStarted:
+	case events.TestRunStarted:
 		kind = "started"
-	case events.LaunchClosedEvent:
+	case events.TestRunClosedEvent:
 		kind = "closed"
 	}
 	payload := payloadMap(e.payload)
-	summary := map[string]any{"kind": kind, "launchId": e.launch}
+	summary := map[string]any{"kind": kind, "testrunId": e.testRun}
 	if ref, ok := payload["externalRef"].(string); ok && ref != "" {
 		summary["externalRef"] = ref
 	}
@@ -428,30 +428,30 @@ func (m *Manager) emitActivity(e outboxEvt) {
 	if reason, ok := payload["reason"].(string); ok && reason != "" {
 		summary["reason"] = reason
 	}
-	m.broadcast(Frame{Event: "project.activity", Data: mustJSON(summary), ProjectID: e.project, LaunchID: e.launch})
+	m.broadcast(Frame{Event: "project.activity", Data: mustJSON(summary), ProjectID: e.project, TestRunID: e.testRun})
 }
 
-// emitProgress diffs live-launch counters and sends coalesced
-// launch.progress frames (≤1/s per launch; pending diffs always flush).
+// emitProgress diffs live-testRun counters and sends coalesced
+// testrun.progress frames (≤1/s per testRun; pending diffs always flush).
 func (m *Manager) emitProgress(ctx context.Context) error {
-	// Full counters ride the frame (add-ui-complete): the launches table
+	// Full counters ride the frame (add-ui-complete): the testRuns table
 	// patches rows in place from the payload — total alone could not tick
 	// the status counters or pass rate.
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
 		`SELECT id, project_id, result_seq, cnt_total, cnt_passed, cnt_failed,
 		        cnt_broken, cnt_skipped, cnt_unknown
-		 FROM launches WHERE lifecycle = 'live'`))
+		 FROM testruns WHERE lifecycle = 'live'`))
 	if err != nil {
 		return err
 	}
-	type liveLaunch struct {
+	type liveTestRun struct {
 		id, project                                   string
 		seq, total                                    int64
 		passed, failed, broken, skipped, unknownCount int64
 	}
-	var live []liveLaunch
+	var live []liveTestRun
 	for rows.Next() {
-		var l liveLaunch
+		var l liveTestRun
 		if err := rows.Scan(&l.id, &l.project, &l.seq, &l.total,
 			&l.passed, &l.failed, &l.broken, &l.skipped, &l.unknownCount); err != nil {
 			_ = rows.Close()
@@ -479,8 +479,8 @@ func (m *Manager) emitProgress(ctx context.Context) error {
 		if st.pending && time.Since(st.lastSent) >= progressMinSend {
 			st.seq, st.total, st.pending = l.seq, l.total, false
 			st.lastSent = time.Now()
-			f := Frame{Event: "launch.progress", LaunchID: l.id, ProjectID: l.project,
-				Data: mustJSON(map[string]any{"launch": l.id, "project": l.project, "seq": l.seq, "total": l.total,
+			f := Frame{Event: "testrun.progress", TestRunID: l.id, ProjectID: l.project,
+				Data: mustJSON(map[string]any{"testrun": l.id, "project": l.project, "seq": l.seq, "total": l.total,
 					"passed": l.passed, "failed": l.failed, "broken": l.broken,
 					"skipped": l.skipped, "unknown": l.unknownCount})}
 			m.progMu.Unlock()

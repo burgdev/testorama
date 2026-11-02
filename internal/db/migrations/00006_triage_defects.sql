@@ -27,7 +27,7 @@ CREATE TABLE defect_occurrences (
     result_id  TEXT NOT NULL REFERENCES test_results(id) ON DELETE CASCADE,
     project_id TEXT NOT NULL,
     case_id    TEXT NOT NULL,
-    launch_id  TEXT NOT NULL,
+    testrun_id  TEXT NOT NULL,
     created_at BIGINT NOT NULL,
     PRIMARY KEY (defect_id, result_id)
 );

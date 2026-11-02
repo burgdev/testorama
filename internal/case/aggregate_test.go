@@ -38,17 +38,17 @@ func exec(t *testing.T, d *db.DB, q string, args ...any) {
 	}
 }
 
-// seedProject/seedLaunch/seedCase/seedResult build the minimal row graph
-// for direct-maintenance fixtures (launch created_at drives window order).
+// seedProject/seedTestRun/seedCase/seedResult build the minimal row graph
+// for direct-maintenance fixtures (testRun created_at drives window order).
 func seedProject(t *testing.T, d *db.DB, project string, created int64) {
 	t.Helper()
 	exec(t, d, `INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)`, project, project, created)
 }
 
-func seedLaunch(t *testing.T, d *db.DB, project, launchID, ref string, created int64) {
+func seedTestRun(t *testing.T, d *db.DB, project, testRunID, ref string, created int64) {
 	t.Helper()
-	exec(t, d, `INSERT INTO launches (id, project_id, external_ref, lifecycle, created_at)
-		VALUES (?, ?, ?, 'live', ?)`, launchID, project, ref, created)
+	exec(t, d, `INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at)
+		VALUES (?, ?, ?, 'live', ?)`, testRunID, project, ref, created)
 }
 
 func seedCase(t *testing.T, d *db.DB, project, caseID, key string, created int64) {
@@ -57,19 +57,19 @@ func seedCase(t *testing.T, d *db.DB, project, caseID, key string, created int64
 		VALUES (?, ?, ?, 'history-id', ?, ?)`, caseID, project, key, key, created)
 }
 
-func seedResult(t *testing.T, d *db.DB, project, launchID, caseID, resultID, status string,
+func seedResult(t *testing.T, d *db.DB, project, testRunID, caseID, resultID, status string,
 	seq int, dur, created int64) {
 	t.Helper()
-	exec(t, d, `INSERT INTO test_results (id, launch_id, project_id, case_id, filename,
+	exec(t, d, `INSERT INTO test_results (id, testrun_id, project_id, case_id, filename,
 		seq, status, duration_ms, is_latest, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-		resultID, launchID, project, caseID, fmt.Sprintf("f%s-%d", caseID, seq),
+		resultID, testRunID, project, caseID, fmt.Sprintf("f%s-%d", caseID, seq),
 		seq, status, dur, created)
 }
 
 // runMaintain runs Maintain in its own transaction with a counting emit and
 // returns the number of events the caller's emit would have written.
-func runMaintain(t *testing.T, d *db.DB, project, launchID string, caseIDs []string,
+func runMaintain(t *testing.T, d *db.DB, project, testRunID string, caseIDs []string,
 	reason string) (fired int) {
 	t.Helper()
 	tx, err := d.Write.BeginTx(context.Background(), nil)
@@ -79,7 +79,7 @@ func runMaintain(t *testing.T, d *db.DB, project, launchID string, caseIDs []str
 	defer func() { _ = tx.Rollback() }()
 	m := NewMaintainer(d, nil)
 	emit := func(events.Event) error { fired++; return nil }
-	if err := m.Maintain(context.Background(), tx, project, launchID, caseIDs,
+	if err := m.Maintain(context.Background(), tx, project, testRunID, caseIDs,
 		time.Now().UnixMilli(), reason, emit); err != nil {
 		t.Fatalf("maintain: %v", err)
 	}
@@ -171,15 +171,15 @@ func TestWindowConfigRejectsNegatives(t *testing.T) {
 	if _, err := m.windowFor(ctx, d.Read, "p-neg"); err != nil {
 		t.Fatalf("absent config must fall back to defaults, got %v", err)
 	}
-	if err := insertIgnore(t, d, `INSERT INTO case_window_config (project_id, window_launches, window_days)
+	if err := insertIgnore(t, d, `INSERT INTO case_window_config (project_id, window_testruns, window_days)
 		VALUES ('p-neg', -1, 90)`); err == nil {
-		t.Fatal("negative window_launches insert accepted — CHECK constraint missing")
+		t.Fatal("negative window_testruns insert accepted — CHECK constraint missing")
 	}
-	exec(t, d, `INSERT INTO case_window_config (project_id, window_launches, window_days)
+	exec(t, d, `INSERT INTO case_window_config (project_id, window_testruns, window_days)
 		VALUES ('p-neg', 0, 7)`) // 0 = disabled dimension: legal
 	w, err := m.windowFor(ctx, d.Read, "p-neg")
-	if err != nil || w.Launches != 0 || w.Days != 7 {
-		t.Fatalf("windowFor = (%+v, %v), want launches=0 (disabled), days=7", w, err)
+	if err != nil || w.TestRuns != 0 || w.Days != 7 {
+		t.Fatalf("windowFor = (%+v, %v), want testRuns=0 (disabled), days=7", w, err)
 	}
 	if _, err := resolveWindow(-5, 90); err == nil {
 		t.Fatal("resolveWindow(-5, 90) must reject negatives")
@@ -208,7 +208,7 @@ func TestClaimTransitionGuard(t *testing.T) {
 
 	const caseID = "c-k1"
 	seedProject(t, d, "p1", 1000)
-	seedLaunch(t, d, "p1", "l-r1", "r1", 1000)
+	seedTestRun(t, d, "p1", "l-r1", "r1", 1000)
 	seedCase(t, d, "p1", caseID, "k1", 1000)
 	seedResult(t, d, "p1", "l-r1", caseID, "res-1", "failed", 1, 100, 1000)
 

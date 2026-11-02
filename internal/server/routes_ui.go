@@ -8,7 +8,7 @@
 //	GET /assets/{file…}   hashed build assets, immutable
 //	GET /favicon.svg      static, from the bundle
 //	GET <anything else>   SPA history-mode fallback (index.html) — EXCEPT
-//	                      /api/*, /files/*, /report-viewer/* which 404 here
+//	                      /api/*, /files/*, /testruns/* which 404 here
 //	                      when nothing more specific matched (API planes are
 //	                      never shadowed by the shell)
 //
@@ -30,7 +30,7 @@ import (
 func (s *Server) routesUI(m *http.ServeMux) {
 	m.HandleFunc("GET /{$}", s.handleUIShell)
 	// Catch-all LAST in precedence: every more-specific pattern (API, files,
-	// report-viewer) wins over "GET /"; this only receives unmatched GETs.
+	// testruns viewer) wins over "GET /"; this only receives unmatched GETs.
 	m.HandleFunc("GET /", s.handleUIShell)
 }
 
@@ -48,7 +48,7 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 	// Reserved planes that reached the catch-all are unknown paths on those
 	// planes — answer with their conventions, never with the SPA shell
 	// (an API client probing /api/v2 must not parse HTML as JSON).
-	if strings.HasPrefix(up, "/api/") || strings.HasPrefix(up, "/files/") || strings.HasPrefix(up, "/report-viewer/") {
+	if strings.HasPrefix(up, "/api/") || strings.HasPrefix(up, "/files/") || strings.HasPrefix(up, "/testruns/") {
 		s.writeJSON(w, http.StatusNotFound, map[string]any{
 			"status": 404, "error": "not-found",
 			"message": "no such path on this plane",
@@ -71,7 +71,7 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 	// contract, not a nicety: net/http cleans dot-dot paths with a redirect
 	// (GET /files/../etc/passwd → 301 → GET /etc/passwd), and a universal
 	// fallback would turn that probe into a 200 shell — the /files and
-	// /report-viewer traversal tests pin exactly that. Unknown paths on
+	// /testruns-viewer traversal tests pin exactly that. Unknown paths on
 	// this plane 404 instead.
 	if clean == "/" || clean == "/settings" || strings.HasPrefix(clean, "/p/") {
 		s.serveUIIndex(w, r)

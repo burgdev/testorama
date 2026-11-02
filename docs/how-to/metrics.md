@@ -1,7 +1,7 @@
 # Collect metric history
 
 Testorama keeps the numbers your tests *measure* — app startup time, sensor
-readings, memory, device states — as per-case **history**, not just launch
+readings, memory, device states — as per-case **history**, not just test run
 statistics. Metrics ride along as ordinary Allure **attachments**, are
 extracted at ingest, and survive raw-result and attachment pruning: you keep
 every scalar and a per-run summary (min/max/mean/p95/count) forever, so the
@@ -15,7 +15,7 @@ model (series identity vs breakdowns), grouping over point context
 ## Enable extraction (off by default)
 
 Extraction is a per-project toggle — default **off**; nothing is extracted
-until you say so (launch properties are cardinality landmines, and a
+until you say so (test run properties are cardinality landmines, and a
 misdetected metric would be a permanent phantom series in a forever table).
 
 ```console
@@ -121,13 +121,13 @@ the attachment is skipped whole, never half-landed).
 `captured_at` anchors to the **result's execution time** (`start_ms`) plus
 the point's `t` offset in seconds — never ingest time, so re-uploads and
 backfills cannot skew trends. A result without timestamps falls back to the
-launch's `started_at`/`created_at` (deterministic stored values).
+test run's `started_at`/`created_at` (deterministic stored values).
 
 ## Series identity: the dim allowlist
 
 A metric series is **case × metric name × identity dims**. Dims come from
 envelope/CSV dim columns, but they only *partition* when you allowlist them
-— the default allowlist is empty, and launch properties never become dims
+— the default allowlist is empty, and test run properties never become dims
 implicitly.
 
 ```json
@@ -166,7 +166,7 @@ denormalization; cardinality stays your chart-time choice):
 | `group_by` key | Resolves from | Example |
 | --- | --- | --- |
 | `dim.<k>` | the point's attachment dims | `dim.device` |
-| `env.<k>` | launch properties (`environment.properties`) | `env.serial_number` |
+| `env.<k>` | test run properties (`environment.properties`) | `env.serial_number` |
 | `label.<name>` | any Allure test label — `severity`, `epic`, `story`, … and custom labels like `env` set with `@allure.label("env", "staging")` | `label.env` |
 | `tag` | test tags (`label.tag`) | `tag` |
 | `param.<name>` | the result's parameters | `param.browser` |
@@ -179,7 +179,7 @@ $ curl "$BASE/api/v1/projects/demo/metrics/series?name=boot_ms&group_by=env.seri
 {"data": {"metric": {"name": "boot_ms", "type": "number", "units": ["ms"]},
           "groupBy": "env.serial_number",
           "series": [{"group": "SN-42", "points": [{"capturedAt": 1767139200000, "value": 1234, "unit": "ms", "dims": {"device": "SN-42"}}]}],
-          "runs": [{"launchId": "l…", "count": 1, "min": 1234, "max": 1234, "mean": 1234, "p95": 1234, "firstAt": 1767139200000, "lastAt": 1767139200000}],
+          "runs": [{"testrunId": "l…", "count": 1, "min": 1234, "max": 1234, "mean": 1234, "p95": 1234, "firstAt": 1767139200000, "lastAt": 1767139200000}],
           "total": 1}}
 ```
 

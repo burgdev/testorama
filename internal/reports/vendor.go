@@ -1,5 +1,5 @@
 // Package reports implements the embedded report viewer (spec 06): a
-// vendored, pinned Allure 3 "Awesome" shell served per launch, with every
+// vendored, pinned Allure 3 "Awesome" shell served per testRun, with every
 // data file it fetches synthesized on demand from the DB + storage. There is
 // no report build step anywhere — reports are a derived view, not an
 // artifact.

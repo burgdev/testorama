@@ -13,7 +13,7 @@ import (
 )
 
 // handleProjectUpload is the canonical default path (spec 02): batch upload
-// that auto-resolves the launch by external_ref and auto-finishes it unless
+// that auto-resolves the testRun by external_ref and auto-finishes it unless
 // ?live=1.
 func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 	s.limited(func(w http.ResponseWriter, r *http.Request) {
@@ -24,7 +24,7 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		res, err := s.svc.IngestBatch(r.Context(), ingest.BatchRequest{
 			Project:     project,
-			ExternalRef: form.launchRef,
+			ExternalRef: form.testRunRef,
 			Title:       form.title,
 			Live:        r.URL.Query().Get("live") == "1",
 			Files:       files,
@@ -37,19 +37,19 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 	})(w, r)
 }
 
-// handleLaunchUpload serves live transports (explicit launch id).
-func (s *Server) handleLaunchUpload(w http.ResponseWriter, r *http.Request) {
+// handleTestRunUpload serves live transports (explicit testRun id).
+func (s *Server) handleTestRunUpload(w http.ResponseWriter, r *http.Request) {
 	s.limited(func(w http.ResponseWriter, r *http.Request) {
 		project := r.PathValue("project")
-		launch := r.PathValue("launch")
+		testRun := r.PathValue("testRun")
 		files, _, ok := s.decodeUpload(w, r)
 		if !ok {
 			return
 		}
 		res, err := s.svc.IngestBatch(r.Context(), ingest.BatchRequest{
-			Project:  project,
-			LaunchID: launch,
-			Files:    files,
+			Project:   project,
+			TestRunID: testRun,
+			Files:     files,
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -63,15 +63,15 @@ func (s *Server) handleLaunchUpload(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 	s.limited(func(w http.ResponseWriter, r *http.Request) {
 		project := r.PathValue("project")
-		launch := r.PathValue("launch")
+		testRun := r.PathValue("testRun")
 		files, _, ok := s.decodeUpload(w, r)
 		if !ok {
 			return
 		}
 		res, err := s.svc.IngestBatch(r.Context(), ingest.BatchRequest{
-			Project:  project,
-			LaunchID: launch,
-			Files:    files,
+			Project:   project,
+			TestRunID: testRun,
+			Files:     files,
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -81,10 +81,10 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 	})(w, r)
 }
 
-// handleLaunchCreate is the explicit launch create (external_ref required).
+// handleTestRunCreate is the explicit testRun create (external_ref required).
 // Idempotent: a re-create of the same (project, external_ref) answers 200
-// with the existing launch, not 201.
-func (s *Server) handleLaunchCreate(w http.ResponseWriter, r *http.Request) {
+// with the existing testRun, not 201.
+func (s *Server) handleTestRunCreate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ExternalRef string `json:"external_ref"`
 		Title       string `json:"title"`
@@ -93,7 +93,7 @@ func (s *Server) handleLaunchCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	view, created, err := s.svc.CreateLaunch(r.Context(), r.PathValue("project"), body.ExternalRef, body.Title)
+	view, created, err := s.svc.CreateTestRun(r.Context(), r.PathValue("project"), body.ExternalRef, body.Title)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -109,7 +109,7 @@ func (s *Server) handleLaunchCreate(w http.ResponseWriter, r *http.Request) {
 // body is {executor?, status?} per spec 02: status is an informational
 // agent hint — NOT finish_reason (the verdict is derived normatively, so it
 // is accepted and ignored) — while executor context is stored on the
-// launch. An optional finish_reason must be in the normative enum.
+// testRun. An optional finish_reason must be in the normative enum.
 func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Executor     json.RawMessage `json:"executor"`
@@ -122,7 +122,7 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	view, err := s.svc.FinishLaunch(r.Context(), r.PathValue("project"), r.PathValue("launch"),
+	view, err := s.svc.FinishTestRun(r.Context(), r.PathValue("project"), r.PathValue("testRun"),
 		body.FinishReason, body.Executor)
 	if err != nil {
 		s.writeErr(w, err)
@@ -131,9 +131,9 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, view)
 }
 
-// handleClose moves a launch to closed (API action; uploads then 409+quarantine).
+// handleClose moves a testRun to closed (API action; uploads then 409+quarantine).
 func (s *Server) handleClose(w http.ResponseWriter, r *http.Request) {
-	view, err := s.svc.CloseLaunch(r.Context(), r.PathValue("project"), r.PathValue("launch"))
+	view, err := s.svc.CloseTestRun(r.Context(), r.PathValue("project"), r.PathValue("testRun"))
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -156,11 +156,11 @@ func (s *Server) handleBatchStatus(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, view)
 }
 
-// handleStorageDelete is the M0 manual delete: drops the launch's stored
+// handleStorageDelete is the M0 manual delete: drops the testRun's stored
 // objects (raw + derived + quarantine) while the DB index keeps history.
 // Content-addressed blobs are shared and are NOT deleted.
 func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
-	prefix := fmt.Sprintf("p/%s/l/%s", r.PathValue("project"), r.PathValue("launch"))
+	prefix := fmt.Sprintf("p/%s/l/%s", r.PathValue("project"), r.PathValue("testRun"))
 	objs, err := s.store.List(r.Context(), prefix)
 	if err != nil {
 		s.writeErr(w, err)

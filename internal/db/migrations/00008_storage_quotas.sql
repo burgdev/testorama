@@ -5,7 +5,7 @@
 -- referencing the hash — maintained transactionally at put (refcount++) and
 -- retention tombstone (refcount--), and the row is dropped when the GC sweep
 -- deletes the object (guarded on refcount = 0). Cascaded hard-deletes
--- (result/launch row expiry) leave no hook for a decrement and can only
+-- (result/testrun row expiry) leave no hook for a decrement and can only
 -- leave refcounts too HIGH (live refs vanished); the quota job's
 -- drift-reconcile sub-pass re-derives refcounts from the attachment rows and
 -- logs + fixes drift — overcounting is the safe direction for a ceiling.

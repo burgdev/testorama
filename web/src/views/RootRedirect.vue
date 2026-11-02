@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Landing: / redirects to the first project's launches once projects
+/** Landing: / redirects to the first project's testruns once projects
  *  resolve; empty-server gets an onboarding state (no projects yet). */
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -15,14 +15,14 @@ onMounted(async () => {
   await projects.load(true)
   settled.value = true
   if (projects.items.length) {
-    router.replace({ name: 'launches', params: { project: projects.items[0].id } })
+    router.replace({ name: 'testruns', params: { project: projects.items[0].id } })
   }
 })
 
 function retry() {
   void projects.load(true).then(() => {
     if (projects.items.length) {
-      router.replace({ name: 'launches', params: { project: projects.items[0].id } })
+      router.replace({ name: 'testruns', params: { project: projects.items[0].id } })
     }
   })
 }

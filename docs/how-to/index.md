@@ -7,7 +7,7 @@ against the current `main` binary. Start with the
 ## Ingest
 
 - [Upload results](upload-results.md) — the three upload lanes (zip,
-  multipart, per-result JSON), launch resolution, idempotency and `-v2`
+  multipart, per-result JSON), test run resolution, idempotency and `-v2`
   versioning, live mode
 - [Publish from CI](ci-upload.md) — `scripts/ci-upload.sh`, `testorama
   publish` / `agent`, and ready-made steps for GitHub Actions, Jenkins,

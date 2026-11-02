@@ -5,8 +5,8 @@
 //
 // Layout (keys are relative paths, opaque to clients):
 //
-//	p/{project}/l/{launchId}/raw/…      uploaded bytes, unchanged
-//	p/{project}/l/{launchId}/quarantine/…  unparsable / rejected files
+//	p/{project}/l/{testRunId}/raw/…      uploaded bytes, unchanged
+//	p/{project}/l/{testRunId}/quarantine/…  unparsable / rejected files
 //	blobs/{sha256}                      content-addressed attachments
 //	tmp/…                               staging; atomic rename into final paths
 //

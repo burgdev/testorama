@@ -215,13 +215,13 @@ func (s *Service) linkedCasesGreenHolds(ctx context.Context, defectID string, fi
 // projects: the 5000 cap keeps the sweep bounded; linked defects take
 // path 1 above and never touch this scan).
 type scopeCandidate struct {
-	id, launch, caseID string
-	createdAt          int64
+	id, testRun, caseID string
+	createdAt           int64
 }
 
 func (s *Service) scopeFailureCandidates(ctx context.Context, project string, since int64) ([]scopeCandidate, error) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT r.id, r.launch_id, r.case_id, r.created_at FROM test_results r
+		`SELECT r.id, r.testrun_id, r.case_id, r.created_at FROM test_results r
 		 WHERE r.project_id = ? AND r.status IN ('failed','broken') AND r.created_at >= ?
 		 ORDER BY r.created_at DESC LIMIT 5000`), project, since)
 	if err != nil {
@@ -231,7 +231,7 @@ func (s *Service) scopeFailureCandidates(ctx context.Context, project string, si
 	var out []scopeCandidate
 	for rows.Next() {
 		var r scopeCandidate
-		if err := rows.Scan(&r.id, &r.launch, &r.caseID, &r.createdAt); err != nil {
+		if err := rows.Scan(&r.id, &r.testRun, &r.caseID, &r.createdAt); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -293,7 +293,7 @@ func (s *Service) scopeCandidatesMatch(ctx context.Context, project string, scop
 			return false
 		}
 	}
-	launchProps := map[string]map[string]string{}
+	testRunProps := map[string]map[string]string{}
 	for _, r := range candidates {
 		if r.createdAt < since {
 			continue
@@ -305,10 +305,10 @@ func (s *Service) scopeCandidatesMatch(ctx context.Context, project string, scop
 					return true
 				}
 			case ScopeRSQL:
-				props, ok := launchProps[r.launch]
+				props, ok := testRunProps[r.testRun]
 				if !ok {
-					props = loadLaunchProps(ctx, s.db.Read, s.db.Rebind, r.launch)
-					launchProps[r.launch] = props
+					props = loadTestRunProps(ctx, s.db.Read, s.db.Rebind, r.testRun)
+					testRunProps[r.testRun] = props
 				}
 				okMatch, err := MatchProps(sc.ScopeValue, props)
 				if err == nil && okMatch {
@@ -340,19 +340,19 @@ type queryer interface {
 	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
 }
 
-// loadLaunchProps reads one launch's properties (last source wins per
-// key — same read shape as the query layer's launch detail).
-// LaunchProps reads one launch's properties (last source wins per key —
-// same read shape as the query layer's launch detail). Exported for the
+// loadTestRunProps reads one testRun's properties (last source wins per
+// key — same read shape as the query layer's testRun detail).
+// TestRunProps reads one testRun's properties (last source wins per key —
+// same read shape as the query layer's testRun detail). Exported for the
 // prefill handler.
-func LaunchProps(ctx context.Context, dbq queryer, rebind func(string) string, launchID string) map[string]string {
-	return loadLaunchProps(ctx, dbq, rebind, launchID)
+func TestRunProps(ctx context.Context, dbq queryer, rebind func(string) string, testRunID string) map[string]string {
+	return loadTestRunProps(ctx, dbq, rebind, testRunID)
 }
 
-func loadLaunchProps(ctx context.Context, dbq queryer, rebind func(string) string, launchID string) map[string]string {
+func loadTestRunProps(ctx context.Context, dbq queryer, rebind func(string) string, testRunID string) map[string]string {
 	props := map[string]string{}
 	rows, err := dbq.QueryContext(ctx, rebind(
-		`SELECT key, value FROM launch_properties WHERE launch_id = ? ORDER BY key, source`), launchID)
+		`SELECT key, value FROM testrun_properties WHERE testrun_id = ? ORDER BY key, source`), testRunID)
 	if err != nil {
 		return props
 	}

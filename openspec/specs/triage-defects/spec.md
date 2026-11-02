@@ -8,7 +8,7 @@ Failures SHALL fingerprint-match existing defects (attach the occurrence, suppre
 re-triage) or produce triage suggestions; matching is conservative by default.
 
 #### Scenario: Recurring failure
-- **WHEN** the same failure signature arrives in a later launch
+- **WHEN** the same failure signature arrives in a later test run
 - **THEN** the result attaches to the existing defect and renders as a known failure
 
 ### Requirement: Mute with reason and expiry

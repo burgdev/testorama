@@ -1,5 +1,5 @@
 // Live API routes (spec 05): the multiplexed SSE stream with Last-Event-ID
-// resume and the launch heartbeat that feeds timeout finish detection.
+// resume and the testRun heartbeat that feeds timeout finish detection.
 package server
 
 import (
@@ -17,11 +17,11 @@ import (
 
 func (s *Server) routesLive(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/events", s.handleEvents)
-	m.HandleFunc("POST /api/v1/projects/{project}/launches/{launch}/heartbeat", s.handleHeartbeat)
+	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/heartbeat", s.handleHeartbeat)
 }
 
 // handleEvents is the one multiplexed SSE stream (spec 05 transport):
-// topics in the query (project.<id>, launch.<id>, "*" or empty = all),
+// topics in the query (project.<id>, testRun.<id>, "*" or empty = all),
 // ids from the event_outbox, Last-Event-ID resume with resume:reset past
 // the window, and proxy-hostile headers.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -123,14 +123,14 @@ func writeSSEComment(w http.ResponseWriter, text string) {
 	fmt.Fprintf(w, ": %s\n\n", text)
 }
 
-// handleHeartbeat records launch activity for the timeout finisher
+// handleHeartbeat records testRun activity for the timeout finisher
 // (spec 05: crashed-agent detection needs a liveness signal cheaper than
 // an upload).
 func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
-	at, err := s.lv.Heartbeat(r.Context(), r.PathValue("project"), r.PathValue("launch"))
+	at, err := s.lv.Heartbeat(r.Context(), r.PathValue("project"), r.PathValue("testRun"))
 	if errors.Is(err, sql.ErrNoRows) {
-		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "launch-not-found",
-			Message: "no such launch"})
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "testrun-not-found",
+			Message: "no such test run"})
 		return
 	}
 	if err != nil {
@@ -138,6 +138,6 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{
-		"data": map[string]any{"launchId": r.PathValue("launch"), "heartbeatAt": at},
+		"data": map[string]any{"testrunId": r.PathValue("testRun"), "heartbeatAt": at},
 	})
 }

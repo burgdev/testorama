@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * Launches: the core query view (spec 04 UX).
+ * Test runs: the core query view (spec 04 UX).
  * URL state (shareable deep links): ?filter= &order= &group_by= &top= &saved=
  *
  * Live table (add-ui-complete): rides the live store's shared SSE
  * connection as a project.<id> consumer — progress/finished frames patch
  * rows IN PLACE (counters tick, lifecycle/verdict flip, duration settles),
- * arrivals (launch.started) and any grouping go through a 1.5s debounced
+ * arrivals (testrun.started) and any grouping go through a 1.5s debounced
  * refetch (inserts would break group buckets). Auto pauses on hidden tabs
  * and while the filter input has focus (no churn under the cursor); the
  * manual refresh button always works.
@@ -15,12 +15,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api, downloadUrl, storedKey } from '@/api/client'
-import type { LaunchGroup, LaunchItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
+import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import FilterBar from '@/components/FilterBar.vue'
 import SavedFiltersMenu from '@/components/SavedFiltersMenu.vue'
-import LaunchTable from '@/components/LaunchTable.vue'
+import TestRunTable from '@/components/TestRunTable.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -46,7 +46,7 @@ function patchQuery(patch: Record<string, string | undefined>) {
   }
   // replace (not push) is deliberate: filter edits are refinements of the
   // same view — the back button must not replay every keystroke; the
-  // launches<->detail transition stays a push, so back still works there.
+  // testruns<->detail transition stays a push, so back still works there.
   router.replace({ query: q })
 }
 const setFilter = (v: string) => patchQuery({ filter: v || undefined, saved: undefined })
@@ -96,8 +96,8 @@ watch(project, () => {
 })
 
 // --- data -------------------------------------------------------------------
-const items = ref<LaunchItem[]>([])
-const groups = ref<LaunchGroup[] | null>(null)
+const items = ref<TestRunItem[]>([])
+const groups = ref<TestRunGroup[] | null>(null)
 const groupKeys = ref<string[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -107,7 +107,7 @@ const loadingMore = ref(false)
 const exporting = ref(false)
 let loadSeq = 0
 
-async function fetchLaunches(append = false) {
+async function fetchTestruns(append = false) {
   const mySeq = ++loadSeq
   if (!append) loading.value = true
   else loadingMore.value = true
@@ -123,18 +123,18 @@ async function fetchLaunches(append = false) {
       params.top = topN.value
     }
     if (append && items.value.length && !groupBy.value) params.offset = items.value.length
-    const env = await api<ListEnvelope<LaunchItem | LaunchGroup>>(
-      `/api/v1/projects/${project.value}/launches`,
+    const env = await api<ListEnvelope<TestRunItem | TestRunGroup>>(
+      `/api/v1/projects/${project.value}/testruns`,
       { params },
     )
     if (mySeq !== loadSeq) return
     total.value = env.page?.total ?? env.data.length
     if (groupBy.value) {
-      groups.value = env.data as LaunchGroup[]
+      groups.value = env.data as TestRunGroup[]
       groupKeys.value = env.groupBy ?? groupBy.value.split(',')
       items.value = []
     } else {
-      items.value = append ? [...items.value, ...(env.data as LaunchItem[])] : (env.data as LaunchItem[])
+      items.value = append ? [...items.value, ...(env.data as TestRunItem[])] : (env.data as TestRunItem[])
       groups.value = null
     }
   } catch (err) {
@@ -158,7 +158,7 @@ async function fetchProps() {
 }
 
 function loadMore() {
-  void fetchLaunches(true)
+  void fetchTestruns(true)
 }
 
 async function exportCsv() {
@@ -170,7 +170,7 @@ async function exportCsv() {
       params.set('group_by', groupBy.value)
       params.set('top', topN.value)
     }
-    await downloadUrl(`/api/v1/projects/${project.value}/launches?${params}`, `launches-${project.value}.csv`)
+    await downloadUrl(`/api/v1/projects/${project.value}/testruns?${params}`, `testruns-${project.value}.csv`)
     toast.success('CSV download started')
   } catch (err) {
     toast.error(`CSV export failed: ${(err as Error).message}`)
@@ -186,7 +186,7 @@ const groupOptions = computed(() => {
   return [{ label: 'No grouping', value: '' }, ...all.map((k) => ({ label: k, value: k }))]
 })
 
-// --- live launches table (add-ui-complete) -----------------------------------
+// --- live testruns table (add-ui-complete) -----------------------------------
 const live = useLiveStore()
 /** Auto pill: default ON — patches/refetches pause when the tab hides or
  *  the filter input has focus; the user can also toggle it off. */
@@ -204,7 +204,7 @@ let disposed = false // set on unmount: the debounced settle fetch must not writ
 const liveActive = computed(() => auto.value && !docHidden.value && !filterEditing.value)
 
 /** Arrivals + grouping changes insert/remove rows — a refetch under the
- *  CURRENT RSQL is the only honest answer (non-matching launches simply
+ *  CURRENT RSQL is the only honest answer (non-matching testruns simply
  *  don't appear; no client-side guessing). Debounced 1.5s so a burst of
  *  starts costs one fetch. */
 function scheduleRefetch() {
@@ -212,15 +212,15 @@ function scheduleRefetch() {
   if (arrivalsTimer) return
   arrivalsTimer = setTimeout(() => {
     arrivalsTimer = null
-    void fetchLaunches()
+    void fetchTestruns()
   }, 1500)
 }
 
-/** launch.progress: patch the row in place — counters tick (full counter
+/** testrun.progress: patch the row in place — counters tick (full counter
  *  set rides the frame), nothing moves position. */
-function patchProgress(launchId: string, data: Record<string, unknown>) {
+function patchProgress(testrunId: string, data: Record<string, unknown>) {
   if (!liveActive.value || groupBy.value) return // grouped rows aggregate; refetch instead
-  const row = items.value.find((l) => l.id === launchId)
+  const row = items.value.find((l) => l.id === testrunId)
   if (!row || row.lifecycle !== 'live') return
   const c = row.counters
   const n = (k: string): number | undefined => {
@@ -238,35 +238,35 @@ function patchProgress(launchId: string, data: Record<string, unknown>) {
   if (touched) row.resultSeq = typeof data.seq === 'number' ? data.seq : row.resultSeq
 }
 
-/** launch.finished: flip lifecycle in place immediately, then settle
- *  verdict/counters/duration from one single-launch fetch (bounded: one
- *  request per finished launch). */
-function onFinished(launchId: string, data: Record<string, unknown>) {
+/** testrun.finished: flip lifecycle in place immediately, then settle
+ *  verdict/counters/duration from one single-testrun fetch (bounded: one
+ *  request per finished testrun). */
+function onFinished(testrunId: string, data: Record<string, unknown>) {
   if (!liveActive.value) return
   if (groupBy.value) {
     scheduleRefetch()
     return
   }
-  const row = items.value.find((l) => l.id === launchId)
+  const row = items.value.find((l) => l.id === testrunId)
   if (!row || row.lifecycle !== 'live') return
   row.lifecycle = 'finished'
   if (typeof data.reason === 'string' && data.reason) row.finishReason = data.reason
   // settle: debounce 800ms so a finish+final-counters burst costs one call.
-  // Clear any pending timer first — launch.finished can fire more than once
+  // Clear any pending timer first — testrun.finished can fire more than once
   // (finish + heartbeat race) and the overwritten timer leaked live.
   if (singleSettle) clearTimeout(singleSettle)
   singleSettle = setTimeout(() => {
     singleSettle = null
-    void settleRow(launchId)
+    void settleRow(testrunId)
   }, 800)
 }
 
-async function settleRow(launchId: string) {
+async function settleRow(testrunId: string) {
   if (disposed) return
   try {
-    const env = await api<{ data: LaunchItem }>(`/api/v1/projects/${project.value}/launches/${launchId}`)
+    const env = await api<{ data: TestRunItem }>(`/api/v1/projects/${project.value}/testruns/${testrunId}`)
     if (disposed) return // unmounted while the fetch was in flight
-    const row = items.value.find((l) => l.id === launchId)
+    const row = items.value.find((l) => l.id === testrunId)
     if (row && env.data.lifecycle === 'finished') {
       row.verdict = env.data.verdict
       row.counters = env.data.counters
@@ -283,7 +283,7 @@ function onVisibility() {
   docHidden.value = document.hidden
   if (!docHidden.value) {
     // returning to the tab: true up whatever happened while hidden
-    void fetchLaunches()
+    void fetchTestruns()
   }
 }
 
@@ -291,11 +291,11 @@ function liveConsumer(p: string) {
   return {
     topics: [`project.${p}`],
     onEvent: (ev: { event: string; data: Record<string, unknown> }) => {
-      const launchId = typeof ev.data.launch === 'string' ? ev.data.launch : ''
-      if (!launchId) return
-      if (ev.event === 'launch.progress') patchProgress(launchId, ev.data)
-      else if (ev.event === 'launch.finished') onFinished(launchId, ev.data)
-      else if (ev.event === 'launch.started') scheduleRefetch()
+      const testrunId = typeof ev.data.testrun === 'string' ? ev.data.testrun : ''
+      if (!testrunId) return
+      if (ev.event === 'testrun.progress') patchProgress(testrunId, ev.data)
+      else if (ev.event === 'testrun.finished') onFinished(testrunId, ev.data)
+      else if (ev.event === 'testrun.started') scheduleRefetch()
     },
     onResume: scheduleRefetch, // connect established / polling fallback / resume:reset
   }
@@ -324,7 +324,7 @@ watch(project, (p, old) => {
 watch(
   () => [project.value, filter.value, order.value, groupBy.value, topN.value],
   () => {
-    void fetchLaunches()
+    void fetchTestruns()
   },
   { immediate: true },
 )
@@ -337,17 +337,17 @@ onBeforeUnmount(() => loadSeq++)
 </script>
 
 <template>
-  <section class="launches">
+  <section class="testruns">
     <header class="head">
       <div>
         <h1 class="title">
-          Launches
+          Test runs
         </h1>
         <p
           v-if="hasAny"
           class="subtitle tor-nums"
         >
-          {{ total.toLocaleString() }} launch{{ total === 1 ? '' : 'es' }}<template v-if="filter">
+          {{ total.toLocaleString() }} testrun{{ total === 1 ? '' : 'es' }}<template v-if="filter">
             matching
           </template>
         </p>
@@ -358,7 +358,7 @@ onBeforeUnmount(() => loadSeq++)
       <div
         class="actions"
         role="toolbar"
-        aria-label="Launches toolbar"
+        aria-label="Test runs toolbar"
       >
         <div class="cluster">
           <button
@@ -386,13 +386,13 @@ onBeforeUnmount(() => loadSeq++)
             type="button"
             title="Refresh now (always available, even with Auto off)"
             data-testid="manual-refresh"
-            @click="fetchLaunches()"
+            @click="fetchTestruns()"
           >
             <TorIcon
               name="refresh"
               :size="13"
             />
-            <span class="tor-sr">Refresh launches</span>
+            <span class="tor-sr">Refresh testruns</span>
           </button>
         </div>
         <span
@@ -473,14 +473,14 @@ onBeforeUnmount(() => loadSeq++)
       v-else-if="error"
       :message="error.message"
       :guidance="error instanceof Error && 'guidance' in error ? String((error as Error & { guidance?: string }).guidance) : undefined"
-      @retry="fetchLaunches()"
+      @retry="fetchTestruns()"
     />
     <EmptyState
       v-else-if="filteredEmpty"
-      :title="filter ? 'No launches match this filter' : 'No launches yet'"
-      :hint="filter ? 'Loosen the filter or clear it to see everything.' : 'Upload results for this project and launches appear here.'"
+      :title="filter ? 'No testruns match this filter' : 'No testruns yet'"
+      :hint="filter ? 'Loosen the filter or clear it to see everything.' : 'Upload results for this project and testruns appear here.'"
     />
-    <LaunchTable
+    <TestRunTable
       v-else
       :project="project"
       :items="items"
@@ -490,14 +490,14 @@ onBeforeUnmount(() => loadSeq++)
       :total="total"
       :loading-more="loadingMore"
       @update:order="setOrder"
-      @open="(id) => router.push({ name: 'launch-detail', params: { project: project, launchId: id } })"
+      @open="(id) => router.push({ name: 'testrun-detail', params: { project: project, testrunId: id } })"
       @load-more="loadMore"
     />
   </section>
 </template>
 
 <style scoped>
-.launches {
+.testruns {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-4);

@@ -359,7 +359,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			return nil, err
 		}
 		if existing != nil {
-			if err := s.attachTx(ctx, tx, seq, existing, sg.ResultID, sg.CaseID, sg.ProjectID, launchOfResult(ctx, tx, sg.ResultID), actor); err != nil {
+			if err := s.attachTx(ctx, tx, seq, existing, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, sg.ResultID), actor); err != nil {
 				return nil, err
 			}
 			if err := s.linkCaseTx(ctx, tx, seq, project, existing.ID, sg.CaseID, actor); err != nil {
@@ -381,7 +381,7 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			}); err != nil {
 				return nil, err
 			}
-			if err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, launchOfResult(ctx, tx, sg.ResultID), actor); err != nil {
+			if err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, sg.ResultID), actor); err != nil {
 				return nil, err
 			}
 			if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {

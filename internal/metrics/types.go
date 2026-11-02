@@ -26,7 +26,7 @@
 //     offset in seconds), never ingest time — re-uploads and backfills must
 //     not skew trends.
 //   - Series identity = case x metric name x identity-dims from the
-//     per-project allowlist (default EMPTY; launch properties are
+//     per-project allowlist (default EMPTY; testRun properties are
 //     cardinality landmines and never implicitly dims). Unknown dims and
 //     breakdown-class dims are stored as point annotations only. Test
 //     parameters already fold into case identity and are never dims.

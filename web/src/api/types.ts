@@ -17,7 +17,7 @@ export type Verdict = 'failed' | 'broken' | 'unknown' | 'passed' | 'skipped'
 export type Status = Verdict
 export type Lifecycle = 'live' | 'finished' | 'closed'
 
-export interface LaunchItem {
+export interface TestRunItem {
   id: string
   projectId: string
   externalRef?: string
@@ -33,14 +33,14 @@ export interface LaunchItem {
   resultSeq: number
 }
 
-export interface LaunchGroup {
+export interface TestRunGroup {
   group: Record<string, string>
-  launches: number
+  testruns: number
   counters: Counts
   successRatio: number
 }
 
-export interface LaunchDetail extends LaunchItem {
+export interface TestRunDetail extends TestRunItem {
   properties: Record<string, string>
   reportRef?: { name?: string; url?: string }
 }
@@ -71,14 +71,14 @@ export interface ProjectItem {
   name: string
   description?: string
   createdAt: number
-  launches: number
-  lastLaunchAt?: number
+  testruns: number
+  lastTestRunAt?: number
 }
 
 export interface PropKeyInfo {
   key: string
   distinct: number
-  launches: number
+  testruns: number
   topValues: { value: string; count: number }[]
 }
 
@@ -105,7 +105,7 @@ export interface Suggestion {
   count?: number
 }
 
-/** GET /api/v1/projects/{p}/launches/{l}/report */
+/** GET /api/v1/projects/{p}/testruns/{l}/report */
 export interface ReportStatus {
   mode: 'embedded' | 'link'
   available: boolean
@@ -116,7 +116,7 @@ export interface ReportStatus {
   history_policy?: string
 }
 
-/** GET /api/v1/projects/{p}/launches/{l}/results/{r}/attachments (add-ui-complete) */
+/** GET /api/v1/projects/{p}/testruns/{l}/results/{r}/attachments (add-ui-complete) */
 export interface AttachmentInfo {
   name: string
   mime: string
@@ -127,7 +127,7 @@ export interface AttachmentInfo {
   url: string
 }
 
-/** the synthesized per-result viewer detail (report-viewer …/data/test-results/{id}.json)
+/** the synthesized per-result viewer detail (testruns/…/report/data/test-results/{id}.json)
  *  — the dataset the single-test pane renders (add-ui-complete review). */
 export interface ViewerAttachmentLink {
   id: string
@@ -189,14 +189,14 @@ export interface ResultDetail {
   attachments: { used?: boolean; link: ViewerAttachmentLink }[]
 }
 
-/** GET /api/v1/projects/{p}/cases items */
+/** GET /api/v1/projects/{p}/testcases items */
 export interface CaseItem {
   id: string
   stableKey: string
   keyKind: string
   name?: string
   fullName?: string
-  firstSeenLaunchId?: string
+  firstSeenTestRunId?: string
   firstSeen: number
   currentStatus?: Status
   lastSeen?: number
@@ -209,9 +209,9 @@ export interface CaseItem {
   durationP95?: number
 }
 
-/** GET /api/v1/projects/{p}/cases/{c}/results items (history timeline) */
+/** GET /api/v1/projects/{p}/testcases/{c}/results items (history timeline) */
 export interface HistoryItem extends ResultItem {
-  launch: {
+  testrun: {
     id: string
     externalRef?: string
     title?: string
@@ -295,7 +295,7 @@ export interface ApiErrorBody {
   guidance?: string
 }
 
-/** SSE frames (spec 05): canonical events carry {type, project?, launch?, …payload}. */
+/** SSE frames (spec 05): canonical events carry {type, project?, testrun?, …payload}. */
 export interface LiveEvent {
   id?: string
   event: string

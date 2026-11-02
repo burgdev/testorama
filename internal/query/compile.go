@@ -1,5 +1,5 @@
 // RSQL AST → parameterized SQL. Property predicates compile to EXISTS
-// subqueries (inner-join semantics for EVERY operator, spec 04: a launch
+// subqueries (inner-join semantics for EVERY operator, spec 04: a testRun
 // missing the key is excluded whether the operator is ==, != or =out=).
 package query
 
@@ -248,7 +248,7 @@ func datePred(expr string, cmp *cmpNode, args *[]any) (string, []any, error) {
 	return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q", cmp.op)
 }
 
-// compilePropertyCmp builds the EXISTS predicate against launch_properties.
+// compilePropertyCmp builds the EXISTS predicate against testrun_properties.
 // Numeric literals coerce with CAST(value AS REAL); date literals compare
 // lexically on the ISO date prefix (property values are TEXT).
 func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
@@ -275,7 +275,7 @@ func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 			op = "NOT IN"
 		}
 		return fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value %s (%s))",
+				"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value %s (%s))",
 				op, placeholders(len(args))),
 			append([]any{def.prop}, args...), nil
 	}
@@ -289,11 +289,11 @@ func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 			return "", nil, err
 		}
 		expr := fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND CAST(p.value AS REAL) %s ?)",
+			"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND CAST(p.value AS REAL) %s ?)",
 			sqlOp(cmp.op))
 		if cmp.op == OpNe {
 			expr = fmt.Sprintf(
-				"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND CAST(p.value AS REAL) <> ?)")
+				"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND CAST(p.value AS REAL) <> ?)")
 		}
 		return expr, append(keyArg, n), nil
 	}
@@ -303,33 +303,33 @@ func compilePropertyCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
 		switch cmp.op {
 		case OpEq:
 			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value LIKE ?)"),
+					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value LIKE ?)"),
 				[]any{def.prop, v + "%"}, nil
 		case OpNe:
 			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value NOT LIKE ?)"),
+					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value NOT LIKE ?)"),
 				[]any{def.prop, v + "%"}, nil
 		case OpGe:
 			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value >= ?)"),
+					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value >= ?)"),
 				[]any{def.prop, v}, nil
 		case OpGt:
 			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value >= ?)"),
+					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value >= ?)"),
 				[]any{def.prop, next}, nil
 		case OpLe:
 			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value < ?)"),
+					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value < ?)"),
 				[]any{def.prop, next}, nil
 		case OpLt:
 			return fmt.Sprintf(
-					"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value < ?)"),
+					"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value < ?)"),
 				[]any{def.prop, v}, nil
 		}
 	}
 	// Plain string comparison.
 	return fmt.Sprintf(
-		"EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value %s ?)",
+		"EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value %s ?)",
 		sqlOp(cmp.op)), append(keyArg, v), nil
 }
 

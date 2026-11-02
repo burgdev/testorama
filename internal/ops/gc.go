@@ -9,8 +9,8 @@
 //	      raw.failed); per-result tombstones, raw objects deleted once every
 //	      result in a file is pruned (no-result files — quarantine/context —
 //	      purge at raw.failed);
-//	   3. result rows at raw TTL + grace (hard delete; launch counters stay);
-//	   4. launch rows at launch TTL (cascade hard-deletes the tombstones —
+//	   3. result rows at raw TTL + grace (hard delete; testRun counters stay);
+//	   4. testRun rows at testRun TTL (cascade hard-deletes the tombstones —
 //	      the tombstone → hard-delete phase). Aggregates live forever.
 //	B. mark-and-sweep blob GC: mark the referenced-hash set from live ref
 //	   rows, list blobs/, and delete unreferenced blobs older than the
@@ -57,7 +57,7 @@ type GCSummary struct {
 	RawObjectsDeleted     int64 `json:"raw_objects_deleted"`
 	RawRowsDeleted        int64 `json:"raw_rows_deleted"`
 	ResultsDeleted        int64 `json:"results_deleted"`
-	LaunchesDeleted       int64 `json:"launches_deleted"`
+	TestRunsDeleted       int64 `json:"testruns_deleted"`
 	BlobsScanned          int64 `json:"blobs_scanned"`
 	BlobsDeleted          int64 `json:"blobs_deleted"`
 	BlobsOrphanDeleted    int64 `json:"blobs_orphan_deleted"`
@@ -102,7 +102,7 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 		if err := purgeResultRows(ctx, d, p, ladder, opts, s); err != nil {
 			return nil, err
 		}
-		if err := purgeLaunchRows(ctx, d, p, ladder, opts, s); err != nil {
+		if err := purgeTestRunRows(ctx, d, p, ladder, opts, s); err != nil {
 			return nil, err
 		}
 	}
@@ -132,8 +132,8 @@ func listProjects(ctx context.Context, d *db.DB) ([]string, error) {
 // purgeAttachments tombstones expired attachment refs (layer: attachments /
 // attachments.large + pattern rules). Rules first-match wins: keep exempts
 // until the result row expires; purge_after shortens the ladder TTL.
-// Live launches are exempt (the same guard as purgeRaw / purgeResultRows /
-// purgeLaunchRows): a launch still ingesting — soak lanes, long manual
+// Live testRuns are exempt (the same guard as purgeRaw / purgeResultRows /
+// purgeTestRunRows): a testRun still ingesting — soak lanes, long manual
 // runs — must not have its refs tombstoned mid-run once stored_at crosses
 // the gate; the next sweep after it finishes takes them.
 func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladder, rules []Rule, opts GCOptions, s *GCSummary) error {
@@ -155,7 +155,7 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 		FROM attachments a
 		LEFT JOIN test_results r ON r.id = a.result_id
 		WHERE a.project_id = ? AND a.deleted_at IS NULL AND a.stored_at < ?
-		  AND NOT EXISTS (SELECT 1 FROM launches l WHERE l.id = a.launch_id AND l.lifecycle = 'live')`),
+		  AND NOT EXISTS (SELECT 1 FROM testruns l WHERE l.id = a.testrun_id AND l.lifecycle = 'live')`),
 		project, daysBefore(nowMs, gate))
 	if err != nil {
 		return fmt.Errorf("gc: attachments scan: %w", err)
@@ -236,30 +236,30 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 // purgeRaw walks results status-aware: tombstone raw per result at
 // raw.passed / raw.failed, then delete the raw storage objects (all
 // versions) of files whose every result is pruned. Files with no results
-// (quarantine, context files) purge at raw.failed of the launch age.
+// (quarantine, context files) purge at raw.failed of the testRun age.
 func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
 	nowMs := opts.Now().UnixMilli()
-	// Candidate launches: anything at least raw.passed old (the earliest
-	// layer); live launches are exempt.
+	// Candidate testRuns: anything at least raw.passed old (the earliest
+	// layer); live testRuns are exempt.
 	rows, err := d.Read.QueryContext(ctx, d.Rebind(`
-		SELECT id, created_at FROM launches
+		SELECT id, created_at FROM testruns
 		WHERE project_id = ? AND lifecycle != 'live' AND created_at < ?`),
 		project, daysBefore(nowMs, ladder.RawPassedDays))
 	if err != nil {
-		return fmt.Errorf("gc: launch scan: %w", err)
+		return fmt.Errorf("gc: testRun scan: %w", err)
 	}
-	type launch struct {
+	type testRun struct {
 		id        string
 		createdAt int64
 	}
-	var launches []launch
+	var testRuns []testRun
 	for rows.Next() {
-		var l launch
+		var l testRun
 		if err := rows.Scan(&l.id, &l.createdAt); err != nil {
 			rows.Close()
 			return err
 		}
-		launches = append(launches, l)
+		testRuns = append(testRuns, l)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -267,10 +267,10 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 	}
 	rows.Close()
 
-	for _, l := range launches {
+	for _, l := range testRuns {
 		resRows, err := d.Read.QueryContext(ctx, d.Rebind(`
 			SELECT id, status, created_at FROM test_results
-			WHERE launch_id = ? AND raw_deleted_at IS NULL`), l.id)
+			WHERE testrun_id = ? AND raw_deleted_at IS NULL`), l.id)
 		if err != nil {
 			return fmt.Errorf("gc: result scan: %w", err)
 		}
@@ -311,14 +311,14 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 		}
 
 		// Files whose every result is raw-pruned (or that never had
-		// results — quarantine/context — at raw.failed of launch age).
+		// results — quarantine/context — at raw.failed of testRun age).
 		liveFiles, allFiles, err := fileSets(ctx, d, l.id)
 		if err != nil {
 			return err
 		}
-		launchFailedCutoff := daysBefore(nowMs, ladder.RawFailedDays)
+		testRunFailedCutoff := daysBefore(nowMs, ladder.RawFailedDays)
 		fileRows, err := d.Read.QueryContext(ctx, d.Rebind(
-			`SELECT filename, storage_key FROM upload_files WHERE launch_id = ?`), l.id)
+			`SELECT filename, storage_key FROM upload_files WHERE testrun_id = ?`), l.id)
 		if err != nil {
 			return fmt.Errorf("gc: upload file scan: %w", err)
 		}
@@ -351,7 +351,7 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 			if hasResults && liveResults {
 				continue // some result still needs its raw
 			}
-			if !hasResults && l.createdAt >= launchFailedCutoff {
+			if !hasResults && l.createdAt >= testRunFailedCutoff {
 				continue // quarantine/context: keep until raw.failed age
 			}
 			if opts.DryRun {
@@ -377,9 +377,9 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 				continue
 			}
 			if _, err := d.Write.ExecContext(ctx, d.Rebind(
-				`DELETE FROM upload_files WHERE launch_id = ? AND filename = ?`), l.id, name); err != nil {
+				`DELETE FROM upload_files WHERE testrun_id = ? AND filename = ?`), l.id, name); err != nil {
 				s.Errors++
-				opts.Log.Warn("gc: upload file row delete failed", "launch", l.id, "file", name, "err", err.Error())
+				opts.Log.Warn("gc: upload file row delete failed", "testrun", l.id, "file", name, "err", err.Error())
 				continue
 			}
 			s.RawRowsDeleted++
@@ -388,12 +388,12 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 	return nil
 }
 
-// fileSets returns the launch's filenames with any live (unpruned) raw and
+// fileSets returns the testRun's filenames with any live (unpruned) raw and
 // with any results at all.
-func fileSets(ctx context.Context, d *db.DB, launchID string) (live, all map[string]bool, err error) {
+func fileSets(ctx context.Context, d *db.DB, testRunID string) (live, all map[string]bool, err error) {
 	live, all = map[string]bool{}, map[string]bool{}
 	rows, qerr := d.Read.QueryContext(ctx, d.Rebind(
-		`SELECT filename, raw_deleted_at FROM test_results WHERE launch_id = ?`), launchID)
+		`SELECT filename, raw_deleted_at FROM test_results WHERE testrun_id = ?`), testRunID)
 	if qerr != nil {
 		return nil, nil, fmt.Errorf("gc: file set scan: %w", qerr)
 	}
@@ -412,7 +412,7 @@ func fileSets(ctx context.Context, d *db.DB, launchID string) (live, all map[str
 	return live, all, rows.Err()
 }
 
-// purgeResultRows hard-deletes result rows past raw TTL + grace. Launch
+// purgeResultRows hard-deletes result rows past raw TTL + grace. TestRun
 // counters stay exact (historical view); per-result children cascade.
 func purgeResultRows(ctx context.Context, d *db.DB, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
 	nowMs := opts.Now().UnixMilli()
@@ -429,12 +429,12 @@ func purgeResultRows(ctx context.Context, d *db.DB, project string, ladder Ladde
 			dryVerb = "SELECT COUNT(*)"
 		}
 		marks := "?" + strings.Repeat(", ?", len(c.statuses)-1)
-		// lifecycle != 'live' guard, same as purgeRaw (via its launch scan)
-		// and purgeLaunchRows: a live launch is still ingesting — its result
+		// lifecycle != 'live' guard, same as purgeRaw (via its testRun scan)
+		// and purgeTestRunRows: a live testRun is still ingesting — its result
 		// rows must survive the ladder purge no matter their age.
 		base := fmt.Sprintf(
 			`%s FROM test_results WHERE project_id = ? AND created_at < ? AND status IN (%s)
-			  AND NOT EXISTS (SELECT 1 FROM launches l WHERE l.id = test_results.launch_id AND l.lifecycle = 'live')`,
+			  AND NOT EXISTS (SELECT 1 FROM testruns l WHERE l.id = test_results.testrun_id AND l.lifecycle = 'live')`,
 			dryVerb, marks)
 		args := append([]any{project, daysBefore(nowMs, c.days)}, toAny(c.statuses)...)
 		if opts.DryRun {
@@ -456,28 +456,28 @@ func purgeResultRows(ctx context.Context, d *db.DB, project string, ladder Ladde
 	return nil
 }
 
-// purgeLaunchRows deletes expired launch rows; the cascade is the
+// purgeTestRunRows deletes expired testRun rows; the cascade is the
 // tombstone → hard-delete phase (attachment tombstones, results, raw
-// registry rows all die with their launch). Aggregates survive forever.
-func purgeLaunchRows(ctx context.Context, d *db.DB, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
-	cutoff := daysBefore(opts.Now().UnixMilli(), ladder.LaunchDays)
+// registry rows all die with their testRun). Aggregates survive forever.
+func purgeTestRunRows(ctx context.Context, d *db.DB, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
+	cutoff := daysBefore(opts.Now().UnixMilli(), ladder.TestRunDays)
 	if opts.DryRun {
 		var n int64
 		if err := d.Read.QueryRowContext(ctx, d.Rebind(
-			`SELECT COUNT(*) FROM launches WHERE project_id = ? AND lifecycle != 'live' AND created_at < ?`),
+			`SELECT COUNT(*) FROM testruns WHERE project_id = ? AND lifecycle != 'live' AND created_at < ?`),
 			project, cutoff).Scan(&n); err != nil {
-			return fmt.Errorf("gc: launch count: %w", err)
+			return fmt.Errorf("gc: testRun count: %w", err)
 		}
-		s.LaunchesDeleted += n
+		s.TestRunsDeleted += n
 		return nil
 	}
 	res, err := d.Write.ExecContext(ctx, d.Rebind(
-		`DELETE FROM launches WHERE project_id = ? AND lifecycle != 'live' AND created_at < ?`), project, cutoff)
+		`DELETE FROM testruns WHERE project_id = ? AND lifecycle != 'live' AND created_at < ?`), project, cutoff)
 	if err != nil {
-		return fmt.Errorf("gc: launch purge: %w", err)
+		return fmt.Errorf("gc: testRun purge: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
-		s.LaunchesDeleted += n
+		s.TestRunsDeleted += n
 	}
 	return nil
 }

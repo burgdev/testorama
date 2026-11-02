@@ -1,7 +1,7 @@
 # Testorama
 
 Self-hosted, Allure-native test results platform. Aggregate every run from any CI,
-query anything across runs, watch launches live, and read Allure reports inline,
+query anything across runs, watch test runs live, and read Allure reports inline,
 all from one small Go binary with SQLite and a data directory.
 
 Built for teams whose test results currently die inside per-job report artifacts:
@@ -14,7 +14,7 @@ mutes, issue links) on infrastructure you own.
 
 -   **[Quickstart](tutorials/quickstart.md)**
 
-    Build the server, upload an Allure results bundle, and see your first launch
+    Build the server, upload an Allure results bundle, and see your first test run
     with live counters. Ten minutes, one binary.
 
 -   **[Self-host guide](tutorials/self-host.md)**
@@ -24,7 +24,7 @@ mutes, issue links) on infrastructure you own.
 - **[Run the demo suite](how-to/demo.md)**
 
     One command — `just demo-all` — takes you from clean clone to a
-    finished, queryable launch using the bundled pytest example suite.
+    finished, queryable test run using the bundled pytest example suite.
 
 </div>
 
@@ -32,11 +32,11 @@ mutes, issue links) on infrastructure you own.
 
 * **Ingest anything** — the Allure results format (v2 and v3 share it) plus JUnit,
   from any CI: a curl-and-zip script, a static agent binary, or a shared volume.
-* **Ask anything** — filter launches by branch, environment, device, or any custom
+* **Ask anything** — filter test runs by branch, environment, device, or any custom
   property with RSQL queries; group, facet, and export to CSV.
-* **Watch live** — launches stream results over SSE while tests run; finish
+* **Watch live** — test runs stream results over SSE while tests run; finish
   detection tolerates dying agents.
-* **Read reports inline** — Allure 3's viewer embedded per launch, fed by
+* **Read reports inline** — Allure 3's viewer embedded per test run, fed by
   synthesized data including cross-branch history. No report build step anywhere.
 * **Triage that sticks** — fingerprint matching stops re-triage of known
   failures; mutes carry a reason and an expiry; defects verify themselves when
@@ -46,7 +46,7 @@ mutes, issue links) on infrastructure you own.
 
 ## Go deeper
 
-[How-to guides](how-to/index.md) cover upload lanes, launch references,
+[How-to guides](how-to/index.md) cover upload lanes, test run references,
 idempotency semantics, and server configuration. The
 [reference](reference/index.md) section documents the HTTP API and result
 formats, and [explanation](explanation/architecture.md) covers the storage

@@ -33,11 +33,11 @@ func preMigrationDB(t *testing.T) string {
 		args []any
 	}{
 		{`INSERT INTO projects (id, name, created_at) VALUES ('up', 'up', 1000)`, nil},
-		{`INSERT INTO launches (id, project_id, external_ref, lifecycle, created_at)
+		{`INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at)
 		  VALUES ('ul-1', 'up', 'r1', 'live', 1000)`, nil},
 		{`INSERT INTO test_cases (id, project_id, stable_key, key_kind, name, first_seen_at)
 		  VALUES ('uc-1', 'up', 'hk', 'history-id', 'upgrade case', 1000)`, nil},
-		{`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status,
+		{`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status,
 		  duration_ms, is_latest, created_at)
 		  VALUES ('ur-1', 'ul-1', 'up', 'uc-1', 'f.json', 1, 'failed', 1234, 1, 1100)`, nil},
 	}

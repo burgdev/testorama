@@ -18,11 +18,11 @@ func TestRepairBackfillsAndFiresNoEvents(t *testing.T) {
 	d := testDB(t)
 	ctx := context.Background()
 
-	// Case A: passed then failed retries across two launches (flaky ever,
-	// settled failed). Case B: single failed launch.
+	// Case A: passed then failed retries across two testRuns (flaky ever,
+	// settled failed). Case B: single failed testRun.
 	seedProject(t, d, "pr", 1000)
-	seedLaunch(t, d, "pr", "pl-1", "r1", 1000)
-	seedLaunch(t, d, "pr", "pl-2", "r2", 2000)
+	seedTestRun(t, d, "pr", "pl-1", "r1", 1000)
+	seedTestRun(t, d, "pr", "pl-2", "r2", 2000)
 	seedCase(t, d, "pr", "c-a", "ka", 1000)
 	seedCase(t, d, "pr", "c-b", "kb", 1000)
 	seedResult(t, d, "pr", "pl-1", "c-a", "a-1", "passed", 1, 100, 1100)

@@ -46,7 +46,7 @@ func TestValidateChartPrefJSONSafe(t *testing.T) {
 		"proto key":       []byte(`{"option":{"__proto__":{"x":1}}}`),
 		"constructor key": []byte(`{"option":{"constructor":{"x":1}}}`),
 		"no option":       []byte(`{"query":{}}`),
-		"bad group_by":    []byte(`{"query":{"group_by":"launches.total"},"option":{}}`),
+		"bad group_by":    []byte(`{"query":{"group_by":"testRuns.total"},"option":{}}`),
 		"not json":        []byte(`nope`),
 	}
 	for name, doc := range bad {

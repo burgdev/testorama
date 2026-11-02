@@ -86,7 +86,7 @@ func itoa(n int) string {
 
 func TestNilSafety(t *testing.T) {
 	var m *Metrics
-	m.LaunchFinished("p", 1)
+	m.TestRunFinished("p", 1)
 	m.StorageOp("fs", "get", nil)
 	m.StorageOp("fs", "get", errors.New("x"))
 	m.AuditAction("key.create")
@@ -138,10 +138,10 @@ func TestUpGaugeAndRegistry(t *testing.T) {
 	var _ prometheus.Registerer = m.Registry()
 }
 
-func TestLaunchFinishedAndStorageOp(t *testing.T) {
+func TestTestRunFinishedAndStorageOp(t *testing.T) {
 	m := NewMetrics(nil, 0)
-	m.LaunchFinished("p", 12.5)
-	if got := testutil.CollectAndCount(m.LaunchDur.vec); got != 1 {
+	m.TestRunFinished("p", 12.5)
+	if got := testutil.CollectAndCount(m.TestRunDur.vec); got != 1 {
 		t.Fatalf("duration histogram series = %d, want 1", got)
 	}
 	if got := testutil.ToFloat64(m.StorageOps.vec.WithLabelValues("fs", "put", "ok")); got != 0 {

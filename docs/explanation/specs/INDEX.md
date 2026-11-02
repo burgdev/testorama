@@ -7,7 +7,7 @@ Status: **Opus-reviewed** (4 sequential review batches, fixes applied after each
 | # | Spec | Scope (one line) | Depends on | Status |
 |---|---|---|---|---|
 | 00 | architecture | The map: concepts, decision log, ADRs (→ `_work/architecture.md`) | — | draft (v2.6) |
-| 01 | core-concepts | Projects, launches, cases, properties, defect model, grouping, canonical event registry | 00 | reviewed — ready |
+| 01 | core-concepts | Projects, test runs, cases, properties, defect model, grouping, canonical event registry | 00 | reviewed — ready |
 | 02 | ingest | Formats, transports, idempotency, transform pipeline, agent protocol | 01 | reviewed — ready |
 | 03 | storage | Layout, content addressing, GC, retention, rebuild, snapshots, rebuild-exclusion list | 01 | reviewed — ready |
 | 04 | query | RSQL grammar, endpoints, facets, CSV export, saved filters | 01 | reviewed — ready |

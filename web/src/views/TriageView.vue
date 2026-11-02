@@ -107,7 +107,7 @@ watch(
     affectedLoading.value = true
     try {
       const env = await api<ListEnvelope<HistoryItem>>(
-        `/api/v1/projects/${project.value}/cases/${caseId}/results`,
+        `/api/v1/projects/${project.value}/testcases/${caseId}/results`,
         { params: { limit: 8, order: 'created:desc' } },
       )
       if (mySeq === affSeq) affected.value = env.data
@@ -396,10 +396,10 @@ async function liftMute(m: Mute) {
                     compact
                   />
                   <router-link
-                    class="arow-launch tor-mono"
-                    :to="{ name: 'launch-detail', params: { project: project, launchId: h.launch.id }, query: { r: h.id } }"
-                    :title="`open ${h.launch.externalRef || h.launch.id} on this run`"
-                  >{{ h.launch.externalRef || h.launch.title || h.launch.id.slice(0, 14) }}</router-link>
+                    class="arow-testrun tor-mono"
+                    :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.testrun.id }, query: { r: h.id } }"
+                    :title="`open ${h.testrun.externalRef || h.testrun.id} on this run`"
+                  >{{ h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14) }}</router-link>
                   <span
                     v-if="h.message"
                     class="arow-msg"
@@ -742,12 +742,12 @@ async function liftMute(m: Mute) {
 .arow:last-child {
   border-bottom: 0;
 }
-.arow-launch {
+.arow-testrun {
   color: var(--color-link-text);
   text-decoration: none;
   white-space: nowrap;
 }
-.arow-launch:hover {
+.arow-testrun:hover {
   text-decoration: underline;
 }
 .arow-msg {

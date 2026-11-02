@@ -14,36 +14,36 @@ import (
 )
 
 // caseStats is the deterministic recompute of one case's aggregates — a pure
-// function of the stored result and launch rows (see package doc). Maintain,
+// function of the stored result and testRun rows (see package doc). Maintain,
 // rebuild replay (add-storage-ops) and reconcile all call the same compute.
 type caseStats struct {
 	currentStatus   string
 	currentResultID string
-	lastLaunchID    string
+	lastTestRunID   string
 	lastSeen        int64 // max result created_at (any result, not just latest)
-	runs            int64 // launches with >=1 remaining result
-	flakyEver       int64 // all-time launches with retry status disagreement
+	runs            int64 // testRuns with >=1 remaining result
+	flakyEver       int64 // all-time testRuns with retry status disagreement
 
-	windowLaunches    int64
-	windowFlakyLaunch int64
-	flakyPct          float64
+	windowTestRuns     int64
+	windowFlakyTestRun int64
+	flakyPct           float64
 
 	durations [][]int64 // RLE multiset [[duration,count],...] sorted by duration
 	p50, p95  int64
 
-	flakyByLaunch map[string]bool   // per-launch flag (recount semantics)
-	launchLatest  map[string]string // launch id → that launch's own latest result id
+	flakyByTestRun map[string]bool   // per-testRun flag (recount semantics)
+	testRunLatest  map[string]string // testRun id → that testRun's own latest result id
 }
 
-// launchAccum groups one case's results within one launch, in launch order.
-type launchAccum struct {
-	launchID string
-	created  int64 // launch created_at (window ordering)
+// testRunAccum groups one case's results within one testRun, in testRun order.
+type testRunAccum struct {
+	testRunID string
+	created   int64 // testRun created_at (window ordering)
 
 	statuses  map[string]bool
 	flakyHint bool // latest result's parser hint
 
-	// latest result of the case in this launch (highest seq — the same row
+	// latest result of the case in this testRun (highest seq — the same row
 	// ingest flags is_latest=1); tracked for current_status, durations, events.
 	latestID        string
 	latestStatus    string
@@ -67,11 +67,11 @@ type queryer interface {
 // computeCase recomputes one case's stats from the result rows. w is the
 // case's project window.
 func (m *Maintainer) computeCase(ctx context.Context, q queryer, caseID string, w Window) (*caseStats, error) {
-	st := &caseStats{flakyByLaunch: map[string]bool{}, launchLatest: map[string]string{}}
+	st := &caseStats{flakyByTestRun: map[string]bool{}, testRunLatest: map[string]string{}}
 	rows, err := q.QueryContext(ctx, m.db.Rebind(`
-		SELECT r.id, r.launch_id, r.status, r.flaky_hint, r.duration_ms,
+		SELECT r.id, r.testrun_id, r.status, r.flaky_hint, r.duration_ms,
 		       r.created_at, r.seq, l.created_at, COALESCE(l.external_ref, '')
-		FROM test_results r JOIN launches l ON l.id = r.launch_id
+		FROM test_results r JOIN testruns l ON l.id = r.testrun_id
 		WHERE r.case_id = ?
 		ORDER BY l.created_at, COALESCE(l.external_ref, ''), r.seq, r.id`), caseID)
 	if err != nil {
@@ -79,32 +79,32 @@ func (m *Maintainer) computeCase(ctx context.Context, q queryer, caseID string, 
 	}
 	defer rows.Close()
 
-	var order []*launchAccum
-	byLaunch := map[string]*launchAccum{}
+	var order []*testRunAccum
+	byTestRun := map[string]*testRunAccum{}
 	for rows.Next() {
-		var id, launchID, status string
+		var id, testRunID, status string
 		var flakyHint int
-		var dur, created, seq, launchCreated int64
-		if err := rows.Scan(&id, &launchID, &status, &flakyHint, &dur, &created, &seq, &launchCreated,
+		var dur, created, seq, testRunCreated int64
+		if err := rows.Scan(&id, &testRunID, &status, &flakyHint, &dur, &created, &seq, &testRunCreated,
 			new(sql.NullString) /* external_ref, ordering only */); err != nil {
 			return nil, fmt.Errorf("scan result row for case %s: %w", caseID, err)
 		}
 		if created > st.lastSeen {
 			st.lastSeen = created
 		}
-		acc, ok := byLaunch[launchID]
+		acc, ok := byTestRun[testRunID]
 		if !ok {
-			acc = &launchAccum{launchID: launchID, created: launchCreated, statuses: map[string]bool{}}
-			byLaunch[launchID] = acc
+			acc = &testRunAccum{testRunID: testRunID, created: testRunCreated, statuses: map[string]bool{}}
+			byTestRun[testRunID] = acc
 			order = append(order, acc)
 		}
 		acc.statuses[status] = true
-		// Rows arrive in (seq, id) order within the launch: the last write
-		// per field is the launch-latest result.
+		// Rows arrive in (seq, id) order within the testRun: the last write
+		// per field is the testRun-latest result.
 		acc.latestID, acc.latestStatus, acc.latestDur = id, status, dur
 		acc.latestCreatedAt, acc.latestSeq = created, seq
 		acc.flakyHint = flakyHint != 0
-		st.launchLatest[launchID] = id
+		st.testRunLatest[testRunID] = id
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate results for case %s: %w", caseID, err)
@@ -115,7 +115,7 @@ func (m *Maintainer) computeCase(ctx context.Context, q queryer, caseID string, 
 		return st, nil // no remaining results: zeroed stats (queries COALESCE)
 	}
 
-	// Durations: one per launch (its latest result), RLE-encoded sorted.
+	// Durations: one per testRun (its latest result), RLE-encoded sorted.
 	durs := make([]int64, 0, len(order))
 	for _, acc := range order {
 		durs = append(durs, acc.latestDur)
@@ -125,7 +125,7 @@ func (m *Maintainer) computeCase(ctx context.Context, q queryer, caseID string, 
 	st.p50 = rlePercentile(st.durations, 50)
 	st.p95 = rlePercentile(st.durations, 95)
 
-	// current_status: the most recently ingested launch-latest result — the
+	// current_status: the most recently ingested testRun-latest result — the
 	// same (created_at DESC, seq DESC) order the pre-aggregate query used,
 	// with the result id as a deterministic final tiebreak.
 	cur := order[0]
@@ -137,31 +137,31 @@ func (m *Maintainer) computeCase(ctx context.Context, q queryer, caseID string, 
 			cur = acc
 		}
 	}
-	st.currentStatus, st.currentResultID, st.lastLaunchID = cur.latestStatus, cur.latestID, cur.launchID
+	st.currentStatus, st.currentResultID, st.lastTestRunID = cur.latestStatus, cur.latestID, cur.testRunID
 
 	// Window + flaky flags (recount semantics: statuses disagreed OR the
-	// launch-latest result carries a parser flaky hint).
+	// testRun-latest result carries a parser flaky hint).
 	const msPerDay = 24 * 60 * 60 * 1000
 	cutoff := st.lastSeen - int64(w.Days)*msPerDay
-	for i := len(order) - 1; i >= 0; i-- { // newest launch first
+	for i := len(order) - 1; i >= 0; i-- { // newest testRun first
 		acc := order[i]
 		disagree := len(acc.statuses) > 1
 		if disagree {
 			st.flakyEver++
 		}
 		if disagree || acc.flakyHint {
-			st.flakyByLaunch[acc.launchID] = true
+			st.flakyByTestRun[acc.testRunID] = true
 		}
 		rank := int64(len(order) - i)
-		if rank <= int64(w.Launches) || acc.created >= cutoff {
-			st.windowLaunches++
-			if st.flakyByLaunch[acc.launchID] {
-				st.windowFlakyLaunch++
+		if rank <= int64(w.TestRuns) || acc.created >= cutoff {
+			st.windowTestRuns++
+			if st.flakyByTestRun[acc.testRunID] {
+				st.windowFlakyTestRun++
 			}
 		}
 	}
-	if st.windowLaunches > 0 {
-		st.flakyPct = float64(st.windowFlakyLaunch) / float64(st.windowLaunches)
+	if st.windowTestRuns > 0 {
+		st.flakyPct = float64(st.windowFlakyTestRun) / float64(st.windowTestRuns)
 	}
 	return st, nil
 }
@@ -175,10 +175,10 @@ func (m *Maintainer) computeCase(ctx context.Context, q queryer, caseID string, 
 func (m *Maintainer) windowFor(ctx context.Context, q queryer, projectID string) (Window, error) {
 	var lw, dw int
 	err := q.QueryRowContext(ctx, m.db.Rebind(
-		`SELECT window_launches, window_days FROM case_window_config WHERE project_id = ?`),
+		`SELECT window_testruns, window_days FROM case_window_config WHERE project_id = ?`),
 		projectID).Scan(&lw, &dw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Window{Launches: DefaultWindowLaunches, Days: DefaultWindowDays}, nil
+		return Window{TestRuns: DefaultWindowTestRuns, Days: DefaultWindowDays}, nil
 	}
 	if err != nil {
 		return Window{}, fmt.Errorf("read case_window_config for %s: %w", projectID, err)
@@ -189,24 +189,24 @@ func (m *Maintainer) windowFor(ctx context.Context, q queryer, projectID string)
 // resolveWindow validates one stored override pair. 0 disables that
 // dimension; negatives are rejected with a clear error (see windowFor).
 func resolveWindow(lw, dw int) (Window, error) {
-	w := Window{Launches: DefaultWindowLaunches, Days: DefaultWindowDays}
+	w := Window{TestRuns: DefaultWindowTestRuns, Days: DefaultWindowDays}
 	if lw < 0 || dw < 0 {
-		return w, fmt.Errorf("case_window_config: negative values (window_launches=%d, window_days=%d) are invalid — write 0 to disable a dimension", lw, dw)
+		return w, fmt.Errorf("case_window_config: negative values (window_testruns=%d, window_days=%d) are invalid — write 0 to disable a dimension", lw, dw)
 	}
-	w.Launches, w.Days = lw, dw
+	w.TestRuns, w.Days = lw, dw
 	return w, nil
 }
 
 // Maintain recomputes the aggregates of the given cases inside the caller's
 // transaction, detects status transitions against the previously stored
 // current_status, and emits case.status_changed events through emit (same
-// transaction — atomic with the results that caused them). launchID is the
-// launch being ingested/finished (flaky detection is per case+launch);
+// transaction — atomic with the results that caused them). testRunID is the
+// testRun being ingested/finished (flaky detection is per case+testRun);
 // reason is recorded as updated_reason.
 //
 // Idempotent and deterministic: re-running Maintain on unchanged inputs
 // yields identical aggregates and no further events.
-func (m *Maintainer) Maintain(ctx context.Context, tx *sql.Tx, projectID, launchID string,
+func (m *Maintainer) Maintain(ctx context.Context, tx *sql.Tx, projectID, testRunID string,
 	caseIDs []string, now int64, reason string, emit func(events.Event) error) error {
 	if len(caseIDs) == 0 {
 		return nil
@@ -242,7 +242,7 @@ func (m *Maintainer) Maintain(ctx context.Context, tx *sql.Tx, projectID, launch
 		// block). Judged on the case's settled current status, not on
 		// individual retry rows. The emission is guarded by an atomic claim
 		// on the stored row (see claimTransition): under concurrent PG
-		// writers on different launches, the loser's stale prev_status must
+		// writers on different testRuns, the loser's stale prev_status must
 		// not double-fire the winner's transition.
 		if emitEvents {
 			if kind := transitionKind(prevStatus, st.currentStatus); kind != "" {
@@ -251,7 +251,7 @@ func (m *Maintainer) Maintain(ctx context.Context, tx *sql.Tx, projectID, launch
 					return err
 				}
 				if owned {
-					if err := m.emitStatusChanged(ctx, tx, emit, projectID, st.lastLaunchID, caseID,
+					if err := m.emitStatusChanged(ctx, tx, emit, projectID, st.lastTestRunID, caseID,
 						kind, prevStatus, st.currentStatus, st.currentResultID, now); err != nil {
 						return err
 					}
@@ -262,23 +262,23 @@ func (m *Maintainer) Maintain(ctx context.Context, tx *sql.Tx, projectID, launch
 				// or reconcile converges the union.
 			}
 
-			// Launch-level flakiness: once per case+launch (unique index below
+			// TestRun-level flakiness: once per case+testRun (unique index below
 			// is the belt-and-braces guard for concurrent writers).
-			if launchID != "" && st.flakyByLaunch[launchID] {
+			if testRunID != "" && st.flakyByTestRun[testRunID] {
 				var one int
 				err := tx.QueryRowContext(ctx, m.db.Rebind(
-					`SELECT 1 FROM case_status_history WHERE case_id = ? AND launch_id = ? AND kind = 'flaky'`),
-					caseID, launchID).Scan(&one)
+					`SELECT 1 FROM case_status_history WHERE case_id = ? AND testrun_id = ? AND kind = 'flaky'`),
+					caseID, testRunID).Scan(&one)
 				if errors.Is(err, sql.ErrNoRows) {
-					// The flaky event carries the flaky launch's OWN latest
+					// The flaky event carries the flaky testRun's OWN latest
 					// result (the attempt that settled the disagreement), not
 					// the case-latest — which may belong to a different,
-					// newer launch.
-					flakyResult := st.launchLatest[launchID]
+					// newer testRun.
+					flakyResult := st.testRunLatest[testRunID]
 					if flakyResult == "" {
 						flakyResult = st.currentResultID
 					}
-					if err := m.emitStatusChanged(ctx, tx, emit, projectID, launchID, caseID,
+					if err := m.emitStatusChanged(ctx, tx, emit, projectID, testRunID, caseID,
 						KindFlaky, "", st.currentStatus, flakyResult, now); err != nil {
 						return err
 					}
@@ -309,11 +309,11 @@ func (m *Maintainer) upsertAggregate(ctx context.Context, tx *sql.Tx, projectID,
 	conflict := `ON CONFLICT (case_id) DO UPDATE SET
 				current_status = excluded.current_status,
 				last_seen = excluded.last_seen,
-				last_launch_id = excluded.last_launch_id,
+				last_testrun_id = excluded.last_testrun_id,
 				runs = excluded.runs,
 				flaky_ever = excluded.flaky_ever,
-				window_launches = excluded.window_launches,
-				window_flaky_launches = excluded.window_flaky_launches,
+				window_testruns = excluded.window_testruns,
+				window_flaky_testruns = excluded.window_flaky_testruns,
 				flaky_pct = excluded.flaky_pct,
 				durations_json = excluded.durations_json,
 				duration_p50 = excluded.duration_p50,
@@ -325,12 +325,12 @@ func (m *Maintainer) upsertAggregate(ctx context.Context, tx *sql.Tx, projectID,
 	}
 	res, err := tx.ExecContext(ctx, m.db.Rebind(`
 		INSERT INTO case_aggregates (case_id, project_id, current_status, last_seen,
-			last_launch_id, runs, flaky_ever, window_launches, window_flaky_launches,
+			last_testrun_id, runs, flaky_ever, window_testruns, window_flaky_testruns,
 			flaky_pct, durations_json, duration_p50, duration_p95, updated_at, updated_reason)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`+conflict),
-		caseID, projectID, st.currentStatus, st.lastSeen, st.lastLaunchID,
-		st.runs, st.flakyEver, st.windowLaunches, st.windowFlakyLaunch, st.flakyPct,
+		caseID, projectID, st.currentStatus, st.lastSeen, st.lastTestRunID,
+		st.runs, st.flakyEver, st.windowTestRuns, st.windowFlakyTestRun, st.flakyPct,
 		string(payload), st.p50, st.p95, now, reason)
 	if err != nil {
 		return fmt.Errorf("upsert aggregate for case %s: %w", caseID, err)
@@ -345,8 +345,8 @@ func (m *Maintainer) upsertAggregate(ctx context.Context, tx *sql.Tx, projectID,
 
 // claimTransition atomically claims the right to emit one status
 // transition for a case — the upsert-guard against double-firing under
-// concurrent PG writers (spec 01: serialized same-launch writers are
-// covered by the launch-row lock; DIFFERENT-launch writers race here).
+// concurrent PG writers (spec 01: serialized same-testRun writers are
+// covered by the testRun-row lock; DIFFERENT-testRun writers race here).
 //
 // Semantics by row state:
 //   - row missing: the claim INSERTs the full recomputed row with ON
@@ -419,7 +419,7 @@ func (m *Maintainer) claimTransition(ctx context.Context, tx *sql.Tx, projectID,
 // The flaky kind omits the empty "from" key (there is no from-status — the
 // payload stays additive-safe for consumers).
 func (m *Maintainer) emitStatusChanged(ctx context.Context, tx *sql.Tx, emit func(events.Event) error,
-	projectID, launchID, caseID, kind, from, to, resultID string, now int64) error {
+	projectID, testRunID, caseID, kind, from, to, resultID string, now int64) error {
 	var stableKey string
 	if err := tx.QueryRowContext(ctx, m.db.Rebind(
 		`SELECT stable_key FROM test_cases WHERE id = ?`), caseID).Scan(&stableKey); err != nil {
@@ -432,14 +432,14 @@ func (m *Maintainer) emitStatusChanged(ctx context.Context, tx *sql.Tx, emit fun
 	if kind != KindFlaky {
 		payload["from"] = from // "" only for new_failure (first sighting)
 	}
-	if err := emit(events.New(events.CaseStatusChanged, projectID, launchID, payload)); err != nil {
+	if err := emit(events.New(events.CaseStatusChanged, projectID, testRunID, payload)); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, m.db.Rebind(`
-		INSERT INTO case_status_history (id, case_id, project_id, launch_id, result_id,
+		INSERT INTO case_status_history (id, case_id, project_id, testrun_id, result_id,
 			kind, from_status, to_status, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		ids.New(), caseID, projectID, launchID, resultID, kind, from, to, now)
+		ids.New(), caseID, projectID, testRunID, resultID, kind, from, to, now)
 	if err != nil {
 		return fmt.Errorf("insert case_status_history (%s) for case %s: %w", kind, caseID, err)
 	}

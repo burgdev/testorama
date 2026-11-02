@@ -105,7 +105,7 @@ config-schema:
 
 ### demo ### — runnable example suite + live agent lane (openspec: add-demo-examples)
 #
-# One command from clean clone to a finished, queryable launch: `just demo-all`
+# One command from clean clone to a finished, queryable test run: `just demo-all`
 # (docs/how-to/demo.md). Auth story: TESTORAMA_AUTH=none on a loopback bind
 # (spec 08 dev mode — the server refuses that mode on non-loopback binds),
 # so the agent needs no key. Override the port with DEMO_PORT=18080.
@@ -140,7 +140,7 @@ demo-tests:
     @cd examples/python && uv sync && uv run pytest
 
 # Live lane: agent watches the results dir while pytest runs (batches upload
-# as they land), then the agent flushes + finishes the launch. Leaves the
+# as they land), then the agent flushes + finishes the test run. Leaves the
 # server running so the report viewer stays browsable.
 demo-live: demo-serve
     @if [ -f .demo/agent.pid ] && kill -0 $(cat .demo/agent.pid) 2>/dev/null; then \
@@ -151,9 +151,9 @@ demo-live: demo-serve
     @echo "demo: fresh results dir + deps"
     @rm -rf examples/python/.allure-results && mkdir -p examples/python/.allure-results
     @cd examples/python && uv sync
-    @echo "${DEMO_LAUNCH_REF:-demo-$(date +%Y%m%d%H%M%S)}" > .demo/launch-ref
+    @echo "${DEMO_TESTRUN_REF:-demo-$(date +%Y%m%d%H%M%S)}" > .demo/testrun-ref
     @./.demo/testorama watch --api-url {{demo_base}} --project demo \
-        --launch-ref $(cat .demo/launch-ref) --title "Python demo suite" \
+        --testrun-ref $(cat .demo/testrun-ref) --title "Python demo suite" \
         --results-dir examples/python/.allure-results > .demo/agent.log 2>&1 \
         & echo $! > .demo/agent.pid
     @echo "demo: agent live (pid $(cat .demo/agent.pid)) watching examples/python/.allure-results — log .demo/agent.log"
@@ -162,15 +162,15 @@ demo-live: demo-serve
     @echo "demo: letting the watcher batch-upload everything (settle 0.3s + debounce 0.5s + rerun delay)…"
     @sleep 3
     @kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
-    @echo "demo: sent SIGTERM — agent flushing tail + finishing launch (graceful shutdown path)"
+    @echo "demo: sent SIGTERM — agent flushing tail + finishing the test run (graceful shutdown path)"
     @for i in $(seq 1 120); do \
         kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; \
         sleep 0.25; \
     done
-    @LID=$(grep -o 'launchId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
-        state=$(curl -sf {{demo_base}}/api/v1/projects/demo/launches/$LID); \
-        echo "demo: launch $LID → $(echo "$state" | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["lifecycle"], d.get("verdict",""))')"; \
-        echo "demo: report viewer → {{demo_base}}/report-viewer/$LID/"
+    @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
+        state=$(curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID); \
+        echo "demo: test run $LID → $(echo "$state" | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["lifecycle"], d.get("verdict",""))')"; \
+        echo "demo: report viewer → {{demo_base}}/testruns/$LID/report/"
 
 # Full tour: live run + SSE evidence + counter check + viewer URL.
 # Expected: passed=9 failed=2 broken=1 skipped=1 total=13 (+flaky=1 when the
@@ -178,8 +178,8 @@ demo-live: demo-serve
 # so the default run is deterministic). pytest prints "3 failed" = these
 # failed+broken; allure-pytest separates the vocabularies.
 demo-all: demo-live
-    @LID=$(grep -o 'launchId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
-        curl -sf {{demo_base}}/api/v1/projects/demo/launches/$LID \
+    @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
+        curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID \
         | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; c=d["counters"]; print("demo: counters  passed=%d failed=%d broken=%d skipped=%d flaky=%d total=%d (verdict: %s)" % (c["passed"],c["failed"],c["broken"],c["skipped"],c["flaky"],c["total"],d.get("verdict","?")))'
     @kill $(cat .demo/sse.pid) 2>/dev/null || true
     @echo "demo: SSE sample (first frames, .demo/sse.log):"; head -6 .demo/sse.log 2>/dev/null || echo "  (no frames captured — see docs/how-to/demo.md > troubleshooting)"
@@ -434,7 +434,7 @@ web-test:
 
 # Dev loop: demo server (auth=none loopback, .demo state — same one
 # `just demo-serve` starts, reused if alive) + Vite HMR on :5173
-# proxying /api, /files and /report-viewer to the Go server.
+# proxying /api, /files and /testruns to the Go server.
 # DEMO_PORT= selects the backend port (default 8080).
 web-dev: demo-serve
     @echo "web-dev: SPA on http://127.0.0.1:5173 (HMR, proxies /api to {{demo_base}})"

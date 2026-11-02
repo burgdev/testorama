@@ -129,7 +129,7 @@ type SeriesPoint struct {
 	Unit       string            `json:"unit,omitempty"`
 	Quarantine bool              `json:"quarantine,omitempty"`
 	CaseID     string            `json:"caseId"`
-	LaunchID   string            `json:"launchId"`
+	TestRunID  string            `json:"testrunId"`
 	ResultID   string            `json:"resultId"`
 	Dims       map[string]string `json:"dims,omitempty"`
 }
@@ -143,17 +143,17 @@ type rawPoint struct {
 // RunSummary is one per-run summary in the window (forever-lived — the
 // history that survives attachment pruning).
 type RunSummary struct {
-	LaunchID string   `json:"launchId"`
-	CaseID   string   `json:"caseId"`
-	Name     string   `json:"name"`
-	Unit     string   `json:"unit,omitempty"`
-	Count    int64    `json:"count"`
-	Min      *float64 `json:"min,omitempty"`
-	Max      *float64 `json:"max,omitempty"`
-	Mean     *float64 `json:"mean,omitempty"`
-	P95      *float64 `json:"p95,omitempty"`
-	FirstAt  int64    `json:"firstAt"`
-	LastAt   int64    `json:"lastAt"`
+	TestRunID string   `json:"testrunId"`
+	CaseID    string   `json:"caseId"`
+	Name      string   `json:"name"`
+	Unit      string   `json:"unit,omitempty"`
+	Count     int64    `json:"count"`
+	Min       *float64 `json:"min,omitempty"`
+	Max       *float64 `json:"max,omitempty"`
+	Mean      *float64 `json:"mean,omitempty"`
+	P95       *float64 `json:"p95,omitempty"`
+	FirstAt   int64    `json:"firstAt"`
+	LastAt    int64    `json:"lastAt"`
 }
 
 // SeriesResult answers one series query.
@@ -172,7 +172,7 @@ type SeriesGroup struct {
 }
 
 // Series runs one filtered series query. Group keys resolve at query time
-// from the point's context — envelope/CSV dims (dim.*), launch properties
+// from the point's context — envelope/CSV dims (dim.*), testRun properties
 // (env.*), test labels (label.* / tag) and result parameters (param.*) —
 // joined/batched here, never denormalized onto the rows.
 func (s *QueryService) Series(ctx context.Context, projectID string, o SeriesOpts) (*SeriesResult, error) {
@@ -189,7 +189,7 @@ func (s *QueryService) Series(ctx context.Context, projectID string, o SeriesOpt
 	sb := strings.Builder{}
 	sb.WriteString(`
 		SELECT m.captured_at, m.value_num, m.value_str, m.unit, m.quarantine,
-		       m.case_id, m.launch_id, m.result_id, m.dims_json, m.type
+		       m.case_id, m.testrun_id, m.result_id, m.dims_json, m.type
 		FROM metric_rows m
 		WHERE m.project_id = ? AND m.name = ?`)
 	args := []any{projectID, o.Name}
@@ -243,7 +243,7 @@ func (s *QueryService) Series(ctx context.Context, projectID string, o SeriesOpt
 		var value sql.NullFloat64
 		var dims string
 		if err := rows.Scan(&p.CapturedAt, &value, &p.ValueStr, &p.Unit, &p.Quarantine,
-			&p.CaseID, &p.LaunchID, &p.ResultID, &dims, &p.typ); err != nil {
+			&p.CaseID, &p.TestRunID, &p.ResultID, &dims, &p.typ); err != nil {
 			return nil, err
 		}
 		p.Value = value.Float64
@@ -325,7 +325,7 @@ func groupsOr(mp *map[string]*SeriesGroup, key string) *SeriesGroup {
 func (s *QueryService) runSummaries(ctx context.Context, projectID string, o SeriesOpts) ([]RunSummary, error) {
 	sb := strings.Builder{}
 	sb.WriteString(`
-		SELECT launch_id, case_id, name, unit, cnt, min, max, mean, p95, first_at, last_at
+		SELECT testrun_id, case_id, name, unit, cnt, min, max, mean, p95, first_at, last_at
 		FROM metric_run_summaries WHERE project_id = ? AND name = ?`)
 	args := []any{projectID, o.Name}
 	if o.Case != "" {
@@ -340,7 +340,7 @@ func (s *QueryService) runSummaries(ctx context.Context, projectID string, o Ser
 		sb.WriteString(" AND last_at <= ?")
 		args = append(args, o.To)
 	}
-	sb.WriteString(" ORDER BY last_at, launch_id LIMIT 500")
+	sb.WriteString(" ORDER BY last_at, testrun_id LIMIT 500")
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(sb.String()), args...)
 	if err != nil {
 		return nil, err
@@ -350,7 +350,7 @@ func (s *QueryService) runSummaries(ctx context.Context, projectID string, o Ser
 	for rows.Next() {
 		var r RunSummary
 		var minV, maxV, meanV, p95V sql.NullFloat64
-		if err := rows.Scan(&r.LaunchID, &r.CaseID, &r.Name, &r.Unit, &r.Count,
+		if err := rows.Scan(&r.TestRunID, &r.CaseID, &r.Name, &r.Unit, &r.Count,
 			&minV, &maxV, &meanV, &p95V, &r.FirstAt, &r.LastAt); err != nil {
 			return nil, err
 		}
@@ -400,12 +400,12 @@ func (s *QueryService) groupKeys(ctx context.Context, groupBy string, pts []rawP
 		return out, nil
 	case strings.HasPrefix(groupBy, "env."):
 		key := groupBy[4:]
-		byLaunch := map[string]string{}
-		if err := s.batchedProps(ctx, key, distinctLaunchIDs(pts), byLaunch); err != nil {
+		byTestRun := map[string]string{}
+		if err := s.batchedProps(ctx, key, distinctTestRunIDs(pts), byTestRun); err != nil {
 			return nil, err
 		}
 		for i := range pts {
-			out[i] = byLaunch[pts[i].LaunchID]
+			out[i] = byTestRun[pts[i].TestRunID]
 		}
 		return out, nil
 	case strings.HasPrefix(groupBy, "param."):
@@ -437,11 +437,11 @@ func distinctResultIDs(pts []rawPoint) []string {
 	return out
 }
 
-func distinctLaunchIDs(pts []rawPoint) []string {
+func distinctTestRunIDs(pts []rawPoint) []string {
 	seen := map[string]bool{}
 	var out []string
 	for i := range pts {
-		if id := pts[i].LaunchID; id != "" && !seen[id] {
+		if id := pts[i].TestRunID; id != "" && !seen[id] {
 			seen[id] = true
 			out = append(out, id)
 		}
@@ -489,16 +489,16 @@ func (s *QueryService) batchedLabels(ctx context.Context, name string, resultIDs
 	return nil
 }
 
-// batchedProps resolves launch-property values per launch id.
-func (s *QueryService) batchedProps(ctx context.Context, key string, launchIDs []string, into map[string]string) error {
-	for start := 0; start < len(launchIDs); start += batchChunk {
+// batchedProps resolves testRun-property values per testRun id.
+func (s *QueryService) batchedProps(ctx context.Context, key string, testRunIDs []string, into map[string]string) error {
+	for start := 0; start < len(testRunIDs); start += batchChunk {
 		end := start + batchChunk
-		if end > len(launchIDs) {
-			end = len(launchIDs)
+		if end > len(testRunIDs) {
+			end = len(testRunIDs)
 		}
-		chunk := launchIDs[start:end]
+		chunk := testRunIDs[start:end]
 		sb := strings.Builder{}
-		sb.WriteString(`SELECT launch_id, value FROM launch_properties WHERE key = ? AND launch_id IN (`)
+		sb.WriteString(`SELECT testrun_id, value FROM testrun_properties WHERE key = ? AND testrun_id IN (`)
 		sb.WriteString(strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ","))
 		sb.WriteString(`)`)
 		args := make([]any, 0, len(chunk)+1)

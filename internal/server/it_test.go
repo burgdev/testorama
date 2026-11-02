@@ -193,11 +193,11 @@ func sha256Hex(b []byte) string {
 
 // assertRegistryBytesMatch pins the version-allocation invariant: every
 // stored (non-noop) registry row's bytes hash to its recorded content_hash.
-func assertRegistryBytesMatch(t *testing.T, e *env, launchID string) {
+func assertRegistryBytesMatch(t *testing.T, e *env, testRunID string) {
 	t.Helper()
 	rows, err := e.dbh.Read.QueryContext(context.Background(), e.dbh.Rebind(
 		`SELECT filename, version, content_hash, storage_key FROM upload_files
-		 WHERE launch_id = ? AND status != 'noop'`), launchID)
+		 WHERE testrun_id = ? AND status != 'noop'`), testRunID)
 	if err != nil {
 		t.Fatalf("query registry: %v", err)
 	}
@@ -225,7 +225,7 @@ func assertRegistryBytesMatch(t *testing.T, e *env, launchID string) {
 		t.Fatalf("rows: %v", err)
 	}
 	if checked == 0 {
-		t.Fatalf("no registry rows to verify for launch %s", launchID)
+		t.Fatalf("no registry rows to verify for testRun %s", testRunID)
 	}
 }
 
@@ -284,14 +284,14 @@ func queryStrings(t *testing.T, e *env, q string, args ...any) []string {
 }
 
 // outboxEvents returns event_type rows in insertion (time-ordered id) order.
-func outboxEvents(t *testing.T, e *env, launchID string) []string {
+func outboxEvents(t *testing.T, e *env, testRunID string) []string {
 	t.Helper()
 	return queryStrings(t, e,
-		`SELECT event_type FROM event_outbox WHERE launch_id = ? ORDER BY id`, launchID)
+		`SELECT event_type FROM event_outbox WHERE testrun_id = ? ORDER BY id`, testRunID)
 }
 
-// launchIDForRef resolves the deterministic launch id for (project, ref).
-func launchIDForRef(project, ref string) string {
+// testRunIDForRef resolves the deterministic testRun id for (project, ref).
+func testRunIDForRef(project, ref string) string {
 	return "l" + hash24Hex(project+"\x00"+ref)
 }
 
@@ -306,7 +306,7 @@ func TestBatchUploadIdempotencyAndImplicitFinish(t *testing.T) {
 	e := newEnv(t, nil)
 	files := allureFixture(t)
 
-	// First upload: executor.json in the batch resolves the launch
+	// First upload: executor.json in the batch resolves the testRun
 	// (ci-tests#42) — out-of-order tolerance, no header needed.
 	resp, body := e.postMultipart(t, "/api/v1/projects/demo/uploads", files, nil)
 	if resp.StatusCode != http.StatusOK {
@@ -315,9 +315,9 @@ func TestBatchUploadIdempotencyAndImplicitFinish(t *testing.T) {
 	if body["lifecycle"] != "finished" {
 		t.Fatalf("lifecycle = %v, want finished (implicit batch finish)", body["lifecycle"])
 	}
-	launchID, _ := body["launchId"].(string)
-	if launchID == "" || launchID != launchIDForRef("demo", "ci-tests#42") {
-		t.Fatalf("launchId = %q, want deterministic id for demo/ci-tests#42", launchID)
+	testRunID, _ := body["testrunId"].(string)
+	if testRunID == "" || testRunID != testRunIDForRef("demo", "ci-tests#42") {
+		t.Fatalf("testRunId = %q, want deterministic id for demo/ci-tests#42", testRunID)
 	}
 	c1 := counters(t, body)
 	if f64(t, c1, "total") != 2 || f64(t, c1, "passed") != 2 || f64(t, c1, "flaky") != 1 {
@@ -372,32 +372,32 @@ func TestBatchUploadIdempotencyAndImplicitFinish(t *testing.T) {
 		}
 	}
 
-	// Launch identity + finish state in the DB.
-	lifecycle := queryStrings(t, e, `SELECT lifecycle FROM launches WHERE id = ?`, launchID)
+	// TestRun identity + finish state in the DB.
+	lifecycle := queryStrings(t, e, `SELECT lifecycle FROM testruns WHERE id = ?`, testRunID)
 	if len(lifecycle) != 1 || lifecycle[0] != "finished" {
-		t.Fatalf("launch lifecycle = %v", lifecycle)
+		t.Fatalf("testRun lifecycle = %v", lifecycle)
 	}
-	reason := queryStrings(t, e, `SELECT finish_reason FROM launches WHERE id = ?`, launchID)
+	reason := queryStrings(t, e, `SELECT finish_reason FROM testruns WHERE id = ?`, testRunID)
 	if len(reason) != 1 || reason[0] != "implicit-batch" {
 		t.Fatalf("finish_reason = %v, want implicit-batch", reason)
 	}
 
 	// Event outbox: started, per-result ingested, first-seen, finished.
-	evs := outboxEvents(t, e, launchID)
+	evs := outboxEvents(t, e, testRunID)
 	joined := strings.Join(evs, ",")
-	for _, want := range []string{"launch.started", "result.ingested", "case.first_seen", "launch.finished", "attachment.stored"} {
+	for _, want := range []string{"testrun.started", "result.ingested", "case.first_seen", "testrun.finished", "attachment.stored"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("outbox missing %q: %v", want, evs)
 		}
 	}
 	finishes := 0
 	for _, ev := range evs {
-		if ev == "launch.finished" {
+		if ev == "testrun.finished" {
 			finishes++
 		}
 	}
 	if finishes != 1 {
-		t.Errorf("launch.finished events = %d, want exactly 1 (idempotent re-upload)", finishes)
+		t.Errorf("testrun.finished events = %d, want exactly 1 (idempotent re-upload)", finishes)
 	}
 }
 
@@ -408,8 +408,8 @@ func TestReuploadChangedContentVersionsNotDoubleCounted(t *testing.T) {
 	files := allureFixture(t)
 
 	_, body := e.postMultipart(t, "/api/v1/projects/demo/uploads", files,
-		map[string]string{"X-Launch-Ref": "job#1"})
-	launchID := body["launchId"].(string)
+		map[string]string{"X-Testrun-Ref": "job#1"})
+	testRunID := body["testrunId"].(string)
 	c1 := counters(t, body)
 	if f64(t, c1, "total") != 2 {
 		t.Fatalf("initial counters = %v", c1)
@@ -429,7 +429,7 @@ func TestReuploadChangedContentVersionsNotDoubleCounted(t *testing.T) {
 	changed["02-checkout-passed-retry-result.json"] = raw
 
 	resp, body2 := e.postMultipart(t, "/api/v1/projects/demo/uploads", changed,
-		map[string]string{"X-Launch-Ref": "job#1"})
+		map[string]string{"X-Testrun-Ref": "job#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("re-upload = %d: %v", resp.StatusCode, body2)
 	}
@@ -448,10 +448,10 @@ func TestReuploadChangedContentVersionsNotDoubleCounted(t *testing.T) {
 		t.Fatalf("verdict = %v, want failed", body2["verdict"])
 	}
 
-	// Both immutable raw versions exist under the launch prefix.
+	// Both immutable raw versions exist under the testRun prefix.
 	keys := queryStrings(t, e,
-		`SELECT storage_key FROM upload_files WHERE launch_id = ? AND filename = ? AND status != 'noop' ORDER BY version`,
-		launchID, "02-checkout-passed-retry-result.json")
+		`SELECT storage_key FROM upload_files WHERE testrun_id = ? AND filename = ? AND status != 'noop' ORDER BY version`,
+		testRunID, "02-checkout-passed-retry-result.json")
 	if len(keys) != 2 || !strings.HasSuffix(keys[1], "-v2") {
 		t.Fatalf("raw versions = %v, want v1 + v2 (-v2 suffix)", keys)
 	}
@@ -473,36 +473,36 @@ func TestReuploadChangedContentVersionsNotDoubleCounted(t *testing.T) {
 	}
 }
 
-// --- Scenario: results for a closed launch → 409 + quarantine -----------
+// --- Scenario: results for a closed testRun → 409 + quarantine -----------
 
-func TestClosedLaunchQuarantineCarriesBatchID(t *testing.T) {
+func TestClosedTestRunQuarantineCarriesBatchID(t *testing.T) {
 	e := newEnv(t, nil)
 	files := allureFixture(t)
 	_, body := e.postMultipart(t, "/api/v1/projects/demo/uploads", files,
-		map[string]string{"X-Launch-Ref": "job#9"})
-	launchID := body["launchId"].(string)
+		map[string]string{"X-Testrun-Ref": "job#9"})
+	testRunID := body["testrunId"].(string)
 	firstBatch, _ := body["batchId"].(string)
 
-	// Close via the API action (launch.closed is a canonical registry event).
+	// Close via the API action (testrun.closed is a canonical registry event).
 	resp, _ := e.do(t, mustRequest(t, http.MethodPost,
-		e.ts.URL+"/api/v1/projects/demo/launches/"+launchID+"/close", nil))
+		e.ts.URL+"/api/v1/projects/demo/testruns/"+testRunID+"/close", nil))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("close = %d", resp.StatusCode)
 	}
-	for _, ev := range outboxEvents(t, e, launchID) {
-		if ev == "launch.closed" {
+	for _, ev := range outboxEvents(t, e, testRunID) {
+		if ev == "testrun.closed" {
 			goto closedEmitted
 		}
 	}
-	t.Fatalf("launch.closed event missing after close")
+	t.Fatalf("testrun.closed event missing after close")
 closedEmitted:
 
 	resp2, body2 := e.postMultipart(t, "/api/v1/projects/demo/uploads", files,
-		map[string]string{"X-Launch-Ref": "job#9"})
+		map[string]string{"X-Testrun-Ref": "job#9"})
 	if resp2.StatusCode != http.StatusConflict {
-		t.Fatalf("closed-launch upload = %d, want 409: %v", resp2.StatusCode, body2)
+		t.Fatalf("closed-testRun upload = %d, want 409: %v", resp2.StatusCode, body2)
 	}
-	if body2["error"] != "launch-closed" {
+	if body2["error"] != "testrun-closed" {
 		t.Fatalf("error code = %v", body2["error"])
 	}
 	// The 409 body carries the quarantine batchId so agents can ack it.
@@ -540,11 +540,11 @@ closedEmitted:
 		t.Fatalf("prior batch files = %d, want %d (prior versions stay listed)", len(fFiles), len(files))
 	}
 	// Quarantine dir populated + event emitted.
-	objs, err := e.store.List(context.Background(), fmt.Sprintf("p/demo/l/%s/quarantine", launchID))
+	objs, err := e.store.List(context.Background(), fmt.Sprintf("p/demo/l/%s/quarantine", testRunID))
 	if err != nil || len(objs) == 0 {
 		t.Fatalf("quarantine objects = %v err=%v", objs, err)
 	}
-	evs := outboxEvents(t, e, launchID)
+	evs := outboxEvents(t, e, testRunID)
 	found := false
 	for _, ev := range evs {
 		if ev == "ingest.quarantine" {
@@ -579,7 +579,7 @@ func TestJUnitUploadPropertiesAndStatuses(t *testing.T) {
 	e := newEnv(t, nil)
 	files := junitFixture(t, "junit-basic.xml")
 	resp, body := e.postMultipart(t, "/api/v1/projects/junitlab/uploads", files,
-		map[string]string{"X-Launch-Ref": "pytest#7"})
+		map[string]string{"X-Testrun-Ref": "pytest#7"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
@@ -591,15 +591,15 @@ func TestJUnitUploadPropertiesAndStatuses(t *testing.T) {
 	if body["verdict"] != "failed" {
 		t.Fatalf("verdict = %v, want failed", body["verdict"])
 	}
-	launchID := body["launchId"].(string)
+	testRunID := body["testrunId"].(string)
 	props := queryStrings(t, e,
-		`SELECT key || '=' || value FROM launch_properties WHERE launch_id = ? ORDER BY key`, launchID)
+		`SELECT key || '=' || value FROM testrun_properties WHERE testrun_id = ? ORDER BY key`, testRunID)
 	joined := strings.Join(props, ",")
 	if !strings.Contains(joined, "branch=feature/login") || !strings.Contains(joined, "env=staging") {
-		t.Fatalf("launch properties = %v", props)
+		t.Fatalf("testRun properties = %v", props)
 	}
-	// Suite timestamp (offset-less → UTC) landed as the launch start.
-	started := queryStrings(t, e, `SELECT started_at FROM launches WHERE id = ?`, launchID)
+	// Suite timestamp (offset-less → UTC) landed as the testRun start.
+	started := queryStrings(t, e, `SELECT started_at FROM testruns WHERE id = ?`, testRunID)
 	if len(started) != 1 || started[0] == "" {
 		t.Fatalf("started_at = %v", started)
 	}
@@ -611,7 +611,7 @@ func TestJUnitSurefireFlakyFlag(t *testing.T) {
 	e := newEnv(t, nil)
 	files := junitFixture(t, "junit-surefire.xml")
 	resp, body := e.postMultipart(t, "/api/v1/projects/surefire/uploads", files,
-		map[string]string{"X-Launch-Ref": "mvn#3"})
+		map[string]string{"X-Testrun-Ref": "mvn#3"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
@@ -624,26 +624,26 @@ func TestJUnitSurefireFlakyFlag(t *testing.T) {
 	}
 }
 
-// --- Live transports: explicit launch, per-result POST, finish ----------
+// --- Live transports: explicit testRun, per-result POST, finish ----------
 
 func TestLivePerResultAndExplicitFinish(t *testing.T) {
 	e := newEnv(t, nil)
-	// Explicit launch create (external_ref normative).
+	// Explicit testRun create (external_ref normative).
 	resp, lbody := e.do(t, mustRequest(t, http.MethodPost,
-		e.ts.URL+"/api/v1/projects/liveproj/launches",
+		e.ts.URL+"/api/v1/projects/liveproj/testruns",
 		strings.NewReader(`{"external_ref":"agent#5","title":"nightly"}`)))
 	if resp.StatusCode != http.StatusCreated {
-		t.Fatalf("create launch = %d: %v", resp.StatusCode, lbody)
+		t.Fatalf("create testRun = %d: %v", resp.StatusCode, lbody)
 	}
-	launchID := lbody["id"].(string)
+	testRunID := lbody["id"].(string)
 	if lbody["lifecycle"] != "live" {
-		t.Fatalf("new launch lifecycle = %v", lbody["lifecycle"])
+		t.Fatalf("new testRun lifecycle = %v", lbody["lifecycle"])
 	}
 
 	// Per-result POST stays live (no implicit finish on the explicit path).
 	result := allureFixture(t)["00-login-passed-result.json"]
 	resp2, rbody := e.do(t, mustRequest(t, http.MethodPost,
-		e.ts.URL+"/api/v1/projects/liveproj/launches/"+launchID+"/results",
+		e.ts.URL+"/api/v1/projects/liveproj/testruns/"+testRunID+"/results",
 		bytes.NewReader(result)))
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("per-result = %d: %v", resp2.StatusCode, rbody)
@@ -654,13 +654,13 @@ func TestLivePerResultAndExplicitFinish(t *testing.T) {
 
 	// Explicit finish flips to finished with reason explicit.
 	resp3, fbody := e.do(t, mustRequest(t, http.MethodPost,
-		e.ts.URL+"/api/v1/projects/liveproj/launches/"+launchID+"/finish",
+		e.ts.URL+"/api/v1/projects/liveproj/testruns/"+testRunID+"/finish",
 		strings.NewReader(`{}`)))
 	if resp3.StatusCode != http.StatusOK {
 		t.Fatalf("finish = %d: %v", resp3.StatusCode, fbody)
 	}
 	if fbody["lifecycle"] != "finished" || fbody["finishReason"] != "explicit" {
-		t.Fatalf("finished launch = %v", fbody)
+		t.Fatalf("finished testRun = %v", fbody)
 	}
 }
 
@@ -670,8 +670,8 @@ func TestAttachmentContentAddressingAndDedup(t *testing.T) {
 	e := newEnv(t, nil)
 	files := allureFixture(t)
 	_, body := e.postMultipart(t, "/api/v1/projects/demo/uploads", files,
-		map[string]string{"X-Launch-Ref": "attach#1"})
-	if body["launchId"] == nil {
+		map[string]string{"X-Testrun-Ref": "attach#1"})
+	if body["testrunId"] == nil {
 		t.Fatalf("upload failed: %v", body)
 	}
 	// Exactly one blob object exists (two results referenced the same png).
@@ -682,14 +682,14 @@ func TestAttachmentContentAddressingAndDedup(t *testing.T) {
 	if len(blobs) != 1 {
 		t.Fatalf("blobs = %d objects, want 1 (identical attachments share one blob)", len(blobs))
 	}
-	// Raw files exist under the launch prefix (upload-then-inspect scenario).
-	launchID := body["launchId"].(string)
-	raw, err := e.store.List(context.Background(), fmt.Sprintf("p/demo/l/%s/raw", launchID))
+	// Raw files exist under the testRun prefix (upload-then-inspect scenario).
+	testRunID := body["testrunId"].(string)
+	raw, err := e.store.List(context.Background(), fmt.Sprintf("p/demo/l/%s/raw", testRunID))
 	if err != nil || len(raw) != len(files) {
 		t.Fatalf("raw objects = %d (want %d) err=%v", len(raw), len(files), err)
 	}
 	// attachment.stored events fired for new blob AND dedup hit.
-	evs := outboxEvents(t, e, launchID)
+	evs := outboxEvents(t, e, testRunID)
 	stored := 0
 	for _, ev := range evs {
 		if ev == "attachment.stored" {
@@ -700,7 +700,7 @@ func TestAttachmentContentAddressingAndDedup(t *testing.T) {
 		t.Errorf("attachment.stored events = %d, want ≥2 (new + dedup hit)", stored)
 	}
 	// Two attachment rows: one per referring result.
-	atts := queryStrings(t, e, `SELECT id FROM attachments WHERE launch_id = ?`, launchID)
+	atts := queryStrings(t, e, `SELECT id FROM attachments WHERE testrun_id = ?`, testRunID)
 	if len(atts) != 2 {
 		t.Fatalf("attachment rows = %d, want 2 (one ref per result)", len(atts))
 	}
@@ -713,7 +713,7 @@ func TestZipUploadAndZipSlipSanitized(t *testing.T) {
 	files := allureFixture(t)
 	zipBody := buildZip(t, files)
 	resp, body := e.postZip(t, "/api/v1/projects/ziplab/uploads", zipBody,
-		map[string]string{"X-Launch-Ref": "zip#1"})
+		map[string]string{"X-Testrun-Ref": "zip#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("zip upload = %d: %v", resp.StatusCode, body)
 	}
@@ -722,15 +722,15 @@ func TestZipUploadAndZipSlipSanitized(t *testing.T) {
 	}
 
 	// A zip-slip entry (../evil-result.json) is SANITIZED to a safe relative
-	// name: the file lands under the launch raw prefix as evil-result.json
+	// name: the file lands under the testRun raw prefix as evil-result.json
 	// and nothing outside the storage layout is touched.
 	evil := map[string][]byte{"../evil-result.json": files["00-login-passed-result.json"]}
 	resp2, body2 := e.postZip(t, "/api/v1/projects/ziplab/uploads", buildZip(t, evil),
-		map[string]string{"X-Launch-Ref": "zip#2"})
+		map[string]string{"X-Testrun-Ref": "zip#2"})
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("zip-slip upload = %d: %v", resp2.StatusCode, body2)
 	}
-	if body2["launchId"] == nil {
+	if body2["testrunId"] == nil {
 		t.Fatalf("zip-slip upload failed: %v", body2)
 	}
 	fileList, _ := body2["files"].([]any)
@@ -741,8 +741,8 @@ func TestZipUploadAndZipSlipSanitized(t *testing.T) {
 	if fm["filename"] != "evil-result.json" {
 		t.Errorf("sanitized filename = %v, want evil-result.json (no traversal)", fm["filename"])
 	}
-	launch2 := body2["launchId"].(string)
-	landed := fmt.Sprintf("p/ziplab/l/%s/raw/evil-result.json", launch2)
+	testRun2 := body2["testrunId"].(string)
+	landed := fmt.Sprintf("p/ziplab/l/%s/raw/evil-result.json", testRun2)
 	ok, err := e.store.Exists(context.Background(), landed)
 	if err != nil || !ok {
 		t.Fatalf("sanitized object missing at %s (exists=%v err=%v)", landed, ok, err)
@@ -768,7 +768,7 @@ func TestUploadBatchStatusPerFile(t *testing.T) {
 	e := newEnv(t, nil)
 	files := junitFixture(t, "junit-basic.xml")
 	_, body := e.postMultipart(t, "/api/v1/projects/demo/uploads", files,
-		map[string]string{"X-Launch-Ref": "status#1"})
+		map[string]string{"X-Testrun-Ref": "status#1"})
 	batchID, _ := body["batchId"].(string)
 	if batchID == "" {
 		t.Fatalf("no batchId: %v", body)
@@ -796,7 +796,7 @@ func TestDiskCapAlarmRejectsIngest(t *testing.T) {
 	})
 	files := allureFixture(t)
 	resp, body := e.postMultipart(t, "/api/v1/projects/full/uploads", files,
-		map[string]string{"X-Launch-Ref": "disk#1"})
+		map[string]string{"X-Testrun-Ref": "disk#1"})
 	if resp.StatusCode != http.StatusInsufficientStorage {
 		t.Fatalf("status = %d, want 507: %v", resp.StatusCode, body)
 	}
@@ -812,22 +812,22 @@ func TestManualStorageDelete(t *testing.T) {
 	e := newEnv(t, nil)
 	files := allureFixture(t)
 	_, body := e.postMultipart(t, "/api/v1/projects/demo/uploads", files,
-		map[string]string{"X-Launch-Ref": "del#1"})
-	launchID := body["launchId"].(string)
+		map[string]string{"X-Testrun-Ref": "del#1"})
+	testRunID := body["testrunId"].(string)
 
 	resp, dbody := e.do(t, mustRequest(t, http.MethodDelete,
-		e.ts.URL+"/api/v1/projects/demo/launches/"+launchID+"/storage", nil))
+		e.ts.URL+"/api/v1/projects/demo/testruns/"+testRunID+"/storage", nil))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("delete = %d: %v", resp.StatusCode, dbody)
 	}
-	left, err := e.store.List(context.Background(), fmt.Sprintf("p/demo/l/%s", launchID))
+	left, err := e.store.List(context.Background(), fmt.Sprintf("p/demo/l/%s", testRunID))
 	if err != nil || len(left) != 0 {
-		t.Fatalf("launch storage = %v objects (want 0) err=%v", left, err)
+		t.Fatalf("testRun storage = %v objects (want 0) err=%v", left, err)
 	}
-	// DB index keeps the history; the launch is still queryable.
-	lvs := queryStrings(t, e, `SELECT lifecycle FROM launches WHERE id = ?`, launchID)
+	// DB index keeps the history; the testRun is still queryable.
+	lvs := queryStrings(t, e, `SELECT lifecycle FROM testruns WHERE id = ?`, testRunID)
 	if len(lvs) != 1 {
-		t.Fatalf("launch row dropped by manual delete")
+		t.Fatalf("testRun row dropped by manual delete")
 	}
 }
 
@@ -837,10 +837,10 @@ func TestFilesServingDisposition(t *testing.T) {
 	e := newEnv(t, nil)
 	files := allureFixture(t)
 	_, body := e.postMultipart(t, "/api/v1/projects/demo/uploads", files,
-		map[string]string{"X-Launch-Ref": "files#1"})
-	launchID := body["launchId"].(string)
+		map[string]string{"X-Testrun-Ref": "files#1"})
+	testRunID := body["testrunId"].(string)
 
-	rawJSON := fmt.Sprintf("/files/p/demo/l/%s/raw/00-login-passed-result.json", launchID)
+	rawJSON := fmt.Sprintf("/files/p/demo/l/%s/raw/00-login-passed-result.json", testRunID)
 	resp, _ := e.do(t, mustRequest(t, http.MethodGet, e.ts.URL+rawJSON, nil))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("get json = %d", resp.StatusCode)
@@ -893,24 +893,24 @@ func TestHealth(t *testing.T) {
 	}
 }
 
-// --- Explicit-launch upload stays live (live transports) ------------------
+// --- Explicit-testRun upload stays live (live transports) ------------------
 
-func TestExplicitLaunchUploadStaysLive(t *testing.T) {
+func TestExplicitTestRunUploadStaysLive(t *testing.T) {
 	e := newEnv(t, nil)
 	_, lbody := e.do(t, mustRequest(t, http.MethodPost,
-		e.ts.URL+"/api/v1/projects/live2/launches",
+		e.ts.URL+"/api/v1/projects/live2/testruns",
 		strings.NewReader(`{"external_ref":"watch#1"}`)))
-	launchID := lbody["id"].(string)
+	testRunID := lbody["id"].(string)
 
 	files := junitFixture(t, "junit-basic.xml")
-	// Upload via the explicit-launch endpoint: no implicit finish.
+	// Upload via the explicit-testRun endpoint: no implicit finish.
 	resp, ubody := e.postMultipart(t,
-		"/api/v1/projects/live2/launches/"+launchID+"/uploads", files, nil)
+		"/api/v1/projects/live2/testruns/"+testRunID+"/uploads", files, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, ubody)
 	}
 	if ubody["lifecycle"] != "live" {
-		t.Fatalf("lifecycle = %v, want live (explicit launch uploads serve live transports)", ubody["lifecycle"])
+		t.Fatalf("lifecycle = %v, want live (explicit testRun uploads serve live transports)", ubody["lifecycle"])
 	}
 }
 
@@ -920,7 +920,7 @@ func TestProjectUploadLiveParam(t *testing.T) {
 	e := newEnv(t, nil)
 	files := allureFixture(t)
 	resp, body := e.postMultipart(t, "/api/v1/projects/live3/uploads?live=1", files,
-		map[string]string{"X-Launch-Ref": "live#1"})
+		map[string]string{"X-Testrun-Ref": "live#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
@@ -932,7 +932,7 @@ func TestProjectUploadLiveParam(t *testing.T) {
 // --- Racing uploads: version allocation is transactional (fix 1) ----------
 
 // TestConcurrentIdenticalUploadsIdempotent races two identical uploads that
-// auto-create the same launch: both land 200, the counters are unchanged
+// auto-create the same testRun: both land 200, the counters are unchanged
 // (single upload's counts), and only ONE version per file exists.
 func TestConcurrentIdenticalUploadsIdempotent(t *testing.T) {
 	e := newEnv(t, nil)
@@ -954,19 +954,19 @@ func TestConcurrentIdenticalUploadsIdempotent(t *testing.T) {
 				return
 			}
 			req.Header.Set("Content-Type", contentType)
-			req.Header.Set("X-Launch-Ref", "same#1")
+			req.Header.Set("X-Testrun-Ref", "same#1")
 			statusCodes[i], bodies[i] = e.doQuiet(req)
 		}(i)
 	}
 	wg.Wait()
 
-	launchID := launchIDForRef("race1", "same#1")
+	testRunID := testRunIDForRef("race1", "same#1")
 	for i := 0; i < racers; i++ {
 		if statusCodes[i] != http.StatusOK {
 			t.Fatalf("racer %d = %d: %v", i, statusCodes[i], bodies[i])
 		}
-		if got := bodies[i]["launchId"]; got != launchID {
-			t.Errorf("racer %d launchId = %v, want %s", i, got, launchID)
+		if got := bodies[i]["testrunId"]; got != testRunID {
+			t.Errorf("racer %d testRunId = %v, want %s", i, got, testRunID)
 		}
 	}
 	// Counters identical across all responses and equal to a single upload.
@@ -981,22 +981,22 @@ func TestConcurrentIdenticalUploadsIdempotent(t *testing.T) {
 	if f64(t, counters(t, bodies[0]), "total") != 2 || f64(t, counters(t, bodies[0]), "flaky") != 1 {
 		t.Fatalf("counters = %v, want the single-upload values (2 total / 1 flaky)", counters(t, bodies[0]))
 	}
-	// Exactly one launch row and one stored version per file; no -v2 keys.
-	launches := queryStrings(t, e, `SELECT id FROM launches WHERE external_ref = 'same#1'`)
-	if len(launches) != 1 {
-		t.Fatalf("launch rows = %d, want 1", len(launches))
+	// Exactly one testRun row and one stored version per file; no -v2 keys.
+	testRuns := queryStrings(t, e, `SELECT id FROM testruns WHERE external_ref = 'same#1'`)
+	if len(testRuns) != 1 {
+		t.Fatalf("testRun rows = %d, want 1", len(testRuns))
 	}
 	versions := queryStrings(t, e,
-		`SELECT DISTINCT version || '' FROM upload_files WHERE launch_id = ?`, launchID)
+		`SELECT DISTINCT version || '' FROM upload_files WHERE testrun_id = ?`, testRunID)
 	if len(versions) != 1 || versions[0] != "1" {
 		t.Fatalf("distinct versions = %v, want [1] only (no second version)", versions)
 	}
 	suffixed := queryStrings(t, e,
-		`SELECT storage_key FROM upload_files WHERE launch_id = ? AND storage_key LIKE '%-v2'`, launchID)
+		`SELECT storage_key FROM upload_files WHERE testrun_id = ? AND storage_key LIKE '%-v2'`, testRunID)
 	if len(suffixed) != 0 {
 		t.Fatalf("versioned keys appeared for identical uploads: %v", suffixed)
 	}
-	assertRegistryBytesMatch(t, e, launchID)
+	assertRegistryBytesMatch(t, e, testRunID)
 }
 
 // TestConcurrentChangedContentUploadsVersioned races two uploads of the SAME
@@ -1010,11 +1010,11 @@ func TestConcurrentChangedContentUploadsVersioned(t *testing.T) {
 
 	// Warm-up: version 1 committed serially.
 	resp, body := e.postMultipart(t, "/api/v1/projects/race2/uploads?live=1",
-		map[string][]byte{name: files[name]}, map[string]string{"X-Launch-Ref": "chg#1"})
+		map[string][]byte{name: files[name]}, map[string]string{"X-Testrun-Ref": "chg#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("warm-up = %d: %v", resp.StatusCode, body)
 	}
-	launchID := body["launchId"].(string)
+	testRunID := body["testrunId"].(string)
 
 	// Two variants of the same result file.
 	variants := make([]map[string][]byte, 2)
@@ -1048,7 +1048,7 @@ func TestConcurrentChangedContentUploadsVersioned(t *testing.T) {
 				return
 			}
 			req.Header.Set("Content-Type", contentTypes[i])
-			req.Header.Set("X-Launch-Ref", "chg#1")
+			req.Header.Set("X-Testrun-Ref", "chg#1")
 			statusCodes[i], bodies[i] = e.doQuiet(req)
 		}(i)
 	}
@@ -1061,15 +1061,15 @@ func TestConcurrentChangedContentUploadsVersioned(t *testing.T) {
 
 	// Sequential immutable versions 1, 2, 3 — never a silent overwrite.
 	versions := queryStrings(t, e,
-		`SELECT version || '' FROM upload_files WHERE launch_id = ? AND filename = ? AND status != 'noop' ORDER BY version`,
-		launchID, name)
+		`SELECT version || '' FROM upload_files WHERE testrun_id = ? AND filename = ? AND status != 'noop' ORDER BY version`,
+		testRunID, name)
 	if len(versions) != 3 || versions[0] != "1" || versions[1] != "2" || versions[2] != "3" {
 		t.Fatalf("versions = %v, want 1,2,3 (sequential)", versions)
 	}
-	assertRegistryBytesMatch(t, e, launchID)
+	assertRegistryBytesMatch(t, e, testRunID)
 	// Never double-counted: one result for the file's case.
 	results := queryStrings(t, e,
-		`SELECT status FROM test_results WHERE launch_id = ? AND filename = ?`, launchID, name)
+		`SELECT status FROM test_results WHERE testrun_id = ? AND filename = ?`, testRunID, name)
 	if len(results) != 1 {
 		t.Fatalf("result rows = %d, want 1 (replaced, not accumulated): %v", len(results), results)
 	}
@@ -1083,13 +1083,13 @@ func TestConcurrentChangedContentUploadsVersioned(t *testing.T) {
 func TestPerResultLaneRetryAcrossRequests(t *testing.T) {
 	e := newEnv(t, nil)
 	_, lbody := e.do(t, mustRequest(t, http.MethodPost,
-		e.ts.URL+"/api/v1/projects/lanelab/launches",
+		e.ts.URL+"/api/v1/projects/lanelab/testruns",
 		strings.NewReader(`{"external_ref":"agent#9"}`)))
-	launchID := lbody["id"].(string)
+	testRunID := lbody["id"].(string)
 
 	post := func(payload string) map[string]any {
 		req := mustRequest(t, http.MethodPost,
-			e.ts.URL+"/api/v1/projects/lanelab/launches/"+launchID+"/results",
+			e.ts.URL+"/api/v1/projects/lanelab/testruns/"+testRunID+"/results",
 			strings.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
 		resp, body := e.do(t, req)
@@ -1106,26 +1106,26 @@ func TestPerResultLaneRetryAcrossRequests(t *testing.T) {
 	// The second attempt retries the FIRST across the request boundary:
 	// retry_of points at uuid-a's result and the latest flag flips.
 	ids := queryStrings(t, e,
-		`SELECT id FROM test_results WHERE launch_id = ? AND filename = 'uuid-a-result.json'`, launchID)
+		`SELECT id FROM test_results WHERE testrun_id = ? AND filename = 'uuid-a-result.json'`, testRunID)
 	if len(ids) != 1 {
 		t.Fatalf("first attempt rows = %d", len(ids))
 	}
 	retryRows := queryStrings(t, e,
-		`SELECT retry_of FROM test_results WHERE launch_id = ? AND filename = 'uuid-b-result.json'`, launchID)
+		`SELECT retry_of FROM test_results WHERE testrun_id = ? AND filename = 'uuid-b-result.json'`, testRunID)
 	if len(retryRows) != 1 || retryRows[0] != ids[0] {
 		t.Fatalf("retry_of = %v, want %s (cross-batch retry chain)", retryRows, ids[0])
 	}
 	flags := queryStrings(t, e,
-		`SELECT is_latest || '' FROM test_results WHERE launch_id = ? ORDER BY seq`, launchID)
+		`SELECT is_latest || '' FROM test_results WHERE testrun_id = ? ORDER BY seq`, testRunID)
 	if len(flags) != 2 || flags[0] != "0" || flags[1] != "1" {
 		t.Fatalf("is_latest flags = %v, want [0 1] (latest seq wins)", flags)
 	}
 	// Verdict follows the latest attempt; the case counts once and is flaky.
-	vs := queryStrings(t, e, `SELECT verdict FROM launches WHERE id = ?`, launchID)
+	vs := queryStrings(t, e, `SELECT verdict FROM testruns WHERE id = ?`, testRunID)
 	if len(vs) != 1 || vs[0] != "failed" {
 		t.Fatalf("verdict = %v, want failed (latest attempt)", vs)
 	}
-	fl := queryStrings(t, e, `SELECT cnt_flaky || '' FROM launches WHERE id = ?`, launchID)
+	fl := queryStrings(t, e, `SELECT cnt_flaky || '' FROM testruns WHERE id = ?`, testRunID)
 	if len(fl) != 1 || fl[0] != "1" {
 		t.Fatalf("flaky = %v, want 1 (attempts disagreed)", fl)
 	}
@@ -1142,25 +1142,25 @@ func TestLateAttachmentBatchLinkedAndEventEmitted(t *testing.T) {
 	// Batch 1: the result alone (attachment not yet uploaded) — live mode.
 	resp, body := e.postMultipart(t, "/api/v1/projects/attlab/uploads?live=1",
 		map[string][]byte{"00-late-result.json": []byte(result)},
-		map[string]string{"X-Launch-Ref": "att#1"})
+		map[string]string{"X-Testrun-Ref": "att#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("result batch = %d: %v", resp.StatusCode, body)
 	}
-	launchID := body["launchId"].(string)
-	if rows := queryStrings(t, e, `SELECT id FROM attachments WHERE launch_id = ?`, launchID); len(rows) != 0 {
+	testRunID := body["testrunId"].(string)
+	if rows := queryStrings(t, e, `SELECT id FROM attachments WHERE testrun_id = ?`, testRunID); len(rows) != 0 {
 		t.Fatalf("attachment rows before the file arrives = %v", rows)
 	}
 
 	// Batch 2: the attachment file, later and alone.
 	content := []byte("plain log text — definitely not binary")
 	resp2, body2 := e.postMultipart(t, "/api/v1/projects/attlab/uploads?live=1",
-		map[string][]byte{attName: content}, map[string]string{"X-Launch-Ref": "att#1"})
+		map[string][]byte{attName: content}, map[string]string{"X-Testrun-Ref": "att#1"})
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("late attachment batch = %d: %v", resp2.StatusCode, body2)
 	}
 
 	rows := queryStrings(t, e,
-		`SELECT name || '|' || mime || '|' || ref FROM attachments WHERE launch_id = ?`, launchID)
+		`SELECT name || '|' || mime || '|' || ref FROM attachments WHERE testrun_id = ?`, testRunID)
 	if len(rows) != 1 {
 		t.Fatalf("attachment rows = %v, want one link to the result", rows)
 	}
@@ -1168,30 +1168,30 @@ func TestLateAttachmentBatchLinkedAndEventEmitted(t *testing.T) {
 	if rows[0] != want {
 		t.Fatalf("attachment row = %q, want %q (sniffed mime, content-addressed ref)", rows[0], want)
 	}
-	if evs := outboxEvents(t, e, launchID); !containsStr(evs, "attachment.stored") {
+	if evs := outboxEvents(t, e, testRunID); !containsStr(evs, "attachment.stored") {
 		t.Fatalf("attachment.stored event missing: %v", evs)
 	}
 	if ok, err := e.store.Exists(context.Background(), "blobs/"+sha256Hex(content)); err != nil || !ok {
 		t.Fatalf("blob object exists = %v err=%v", ok, err)
 	}
 
-	// Reverse order on a fresh launch: attachment first, result second.
+	// Reverse order on a fresh testRun: attachment first, result second.
 	resp3, body3 := e.postMultipart(t, "/api/v1/projects/attlab/uploads?live=1",
 		map[string][]byte{"9d41-attachment.txt": []byte("early bytes")},
-		map[string]string{"X-Launch-Ref": "att#2"})
+		map[string]string{"X-Testrun-Ref": "att#2"})
 	if resp3.StatusCode != http.StatusOK {
 		t.Fatalf("early attachment batch = %d: %v", resp3.StatusCode, body3)
 	}
-	launch2 := body3["launchId"].(string)
+	testRun2 := body3["testrunId"].(string)
 	result2 := `{"uuid":"uuid-early","historyId":"hist-early","name":"attach2","fullName":"suite.attach2","status":"passed",` +
 		`"attachments":[{"name":"early","source":"9d41-attachment.txt","type":"text/plain"}]}`
 	resp4, body4 := e.postMultipart(t, "/api/v1/projects/attlab/uploads?live=1",
 		map[string][]byte{"00-early-result.json": []byte(result2)},
-		map[string]string{"X-Launch-Ref": "att#2"})
+		map[string]string{"X-Testrun-Ref": "att#2"})
 	if resp4.StatusCode != http.StatusOK {
 		t.Fatalf("result-after-attachment batch = %d: %v", resp4.StatusCode, body4)
 	}
-	if rows2 := queryStrings(t, e, `SELECT name FROM attachments WHERE launch_id = ?`, launch2); len(rows2) != 1 {
+	if rows2 := queryStrings(t, e, `SELECT name FROM attachments WHERE testrun_id = ?`, testRun2); len(rows2) != 1 {
 		t.Fatalf("reverse-order attachment rows = %v, want one", rows2)
 	}
 }
@@ -1211,16 +1211,16 @@ func TestFinishEndpointBodySemantics(t *testing.T) {
 	e := newEnv(t, nil)
 	mk := func(ref string) string {
 		resp, lbody := e.do(t, mustRequest(t, http.MethodPost,
-			e.ts.URL+"/api/v1/projects/finlab/launches",
+			e.ts.URL+"/api/v1/projects/finlab/testruns",
 			strings.NewReader(fmt.Sprintf(`{"external_ref":%q}`, ref))))
 		if resp.StatusCode != http.StatusCreated {
 			t.Fatalf("create %s = %d: %v", ref, resp.StatusCode, lbody)
 		}
 		return lbody["id"].(string)
 	}
-	finish := func(launchID, payload string) (*http.Response, map[string]any) {
+	finish := func(testRunID, payload string) (*http.Response, map[string]any) {
 		return e.do(t, mustRequest(t, http.MethodPost,
-			e.ts.URL+"/api/v1/projects/finlab/launches/"+launchID+"/finish",
+			e.ts.URL+"/api/v1/projects/finlab/testruns/"+testRunID+"/finish",
 			strings.NewReader(payload)))
 	}
 
@@ -1235,7 +1235,7 @@ func TestFinishEndpointBodySemantics(t *testing.T) {
 		t.Fatalf("finishReason = %v, want explicit (status is not finish_reason)", fbody["finishReason"])
 	}
 	props := queryStrings(t, e,
-		`SELECT key || '=' || value FROM launch_properties WHERE launch_id = ? ORDER BY key`, id1)
+		`SELECT key || '=' || value FROM testrun_properties WHERE testrun_id = ? ORDER BY key`, id1)
 	joined := strings.Join(props, ",")
 	if !strings.Contains(joined, "executor.name=gha") || !strings.Contains(joined, "build.order=7") {
 		t.Fatalf("executor context not stored: %v", props)
@@ -1250,7 +1250,7 @@ func TestFinishEndpointBodySemantics(t *testing.T) {
 	if b2["error"] != "invalid-finish-reason" {
 		t.Fatalf("error code = %v", b2["error"])
 	}
-	if lc := queryStrings(t, e, `SELECT lifecycle FROM launches WHERE id = ?`, id2); lc[0] != "live" {
+	if lc := queryStrings(t, e, `SELECT lifecycle FROM testruns WHERE id = ?`, id2); lc[0] != "live" {
 		t.Fatalf("lifecycle after rejected finish = %v, want live", lc)
 	}
 
@@ -1265,19 +1265,19 @@ func TestFinishEndpointBodySemantics(t *testing.T) {
 	}
 }
 
-// --- Idempotent launch create: second call is 200, not 201 (fix 14) --------
+// --- Idempotent testRun create: second call is 200, not 201 (fix 14) --------
 
-func TestCreateLaunchIdempotentSecondCall200(t *testing.T) {
+func TestCreateTestRunIdempotentSecondCall200(t *testing.T) {
 	e := newEnv(t, nil)
 	resp, body := e.do(t, mustRequest(t, http.MethodPost,
-		e.ts.URL+"/api/v1/projects/idem/launches",
+		e.ts.URL+"/api/v1/projects/idem/testruns",
 		strings.NewReader(`{"external_ref":"idem#1","title":"once"}`)))
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("first create = %d: %v", resp.StatusCode, body)
 	}
 	firstID := body["id"].(string)
 	resp2, body2 := e.do(t, mustRequest(t, http.MethodPost,
-		e.ts.URL+"/api/v1/projects/idem/launches",
+		e.ts.URL+"/api/v1/projects/idem/testruns",
 		strings.NewReader(`{"external_ref":"idem#1","title":"again"}`)))
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("idempotent re-create = %d, want 200: %v", resp2.StatusCode, body2)
@@ -1285,8 +1285,8 @@ func TestCreateLaunchIdempotentSecondCall200(t *testing.T) {
 	if body2["id"] != firstID {
 		t.Fatalf("re-create id = %v, want %s", body2["id"], firstID)
 	}
-	if launches := queryStrings(t, e, `SELECT id FROM launches WHERE external_ref = 'idem#1'`); len(launches) != 1 {
-		t.Fatalf("launch rows = %d, want 1", len(launches))
+	if testRuns := queryStrings(t, e, `SELECT id FROM testruns WHERE external_ref = 'idem#1'`); len(testRuns) != 1 {
+		t.Fatalf("testRun rows = %d, want 1", len(testRuns))
 	}
 }
 
@@ -1301,7 +1301,7 @@ func TestUploadBodyCap413(t *testing.T) {
 		big[i] = 'x'
 	}
 	resp, body := e.postMultipart(t, "/api/v1/projects/caps/uploads",
-		map[string][]byte{"big.bin": big}, map[string]string{"X-Launch-Ref": "cap#1"})
+		map[string][]byte{"big.bin": big}, map[string]string{"X-Testrun-Ref": "cap#1"})
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("over-cap multipart = %d, want 413: %v", resp.StatusCode, body)
 	}
@@ -1318,7 +1318,7 @@ func TestMultipartPartsCap413(t *testing.T) {
 		"a.json": []byte("{}"), "b.json": []byte("{}"), "c.json": []byte("{}"), "d.json": []byte("{}"),
 	}
 	resp, body := e.postMultipart(t, "/api/v1/projects/caps/uploads", files,
-		map[string]string{"X-Launch-Ref": "cap#2"})
+		map[string]string{"X-Testrun-Ref": "cap#2"})
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("over-parts multipart = %d, want 413: %v", resp.StatusCode, body)
 	}
@@ -1333,7 +1333,7 @@ func TestPerFileCap413(t *testing.T) {
 	})
 	resp, body := e.postMultipart(t, "/api/v1/projects/caps/uploads",
 		map[string][]byte{"big.bin": bytes.Repeat([]byte("y"), 4096)},
-		map[string]string{"X-Launch-Ref": "cap#3"})
+		map[string]string{"X-Testrun-Ref": "cap#3"})
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("per-file over-cap = %d, want 413: %v", resp.StatusCode, body)
 	}
@@ -1354,7 +1354,7 @@ func TestZipBombGuard413(t *testing.T) {
 		"e3.bin": bytes.Repeat([]byte("c"), 48<<10),
 	}
 	resp, body := e.postZip(t, "/api/v1/projects/caps/uploads", buildZip(t, entries),
-		map[string]string{"X-Launch-Ref": "cap#4"})
+		map[string]string{"X-Testrun-Ref": "cap#4"})
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("zip bomb = %d, want 413: %v", resp.StatusCode, body)
 	}
@@ -1369,13 +1369,13 @@ func TestFilesZipReportInlineDisposition(t *testing.T) {
 	e := newEnv(t, nil)
 	resp, body := e.postMultipart(t, "/api/v1/projects/zipserv/uploads?live=1",
 		map[string][]byte{"report.zip": []byte("PK\x03\x04not-really-a-zip")},
-		map[string]string{"X-Launch-Ref": "zipserv#1"})
+		map[string]string{"X-Testrun-Ref": "zipserv#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
-	launchID := body["launchId"].(string)
+	testRunID := body["testrunId"].(string)
 	resp2, _ := e.do(t, mustRequest(t, http.MethodGet,
-		e.ts.URL+fmt.Sprintf("/files/p/zipserv/l/%s/raw/report.zip", launchID), nil))
+		e.ts.URL+fmt.Sprintf("/files/p/zipserv/l/%s/raw/report.zip", testRunID), nil))
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("get zip = %d", resp2.StatusCode)
 	}
@@ -1406,7 +1406,7 @@ func TestTransformFailOpenRecordsSkipFlag(t *testing.T) {
 	})
 	files := junitFixture(t, "junit-basic.xml")
 	resp, body := e.postMultipart(t, "/api/v1/projects/tf/uploads", files,
-		map[string]string{"X-Launch-Ref": "tf#1"})
+		map[string]string{"X-Testrun-Ref": "tf#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("fail-open upload = %d: %v", resp.StatusCode, body)
 	}
@@ -1430,24 +1430,24 @@ func TestTransformFailClosedAbortsIndexing(t *testing.T) {
 	})
 	files := junitFixture(t, "junit-basic.xml")
 	resp, body := e.postMultipart(t, "/api/v1/projects/tf2/uploads", files,
-		map[string]string{"X-Launch-Ref": "tf#2"})
+		map[string]string{"X-Testrun-Ref": "tf#2"})
 	if resp.StatusCode != http.StatusConflict {
 		t.Fatalf("fail-closed upload = %d, want 409: %v", resp.StatusCode, body)
 	}
 	if body["error"] != "transform-fail-closed" {
 		t.Fatalf("error code = %v", body["error"])
 	}
-	// Nothing indexed: no launch/batch/registry/result rows survive.
-	launchID := launchIDForRef("tf2", "tf#2")
-	if n := queryStrings(t, e, `SELECT id FROM launches WHERE id = ?`, launchID); len(n) != 0 {
-		t.Fatalf("launch row indexed despite fail-closed abort")
+	// Nothing indexed: no testRun/batch/registry/result rows survive.
+	testRunID := testRunIDForRef("tf2", "tf#2")
+	if n := queryStrings(t, e, `SELECT id FROM testruns WHERE id = ?`, testRunID); len(n) != 0 {
+		t.Fatalf("testRun row indexed despite fail-closed abort")
 	}
-	if n := queryStrings(t, e, `SELECT id FROM upload_batches WHERE launch_id = ?`, launchID); len(n) != 0 {
+	if n := queryStrings(t, e, `SELECT id FROM upload_batches WHERE testrun_id = ?`, testRunID); len(n) != 0 {
 		t.Fatalf("batch rows indexed despite fail-closed abort")
 	}
 	// Raw storage stays (append-only): the retried unit's bytes are parked.
 	if ok, err := e.store.Exists(context.Background(),
-		fmt.Sprintf("p/tf2/l/%s/raw/junit-basic.xml", launchID)); err != nil || !ok {
+		fmt.Sprintf("p/tf2/l/%s/raw/junit-basic.xml", testRunID)); err != nil || !ok {
 		t.Fatalf("raw bytes missing after fail-closed abort (append-only): exists=%v err=%v", ok, err)
 	}
 }

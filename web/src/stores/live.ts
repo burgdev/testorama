@@ -10,12 +10,12 @@
  * automatically — no client config).
  *
  * ONE CONNECTION, MANY CONSUMERS (add-ui-complete): several views can ride
- * the same stream (the live grid and the launches table both listen to
+ * the same stream (the live grid and the testruns table both listen to
  * project.<id>) — subscribe() registers a consumer with its own topic
  * scope and callbacks; the connection's topic set is the union of all
  * consumers' topics, and the transport runs only while at least one
  * consumer is subscribed. Frames fan out to the consumers whose topics
- * match (project.<id> matches the frame's project, launch.<id> its launch,
+ * match (project.<id> matches the frame's project, testrun.<id> its test run,
  * '*' everything); the arrivals feed stays a global, view-agnostic log.
  *
  * Pause/resume: while paused, frames are tracked (lastEventId advances)
@@ -93,7 +93,7 @@ export class SSEParser {
 export interface ArrivalLine {
   at: number
   event: string
-  launch: string
+  testrun: string
   name?: string
   status?: string
 }
@@ -109,7 +109,7 @@ const SSE_REPROBE_EVERY_POLLS = 5
 
 /** One subscriber on the shared connection. */
 export interface LiveConsumer {
-  /** topic scope: project.<id>, launch.<id>, '*' (frames fan out by match) */
+  /** topic scope: project.<id>, testrun.<id>, '*' (frames fan out by match) */
   topics: string[]
   /** every frame whose topic matches this consumer's scope */
   onEvent?: (ev: LiveEvent) => void
@@ -126,15 +126,15 @@ interface LiveOptions {
 
 /** topicMatch: does a frame belong to a consumer with these topics?
  *  The server already filtered the stream by the connection's union; this
- *  is the per-consumer scoping so a launches-table consumer never reacts
+ *  is the per-consumer scoping so a testruns-table consumer never reacts
  *  to another project's frames. */
 export function topicMatch(topics: string[], ev: LiveEvent): boolean {
   if (topics.length === 0 || topics.includes('*')) return true
   const project = typeof ev.data.project === 'string' ? ev.data.project : ''
-  const launch = typeof ev.data.launch === 'string' ? ev.data.launch : ''
+  const testrun = typeof ev.data.testrun === 'string' ? ev.data.testrun : ''
   return topics.some((t) => {
     if (t === 'project.' + project && project) return true
-    if (t === 'launch.' + launch && launch) return true
+    if (t === 'testrun.' + testrun && testrun) return true
     return false
   })
 }
@@ -253,40 +253,40 @@ export const useLiveStore = defineStore('live', {
         return
       }
       if (this.paused) {
-        if (frame.event !== 'launch.progress') this.arrivalsDropped++
+        if (frame.event !== 'testrun.progress') this.arrivalsDropped++
         return
       }
       this._apply(ev)
     },
 
     _apply(ev: LiveEvent) {
-      const launch = typeof ev.data.launch === 'string' ? ev.data.launch : ''
+      const testrun = typeof ev.data.testrun === 'string' ? ev.data.testrun : ''
       switch (ev.event) {
         case 'result.ingested':
           this.arrivals.unshift({
             at: Date.now(),
             event: ev.event,
-            launch,
+            testrun,
             name: typeof ev.data.name === 'string' ? ev.data.name : undefined,
             status: typeof ev.data.status === 'string' ? ev.data.status : undefined,
           })
           if (this.arrivals.length > MAX_ARRIVALS) this.arrivals.length = MAX_ARRIVALS
           break
-        case 'launch.started':
-        case 'launch.finished':
+        case 'testrun.started':
+        case 'testrun.finished':
         case 'project.activity':
           this.arrivals.unshift({
             at: Date.now(),
             event: ev.event === 'project.activity' ? String(ev.data.kind ?? 'activity') : ev.event,
-            launch: launch || (typeof ev.data.launchId === 'string' ? (ev.data.launchId as string) : ''),
+            testrun: testrun || (typeof ev.data.testrunId === 'string' ? (ev.data.testrunId as string) : ''),
             name: typeof ev.data.title === 'string' ? ev.data.title : undefined,
           })
           if (this.arrivals.length > MAX_ARRIVALS) this.arrivals.length = MAX_ARRIVALS
           // lifecycle transitions need a fresh fetch (counters, cards)
           for (const c of this._consumers) if (topicMatch(c.topics, ev)) c.onResume?.()
           break
-        case 'launch.progress':
-          // counters moved (server coalesces ≤1/s per launch): consumers
+        case 'testrun.progress':
+          // counters moved (server coalesces ≤1/s per test run): consumers
           // patch in place or debounce a true-up; no feed line.
           for (const c of this._consumers) if (topicMatch(c.topics, ev)) c.onEvent?.(ev)
           break
@@ -294,9 +294,9 @@ export const useLiveStore = defineStore('live', {
           break
       }
       // Non-lifecycle frames still fan out to matching consumers (the
-      // launches table keys off launch.started/finished/progress; anything
+      // testruns table keys off testrun.started/finished/progress; anything
       // new needs no store change).
-      if (ev.event !== 'launch.progress') {
+      if (ev.event !== 'testrun.progress') {
         for (const c of this._consumers) if (topicMatch(c.topics, ev)) c.onEvent?.(ev)
       }
     },

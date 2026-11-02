@@ -35,7 +35,7 @@ func TestParseBasics(t *testing.T) {
 		{"name=='hello;world'", `name == hello;world`},
 		{`name=="quo\"te"`, `name == quo"te`},
 		{"lifecycle==finished;verdict==failed", `(lifecycle == finished) AND (verdict == failed)`},
-		{"launch.branch==main", `launch.branch == main`},
+		{"testrun.branch==main", `testrun.branch == main`},
 	}
 	for _, c := range cases {
 		got := render(parse(t, c.in))
@@ -110,14 +110,14 @@ func TestParseEmpty(t *testing.T) {
 	}
 }
 
-// compileFor compiles against the launch registry and returns the SQL.
+// compileFor compiles against the testRun registry and returns the SQL.
 func compileFor(t *testing.T, filter string) (string, []any) {
 	t.Helper()
 	ast, err := ParseFilter(filter)
 	if err != nil {
 		t.Fatalf("parse %q: %v", filter, err)
 	}
-	sqlStr, args, err := compileFilter(ast, resolveLaunch)
+	sqlStr, args, err := compileFilter(ast, resolveTestRun)
 	if err != nil {
 		t.Fatalf("compile %q: %v", filter, err)
 	}
@@ -158,7 +158,7 @@ func TestCompilePropertyInnerJoinEveryOperator(t *testing.T) {
 	// EXISTS, never OR IS NULL.
 	for _, f := range []string{"branch==main", "branch!=main", "branch=out=(dev)", "branch=gt=abc"} {
 		sqlStr, _ := compileFor(t, f)
-		if !strings.HasPrefix(sqlStr, "EXISTS (SELECT 1 FROM launch_properties p") {
+		if !strings.HasPrefix(sqlStr, "EXISTS (SELECT 1 FROM testrun_properties p") {
 			t.Errorf("%q should compile to EXISTS, got %q", f, sqlStr)
 		}
 		if strings.Contains(sqlStr, "IS NULL") {
@@ -166,7 +166,7 @@ func TestCompilePropertyInnerJoinEveryOperator(t *testing.T) {
 		}
 	}
 	sqlStr, args := compileFor(t, "branch==main")
-	if sqlStr != "EXISTS (SELECT 1 FROM launch_properties p WHERE p.launch_id = l.id AND p.key = ? AND p.value = ?)" {
+	if sqlStr != "EXISTS (SELECT 1 FROM testrun_properties p WHERE p.testrun_id = l.id AND p.key = ? AND p.value = ?)" {
 		t.Errorf("unexpected property SQL: %q", sqlStr)
 	}
 	if args[0] != "branch" || args[1] != "main" {
@@ -205,19 +205,19 @@ func TestCompileDateExpansion(t *testing.T) {
 		t.Errorf("day range = %v..%v", args[0], args[1])
 	}
 	// Date fields reject in/out (guidance to ranges).
-	if _, _, err := compileFilter(parse(t, "start=in=(2026-09-01,2026-09-02)"), resolveLaunch); err == nil {
+	if _, _, err := compileFilter(parse(t, "start=in=(2026-09-01,2026-09-02)"), resolveTestRun); err == nil {
 		t.Errorf("date =in= should be rejected")
 	}
 }
 
 func TestCompileVocabValidation(t *testing.T) {
-	if _, _, err := compileFilter(parse(t, "lifecycle==exploded"), resolveLaunch); err == nil {
+	if _, _, err := compileFilter(parse(t, "lifecycle==exploded"), resolveTestRun); err == nil {
 		t.Errorf("invalid lifecycle should 400")
 	}
-	if _, _, err := compileFilter(parse(t, "verdict==green"), resolveLaunch); err == nil {
+	if _, _, err := compileFilter(parse(t, "verdict==green"), resolveTestRun); err == nil {
 		t.Errorf("invalid verdict should 400")
 	}
-	if _, _, err := compileFilter(parse(t, "failed==many"), resolveLaunch); err == nil {
+	if _, _, err := compileFilter(parse(t, "failed==many"), resolveTestRun); err == nil {
 		t.Errorf("non-numeric counter value should 400")
 	}
 }
@@ -229,7 +229,7 @@ func TestCompileInListGuard(t *testing.T) {
 	}
 	filter := "branch=in=(" + strings.Join(vals, ",") + ")"
 	ast := parse(t, filter)
-	_, _, err := compileFilter(ast, resolveLaunch)
+	_, _, err := compileFilter(ast, resolveTestRun)
 	if err == nil {
 		t.Fatal("1001-value =in= must be rejected")
 	}
@@ -238,13 +238,13 @@ func TestCompileInListGuard(t *testing.T) {
 	}
 	vals = vals[:1000]
 	filter = "branch=in=(" + strings.Join(vals, ",") + ")"
-	if _, _, err := compileFilter(parse(t, filter), resolveLaunch); err != nil {
+	if _, _, err := compileFilter(parse(t, filter), resolveTestRun); err != nil {
 		t.Fatalf("1000-value =in= must pass: %v", err)
 	}
 }
 
 func TestCursorRoundtrip(t *testing.T) {
-	cols, fp, aerr := parseOrder([]string{"failed:desc"}, resolveLaunch, "created", "desc")
+	cols, fp, aerr := parseOrder([]string{"failed:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -275,7 +275,7 @@ func TestCursorRoundtrip(t *testing.T) {
 // spelled out because Postgres defaults differ — the keyset tupleWhere
 // matches SQLite's placement on both dialects.
 func TestOrderClauseNullsPlacement(t *testing.T) {
-	cols, _, aerr := parseOrder([]string{"finished:asc", "failed:desc"}, resolveLaunch, "created", "desc")
+	cols, _, aerr := parseOrder([]string{"finished:asc", "failed:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -286,7 +286,7 @@ func TestOrderClauseNullsPlacement(t *testing.T) {
 		t.Fatalf("orderClause = %q, want %q", got, want)
 	}
 
-	cols, _, aerr = parseOrder([]string{"finished:desc"}, resolveLaunch, "created", "desc")
+	cols, _, aerr = parseOrder([]string{"finished:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -297,7 +297,7 @@ func TestOrderClauseNullsPlacement(t *testing.T) {
 
 // TestOrderIDDefaultsAsc pins `order=id` → explicit ASC (no hidden DESC flip).
 func TestOrderIDDefaultsAsc(t *testing.T) {
-	cols, fp, aerr := parseOrder([]string{"id"}, resolveLaunch, "created", "desc")
+	cols, fp, aerr := parseOrder([]string{"id"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -309,7 +309,7 @@ func TestOrderIDDefaultsAsc(t *testing.T) {
 // TestTupleWhereNullSemantics pins the keyset predicate shapes for nullable
 // order columns — the SQLite-placement contract on both dialects.
 func TestTupleWhereNullSemantics(t *testing.T) {
-	cols, _, aerr := parseOrder([]string{"finished:desc"}, resolveLaunch, "created", "desc")
+	cols, _, aerr := parseOrder([]string{"finished:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -332,7 +332,7 @@ func TestTupleWhereNullSemantics(t *testing.T) {
 		t.Fatalf("desc null cursor: %s", got)
 	}
 	// ASC, NULL cursor: NULL group tail + every non-NULL.
-	cols, _, aerr = parseOrder([]string{"finished:asc"}, resolveLaunch, "created", "desc")
+	cols, _, aerr = parseOrder([]string{"finished:asc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -346,7 +346,7 @@ func TestTupleWhereNullSemantics(t *testing.T) {
 // TestBadCursorMessageOrderOnly: the fingerprint covers the order only, so
 // the mismatch error must say "order", not bind it to the filter.
 func TestBadCursorMessageOrderOnly(t *testing.T) {
-	_, fp, aerr := parseOrder([]string{"created:desc"}, resolveLaunch, "created", "desc")
+	_, fp, aerr := parseOrder([]string{"created:desc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
 	}
@@ -358,7 +358,7 @@ func TestBadCursorMessageOrderOnly(t *testing.T) {
 	if aerr == nil || !strings.Contains(aerr.Message, "malformed") {
 		t.Fatalf("garbage cursor: %v", aerr)
 	}
-	_, otherFp, aerr := parseOrder([]string{"created:asc"}, resolveLaunch, "created", "desc")
+	_, otherFp, aerr := parseOrder([]string{"created:asc"}, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		t.Fatal(aerr)
 	}

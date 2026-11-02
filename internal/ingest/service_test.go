@@ -164,9 +164,9 @@ func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
 
 	var cntFailed, cntPassed, cntFlaky int
 	if err := s.db.Read.QueryRowContext(context.Background(), s.db.Rebind(
-		`SELECT cnt_failed, cnt_passed, cnt_flaky FROM launches WHERE id = ?`), res.LaunchID).Scan(
+		`SELECT cnt_failed, cnt_passed, cnt_flaky FROM testruns WHERE id = ?`), res.TestRunID).Scan(
 		&cntFailed, &cntPassed, &cntFlaky); err != nil {
-		t.Fatalf("launch counters: %v", err)
+		t.Fatalf("testRun counters: %v", err)
 	}
 	if cntFailed != 1 || cntPassed != 0 {
 		t.Errorf("verdict counters = failed %d passed %d, want 1/0 — the NEWER (failed) attempt is authoritative", cntFailed, cntPassed)
@@ -183,7 +183,7 @@ func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
 	}
 	var rows []row
 	r, err := s.db.Read.QueryContext(context.Background(), s.db.Rebind(
-		`SELECT filename, status, seq, retry_of FROM test_results WHERE launch_id = ? ORDER BY seq`), res.LaunchID)
+		`SELECT filename, status, seq, retry_of FROM test_results WHERE testrun_id = ? ORDER BY seq`), res.TestRunID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
 	}
 	var latest string
 	if err := s.db.Read.QueryRowContext(context.Background(), s.db.Rebind(
-		`SELECT filename FROM test_results WHERE launch_id = ? AND is_latest = 1`), res.LaunchID).Scan(&latest); err != nil {
+		`SELECT filename FROM test_results WHERE testrun_id = ? AND is_latest = 1`), res.TestRunID).Scan(&latest); err != nil {
 		t.Fatalf("latest row: %v", err)
 	}
 	if latest != "aa-new-result.json" {
@@ -220,9 +220,9 @@ func TestIngestSameBatchRetriesOrderByTime(t *testing.T) {
 }
 
 // TestIngestFilePropsReuploadUpdates: environment.properties re-uploads
-// must UPDATE source=file launch properties in place (ON CONFLICT DO
-// UPDATE). A CI retry reusing the launch ref re-sends the file with the
-// new ci.exit_code — with DO NOTHING the launch kept attempt 1's value
+// must UPDATE source=file testRun properties in place (ON CONFLICT DO
+// UPDATE). A CI retry reusing the testRun ref re-sends the file with the
+// new ci.exit_code — with DO NOTHING the testRun kept attempt 1's value
 // forever, so the retry's real outcome never showed in property filters.
 func TestIngestFilePropsReuploadUpdates(t *testing.T) {
 	s := newBareService(t)
@@ -245,17 +245,17 @@ func TestIngestFilePropsReuploadUpdates(t *testing.T) {
 	// Attempt 1 fails (exit 7); attempt 2 (same ref) passes (exit 0).
 	res1 := upload(envProps("7"))
 	res2 := upload(envProps("0"))
-	if res2.LaunchID != res1.LaunchID {
-		t.Fatalf("same external ref reused launch %s, got %s", res1.LaunchID, res2.LaunchID)
+	if res2.TestRunID != res1.TestRunID {
+		t.Fatalf("same external ref reused testRun %s, got %s", res1.TestRunID, res2.TestRunID)
 	}
 
 	propValue := func(key, source string) string {
 		t.Helper()
 		var v string
 		if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT value FROM launch_properties WHERE launch_id = ? AND key = ? AND source = ?`),
-			res1.LaunchID, key, source).Scan(&v); err != nil {
-			t.Fatalf("launch_property %s (%s): %v", key, source, err)
+			`SELECT value FROM testrun_properties WHERE testrun_id = ? AND key = ? AND source = ?`),
+			res1.TestRunID, key, source).Scan(&v); err != nil {
+			t.Fatalf("testrun_property %s (%s): %v", key, source, err)
 		}
 		return v
 	}
@@ -266,11 +266,11 @@ func TestIngestFilePropsReuploadUpdates(t *testing.T) {
 		t.Errorf("ci.duration_ms after re-upload = %q, want the fresh value", got)
 	}
 
-	// One row per (launch, key, source): the update must not duplicate.
+	// One row per (testRun, key, source): the update must not duplicate.
 	var n int
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT COUNT(*) FROM launch_properties WHERE launch_id = ? AND key = 'ci.exit_code'`),
-		res1.LaunchID).Scan(&n); err != nil {
+		`SELECT COUNT(*) FROM testrun_properties WHERE testrun_id = ? AND key = 'ci.exit_code'`),
+		res1.TestRunID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 1 {

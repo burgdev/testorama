@@ -2,7 +2,7 @@
 
 The `testorama testo` subcommands are the human lane over the public v1
 API: one binary, no extra tooling. `testo run` wraps a whole test command
-(the primary CI entry), the query family reads launches/cases/defects, and
+(the primary CI entry), the query family reads test runs/testcases/defects, and
 the triage actions (mute, confirm, dismiss) work the same queue the web UI
 shows.
 
@@ -14,24 +14,24 @@ without `NO_COLOR`.
 ## `testo run` — the primary CI entry
 
 `testo run` mirrors Allure TestOps' `allurectl watch -- <cmd>`: it creates
-a launch, watches your results directory with live uploads while the
-command runs, then finishes the launch carrying the command's **exit code
+a test run, watches your results directory with live uploads while the
+command runs, then finishes the test run carrying the command's **exit code
 and duration**. The wrapped command is opaque — uv, poetry, npm, pytest,
 make, a shell script — and its environment is never touched (Testorama
 never sources virtualenvs or injects toolchain variables).
 
 ```console
 $ testorama testo run --api-url http://testorama:8080 --project acme \
-    --launch-ref "ci#42" --results-dir allure-results -- uv run pytest
+    --testrun-ref "ci#42" --results-dir allure-results -- uv run pytest
 ```
 
 - Results upload **live** while the suite runs (`--live` is the default;
   `--live=false` batches everything at the end).
 - The command's stdio streams through untouched — its own output, exit
   codes and signals behave exactly as without the wrapper.
-- On exit, the launch is finished with the exit code and wall duration
-  recorded as the launch properties `ci.exit_code` / `ci.duration_ms`
-  (filterable like any launch property, e.g. `ci.exit_code!=0`).
+- On exit, the test run is finished with the exit code and wall duration
+  recorded as the test run properties `ci.exit_code` / `ci.duration_ms`
+  (filterable like any test run property, e.g. `ci.exit_code!=0`).
 - **`testo run` exits with the wrapped command's exit code** (128+signal
   when it was killed), so CI gates on the suite. `SIGINT`/`SIGTERM` are
   forwarded to the command, then the tail flushes and the finish preserves
@@ -41,17 +41,17 @@ $ testorama testo run --api-url http://testorama:8080 --project acme \
   have their own 2-minute budget, independent of `--grace`.
 - If the upload/finish flow itself fails after the command ran (server
   gone at finish time), `testo run` exits 1 with the error instead of the
-  command's code. A signal during launch creation (before anything ran)
-  also exits 1 with `interrupted during launch creation`.
-- A CI **retry reusing the same `--launch-ref`** is detected: results
-  append to the existing launch, a `reuse` event is printed, and the
+  command's code. A signal during test run creation (before anything ran)
+  also exits 1 with `interrupted during test run creation`.
+- A CI **retry reusing the same `--testrun-ref`** is detected: results
+  append to the existing test run, a `reuse` event is printed, and the
   re-uploaded `environment.properties` **supersedes** attempt 1's
   `ci.exit_code` — property filters reflect the LAST attempt.
-- `--format json` prints one event object per line (`launch`, `reuse`,
+- `--format json` prints one event object per line (`test run`, `reuse`,
   `batch`, `heartbeat`, `signal`, `finish`, `exit`) for CI logging.
 
 Connection flags mirror `watch`/`upload` (`--api-url`, `--project`,
-`--api-key`, with `TESTORAMA_*` env fallbacks); `--launch-ref` defaults to
+`--api-key`, with `TESTORAMA_*` env fallbacks); `--testrun-ref` defaults to
 `run-<timestamp>`. Batch tuning (`--debounce`, `--settle`, `--batch-files`,
 `--batch-wait`, `--poll`) and `--heartbeat` mirror `watch`.
 
@@ -59,24 +59,24 @@ Connection flags mirror `watch`/`upload` (`--api-url`, `--project`,
 
 | Command | What it shows |
 | --- | --- |
-| `testo launches [--filter RSQL]` | launch list with verdicts and counters |
-| `testo launch <id> [--results] [--failed-only]` | one launch (plus its results) |
+| `testo testruns [--filter RSQL]` | test run list with verdicts and counters |
+| `testo test run <id> [--results] [--failed-only]` | one test run (plus its results) |
 | `testo cases [--filter] [--flaky] [--muted]` | case list with runs/status/stats |
 | `testo case <name> [--history] [--window 30d]` | one case; history + flaky share |
 | `testo defects [--state …] [--category …]` | defect queues by state/category |
 | `testo mute <case> --reason <text> [--until 7d]` | mute a case (expiry optional) |
 | `testo unmute <case>` | lift a case's mutes |
 | `testo triage [--confirm <id>] [--dismiss <id>]` | the suggestion queue + actions |
-| `testo properties [--keys]` | discovered launch properties (filter building) |
+| `testo properties [--keys]` | discovered test run properties (filter building) |
 
 Case names resolve by name, full name, stable key or id — whatever you
 type. `--flaky`/`--muted` are shorthands for the equivalent RSQL
 (`flaky==true`, `muted==true`); combine them with `--filter` (both AND).
 
 ```console
-$ testorama testo launches --api-url http://localhost:8080 --project demo
-launches — project demo
-launch            verdict  life      p/f/b/s/t  flaky  age
+$ testorama testo testruns --api-url http://localhost:8080 --project demo
+test runs — project demo
+test run            verdict  life      p/f/b/s/t  flaky  age
 nightly#42        failed   finished  2/1/0/0/3  1      4m
 nightly#41        passed   finished  3/0/0/0/3  0      1d
 
@@ -117,8 +117,8 @@ the defect is fixed).
 
 - `--json` on any query command prints **the API's JSON verbatim** — the
   schema is the public v1 API, never a CLI re-encoding, so jq pipelines
-  and version pinning behave predictably. `testo launch <id> --results
-  --json` prints `{"launch": …, "results": …}`, both verbatim documents.
+  and version pinning behave predictably. `testo test run <id> --results
+  --json` prints `{"test run": …, "results": …}`, both verbatim documents.
 - Non-TTY output (pipes, files, CI) is plain: no colors, no borders,
   aligned columns. `NO_COLOR` produces byte-identical output to a pipe —
   assert it in your own scripts safely.

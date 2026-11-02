@@ -41,7 +41,7 @@ type Route struct {
 
 // routeSpec matches path segments: literals or "{name}" params.
 type routeSpec struct {
-	segs   []string // literal segment or "{project}"/"{launch}"/"{id}"
+	segs   []string // literal segment or "{project}"/"{testRun}"/"{id}"
 	method string
 	route  Route
 }
@@ -68,28 +68,28 @@ func buildSpecs() []routeSpec {
 	proj := func(rest ...string) []string {
 		return append(append(append([]string{}, api...), "projects", pProject), rest...)
 	}
-	launch := func(rest ...string) []string {
-		return append(append(proj(), "launches", "{launch}"), rest...)
+	testRun := func(rest ...string) []string {
+		return append(append(proj(), "testruns", "{testRun}"), rest...)
 	}
 	return []routeSpec{
 		sp(http.MethodGet, Scope{}, KindPublic, "api", "v1", "health"),
 
-		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, proj("launches")), // CI lane: create launch by external_ref
-		spSegs(http.MethodGet, Scope{"launches", "read"}, KindProject, proj("launches")),
-		spSegs(http.MethodGet, Scope{"launches", "read"}, KindProject, launch()),
-		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("uploads")),
-		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, launch("results")),
-		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("results")),
-		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, launch("results", "{result}", "attachments")), // result attachment listing (add-ui-complete)
-		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("finish")),                           // agent finishes its CI launch
-		spSegs(http.MethodPost, Scope{"launches", "write"}, KindProject, launch("close")),                           // management: finished → closed
-		spSegs(http.MethodDelete, Scope{"launches", "write"}, KindProject, launch("storage")),
-		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, launch("heartbeat")), // agent liveness
-		spSegs(http.MethodGet, Scope{"launches", "read"}, KindProject, launch("report")),     // report viewer status (add-reports)
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, proj("testruns")), // CI lane: create testRun by external_ref
+		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("testruns")),
+		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun()),
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("uploads")),
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results")),
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("results")),
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "{result}", "attachments")), // result attachment listing (add-ui-complete)
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("finish")),                           // agent finishes its CI testRun
+		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("close")),                           // management: finished → closed
+		spSegs(http.MethodDelete, Scope{"testruns", "write"}, KindProject, testRun("storage")),
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("heartbeat")), // agent liveness
+		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun("report")),     // report viewer status (add-reports)
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, proj("uploads")),
 
-		spSegs(http.MethodGet, Scope{"cases", "read"}, KindProject, proj("cases")),
-		spSegs(http.MethodGet, Scope{"cases", "read"}, KindProject, proj("cases", "{case}", "results")),
+		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases")),
+		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases", "{case}", "results")),
 		spSegs(http.MethodGet, Scope{"properties", "read"}, KindProject, proj("properties")),
 		spSegs(http.MethodGet, Scope{"facets", "read"}, KindProject, proj("facets")),
 
@@ -122,7 +122,7 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"mutes", "write"}, KindProject, proj("mutes")),
 		spSegs(http.MethodDelete, Scope{"mutes", "write"}, KindProject, proj("mutes", "{id}")),
 		spSegs(http.MethodGet, Scope{"links", "read"}, KindProject, proj("links")),
-		spSegs(http.MethodGet, Scope{"links", "read"}, KindProject, proj("cases", "{case}", "prefill")),
+		spSegs(http.MethodGet, Scope{"links", "read"}, KindProject, proj("testcases", "{case}", "prefill")),
 
 		spSegs(http.MethodGet, Scope{"filters", "read"}, KindProject, proj("filters")),
 		spSegs(http.MethodPost, Scope{"filters", "write"}, KindProject, proj("filters")),
@@ -174,7 +174,7 @@ func ResolveRoute(method, path string) (Route, string, bool) {
 				switch want {
 				case pProject:
 					project = segs[i]
-				case "{launch}", "{case}", "{fid}", "{sid}", "{result}", pID, "{name}":
+				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", pID, "{name}":
 					// opaque ids — matched, not captured here
 				default:
 					if want != segs[i] {

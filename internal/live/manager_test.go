@@ -18,7 +18,7 @@ func TestSubscribeStarMixedWithExplicitIsScoped(t *testing.T) {
 		{[]string{"*", "", "project.mine"}, []string{"mine"}}, // empty part dropped
 	} {
 		sub := m.Subscribe(shape.topics, "")
-		if sub.matches(Frame{ProjectID: "foreign", Event: "launch.started"}) {
+		if sub.matches(Frame{ProjectID: "foreign", Event: "testrun.started"}) {
 			t.Fatalf("Subscribe(%q) matched a FOREIGN project frame — mixed star set widened to match-all", shape.topics)
 		}
 		for _, own := range shape.owns {
@@ -52,17 +52,17 @@ func TestSubscribeEmptyTopicsMatchesAll(t *testing.T) {
 
 func TestSubscribeExplicitTopicsStayScoped(t *testing.T) {
 	m := New(nil, Options{})
-	sub := m.Subscribe([]string{"project.a", "launch.l1"}, "")
+	sub := m.Subscribe([]string{"project.a", "testrun.l1"}, "")
 	if sub.matches(Frame{ProjectID: "b"}) {
 		t.Fatal("explicit-only set matched a foreign project frame")
 	}
-	if sub.matches(Frame{LaunchID: "l2"}) {
-		t.Fatal("explicit-only set matched an unsubscribed launch")
+	if sub.matches(Frame{TestRunID: "l2"}) {
+		t.Fatal("explicit-only set matched an unsubscribed testRun")
 	}
 	if !sub.matches(Frame{ProjectID: "a"}) {
 		t.Fatal("explicit project topic did not match its own project")
 	}
-	if !sub.matches(Frame{LaunchID: "l1"}) {
-		t.Fatal("explicit launch topic did not match its own launch")
+	if !sub.matches(Frame{TestRunID: "l1"}) {
+		t.Fatal("explicit testRun topic did not match its own testRun")
 	}
 }

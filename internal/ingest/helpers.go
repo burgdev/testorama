@@ -16,27 +16,27 @@ import (
 
 // Storage keys (spec 03 layout; paths are opaque to clients).
 
-func rawKey(projectID, launchID, name string, version int) string {
+func rawKey(projectID, testRunID, name string, version int) string {
 	if version <= 1 {
-		return fmt.Sprintf("p/%s/l/%s/raw/%s", projectID, launchID, name)
+		return fmt.Sprintf("p/%s/l/%s/raw/%s", projectID, testRunID, name)
 	}
 	// Changed content → new immutable raw version, suffix -v2, -v3, … —
 	// URL-safe for the /files/{ref} serving path (spec 02/03).
-	return fmt.Sprintf("p/%s/l/%s/raw/%s-v%d", projectID, launchID, name, version)
+	return fmt.Sprintf("p/%s/l/%s/raw/%s-v%d", projectID, testRunID, name, version)
 }
 
-func quarantineKey(projectID, launchID, name string) string {
-	return fmt.Sprintf("p/%s/l/%s/quarantine/%s", projectID, launchID, name)
+func quarantineKey(projectID, testRunID, name string) string {
+	return fmt.Sprintf("p/%s/l/%s/quarantine/%s", projectID, testRunID, name)
 }
 
 func blobKey(hash string) string { return "blobs/" + hash }
 
-// Deterministic ids: launches derive from (project, external_ref), cases from
-// (project, stable key), results from (launch, filename, occurrence) — so a
+// Deterministic ids: testRuns derive from (project, external_ref), cases from
+// (project, stable key), results from (testRun, filename, occurrence) — so a
 // future rebuild of the index from raw storage lands on identical ids
 // (spec 03 rebuild parity).
 
-func launchIDFor(projectID, externalRef string) string {
+func testRunIDFor(projectID, externalRef string) string {
 	return "l" + hash24(projectID+"\x00"+externalRef)
 }
 
@@ -44,8 +44,8 @@ func caseIDFor(projectID, stableKey string) string {
 	return "c" + hash24(projectID+"\x00"+stableKey)
 }
 
-func resultIDFor(launchID, filename string, occurrence int) string {
-	return "r" + hash24(fmt.Sprintf("%s\x00%s\x00%d", launchID, filename, occurrence))
+func resultIDFor(testRunID, filename string, occurrence int) string {
+	return "r" + hash24(fmt.Sprintf("%s\x00%s\x00%d", testRunID, filename, occurrence))
 }
 
 func hash24(s string) string {
@@ -183,13 +183,13 @@ func sniffMime(b []byte) string {
 	return ""
 }
 
-// chainJSON records the declared transform chain per launch (spec 02).
+// chainJSON records the declared transform chain per testRun (spec 02).
 func chainJSON(ts []Transform) string {
 	b, _ := json.Marshal(chainFrom(ts))
 	return string(b)
 }
 
-// firstNormalizer picks the batch's format@version for the launch row.
+// firstNormalizer picks the batch's format@version for the testRun row.
 func firstNormalizer(results []model.Result) string {
 	for _, r := range results {
 		if r.Normalizer != "" {

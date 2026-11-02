@@ -4,11 +4,11 @@
 TBD - created by archiving change add-reports. Update Purpose after archive.
 ## Requirements
 ### Requirement: Embedded Allure viewer
-The system SHALL serve a vendored, pinned Allure 3 Awesome shell at a per-launch route and
+The system SHALL serve a vendored, pinned Allure 3 Awesome shell at a per-test run route and
 synthesize every data file it fetches from storage/DB, with no report build step anywhere.
 
 #### Scenario: Open embedded report
-- **WHEN** a user opens the Report tab of a launch that has results
+- **WHEN** a user opens the Report tab of a test run that has results
 - **THEN** the vendored Awesome viewer renders inside the app with correct widgets, test
   cases, attachments, and synthesized history per the project's policy
 
@@ -26,5 +26,5 @@ allure2 CLI builds); embedded and link modes coexist per project.
 
 #### Scenario: Allure 2 report via link
 - **WHEN** a project sets report.mode=link with a report_url to an allure2 build
-- **THEN** the launch links out and nothing is synthesized
+- **THEN** the test run links out and nothing is synthesized
 

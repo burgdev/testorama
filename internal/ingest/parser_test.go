@@ -65,7 +65,7 @@ func TestParseAllure2UnknownStatusTolerated(t *testing.T) {
 }
 
 // TestParseExecutor checks the PoC-proven external_ref default
-// (CI job + build order) and executor-derived launch properties.
+// (CI job + build order) and executor-derived testRun properties.
 func TestParseExecutor(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "allure2", "executor.json"))
 	if err != nil {
@@ -109,7 +109,7 @@ func TestParseEnvironmentProperties(t *testing.T) {
 }
 
 // TestParseJUnitBasic pins the normative dialect mapping: failure→failed,
-// error→broken, skipped→skipped, else passed; suite properties become launch
+// error→broken, skipped→skipped, else passed; suite properties become testRun
 // properties; the offset-less timestamp is UTC.
 func TestParseJUnitBasic(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "junit", "junit-basic.xml"))
@@ -136,11 +136,11 @@ func TestParseJUnitBasic(t *testing.T) {
 		t.Errorf("failure/error messages not extracted: %+v", out.Results)
 	}
 	propMap := map[string]string{}
-	for _, p := range out.LaunchProps {
+	for _, p := range out.TestRunProps {
 		propMap[p.Key] = p.Value
 	}
 	if propMap["branch"] != "feature/login" || propMap["env"] != "staging" {
-		t.Errorf("launch props = %v", out.LaunchProps)
+		t.Errorf("testRun props = %v", out.TestRunProps)
 	}
 	// Offset-less "2026-01-02T03:04:05" parsed as UTC.
 	if out.StartedMs == 0 {
@@ -199,8 +199,8 @@ func TestParseJUnitNested(t *testing.T) {
 	if out.Results[0].FullName != "auth token.refreshes before expiry" {
 		t.Errorf("fullName = %q", out.Results[0].FullName)
 	}
-	if out.LaunchProps[0].Key != "node" {
-		t.Errorf("launch props = %v", out.LaunchProps)
+	if out.TestRunProps[0].Key != "node" {
+		t.Errorf("testRun props = %v", out.TestRunProps)
 	}
 }
 

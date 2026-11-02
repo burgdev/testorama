@@ -3,7 +3,7 @@ package triage
 import "testing"
 
 // Focused tests for the scope-matching evaluator (point evaluation over
-// one launch's props — the subset defect scopes need, spec 12 step 2).
+// one testRun's props — the subset defect scopes need, spec 12 step 2).
 func TestMatchProps(t *testing.T) {
 	props := map[string]string{"branch": "main", "env": "staging", "stage": "2"}
 	cases := []struct {

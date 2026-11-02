@@ -37,12 +37,12 @@ func attemptsOf(t *testing.T, snap *reports.Snapshot) (latest, failed *reports.R
 
 func TestResultSnapshotShape(t *testing.T) {
 	e := newReportEnv(t)
-	launch := e.seed("res", "run-1", "main", false)
+	testRun := e.seed("res", "run-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)
-	snap := e.build(launch)
+	snap := e.build(testRun)
 	latest, failed := attemptsOf(t, snap)
 
-	rs, err := syn.ResultSnapshotFor(e.ctx, "", launch, latest.ID)
+	rs, err := syn.ResultSnapshotFor(e.ctx, "", testRun, latest.ID)
 	if err != nil {
 		t.Fatalf("ResultSnapshotFor: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestResultSnapshotShape(t *testing.T) {
 			continue
 		}
 		if v, ok := stat[st]; ok && v != 0 {
-			t.Errorf("per-result statistic leaks launch-wide %s=%d", st, v)
+			t.Errorf("per-result statistic leaks testRun-wide %s=%d", st, v)
 		}
 	}
 
@@ -120,7 +120,7 @@ func TestResultSnapshotShape(t *testing.T) {
 
 	// Retry-first view: opening the FAILED first attempt also works; the
 	// leaf is that attempt.
-	rs2, err := syn.ResultSnapshotFor(e.ctx, "", launch, failed.ID)
+	rs2, err := syn.ResultSnapshotFor(e.ctx, "", testRun, failed.ID)
 	if err != nil {
 		t.Fatalf("ResultSnapshotFor(retry attempt): %v", err)
 	}
@@ -129,7 +129,7 @@ func TestResultSnapshotShape(t *testing.T) {
 	}
 
 	// Unknown result: the explicit miss, never a fabricated dataset.
-	if _, err := syn.ResultSnapshotFor(e.ctx, "", launch, "no-such-result"); err != reports.ErrResultNotFound {
+	if _, err := syn.ResultSnapshotFor(e.ctx, "", testRun, "no-such-result"); err != reports.ErrResultNotFound {
 		t.Errorf("unknown result err = %v, want ErrResultNotFound", err)
 	}
 }
@@ -142,11 +142,11 @@ func TestResultSnapshotShape(t *testing.T) {
 // group, its attachment hash) must all resolve.
 func TestResultSnapshotGoldenContract(t *testing.T) {
 	e := newReportEnv(t)
-	launch := e.seed("goldres", "run-1", "main", false)
+	testRun := e.seed("goldres", "run-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)
-	snap := e.build(launch)
+	snap := e.build(testRun)
 	latest, _ := attemptsOf(t, snap)
-	rs, err := syn.ResultSnapshotFor(e.ctx, "", launch, latest.ID)
+	rs, err := syn.ResultSnapshotFor(e.ctx, "", testRun, latest.ID)
 	if err != nil {
 		t.Fatalf("ResultSnapshotFor: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestResultSnapshotGoldenContract(t *testing.T) {
 		t.Errorf("case env group: %v", err)
 	}
 	for _, a := range latest.Attachments {
-		rc, _, ok := syn.AttachmentLive(e.ctx, launch, a.Hash)
+		rc, _, ok := syn.AttachmentLive(e.ctx, testRun, a.Hash)
 		if !ok {
 			t.Errorf("attachment %s does not resolve against the per-result snapshot", a.Hash)
 			continue
@@ -212,29 +212,29 @@ func otherCaseID(snap *reports.Snapshot, exclude string) string {
 }
 
 // TestResultSnapshotETag pins the cache discipline: the per-result ETag is
-// distinct from the launch ETag, stable while inputs are unchanged, and
-// moves when the launch's stamp moves (a new attempt bumps result_seq).
+// distinct from the testRun ETag, stable while inputs are unchanged, and
+// moves when the testRun's stamp moves (a new attempt bumps result_seq).
 func TestResultSnapshotETag(t *testing.T) {
 	e := newReportEnv(t)
-	launch := e.seed("etag", "run-1", "main", true) // live: appends allowed
+	testRun := e.seed("etag", "run-1", "main", true) // live: appends allowed
 	syn := reports.NewSynthesizer(e.db, e.st)
-	snap := e.build(launch)
+	snap := e.build(testRun)
 	latest, _ := attemptsOf(t, snap)
 
-	rs, err := syn.ResultSnapshotFor(e.ctx, "", launch, latest.ID)
+	rs, err := syn.ResultSnapshotFor(e.ctx, "", testRun, latest.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	launchSnap, err := syn.SnapshotFor(e.ctx, "", launch)
+	testRunSnap, err := syn.SnapshotFor(e.ctx, "", testRun)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rs.ETag() == launchSnap.ETag() {
-		t.Fatal("per-result ETag must not collide with the launch ETag")
+	if rs.ETag() == testRunSnap.ETag() {
+		t.Fatal("per-result ETag must not collide with the testRun ETag")
 	}
 
 	// Memoized derivation: same inputs → same tag.
-	rs2, err := syn.ResultSnapshotFor(e.ctx, "", launch, latest.ID)
+	rs2, err := syn.ResultSnapshotFor(e.ctx, "", testRun, latest.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,17 +242,17 @@ func TestResultSnapshotETag(t *testing.T) {
 		t.Errorf("per-result ETag unstable across derivations: %s vs %s", rs.ETag(), rs2.ETag())
 	}
 
-	// A new attempt of the same case moves result_seq → the launch stamp
+	// A new attempt of the same case moves result_seq → the testRun stamp
 	// moves → the per-result stamp moves with it.
 	retry, err := os.ReadFile(filepath.Join("..", "ingest", "testdata", "allure2", "02-checkout-passed-retry-result.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.appendToProject("etag", launch, []ingest.FileInput{{
+	e.appendToProject("etag", testRun, []ingest.FileInput{{
 		Name:    "10-another-retry-result.json",
 		Content: []byte(strings.Replace(string(retry), `"stop": 1727740802000`, `"stop": 1727740902000`, 1)),
 	}})
-	rs3, err := syn.ResultSnapshotFor(e.ctx, "", launch, latest.ID)
+	rs3, err := syn.ResultSnapshotFor(e.ctx, "", testRun, latest.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,13 +266,13 @@ func TestResultSnapshotETag(t *testing.T) {
 // honest missed flag after a retention prune.
 func TestAttachmentsFor(t *testing.T) {
 	e := newReportEnv(t)
-	launch := e.seed("atts", "run-1", "main", false)
+	testRun := e.seed("atts", "run-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)
-	snap := e.build(launch)
+	snap := e.build(testRun)
 	latest, failed := attemptsOf(t, snap)
 
 	// The screenshot rides on the failed first attempt.
-	items, err := syn.AttachmentsFor(e.ctx, "", launch, failed.ID)
+	items, err := syn.AttachmentsFor(e.ctx, "", testRun, failed.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,23 +286,23 @@ func TestAttachmentsFor(t *testing.T) {
 	if a.Missed {
 		t.Error("attachment with a live blob must not be flagged missed")
 	}
-	if a.URL != "/report-viewer/"+launch+"/data/attachments/"+a.Hash {
+	if a.URL != "/testruns/"+testRun+"/report/data/attachments/"+a.Hash {
 		t.Errorf("attachment URL = %q", a.URL)
 	}
 
 	// The latest attempt has no attachments: empty, never null, never an
 	// error.
-	none, err := syn.AttachmentsFor(e.ctx, "", launch, latest.ID)
+	none, err := syn.AttachmentsFor(e.ctx, "", testRun, latest.ID)
 	if err != nil || len(none) != 0 {
 		t.Errorf("attachment-free result: items=%v err=%v", none, err)
 	}
 
 	// Unknown ids stay explicit misses.
-	if _, err := syn.AttachmentsFor(e.ctx, "", launch, "no-such"); err != reports.ErrResultNotFound {
+	if _, err := syn.AttachmentsFor(e.ctx, "", testRun, "no-such"); err != reports.ErrResultNotFound {
 		t.Errorf("unknown result err = %v, want ErrResultNotFound", err)
 	}
-	if _, err := syn.AttachmentsFor(e.ctx, "other-project", launch, latest.ID); err != reports.ErrLaunchNotFound {
-		t.Errorf("foreign project err = %v, want ErrLaunchNotFound", err)
+	if _, err := syn.AttachmentsFor(e.ctx, "other-project", testRun, latest.ID); err != reports.ErrTestRunNotFound {
+		t.Errorf("foreign project err = %v, want ErrTestRunNotFound", err)
 	}
 
 	// Retention prune → missed (fresh synthesizer: the memoized snapshot's
@@ -311,7 +311,7 @@ func TestAttachmentsFor(t *testing.T) {
 		t.Fatalf("prune blob: %v", err)
 	}
 	syn2 := reports.NewSynthesizer(e.db, e.st)
-	items2, err := syn2.AttachmentsFor(e.ctx, "", launch, failed.ID)
+	items2, err := syn2.AttachmentsFor(e.ctx, "", testRun, failed.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,14 +322,14 @@ func TestAttachmentsFor(t *testing.T) {
 
 // TestLateAttachmentLinkageIsFresh pins the add-ui-complete fix: a blob
 // that links to an already-counted result in a LATER batch does not move
-// launch counters or result_seq — the attachment stamp (count, max
+// testRun counters or result_seq — the attachment stamp (count, max
 // stored_at) must still move the memo/ETag so the snapshot serves the
 // linked attachment, and the URL must stream the bytes live (the demo
 // round hit exactly this: results batch → pane open → attachment batch →
 // stale "missed" 404 while the blob demonstrably existed).
 func TestLateAttachmentLinkageIsFresh(t *testing.T) {
 	e := newReportEnv(t)
-	// Live launch; first batch carries ONLY the result JSON (its attachment
+	// Live testRun; first batch carries ONLY the result JSON (its attachment
 	// ref is declared, the png has not arrived yet).
 	res := allureFiles(e.t, "")
 	var only []ingest.FileInput
@@ -346,11 +346,11 @@ func TestLateAttachmentLinkageIsFresh(t *testing.T) {
 	if aerr != nil {
 		t.Fatalf("ingest result batch: %d %s", aerr.Status, aerr.Message)
 	}
-	launch := out.LaunchID
+	testRun := out.TestRunID
 	syn := reports.NewSynthesizer(e.db, e.st)
 
 	// Snapshot mid-flight: the declared ref has no row yet.
-	snap1, err := syn.SnapshotFor(e.ctx, "", launch)
+	snap1, err := syn.SnapshotFor(e.ctx, "", testRun)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,11 +377,11 @@ func TestLateAttachmentLinkageIsFresh(t *testing.T) {
 	if png.Name == "" {
 		t.Fatal("fixture png not found")
 	}
-	e.appendToProject("late", launch, []ingest.FileInput{png})
+	e.appendToProject("late", testRun, []ingest.FileInput{png})
 
 	// The stamp moves → the memo rebuilds → the snapshot lists the link
 	// with missed=false, and the live URL streams the real bytes.
-	snap2, err := syn.SnapshotFor(e.ctx, "", launch)
+	snap2, err := syn.SnapshotFor(e.ctx, "", testRun)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +400,7 @@ func TestLateAttachmentLinkageIsFresh(t *testing.T) {
 	if snap2.ETag() == snap1.ETag() {
 		t.Error("attachment linkage must move the ETag (stale memo otherwise)")
 	}
-	rc, row, ok := syn.AttachmentLive(e.ctx, launch, linked.Attachments[0].Hash)
+	rc, row, ok := syn.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash)
 	if !ok {
 		t.Fatal("live attachment lookup failed for a present blob")
 	}
@@ -412,7 +412,7 @@ func TestLateAttachmentLinkageIsFresh(t *testing.T) {
 	if err := e.st.Delete(e.ctx, linked.Attachments[0].Ref); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok := syn.AttachmentLive(e.ctx, launch, linked.Attachments[0].Hash); ok {
+	if _, _, ok := syn.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash); ok {
 		t.Error("live attachment lookup must fail after the blob is pruned")
 	}
 }

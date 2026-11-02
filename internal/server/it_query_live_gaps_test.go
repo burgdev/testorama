@@ -25,12 +25,12 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 )
 
-// setProp writes one launch property directly (bypassing ingest) so filter
+// setProp writes one testRun property directly (bypassing ingest) so filter
 // fixtures can carry exact key/value shapes.
-func setProp(t *testing.T, e *env, launchID, key, value string) {
+func setProp(t *testing.T, e *env, testRunID, key, value string) {
 	t.Helper()
-	if _, err := e.dbh.Write.Exec(`INSERT INTO launch_properties (launch_id, key, value, source)
-		VALUES (?, ?, ?, 'file')`, launchID, key, value); err != nil {
+	if _, err := e.dbh.Write.Exec(`INSERT INTO testrun_properties (testrun_id, key, value, source)
+		VALUES (?, ?, ?, 'file')`, testRunID, key, value); err != nil {
 		t.Fatalf("set prop %s=%s: %v", key, value, err)
 	}
 }
@@ -38,16 +38,16 @@ func setProp(t *testing.T, e *env, launchID, key, value string) {
 // --- 1. inner-join exclusion for EVERY operator (esp. =out=) ----------------------
 
 // TestQueryNegationInnerJoinAllOperators pins the invariant "key-scoped
-// predicates are inner-join for every operator": a launch without the key
+// predicates are inner-join for every operator": a testRun without the key
 // is excluded by every operator, including negations (!= and =out=) — the
 // exact spot where a plain-column compilation would wrongly include it.
 func TestQueryNegationInnerJoinAllOperators(t *testing.T) {
 	e := newEnv(t, nil)
 	ensureProject(t, e, "neg")
 	base := time.Now().UnixMilli()
-	a := directLaunch(t, e, "neg", 0, base, 0)   // env=staging, score=10
-	b := directLaunch(t, e, "neg", 1, base+1, 0) // env=production, score=90
-	directLaunch(t, e, "neg", 2, base+2, 0)      // bare: no env, no score
+	a := directTestRun(t, e, "neg", 0, base, 0)   // env=staging, score=10
+	b := directTestRun(t, e, "neg", 1, base+1, 0) // env=production, score=90
+	directTestRun(t, e, "neg", 2, base+2, 0)      // bare: no env, no score
 	setProp(t, e, a, "env", "staging")
 	setProp(t, e, a, "score", "10")
 	setProp(t, e, b, "env", "production")
@@ -81,7 +81,7 @@ func TestQueryNegationInnerJoinAllOperators(t *testing.T) {
 	}
 	for _, c := range cases {
 		status, _, body := getJSON(t, e,
-			"/api/v1/projects/neg/launches?limit=50&filter="+url.QueryEscape(c.filter))
+			"/api/v1/projects/neg/testruns?limit=50&filter="+url.QueryEscape(c.filter))
 		if status != 200 {
 			t.Errorf("filter %q: status %d body %v", c.filter, status, body)
 			continue
@@ -89,7 +89,7 @@ func TestQueryNegationInnerJoinAllOperators(t *testing.T) {
 		got := refsOf(listItems(t, body))
 		for _, r := range got {
 			if r == "cur-2" {
-				t.Errorf("filter %q: bare launch (no property) leaked in — inner join broken: %v", c.filter, got)
+				t.Errorf("filter %q: bare testRun (no property) leaked in — inner join broken: %v", c.filter, got)
 			}
 		}
 		eqRefs(t, got, c.want...)
@@ -101,22 +101,22 @@ func TestQueryNegationInnerJoinAllOperators(t *testing.T) {
 // TestQueryPropertyDateCoercion pins the property date contract: a
 // YYYY-MM-DD literal on a TEXT property compares lexically on the ISO day
 // (== expands to the day's timestamps; ranges are day-bounded), and the
-// absent-property launch is excluded (inner join) even under date negation.
+// absent-property testRun is excluded (inner join) even under date negation.
 func TestQueryPropertyDateCoercion(t *testing.T) {
 	e := newEnv(t, nil)
 	ensureProject(t, e, "dates")
 	base := time.Now().UnixMilli()
-	vals := []string{ // deploy_date per launch; cur-4 has none
+	vals := []string{ // deploy_date per testRun; cur-4 has none
 		"2025-12-30T23:59:59Z", // cur-0: day before
 		"2025-12-31T00:00:00Z", // cur-1: day start
 		"2025-12-31T23:59:59Z", // cur-2: day end
 		"2026-01-01T00:00:00Z", // cur-3: next day
 	}
 	for i, v := range vals {
-		id := directLaunch(t, e, "dates", i, base+int64(i), 0)
+		id := directTestRun(t, e, "dates", i, base+int64(i), 0)
 		setProp(t, e, id, "deploy_date", v)
 	}
-	directLaunch(t, e, "dates", 4, base+4, 0) // bare
+	directTestRun(t, e, "dates", 4, base+4, 0) // bare
 
 	cases := []struct {
 		filter string
@@ -132,7 +132,7 @@ func TestQueryPropertyDateCoercion(t *testing.T) {
 	}
 	for _, c := range cases {
 		status, _, body := getJSON(t, e,
-			"/api/v1/projects/dates/launches?limit=50&filter="+url.QueryEscape(c.filter))
+			"/api/v1/projects/dates/testruns?limit=50&filter="+url.QueryEscape(c.filter))
 		if status != 200 {
 			t.Errorf("filter %q: status %d body %v", c.filter, status, body)
 			continue
@@ -140,7 +140,7 @@ func TestQueryPropertyDateCoercion(t *testing.T) {
 		got := refsOf(listItems(t, body))
 		for _, r := range got {
 			if r == "cur-4" {
-				t.Errorf("filter %q: bare launch leaked into date predicate: %v", c.filter, got)
+				t.Errorf("filter %q: bare testRun leaked into date predicate: %v", c.filter, got)
 			}
 		}
 		eqRefs(t, got, c.want...)
@@ -160,7 +160,7 @@ func TestCSVExportFullStreamIgnoresPaging(t *testing.T) {
 	var wantRefs []string
 	_ = wantRefs // refs asserted via row parity + order below
 	for i := 0; i < 30; i++ {
-		id := directLaunch(t, e, "csvfull", i, base+int64(i)*1000, 0)
+		id := directTestRun(t, e, "csvfull", i, base+int64(i)*1000, 0)
 		if i%2 == 0 { // 15 keep + 15 drop
 			setProp(t, e, id, "export_flag", "keep")
 			wantRefs = append(wantRefs, fmt.Sprintf("cur-%d", i))
@@ -170,7 +170,7 @@ func TestCSVExportFullStreamIgnoresPaging(t *testing.T) {
 	}
 
 	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+
-		"/api/v1/projects/csvfull/launches?format=csv&filter="+
+		"/api/v1/projects/csvfull/testruns?format=csv&filter="+
 		url.QueryEscape("export_flag==keep")+"&limit=2&offset=5&order=created:desc", nil)
 	status, raw, _ := doRaw(t, e, req)
 	if status != 200 {
@@ -215,7 +215,7 @@ func TestCSVExportFilteredJob(t *testing.T) {
 	ensureProject(t, e, "csvbig")
 	base := time.Now().UnixMilli()
 	for i := 0; i < 25; i++ {
-		id := directLaunch(t, e, "csvbig", i, base+int64(i)*1000, 0)
+		id := directTestRun(t, e, "csvbig", i, base+int64(i)*1000, 0)
 		if i < 15 {
 			setProp(t, e, id, "export_flag", "keep")
 		} else {
@@ -223,7 +223,7 @@ func TestCSVExportFilteredJob(t *testing.T) {
 		}
 	}
 	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+
-		"/api/v1/projects/csvbig/launches?format=csv&filter="+url.QueryEscape("export_flag==keep")+
+		"/api/v1/projects/csvbig/testruns?format=csv&filter="+url.QueryEscape("export_flag==keep")+
 		"&limit=3", nil)
 	status, raw, parsed := doRaw(t, e, req)
 	if status != http.StatusAccepted {
@@ -269,17 +269,17 @@ func TestSSERegistryEventsOnStream(t *testing.T) {
 	defer conn.close()
 
 	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
-		allureFixture(t), map[string]string{"X-Launch-Ref": "registry-1"})
+		allureFixture(t), map[string]string{"X-Testrun-Ref": "registry-1"})
 
 	// Collect frames until the full expected set is present (wire order:
-	// started, case.first_seen, result.ingested×3, launch.finished, then
+	// started, case.first_seen, result.ingested×3, testrun.finished, then
 	// standalone attachment.stored and view-only project.activity).
 	want := map[string]string{
 		"project.created":   "",
-		"launch.started":    "",
+		"testrun.started":   "",
 		"case.first_seen":   "caseId",
 		"result.ingested":   "",
-		"launch.finished":   "implicit-batch",
+		"testrun.finished":  "implicit-batch",
 		"attachment.stored": `"screenshot"`, // result's declared attachment name + hash
 		"project.activity":  "",
 	}
@@ -294,9 +294,9 @@ func TestSSERegistryEventsOnStream(t *testing.T) {
 			}
 		}
 	}
-	// View-only events (project.activity, launch.progress) are derived in
+	// View-only events (project.activity, testrun.progress) are derived in
 	// the manager, not outbox rows — they carry no id; registry events must.
-	viewOnly := map[string]bool{"project.activity": true, "launch.progress": true}
+	viewOnly := map[string]bool{"project.activity": true, "testrun.progress": true}
 	for event := range want {
 		f, ok := got[event]
 		if !ok {
@@ -331,7 +331,7 @@ func TestSSESubscriberStormUnderIngest(t *testing.T) {
 	const stormers = 10
 	var wg sync.WaitGroup
 	start := make(chan struct{})
-	topics := []string{"", "*", "project.storm1", "project.storm2", "launch.nope"}
+	topics := []string{"", "*", "project.storm1", "project.storm2", "testrun.nope"}
 	for i := 0; i < stormers; i++ {
 		wg.Add(1)
 		go func(i int) {
@@ -356,7 +356,7 @@ func TestSSESubscriberStormUnderIngest(t *testing.T) {
 			project = "storm2"
 		}
 		uploadFiles(t, e, "/api/v1/projects/"+project+"/uploads",
-			allureFixture(t), map[string]string{"X-Launch-Ref": fmt.Sprintf("storm-%d", i)})
+			allureFixture(t), map[string]string{"X-Testrun-Ref": fmt.Sprintf("storm-%d", i)})
 	}
 	wg.Wait()
 
@@ -387,6 +387,6 @@ func TestSSESubscriberStormUnderIngest(t *testing.T) {
 	fresh := openSSE(t, e, "", "")
 	defer fresh.close()
 	uploadFiles(t, e, "/api/v1/projects/storm1/uploads",
-		allureFixture(t), map[string]string{"X-Launch-Ref": "post-storm"})
+		allureFixture(t), map[string]string{"X-Testrun-Ref": "post-storm"})
 	fresh.wait(t, 5*time.Second, "result.ingested", "")
 }

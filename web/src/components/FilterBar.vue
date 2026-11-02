@@ -21,7 +21,7 @@ import TorIcon from './TorIcon.vue'
 const props = defineProps<{ filter: string }>()
 const emit = defineEmits<{
   'update:filter': [value: string]
-  /** true while the filter input has focus — the launches table pauses
+  /** true while the filter input has focus — the testruns table pauses
    *  live refetches so rows never churn under the cursor
    *  (openspec add-ui-complete). */
   editing: [value: boolean]
@@ -349,7 +349,7 @@ function onPopoverKeydown(e: KeyboardEvent) {
       <!-- free-type RSQL: the secondary lane for power users -->
       <div class="inputrow">
         <input
-          id="launch-filter"
+          id="testrun-filter"
           ref="inputEl"
           v-model="input"
           name="filter"

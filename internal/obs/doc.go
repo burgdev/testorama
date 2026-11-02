@@ -1,7 +1,7 @@
 // Package obs is the observability surface (spec 11): two planes.
 //
 // Product plane (users' Grafana): a Prometheus registry with the M0 metric
-// set — ingest counters, launch gauges, system series — behind global
+// set — ingest counters, testRun gauges, system series — behind global
 // cardinality caps (default 20k series; a label set promoted beyond the cap
 // is DROPPED and counted in testorama_metric_series_capped_total). The
 // registry is served at GET /metrics behind scrape auth: the global scrape

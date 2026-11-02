@@ -59,13 +59,13 @@ func (e *gcEnv) exec(q string, args ...any) {
 	}
 }
 
-// seedLaunch creates a finished launch with its case/results/attachments and
+// seedTestRun creates a finished testRun with its case/results/attachments and
 // matching raw + blob objects in storage. Results: status → age days.
 // Attachments: name → (mime, sizeBytes, ageDays); attached to the given
 // result status (first matching result).
 type seedSpec struct {
-	launchAgeDays int
-	results       []struct {
+	testRunAgeDays int
+	results        []struct {
 		file   string
 		status string
 		age    int
@@ -80,7 +80,7 @@ type seedSpec struct {
 	largeSizeBytes int64 // ladder override for this world
 }
 
-func (e *gcEnv) seed(s seedSpec) (launchID string, resultIDs map[string]string) {
+func (e *gcEnv) seed(s seedSpec) (testRunID string, resultIDs map[string]string) {
 	e.t.Helper()
 	large := s.largeSizeBytes
 	if large == 0 {
@@ -92,31 +92,31 @@ func (e *gcEnv) seed(s seedSpec) (launchID string, resultIDs map[string]string) 
 		e.view.Projects["p1"] = p
 	}
 
-	e.exec(`INSERT INTO projects (id, name, description, created_at) VALUES ('p1', 'P1', '', ?)`, e.ago(s.launchAgeDays+10))
-	launchID = "L1"
-	e.exec(`INSERT INTO launches (id, project_id, title, lifecycle, finish_reason, finished_at, created_at)
-	        VALUES (?, 'p1', 'l', 'finished', 'explicit', ?, ?)`, launchID, e.ago(s.launchAgeDays), e.ago(s.launchAgeDays+1))
+	e.exec(`INSERT INTO projects (id, name, description, created_at) VALUES ('p1', 'P1', '', ?)`, e.ago(s.testRunAgeDays+10))
+	testRunID = "L1"
+	e.exec(`INSERT INTO testruns (id, project_id, title, lifecycle, finish_reason, finished_at, created_at)
+	        VALUES (?, 'p1', 'l', 'finished', 'explicit', ?, ?)`, testRunID, e.ago(s.testRunAgeDays), e.ago(s.testRunAgeDays+1))
 	e.exec(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_at)
-	        VALUES ('c1', 'p1', 'k1', 'full-name-hash', 'suite.login', 'login', ?)`, e.ago(s.launchAgeDays+10))
+	        VALUES ('c1', 'p1', 'k1', 'full-name-hash', 'suite.login', 'login', ?)`, e.ago(s.testRunAgeDays+10))
 	e.exec(`INSERT INTO case_aggregates (case_id, project_id, current_status, last_seen, runs, updated_at)
-	        VALUES ('c1', 'p1', 'passed', ?, 1, ?)`, e.ago(s.launchAgeDays), e.ago(s.launchAgeDays))
-	e.exec(`INSERT INTO upload_batches (id, project_id, launch_id, created_at) VALUES ('b1', 'p1', ?, ?)`, launchID, e.ago(s.launchAgeDays))
+	        VALUES ('c1', 'p1', 'passed', ?, 1, ?)`, e.ago(s.testRunAgeDays), e.ago(s.testRunAgeDays))
+	e.exec(`INSERT INTO upload_batches (id, project_id, testrun_id, created_at) VALUES ('b1', 'p1', ?, ?)`, testRunID, e.ago(s.testRunAgeDays))
 
 	resultIDs = map[string]string{}
 	for i, r := range s.results {
 		rid := fmt.Sprintf("r%d", i+1)
 		resultIDs[r.file] = rid
-		key := fmt.Sprintf("p/p1/l/%s/raw/%s-v1", launchID, r.file)
+		key := fmt.Sprintf("p/p1/l/%s/raw/%s-v1", testRunID, r.file)
 		content := []byte(fmt.Sprintf(`{"name":"%s","status":"%s","start":1,"stop":2}`, r.file, r.status))
 		if _, err := e.store.Put(context.Background(), key, bytesReader(content)); err != nil {
 			e.t.Fatal(err)
 		}
-		e.exec(`INSERT INTO upload_files (id, batch_id, launch_id, project_id, filename, version, content_hash, size, storage_key, status, created_at)
+		e.exec(`INSERT INTO upload_files (id, batch_id, testrun_id, project_id, filename, version, content_hash, size, storage_key, status, created_at)
 		        VALUES (?, 'b1', ?, 'p1', ?, 1, 'h', ?, ?, 'stored', ?)`,
-			"f"+rid, launchID, r.file, len(content), key, e.ago(r.age))
-		e.exec(`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, full_name, created_at)
+			"f"+rid, testRunID, r.file, len(content), key, e.ago(r.age))
+		e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
 		        VALUES (?, ?, 'p1', 'c1', ?, ?, ?, 'suite.login', ?)`,
-			rid, launchID, r.file, i+1, r.status, e.ago(r.age))
+			rid, testRunID, r.file, i+1, r.status, e.ago(r.age))
 	}
 	for i, a := range s.attachments {
 		content := namedBytes(a.name, a.size)
@@ -125,11 +125,11 @@ func (e *gcEnv) seed(s seedSpec) (launchID string, resultIDs map[string]string) 
 		if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+hash, bytesReader(content)); err != nil {
 			e.t.Fatal(err)
 		}
-		e.exec(`INSERT INTO attachments (id, project_id, launch_id, result_id, name, mime, size, hash, ref, stored_at)
+		e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
 		        VALUES (?, 'p1', ?, ?, ?, ?, ?, ?, ?, ?)`,
-			fmt.Sprintf("a%d", i+1), launchID, resultIDs[a.onFile], a.name, a.mime, a.size, hash, "blobs/"+hash, e.ago(a.age))
+			fmt.Sprintf("a%d", i+1), testRunID, resultIDs[a.onFile], a.name, a.mime, a.size, hash, "blobs/"+hash, e.ago(a.age))
 	}
-	return launchID, resultIDs
+	return testRunID, resultIDs
 }
 
 func (e *gcEnv) runGC() *GCSummary {
@@ -150,7 +150,7 @@ func (e *gcEnv) blobExists(hash string) bool {
 }
 
 // attGone reports the tombstone view of one attachment row: tombstoned,
-// or already hard-deleted by its result/launch cascade (both mean "the ref
+// or already hard-deleted by its result/testRun cascade (both mean "the ref
 // no longer keeps the blob alive").
 func (e *gcEnv) attGone(id string) bool {
 	var n sql.NullInt64
@@ -213,7 +213,7 @@ func namedBytes(name string, n int) []byte {
 func TestRetentionLadderEndToEnd(t *testing.T) {
 	cases := []struct {
 		name string
-		age  int // launch/result/attachment age in days
+		age  int // testRun/result/attachment age in days
 	}{
 		{"large attachments at 7d", 8},
 		{"attachments floor at 30d", 31},
@@ -221,7 +221,7 @@ func TestRetentionLadderEndToEnd(t *testing.T) {
 		{"raw failed at 180d", 181},
 		{"passed result rows at 44d", 45},
 		{"failed result rows at 210d", 211},
-		{"launch rows at 365d", 366},
+		{"testRun rows at 365d", 366},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -231,7 +231,7 @@ func TestRetentionLadderEndToEnd(t *testing.T) {
 			video := bytesOf(60)
 			video[0] = 0x1A // webm-ish bytes; mime column drives type rules only
 			e.seed(seedSpec{
-				launchAgeDays: c.age,
+				testRunAgeDays: c.age,
 				results: []struct {
 					file   string
 					status string
@@ -302,16 +302,16 @@ func TestRetentionLadderEndToEnd(t *testing.T) {
 				t.Errorf("failed result row gone=%v, want %v", failedRowGone, want)
 			}
 
-			// launch rows last; aggregates always survive.
-			launchGone := e.count(`SELECT COUNT(*) FROM launches WHERE id = 'L1'`) == 0
-			if want := c.age >= 365; launchGone != want {
-				t.Errorf("launch row gone=%v, want %v", launchGone, want)
+			// testRun rows last; aggregates always survive.
+			testRunGone := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L1'`) == 0
+			if want := c.age >= 365; testRunGone != want {
+				t.Errorf("testRun row gone=%v, want %v", testRunGone, want)
 			}
 			if n := e.count(`SELECT COUNT(*) FROM case_aggregates`); n != 1 {
 				t.Fatalf("aggregates must live forever, left %d", n)
 			}
 			if n := e.count(`SELECT COUNT(*) FROM test_cases`); n != 1 {
-				t.Fatalf("case rows must survive launch deletion, left %d", n)
+				t.Fatalf("case rows must survive testRun deletion, left %d", n)
 			}
 		})
 	}
@@ -331,7 +331,7 @@ func TestPatternRulesFirstMatch(t *testing.T) {
 	vidB := namedBytes("cam.mp4", 40)
 	othB := namedBytes("misc.json", 40)
 	lid, rids := e.seed(seedSpec{
-		launchAgeDays: 40,
+		testRunAgeDays: 40,
 		results: []struct {
 			file   string
 			status string
@@ -379,7 +379,7 @@ func TestPatternRulesFirstMatch(t *testing.T) {
 	e2 := newGCEnv(t, Ladder{}, rules2)
 	b := bytesOf(40)
 	e2.seed(seedSpec{
-		launchAgeDays: 20,
+		testRunAgeDays: 20,
 		results: []struct {
 			file   string
 			status string
@@ -405,7 +405,7 @@ func TestPatternRulesFirstMatch(t *testing.T) {
 	}
 	e3 := newGCEnv(t, Ladder{}, rules3)
 	e3.seed(seedSpec{
-		launchAgeDays: 10,
+		testRunAgeDays: 10,
 		results: []struct {
 			file   string
 			status string
@@ -434,7 +434,7 @@ func TestGCBlobSweepOrphansAndGrace(t *testing.T) {
 	if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+attachmentHash(t, orphan), bytesReader(orphan)); err != nil {
 		t.Fatal(err)
 	}
-	e.seed(seedSpec{launchAgeDays: 1,
+	e.seed(seedSpec{testRunAgeDays: 1,
 		results: []struct {
 			file   string
 			status string
@@ -464,7 +464,7 @@ func TestGCBlobMaxRetentionOverReferrers(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
 	shared := namedBytes("old.bin", 30)
 	hash := attachmentHash(t, shared)
-	e.seed(seedSpec{launchAgeDays: 40,
+	e.seed(seedSpec{testRunAgeDays: 40,
 		results: []struct {
 			file   string
 			status string
@@ -478,11 +478,11 @@ func TestGCBlobMaxRetentionOverReferrers(t *testing.T) {
 			onFile string
 		}{{"old.bin", "application/octet-stream", len(shared), 40, "old.json"}},
 	})
-	// Same blob referenced by a young attachment (second launch).
-	e.exec(`INSERT INTO launches (id, project_id, lifecycle, created_at) VALUES ('L2', 'p1', 'finished', ?)`, e.ago(2))
-	e.exec(`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, created_at)
+	// Same blob referenced by a young attachment (second testRun).
+	e.exec(`INSERT INTO testruns (id, project_id, lifecycle, created_at) VALUES ('L2', 'p1', 'finished', ?)`, e.ago(2))
+	e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
 	        VALUES ('r9', 'L2', 'p1', 'c1', 'young.json', 9, 'failed', ?)`, e.ago(2))
-	e.exec(`INSERT INTO attachments (id, project_id, launch_id, result_id, name, mime, size, hash, ref, stored_at)
+	e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
 	        VALUES ('a9', 'p1', 'L2', 'r9', 'young.bin', 'application/octet-stream', ?, ?, ?, ?)`,
 		len(shared), hash, "blobs/"+hash, e.ago(2))
 
@@ -510,17 +510,17 @@ func TestGCNoLiveBlobDeletion(t *testing.T) {
 	}
 	// The concurrent upload: result + ref row appear during GC's storage
 	// listing (after the mark scan, before the delete re-check).
-	e.seed(seedSpec{launchAgeDays: 1,
+	e.seed(seedSpec{testRunAgeDays: 1,
 		results: []struct {
 			file   string
 			status string
 			age    int
 		}{{"res.json", "passed", 1}}})
 	racing := &listHook{inner: e.store, onList: func() {
-		e.exec(`INSERT INTO launches (id, project_id, lifecycle, created_at) VALUES ('L2', 'p1', 'finished', ?)`, e.ago(0))
-		e.exec(`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, created_at)
+		e.exec(`INSERT INTO testruns (id, project_id, lifecycle, created_at) VALUES ('L2', 'p1', 'finished', ?)`, e.ago(0))
+		e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
 		        VALUES ('r9', 'L2', 'p1', 'c1', 'late.json', 1, 'failed', ?)`, e.ago(0))
-		e.exec(`INSERT INTO attachments (id, project_id, launch_id, result_id, name, mime, size, hash, ref, stored_at)
+		e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
 		        VALUES ('a9', 'p1', 'L2', 'r9', 'late.bin', 'application/octet-stream', ?, ?, ?, ?)`,
 			len(content), hash, "blobs/"+hash, e.ago(0))
 	}}
@@ -594,7 +594,7 @@ func (h *deleteHook) List(ctx context.Context, p string) ([]storage.Object, erro
 func TestGCDryRunMutatesNothing(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
 	b := namedBytes("big.bin", 200)
-	e.seed(seedSpec{launchAgeDays: 400,
+	e.seed(seedSpec{testRunAgeDays: 400,
 		results: []struct {
 			file   string
 			status string
@@ -613,14 +613,14 @@ func TestGCDryRunMutatesNothing(t *testing.T) {
 	// Dry-run reports the phases it can decide independently. The sweep and
 	// raw-walk read tombstone state, which a dry run does not apply, so
 	// those counters are lower bounds (documented dry-run semantics).
-	if s.AttachmentsTombstoned != 1 || s.ResultsDeleted != 1 || s.LaunchesDeleted != 1 {
+	if s.AttachmentsTombstoned != 1 || s.ResultsDeleted != 1 || s.TestRunsDeleted != 1 {
 		t.Fatalf("dry run must still report: %+v", s)
 	}
 	if e.attDeleted("a1") || e.rawPruned("r1") {
 		t.Fatal("dry run must not tombstone")
 	}
-	if n := e.count(`SELECT COUNT(*) FROM launches`); n != 1 {
-		t.Fatalf("dry run must not delete launches, left %d", n)
+	if n := e.count(`SELECT COUNT(*) FROM testruns`); n != 1 {
+		t.Fatalf("dry run must not delete testRuns, left %d", n)
 	}
 	if !e.blobExists(attachmentHash(t, b)) {
 		t.Fatal("dry run must not delete blobs")
@@ -628,10 +628,10 @@ func TestGCDryRunMutatesNothing(t *testing.T) {
 }
 
 // TestGCOrphanQuarantineFiles: no-result raw files (quarantine/context)
-// purge at raw.failed of launch age, not raw.passed.
+// purge at raw.failed of testRun age, not raw.passed.
 func TestGCOrphanQuarantineFiles(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
-	e.seed(seedSpec{launchAgeDays: 100,
+	e.seed(seedSpec{testRunAgeDays: 100,
 		results: []struct {
 			file   string
 			status string
@@ -643,7 +643,7 @@ func TestGCOrphanQuarantineFiles(t *testing.T) {
 	if _, err := e.store.Put(context.Background(), key, bytesReader([]byte("garbage"))); err != nil {
 		t.Fatal(err)
 	}
-	e.exec(`INSERT INTO upload_files (id, batch_id, launch_id, project_id, filename, version, content_hash, size, storage_key, status, created_at)
+	e.exec(`INSERT INTO upload_files (id, batch_id, testrun_id, project_id, filename, version, content_hash, size, storage_key, status, created_at)
 	        VALUES ('fq', 'b1', 'L1', 'p1', 'broken.json', 1, 'hq', 7, ?, 'quarantined', ?)`, key, e.ago(100))
 	e.runGC()
 	if _, err := e.store.Get(context.Background(), key); err != nil {
@@ -668,7 +668,7 @@ func TestGCOrphanQuarantineFiles(t *testing.T) {
 func TestGCRawRowSurvivesTransientDeleteFailure(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
 	key := "p/p1/l/L1/raw/res.json-v1"
-	e.seed(seedSpec{launchAgeDays: 200,
+	e.seed(seedSpec{testRunAgeDays: 200,
 		results: []struct {
 			file   string
 			status string
@@ -708,38 +708,38 @@ func TestGCRawRowSurvivesTransientDeleteFailure(t *testing.T) {
 	}
 }
 
-// TestGCResultRowsOfLiveLaunchSurvive (add-storage-ops review):
+// TestGCResultRowsOfLiveTestRunSurvive (add-storage-ops review):
 // purgeResultRows carries the same lifecycle != 'live' guard as purgeRaw
-// and purgeLaunchRows — a live launch is still ingesting; its result rows
+// and purgeTestRunRows — a live testRun is still ingesting; its result rows
 // survive the ladder purge regardless of age, then purge once finished.
-func TestGCResultRowsOfLiveLaunchSurvive(t *testing.T) {
+func TestGCResultRowsOfLiveTestRunSurvive(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
-	e.seed(seedSpec{launchAgeDays: 400,
+	e.seed(seedSpec{testRunAgeDays: 400,
 		results: []struct {
 			file   string
 			status string
 			age    int
 		}{{"res.json", "passed", 400}},
 	})
-	e.exec(`UPDATE launches SET lifecycle = 'live', finished_at = NULL WHERE id = 'L1'`)
+	e.exec(`UPDATE testruns SET lifecycle = 'live', finished_at = NULL WHERE id = 'L1'`)
 	e.runGC()
 	if n := e.count(`SELECT COUNT(*) FROM test_results WHERE id = 'r1'`); n != 1 {
-		t.Fatal("result row of a live launch must survive the purge")
+		t.Fatal("result row of a live testRun must survive the purge")
 	}
-	if n := e.count(`SELECT COUNT(*) FROM launches WHERE id = 'L1'`); n != 1 {
-		t.Fatal("live launch must survive (existing guard)")
+	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L1'`); n != 1 {
+		t.Fatal("live testRun must survive (existing guard)")
 	}
 	if e.rawPruned("r1") {
-		t.Fatal("raw of a live launch must not be pruned (existing guard)")
+		t.Fatal("raw of a live testRun must not be pruned (existing guard)")
 	}
-	// Finish the launch: the ladder applies on the next sweep.
-	e.exec(`UPDATE launches SET lifecycle = 'finished' WHERE id = 'L1'`)
+	// Finish the testRun: the ladder applies on the next sweep.
+	e.exec(`UPDATE testruns SET lifecycle = 'finished' WHERE id = 'L1'`)
 	e.runGC()
 	if n := e.count(`SELECT COUNT(*) FROM test_results WHERE id = 'r1'`); n != 0 {
-		t.Fatal("finished launch's expired result row must purge")
+		t.Fatal("finished testRun's expired result row must purge")
 	}
-	if n := e.count(`SELECT COUNT(*) FROM launches WHERE id = 'L1'`); n != 0 {
-		t.Fatal("expired launch row must purge once finished")
+	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L1'`); n != 0 {
+		t.Fatal("expired testRun row must purge once finished")
 	}
 }
 
@@ -752,7 +752,7 @@ func TestGCMetricsCounter(t *testing.T) {
 	if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+attachmentHash(t, orphan), bytesReader(orphan)); err != nil {
 		t.Fatal(err)
 	}
-	e.seed(seedSpec{launchAgeDays: 1,
+	e.seed(seedSpec{testRunAgeDays: 1,
 		results: []struct {
 			file   string
 			status string
@@ -765,15 +765,15 @@ func TestGCMetricsCounter(t *testing.T) {
 }
 
 // purgeAttachments carries the same lifecycle != 'live' guard as purgeRaw,
-// purgeResultRows and purgeLaunchRows: a live launch is still ingesting —
+// purgeResultRows and purgeTestRunRows: a live testRun is still ingesting —
 // its attachment refs must not be tombstoned mid-run (and the blobs swept)
 // once stored_at crosses the attachments.large gate, e.g. on a soak or
 // long manual lane. The next sweep after it finishes takes them.
-func TestGCAttachmentsOfLiveLaunchSurvive(t *testing.T) {
+func TestGCAttachmentsOfLiveTestRunSurvive(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
 	// One large attachment (over the tiny-world 128B large gate), well
-	// past attachments_large_days on a launch that is still live.
-	e.seed(seedSpec{launchAgeDays: 400,
+	// past attachments_large_days on a testRun that is still live.
+	e.seed(seedSpec{testRunAgeDays: 400,
 		results: []struct {
 			file   string
 			status string
@@ -787,26 +787,26 @@ func TestGCAttachmentsOfLiveLaunchSurvive(t *testing.T) {
 			onFile string
 		}{{"video.webm", "video/webm", 300, 400, "res.json"}},
 	})
-	e.exec(`UPDATE launches SET lifecycle = 'live', finished_at = NULL WHERE id = 'L1'`)
+	e.exec(`UPDATE testruns SET lifecycle = 'live', finished_at = NULL WHERE id = 'L1'`)
 	s := e.runGC()
 	if s.AttachmentsTombstoned != 0 {
-		t.Fatalf("attachments tombstoned = %d, want 0 (live launch)", s.AttachmentsTombstoned)
+		t.Fatalf("attachments tombstoned = %d, want 0 (live testRun)", s.AttachmentsTombstoned)
 	}
 	// The blob object must survive too: the tombstone never landed, so
 	// the mark-and-sweep still sees the live ref (the gcEnv world has no
 	// ledger rows — RunGC never reconciles; the tombstone's decrement is
 	// a guarded no-op there).
 	if n := e.count(`SELECT COUNT(*) FROM attachments WHERE deleted_at IS NULL`); n != 1 {
-		t.Fatal("the live launch's attachment ref must survive the sweep")
+		t.Fatal("the live testRun's attachment ref must survive the sweep")
 	}
-	// Finish the launch: the next sweep applies the ladder.
-	e.exec(`UPDATE launches SET lifecycle = 'finished', finish_reason = 'explicit',
+	// Finish the testRun: the next sweep applies the ladder.
+	e.exec(`UPDATE testruns SET lifecycle = 'finished', finish_reason = 'explicit',
 	        finished_at = ? WHERE id = 'L1'`, e.ago(0))
 	s = e.runGC()
 	if s.AttachmentsTombstoned != 1 {
 		t.Fatalf("attachments tombstoned after finish = %d, want 1", s.AttachmentsTombstoned)
 	}
 	if n := e.count(`SELECT COUNT(*) FROM attachments WHERE deleted_at IS NULL`); n != 0 {
-		t.Fatal("the finished launch's expired attachment must tombstone")
+		t.Fatal("the finished testRun's expired attachment must tombstone")
 	}
 }

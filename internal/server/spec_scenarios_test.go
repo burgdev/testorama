@@ -40,7 +40,7 @@ func fileOutcomes(t *testing.T, body map[string]any) map[string]map[string]any {
 
 // TestParseErrorQuarantinePartialSuccessE2E uploads a batch where one file
 // is unparsable: the batch proceeds (200, no 5xx), only parseable results
-// count, the bad file is parked byte-exact under the launch quarantine
+// count, the bad file is parked byte-exact under the testRun quarantine
 // prefix with an ingest.quarantine event, and an identical re-upload of the
 // quarantined version reports noop with the quarantine detail.
 func TestParseErrorQuarantinePartialSuccessE2E(t *testing.T) {
@@ -55,7 +55,7 @@ func TestParseErrorQuarantinePartialSuccessE2E(t *testing.T) {
 	batch[badName] = garbage
 
 	resp, body := e.postMultipart(t, "/api/v1/projects/qlab/uploads", batch,
-		map[string]string{"X-Launch-Ref": "q#1"})
+		map[string]string{"X-Testrun-Ref": "q#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("partial batch = %d, want 200 (parse errors quarantine, batch proceeds): %v", resp.StatusCode, body)
 	}
@@ -63,9 +63,9 @@ func TestParseErrorQuarantinePartialSuccessE2E(t *testing.T) {
 	if f64(t, c, "total") != 2 || f64(t, c, "passed") != 2 || f64(t, c, "flaky") != 1 {
 		t.Fatalf("counters = %v, want only the parseable subset (2 total / 2 passed / 1 flaky)", c)
 	}
-	launchID, _ := body["launchId"].(string)
-	if launchID == "" {
-		t.Fatalf("no launchId: %v", body)
+	testRunID, _ := body["testrunId"].(string)
+	if testRunID == "" {
+		t.Fatalf("no testRunId: %v", body)
 	}
 
 	// Per-file outcomes: the bad file quarantined, every good file stored.
@@ -84,7 +84,7 @@ func TestParseErrorQuarantinePartialSuccessE2E(t *testing.T) {
 	}
 
 	// Quarantine prefix holds the byte-exact original.
-	qKey := fmt.Sprintf("p/qlab/l/%s/quarantine/%s", launchID, badName)
+	qKey := fmt.Sprintf("p/qlab/l/%s/quarantine/%s", testRunID, badName)
 	rc, err := e.store.Get(context.Background(), qKey)
 	if err != nil {
 		t.Fatalf("quarantine object missing at %s: %v", qKey, err)
@@ -97,11 +97,11 @@ func TestParseErrorQuarantinePartialSuccessE2E(t *testing.T) {
 
 	// The registry row for the quarantined version satisfies the
 	// bytes↔content_hash invariant like any stored file.
-	assertRegistryBytesMatch(t, e, launchID)
+	assertRegistryBytesMatch(t, e, testRunID)
 
 	// ingest.quarantine event with the parse-error reason.
 	payloads := queryStrings(t, e,
-		`SELECT payload FROM event_outbox WHERE event_type = 'ingest.quarantine' AND launch_id = ?`, launchID)
+		`SELECT payload FROM event_outbox WHERE event_type = 'ingest.quarantine' AND testrun_id = ?`, testRunID)
 	if len(payloads) == 0 || !strings.Contains(payloads[0], `"reason":"parse error"`) {
 		t.Fatalf("ingest.quarantine payloads = %q, want reason \"parse error\"", payloads)
 	}
@@ -109,7 +109,7 @@ func TestParseErrorQuarantinePartialSuccessE2E(t *testing.T) {
 	// Identical re-upload: the quarantined version is a deterministic
 	// parse failure → noop with the quarantine detail; counters unchanged.
 	resp2, body2 := e.postMultipart(t, "/api/v1/projects/qlab/uploads", batch,
-		map[string]string{"X-Launch-Ref": "q#1"})
+		map[string]string{"X-Testrun-Ref": "q#1"})
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("identical re-upload = %d: %v", resp2.StatusCode, body2)
 	}
@@ -135,17 +135,17 @@ func TestQuarantinedReplacementKeepsPriorVersionIndexed(t *testing.T) {
 	const name = "50-report-result.json"
 
 	resp, b1 := e.postMultipart(t, "/api/v1/projects/qrep/uploads?live=1",
-		map[string][]byte{name: good}, map[string]string{"X-Launch-Ref": "rep#1"})
+		map[string][]byte{name: good}, map[string]string{"X-Testrun-Ref": "rep#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("v1 upload = %d: %v", resp.StatusCode, b1)
 	}
-	launchID, _ := b1["launchId"].(string)
+	testRunID, _ := b1["testrunId"].(string)
 	if f64(t, counters(t, b1), "total") != 1 {
 		t.Fatalf("v1 counters = %v", b1["counters"])
 	}
 
 	resp2, b2 := e.postMultipart(t, "/api/v1/projects/qrep/uploads?live=1",
-		map[string][]byte{name: []byte("{ this is not allure")}, map[string]string{"X-Launch-Ref": "rep#1"})
+		map[string][]byte{name: []byte("{ this is not allure")}, map[string]string{"X-Testrun-Ref": "rep#1"})
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("replacement upload = %d, want 200 (quarantine, not 5xx): %v", resp2.StatusCode, b2)
 	}
@@ -159,21 +159,21 @@ func TestQuarantinedReplacementKeepsPriorVersionIndexed(t *testing.T) {
 
 	// The prior version stays indexed exactly once with its original status.
 	rows := queryStrings(t, e,
-		`SELECT status FROM test_results WHERE launch_id = ? AND filename = ?`, launchID, name)
+		`SELECT status FROM test_results WHERE testrun_id = ? AND filename = ?`, testRunID, name)
 	if len(rows) != 1 || rows[0] != "passed" {
 		t.Fatalf("indexed results for %s = %v, want exactly the v1 passed row", name, rows)
 	}
-	// Launch counters survived the garbage replacement unchanged.
+	// TestRun counters survived the garbage replacement unchanged.
 	totals := queryStrings(t, e,
-		`SELECT cnt_total || '/' || cnt_passed || '/' || cnt_flaky FROM launches WHERE id = ?`, launchID)
+		`SELECT cnt_total || '/' || cnt_passed || '/' || cnt_flaky FROM testruns WHERE id = ?`, testRunID)
 	if len(totals) != 1 || totals[0] != "1/1/0" {
-		t.Fatalf("launch counters after quarantine = %v, want 1/1/0 (unchanged)", totals)
+		t.Fatalf("testRun counters after quarantine = %v, want 1/1/0 (unchanged)", totals)
 	}
 
 	// Both immutable raw versions exist; v1 bytes are untouched.
 	keys := queryStrings(t, e,
-		`SELECT storage_key FROM upload_files WHERE launch_id = ? AND filename = ? AND status != 'noop' ORDER BY version`,
-		launchID, name)
+		`SELECT storage_key FROM upload_files WHERE testrun_id = ? AND filename = ? AND status != 'noop' ORDER BY version`,
+		testRunID, name)
 	if len(keys) != 2 || !strings.HasSuffix(keys[1], "-v2") {
 		t.Fatalf("raw versions = %v, want v1 + v2", keys)
 	}
@@ -186,7 +186,7 @@ func TestQuarantinedReplacementKeepsPriorVersionIndexed(t *testing.T) {
 	if !bytes.Equal(orig, good) {
 		t.Errorf("v1 raw bytes changed by quarantined replacement")
 	}
-	assertRegistryBytesMatch(t, e, launchID)
+	assertRegistryBytesMatch(t, e, testRunID)
 }
 
 // --- Scenario: malformed label tolerated (ingest spec delta) -------------
@@ -200,19 +200,19 @@ func TestMalformedLabelSkippedE2E(t *testing.T) {
 		`"labels":[{"name":"story"},{"value":"anonymous"},{"name":"severity","value":"critical"}]}`
 	resp, body := e.postMultipart(t, "/api/v1/projects/labtest/uploads",
 		map[string][]byte{"00-labels-result.json": []byte(result)},
-		map[string]string{"X-Launch-Ref": "ml#1"})
+		map[string]string{"X-Testrun-Ref": "ml#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("malformed-label upload = %d, want 200 (tolerated, no 5xx): %v", resp.StatusCode, body)
 	}
 	if f64(t, counters(t, body), "total") != 1 {
 		t.Fatalf("counters = %v, want the result ingested", body["counters"])
 	}
-	launchID, _ := body["launchId"].(string)
+	testRunID, _ := body["testrunId"].(string)
 
 	labels := queryStrings(t, e,
 		`SELECT l.name || '=' || l.value FROM test_labels l
 		 JOIN test_results r ON r.id = l.result_id
-		 WHERE r.launch_id = ? ORDER BY 1`, launchID)
+		 WHERE r.testrun_id = ? ORDER BY 1`, testRunID)
 	joined := strings.Join(labels, ",")
 	if strings.Contains(joined, "story") || strings.Contains(joined, "anonymous") {
 		t.Errorf("malformed labels ingested: %v", labels)
@@ -232,9 +232,9 @@ func TestFilesTraversalRefsRejected(t *testing.T) {
 	e := newEnv(t, nil)
 	files := allureFixture(t)
 	_, body := e.postMultipart(t, "/api/v1/projects/trav/uploads", files,
-		map[string]string{"X-Launch-Ref": "trav#1"})
-	launchID, _ := body["launchId"].(string)
-	if launchID == "" {
+		map[string]string{"X-Testrun-Ref": "trav#1"})
+	testRunID, _ := body["testrunId"].(string)
+	if testRunID == "" {
 		t.Fatalf("upload failed: %v", body)
 	}
 
@@ -243,7 +243,7 @@ func TestFilesTraversalRefsRejected(t *testing.T) {
 		"/files/..%2F..%2Fetc%2fpasswd",
 		"/files/%2e%2e/etc/passwd",
 		// Traversal buried after a real prefix, aiming above the root.
-		"/files/p/trav/l/" + launchID + "/raw/..%2f..%2f..%2f..%2f..%2fetc%2fpasswd",
+		"/files/p/trav/l/" + testRunID + "/raw/..%2f..%2f..%2f..%2f..%2fetc%2fpasswd",
 	} {
 		resp, b := e.do(t, mustRequest(t, http.MethodGet, e.ts.URL+u, nil))
 		if resp.StatusCode != http.StatusBadRequest || b["error"] != "bad-ref" {

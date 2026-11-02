@@ -1,4 +1,4 @@
-// FIX-review integration tests (change add-auth-config): SSE launch-topic
+// FIX-review integration tests (change add-auth-config): SSE testRun-topic
 // isolation end-to-end, admin-token rotation digest round-trip across a
 // simulated restart, pre-auth per-IP 429 on token hammering, and the
 // rejected-reload ops alarm (audit row + event_outbox event).
@@ -23,24 +23,24 @@ import (
 	"github.com/burgdev/testorama/internal/storage"
 )
 
-// --- 1: SSE launch topics (integration) --------------------------------------------
+// --- 1: SSE testRun topics (integration) --------------------------------------------
 
-func TestEventsLaunchTopicLeakIntegration(t *testing.T) {
+func TestEventsTestRunTopicLeakIntegration(t *testing.T) {
 	e := newAuthEnv(t, nil)
 	_, token := e.createKey(keyBody("scoped", []string{"ci"}, nil, ""))
 
-	// project-scoped key subscribing a caller-chosen launch id: denied in
+	// project-scoped key subscribing a caller-chosen testRun id: denied in
 	// the middleware (403, JSON error) — the SSE handler never starts, and
-	// the body carries no launch-id echo (no existence oracle).
-	status, _, body := e.call("GET", "/api/v1/events?topics=launch.victim-launch-id", token, nil, nil)
+	// the body carries no testRun-id echo (no existence oracle).
+	status, _, body := e.call("GET", "/api/v1/events?topics=testrun.victim-testRun-id", token, nil, nil)
 	if status != http.StatusForbidden {
-		t.Fatalf("launch topic for scoped key = %d %v", status, body)
+		t.Fatalf("testRun topic for scoped key = %d %v", status, body)
 	}
-	if raw, _ := json.Marshal(body); strings.Contains(string(raw), "victim-launch-id") {
-		t.Fatalf("error body echoes the launch id: %v", body)
+	if raw, _ := json.Marshal(body); strings.Contains(string(raw), "victim-testRun-id") {
+		t.Fatalf("error body echoes the testRun id: %v", body)
 	}
 	// the admin (unrestricted) token opens the stream
-	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/events?topics=launch.anything", nil)
+	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/events?topics=testrun.anything", nil)
 	req.Header.Set("Authorization", "Bearer "+adminToken)
 	client := &http.Client{Timeout: 3 * time.Second}
 	resp, err := client.Do(req)
@@ -49,7 +49,7 @@ func TestEventsLaunchTopicLeakIntegration(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("admin launch-topic stream = %d", resp.StatusCode)
+		t.Fatalf("admin testRun-topic stream = %d", resp.StatusCode)
 	}
 	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
 		t.Fatalf("stream content-type = %q", ct)
@@ -143,7 +143,7 @@ func TestIPRateLimitHammerIntegration(t *testing.T) {
 	e := newAuthEnv(t, nil) // fresh env: the probe IP's bucket starts full
 	codes := map[int]int{}
 	for i := 0; i < 140; i++ {
-		status, _, _ := e.call("GET", "/api/v1/projects/ci/launches",
+		status, _, _ := e.call("GET", "/api/v1/projects/ci/testruns",
 			"tor_hammerunknownbutshaped0123456789", nil, nil)
 		codes[status]++
 	}

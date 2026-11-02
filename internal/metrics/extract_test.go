@@ -10,7 +10,7 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 )
 
-// testDB boots a migrated SQLite DB with one project, launch, case and
+// testDB boots a migrated SQLite DB with one project, testRun, case and
 // result seeded for direct extraction tests.
 func testDB(t *testing.T) *db.DB {
 	t.Helper()
@@ -26,11 +26,11 @@ func testDB(t *testing.T) *db.DB {
 	}
 	seed := []string{
 		`INSERT INTO projects (id, name, created_at) VALUES ('p1', 'p1', 1000)`,
-		`INSERT INTO launches (id, project_id, external_ref, lifecycle, created_at) VALUES ('l1', 'p1', 'ci#1', 'live', 1000)`,
+		`INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at) VALUES ('l1', 'p1', 'ci#1', 'live', 1000)`,
 		`INSERT INTO test_cases (id, project_id, stable_key, key_kind, first_seen_at) VALUES ('c1', 'p1', 'k1', 'full-name-hash', 1000)`,
-		`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, start_ms, stop_ms, created_at)
+		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, stop_ms, created_at)
 		 VALUES ('r1', 'l1', 'p1', 'c1', 'res-0.json', 1, 'passed', 1700000000000, 1700000001500, 1000)`,
-		`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, start_ms, stop_ms, created_at)
+		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, stop_ms, created_at)
 		 VALUES ('r2', 'l1', 'p1', 'c1', 'res-0.json', 2, 'passed', 1700000100000, 1700000101500, 1000)`,
 	}
 	for _, q := range seed {
@@ -106,7 +106,7 @@ func TestExtractLongCSV(t *testing.T) {
 		Scan(&captured, &unit, &typ, &dims, &identity); err != nil {
 		t.Fatalf("row: %v", err)
 	}
-	// The launch-land retry chain keeps both attempts; extraction anchors
+	// The testRun-land retry chain keeps both attempts; extraction anchors
 	// to the LATEST result (same ORDER BY seq DESC rule as ingest's
 	// resultIDForFile): start_ms of the seq-2 attempt.
 	if captured != 1700000100000 {
@@ -125,7 +125,7 @@ func TestExtractLongCSV(t *testing.T) {
 	if n := countRows(t, d, "metric_rows", "dense = 1"); n != 0 {
 		t.Fatalf("long CSV rows are scalars, %d dense", n)
 	}
-	// summary: one per (launch, case, metric)
+	// summary: one per (testRun, case, metric)
 	if n := countRows(t, d, "metric_run_summaries", ""); n != 2 {
 		t.Fatalf("want 2 summaries, got %d", n)
 	}
@@ -281,11 +281,11 @@ func TestExtractAnchorDeterministic(t *testing.T) {
 	setMode(t, d, ModeAuto)
 	x := NewExtractor(d, nil)
 	seed := []string{
-		`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
 		 VALUES ('ra', 'l1', 'p1', 'c1', 'late.json', 5, 'passed', 1700000900000, 1000)`,
-		`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
 		 VALUES ('rb', 'l1', 'p1', 'c1', 'early.json', 6, 'passed', 1700000500000, 1000)`,
-		`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
 		 VALUES ('rc', 'l1', 'p1', 'c1', 'nostamp.json', 7, 'passed', 0, 1000)`,
 	}
 	for _, q := range seed {
@@ -393,7 +393,7 @@ func TestExtractOrphanSweepReplacementConverges(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := d.Write.ExecContext(context.Background(),
-		`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
 		 VALUES ('r2', 'l1', 'p1', 'c1', 'res-0.json', 3, 'passed', 1700000200000, 1000)`); err != nil {
 		t.Fatal(err)
 	}
@@ -432,13 +432,13 @@ func TestExtractOrphanSweepSurvivesPurge(t *testing.T) {
 		t.Fatalf("long-CSV row with t must be dense, got %d", n)
 	}
 	// quota/retention purge: the result rows die; a fresh file lands on
-	// the same launch carrying its own metrics
+	// the same testRun carrying its own metrics
 	if _, err := d.Write.ExecContext(context.Background(),
-		`DELETE FROM test_results WHERE launch_id = 'l1'`); err != nil {
+		`DELETE FROM test_results WHERE testrun_id = 'l1'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Write.ExecContext(context.Background(),
-		`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
 		 VALUES ('r3', 'l1', 'p1', 'c1', 'res-1.json', 1, 'passed', 1700000300000, 1000)`); err != nil {
 		t.Fatal(err)
 	}

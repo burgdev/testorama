@@ -1,8 +1,8 @@
 {
   "vendored_version": "3.16.0",
   "recorded_at": "2026-10-31",
-  "method": "Headless chromium (chrome-devtools CDP) click-through of the vendored build against a real `allure@3.16.0 generate` report built from internal/ingest/testdata/allure2: initial load, tree expand, test-result detail (latest + retry), history/attachments tabs, attachment preview, search, graphs, timeline, categories, quality-gate / global-attachments / global-errors nav tabs. Every fetched path recorded, launch-specific ids normalized to {id}. Re-record on every re-vendor (vendor/awesome/VENDORED.md checklist, step 2).",
-  "shell_assets": "Not listed: the shell's JS/CSS/font assets are content-hashed webpack outputs enumerated from the vendored manifest.json at test time (the contract test walks the vendored directory instead). index.html itself is synthesized per launch (internal/reports/shell.go) — deliberately WITHOUT the CLI template's Google Analytics tags.",
+  "method": "Headless chromium (chrome-devtools CDP) click-through of the vendored build against a real `allure@3.16.0 generate` report built from internal/ingest/testdata/allure2: initial load, tree expand, test-result detail (latest + retry), history/attachments tabs, attachment preview, search, graphs, timeline, categories, quality-gate / global-attachments / global-errors nav tabs. Every fetched path recorded, testrun-specific ids normalized to {id}. Re-record on every re-vendor (vendor/awesome/VENDORED.md checklist, step 2).",
+  "shell_assets": "Not listed: the shell's JS/CSS/font assets are content-hashed webpack outputs enumerated from the vendored manifest.json at test time (the contract test walks the vendored directory instead). index.html itself is synthesized per test run (internal/reports/shell.go) — deliberately WITHOUT the CLI template's Google Analytics tags.",
   "data_paths": [
     { "path": "widgets/globals.json", "source": "runtime" },
     { "path": "widgets/statistic.json", "source": "runtime" },

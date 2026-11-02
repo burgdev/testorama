@@ -23,7 +23,7 @@ const ActorSystem = "system"
 // emit writes one outbox row inside the caller's transaction. Ids come
 // from a per-transaction sequencer so consumers replaying by id see
 // exactly the order the transaction emitted (same discipline as ingest).
-func emit(tx *sql.Tx, seq *ids.EventSequencer, typ, projectID, launchID, actor string, payload map[string]any) error {
+func emit(tx *sql.Tx, seq *ids.EventSequencer, typ, projectID, testRunID, actor string, payload map[string]any) error {
 	if actor == "" {
 		actor = ActorSystem
 	}
@@ -32,9 +32,9 @@ func emit(tx *sql.Tx, seq *ids.EventSequencer, typ, projectID, launchID, actor s
 		return err
 	}
 	_, err = tx.ExecContext(context.Background(),
-		`INSERT INTO event_outbox (id, event_type, project_id, launch_id, actor, payload, created_at)
+		`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		seq.Next(), typ, projectID, launchID, actor, raw, nowMillis())
+		seq.Next(), typ, projectID, testRunID, actor, raw, nowMillis())
 	return err
 }
 

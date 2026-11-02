@@ -181,7 +181,7 @@ type DefectLinkView struct {
 type Occurrence struct {
 	ResultID  string `json:"resultId"`
 	CaseID    string `json:"caseId"`
-	LaunchID  string `json:"launchId"`
+	TestRunID string `json:"testrunId"`
 	Status    string `json:"status"`
 	CreatedAt int64  `json:"createdAt"`
 }
@@ -226,7 +226,7 @@ func (s *Service) listScopes(ctx context.Context, defectID string) ([]*DefectSco
 
 func (s *Service) listOccurrences(ctx context.Context, defectID string, limit int) ([]Occurrence, error) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT o.result_id, o.case_id, o.launch_id, COALESCE(r.status,''), o.created_at
+		`SELECT o.result_id, o.case_id, o.testrun_id, COALESCE(r.status,''), o.created_at
 		 FROM defect_occurrences o LEFT JOIN test_results r ON r.id = o.result_id
 		 WHERE o.defect_id = ? ORDER BY o.created_at DESC LIMIT ?`), defectID, limit)
 	if err != nil {
@@ -236,7 +236,7 @@ func (s *Service) listOccurrences(ctx context.Context, defectID string, limit in
 	var out []Occurrence
 	for rows.Next() {
 		var o Occurrence
-		if err := rows.Scan(&o.ResultID, &o.CaseID, &o.LaunchID, &o.Status, &o.CreatedAt); err != nil {
+		if err := rows.Scan(&o.ResultID, &o.CaseID, &o.TestRunID, &o.Status, &o.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, o)
@@ -298,11 +298,11 @@ func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, p
 	return d, nil
 }
 
-// launchOfResult resolves the launch of a result (best effort, "" on miss).
-func launchOfResult(ctx context.Context, tx *sql.Tx, resultID string) string {
-	var launch string
-	_ = tx.QueryRowContext(ctx, `SELECT launch_id FROM test_results WHERE id = ?`, resultID).Scan(&launch)
-	return launch
+// testRunOfResult resolves the testRun of a result (best effort, "" on miss).
+func testRunOfResult(ctx context.Context, tx *sql.Tx, resultID string) string {
+	var testRun string
+	_ = tx.QueryRowContext(ctx, `SELECT testrun_id FROM test_results WHERE id = ?`, resultID).Scan(&testRun)
+	return testRun
 }
 
 // attachTx records one result occurrence on a defect (idempotent by
@@ -311,13 +311,13 @@ func launchOfResult(ctx context.Context, tx *sql.Tx, resultID string) string {
 // defects. Reopen is the spec-12 recurrence rule: a failure signature
 // that returns after fixed/verified re-enters triage as known.
 func (s *Service) attachTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
-	d *Defect, resultID, caseID, projectID, launchID, actor string) error {
+	d *Defect, resultID, caseID, projectID, testRunID, actor string) error {
 	now := nowMillis()
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, launch_id, created_at)
+		`INSERT INTO defect_occurrences (defect_id, result_id, project_id, case_id, testrun_id, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (defect_id, result_id) DO NOTHING`,
-		d.ID, resultID, projectID, caseID, launchID, now)
+		d.ID, resultID, projectID, caseID, testRunID, now)
 	if err != nil {
 		return fmt.Errorf("attach occurrence: %w", err)
 	}

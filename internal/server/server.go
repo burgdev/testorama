@@ -1,12 +1,12 @@
 // Package server wires the HTTP API (v1 paths are canonical, spec 02):
 //
-//	POST /api/v1/projects/{p}/launches                 create launch (external_ref required)
-//	POST /api/v1/projects/{p}/launches/{l}/uploads     zip | multipart (live transports)
-//	POST /api/v1/projects/{p}/launches/{l}/results     one/many result JSONs (live)
-//	POST /api/v1/projects/{p}/launches/{l}/finish      explicit finish
-//	POST /api/v1/projects/{p}/launches/{l}/close       finished → closed
-//	DELETE /api/v1/projects/{p}/launches/{l}/storage   manual delete (disk hygiene, M0)
-//	POST /api/v1/projects/{p}/uploads                  batch; auto-resolve launch by ref; auto-finish unless ?live=1
+//	POST /api/v1/projects/{p}/testruns                 create testRun (external_ref required)
+//	POST /api/v1/projects/{p}/testruns/{l}/uploads     zip | multipart (live transports)
+//	POST /api/v1/projects/{p}/testruns/{l}/results     one/many result JSONs (live)
+//	POST /api/v1/projects/{p}/testruns/{l}/finish      explicit finish
+//	POST /api/v1/projects/{p}/testruns/{l}/close       finished → closed
+//	DELETE /api/v1/projects/{p}/testruns/{l}/storage   manual delete (disk hygiene, M0)
+//	POST /api/v1/projects/{p}/uploads                  batch; auto-resolve testRun by ref; auto-finish unless ?live=1
 //	GET  /api/v1/uploads/{id}                          batch status (per-file results)
 //	GET  /api/v1/health                                liveness + disk alarm state
 //	GET  /files/{ref…}                                 storage read path (this spec's serving contract)
@@ -257,12 +257,12 @@ func (s *Server) Handler() http.Handler { return s.versioned(s.authed(s.mux)) }
 
 func (s *Server) routes() {
 	m := s.mux
-	m.HandleFunc("POST /api/v1/projects/{project}/launches", s.handleLaunchCreate)
-	m.HandleFunc("POST /api/v1/projects/{project}/launches/{launch}/uploads", s.handleLaunchUpload)
-	m.HandleFunc("POST /api/v1/projects/{project}/launches/{launch}/results", s.handleResultPost)
-	m.HandleFunc("POST /api/v1/projects/{project}/launches/{launch}/finish", s.handleFinish)
-	m.HandleFunc("POST /api/v1/projects/{project}/launches/{launch}/close", s.handleClose)
-	m.HandleFunc("DELETE /api/v1/projects/{project}/launches/{launch}/storage", s.handleStorageDelete)
+	m.HandleFunc("POST /api/v1/projects/{project}/testruns", s.handleTestRunCreate)
+	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/uploads", s.handleTestRunUpload)
+	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/results", s.handleResultPost)
+	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/finish", s.handleFinish)
+	m.HandleFunc("POST /api/v1/projects/{project}/testruns/{testRun}/close", s.handleClose)
+	m.HandleFunc("DELETE /api/v1/projects/{project}/testruns/{testRun}/storage", s.handleStorageDelete)
 	m.HandleFunc("POST /api/v1/projects/{project}/uploads", s.handleProjectUpload)
 	m.HandleFunc("GET /api/v1/uploads/{id}", s.handleBatchStatus)
 	m.HandleFunc("GET /api/v1/health", s.handleHealth)
@@ -354,14 +354,14 @@ func (s *Server) decodeUpload(w http.ResponseWriter, r *http.Request) (files []i
 }
 
 type formParams struct {
-	launchRef string
-	title     string
+	testRunRef string
+	title      string
 }
 
 func readFormParams(r *http.Request) formParams {
 	return formParams{
-		launchRef: firstNonEmptyStr(r.Header.Get("X-Launch-Ref"), r.URL.Query().Get("launch_ref")),
-		title:     r.URL.Query().Get("title"),
+		testRunRef: firstNonEmptyStr(r.Header.Get("X-Testrun-Ref"), r.URL.Query().Get("testrun_ref")),
+		title:      r.URL.Query().Get("title"),
 	}
 }
 
@@ -399,14 +399,14 @@ func (s *Server) decodeMultipart(w http.ResponseWriter, r *http.Request, form *f
 		if filename := part.FileName(); filename != "" {
 			name = sanitizeUploadName(filename)
 		} else {
-			// Form fields ride along (launch_ref, title).
+			// Form fields ride along (testrun_ref, title).
 			val, err := io.ReadAll(io.LimitReader(part, 1<<20))
 			part.Close()
 			if err == nil {
 				switch strings.ToLower(name) {
-				case "launch_ref", "external_ref":
-					if form.launchRef == "" {
-						form.launchRef = strings.TrimSpace(string(val))
+				case "testrun_ref", "external_ref":
+					if form.testRunRef == "" {
+						form.testRunRef = strings.TrimSpace(string(val))
 					}
 				case "title":
 					if form.title == "" {

@@ -1,7 +1,7 @@
 // Transform hooks (spec 02 "Pipeline", phase-gated): M0 ships the hook step
 // as a no-op placeholder — the interface exists from day one, transforms
 // mutate the normalized view only (raw bytes stay unchanged), and every
-// applied chain is recorded per launch for deterministic replay.
+// applied chain is recorded per testRun for deterministic replay.
 package ingest
 
 import (
@@ -38,7 +38,7 @@ type Transform interface {
 	Apply(ctx context.Context, results []model.Result) error
 }
 
-// ChainRecord is the provenance record stored per launch (JSON):
+// ChainRecord is the provenance record stored per testRun (JSON):
 // [{kind, id, version/config-hash}] — spec 02 "chain recorded".
 type ChainRecord struct {
 	Kind    string `json:"kind"`

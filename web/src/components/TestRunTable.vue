@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * Launch table: semantic <table>, sortable headers, roving keyboard nav.
+ * TestRun table: semantic <table>, sortable headers, roving keyboard nav.
  * Rows are links to detail (click or Enter on the focused row);
  * grouped mode renders one aggregate row per group (group_by API).
  */
 import { computed, nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import type { LaunchGroup, LaunchItem } from '@/api/types'
+import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { humanDuration, pct, relTime } from '@/lib/format'
 import StatusChip from './StatusChip.vue'
 import CounterBar from './CounterBar.vue'
@@ -14,8 +14,8 @@ import TorIcon from './TorIcon.vue'
 
 const props = defineProps<{
   project: string
-  items: LaunchItem[]
-  groups?: LaunchGroup[] | null
+  items: TestRunItem[]
+  groups?: TestRunGroup[] | null
   groupKeys?: string[]
   order: string
   total: number
@@ -35,7 +35,7 @@ const SORT_LABEL: Record<SortKey, string> = {
   start: 'Started',
   total: 'Total',
   verdict: 'Verdict',
-  external_ref: 'Launch',
+  external_ref: 'TestRun',
   success_ratio: 'Pass rate',
 }
 
@@ -57,7 +57,7 @@ function sortAria(key: SortKey): string {
 }
 
 /** keyboard roving: ArrowUp/Down move focus between rows (DESIGN.md
- *  a11y: arrow-key tables), Enter/Space opens the launch like a click */
+ *  a11y: arrow-key tables), Enter/Space opens the testrun like a click */
 function onRowKeydown(e: KeyboardEvent, id: string) {
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
@@ -77,27 +77,27 @@ function onRowKeydown(e: KeyboardEvent, id: string) {
 const focusedRow = ref(-1)
 const rowEls = ref<HTMLTableRowElement[]>([])
 
-function launchRef(l: LaunchItem): string {
+function testrunRef(l: TestRunItem): string {
   return l.externalRef || l.title || l.id
 }
 
 /** identifier rendered ONCE: ref as the title line, with the human title
  *  as a secondary line only when it actually differs; tooltip carries the
  *  full pair so truncated cells stay complete (review P1: duplicated id). */
-const hasDistinctTitle = (l: LaunchItem) =>
+const hasDistinctTitle = (l: TestRunItem) =>
   !!(l.title && l.externalRef && l.title !== l.externalRef)
 
 /** live lifecycle WITH an ended_at is normal (ended_at is the last
- *  result time, not "launch over"); what IS inconsistent is a live launch
+ *  result time, not "testrun over"); what IS inconsistent is a live testrun
  *  whose last activity is over an hour stale — the seeded 10316h bug.
  *  Surfaced as a quiet inline flag instead of trusting either half. */
 const LIVE_STALE_MS = 3_600_000
 
-function lifecycleInconsistent(l: LaunchItem): boolean {
+function lifecycleInconsistent(l: TestRunItem): boolean {
   return l.lifecycle === 'live' && !!l.endedAt && Date.now() - l.endedAt > LIVE_STALE_MS
 }
 
-function duration(l: LaunchItem): string {
+function duration(l: TestRunItem): string {
   if (!l.startedAt) return ''
   const end = l.endedAt ?? Date.now()
   return humanDuration(end - l.startedAt)
@@ -110,7 +110,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
   <div class="tablewrap">
     <table
       class="ltable"
-      data-testid="launch-table"
+      data-testid="testrun-table"
     >
       <thead>
         <tr v-if="!groups">
@@ -140,7 +140,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
               :aria-label="sortAria('external_ref')"
               @click="toggleSort('external_ref')"
             >
-              Launch <TorIcon
+              TestRun <TorIcon
                 name="chevron-down"
                 :size="11"
               />
@@ -210,7 +210,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
             {{ k }}
           </th>
           <th scope="col">
-            Launches
+            Test runs
           </th>
           <th scope="col">
             Counters
@@ -239,7 +239,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
             {{ g.group[k] ?? '—' }}
           </td>
           <td class="tor-nums">
-            {{ g.launches }}
+            {{ g.testruns }}
           </td>
           <td><CounterBar :counts="g.counters" /></td>
           <td class="tor-nums num">
@@ -255,7 +255,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
           class="row"
           :class="{ focused: focusedRow === i }"
           tabindex="0"
-          :data-launch="l.id"
+          :data-testrun="l.id"
           @click="emit('open', l.id)"
           @keydown="onRowKeydown($event, l.id)"
           @focus="focusedRow = i"
@@ -270,10 +270,10 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
             <div class="refstack">
               <RouterLink
                 class="tor-mono ref"
-                :to="{ name: 'launch-detail', params: { project: project, launchId: l.id } }"
-                :title="`${launchRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
+                :to="{ name: 'testrun-detail', params: { project: project, testrunId: l.id } }"
+                :title="`${testrunRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
                 @click.stop
-              >{{ launchRef(l) }}</RouterLink>
+              >{{ testrunRef(l) }}</RouterLink>
               <span
                 v-if="hasDistinctTitle(l)"
                 class="reftitle"
@@ -378,7 +378,7 @@ td {
   padding: 6px 12px;
   /* min-height hint, NOT a cap: as a real table-cell the row still grows
    * to fit its tallest content (review P1 — a flex td lost that and
-   * clipped the two-line launch cell; the flex lives on .refstack now). */
+   * clipped the two-line testrun cell; the flex lives on .refstack now). */
   height: var(--tor-row-height);
   border-bottom: 1px solid var(--color-border-subtle);
   white-space: nowrap;

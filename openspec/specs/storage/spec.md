@@ -4,12 +4,12 @@
 TBD - created by archiving change add-core-data-plane. Update Purpose after archive.
 ## Requirements
 ### Requirement: Raw bytes persisted
-Every uploaded byte SHALL be stored unchanged under p/{project}/l/{launch}/raw/… and
+Every uploaded byte SHALL be stored unchanged under p/{project}/l/{test run}/raw/… and
 referenced from the DB; attachments are content-addressed and deduplicated put-if-absent.
 
 #### Scenario: Upload then inspect storage
-- **WHEN** a launch with attachments is ingested
-- **THEN** raw files exist under the launch prefix and identical attachments share one blob
+- **WHEN** a test run with attachments is ingested
+- **THEN** raw files exist under the test run prefix and identical attachments share one blob
 
 ### Requirement: Disk hygiene floor
 M0 SHALL ship a disk-cap alarm and manual delete; full GC/rebuild/snapshots land in

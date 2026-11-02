@@ -10,7 +10,7 @@ mechanics, reconnect/resume, the live UI's data contract.
 ## Transport: SSE (one multiplexed stream)
 
 ```text
-GET /api/v1/events?topics=launch.42,project.acme
+GET /api/v1/events?topics=testrun.42,project.acme
 Headers: Accept: text/event-stream, Last-Event-ID: <id>  (resume after drop)
 ```
 
@@ -32,12 +32,12 @@ Headers: Accept: text/event-stream, Last-Event-ID: <id>  (resume after drop)
 
 ## Event stream — canonical registry = spec 01; this spec defines wire framing only
 
-SSE events use the **canonical names** from 01: `launch.started`, `result.ingested`,
+SSE events use the **canonical names** from 01: `testrun.started`, `result.ingested`,
 `case.first_seen`, `case.status_changed` (kind order per 01: regression|new_failure|recovered|flaky),
-`launch.finished` {reason: explicit|implicit-batch|heartbeat|timeout}, `defect.*`,
+`testrun.finished` {reason: explicit|implicit-batch|heartbeat|timeout}, `defect.*`,
 `ingest.quarantine` (02). Two **view-only** additions exist solely on the SSE wire and are
-never webhook-delivered (07): `launch.progress` {counters} (coalesced ≤ 1/s per launch) and
-`project.activity` {launch summary} (feed badge).
+never webhook-delivered (07): `testrun.progress` {counters} (coalesced ≤ 1/s per test run) and
+`project.activity` {test run summary} (feed badge).
 
 Framing: SSE = `{id, event, data}`; webhook/plugin = the 07 envelope — one registry, two
 framings. `result.ingested` drops optional fields on the wire; all events carry
@@ -46,14 +46,14 @@ configured+promoted properties only (bounded payload).
 ## Finish detection (ordered, explicit-first)
 
 1. `POST …/finish` (agent step, CI job end) — primary for live modes.
-2. **Implicit batch finish**: project-level `/uploads` auto-finishes the resolved launch when
+2. **Implicit batch finish**: project-level `/uploads` auto-finishes the resolved test run when
    the request completes successfully, unless `?live=1` (02) — the default path never waits
    out a heartbeat.
 3. Heartbeat timeout: no batch/heartbeat for `HEARTBEAT_TIMEOUT` (default 15 min) → auto-finish
    with `reason: timeout` (covers crashed agents/watchers; configurable per project).
 4. `executor.json` arrival is a **hint only** (some executors write it at start; PoC-verified
-   hazard) — it enriches metadata, never finishes a launch alone.
-Closed launches reject late results → quarantine + event (01 failure table).
+   hazard) — it enriches metadata, never finishes a test run alone.
+Closed test runs reject late results → quarantine + event (01 failure table).
 
 ## Watcher mechanics (shared-volume mode)
 
@@ -68,10 +68,10 @@ Closed launches reject late results → quarantine + event (01 failure table).
 
 ## Live UI data contract
 
-The live launch view is **our SPA** (not the Allure report): streaming status grid (case ×
+The live test run view is **our SPA** (not the Allure report): streaming status grid (case ×
 latest status), arrival feed, current failure list with known-failure badges (defects from 12),
 counters/progress bar, ETA from rolling duration stats. Report generation happens at finish
-(06). Polling fallback (`/api/v1/launches/{id}?since=` ETag) for environments where SSE is
+(06). Polling fallback (`/api/v1/testruns/{id}?since=` ETag) for environments where SSE is
 stripped by proxies — detected automatically, no client config.
 
 ## Failure modes
@@ -81,8 +81,8 @@ stripped by proxies — detected automatically, no client config.
 | Proxy buffers SSE (no flush) | `X-Accel-Buffering: no` + docs; client auto-falls back to ETag polling |
 | Client reconnect after outbox window | `resume: reset` → client refetches full state |
 | T2 multi-replica without shared outbox/Redis | Resume ids meaningless across replicas — T2 **requires** PG outbox + Redis fanout (constraint, arch §4) |
-| Fan-out storm (500 viewers × 50 launches) | Per-session coalescing; go channels per session; load test in CI |
-| Missed finish (agent died) | Heartbeat timeout closes the launch; late finish → 409 + audit note |
+| Fan-out storm (500 viewers × 50 test runs) | Per-session coalescing; go channels per session; load test in CI |
+| Missed finish (agent died) | Heartbeat timeout closes the test run; late finish → 409 + audit note |
 | Duplicate events after at-least-once retry | Consumers must be idempotent (documented in plugin SDK, 07) |
 
 ## Security notes
@@ -95,5 +95,5 @@ Event stream requires read scope for the project; topics outside scope are silen
 1. Live **log tailing** via agent stdout streaming (ReportPortal parity) — additive event type
    `log.line` (chunked, capped); v2 with gRPC lane?
 2. Redis pub/sub fanout for multi-replica T2 (architecture §4) — interface reserved now.
-3. Per-shard breakdown + ETA in `launch.progress`: counters in v1; ETA with M1 duration
+3. Per-shard breakdown + ETA in `testrun.progress`: counters in v1; ETA with M1 duration
    aggregates (01).

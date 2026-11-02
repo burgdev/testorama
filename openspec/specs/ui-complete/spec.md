@@ -10,7 +10,7 @@ per-result dataset, no viewer fork), list result attachments, perform triage
 actions, and show case history — closing the read-only gaps of the shell.
 
 #### Scenario: Test click opens its report
-- **WHEN** a user clicks a result row in launch detail
+- **WHEN** a user clicks a result row in test run detail
 - **THEN** a right pane (dialog on narrow screens) renders the embedded
   report for exactly that test — steps, attachments, retry chain — without
   the suite-selection view, and the URL deep-links back to it

@@ -112,7 +112,7 @@ func TestQuotaReconcileVsConcurrentPutOnPostgres(t *testing.T) {
 				id := fmt.Sprintf("race-%d-%d", w, i)
 				name := fmt.Sprintf("r-%d-%d", w, i)
 				_, ierr := tx.ExecContext(ctx, d.Rebind(
-					`INSERT INTO attachments (id, project_id, launch_id, result_id, name, mime, size, hash, ref, stored_at)
+					`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
 					 VALUES (?, 'p1', 'L-p1', 'r1-p1', ?, 'text/plain', 100, ?, ?, ?)`),
 					id, name, hShared, ref, e.ago(1))
 				if ierr == nil {

@@ -27,7 +27,7 @@ func TestMigrateSQLite(t *testing.T) {
 		t.Fatalf("migrate idempotent: %v", err)
 	}
 	// Core data plane.
-	core := []string{"projects", "launches", "launch_properties", "test_cases",
+	core := []string{"projects", "testruns", "testrun_properties", "test_cases",
 		"test_results", "test_labels", "attachments", "upload_batches",
 		"upload_files", "event_outbox"}
 	// Schema-only (owned by later changes, added here).

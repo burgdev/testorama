@@ -3,14 +3,14 @@
  * ResultReportPane (add-ui-complete, review round 2): the single-test
  * surface, rendered by Testorama — NOT the vendored full report. The
  * dataset is the same synthesized per-result detail the viewer mount
- * serves (report-viewer/…/data/test-results/{id}.json): one test, its
+ * serves (testruns/…/report/data/test-results/{id}.json): one test, its
  * retry chain, steps, error, labels, attachments.
  *
  * Allure single-test layout: header (status + name + timing + badges),
  * tab bar Overview · History · Retries · Attachments; Overview is the
  * two-column body — facts left (full name, labels, parameters, links),
  * test body right (error message + stack trace, steps tree, inline
- * attachment links). External-report (link mode) launches show the link
+ * attachment links). External-report (link mode) testruns show the link
  * card instead (spec 06: external links are NEVER iframed).
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -24,7 +24,7 @@ import StepTree from './StepTree.vue'
 
 const props = defineProps<{
   project: string
-  launchId: string
+  testrunId: string
   result: ResultItem
   /** report mode: 'embedded' renders the single-test view, 'link' the link card */
   reportMode: 'embedded' | 'link' | 'unknown'
@@ -50,7 +50,7 @@ type Tab = 'overview' | 'history' | 'retries' | 'attachments'
 const tab = ref<Tab>('overview')
 
 const viewerBase = computed(
-  () => `/report-viewer/${props.launchId}/result/${props.result.id}`,
+  () => `/testruns/${props.testrunId}/results/${props.result.id}/report`,
 )
 
 async function load() {
@@ -74,7 +74,7 @@ async function load() {
   attLoading.value = true
   try {
     const env = await api<{ data: AttachmentInfo[] }>(
-      `/api/v1/projects/${props.project}/launches/${props.launchId}/results/${props.result.id}/attachments`,
+      `/api/v1/projects/${props.project}/testruns/${props.testrunId}/results/${props.result.id}/attachments`,
     )
     if (mySeq === dseq) attachments.value = env.data
   } catch {
@@ -85,7 +85,7 @@ async function load() {
 }
 
 watch(
-  () => [props.project, props.launchId, props.result.id],
+  () => [props.project, props.testrunId, props.result.id],
   () => {
     tab.value = 'overview'
     void load()
@@ -127,7 +127,7 @@ const facts = computed(() => {
 
 const links = computed(() => detail.value?.links ?? [])
 
-/** Same guard the launch props-strip uses: only http(s) links get an
+/** Same guard the testrun props-strip uses: only http(s) links get an
  *  anchor — a javascript:/data: url from an ingested report must render
  *  as inert text, never as a :href. */
 function isHttpUrl(u: string): boolean {
@@ -207,7 +207,7 @@ function stepCount(steps: ViewerStep[]): number {
       </button>
     </header>
 
-    <!-- link-mode launches: the external report card, never an iframe -->
+    <!-- link-mode testruns: the external report card, never an iframe -->
     <div
       v-if="reportMode === 'link'"
       class="linkcard"
@@ -219,11 +219,11 @@ function stepCount(steps: ViewerStep[]): number {
       />
       <div class="linkcard-body">
         <p class="linkcard-title">
-          This launch uses an external report
+          This testrun uses an external report
         </p>
         <p class="linkcard-note">
           Testorama does not proxy or embed third-party reports (link mode,
-          spec 06) — open the launch's own report for steps and attachments.
+          spec 06) — open the testrun's own report for steps and attachments.
         </p>
         <a
           v-if="externalUrl"
@@ -392,7 +392,7 @@ function stepCount(steps: ViewerStep[]): number {
               </h3>
               <AttachmentChips
                 :project="project"
-                :launch-id="launchId"
+                :testrun-id="testrunId"
                 :attachments="resultAttachments"
                 compact
               />
@@ -400,7 +400,7 @@ function stepCount(steps: ViewerStep[]): number {
           </div>
         </div>
 
-        <!-- History: prior launches for this case -->
+        <!-- History: prior testruns for this case -->
         <ul
           v-else-if="tab === 'history'"
           class="rows"
@@ -418,7 +418,7 @@ function stepCount(steps: ViewerStep[]): number {
             <span class="row-main">
               <router-link
                 class="row-link tor-mono"
-                :to="{ name: 'launch-detail', params: { project: project, launchId: h.id } }"
+                :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.id } }"
               >{{ h.name || h.id.slice(0, 14) }}</router-link>
             </span>
             <span class="row-meta tor-nums">{{ humanDuration(h.duration) }} · {{ relTime(h.timestamp) }}</span>
@@ -431,7 +431,7 @@ function stepCount(steps: ViewerStep[]): number {
           </li>
         </ul>
 
-        <!-- Retries: same-launch attempts -->
+        <!-- Retries: same-testrun attempts -->
         <ul
           v-else-if="tab === 'retries'"
           class="rows"
@@ -453,7 +453,7 @@ function stepCount(steps: ViewerStep[]): number {
             v-if="!detail.retries.length"
             class="row empty-note"
           >
-            No retries — this test ran once in this launch.
+            No retries — this test ran once in this testrun.
           </li>
         </ul>
 
@@ -471,7 +471,7 @@ function stepCount(steps: ViewerStep[]): number {
           <AttachmentChips
             v-else-if="attachments.length"
             :project="project"
-            :launch-id="launchId"
+            :testrun-id="testrunId"
             :attachments="attachments"
           />
           <p

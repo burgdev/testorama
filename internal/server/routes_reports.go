@@ -1,12 +1,12 @@
 // Report viewer routes (spec 06): the vendored Awesome shell + synthesized
-// data files under /report-viewer/{launchId}/…, and the report-status API
+// data files under /testruns/…/report/{testRunId}/…, and the report-status API
 // endpoint the UI routes on. Registered by Server.routesReports.
 //
 // AUTH NOTE: the auth middleware owns the /api/v1 and /files trees and
-// passes every other path to the mux; for the /report-viewer tree THIS
+// passes every other path to the mux; for the /testruns viewer tree THIS
 // package's handler is the enforcement point (viewerGuard below), mirroring
-// the middleware's resolution order and the launches:read scope +
-// project-isolation rules. Launch ids are deterministic hashes of
+// the middleware's resolution order and the testRuns:read scope +
+// project-isolation rules. TestRun ids are deterministic hashes of
 // (project, external_ref) — guessable — so the viewer must never serve
 // unauthenticated.
 package server
@@ -27,46 +27,46 @@ import (
 )
 
 // viewerScope is the read surface the viewer requires (same scope as
-// GET /api/v1/.../launches/{l}).
-var viewerScope = auth.Scope{Resource: "launches", Action: "read"}
+// GET /api/v1/.../testruns/{l}).
+var viewerScope = auth.Scope{Resource: "testruns", Action: "read"}
 
 func (s *Server) routesReports(m *http.ServeMux) {
-	m.HandleFunc("GET /report-viewer/{launch}", s.handleReportViewerRoot)
-	// NOTE (add-observability build fix): the bare "GET /report-viewer/{launch}/"
+	m.HandleFunc("GET /testruns/{testRun}/report", s.handleReportViewerRoot)
+	// NOTE (add-observability build fix): the bare "GET /testruns/{testRun}/report/"
 	// registration panicked net/http mux registration — {path...} also matches the
 	// empty suffix, so the two patterns "match the same requests". The wildcard
-	// alone covers both shapes (…/{launch}/ and …/{launch}/assets/…).
-	m.HandleFunc("GET /report-viewer/{launch}/{path...}", s.handleReportViewer)
+	// alone covers both shapes (…/{testRun}/report/ and …/{testRun}/report/assets/…).
+	m.HandleFunc("GET /testruns/{testRun}/report/{path...}", s.handleReportViewer)
 	// Per-result viewer (add-ui-complete): the same shell + synthesized data
 	// files, scoped to exactly one result and its retry chain. The redirect
 	// pattern (no trailing slash) is separate — {path...} matches the empty
 	// suffix but not the missing slash (mux rule, verified by routing probe).
-	m.HandleFunc("GET /report-viewer/{launch}/result/{result}", s.handleResultViewerRoot)
-	m.HandleFunc("GET /report-viewer/{launch}/result/{result}/{path...}", s.handleResultViewer)
-	m.HandleFunc("GET /api/v1/projects/{project}/launches/{launch}/report", s.handleReportStatus)
-	m.HandleFunc("GET /api/v1/projects/{project}/launches/{launch}/results/{result}/attachments", s.handleResultAttachments)
+	m.HandleFunc("GET /testruns/{testRun}/results/{result}/report", s.handleResultViewerRoot)
+	m.HandleFunc("GET /testruns/{testRun}/results/{result}/report/{path...}", s.handleResultViewer)
+	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/report", s.handleReportStatus)
+	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments", s.handleResultAttachments)
 }
 
 // handleReportViewerRoot redirects the bare path onto the trailing-slash
 // mount (the shell resolves every fetch relative to it).
 func (s *Server) handleReportViewerRoot(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/report-viewer/"+r.PathValue("launch")+"/", http.StatusMovedPermanently)
+	http.Redirect(w, r, "/testruns/"+r.PathValue("testRun")+"/report/", http.StatusMovedPermanently)
 }
 
 // handleResultViewerRoot redirects onto the trailing-slash mount.
 func (s *Server) handleResultViewerRoot(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r,
-		"/report-viewer/"+r.PathValue("launch")+"/result/"+r.PathValue("result")+"/",
+		"/testruns/"+r.PathValue("testRun")+"/results/"+r.PathValue("result")+"/report/",
 		http.StatusMovedPermanently)
 }
 
-// viewerGuard is the enforcement point for the report-viewer tree (the
+// viewerGuard is the enforcement point for the /testruns/{id}/report tree (the
 // middleware delegates non-API paths here). It resolves the principal with
 // the middleware's own rules — none-mode anonymous admin, admin-token
-// constant-time digest, key-store principal — then applies the launches:read
-// scope check and project isolation. project is the launch's project (the
-// handler resolves it before calling); unknown launches 404 first, so a
-// foreign launch id is indistinguishable from a missing one.
+// constant-time digest, key-store principal — then applies the testRuns:read
+// scope check and project isolation. project is the testRun's project (the
+// handler resolves it before calling); unknown testRuns 404 first, so a
+// foreign testRun id is indistinguishable from a missing one.
 func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project string) bool {
 	if s.authmw == nil || s.authmw.Mode() == auth.ModeNone {
 		return true // loopback/dev none mode (the bind guard refuses non-loopback)
@@ -120,8 +120,8 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 			if !p.Grants(viewerScope) {
 				s.writeJSON(w, http.StatusForbidden, map[string]any{
 					"status": 403, "error": "forbidden",
-					"message":  "missing scope: launches:read",
-					"guidance": "this principal does not carry launches:read; ask an admin to extend the key's scopes"})
+					"message":  "missing scope: testRuns:read",
+					"guidance": "this principal does not carry testRuns:read; ask an admin to extend the key's scopes"})
 				return false
 			}
 			return true
@@ -152,21 +152,21 @@ func reportUnavailable(w http.ResponseWriter, status int, reason, guidance strin
 // handleReportViewer serves the embedded viewer: the synthesized shell at
 // the mount root, vendored/brand assets, and the synthesized data files.
 func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
-	launch := r.PathValue("launch")
-	if err := validLaunchID(launch); err != nil {
-		reportUnavailable(w, http.StatusNotFound, "no such launch", "the launch id is malformed")
+	testRun := r.PathValue("testRun")
+	if err := validTestRunID(testRun); err != nil {
+		reportUnavailable(w, http.StatusNotFound, "no such test run", "the testRun id is malformed")
 		return
 	}
 
-	// AUTH BEFORE BUILD (review F3): launch ids are guessable hashes and
+	// AUTH BEFORE BUILD (review F3): testRun ids are guessable hashes and
 	// this tree is NOT behind the middleware's pre-auth per-IP limiter
-	// (that covers the /api/v1 tree; a per-route limiter for /report-viewer
+	// (that covers the /api/v1 tree; a per-route limiter for the testrun report mount
 	// lands with the observability hardening work). Resolve the project
 	// with ONE cheap indexed row read, enforce the guard, and only then
 	// synthesize — an anonymous flood must not burn a full Build (whole
 	// results scan + blob existence probes) per request. Unknown ids still
 	// 404 here with the same no-oracle body a Build miss produces.
-	project, err := s.reports.LaunchProjectID(r.Context(), launch)
+	project, err := s.reports.TestRunProjectID(r.Context(), testRun)
 	if err != nil {
 		s.handleViewerBuildErr(w, err)
 		return
@@ -174,35 +174,35 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerGuard(w, r, project) {
 		return
 	}
-	snap, err := s.reports.SnapshotFor(r.Context(), "", launch) // memoized: ~20 fetches per page view share one build (review F4)
+	snap, err := s.reports.SnapshotFor(r.Context(), "", testRun) // memoized: ~20 fetches per page view share one build (review F4)
 	if err != nil {
 		s.handleViewerBuildErr(w, err)
 		return
 	}
 
 	// r.URL.Path never carries the query string — no trim needed here.
-	p := strings.TrimPrefix(r.URL.Path, "/report-viewer/"+launch+"/")
-	s.serveViewerTree(w, r, snap, launch, p)
+	p := strings.TrimPrefix(r.URL.Path, "/testruns/"+testRun+"/report/")
+	s.serveViewerTree(w, r, snap, testRun, p)
 }
 
 // handleResultViewer serves the per-result viewer: the identical shell /
-// CSP-nonce / synthesized-data contract as the launch mount, over the
+// CSP-nonce / synthesized-data contract as the testRun mount, over the
 // single-result dataset (the chosen attempt + its retry chain, suite
 // breadcrumbs preserved — spec add-ui-complete).
 func (s *Server) handleResultViewer(w http.ResponseWriter, r *http.Request) {
-	launch, result := r.PathValue("launch"), r.PathValue("result")
-	if err := validLaunchID(launch); err != nil {
-		reportUnavailable(w, http.StatusNotFound, "no such launch", "the launch id is malformed")
+	testRun, result := r.PathValue("testRun"), r.PathValue("result")
+	if err := validTestRunID(testRun); err != nil {
+		reportUnavailable(w, http.StatusNotFound, "no such test run", "the testRun id is malformed")
 		return
 	}
-	if err := validLaunchID(result); err != nil {
+	if err := validTestRunID(result); err != nil {
 		reportUnavailable(w, http.StatusNotFound, "no such result", "the result id is malformed")
 		return
 	}
 
-	// AUTH BEFORE BUILD: same guard flow as the launch mount (one indexed
+	// AUTH BEFORE BUILD: same guard flow as the testRun mount (one indexed
 	// row read, scope + project isolation, then synthesis).
-	project, err := s.reports.LaunchProjectID(r.Context(), launch)
+	project, err := s.reports.TestRunProjectID(r.Context(), testRun)
 	if err != nil {
 		s.handleViewerBuildErr(w, err)
 		return
@@ -210,12 +210,12 @@ func (s *Server) handleResultViewer(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerGuard(w, r, project) {
 		return
 	}
-	snap, err := s.reports.ResultSnapshotFor(r.Context(), "", launch, result)
+	snap, err := s.reports.ResultSnapshotFor(r.Context(), "", testRun, result)
 	if err != nil {
 		if errors.Is(err, reports.ErrResultNotFound) {
-			// No oracle: a foreign-project launch resolves the same way.
+			// No oracle: a foreign-project testRun resolves the same way.
 			reportUnavailable(w, http.StatusNotFound, "no such result",
-				"the result does not exist in this launch (or belongs to another project)")
+				"the result does not exist in this testRun (or belongs to another project)")
 			return
 		}
 		s.handleViewerBuildErr(w, err)
@@ -223,28 +223,28 @@ func (s *Server) handleResultViewer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// r.URL.Path never carries the query string — no trim needed here.
-	prefix := "/report-viewer/" + launch + "/result/" + result + "/"
+	prefix := "/testruns/" + testRun + "/results/" + result + "/report/"
 	p := strings.TrimPrefix(r.URL.Path, prefix)
-	s.serveViewerTree(w, r, snap, launch, p)
+	s.serveViewerTree(w, r, snap, testRun, p)
 }
 
 // serveViewerTree serves one viewer response below the mount root: the
 // shell (per-request nonce CSP), brand/vendored assets, attachment
-// streams, and synthesized data files. Shared by the launch mount and the
+// streams, and synthesized data files. Shared by the testRun mount and the
 // per-result mount — byte-identical contract, different snapshots.
-func (s *Server) serveViewerTree(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot, launch, p string) {
-	// Link-mode launches are not served by us at all (spec 06): point at the
+func (s *Server) serveViewerTree(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot, testRun, p string) {
+	// Link-mode testRuns are not served by us at all (spec 06): point at the
 	// external report rather than rendering an empty shell.
 	if st := reports.StatusOf(snap); st.Mode == "link" {
 		reportUnavailable(w, http.StatusNotFound,
-			"this launch uses an external report (link mode)",
+			"this testRun uses an external report (link mode)",
 			"open "+st.URL)
 		return
 	}
 	if !stOK(snap) {
 		reportUnavailable(w, http.StatusNotFound,
-			"the launch has no results to synthesize a report from",
-			"upload results first (POST /api/v1/projects/{p}/launches/{l}/uploads)")
+			"the testRun has no results to synthesize a report from",
+			"upload results first (POST /api/v1/projects/{p}/testruns/{l}/uploads)")
 		return
 	}
 
@@ -265,7 +265,7 @@ func (s *Server) serveViewerTree(w http.ResponseWriter, r *http.Request, snap *r
 
 	// Attachment content: streamed from storage by blob hash.
 	if rest, ok := strings.CutPrefix(p, "data/attachments/"); ok && rest != "" && !strings.Contains(rest, "/") {
-		s.serveAttachment(w, r, launch, rest)
+		s.serveAttachment(w, r, testRun, rest)
 		return
 	}
 
@@ -297,9 +297,9 @@ func (s *Server) serveViewerTree(w http.ResponseWriter, r *http.Request, snap *r
 }
 
 func (s *Server) handleViewerBuildErr(w http.ResponseWriter, err error) {
-	if errors.Is(err, reports.ErrLaunchNotFound) {
-		reportUnavailable(w, http.StatusNotFound, "no such launch",
-			"the launch does not exist (or belongs to another project)")
+	if errors.Is(err, reports.ErrTestRunNotFound) {
+		reportUnavailable(w, http.StatusNotFound, "no such test run",
+			"the testRun does not exist (or belongs to another project)")
 		return
 	}
 	s.writeErr(w, err)
@@ -308,7 +308,7 @@ func (s *Server) handleViewerBuildErr(w http.ResponseWriter, err error) {
 func stOK(snap *reports.Snapshot) bool { return snap.Meta.Total > 0 }
 
 // serveShell writes the synthesized shell page: vendored entrypoints +
-// per-launch options + injected brand.css (spec 06 branding at serve time).
+// per-testRun options + injected brand.css (spec 06 branding at serve time).
 func (s *Server) serveShell(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot) {
 	// CSP nonce (review F2): the shell boots from inline scripts the
 	// vendored bundle depends on (window.allureReportOptions, the base-href
@@ -336,7 +336,7 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request, snap *report
 		Nonce:       nonce,
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	// The shell is tiny and carries per-launch options (cacheKey drives
+	// The shell is tiny and carries per-testRun options (cacheKey drives
 	// bustCache): always revalidate, never a stale shell.
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -371,8 +371,8 @@ func viewerNonce() (string, error) {
 // reusing serveType/inlineAllowed from spec 02/03): only image/video/zip
 // render inline, active types downgrade to inert text/plain, everything
 // else downloads.
-func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, launch, id string) {
-	rc, att, ok := s.reports.AttachmentLive(r.Context(), launch, id)
+func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, testRun, id string) {
+	rc, att, ok := s.reports.AttachmentLive(r.Context(), testRun, id)
 	if !ok {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
@@ -423,13 +423,13 @@ func attachmentServeType(name, declared string) (ct string, inline bool) {
 }
 
 // serveSynthesized writes one synthesized data file with the spec-06 cache
-// semantics: ETag from (launch counters + case-stats hash); live launches
+// semantics: ETag from (testRun counters + case-stats hash); live testRuns
 // are no-store (re-synthesized on demand — data comes straight from the
-// DB, there is no report build to invalidate); finished launches
+// DB, there is no report build to invalidate); finished testRuns
 // revalidate (304 on a matching If-None-Match).
 //
 // DOCUMENTED DEVIATION from spec 06's blanket "no-store" for synthesized
-// data (review F6): finished launches answer `private, no-cache` + ETag
+// data (review F6): finished testRuns answer `private, no-cache` + ETag
 // revalidation instead. The ETag hashes every synthesis input (counters,
 // result seq, case-stats version, policy, vendored version) and the
 // memoized path (SnapshotFor) re-checks those inputs on every request — a
@@ -455,7 +455,7 @@ func (s *Server) serveSynthesized(w http.ResponseWriter, r *http.Request, snap *
 // handleReportStatus answers the UI's routing question (spec 06 API):
 // {mode, available, synthesis_ok, vendored_version} — embedded viewer vs
 // link-out. The auth middleware enforces this /api/v1 route (scope
-// launches:read, project isolation).
+// testRuns:read, project isolation).
 //
 // Fresh Build, deliberately NOT the memoized SnapshotFor: this is the
 // synthesis-health surface, and blob existence is probed at build time —
@@ -463,11 +463,11 @@ func (s *Server) serveSynthesized(w http.ResponseWriter, r *http.Request, snap *
 // The route sits behind the auth middleware's limiter, so a per-request
 // build here is not the unauthenticated-Build DoS the viewer mount fixed.
 func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
-	snap, err := s.reports.Build(r.Context(), r.PathValue("project"), r.PathValue("launch"))
+	snap, err := s.reports.Build(r.Context(), r.PathValue("project"), r.PathValue("testRun"))
 	if err != nil {
-		if errors.Is(err, reports.ErrLaunchNotFound) {
-			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "launch-not-found",
-				Message: "no such launch"})
+		if errors.Is(err, reports.ErrTestRunNotFound) {
+			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "testrun-not-found",
+				Message: "no such test run"})
 			return
 		}
 		s.writeErr(w, err)
@@ -483,11 +483,11 @@ func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
 // (scope results:read, project isolation) like the rest of /api/v1.
 func (s *Server) handleResultAttachments(w http.ResponseWriter, r *http.Request) {
 	items, err := s.reports.AttachmentsFor(r.Context(),
-		r.PathValue("project"), r.PathValue("launch"), r.PathValue("result"))
+		r.PathValue("project"), r.PathValue("testRun"), r.PathValue("result"))
 	if err != nil {
-		if errors.Is(err, reports.ErrResultNotFound) || errors.Is(err, reports.ErrLaunchNotFound) {
+		if errors.Is(err, reports.ErrResultNotFound) || errors.Is(err, reports.ErrTestRunNotFound) {
 			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "result-not-found",
-				Message: "no such result in this launch"})
+				Message: "no such result in this testRun"})
 			return
 		}
 		s.writeErr(w, err)
@@ -504,9 +504,9 @@ func (s *Server) handleResultAttachments(w http.ResponseWriter, r *http.Request)
 
 // --- small helpers --------------------------------------------------------------
 
-func validLaunchID(id string) error {
+func validTestRunID(id string) error {
 	if id == "" || len(id) > 128 || strings.ContainsAny(id, "/\\?#") {
-		return errors.New("malformed launch id")
+		return errors.New("malformed testRun id")
 	}
 	return nil
 }

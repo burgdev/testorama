@@ -13,18 +13,18 @@ import (
 const DefaultMaxSeries = 20000
 
 // durationBuckets spans sub-second batch pipelines up to multi-hour
-// launches (the client_golang defaults stop at 10s — too low for CI runs).
+// testRuns (the client_golang defaults stop at 10s — too low for CI runs).
 var durationBuckets = []float64{.05, .1, .25, .5, 1, 2.5, 5, 10, 30, 60, 120, 300, 900, 3600}
 
 // Metrics owns the product-plane Prometheus registry (spec 11 M0 set:
-// ingest + launch + system). Construction registers everything on a
+// ingest + testRun + system). Construction registers everything on a
 // private registry — never the global default — so tests and the OTel
 // bridge see exactly the server's series.
 type Metrics struct {
 	reg      *prometheus.Registry
 	lim      *limiter
-	dbs      *db.DB // nil = scrape-time launch collectors stay absent
-	launches *launchCollector
+	dbs      *db.DB // nil = scrape-time testRun collectors stay absent
+	testRuns *testRunCollector
 
 	up prometheus.Gauge // testorama_up — 1 while the process serves
 
@@ -33,10 +33,10 @@ type Metrics struct {
 	IngestResults  *CappedCounterVec   // testorama_ingest_results_total{project, format}
 	IngestBatchDur *CappedHistogramVec // testorama_ingest_batch_duration_seconds{project}
 
-	// launches (launch_tests lands with the 01 window work — M0 excludes it)
-	LaunchDur *CappedHistogramVec // testorama_launch_duration_seconds{project}
-	// launch_active / launch_success_ratio are scrape-time collectors
-	// (launchCollector below) so the auto-finisher can never skew them.
+	// testRuns (testrun_tests lands with the 01 window work — M0 excludes it)
+	TestRunDur *CappedHistogramVec // testorama_testrun_duration_seconds{project}
+	// testrun_active / testrun_success_ratio are scrape-time collectors
+	// (testRunCollector below) so the auto-finisher can never skew them.
 
 	// system
 	StorageOps *CappedCounterVec  // testorama_storage_ops_total{backend, op, outcome}
@@ -76,7 +76,7 @@ type QuotaRunState struct {
 }
 
 // NewMetrics builds the M0 metric set. maxSeries <= 0 means DefaultMaxSeries;
-// a nil db disables only the scrape-time launch collectors.
+// a nil db disables only the scrape-time testRun collectors.
 func NewMetrics(d *db.DB, maxSeries int) *Metrics {
 	if maxSeries <= 0 {
 		maxSeries = DefaultMaxSeries
@@ -119,8 +119,8 @@ func NewMetrics(d *db.DB, maxSeries int) *Metrics {
 	m.IngestBatchDur = hist("testorama_ingest_batch_duration_seconds",
 		"Ingest batch wall time", []string{"project"})
 
-	m.LaunchDur = hist("testorama_launch_duration_seconds",
-		"Launch duration (create → finish), observed at every finish path", []string{"project"})
+	m.TestRunDur = hist("testorama_testrun_duration_seconds",
+		"TestRun duration (create → finish), observed at every finish path", []string{"project"})
 
 	m.StorageOps = cap("testorama_storage_ops_total",
 		"Storage backend operations, by outcome",
@@ -154,8 +154,8 @@ func NewMetrics(d *db.DB, maxSeries int) *Metrics {
 		[]string{"job", "outcome"})
 
 	if d != nil {
-		m.launches = newLaunchCollector(d, m.lim, m.seriesCapped)
-		m.reg.MustRegister(m.launches)
+		m.testRuns = newTestRunCollector(d, m.lim, m.seriesCapped)
+		m.reg.MustRegister(m.testRuns)
 	}
 	return m
 }
@@ -188,14 +188,14 @@ func (m *Metrics) MaxSeries() int { return m.lim.max }
 // unlimited).
 func (m *Metrics) ActiveSeries() int { return m.lim.active() }
 
-// LaunchFinished records one launch finish on the duration histogram. It
+// TestRunFinished records one testRun finish on the duration histogram. It
 // takes seconds straight so every finish path (explicit, implicit batch,
 // heartbeat timeout) feeds the same series. Nil-safe.
-func (m *Metrics) LaunchFinished(project string, durationSeconds float64) {
+func (m *Metrics) TestRunFinished(project string, durationSeconds float64) {
 	if m == nil || durationSeconds < 0 {
 		return
 	}
-	m.LaunchDur.Observe(durationSeconds, project)
+	m.TestRunDur.Observe(durationSeconds, project)
 }
 
 // IngestUpload counts one upload-batch outcome on the uploads counter

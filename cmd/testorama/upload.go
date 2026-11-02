@@ -1,12 +1,12 @@
 // Command upload is the batch lane: zip a results directory, POST it once
-// (auto-resolve by X-Launch-Ref, auto-finish server-side — spec 02), print
+// (auto-resolve by X-Testrun-Ref, auto-finish server-side — spec 02), print
 // the counters, exit. Exit codes for CI: 0 ok, 1 upload/finish failure
 // after retries, 2 usage/server-unreachable.
 //
 // The zip streams (io.Pipe → chunked body): a large results tree never
 // buffers whole in memory. --report-url rides as executor context: it is
 // merged into the batch's executor.json (or one is synthesized), which the
-// server stores as the launch's report.url property (link mode — Testorama
+// server stores as the testrun's report.url property (link mode — Testorama
 // never generates reports itself, spec 06).
 package main
 
@@ -33,10 +33,10 @@ func publishCmd(args []string) error {
 	fs := flag.NewFlagSet("upload", flag.ContinueOnError)
 	apiURL := fs.String("api-url", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
 	project := fs.String("project", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
-	launchRef := fs.String("launch-ref", os.Getenv("TESTORAMA_LAUNCH_REF"),
-		"launch external ref, e.g. ci-tests#42 (env TESTORAMA_LAUNCH_REF)")
+	testRunRef := fs.String("testrun-ref", os.Getenv("TESTORAMA_TESTRUN_REF"),
+		"testrun external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF)")
 	resultsDir := fs.String("results-dir", "allure-results", "directory with result files")
-	title := fs.String("title", "", "launch title (default: the ref)")
+	title := fs.String("title", "", "testrun title (default: the ref)")
 	reportURL := fs.String("report-url", "", "external report URL (link mode; stored as report.url)")
 	apiKey := fs.String("api-key", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
@@ -44,11 +44,11 @@ func publishCmd(args []string) error {
 	retries := fs.Int("retries", 4, "upload attempts (exponential backoff, 30s cap)")
 	timeout := fs.Duration("timeout", 5*time.Minute, "per-attempt HTTP timeout")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: testorama upload --api-url URL --project P --launch-ref REF [--results-dir DIR] [flags]")
+		fmt.Fprintln(fs.Output(), "usage: testorama upload --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]")
 		fmt.Fprintln(fs.Output(), "")
 		fmt.Fprintln(fs.Output(), "examples:")
 		fmt.Fprintln(fs.Output(), "  testorama upload --api-url http://testorama:8080 --project acme \\")
-		fmt.Fprintln(fs.Output(), "    --launch-ref ci#42 --results-dir allure-results")
+		fmt.Fprintln(fs.Output(), "    --testrun-ref ci#42 --results-dir allure-results")
 		fmt.Fprintln(fs.Output(), "  testorama upload --format json --report-url https://reports.acme.test/42 …")
 		fmt.Fprintln(fs.Output(), "")
 		fs.PrintDefaults()
@@ -56,8 +56,8 @@ func publishCmd(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *apiURL == "" || *project == "" || *launchRef == "" {
-		return errors.New("upload: --api-url, --project and --launch-ref are required")
+	if *apiURL == "" || *project == "" || *testRunRef == "" {
+		return errors.New("upload: --api-url, --project and --testrun-ref are required")
 	}
 	if *format != "text" && *format != "json" {
 		return fmt.Errorf("upload: unknown --format %q (text|json)", *format)
@@ -102,7 +102,7 @@ func publishCmd(args []string) error {
 			return errBody
 		}
 		return cl.call(ctx, "POST", path, "application/zip", body, &res,
-			map[string]string{"X-Launch-Ref": *launchRef})
+			map[string]string{"X-Testrun-Ref": *testRunRef})
 	})
 	if *format != "json" {
 		if err != nil {
@@ -127,11 +127,11 @@ func publishCmd(args []string) error {
 		// Charm polish (task 1.x): verdict + counters colored on a TTY,
 		// the identical plain lines when piped (CI greps stay stable).
 		if ui.Styled() {
-			fmt.Printf("launch %s (%s) %s/%s — %s\n", ui.Dim(res.LaunchID), res.ExternalRef,
+			fmt.Printf("testrun %s (%s) %s/%s — %s\n", ui.Dim(res.TestRunID), res.ExternalRef,
 				ui.Status(res.Lifecycle), ui.Status(res.Verdict), ui.CountsLine(cliCounts(res.Counts)))
 			fmt.Printf("batch %s: %s\n", ui.Dim(res.BatchID), ui.CountsLine(cliCounts(res.Counts)))
 		} else {
-			fmt.Printf("launch %s (%s) %s/%s — %s\n", res.LaunchID, res.ExternalRef,
+			fmt.Printf("testrun %s (%s) %s/%s — %s\n", res.TestRunID, res.ExternalRef,
 				res.Lifecycle, res.Verdict, res.Counts)
 			fmt.Printf("batch %s: %s\n", res.BatchID, res.Counts)
 		}
@@ -142,7 +142,7 @@ func publishCmd(args []string) error {
 // zipDirStream zips root (recursively, entries sorted for determinism) into
 // a pipe reader consumed by the HTTP request. When reportURL is set, an
 // executor.json entry is synthesized or merged so the server stores it as
-// the launch's report.url property.
+// the testrun's report.url property.
 func zipDirStream(ctx context.Context, root, reportURL string) (io.Reader, error) {
 	var files []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
@@ -223,7 +223,7 @@ func zipDirStream(ctx context.Context, root, reportURL string) (io.Reader, error
 			}
 		}
 		// Synthesize executor.json when --report-url is set but the results
-		// dir carries none: the server stores reportUrl as the launch's
+		// dir carries none: the server stores reportUrl as the testrun's
 		// report.url property (link mode, spec 06).
 		if reportURL != "" && !sawExecutor {
 			exec, _ := json.Marshal(map[string]any{

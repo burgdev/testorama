@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ci-upload.sh — the DEFAULT CI path for Testorama (change add-agent-publishing):
-# watch a results directory and upload debounced zip batches with X-Launch-Ref.
+# watch a results directory and upload debounced zip batches with X-Testrun-Ref.
 # Needs bash + curl + zip + GNU find (find -printf; macOS: brew install
 # findutils for gfind, or run from a Linux container — see docs/how-to/ci-upload.md).
 #
@@ -10,10 +10,10 @@
 #
 # Usage:
 #   scripts/ci-upload.sh --api-url http://testorama:8080 --project acme \
-#     --launch-ref "ci-tests#42" --results-dir allure-results --live
+#     --testrun-ref "ci-tests#42" --results-dir allure-results --live
 #
 # Env fallbacks: TESTORAMA_API_URL, TESTORAMA_API_KEY, TESTORAMA_PROJECT,
-# TESTORAMA_LAUNCH_REF (flags override env). Additional env:
+# TESTORAMA_TESTRUN_REF (flags override env). Additional env:
 #   TESTORAMA_QUEUE_DIR       offline queue dir (default: .testorama-queue
 #                             next to the results dir)
 #   TESTORAMA_HEARTBEAT_SECS  live-mode heartbeat interval (default: 60)
@@ -23,7 +23,7 @@
 #   - Debounce: a batch uploads only after the (name, size) signature of new
 #     files is stable across one poll interval (half-written tolerance).
 #   - Retry: exponential backoff 1s,2s,4s… capped at 30s — ONLY 5xx, 429,
-#     409 (launch-closed race) and network errors retry; permanent 4xx
+#     409 (testrun-closed race) and network errors retry; permanent 4xx
 #     (400/401/403/404…) parks the batch without retrying.
 #   - Parked batches live in an offline queue dir OUTSIDE the wiped temp
 #     dir, are retried every cycle and again on the next run (uploads are
@@ -38,14 +38,14 @@ set -uo pipefail
 API_URL="${TESTORAMA_API_URL:-}"
 API_KEY="${TESTORAMA_API_KEY:-}"
 PROJECT="${TESTORAMA_PROJECT:-}"
-LAUNCH_REF="${TESTORAMA_LAUNCH_REF:-}"
+TESTRUN_REF="${TESTORAMA_TESTRUN_REF:-}"
 RESULTS_DIR="allure-results"
 REPORT_DIR=""
 MODE="once"
 POLL_MS=1000
 TITLE=""
 RETRIES=5
-LAUNCH_ID=""
+TESTRUN_ID=""
 HB_INTERVAL="${TESTORAMA_HEARTBEAT_SECS:-60}"
 case "$HB_INTERVAL" in ''|*[!0-9]*) HB_INTERVAL=60 ;; esac
 
@@ -56,13 +56,13 @@ usage() {
 flags:
   --api-url URL        server base URL            (env TESTORAMA_API_URL)
   --project P          project id                 (env TESTORAMA_PROJECT)
-  --launch-ref REF     launch ref, e.g. ci#42     (env TESTORAMA_LAUNCH_REF)
+  --testrun-ref REF     test run ref, e.g. ci#42     (env TESTORAMA_TESTRUN_REF)
   --results-dir DIR    dir to watch/upload        (default allure-results)
   --report-dir DIR     optional pre-built report dir; zipped under report/
-  --live               watch until SIGTERM/SIGINT, then finish the launch
+  --live               watch until SIGTERM/SIGINT, then finish the test run
   --once               single batch then exit (default)
   --poll-ms N          poll interval in ms        (default 1000)
-  --title TEXT         launch title
+  --title TEXT         test run title
   --retries N          upload attempts per batch  (default 5)
   --api-key KEY        API key                    (env TESTORAMA_API_KEY)
 EOF
@@ -75,7 +75,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --api-url) API_URL="${2:-}"; shift 2 ;;
     --project) PROJECT="${2:-}"; shift 2 ;;
-    --launch-ref) LAUNCH_REF="${2:-}"; shift 2 ;;
+    --testrun-ref) TESTRUN_REF="${2:-}"; shift 2 ;;
     --results-dir) RESULTS_DIR="${2:-}"; shift 2 ;;
     --report-dir) REPORT_DIR="${2:-}"; shift 2 ;;
     --poll-ms) POLL_MS="${2:-}"; shift 2 ;;
@@ -89,8 +89,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -n "$API_URL" ] && [ -n "$PROJECT" ] && [ -n "$LAUNCH_REF" ] ||
-  die "--api-url, --project and --launch-ref are required" 2
+[ -n "$API_URL" ] && [ -n "$PROJECT" ] && [ -n "$TESTRUN_REF" ] ||
+  die "--api-url, --project and --testrun-ref are required" 2
 [ -d "$RESULTS_DIR" ] || die "results dir '$RESULTS_DIR' is not a directory" 2
 for bin in curl zip find awk; do
   command -v "$bin" >/dev/null || die "required binary '$bin' not found" 2
@@ -117,14 +117,14 @@ parked_count() {
 
 # Last line of defense against silent data loss: anything still parked at
 # exit means results never reached the server — say where they are and
-# fail the CI step (exit 1), even when the launch itself finished fine.
+# fail the CI step (exit 1), even when the test run itself finished fine.
 on_exit() {
   rm -rf "$TMP"
   local parked
   parked=$(parked_count)
   if [ "$parked" -gt 0 ]; then
     log "$parked batch(es) never reached the server — parked in: $QUEUE"
-    log "fix the server/auth, then rerun this script (same launch ref) to drain the queue"
+    log "fix the server/auth, then rerun this script (same test run ref) to drain the queue"
     exit 1
   fi
 }
@@ -159,7 +159,7 @@ stamp_epoch() {
 }
 
 # Retry policy (docs/how-to/ci-upload.md): 5xx, 429 (rate limit), 409
-# (launch-closed race — the retry can land once the launch re-opens) and
+# (testrun-closed race — the retry can land once the test run re-opens) and
 # network failures (curl error → code 000) are retried. Every other 4xx
 # is permanent for this batch: the identical request cannot succeed.
 retryable_code() {
@@ -184,7 +184,7 @@ upload_zip() {
     code=$(curl -sS -o "$TMP/body" -w '%{http_code}' \
       --connect-timeout 10 --max-time 120 \
       -X POST "$url" \
-      -H 'Content-Type: application/zip' -H "X-Launch-Ref: $LAUNCH_REF" \
+      -H 'Content-Type: application/zip' -H "X-Testrun-Ref: $TESTRUN_REF" \
       ${auth_args[@]+"${auth_args[@]}"} --data-binary @"$zip_file" 2>"$TMP/curlerr") || code=000
     case "$code" in
       2*) cat "$TMP/body"; return 0 ;;
@@ -252,7 +252,7 @@ drain_queue() {
     if out=$(upload_zip "$z" "$live"); then
       rm -f "$z"
       printf '%s\n' "$out"
-      remember_launch "$out"
+      remember_testrun "$out"
     else
       break
     fi
@@ -260,46 +260,46 @@ drain_queue() {
 }
 
 heartbeat() {
-  [ -n "$LAUNCH_ID" ] || return 0
+  [ -n "$TESTRUN_ID" ] || return 0
   if curl -sS -o /dev/null --connect-timeout 10 --max-time 30 -X POST \
-    "$API_URL/api/v1/projects/$(urlencode "$PROJECT")/launches/$LAUNCH_ID/heartbeat" \
+    "$API_URL/api/v1/projects/$(urlencode "$PROJECT")/testruns/$TESTRUN_ID/heartbeat" \
     ${auth_args[@]+"${auth_args[@]}"} 2>/dev/null; then
-    log "heartbeat ok — launch $LAUNCH_ID stays live"
+    log "heartbeat ok — test run $TESTRUN_ID stays live"
   else
-    log "heartbeat failed (launch stays live via uploads)"
+    log "heartbeat failed (test run stays live via uploads)"
   fi
 }
 
 # Heartbeat whenever due — checked at the top of the watch loop AND inside
 # the debounce loop: continuous writes (signature never settles) must not
-# starve the heartbeat, or the finisher auto-finishes a live launch
+# starve the heartbeat, or the finisher auto-finishes a live test run
 # mid-suite. Successful uploads also refresh server-side liveness, so
 # LAST_HB resets after a landing batch too.
 hb_maybe() {
-  if [ -n "$LAUNCH_ID" ] && [ $((SECONDS - LAST_HB)) -ge "$HB_INTERVAL" ]; then
+  if [ -n "$TESTRUN_ID" ] && [ $((SECONDS - LAST_HB)) -ge "$HB_INTERVAL" ]; then
     heartbeat
     LAST_HB=$SECONDS
   fi
 }
 
-finish_launch() {
-  [ -n "$LAUNCH_ID" ] || { log "nothing ingested — no launch to finish"; return 0; }
+finish_testrun() {
+  [ -n "$TESTRUN_ID" ] || { log "nothing ingested — no test run to finish"; return 0; }
   local code
   code=$(curl -sS -o "$TMP/body" -w '%{http_code}' \
     --connect-timeout 10 --max-time 60 -X POST \
-    "$API_URL/api/v1/projects/$(urlencode "$PROJECT")/launches/$LAUNCH_ID/finish" \
+    "$API_URL/api/v1/projects/$(urlencode "$PROJECT")/testruns/$TESTRUN_ID/finish" \
     -H 'Content-Type: application/json' ${auth_args[@]+"${auth_args[@]}"} -d '{}' 2>/dev/null) || code=000
   if [ "${code:0:1}" = "2" ]; then
-    log "launch finished: $(cat "$TMP/body")"
+    log "test run finished: $(cat "$TMP/body")"
   else
-    log "finish failed (http $code) — the launch auto-finishes on heartbeat timeout"
+    log "finish failed (http $code) — the test run auto-finishes on heartbeat timeout"
     return 1
   fi
 }
 
-remember_launch() {
-  [ -n "$LAUNCH_ID" ] && return 0
-  LAUNCH_ID=$(printf '%s' "$1" | grep -o '"launchId":"[^"]*"' | head -1 | cut -d'"' -f4)
+remember_testrun() {
+  [ -n "$TESTRUN_ID" ] && return 0
+  TESTRUN_ID=$(printf '%s' "$1" | grep -o '"testrunId":"[^"]*"' | head -1 | cut -d'"' -f4)
 }
 
 LAST_HB=$SECONDS
@@ -325,7 +325,7 @@ if [ "$MODE" = "once" ]; then
 fi
 
 # --- live mode: watch → debounced batches → heartbeat → finish on signal ------
-log "watching $RESULTS_DIR (poll ${POLL_MS}ms, heartbeat ${HB_INTERVAL}s) as $PROJECT/$LAUNCH_REF"
+log "watching $RESULTS_DIR (poll ${POLL_MS}ms, heartbeat ${HB_INTERVAL}s) as $PROJECT/$TESTRUN_REF"
 last_failed_sig=""
 while :; do
   [ "$FINISHING" = 1 ] && break
@@ -346,7 +346,7 @@ while :; do
     out=$(upload_zip "$zip_file" 1)
     if [ -n "$out" ]; then
       printf '%s\n' "$out"
-      remember_launch "$out"
+      remember_testrun "$out"
       mv -f "$STAMP.next" "$STAMP"
       LAST_HB=$SECONDS     # a landed upload refreshes server-side liveness
       last_failed_sig=""
@@ -366,8 +366,8 @@ tail=$(scan_sig)
 if [ -n "$tail" ]; then
   zip_file=$(stage_and_zip) || true
   if [ -n "${zip_file:-}" ] && [ -e "$zip_file" ]; then
-    out=$(upload_zip "$zip_file" 1) && { printf '%s\n' "$out"; remember_launch "$out"; mv -f "$STAMP.next" "$STAMP"; }
+    out=$(upload_zip "$zip_file" 1) && { printf '%s\n' "$out"; remember_testrun "$out"; mv -f "$STAMP.next" "$STAMP"; }
   fi
 fi
 drain_queue 1
-finish_launch
+finish_testrun

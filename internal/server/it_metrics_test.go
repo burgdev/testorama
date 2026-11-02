@@ -85,7 +85,7 @@ func putMetricsSettings(t *testing.T, e *env, project, mode string, dims string)
 func TestMetricsOffByDefaultE2E(t *testing.T) {
 	e := newEnv(t, nil)
 	resp, body := e.postMultipart(t, "/api/v1/projects/mlab/uploads", metricFixture(),
-		map[string]string{"X-Launch-Ref": "m#1"})
+		map[string]string{"X-Testrun-Ref": "m#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
@@ -113,7 +113,7 @@ func TestMetricsOffByDefaultE2E(t *testing.T) {
 
 // TestMetricsExtractAndQueryE2E: toggle auto → all three carriers extract →
 // registry, series (points + offsets + summaries), dims filters, and
-// group_by over launch properties / labels (query-time joins).
+// group_by over testRun properties / labels (query-time joins).
 func TestMetricsExtractAndQueryE2E(t *testing.T) {
 	e := newEnv(t, nil)
 	seedProject(t, e, "mlab")
@@ -121,7 +121,7 @@ func TestMetricsExtractAndQueryE2E(t *testing.T) {
 		`[{"key":"device","class":"identity"}]`)
 
 	resp, body := e.postMultipart(t, "/api/v1/projects/mlab/uploads", metricFixture(),
-		map[string]string{"X-Launch-Ref": "m#1"})
+		map[string]string{"X-Testrun-Ref": "m#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
@@ -211,8 +211,8 @@ func TestMetricsExtractAndQueryE2E(t *testing.T) {
 		t.Fatalf("dims filter: app_state wants 1 point: %v", series)
 	}
 
-	// group_by over launch properties (env.serial_number — joins to
-	// launch_properties, no denormalization).
+	// group_by over testRun properties (env.serial_number — joins to
+	// testrun_properties, no denormalization).
 	status, _, ser = getJSON(t, e, "/api/v1/projects/mlab/metrics/series?name=boot_ms&group_by=env.serial_number")
 	if status != 200 {
 		t.Fatalf("series group env = %d: %v", status, ser)
@@ -243,20 +243,20 @@ func TestMetricsExtractAndQueryE2E(t *testing.T) {
 		t.Fatalf("tag buckets = %v", series)
 	}
 	// Illegal group key: 400 with guidance.
-	status, _, ser = getJSON(t, e, "/api/v1/projects/mlab/metrics/series?name=boot_ms&group_by=launches.total")
+	status, _, ser = getJSON(t, e, "/api/v1/projects/mlab/metrics/series?name=boot_ms&group_by=testRuns.total")
 	if status != 400 {
 		t.Fatalf("illegal group_by = %d: %v", status, ser)
 	}
 }
 
-// TestMetricsUnitDriftE2E: a later launch reporting boot_ms in `s` quarantines
+// TestMetricsUnitDriftE2E: a later testRun reporting boot_ms in `s` quarantines
 // the new rows; the registry surfaces the conflict.
 func TestMetricsUnitDriftE2E(t *testing.T) {
 	e := newEnv(t, nil)
 	seedProject(t, e, "mlab")
 	putMetricsSettings(t, e, "mlab", "auto", `[]`)
 	resp, body := e.postMultipart(t, "/api/v1/projects/mlab/uploads", metricFixture(),
-		map[string]string{"X-Launch-Ref": "m#1"})
+		map[string]string{"X-Testrun-Ref": "m#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload 1 = %d: %v", resp.StatusCode, body)
 	}
@@ -276,7 +276,7 @@ func TestMetricsUnitDriftE2E(t *testing.T) {
 		"att-boot2-attachment.csv": []byte("metric,value,unit\nboot_ms,1.2,s\n"),
 	}
 	resp, body = e.postMultipart(t, "/api/v1/projects/mlab/uploads", drift,
-		map[string]string{"X-Launch-Ref": "m#2"})
+		map[string]string{"X-Testrun-Ref": "m#2"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload 2 = %d: %v", resp.StatusCode, body)
 	}
@@ -302,7 +302,7 @@ func TestMetricsChartPrefsE2E(t *testing.T) {
 	seedProject(t, e, "mlab")
 	putMetricsSettings(t, e, "mlab", "auto", `[]`)
 	resp, body := e.postMultipart(t, "/api/v1/projects/mlab/uploads", metricFixture(),
-		map[string]string{"X-Launch-Ref": "m#1"})
+		map[string]string{"X-Testrun-Ref": "m#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
@@ -386,11 +386,11 @@ func TestMetricsServingTransparencyE2E(t *testing.T) {
 	seedProject(t, e, "mlab")
 	putMetricsSettings(t, e, "mlab", "auto", `[]`)
 	resp, body := e.postMultipart(t, "/api/v1/projects/mlab/uploads", metricFixture(),
-		map[string]string{"X-Launch-Ref": "m#1"})
+		map[string]string{"X-Testrun-Ref": "m#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
-	launchID, _ := body["launchId"].(string)
+	testRunID, _ := body["testrunId"].(string)
 
 	// The marker survives in the DB (its job is ingest-side detection).
 	var mime string
@@ -405,12 +405,12 @@ func TestMetricsServingTransparencyE2E(t *testing.T) {
 	// Raw serving: text/csv+metrics behaves EXACTLY like text/csv (the
 	// strict allowlist downgrades both to inert text/plain downloads).
 	getAtt := func(hash string) (int, http.Header) {
-		status, hdr, _ := getRaw(t, e, "/report-viewer/"+launchID+"/data/attachments/"+hash)
+		status, hdr, _ := getRaw(t, e, "/testruns/"+testRunID+"/report/data/attachments/"+hash)
 		return status, hdr
 	}
 	var hashMarker, hashPlain string
 	rows, err := e.dbh.Read.QueryContext(context.Background(),
-		`SELECT name, hash FROM attachments WHERE launch_id = ?`, launchID)
+		`SELECT name, hash FROM attachments WHERE testrun_id = ?`, testRunID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,10 +443,10 @@ func TestMetricsServingTransparencyE2E(t *testing.T) {
 	// carries the attachment link list.
 	var resultID string
 	if err := e.dbh.Read.QueryRowContext(context.Background(),
-		`SELECT id FROM test_results WHERE launch_id = ? ORDER BY seq LIMIT 1`, launchID).Scan(&resultID); err != nil {
+		`SELECT id FROM test_results WHERE testrun_id = ? ORDER BY seq LIMIT 1`, testRunID).Scan(&resultID); err != nil {
 		t.Fatalf("result row: %v", err)
 	}
-	status, _, dataBody := getRaw(t, e, "/report-viewer/"+launchID+"/data/test-results/"+resultID+".json")
+	status, _, dataBody := getRaw(t, e, "/testruns/"+testRunID+"/report/data/test-results/"+resultID+".json")
 	if status != 200 {
 		t.Fatalf("result data file = %d", status)
 	}
@@ -483,7 +483,7 @@ func TestMetricsReconcilePreservesHistoryE2E(t *testing.T) {
 	seedProject(t, e, "mlab")
 	putMetricsSettings(t, e, "mlab", "auto", `[]`)
 	resp, body := e.postMultipart(t, "/api/v1/projects/mlab/uploads", metricFixture(),
-		map[string]string{"X-Launch-Ref": "m#1"})
+		map[string]string{"X-Testrun-Ref": "m#1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}

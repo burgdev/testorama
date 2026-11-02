@@ -1,9 +1,9 @@
 // Shared HTTP client for the agent, publish and testo commands (change
 // add-agent-publishing, extended by add-cli-logging): one thin client
-// over the public v1 API — launch create (idempotent), zip batch uploads
-// with X-Launch-Ref, heartbeat, explicit finish, raw-byte GETs for the
+// over the public v1 API — testrun create (idempotent), zip batch uploads
+// with X-Testrun-Ref, heartbeat, explicit finish, raw-byte GETs for the
 // query family's --json passthrough — plus the wire views (counts,
-// launchView, batchResult) and the API error type every lane renders.
+// testRunView, batchResult) and the API error type every lane renders.
 // The backoff policy lives next to its callers in watch.go (spec 02:
 // agents retry with exponential backoff; 4xx except 409/429 are not
 // retryable).
@@ -36,8 +36,8 @@ func (c counts) String() string {
 		c.Passed, c.Failed, c.Broken, c.Skipped, c.Unknown, c.Total, c.Flaky)
 }
 
-// launchView mirrors the launch API responses (lifecycle + verdict).
-type launchView struct {
+// testRunView mirrors the testrun API responses (lifecycle + verdict).
+type testRunView struct {
 	ID          string `json:"id"`
 	ProjectID   string `json:"projectId"`
 	ExternalRef string `json:"externalRef,omitempty"`
@@ -50,15 +50,15 @@ type launchView struct {
 
 // batchResult mirrors the batch ack (spec 02 agent protocol).
 type batchResult struct {
-	BatchID     string `json:"batchId"`
-	ProjectID   string `json:"projectId"`
-	LaunchID    string `json:"launchId"`
-	LaunchTitle string `json:"launchTitle,omitempty"`
-	ExternalRef string `json:"externalRef,omitempty"`
-	Lifecycle   string `json:"lifecycle"`
-	Verdict     string `json:"verdict"`
-	Counts      counts `json:"counters"`
-	Created     bool   `json:"created"`
+	BatchID      string `json:"batchId"`
+	ProjectID    string `json:"projectId"`
+	TestRunID    string `json:"testrunId"`
+	TestRunTitle string `json:"testrunTitle,omitempty"`
+	ExternalRef  string `json:"externalRef,omitempty"`
+	Lifecycle    string `json:"lifecycle"`
+	Verdict      string `json:"verdict"`
+	Counts       counts `json:"counters"`
+	Created      bool   `json:"created"`
 }
 
 // apiError mirrors the API error envelope; Retryable is derived from the
@@ -79,7 +79,7 @@ func (e *apiError) Error() string {
 
 func (e *apiError) Retryable() bool {
 	if e.Status == http.StatusConflict || e.Status == http.StatusTooManyRequests {
-		return true // ingest-race, launch-closed retries, rate limit
+		return true // ingest-race, testrun-closed retries, rate limit
 	}
 	return e.Status >= 500
 }
@@ -118,8 +118,8 @@ func (c *client) callRaw(ctx context.Context, method, path, contentType string,
 }
 
 // callRawStatus is callRaw that also reports the HTTP status code — the
-// idempotent launch create answers 201 for a fresh launch and 200 for an
-// existing one, which is how the agent lanes detect launch-ref reuse.
+// idempotent testrun create answers 201 for a fresh testrun and 200 for an
+// existing one, which is how the agent lanes detect testrun-ref reuse.
 func (c *client) callRawStatus(ctx context.Context, method, path, contentType string,
 	body io.Reader, extra map[string]string) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
@@ -161,7 +161,7 @@ func (c *client) callRawStatus(ctx context.Context, method, path, contentType st
 }
 
 // call performs one request; body may be nil. extra headers ride along
-// (e.g. X-Launch-Ref). On HTTP ≥400 it returns an *apiError. A streaming
+// (e.g. X-Testrun-Ref). On HTTP ≥400 it returns an *apiError. A streaming
 // body (io.Reader) is used as-is with chunked transfer-encoding.
 func (c *client) call(ctx context.Context, method, path, contentType string,
 	body io.Reader, out any, extra map[string]string) error {

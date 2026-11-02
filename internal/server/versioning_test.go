@@ -127,7 +127,7 @@ func TestMiddlewareRequestUpgraderWiring(t *testing.T) {
 		w.WriteHeader(200)
 	})
 	body := `{"oldField":1}`
-	doMW(t, reg, "2024-03-01", next, "POST", "/api/v1/projects/p/launches", []byte(body), nil)
+	doMW(t, reg, "2024-03-01", next, "POST", "/api/v1/projects/p/testruns", []byte(body), nil)
 	var got map[string]any
 	if err := json.Unmarshal(seen, &got); err != nil {
 		t.Fatal(err)

@@ -1,6 +1,6 @@
 // Synthesizer tests (spec 06, change add-reports): the golden fetch
 // contract (CI gate — every data path the recorded vendored build fetches
-// must synthesize against the fixture launch), history policies (branch /
+// must synthesize against the fixture testRun), history policies (branch /
 // baseline / all), ETag movement, link-mode status + named links, and
 // pruned-attachment degradation (placeholders, never fabricated bytes).
 package reports_test
@@ -81,7 +81,7 @@ func allureFiles(t *testing.T, branch string) []ingest.FileInput {
 }
 
 // seed ingests the fixture as one batch (finished unless live) and returns
-// the launch id.
+// the testRun id.
 func (e *rEnv) seed(project, ref, branch string, live bool) string {
 	e.t.Helper()
 	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
@@ -89,44 +89,44 @@ func (e *rEnv) seed(project, ref, branch string, live bool) string {
 	if aerr != nil {
 		e.t.Fatalf("ingest %s: %d %s", ref, aerr.Status, aerr.Message)
 	}
-	return res.LaunchID
+	return res.TestRunID
 }
 
-// appendToProject ingests additional files into an existing (live) launch.
-func (e *rEnv) appendToProject(project, launch string, files []ingest.FileInput) {
+// appendToProject ingests additional files into an existing (live) testRun.
+func (e *rEnv) appendToProject(project, testRun string, files []ingest.FileInput) {
 	e.t.Helper()
 	if _, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
-		Project: project, LaunchID: launch, Live: true, Files: files}); aerr != nil {
-		e.t.Fatalf("append to %s: %d %s", launch, aerr.Status, aerr.Message)
+		Project: project, TestRunID: testRun, Live: true, Files: files}); aerr != nil {
+		e.t.Fatalf("append to %s: %d %s", testRun, aerr.Status, aerr.Message)
 	}
 }
 
-// setProp writes one launch property (source api — last writer wins).
-func (e *rEnv) setProp(launch, key, value string) {
+// setProp writes one testRun property (source api — last writer wins).
+func (e *rEnv) setProp(testRun, key, value string) {
 	e.t.Helper()
 	if _, err := e.db.Write.ExecContext(e.ctx,
-		`INSERT INTO launch_properties (launch_id, key, value, source) VALUES (?, ?, ?, 'api')
-		 ON CONFLICT (launch_id, key, source) DO UPDATE SET value = excluded.value`,
-		launch, key, value); err != nil {
+		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, ?, ?, 'api')
+		 ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value`,
+		testRun, key, value); err != nil {
 		e.t.Fatalf("set prop %s: %v", key, err)
 	}
 }
 
-// touchCreated pins a launch's created_at (deterministic trend ordering).
-func (e *rEnv) touchCreated(launch string, ts int64) {
+// touchCreated pins a testRun's created_at (deterministic trend ordering).
+func (e *rEnv) touchCreated(testRun string, ts int64) {
 	e.t.Helper()
 	if _, err := e.db.Write.ExecContext(e.ctx,
-		`UPDATE launches SET created_at = ? WHERE id = ?`, ts, launch); err != nil {
+		`UPDATE testruns SET created_at = ? WHERE id = ?`, ts, testRun); err != nil {
 		e.t.Fatalf("set created_at: %v", err)
 	}
 }
 
-func (e *rEnv) build(launch string) *reports.Snapshot {
+func (e *rEnv) build(testRun string) *reports.Snapshot {
 	e.t.Helper()
 	syn := reports.NewSynthesizer(e.db, e.st)
-	snap, err := syn.Build(e.ctx, "", launch)
+	snap, err := syn.Build(e.ctx, "", testRun)
 	if err != nil {
-		e.t.Fatalf("build %s: %v", launch, err)
+		e.t.Fatalf("build %s: %v", testRun, err)
 	}
 	return snap
 }
@@ -144,14 +144,14 @@ type goldenFile struct {
 // TestGoldenFetchContract is the spec-06 release gate: every data path the
 // recorded vendored Awesome build fetches (headless recording,
 // testdata/golden-fetch-paths.json) must be produced by the synthesizer
-// against the fixture launch — concrete paths verbatim, parametrized ones
+// against the fixture testRun — concrete paths verbatim, parametrized ones
 // for every id the snapshot exposes. On a re-vendor with a synthesizer gap
 // this fails before release.
 func TestGoldenFetchContract(t *testing.T) {
 	e := newReportEnv(t)
-	launch := e.seed("gold", "run-1", "main", false)
+	testRun := e.seed("gold", "run-1", "main", false)
 	syn := reports.NewSynthesizer(e.db, e.st)
-	snap := e.build(launch)
+	snap := e.build(testRun)
 
 	raw, err := os.ReadFile(filepath.Join("testdata", "golden-fetch-paths.json"))
 	if err != nil {
@@ -274,7 +274,7 @@ func TestGoldenFetchContract(t *testing.T) {
 	var attHash string
 	for i := range snap.Results {
 		for _, a := range snap.Results[i].Attachments {
-			rc, row, ok := syn.AttachmentLive(e.ctx, launch, a.Hash)
+			rc, row, ok := syn.AttachmentLive(e.ctx, testRun, a.Hash)
 			if !ok {
 				t.Errorf("attachment %s (%s) does not resolve", a.Hash, a.Name)
 				continue
@@ -289,7 +289,7 @@ func TestGoldenFetchContract(t *testing.T) {
 	if attHash == "" {
 		t.Fatal("fixture attachment not found in results")
 	}
-	if _, _, ok := syn.AttachmentLive(e.ctx, launch, "deadbeef"); ok {
+	if _, _, ok := syn.AttachmentLive(e.ctx, testRun, "deadbeef"); ok {
 		t.Error("unknown attachment hash must not resolve")
 	}
 
@@ -304,8 +304,8 @@ func TestGoldenFetchContract(t *testing.T) {
 // (retries folded), the suite tree, breadcrumbs and per-result details.
 func TestGoldenTreeShapes(t *testing.T) {
 	e := newReportEnv(t)
-	launch := e.seed("shapes", "run-1", "main", false)
-	snap := e.build(launch)
+	testRun := e.seed("shapes", "run-1", "main", false)
+	snap := e.build(testRun)
 
 	if got := len(snap.Latest); got != 2 {
 		t.Fatalf("latest results = %d, want 2 (login + checkout retry)", got)
@@ -366,10 +366,10 @@ func TestGoldenTreeShapes(t *testing.T) {
 	if retries, _ := detail["retriesCount"].(float64); retries != 1 {
 		t.Errorf("retriesCount = %v, want 1", detail["retriesCount"])
 	}
-	// history: the same case succeeded in this very launch — the current
-	// launch's own attempts are excluded from the history view.
+	// history: the same case succeeded in this very testRun — the current
+	// testRun's own attempts are excluded from the history view.
 	if hist, _ := detail["history"].([]any); len(hist) != 0 {
-		t.Errorf("history should exclude the current launch, got %v", hist)
+		t.Errorf("history should exclude the current testRun, got %v", hist)
 	}
 
 	// The login case: steps converted, issue link, attachment on checkout.
@@ -445,7 +445,7 @@ func TestHistoryPolicies(t *testing.T) {
 	trendIDs := func(snap *reports.Snapshot) map[string]bool {
 		out := map[string]bool{}
 		for _, p := range snap.Trend {
-			out[p.LaunchID] = true
+			out[p.TestRunID] = true
 		}
 		return out
 	}
@@ -525,11 +525,11 @@ func TestETagMovesWithResults(t *testing.T) {
 	if aerr != nil {
 		t.Fatalf("first batch: %d %s", aerr.Status, aerr.Message)
 	}
-	launch := res.LaunchID
-	first := e.build(launch)
+	testRun := res.TestRunID
+	first := e.build(testRun)
 
-	e.appendToProject("etag", launch, checkout)
-	second := e.build(launch)
+	e.appendToProject("etag", testRun, checkout)
+	second := e.build(testRun)
 
 	if first.ETag() == "" {
 		t.Fatal("empty ETag")
@@ -547,13 +547,13 @@ func TestETagMovesWithResults(t *testing.T) {
 // TestSnapshotForMemoizes pins the viewer's build memoization: unchanged
 // ETag inputs (counters + result seq + case-stats version + policy)
 // serve the SAME cached snapshot — one build per page view, not one per
-// data file — while new results on a live launch rebuild immediately and
+// data file — while new results on a live testRun rebuild immediately and
 // the rebuilt snapshot sees them.
 func TestSnapshotForMemoizes(t *testing.T) {
 	e := newReportEnv(t)
 	syn := reports.NewSynthesizer(e.db, e.st)
 
-	// A finished launch: repeated views are cache hits (pointer identity —
+	// A finished testRun: repeated views are cache hits (pointer identity —
 	// snapshots are immutable after build, the cache shares the pointer).
 	finished := e.seed("memo", "run-1", "", false)
 	a, err := syn.SnapshotFor(e.ctx, "", finished)
@@ -565,13 +565,13 @@ func TestSnapshotForMemoizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if a != b {
-		t.Error("unchanged launch rebuilt — snapshot must be memoized on the ETag inputs")
+		t.Error("unchanged testRun rebuilt — snapshot must be memoized on the ETag inputs")
 	}
 	if a.ETag() != b.ETag() {
 		t.Error("memoized snapshot changed ETag")
 	}
 
-	// A live launch ingesting more results moves the inputs: the next view
+	// A live testRun ingesting more results moves the inputs: the next view
 	// rebuilds (fresh pointer) and the fresh snapshot carries the new data.
 	files := allureFiles(t, "")
 	var login, checkout []ingest.FileInput
@@ -588,7 +588,7 @@ func TestSnapshotForMemoizes(t *testing.T) {
 	if aerr != nil {
 		t.Fatalf("first batch: %d %s", aerr.Status, aerr.Message)
 	}
-	live := res.LaunchID
+	live := res.TestRunID
 	before, err := syn.SnapshotFor(e.ctx, "", live)
 	if err != nil {
 		t.Fatal(err)
@@ -618,22 +618,22 @@ func TestSnapshotForMemoizes(t *testing.T) {
 
 func TestStatusEmbeddedAndLinkModes(t *testing.T) {
 	e := newReportEnv(t)
-	launch := e.seed("status", "run-1", "main", false)
+	testRun := e.seed("status", "run-1", "main", false)
 
 	// The fixture's executor.json carries a reportUrl — the executor
-	// self-hosted a report, so the default mode for this launch is link.
-	st := reports.StatusOf(e.build(launch))
+	// self-hosted a report, so the default mode for this testRun is link.
+	st := reports.StatusOf(e.build(testRun))
 	if st.Mode != "link" || st.URL != "https://ci.example.com/job/ci-tests/42/allure/" || st.SynthesisOK != "n/a" {
 		t.Fatalf("executor-reportUrl status = %+v", st)
 	}
 
 	// report.mode=embedded forces the vendored viewer even with a url set.
-	e.setProp(launch, "report.mode", "embedded")
-	st = reports.StatusOf(e.build(launch))
+	e.setProp(testRun, "report.mode", "embedded")
+	st = reports.StatusOf(e.build(testRun))
 	if st.Mode != "embedded" || !st.Available || st.SynthesisOK != "ok" {
 		t.Fatalf("forced-embedded status = %+v", st)
 	}
-	if st.Viewer != "/report-viewer/"+launch+"/" {
+	if st.Viewer != "/testruns/"+testRun+"/report/" {
 		t.Errorf("viewer = %q", st.Viewer)
 	}
 	if st.VendoredVersion != reports.VendoredVersion {
@@ -641,9 +641,9 @@ func TestStatusEmbeddedAndLinkModes(t *testing.T) {
 	}
 
 	// Named links ride along in both modes (opaque user input).
-	e.setProp(launch, "report.links",
+	e.setProp(testRun, "report.links",
 		`[{"label":"CI build","url":"https://ci.example.com/job/42"},{"url":"https://jira.example.com/ISS-1"}]`)
-	st = reports.StatusOf(e.build(launch))
+	st = reports.StatusOf(e.build(testRun))
 	if len(st.Links) != 2 {
 		t.Fatalf("links = %v", st.Links)
 	}
@@ -655,21 +655,21 @@ func TestStatusEmbeddedAndLinkModes(t *testing.T) {
 	// executor-sourced report.url — property precedence is per source,
 	// executor sorts after api.)
 	if _, err := e.db.Write.ExecContext(e.ctx,
-		`DELETE FROM launch_properties WHERE launch_id = ? AND key = 'report.url'`, launch); err != nil {
+		`DELETE FROM testrun_properties WHERE testrun_id = ? AND key = 'report.url'`, testRun); err != nil {
 		t.Fatalf("drop report.url: %v", err)
 	}
-	e.setProp(launch, "report.mode", "link")
-	st = reports.StatusOf(e.build(launch))
+	e.setProp(testRun, "report.mode", "link")
+	st = reports.StatusOf(e.build(testRun))
 	if st.Mode != "link" || st.Available {
 		t.Fatalf("link-without-url status = %+v", st)
 	}
 }
 
-func TestLaunchLinksParsing(t *testing.T) {
-	if got := reports.LaunchLinks(""); got != nil {
+func TestTestRunLinksParsing(t *testing.T) {
+	if got := reports.TestRunLinks(""); got != nil {
 		t.Errorf("empty property = %v, want nil", got)
 	}
-	if got := reports.LaunchLinks("{not json"); got != nil {
+	if got := reports.TestRunLinks("{not json"); got != nil {
 		t.Errorf("malformed property = %v, want nil (degrade silently)", got)
 	}
 	var b strings.Builder
@@ -681,10 +681,10 @@ func TestLaunchLinksParsing(t *testing.T) {
 		b.WriteString(`{"label":"l` + string(rune('a'+i%26)) + `","url":"https://x.io/` + string(rune('a'+i%26)) + `"}`)
 	}
 	b.WriteString("]")
-	if got := reports.LaunchLinks(b.String()); len(got) != 32 {
+	if got := reports.TestRunLinks(b.String()); len(got) != 32 {
 		t.Errorf("capped links = %d, want 32", len(got))
 	}
-	if got := reports.LaunchLinks(`[{"label":"x","url":"   "},{"label":"y"}]`); len(got) != 0 {
+	if got := reports.TestRunLinks(`[{"label":"x","url":"   "},{"label":"y"}]`); len(got) != 0 {
 		t.Errorf("blank/missing URLs dropped: %v", got)
 	}
 }
@@ -693,13 +693,13 @@ func TestLaunchLinksParsing(t *testing.T) {
 
 func TestPrunedAttachmentDegrades(t *testing.T) {
 	e := newReportEnv(t)
-	launch := e.seed("prune", "run-1", "main", false)
-	e.setProp(launch, "report.mode", "embedded") // the executor url must not mask synthesis health
+	testRun := e.seed("prune", "run-1", "main", false)
+	e.setProp(testRun, "report.mode", "embedded") // the executor url must not mask synthesis health
 	syn := reports.NewSynthesizer(e.db, e.st)
 
-	snap := e.build(launch)
+	snap := e.build(testRun)
 	if snap.Partial() {
-		t.Fatal("fresh launch must synthesize clean")
+		t.Fatal("fresh testRun must synthesize clean")
 	}
 	var hash, ref, resultID string
 	for i := range snap.Results {
@@ -715,7 +715,7 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 	if err := os.Remove(filepath.Join(e.st.Root(), filepath.FromSlash(ref))); err != nil {
 		t.Fatalf("prune blob: %v", err)
 	}
-	snap = e.build(launch)
+	snap = e.build(testRun)
 	if !snap.Partial() {
 		t.Fatal("pruned blob must mark the snapshot partial")
 	}
@@ -723,7 +723,7 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 	if st.SynthesisOK != "partial" {
 		t.Errorf("synthesis_ok = %q, want partial", st.SynthesisOK)
 	}
-	if _, _, ok := syn.AttachmentLive(e.ctx, launch, hash); ok {
+	if _, _, ok := syn.AttachmentLive(e.ctx, testRun, hash); ok {
 		t.Error("pruned attachment must not stream")
 	}
 	data, err := snap.Data("data/test-results/" + resultID + ".json")
@@ -751,11 +751,11 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 
 // --- misc guards ---------------------------------------------------------------------
 
-func TestSnapshotLaunchNotFound(t *testing.T) {
+func TestSnapshotTestRunNotFound(t *testing.T) {
 	e := newReportEnv(t)
 	syn := reports.NewSynthesizer(e.db, e.st)
-	if _, err := syn.Build(e.ctx, "", "lc_missing"); err != reports.ErrLaunchNotFound {
-		t.Errorf("missing launch err = %v, want ErrLaunchNotFound", err)
+	if _, err := syn.Build(e.ctx, "", "lc_missing"); err != reports.ErrTestRunNotFound {
+		t.Errorf("missing testRun err = %v, want ErrTestRunNotFound", err)
 	}
 }
 

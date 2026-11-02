@@ -23,7 +23,7 @@ func TestCallRawCapErrorOnOversizedBody(t *testing.T) {
 	defer srv.Close()
 
 	cl := newClient(srv.URL, "", 5*time.Second)
-	_, err := cl.callRaw(context.Background(), "GET", "/api/v1/projects/p/launches", "", nil, nil)
+	_, err := cl.callRaw(context.Background(), "GET", "/api/v1/projects/p/testruns", "", nil, nil)
 	if err == nil {
 		t.Fatal("oversized body must be an error, not truncated bytes")
 	}

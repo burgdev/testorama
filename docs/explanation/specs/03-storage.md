@@ -16,10 +16,10 @@ non-derivable is stored only in the DB (it goes to nightly state snapshots).**
 ## Layout
 
 ```text
-p/{project}/l/{launchId}/raw/…        uploaded bytes, unchanged (result jsons, zips, executor.json, env props…)
-p/{project}/l/{launchId}/derived/…    post-transform normalized views (versioned by chain hash)
-p/{project}/l/{launchId}/report/…     rendered report artifacts (derived cache, NOT source of truth)
-blobs/{sha256}/…                      content-addressed attachments (cross-launch dedup)
+p/{project}/l/{testrunId}/raw/…        uploaded bytes, unchanged (result jsons, zips, executor.json, env props…)
+p/{project}/l/{testrunId}/derived/…    post-transform normalized views (versioned by chain hash)
+p/{project}/l/{testrunId}/report/…     rendered report artifacts (derived cache, NOT source of truth)
+blobs/{sha256}/…                      content-addressed attachments (cross-test run dedup)
 state/{yyyy-mm-dd}/…                  nightly snapshots of non-derivable DB state (05/09)
 tmp/…                                 staging; atomic rename into final paths
 ```
@@ -40,7 +40,7 @@ Chosen by `TESTORAMA_STORAGE=fs://data | s3://…`. No mixed mode in v1 (one bac
 
 ## Attachments & dedup
 
-Attachment uploaded → hash computed → `blobs/{sha256}` written if absent; launch keeps a ref
+Attachment uploaded → hash computed → `blobs/{sha256}` written if absent; test run keeps a ref
 row. Identical traces across matrix shards cost one blob. Refs feed a **blob ledger**
 (`blobs` table: hash, size, refcount = live refs, maintained transactionally at put/tombstone
 and drift-reconciled by the quota job) — the accounting truth for usage and quotas; the GC
@@ -56,7 +56,7 @@ sweep still marks its own reference set from the ref rows, never from the refcou
      ingest referencing an old blob re-writes it rather than trusting presence — the sweep race
      is closed by construction; grace covers the residue.
   3. Per-blob delete time = **max retention over all referrers** (a blob referenced by a
-     30-day launch and a keep-forever launch is kept forever).
+     30-day test run and a keep-forever test run is kept forever).
 * **Retention is a layered ladder** (per project; config validated monotonic — each layer
   expires no earlier than the layer above it):
 
@@ -66,8 +66,8 @@ sweep still marks its own reference set from the ref rows, never from the refcou
   | `attachments` — all blobs | 30 d | floor: blob dies with its last referrer (max over referrers) |
   | `raw.passed` — raw of passed/skipped results | 14 d | failures matter longer than successes |
   | `raw.failed` — raw of failed/broken/unknown results | 180 d | debugging window |
-  | `result_rows` — result rows | with their raw + 30 d grace | launch keeps counters/verdict/properties + "raw pruned" tombstones |
-  | `launch_rows` — launch metadata rows | 365 d | counters already live in aggregates |
+  | `result_rows` — result rows | with their raw + 30 d grace | test run keeps counters/verdict/properties + "raw pruned" tombstones |
+  | `testrun_rows` — test run metadata rows | 365 d | counters already live in aggregates |
   | aggregates / case stats | **forever** | tiny; power trends, flaky, history synthesis |
   | metrics — scalar rows + per-run summaries | **forever** | case_aggregates sibling (reduce at ingest); dense point rows (wide-CSV columns, JSON `points[]`, long-CSV rows carrying a `t` value) prune with their result/blob — the summaries keep the trend |
 
@@ -101,7 +101,7 @@ Retention bounds by age; quotas bound by **bytes** (the disk/S3 bill). One blob 
 deletion policy — two triggers.
 
 * **Accounting is dedup-aware and ledger-only** (zero storage-backend calls): global usage =
-  `SUM(blobs.size)` over hashes with live refs — a blob referenced by five launches costs
+  `SUM(blobs.size)` over hashes with live refs — a blob referenced by five test runs costs
   once; per-project usage = the same sum over the distinct hashes the project's live refs
   point at (a blob shared with another project counts fully for both projects — dedup only
   collapses the *global* bill and the disk).
@@ -123,7 +123,7 @@ deletion policy — two triggers.
 * **Hard enforcement walks the retention ladder verbatim, oldest-first, age-blind** — the
   same tiers in the same order, swapping the age cutoff for oldest-first-within-tier:
   `attachments.large` → `attachments` → `raw.passed` → `raw.failed` → result rows, stopping
-  the moment the scope is within its limit. Live launches are never touched (same guard as
+  the moment the scope is within its limit. Live test runs are never touched (same guard as
   the GC purge); aggregates live forever. Attachment refs tombstone (bytes leave the disk at
   the next GC sweep); raw is marked pruned; result rows hard-delete with their children —
   the last resort after everything above them was sacrificed.
@@ -149,7 +149,7 @@ deletion policy — two triggers.
    **before DB commit**, same as the inline path — replay determinism holds either way.)
 4. Import newest state snapshot for non-derivable state; replay the event log? — **no**: state
    snapshots + raw re-derivation are the two sources; snapshots are authoritative for
-   non-derivables (mutes, triage, links, launch `lifecycle`/finish set by API action).
+   non-derivables (mutes, triage, links, test run `lifecycle`/finish set by API action).
 5. Emit `rebuild.report`: rows in/out, chain-replay mismatches, aggregates drift delta.
 
 Golden test in CI: `rebuild(everything) == steady-state incremental` (Opus risk #3 guard).
@@ -157,7 +157,7 @@ Golden test in CI: `rebuild(everything) == steady-state incremental` (Opus risk 
 ## State snapshots
 
 Nightly (config): `defects.json`, `defect_links.json`, `defect_scopes.json`, `mutes.json`,
-`triage.json`, `launch_lifecycle.json`, `saved_filters.json`, `settings_runtime.json`,
+`triage.json`, `testrun_lifecycle.json`, `saved_filters.json`, `settings_runtime.json`,
 `api_keys.meta.json` (never secrets — keys are hashed in DB, rotation policy in 08/09).
 Snapshots are JSON, gzipped, immutable per date, pruned to N (default 30). **Audit history is
 not snapshotted** (operational state, own retention — 08/09); **secrets are never

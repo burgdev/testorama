@@ -57,7 +57,7 @@
     },
     "ingest": {
       "additionalProperties": false,
-      "description": "Upload and live-launch behavior.",
+      "description": "Upload and live test-run behavior.",
       "properties": {
         "auto_create_projects": {
           "default": true,
@@ -66,7 +66,7 @@
         },
         "heartbeat_timeout": {
           "default": "15m",
-          "description": "Auto-finish live launches after this inactivity (spec 05 finish detection). Go duration string; default 15m. Env: TESTORAMA_HEARTBEAT_TIMEOUT.",
+          "description": "Auto-finish live test runs after this inactivity (spec 05 finish detection). Go duration string; default 15m. Env: TESTORAMA_HEARTBEAT_TIMEOUT.",
           "examples": [
             "15m",
             "300ms"

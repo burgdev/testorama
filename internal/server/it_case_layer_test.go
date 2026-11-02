@@ -1,6 +1,6 @@
 // Integration tests for the case layer (openspec add-case-layer): aggregate
-// maintenance on scripted launch scenarios (retries, late results,
-// replacements, multiple launches), spec-01 flaky-rollup exactness,
+// maintenance on scripted testRun scenarios (retries, late results,
+// replacements, multiple testRuns), spec-01 flaky-rollup exactness,
 // regression/recovered/new_failure/flaky events end-to-end (outbox rows +
 // the SSE stream), per-project window config, maintenance idempotency, and
 // the report-only reconcile drift guard.
@@ -38,39 +38,39 @@ func resultJSON(name, status string, start, dur int64) []byte {
 	return b
 }
 
-// uploadCase pushes result files as one batch into a launch (by external
+// uploadCase pushes result files as one batch into a testRun (by external
 // ref); file names force retry order within the batch (lower name = lower
-// seq = earlier attempt). Returns the upload response (launchId).
+// seq = earlier attempt). Returns the upload response (testRunId).
 func uploadCase(t *testing.T, e *env, project, ref string, live bool, files map[string][]byte) map[string]any {
 	t.Helper()
 	u := "/api/v1/projects/" + project + "/uploads"
 	if live {
 		u += "?live=1"
 	}
-	return uploadFiles(t, e, u, files, map[string]string{"X-Launch-Ref": ref})
+	return uploadFiles(t, e, u, files, map[string]string{"X-Testrun-Ref": ref})
 }
 
 // aggRow reads one case's maintained aggregate row.
 type aggRow struct {
-	currentStatus     string
-	runs              int64
-	flakyEver         int64
-	windowLaunches    int64
-	windowFlakyLaunch int64
-	flakyPct          float64
-	p50, p95          int64
+	currentStatus      string
+	runs               int64
+	flakyEver          int64
+	windowTestRuns     int64
+	windowFlakyTestRun int64
+	flakyPct           float64
+	p50, p95           int64
 }
 
 func readAgg(t *testing.T, e *env, project, stableKey string) aggRow {
 	t.Helper()
 	var a aggRow
 	err := e.dbh.Read.QueryRowContext(context.Background(),
-		`SELECT a.current_status, a.runs, a.flaky_ever, a.window_launches,
-		        a.window_flaky_launches, a.flaky_pct, a.duration_p50, a.duration_p95
+		`SELECT a.current_status, a.runs, a.flaky_ever, a.window_testruns,
+		        a.window_flaky_testruns, a.flaky_pct, a.duration_p50, a.duration_p95
 		 FROM case_aggregates a JOIN test_cases c ON c.id = a.case_id
 		 WHERE c.project_id = ? AND c.stable_key = ?`, project, stableKey).
-		Scan(&a.currentStatus, &a.runs, &a.flakyEver, &a.windowLaunches,
-			&a.windowFlakyLaunch, &a.flakyPct, &a.p50, &a.p95)
+		Scan(&a.currentStatus, &a.runs, &a.flakyEver, &a.windowTestRuns,
+			&a.windowFlakyTestRun, &a.flakyPct, &a.p50, &a.p95)
 	if err != nil {
 		t.Fatalf("read aggregate for %s: %v", stableKey, err)
 	}
@@ -90,7 +90,7 @@ func refPercentile(sorted []int64, p int) int64 {
 	return sorted[idx]
 }
 
-// latestDurations loads a case's per-launch latest durations straight from
+// latestDurations loads a case's per-testRun latest durations straight from
 // test_results (what the aggregate must reproduce).
 func latestDurations(t *testing.T, e *env, project, stableKey string) []int64 {
 	t.Helper()
@@ -117,7 +117,7 @@ func latestDurations(t *testing.T, e *env, project, stableKey string) []int64 {
 // maintainDirect re-runs maintenance in its own transaction with a stubbed
 // emit — the sanctioned repair path for reconcile findings, and the
 // idempotency probe (no events may fire on unchanged inputs).
-func maintainDirect(t *testing.T, e *env, project, launchID string, caseIDs []string, fired *int) {
+func maintainDirect(t *testing.T, e *env, project, testRunID string, caseIDs []string, fired *int) {
 	t.Helper()
 	m := testcase.NewMaintainer(e.dbh, nil)
 	tx, err := e.dbh.Write.BeginTx(context.Background(), nil)
@@ -131,7 +131,7 @@ func maintainDirect(t *testing.T, e *env, project, launchID string, caseIDs []st
 		}
 		return nil
 	}
-	if err := m.Maintain(context.Background(), tx, project, launchID, caseIDs,
+	if err := m.Maintain(context.Background(), tx, project, testRunID, caseIDs,
 		time.Now().UnixMilli(), testcase.ReasonIngest, emit); err != nil {
 		t.Fatalf("maintain: %v", err)
 	}
@@ -140,8 +140,8 @@ func maintainDirect(t *testing.T, e *env, project, launchID string, caseIDs []st
 	}
 }
 
-// TestCaseLayerFlakyWindowAndAggregates scripts 30 launches (the spec-01
-// scenario shape: differing retries in 3 of the last 30 launches → 10%),
+// TestCaseLayerFlakyWindowAndAggregates scripts 30 testRuns (the spec-01
+// scenario shape: differing retries in 3 of the last 30 testRuns → 10%),
 // then late results, a file replacement, and a per-project window override.
 func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 	e := newEnv(t, nil)
@@ -149,9 +149,9 @@ func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 	const flakyCase, stableCase = "flaky win", "stable win"
 	const flakyKey, stableKey = "hi:hist-flaky win", "hi:hist-stable win"
 
-	// 30 launches; flaky-win disagrees in launches 3, 11, 27 (failed attempt
+	// 30 testRuns; flaky-win disagrees in testRuns 3, 11, 27 (failed attempt
 	// then passed retry in one batch); stable-win passes everywhere.
-	// Distinct durations per launch exercise the RLE percentile inputs.
+	// Distinct durations per testRun exercise the RLE percentile inputs.
 	refs := make([]string, 30)
 	for i := range refs {
 		refs[i] = fmt.Sprintf("win-%02d", i)
@@ -167,21 +167,21 @@ func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 		uploadCase(t, e, proj, refs[i], false, files)
 	}
 
-	// Deterministic launch ordering for the rank window: space created_at
+	// Deterministic testRun ordering for the rank window: space created_at
 	// hourly (uploads land within the same millisecond otherwise).
 	base := time.Now().UnixMilli() - int64(31*60*60*1000)
 	for i, ref := range refs {
 		if _, err := e.dbh.Write.ExecContext(context.Background(),
-			`UPDATE launches SET created_at = ? WHERE project_id = ? AND external_ref = ?`,
+			`UPDATE testruns SET created_at = ? WHERE project_id = ? AND external_ref = ?`,
 			base+int64(i)*3600000, proj, ref); err != nil {
-			t.Fatalf("space launch: %v", err)
+			t.Fatalf("space testRun: %v", err)
 		}
 	}
 
-	// Spec-01 exactness: 3 flaky of 30 launches → flaky% = 0.1.
+	// Spec-01 exactness: 3 flaky of 30 testRuns → flaky% = 0.1.
 	a := readAgg(t, e, proj, flakyKey)
-	if a.windowLaunches != 30 || a.windowFlakyLaunch != 3 {
-		t.Fatalf("flaky window = %d/%d, want 3/30", a.windowFlakyLaunch, a.windowLaunches)
+	if a.windowTestRuns != 30 || a.windowFlakyTestRun != 3 {
+		t.Fatalf("flaky window = %d/%d, want 3/30", a.windowFlakyTestRun, a.windowTestRuns)
 	}
 	if d := a.flakyPct - 0.1; d > 1e-9 || d < -1e-9 {
 		t.Fatalf("flaky_pct = %g, want 0.1", a.flakyPct)
@@ -190,7 +190,7 @@ func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 		t.Fatalf("flaky case agg = %+v", a)
 	}
 	s := readAgg(t, e, proj, stableKey)
-	if s.windowLaunches != 30 || s.windowFlakyLaunch != 0 || s.flakyPct != 0 ||
+	if s.windowTestRuns != 30 || s.windowFlakyTestRun != 0 || s.flakyPct != 0 ||
 		s.flakyEver != 0 || s.runs != 30 || s.currentStatus != "passed" {
 		t.Fatalf("stable case agg = %+v", s)
 	}
@@ -209,7 +209,7 @@ func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 	}
 
 	// Cases endpoint consumes the aggregate columns (shape and values).
-	status, _, body := getJSON(t, e, "/api/v1/projects/"+proj+"/cases?filter="+
+	status, _, body := getJSON(t, e, "/api/v1/projects/"+proj+"/testcases?filter="+
 		url.QueryEscape("name=='"+flakyCase+"'"))
 	if status != http.StatusOK {
 		t.Fatalf("cases: %d", status)
@@ -229,9 +229,9 @@ func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 		t.Fatalf("lastSeen not populated: %v", it)
 	}
 
-	// Late result into the OLDEST launch: a failed attempt lands after the
+	// Late result into the OLDEST testRun: a failed attempt lands after the
 	// window was formed — stable-win flips to failed (most recent ingest),
-	// the old launch gains a disagreement, a regression fires.
+	// the old testRun gains a disagreement, a regression fires.
 	uploadCase(t, e, proj, refs[0], false, map[string][]byte{
 		"90-late-result.json": resultJSON(stableCase, "failed", 1760000900000, 777),
 	})
@@ -240,7 +240,7 @@ func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 		t.Fatalf("stable case after late result = %+v", s)
 	}
 	// The late failed retry both flips the settled status (regression) and
-	// makes the old launch's retries disagree (flaky, once per case+launch).
+	// makes the old testRun's retries disagree (flaky, once per case+testRun).
 	// Order-insensitive on purpose: both events commit in one transaction
 	// and CROSS-transaction outbox order is only ms-approximate — the
 	// intra-tx order contract has its own dedicated test.
@@ -258,9 +258,9 @@ func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 		t.Fatalf("stable case after replacement = %+v", s)
 	}
 
-	// Per-project window override: last 2 launches, no time dimension.
+	// Per-project window override: last 2 testRuns, no time dimension.
 	if _, err := e.dbh.Write.ExecContext(context.Background(),
-		`INSERT INTO case_window_config (project_id, window_launches, window_days) VALUES (?, 2, 0)`,
+		`INSERT INTO case_window_config (project_id, window_testruns, window_days) VALUES (?, 2, 0)`,
 		proj); err != nil {
 		t.Fatalf("set window config: %v", err)
 	}
@@ -269,8 +269,8 @@ func TestCaseLayerFlakyWindowAndAggregates(t *testing.T) {
 		"01-retry-result.json":   resultJSON(flakyCase, "passed", 1760000902010, 1099),
 	})
 	a = readAgg(t, e, proj, flakyKey)
-	if a.windowLaunches != 2 || a.windowFlakyLaunch != 1 {
-		t.Fatalf("overridden window = %d/%d, want 1/2", a.windowFlakyLaunch, a.windowLaunches)
+	if a.windowTestRuns != 2 || a.windowFlakyTestRun != 1 {
+		t.Fatalf("overridden window = %d/%d, want 1/2", a.windowFlakyTestRun, a.windowTestRuns)
 	}
 	if d := a.flakyPct - 0.5; d > 1e-9 || d < -1e-9 {
 		t.Fatalf("overridden flaky_pct = %g, want 0.5", a.flakyPct)
@@ -298,26 +298,26 @@ func TestCaseLayerStatusChangedEvents(t *testing.T) {
 	conn := openSSE(t, e, "", "")
 	defer conn.close()
 
-	// Launch A (live): checkout fails then retries to passed within one
-	// batch — settled status passed (no transition), launch flaky.
+	// TestRun A (live): checkout fails then retries to passed within one
+	// batch — settled status passed (no transition), testRun flaky.
 	up := uploadCase(t, e, proj, "scen-a", true, map[string][]byte{
 		"00-login-result.json":          resultJSON("scen login", "passed", 1760001000000, 100),
 		"01-checkout-result.json":       resultJSON("scen checkout", "failed", 1760001000100, 200),
 		"02-checkout-retry-result.json": resultJSON("scen checkout", "passed", 1760001000200, 300),
 	})
-	// Explicit finish exercises the finish hook (live launch).
-	launchID, _ := up["launchId"].(string)
-	if launchID == "" {
-		t.Fatalf("no launchId in %v", up)
+	// Explicit finish exercises the finish hook (live testRun).
+	testRunID, _ := up["testrunId"].(string)
+	if testRunID == "" {
+		t.Fatalf("no testRunId in %v", up)
 	}
 	resp, fbody := e.do(t, mustRequest(t, http.MethodPost,
-		e.ts.URL+"/api/v1/projects/"+proj+"/launches/"+launchID+"/finish",
+		e.ts.URL+"/api/v1/projects/"+proj+"/testruns/"+testRunID+"/finish",
 		strings.NewReader(`{}`)))
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("finish launch A: %d %v", resp.StatusCode, fbody)
+		t.Fatalf("finish testRun A: %d %v", resp.StatusCode, fbody)
 	}
 
-	// Launch B: checkout fails again (regression); a new case fails on its
+	// TestRun B: checkout fails again (regression); a new case fails on its
 	// first sighting (new_failure).
 	uploadCase(t, e, proj, "scen-b", false, map[string][]byte{
 		"00-checkout-result.json": resultJSON("scen checkout", "failed", 1760001000300, 200),
@@ -329,12 +329,12 @@ func TestCaseLayerStatusChangedEvents(t *testing.T) {
 	if !strings.Contains(f.data, `"kind":"regression"`) || !strings.Contains(f.data, "hist-scen checkout") {
 		t.Fatalf("SSE regression frame: %+v", f)
 	}
-	// Launch C: still failing — no further event.
+	// TestRun C: still failing — no further event.
 	uploadCase(t, e, proj, "scen-c", false, map[string][]byte{
 		"00-checkout-result.json": resultJSON("scen checkout", "failed", 1760001000500, 200),
 	})
 
-	// Launch D: checkout passes again — recovered.
+	// TestRun D: checkout passes again — recovered.
 	uploadCase(t, e, proj, "scen-d", false, map[string][]byte{
 		"00-checkout-result.json": resultJSON("scen checkout", "passed", 1760001000600, 210),
 	})
@@ -356,7 +356,7 @@ func TestCaseLayerStatusChangedEvents(t *testing.T) {
 		t.Fatalf("login kinds = %v, want none", got)
 	}
 
-	// History table mirrors the events (deduped flaky per case+launch).
+	// History table mirrors the events (deduped flaky per case+testRun).
 	var hist int
 	if err := e.dbh.Read.QueryRowContext(context.Background(),
 		`SELECT COUNT(*) FROM case_status_history`).Scan(&hist); err != nil || hist != 4 {
@@ -384,26 +384,26 @@ func TestCaseLayerStatusChangedEvents(t *testing.T) {
 
 // TestCaseLayerIntraTxEventOrderStable pins the intra-transaction outbox
 // contract (FIX review): two case.status_changed events committed by ONE
-// ingest transaction (a regression and the same launch's flaky) must
+// ingest transaction (a regression and the same testRun's flaky) must
 // replay in emission order — transition first, then flaky — on every run.
 // Ids are minted per-transaction with a nonce+sequence suffix
 // (ids.EventSequencer), so the same-millisecond coin flip of random ids is
 // gone. It also pins the flaky payload (fix 10): the flaky event carries
-// the flaky launch's OWN latest result and omits the empty "from" key.
+// the flaky testRun's OWN latest result and omits the empty "from" key.
 func TestCaseLayerIntraTxEventOrderStable(t *testing.T) {
 	e := newEnv(t, nil)
 	for run := 1; run <= 5; run++ {
 		proj := fmt.Sprintf("ord%d", run)
 		caseName := fmt.Sprintf("order pin %d", run)
 
-		// Two launches, case passes in both.
+		// Two testRuns, case passes in both.
 		uploadCase(t, e, proj, "ord-a", false, map[string][]byte{
 			"00-a-pass-result.json": resultJSON(caseName, "passed", 1760002000000, 100),
 		})
 		uploadCase(t, e, proj, "ord-b", false, map[string][]byte{
 			"00-b-pass-result.json": resultJSON(caseName, "passed", 1760002000100, 100),
 		})
-		// Late failed retry into launch A: one transaction flips the settled
+		// Late failed retry into testRun A: one transaction flips the settled
 		// status (regression) AND makes A's retries disagree (flaky).
 		uploadCase(t, e, proj, "ord-a", false, map[string][]byte{
 			"01-a-late-fail-result.json": resultJSON(caseName, "failed", 1760002000200, 150),
@@ -414,11 +414,11 @@ func TestCaseLayerIntraTxEventOrderStable(t *testing.T) {
 			t.Fatalf("run %d: outbox order by id = %v, want [regression flaky]", run, kinds)
 		}
 
-		// Flaky payload: launch A's own latest result (the late failed
+		// Flaky payload: testRun A's own latest result (the late failed
 		// attempt), not the case-latest; no "from" key for the flaky kind.
 		var lateResultID string
 		if err := e.dbh.Read.QueryRowContext(context.Background(),
-			`SELECT r.id FROM test_results r JOIN launches l ON l.id = r.launch_id
+			`SELECT r.id FROM test_results r JOIN testruns l ON l.id = r.testrun_id
 			 WHERE l.project_id = ? AND l.external_ref = 'ord-a' AND r.is_latest = 1`, proj).
 			Scan(&lateResultID); err != nil {
 			t.Fatalf("run %d: late result: %v", run, err)
@@ -438,7 +438,7 @@ func TestCaseLayerIntraTxEventOrderStable(t *testing.T) {
 			t.Fatalf("run %d: no flaky payload for %s", run, caseName)
 		}
 		if !strings.Contains(flakyPayload, `"resultId":"`+lateResultID+`"`) {
-			t.Fatalf("run %d: flaky payload %s does not carry launch A's own result %s", run, flakyPayload, lateResultID)
+			t.Fatalf("run %d: flaky payload %s does not carry testRun A's own result %s", run, flakyPayload, lateResultID)
 		}
 		if strings.Contains(flakyPayload, `"from"`) {
 			t.Fatalf("run %d: flaky payload %s must omit the empty from key", run, flakyPayload)
@@ -451,8 +451,8 @@ func TestCaseLayerIntraTxEventOrderStable(t *testing.T) {
 func TestCaseLayerReconcileDrift(t *testing.T) {
 	e := newEnv(t, nil)
 	const proj = "acme"
-	seedLaunch(t, e, proj, "rec-1", false)
-	seedLaunch(t, e, proj, "rec-2", false)
+	seedTestRun(t, e, proj, "rec-1", false)
+	seedTestRun(t, e, proj, "rec-2", false)
 
 	// Corrupt one case's stored aggregates behind the maintenance layer's
 	// back (the "unexplained" in spec 03). The fixture's checkout case keys
@@ -476,7 +476,7 @@ func TestCaseLayerReconcileDrift(t *testing.T) {
 		t.Fatalf("report = %+v, want drift/1", rep)
 	}
 	if rep.MaxFlakyPctDelta < 0.44 {
-		t.Fatalf("max flaky delta = %g, want ≥ 0.44 (checkout is flaky in both seed launches)", rep.MaxFlakyPctDelta)
+		t.Fatalf("max flaky delta = %g, want ≥ 0.44 (checkout is flaky in both seed testRuns)", rep.MaxFlakyPctDelta)
 	}
 	fields := map[string]bool{}
 	for _, d := range rep.Drift {

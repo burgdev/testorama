@@ -44,7 +44,7 @@ async function fetchCases() {
   loading.value = true
   error.value = null
   try {
-    const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/cases`, {
+    const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/testcases`, {
       params: { limit: 50, order: order.value, ...(filter.value ? { filter: filter.value } : {}) },
     })
     if (mySeq !== seq) return
@@ -204,7 +204,7 @@ const mutedCount = computed(() => cases.value.filter((c) => c.muted).length)
                    steady) — no '—' cells (review D6); muted rides inline. -->
               <span
                 class="flakebar-wrap"
-                :title="`flaky in ${Math.round(share(c) * 100)}% of the trailing window's launches`"
+                :title="`flaky in ${Math.round(share(c) * 100)}% of the trailing window's testruns`"
               >
                 <span
                   class="flakebar"

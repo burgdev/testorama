@@ -19,7 +19,7 @@ func seedSeries(t *testing.T, d *db.DB, name string, n int) {
 		if i%2 == 1 {
 			device = "SN-2"
 		}
-		q := `INSERT INTO metric_rows (id, project_id, launch_id, result_id, case_id, attachment,
+		q := `INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
 			name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at)
 			VALUES (?, 'p1', 'l1', 'r1', 'c1', 'a.csv', ?, '', 'number', ?, '', ?, ?, '{}', 0, 0, 1)`
 		id := fmt.Sprintf("q-%s-%d", name, i)
@@ -88,7 +88,7 @@ func TestSeriesDimsFilterExactValues(t *testing.T) {
 	ctx := context.Background()
 	ins := func(id, name, dims string, captured int64) {
 		t.Helper()
-		q := d.Rebind(`INSERT INTO metric_rows (id, project_id, launch_id, result_id, case_id, attachment,
+		q := d.Rebind(`INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
 			name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at)
 			VALUES (?, 'p1', 'l1', 'r1', 'c1', 'a.csv', ?, '', 'number', 1, '', ?, ?, '{}', 0, 0, 1)`)
 		if _, err := d.Write.ExecContext(ctx, q, id, name, captured, dims); err != nil {

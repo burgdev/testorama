@@ -2,7 +2,7 @@
 // named scenario cross-checks (recurring failure → known rendering;
 // defect-fixed → mute lift → re-evaluate), the NEGATIVE halves of both
 // verified paths (a red linked case and a scope-matching failure after
-// fixed_at must BLOCK auto-verify), the prefill ?launch= override, and
+// fixed_at must BLOCK auto-verify), the prefill ?testRun= override, and
 // the no-silent-action sweep (a scope-matching failure creates a
 // suggestion ONLY). All assertions are on real data: occurrence rows,
 // mute rows/absence, suggestion state, case-view flags.
@@ -40,7 +40,7 @@ func (e *triageEnv) defectState(t *testing.T, id string) string {
 // caseMuted reports the case view's muted flag for one case.
 func (e *triageEnv) caseMuted(t *testing.T, caseID string) bool {
 	t.Helper()
-	code, body := e.get(t, "/api/v1/projects/proj/cases", nil)
+	code, body := e.get(t, "/api/v1/projects/proj/testcases", nil)
 	if code != 200 {
 		t.Fatalf("cases: %d %v", code, body)
 	}
@@ -93,7 +93,7 @@ func (e *triageEnv) transition(t *testing.T, id, to string) {
 }
 
 // Scenario: Recurring failure (spec triage-defects) — the same failure
-// signature arrives in a later launch → attaches to the existing defect
+// signature arrives in a later testRun → attaches to the existing defect
 // and renders as a KNOWN failure: real occurrence rows (two distinct
 // results of the same case), suppressed re-triage (no new suggestion row
 // at all), and the known-rendering surfaces (case view muted, exactly
@@ -101,7 +101,7 @@ func (e *triageEnv) transition(t *testing.T, id, to string) {
 func TestTriageScenarioRecurringFailureAutoAttachKnownRendering(t *testing.T) {
 	e := newTriageEnv(t, nil, nil)
 
-	// Launch 1: the failure enters triage once and is confirmed.
+	// TestRun 1: the failure enters triage once and is confirmed.
 	if code, ub := e.upload(t, failedResult("r1000000-0000-0000-0000-000000000001",
 		"hist-scenario-a", "ScenarioA.checkout pays", msgDeclined, traceDeclined(10))); code != 200 {
 		t.Fatalf("upload 1: %d %v", code, ub)
@@ -112,7 +112,7 @@ func TestTriageScenarioRecurringFailureAutoAttachKnownRendering(t *testing.T) {
 		t.Fatalf("confirmed defect state: want known, got %s", got)
 	}
 
-	// Launch 2 (LATER, new uuid/launch): same signature under noise —
+	// TestRun 2 (LATER, new uuid/testRun): same signature under noise —
 	// same message, trace line numbers moved.
 	if code, ub := e.upload(t, failedResult("r2000000-0000-0000-0000-000000000002",
 		"hist-scenario-a", "ScenarioA.checkout pays", msgDeclined, traceDeclined(999))); code != 200 {
@@ -197,7 +197,7 @@ func TestTriageScenarioDefectFixedLiftsMutesAndReevaluates(t *testing.T) {
 		t.Fatalf("lift history rows: want 1, got %d", lifts)
 	}
 
-	// Re-evaluate on the next run: the signature returns (new launch) →
+	// Re-evaluate on the next run: the signature returns (new testRun) →
 	// the defect reopens to known and the case is muted AGAIN — through
 	// the defect, never as a silent standalone suppression.
 	if code, ub := e.upload(t, failedResult("b2000000-0000-0000-0000-000000000002",
@@ -329,16 +329,16 @@ func TestTriageScopeMatchAfterFixBlocksAutoVerify(t *testing.T) {
 	}
 }
 
-// Prefill ?launch= override: the explicit launch wins over the result's
-// own launch — props and launch.url render from the OVERRIDDEN launch
-// (control render from the result's own launch proves non-vacuity).
-func TestTriagePrefillLaunchOverrideWins(t *testing.T) {
+// Prefill ?testRun= override: the explicit testRun wins over the result's
+// own testRun — props and testRun.url render from the OVERRIDDEN testRun
+// (control render from the result's own testRun proves non-vacuity).
+func TestTriagePrefillTestRunOverrideWins(t *testing.T) {
 	dir := t.TempDir()
 	writeFileT(t, filepath.Join(dir, "links.yaml"), `
 - name: board
   scope: test
   title: "{test.name} @ {props.branch}"
-  url: "https://board.example/new?b={props.branch}&u={launch.url}&t={title}"
+  url: "https://board.example/new?b={props.branch}&u={testrun.url}&t={title}"
 `)
 	e := newTriageEnvRaw(t, func(c *config.Config) { c.BaseURL = "https://to.example" }, nil, dir)
 
@@ -351,10 +351,10 @@ func TestTriagePrefillLaunchOverrideWins(t *testing.T) {
 		if code != 200 {
 			t.Fatalf("upload %s: %d %v", ref, code, body)
 		}
-		return mstr(t, body, "launchId")
+		return mstr(t, body, "testrunId")
 	}
-	launchA := up("o1000000-0000-0000-0000-000000000001", "hist-ov-a", "Ov.case a", "alpha boom", "alpha", "ov-alpha")
-	launchB := up("o2000000-0000-0000-0000-000000000002", "hist-ov-b", "Ov.case b", "beta boom", "beta", "ov-beta")
+	testRunA := up("o1000000-0000-0000-0000-000000000001", "hist-ov-a", "Ov.case a", "alpha boom", "alpha", "ov-alpha")
+	testRunB := up("o2000000-0000-0000-0000-000000000002", "hist-ov-b", "Ov.case b", "beta boom", "beta", "ov-beta")
 
 	eventually(t, "two suggestions", func() bool { return len(e.queueSuggestions(t, "open")) == 2 })
 	var caseA string
@@ -368,7 +368,7 @@ func TestTriagePrefillLaunchOverrideWins(t *testing.T) {
 	}
 
 	render := func(extra string) url.Values {
-		code, body := e.get(t, "/api/v1/projects/proj/cases/"+caseA+"/prefill?template=board"+extra, nil)
+		code, body := e.get(t, "/api/v1/projects/proj/testcases/"+caseA+"/prefill?template=board"+extra, nil)
 		if code != 200 {
 			t.Fatalf("prefill %q: %d %v", extra, code, body)
 		}
@@ -379,22 +379,22 @@ func TestTriagePrefillLaunchOverrideWins(t *testing.T) {
 		return u.Query()
 	}
 
-	// Control: the case's own launch (alpha) supplies props and launch.url.
+	// Control: the case's own testRun (alpha) supplies props and testRun.url.
 	q := render("")
 	if got := q.Get("b"); got != "alpha" {
 		t.Fatalf("default render branch: want alpha, got %q", got)
 	}
-	if got := q.Get("u"); got != "https://to.example/launches/"+launchA {
-		t.Fatalf("default render launch url: %q", got)
+	if got := q.Get("u"); got != "https://to.example/testruns/"+testRunA {
+		t.Fatalf("default render testRun url: %q", got)
 	}
 
-	// Override: ?launch= wins over the result's own launch.
-	q = render("&launch=" + url.QueryEscape(launchB))
+	// Override: ?testrun= wins over the result's own test run.
+	q = render("&testrun=" + url.QueryEscape(testRunB))
 	if got := q.Get("b"); got != "beta" {
-		t.Fatalf("override render branch: want beta (the OVERRIDDEN launch's props), got %q", got)
+		t.Fatalf("override render branch: want beta (the OVERRIDDEN testRun's props), got %q", got)
 	}
-	if got := q.Get("u"); got != "https://to.example/launches/"+launchB {
-		t.Fatalf("override render launch url: %q", got)
+	if got := q.Get("u"); got != "https://to.example/testruns/"+testRunB {
+		t.Fatalf("override render testRun url: %q", got)
 	}
 }
 

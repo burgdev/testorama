@@ -1,4 +1,4 @@
-// FIX-review regression tests (change add-auth-config): SSE launch-topic
+// FIX-review regression tests (change add-auth-config): SSE testRun-topic
 // isolation (cross-project leak), pre-auth per-IP rate cap, unknown-token
 // negative cache, and the soft-revocation race. Run with -race (CI does).
 package auth
@@ -22,7 +22,7 @@ import (
 
 // --- 1: SSE topic isolation ---------------------------------------------------------
 
-func TestEventsLaunchTopicDeniedToProjectKeys(t *testing.T) {
+func TestEventsTestRunTopicDeniedToProjectKeys(t *testing.T) {
 	var store *KeyStore
 	_, _, c := mwEnv(t, ModeKeys, func(mc *MiddlewareConfig) { store = mc.Store })
 	ctx := context.Background()
@@ -39,14 +39,14 @@ func TestEventsLaunchTopicDeniedToProjectKeys(t *testing.T) {
 		return resp.StatusCode, string(raw)
 	}
 
-	// launch topics are denied to project-scoped keys ENTIRELY — launch ids
+	// testRun topics are denied to project-scoped keys ENTIRELY — testRun ids
 	// are caller-chosen and carry no project mapping on the stream.
-	status, body := get("/api/v1/events?topics=launch.attacker-chosen-id", tok)
+	status, body := get("/api/v1/events?topics=testrun.attacker-chosen-id", tok)
 	if status != http.StatusForbidden {
-		t.Fatalf("launch topic for scoped key = %d %s", status, body)
+		t.Fatalf("testRun topic for scoped key = %d %s", status, body)
 	}
 	if strings.Contains(body, "attacker-chosen-id") {
-		t.Fatalf("404/403 body echoes the launch id (existence oracle): %s", body)
+		t.Fatalf("404/403 body echoes the testRun id (existence oracle): %s", body)
 	}
 	// comma-joined topics are checked per part (mirrors the SSE handler's
 	// parse) — the foreign project in the list must 404-no-leak.
@@ -60,9 +60,9 @@ func TestEventsLaunchTopicDeniedToProjectKeys(t *testing.T) {
 	if status, _ := get("/api/v1/events?topics=project.own", tok); status != http.StatusOK {
 		t.Fatal("own project topic rejected")
 	}
-	// unrestricted principals keep launch topics (admin token)
-	if status, body := get("/api/v1/events?topics=launch.anything", "tor_adminsecret"); status != http.StatusOK || !strings.Contains(body, "admin/admin") {
-		t.Fatalf("admin launch topic = %d %s", status, body)
+	// unrestricted principals keep testRun topics (admin token)
+	if status, body := get("/api/v1/events?topics=testrun.anything", "tor_adminsecret"); status != http.StatusOK || !strings.Contains(body, "admin/admin") {
+		t.Fatalf("admin testRun topic = %d %s", status, body)
 	}
 }
 
@@ -74,7 +74,7 @@ func TestIPRateLimitPreAuth429(t *testing.T) {
 	// then the per-IP bucket 429s BEFORE any token work.
 	seen := map[int]int{}
 	for i := 0; i < 5; i++ {
-		resp := c.do("GET", "/api/v1/projects/own/launches", "tor_unknownbutwellformed1234567890")
+		resp := c.do("GET", "/api/v1/projects/own/testruns", "tor_unknownbutwellformed1234567890")
 		seen[resp.StatusCode]++
 		resp.Body.Close()
 	}
@@ -90,7 +90,7 @@ func TestIPRateLimitPreAuth429(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 3; i++ {
-		resp := c2.do("GET", "/api/v1/projects/own/launches", tok)
+		resp := c2.do("GET", "/api/v1/projects/own/testruns", tok)
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("valid key throttled under the cap: %d", resp.StatusCode)

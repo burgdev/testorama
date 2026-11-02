@@ -31,7 +31,7 @@ func EmitAlarm(ctx context.Context, d *db.DB, log *slog.Logger, eventType string
 		return
 	}
 	if _, err := d.Write.ExecContext(ctx, d.Rebind(`
-		INSERT INTO event_outbox (id, event_type, project_id, launch_id, actor, payload, created_at)
+		INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 		VALUES (?, ?, '', '', 'system', ?, ?)`),
 		ids.New(), eventType, body, time.Now().UTC().UnixMilli()); err != nil {
 		log.Error("live: alarm outbox write failed", "event", eventType, "err", err.Error())

@@ -1,6 +1,6 @@
 -- +goose Up
 -- Case layer (openspec add-case-layer, specs 01/03/04): per-case aggregates
--- maintained incrementally at result-ingest and launch-finish commit points,
+-- maintained incrementally at result-ingest and testrun-finish commit points,
 -- status-change history feeding case.status_changed events, per-project flaky
 -- window config, and the report-only reconcile run log (drift guard).
 --
@@ -21,23 +21,23 @@ CREATE TABLE case_aggregates (
     -- which queries COALESCE over).
     current_status TEXT NOT NULL DEFAULT '',
     last_seen      BIGINT NOT NULL DEFAULT 0,  -- max result created_at (unix ms)
-    last_launch_id TEXT NOT NULL DEFAULT '',
-    runs           BIGINT NOT NULL DEFAULT 0,  -- launches with >=1 remaining result
-    -- All-time launches whose retries disagreed in status (the boolean
+    last_testrun_id TEXT NOT NULL DEFAULT '',
+    runs           BIGINT NOT NULL DEFAULT 0,  -- testruns with >=1 remaining result
+    -- All-time testruns whose retries disagreed in status (the boolean
     -- cases ?flaky semantics; flaky_hint is NOT part of this counter).
     flaky_ever     BIGINT NOT NULL DEFAULT 0,
-    -- Trailing window (spec 01: "launches with the flaky flag / launches
-    -- with >= 1 result", default 30 launches or 90 d per project config).
-    -- Window members: rank <= window_launches OR within window_days of the
+    -- Trailing window (spec 01: "testruns with the flaky flag / testruns
+    -- with >= 1 result", default 30 testruns or 90 d per project config).
+    -- Window members: rank <= window_testruns OR within window_days of the
     -- case's last_seen (data-anchored, so recomputes are now-independent
-    -- and rebuild-stable). flaky flag per launch = retries disagree OR
-    -- latest result carries a parser flaky hint (same rule as launch
+    -- and rebuild-stable). flaky flag per testrun = retries disagree OR
+    -- latest result carries a parser flaky hint (same rule as testrun
     -- counters in ingest recount).
-    window_launches       BIGINT NOT NULL DEFAULT 0,
-    window_flaky_launches BIGINT NOT NULL DEFAULT 0,
+    window_testruns       BIGINT NOT NULL DEFAULT 0,
+    window_flaky_testruns BIGINT NOT NULL DEFAULT 0,
     flaky_pct             DOUBLE PRECISION NOT NULL DEFAULT 0,
     -- Duration percentile inputs: run-length-encoded multiset of the
-    -- per-launch latest-result durations, sorted by duration —
+    -- per-testrun latest-result durations, sorted by duration —
     -- [[duration,count],...] (exact, not histogram; see internal/case).
     durations_json TEXT NOT NULL DEFAULT '[]',
     duration_p50   BIGINT NOT NULL DEFAULT 0, -- nearest-rank over the multiset
@@ -53,7 +53,7 @@ CREATE TABLE case_status_history (
     id          TEXT PRIMARY KEY,
     case_id     TEXT NOT NULL REFERENCES test_cases(id) ON DELETE CASCADE,
     project_id  TEXT NOT NULL,
-    launch_id   TEXT NOT NULL,
+    testrun_id   TEXT NOT NULL,
     result_id   TEXT NOT NULL DEFAULT '', -- the case's new latest result
     kind        TEXT NOT NULL
                 CHECK (kind IN ('regression', 'new_failure', 'recovered', 'flaky')),
@@ -62,10 +62,10 @@ CREATE TABLE case_status_history (
     created_at  BIGINT NOT NULL
 );
 CREATE INDEX ix_case_status_history_case ON case_status_history(case_id, created_at, id);
--- The flaky kind is once per case+launch; regression/recovered may repeat
--- within one launch when cross-batch retries flip the case status back.
-CREATE UNIQUE INDEX uq_case_status_flaky_per_launch
-    ON case_status_history(case_id, launch_id) WHERE kind = 'flaky';
+-- The flaky kind is once per case+testrun; regression/recovered may repeat
+-- within one testrun when cross-batch retries flip the case status back.
+CREATE UNIQUE INDEX uq_case_status_flaky_per_testrun
+    ON case_status_history(case_id, testrun_id) WHERE kind = 'flaky';
 
 -- Per-project trailing-window overrides (absent row = suite defaults 30/90).
 -- Values are >= 0; 0 disables that dimension (enforced here AND at the
@@ -73,7 +73,7 @@ CREATE UNIQUE INDEX uq_case_status_flaky_per_launch
 -- of silently switching the project to suite defaults).
 CREATE TABLE case_window_config (
     project_id      TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
-    window_launches INTEGER NOT NULL CHECK (window_launches >= 0),
+    window_testruns INTEGER NOT NULL CHECK (window_testruns >= 0),
     window_days     INTEGER NOT NULL CHECK (window_days >= 0)
 );
 

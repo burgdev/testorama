@@ -90,19 +90,19 @@ type qAtt struct {
 	sizeZero bool
 }
 
-// seedProject creates project/launch/case/results plus one attachment ref
+// seedProject creates project/testRun/case/results plus one attachment ref
 // per qAtt (with its blob object in the store) on the first result.
 func (e *quotaEnv) seedProject(p string, atts []qAtt) {
 	e.t.Helper()
 	e.exec(`INSERT INTO projects (id, name, description, created_at) VALUES (?, ?, '', ?)`, p, p, e.ago(400))
-	e.exec(`INSERT INTO launches (id, project_id, title, lifecycle, finish_reason, finished_at, created_at)
+	e.exec(`INSERT INTO testruns (id, project_id, title, lifecycle, finish_reason, finished_at, created_at)
 	        VALUES (?, ?, 'l', 'finished', 'explicit', ?, ?)`, "L-"+p, p, e.ago(390), e.ago(391))
 	e.exec(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_at)
 	        VALUES (?, ?, ?, 'full-name-hash', 'suite.login', 'login', ?)`, "c-"+p, p, "k-"+p, e.ago(400))
 	e.exec(`INSERT INTO case_aggregates (case_id, project_id, current_status, last_seen, runs, updated_at)
 	        VALUES (?, ?, 'passed', ?, 1, ?)`, "c-"+p, p, e.ago(5), e.ago(5))
 	for i, f := range []string{"f1.json", "f2.json"} {
-		e.exec(`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, full_name, created_at)
+		e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
 		        VALUES (?, ?, ?, ?, ?, ?, 'passed', 'suite.login', ?)`,
 			fmt.Sprintf("r%d-%s", i+1, p), "L-"+p, p, "c-"+p, f, i+1, e.ago(30))
 	}
@@ -119,7 +119,7 @@ func (e *quotaEnv) seedProject(p string, atts []qAtt) {
 		if a.sizeZero {
 			size = 0
 		}
-		e.exec(`INSERT INTO attachments (id, project_id, launch_id, result_id, name, mime, size, hash, ref, stored_at)
+		e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
 		        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			fmt.Sprintf("a-%s-%d", p, i), p, "L-"+p, "r1-"+p, a.name, a.mime, size, hash, "blobs/"+hash, e.ago(a.ageDays))
 	}
@@ -657,7 +657,7 @@ func TestQuotaLedgerMaintainedByGC(t *testing.T) {
 // for the ladder tests); attachments land on it via seedAttOn.
 func (e *quotaEnv) seedResult(p, id, file, status string, ageDays int) string {
 	e.t.Helper()
-	e.exec(`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, full_name, created_at)
+	e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
 	        VALUES (?, ?, ?, ?, ?, 99, ?, 'suite.login', ?)`,
 		id, "L-"+p, p, "c-"+p, file, status, e.ago(ageDays))
 	return id
@@ -679,7 +679,7 @@ func (e *quotaEnv) seedAttOn(p, resultID string, a qAtt) {
 	if a.sizeZero {
 		size = 0
 	}
-	e.exec(`INSERT INTO attachments (id, project_id, launch_id, result_id, name, mime, size, hash, ref, stored_at)
+	e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
 	        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		"a-"+resultID+"-"+a.name, p, "L-"+p, resultID,
 		a.name, a.mime, size, hash, "blobs/"+hash, e.ago(a.ageDays))
@@ -819,35 +819,35 @@ func TestQuotaLadderStopsBeforeRawWhenAttachmentsSuffice(t *testing.T) {
 	}
 }
 
-// TestQuotaLiveLaunchExempt: a launch still ingesting (lifecycle 'live')
+// TestQuotaLiveTestRunExempt: a testRun still ingesting (lifecycle 'live')
 // is never touched by any tier — attachments, raw and rows all survive
 // until it finishes (the same guard as the gc purge); the next pass then
 // applies the ladder.
-func TestQuotaLiveLaunchExempt(t *testing.T) {
+func TestQuotaLiveTestRunExempt(t *testing.T) {
 	e := newQuotaEnv(t)
 	e.seedProject("p1", []qAtt{{name: "big.bin", mime: "application/octet-stream", size: 200, ageDays: 10}})
 	e.bootstrapLedger()
-	e.exec(`UPDATE launches SET lifecycle = 'live', finished_at = NULL WHERE id = 'L-p1'`)
+	e.exec(`UPDATE testruns SET lifecycle = 'live', finished_at = NULL WHERE id = 'L-p1'`)
 	e.view.Quota.Projects["p1"] = 50
 
 	s := e.runQuota()
 	if len(s.Unreachable) != 1 || s.Unreachable[0] != "p1" {
-		t.Fatalf("unreachable = %v, want [p1] (live launch holds the overage)", s.Unreachable)
+		t.Fatalf("unreachable = %v, want [p1] (live testRun holds the overage)", s.Unreachable)
 	}
 	if s.Tombstoned != 0 || s.RawMarked != 0 || s.RowsDeleted != 0 {
-		t.Errorf("live launch must be untouched: atts=%d raw=%d rows=%d", s.Tombstoned, s.RawMarked, s.RowsDeleted)
+		t.Errorf("live testRun must be untouched: atts=%d raw=%d rows=%d", s.Tombstoned, s.RawMarked, s.RowsDeleted)
 	}
 	if !e.attLive("a-p1-0") || e.rawPruned("r1-p1") || !e.resultExists("r1-p1") {
-		t.Error("live launch attachments/raw/rows must all survive")
+		t.Error("live testRun attachments/raw/rows must all survive")
 	}
-	// The launch finishes → the next pass enforces normally.
-	e.exec(`UPDATE launches SET lifecycle = 'finished', finish_reason = 'explicit', finished_at = ? WHERE id = 'L-p1'`, e.ago(1))
+	// The testRun finishes → the next pass enforces normally.
+	e.exec(`UPDATE testruns SET lifecycle = 'finished', finish_reason = 'explicit', finished_at = ? WHERE id = 'L-p1'`, e.ago(1))
 	s = e.runQuota()
 	if len(s.Unreachable) != 0 {
 		t.Fatalf("unreachable after finish = %v, want none", s.Unreachable)
 	}
 	if e.attLive("a-p1-0") {
-		t.Error("finished launch's over-quota ref must be tombstoned on the next pass")
+		t.Error("finished testRun's over-quota ref must be tombstoned on the next pass")
 	}
 	if u, _ := ProjectUsage(context.Background(), e.d, "p1"); u != 0 {
 		t.Errorf("usage after finish-run = %d, want 0", u)

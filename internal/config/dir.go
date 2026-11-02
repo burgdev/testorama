@@ -131,7 +131,7 @@ type AttachmentRuleFile struct {
 
 // RetentionFile is retention.yaml (global defaults). The ladder keys are
 // the spec-03 retention ladder (add-storage-ops); days/audit_days predate
-// it and stay as the coarse launch-row / audit knobs.
+// it and stay as the coarse testRun-row / audit knobs.
 type RetentionFile struct {
 	Days      *int `yaml:"days"`
 	AuditDays *int `yaml:"audit_days"`
@@ -141,7 +141,7 @@ type RetentionFile struct {
 	RawPassedDays        *int `yaml:"raw_passed_days"`
 	RawFailedDays        *int `yaml:"raw_failed_days"`
 	ResultGraceDays      *int `yaml:"result_grace_days"`
-	LaunchDays           *int `yaml:"launch_days"`
+	TestRunDays          *int `yaml:"testrun_days"`
 	LargeSizeMB          *int `yaml:"large_size_mb"`
 }
 
@@ -155,7 +155,7 @@ type ProjectRetentionFile struct {
 	RawPassedDays        *int `yaml:"raw_passed_days"`
 	RawFailedDays        *int `yaml:"raw_failed_days"`
 	ResultGraceDays      *int `yaml:"result_grace_days"`
-	LaunchDays           *int `yaml:"launch_days"`
+	TestRunDays          *int `yaml:"testrun_days"`
 	LargeSizeMB          *int `yaml:"large_size_mb"`
 }
 
@@ -235,7 +235,7 @@ func LoadDir(dir string) (*DirConfig, error) {
 			"raw_passed_days":        ret.RawPassedDays,
 			"raw_failed_days":        ret.RawFailedDays,
 			"result_grace_days":      ret.ResultGraceDays,
-			"launch_days":            ret.LaunchDays,
+			"testrun_days":           ret.TestRunDays,
 			"large_size_mb":          ret.LargeSizeMB}); err != nil {
 			return nil, err
 		}
@@ -354,7 +354,7 @@ func validateProject(id string, pf ProjectFile) error {
 		"raw_passed_days":        pf.Retention.RawPassedDays,
 		"raw_failed_days":        pf.Retention.RawFailedDays,
 		"result_grace_days":      pf.Retention.ResultGraceDays,
-		"launch_days":            pf.Retention.LaunchDays,
+		"testrun_days":           pf.Retention.TestRunDays,
 		"large_size_mb":          pf.Retention.LargeSizeMB,
 	} {
 		if v != nil && *v <= 0 {

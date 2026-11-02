@@ -103,7 +103,7 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 				"attachments_tombstoned": summary.AttachmentsTombstoned,
 				"raw_objects_deleted":    summary.RawObjectsDeleted,
 				"results_deleted":        summary.ResultsDeleted,
-				"launches_deleted":       summary.LaunchesDeleted,
+				"testruns_deleted":       summary.TestRunsDeleted,
 				"blobs_deleted":          summary.BlobsDeleted,
 				"bytes_freed":            summary.BytesFreed,
 				"errors":                 summary.Errors}

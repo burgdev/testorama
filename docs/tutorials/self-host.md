@@ -101,7 +101,7 @@ back up, move, or inspect:
 /data
 ├── testorama.db          SQLite database (index; rebuildable from raw)
 ├── blobs/<sha256>/…      content-addressed attachments (deduped)
-├── p/<project>/l/<launchId>/
+├── p/<project>/l/<testrunId>/
 │   ├── raw/…             uploaded bytes, unchanged, immutable (…-v2, -v3 …)
 │   └── quarantine/…      unparsable or rejected files, kept for retry
 └── tmp/                  staging area (atomic writes)

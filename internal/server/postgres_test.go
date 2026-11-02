@@ -92,8 +92,8 @@ func TestPostgresParity(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
-	if body["launchId"] != launchIDForRef("demo", "ci-tests#42") {
-		t.Fatalf("launchId = %v (deterministic ids must match SQLite)", body["launchId"])
+	if body["testrunId"] != testRunIDForRef("demo", "ci-tests#42") {
+		t.Fatalf("testRunId = %v (deterministic ids must match SQLite)", body["testrunId"])
 	}
 	c := counters(t, body)
 	if f64(t, c, "total") != 2 || f64(t, c, "passed") != 2 || f64(t, c, "flaky") != 1 {
@@ -102,7 +102,7 @@ func TestPostgresParity(t *testing.T) {
 	if body["verdict"] != "passed" || body["lifecycle"] != "finished" {
 		t.Fatalf("verdict/lifecycle = %v/%v", body["verdict"], body["lifecycle"])
 	}
-	launchID := body["launchId"].(string)
+	testRunID := body["testrunId"].(string)
 
 	// Idempotency parity.
 	resp2, body2 := e.postMultipart(t, "/api/v1/projects/demo/uploads", files, nil)
@@ -118,38 +118,38 @@ func TestPostgresParity(t *testing.T) {
 
 	// Properties + outbox parity.
 	props := queryStrings(t, e,
-		`SELECT key || '=' || value FROM launch_properties WHERE launch_id = ? ORDER BY key`, launchID)
+		`SELECT key || '=' || value FROM testrun_properties WHERE testrun_id = ? ORDER BY key`, testRunID)
 	joined := joinNonEmpty(props)
 	for _, want := range []string{"branch=main", "env=staging", "build.order=42", "executor.name=github"} {
 		if !contains(joined, want) {
-			t.Errorf("postgres launch properties missing %q: %v", want, props)
+			t.Errorf("postgres testRun properties missing %q: %v", want, props)
 		}
 	}
-	evs := outboxEvents(t, e, launchID)
-	for _, want := range []string{"launch.started", "result.ingested", "case.first_seen",
-		"launch.finished", "attachment.stored"} {
+	evs := outboxEvents(t, e, testRunID)
+	for _, want := range []string{"testrun.started", "result.ingested", "case.first_seen",
+		"testrun.finished", "attachment.stored"} {
 		if !contains(joinNonEmpty(evs), want) {
 			t.Errorf("postgres outbox missing %q: %v", want, evs)
 		}
 	}
 
 	// Normalizer recorded per result (spec 02).
-	norm := queryStrings(t, e, `SELECT DISTINCT normalizer FROM test_results WHERE launch_id = ?`, launchID)
+	norm := queryStrings(t, e, `SELECT DISTINCT normalizer FROM test_results WHERE testrun_id = ?`, testRunID)
 	if len(norm) != 1 || norm[0] != "allure2@1" {
 		t.Errorf("normalizers = %v, want [allure2@1]", norm)
 	}
 }
 
 // TestPostgresConcurrentFirstSighting races several concurrent uploads that
-// all auto-create the same launch; the unique index plus the retry must land
-// every batch with exactly one launch row (spec 01 failure table).
+// all auto-create the same testRun; the unique index plus the retry must land
+// every batch with exactly one testRun row (spec 01 failure table).
 func TestPostgresConcurrentFirstSighting(t *testing.T) {
 	e := newPGEnv(t)
 	files := allureFixture(t)
 
 	// Warm the project (and prove the pipeline) with a first, serial upload.
 	resp, _ := e.postMultipart(t, "/api/v1/projects/race/uploads", files,
-		map[string]string{"X-Launch-Ref": "race#warmup"})
+		map[string]string{"X-Testrun-Ref": "race#warmup"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("warmup = %d", resp.StatusCode)
 	}
@@ -164,11 +164,11 @@ func TestPostgresConcurrentFirstSighting(t *testing.T) {
 			one := make(map[string][]byte)
 			for k, v := range files {
 				// Distinct filenames per racer: no registry/result conflicts;
-				// only the LAUNCH first-sighting races.
+				// only the TESTRUN first-sighting races.
 				one[fmt.Sprintf("racer%d-%s", i, k)] = v
 			}
 			r, b := e.postMultipart(t, "/api/v1/projects/race/uploads", one,
-				map[string]string{"X-Launch-Ref": "race#1"})
+				map[string]string{"X-Testrun-Ref": "race#1"})
 			if r.StatusCode != http.StatusOK {
 				errs[i] = fmt.Errorf("racer %d: %d %v", i, r.StatusCode, b)
 			}
@@ -180,21 +180,21 @@ func TestPostgresConcurrentFirstSighting(t *testing.T) {
 			t.Errorf("racer %d failed: %v", i, err)
 		}
 	}
-	launches := queryStrings(t, e,
-		`SELECT id FROM launches WHERE external_ref = 'race#1'`)
-	if len(launches) != 1 {
-		t.Fatalf("launches for race#1 = %d, want exactly 1", len(launches))
+	testRuns := queryStrings(t, e,
+		`SELECT id FROM testruns WHERE external_ref = 'race#1'`)
+	if len(testRuns) != 1 {
+		t.Fatalf("testRuns for race#1 = %d, want exactly 1", len(testRuns))
 	}
 	results := queryStrings(t, e,
-		`SELECT id FROM test_results WHERE launch_id = ?`, launches[0])
+		`SELECT id FROM test_results WHERE testrun_id = ?`, testRuns[0])
 	if len(results) != racers*3 {
 		t.Fatalf("result rows = %d, want %d (retries kept, is_latest=0)", len(results), racers*3)
 	}
-	// All racers upload the SAME cases (identical stable keys): the launch
+	// All racers upload the SAME cases (identical stable keys): the testRun
 	// de-duplicates to 2 cases — 1 passed, 1 flaky checkout — regardless of
 	// how many racers won the race (never double-counted).
 	totals := queryStrings(t, e,
-		`SELECT cnt_total || '/' || cnt_passed || '/' || cnt_flaky FROM launches WHERE id = ?`, launches[0])
+		`SELECT cnt_total || '/' || cnt_passed || '/' || cnt_flaky FROM testruns WHERE id = ?`, testRuns[0])
 	if len(totals) != 1 || totals[0] != "2/2/1" {
 		t.Fatalf("dedup counters = %v, want 2 total / 2 passed / 1 flaky", totals)
 	}
@@ -240,7 +240,7 @@ func TestPostgresNullableCursorPaging(t *testing.T) {
 			fin = *f
 		}
 		if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(
-			`INSERT INTO launches (id, project_id, external_ref, lifecycle, verdict, created_at, finished_at, cnt_total)
+			`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, created_at, finished_at, cnt_total)
 			 VALUES (?, 'pgnull', ?, 'finished', 'passed', ?, ?, 0)`),
 			id, ref, base+int64(i), fin); err != nil {
 			t.Fatal(err)
@@ -250,7 +250,7 @@ func TestPostgresNullableCursorPaging(t *testing.T) {
 	walk := func(dir string) []string {
 		t.Helper()
 		var refs []string
-		path := "/api/v1/projects/pgnull/launches?limit=2&order=finished:" + dir + "&order=id:" + dir
+		path := "/api/v1/projects/pgnull/testruns?limit=2&order=finished:" + dir + "&order=id:" + dir
 		for {
 			status, _, body := getJSON(t, e, path)
 			if status != 200 {

@@ -5,11 +5,11 @@ TBD - created by archiving change add-case-layer. Update Purpose after archive.
 ## Requirements
 ### Requirement: Case aggregates
 The system SHALL maintain per-case aggregates (flaky%, duration p50/p95, last_seen,
-status-change history) updated incrementally on ingest and launch finish, per the spec-01
+status-change history) updated incrementally on ingest and test run finish, per the spec-01
 flaky definition.
 
 #### Scenario: Flaky percentage
-- **WHEN** a case shows differing retry statuses in 3 of its last 30 launches
+- **WHEN** a case shows differing retry statuses in 3 of its last 30 test runs
 - **THEN** its flaky% reflects 10% under the trailing-window definition
 
 ### Requirement: Reconcile drift guard

@@ -42,7 +42,7 @@ func TestStoreAttachmentBlobMaintainsLedger(t *testing.T) {
 	ctx := context.Background()
 	now := int64(1730000000000)
 
-	seed := func(project, launch, result string) {
+	seed := func(project, testRun, result string) {
 		t.Helper()
 		exec := func(q string, args ...any) {
 			t.Helper()
@@ -51,11 +51,11 @@ func TestStoreAttachmentBlobMaintainsLedger(t *testing.T) {
 			}
 		}
 		exec(`INSERT INTO projects (id, name, description, created_at) VALUES (?, ?, '', ?)`, project, project, now)
-		exec(`INSERT INTO launches (id, project_id, title, lifecycle, created_at) VALUES (?, ?, 'l', 'finished', ?)`, launch, project, now)
+		exec(`INSERT INTO testruns (id, project_id, title, lifecycle, created_at) VALUES (?, ?, 'l', 'finished', ?)`, testRun, project, now)
 		exec(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_at)
 		      VALUES (?, ?, ?, 'full-name-hash', 'suite.x', 'x', ?)`, "c-"+result, project, "k-"+result, now)
-		exec(`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status, created_at)
-		      VALUES (?, ?, ?, ?, 'f.json', 1, 'passed', ?)`, result, launch, project, "c-"+result, now)
+		exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
+		      VALUES (?, ?, ?, ?, 'f.json', 1, 'passed', ?)`, result, testRun, project, "c-"+result, now)
 	}
 	seed("p1", "L1", "r1")
 	seed("p2", "L2", "r2")

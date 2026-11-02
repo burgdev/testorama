@@ -1,7 +1,7 @@
 // Command watch is the live CI lane (spec 02 agent protocol + spec 05
 // watcher mechanics): watch a results directory, upload debounced batches
-// with X-Launch-Ref, heartbeat while watching, and explicitly finish the
-// launch on exit.
+// with X-Testrun-Ref, heartbeat while watching, and explicitly finish the
+// testrun on exit.
 //
 // Watch strategy: fsnotify for immediacy PLUS an always-on polling pass
 // (default every 2 s) as the network-mount fallback — on NFS/SMB/Docker
@@ -26,7 +26,7 @@
 //	  - dir: /watch/acme-nightly      # mount point inside the server container
 //	    project: acme
 //	    external_ref_template: "nightly#{BUILD}"   # {BUILD} from an env file in the dir
-//	    auto_create_launch: true       # false → unknown-ref batches quarantine
+//	    auto_create_testrun: true       # false → unknown-ref batches quarantine
 //	    poll_interval: 2s              # NFS fallback poll (spec 05)
 //	    settle: 300ms                  # quiet window before a file is batched
 package main
@@ -58,10 +58,10 @@ func agentCmd(args []string) error {
 	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
 	apiURL := fs.String("api-url", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
 	project := fs.String("project", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
-	launchRef := fs.String("launch-ref", os.Getenv("TESTORAMA_LAUNCH_REF"),
-		"launch external ref, e.g. ci-tests#42 (env TESTORAMA_LAUNCH_REF)")
+	testRunRef := fs.String("testrun-ref", os.Getenv("TESTORAMA_TESTRUN_REF"),
+		"testrun external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF)")
 	resultsDir := fs.String("results-dir", "allure-results", "directory to watch for result files")
-	title := fs.String("title", "", "launch title (default: the ref)")
+	title := fs.String("title", "", "testrun title (default: the ref)")
 	apiKey := fs.String("api-key", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	once := fs.Bool("once", false, "upload one batch of everything present, finish, exit (no watching)")
@@ -74,11 +74,11 @@ func agentCmd(args []string) error {
 	poll := fs.Duration("poll", 2*time.Second, "polling fallback interval (network mounts)")
 	timeout := fs.Duration("timeout", 60*time.Second, "per-request HTTP timeout")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: testorama watch --api-url URL --project P --launch-ref REF [--results-dir DIR] [flags]")
+		fmt.Fprintln(fs.Output(), "usage: testorama watch --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]")
 		fmt.Fprintln(fs.Output(), "")
 		fmt.Fprintln(fs.Output(), "examples:")
 		fmt.Fprintln(fs.Output(), "  testorama watch --api-url http://testorama:8080 --project acme \\")
-		fmt.Fprintln(fs.Output(), "    --launch-ref ci#42 --results-dir allure-results")
+		fmt.Fprintln(fs.Output(), "    --testrun-ref ci#42 --results-dir allure-results")
 		fmt.Fprintln(fs.Output(), "  (CI tip: `testorama testo run -- <cmd>` wraps this lane around your command)")
 		fmt.Fprintln(fs.Output(), "")
 		fs.PrintDefaults()
@@ -86,8 +86,8 @@ func agentCmd(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *apiURL == "" || *project == "" || *launchRef == "" || *resultsDir == "" {
-		return errors.New("watch: --api-url, --project and --launch-ref are required")
+	if *apiURL == "" || *project == "" || *testRunRef == "" || *resultsDir == "" {
+		return errors.New("watch: --api-url, --project and --testrun-ref are required")
 	}
 	if *batchFiles < 1 || *debounce <= 0 || *settle <= 0 || *poll <= 0 {
 		return errors.New("watch: debounce/settle/poll must be positive and batch-files ≥ 1")
@@ -109,7 +109,7 @@ func agentCmd(args []string) error {
 	defer stop()
 
 	a := &agent{
-		cl: cl, project: *project, ref: *launchRef, root: root,
+		cl: cl, project: *project, ref: *testRunRef, root: root,
 		title: *title, once: *once, pg: pg,
 		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
 		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
@@ -206,36 +206,36 @@ func (a *agent) closeWatch() {
 }
 
 // prepare is the shared pre-loop phase (watch and testo run both enter
-// here): idempotent launch create, offline journal, fsnotify. Everything
+// here): idempotent testrun create, offline journal, fsnotify. Everything
 // after it — batching, heartbeat, shutdown — is loop/shutdown territory.
 func (a *agent) prepare(ctx context.Context) error {
-	// Idempotent launch create: answers 200 with the existing launch when
+	// Idempotent testrun create: answers 200 with the existing testrun when
 	// the (project, external_ref) pair is already known, 201 for a fresh
 	// one — the status is the reuse signal the notice below keys on.
-	var lv launchView
+	var lv testRunView
 	body, _ := json.Marshal(map[string]string{"external_ref": a.ref, "title": a.title})
 	status := 0
 	if err := retry(ctx, 5, time.Second, func() error {
 		var data []byte
 		var err error
 		status, data, err = a.cl.callRawStatus(ctx, "POST",
-			"/api/v1/projects/"+url.PathEscape(a.project)+"/launches",
+			"/api/v1/projects/"+url.PathEscape(a.project)+"/testruns",
 			"application/json", bytes.NewReader(body), nil)
 		if err == nil {
 			err = json.Unmarshal(data, &lv)
 		}
 		return err
 	}); err != nil {
-		return fmt.Errorf("watch: create launch: %w", err)
+		return fmt.Errorf("watch: create testrun: %w", err)
 	}
-	a.pg.launchID = lv.ID
-	a.pg.event("launch", "launchId", lv.ID, "externalRef", a.ref, "lifecycle", lv.Lifecycle)
-	if status == http.StatusOK { // 201 Created = a fresh launch
-		// CI retry with the same ref: results append to the prior launch
+	a.pg.testRunID = lv.ID
+	a.pg.event("testrun", "testrunId", lv.ID, "externalRef", a.ref, "lifecycle", lv.Lifecycle)
+	if status == http.StatusOK { // 201 Created = a fresh testrun
+		// CI retry with the same ref: results append to the prior testrun
 		// and file-sourced properties (ci.exit_code, ci.duration_ms)
 		// update when this attempt's environment.properties lands.
-		a.pg.event("reuse", "message", "launch for ref "+a.ref+" already exists; appending to it — file-sourced properties (ci.exit_code…) update at this run's finish",
-			"launchId", lv.ID, "lifecycle", lv.Lifecycle)
+		a.pg.event("reuse", "message", "testrun for ref "+a.ref+" already exists; appending to it — file-sourced properties (ci.exit_code…) update at this run's finish",
+			"testrunId", lv.ID, "lifecycle", lv.Lifecycle)
 	}
 
 	jr, err := openJournal(a.ref)
@@ -301,7 +301,7 @@ func (a *agent) onceMode(ctx context.Context) error {
 }
 
 // loop is the watch loop: fsnotify pokes + polling scans feed debounced
-// batches; heartbeats keep the launch live; on ctx cancel the agent
+// batches; heartbeats keep the testrun live; on ctx cancel the agent
 // flushes and finishes on a FRESH context (embedded runners instead hand
 // the finish to their caller).
 func (a *agent) loop(ctx context.Context) error {
@@ -360,7 +360,7 @@ func (a *agent) loop(ctx context.Context) error {
 				}
 				return a.signalShutdown()
 			}
-			if err := a.cl.callBytes(ctx, "POST", a.launchPath("/heartbeat"), "", nil, nil, nil); err != nil {
+			if err := a.cl.callBytes(ctx, "POST", a.testRunPath("/heartbeat"), "", nil, nil, nil); err != nil {
 				a.pg.event("warn", "message", "heartbeat failed: "+err.Error())
 			} else {
 				lastBeat = time.Now().UnixMilli()
@@ -415,9 +415,9 @@ func (a *agent) drainAll(ctx context.Context) error {
 	return nil
 }
 
-func (a *agent) launchPath(suffix string) string {
+func (a *agent) testRunPath(suffix string) string {
 	return "/api/v1/projects/" + url.PathEscape(a.project) +
-		"/launches/" + url.PathEscape(a.pg.launchID) + suffix
+		"/testruns/" + url.PathEscape(a.pg.testRunID) + suffix
 }
 
 // scan walks the results dir and refreshes pending state: a file becomes
@@ -496,7 +496,7 @@ func (a *agent) flushBatch(ctx context.Context) (*batchResult, error) {
 	}
 	var res batchResult
 	rerr := retry(ctx, 6, 500*time.Millisecond, func() error {
-		return a.cl.callBytes(ctx, "POST", a.launchPath("/uploads"),
+		return a.cl.callBytes(ctx, "POST", a.testRunPath("/uploads"),
 			"application/zip", data, &res, nil)
 	})
 	if rerr != nil {
@@ -544,7 +544,7 @@ func (a *agent) drainJournal(ctx context.Context) {
 		}
 		var res batchResult
 		if err := retry(ctx, 3, time.Second, func() error {
-			return a.cl.callBytes(ctx, "POST", a.launchPath("/uploads"),
+			return a.cl.callBytes(ctx, "POST", a.testRunPath("/uploads"),
 				"application/zip", data, &res, nil)
 		}); err != nil {
 			return // keep the entry; next cycle retries
@@ -561,20 +561,20 @@ func (a *agent) drainJournal(ctx context.Context) {
 }
 
 // finishWith sends the explicit finish. exec is the executor context
-// stored as launch properties (spec 02); statusHint is the informational
+// stored as testrun properties (spec 02); statusHint is the informational
 // agent hint (never finish_reason). finish() keeps the watch-lane shape.
 func (a *agent) finishWith(ctx context.Context, exec map[string]any, statusHint string) error {
 	body, _ := json.Marshal(map[string]any{"executor": exec, "status": statusHint})
-	var lv launchView
+	var lv testRunView
 	err := retry(ctx, 5, time.Second, func() error {
-		return a.cl.callBytes(ctx, "POST", a.launchPath("/finish"),
+		return a.cl.callBytes(ctx, "POST", a.testRunPath("/finish"),
 			"application/json", body, &lv, nil)
 	})
 	if err != nil {
 		a.pg.event("error", "message", "finish failed: "+err.Error())
 		return err
 	}
-	a.pg.event("finish", "launchId", lv.ID, "lifecycle", lv.Lifecycle,
+	a.pg.event("finish", "testrunId", lv.ID, "lifecycle", lv.Lifecycle,
 		"verdict", lv.Verdict, "counters", lv.Counts)
 	if n := len(a.journal.entries); n > 0 {
 		return fmt.Errorf("watch: %d batch(es) remain queued offline (see %s)", n, a.journal.path)
@@ -586,7 +586,7 @@ func (a *agent) finish(ctx context.Context) error {
 	return a.finishWith(ctx, executorFromEnv(), "")
 }
 
-// executorFromEnv builds the executor context stored as launch properties
+// executorFromEnv builds the executor context stored as testrun properties
 // (build.*, report.url) from the CI environment.
 func executorFromEnv() map[string]any {
 	ex := map[string]any{"type": "testorama-agent", "name": "testorama-agent"}
@@ -669,10 +669,10 @@ func zipFiles(root string, rels []string) (data []byte, zipped []string, err err
 // progress prints agent events as text lines or JSON lines (--format json).
 // prefix names the lane ("testorama watch" / "testorama run").
 type progress struct {
-	format   string
-	prefix   string
-	w        io.Writer
-	launchID string
+	format    string
+	prefix    string
+	w         io.Writer
+	testRunID string
 }
 
 func (p *progress) event(name string, kv ...any) {
@@ -700,7 +700,7 @@ func (p *progress) event(name string, kv ...any) {
 // --- offline queue (JSONL journal) ---------------------------------------------
 //
 // One line per failed batch: {"id":N,"files":["rel/path",…]} in a temp file
-// keyed by the launch ref. Files stay in the results dir (the source of
+// keyed by the testrun ref. Files stay in the results dir (the source of
 // truth); the journal only records which paths still need an upload —
 // uploads are idempotent upserts, so re-sending is safe.
 

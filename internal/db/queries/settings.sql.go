@@ -174,6 +174,18 @@ func (q *Queries) ListSettings(ctx context.Context) ([]Setting, error) {
 	return items, nil
 }
 
+const pruneAuditBefore = `-- name: PruneAuditBefore :execrows
+DELETE FROM audit_log WHERE created_at < ?
+`
+
+func (q *Queries) PruneAuditBefore(ctx context.Context, createdAt int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, pruneAuditBefore, createdAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const upsertSetting = `-- name: UpsertSetting :exec
 INSERT INTO settings (name, value, secret, updated_at, updated_by)
 VALUES (?, ?, ?, ?, ?)
@@ -193,16 +205,4 @@ func (q *Queries) UpsertSetting(ctx context.Context, name string, value string, 
 		updatedBy,
 	)
 	return err
-}
-
-const pruneAuditBefore = `-- name: PruneAuditBefore :execrows
-DELETE FROM audit_log WHERE created_at < ?
-`
-
-func (q *Queries) PruneAuditBefore(ctx context.Context, createdAt int64) (int64, error) {
-	result, err := q.db.ExecContext(ctx, pruneAuditBefore, createdAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }

@@ -2,7 +2,7 @@
 // add-reports): shell + brand injection, synthesized data files with
 // ETag/no-store semantics, attachment streaming + pruned placeholders, the
 // report-status endpoint (embedded vs link mode), fallback paths, and the
-// viewer guard (the /report-viewer tree's own enforcement point).
+// viewer guard (the testrun report mount's own enforcement point).
 package server_test
 
 import (
@@ -22,7 +22,7 @@ import (
 )
 
 // embedFixture is the allure2 fixture without executor.json: no self-hosted
-// report url — the launch synthesizes for the embedded viewer.
+// report url — the testRun synthesizes for the embedded viewer.
 func embedFixture(t *testing.T) map[string][]byte {
 	t.Helper()
 	files := allureFixture(t)
@@ -36,13 +36,13 @@ func seedEmbedded(t *testing.T, e *env, project, ref string, live bool) string {
 	if live {
 		u += "?live=1"
 	}
-	resp, body := e.postMultipart(t, u, embedFixture(t), map[string]string{"X-Launch-Ref": ref})
+	resp, body := e.postMultipart(t, u, embedFixture(t), map[string]string{"X-Testrun-Ref": ref})
 	if resp.StatusCode != 200 {
 		t.Fatalf("seed upload %s: status %d body %v", ref, resp.StatusCode, body)
 	}
-	id, _ := body["launchId"].(string)
+	id, _ := body["testrunId"].(string)
 	if id == "" {
-		t.Fatalf("no launchId in %v", body)
+		t.Fatalf("no testRunId in %v", body)
 	}
 	return id
 }
@@ -101,18 +101,18 @@ func TestReportViewerShell(t *testing.T) {
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
 	// The bare path redirects onto the trailing-slash mount.
-	resp, err := e.client.Get(e.ts.URL + "/report-viewer/" + id)
+	resp, err := e.client.Get(e.ts.URL + "/testruns/" + id + "/report")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if !strings.HasSuffix(resp.Request.URL.Path, "/report-viewer/"+id+"/") {
+	if !strings.HasSuffix(resp.Request.URL.Path, "/testruns/"+id+"/report/") {
 		t.Fatalf("bare viewer path did not redirect onto the mount: %s", resp.Request.URL.Path)
 	}
 
-	// The synthesized shell: per-launch options, brand.css injected after
+	// The synthesized shell: per-testRun options, brand.css injected after
 	// the vendored stylesheet, NO analytics tags (VENDORED.md deviation).
-	status, hdr, body := getRaw(t, e, "/report-viewer/"+id+"/")
+	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/")
 	if status != 200 {
 		t.Fatalf("shell status = %d: %s", status, body)
 	}
@@ -153,7 +153,7 @@ func TestReportViewerShell(t *testing.T) {
 	}
 	// Fresh nonce per response: a reused nonce would be a cache bug, not a
 	// nonce (and would keep working after the response it was minted for).
-	_, hdr2, _ := getRaw(t, e, "/report-viewer/"+id+"/")
+	_, hdr2, _ := getRaw(t, e, "/testruns/"+id+"/report/")
 	if nonce2 := cspShellNonce(t, hdr2.Get("Content-Security-Policy")); nonce2 == nonce {
 		t.Error("shell nonce reused across responses")
 	}
@@ -161,7 +161,7 @@ func TestReportViewerShell(t *testing.T) {
 		t.Error("shell missing nosniff")
 	}
 	if cc := hdr.Get("Cache-Control"); cc != "no-cache" {
-		t.Errorf("shell cache-control = %q, want no-cache (cacheKey is per-launch)", cc)
+		t.Errorf("shell cache-control = %q, want no-cache (cacheKey is per-testRun)", cc)
 	}
 
 	// The vendored entrypoints the shell references must serve, immutable.
@@ -170,7 +170,7 @@ func TestReportViewerShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, asset := range []string{js, css, "brand.css", "fonts/ibm-plex-sans-400.woff2"} {
-		status, hdr, body = getRaw(t, e, "/report-viewer/"+id+"/"+asset)
+		status, hdr, body = getRaw(t, e, "/testruns/"+id+"/report/"+asset)
 		if status != 200 {
 			t.Errorf("asset %s: status %d", asset, status)
 			continue
@@ -182,7 +182,7 @@ func TestReportViewerShell(t *testing.T) {
 			t.Errorf("asset %s has no content type", asset)
 		}
 	}
-	if status, _, _ = getRaw(t, e, "/report-viewer/"+id+"/../../etc/passwd"); status == 200 {
+	if status, _, _ = getRaw(t, e, "/testruns/"+id+"/report/../../etc/passwd"); status == 200 {
 		t.Error("traversal path served")
 	}
 }
@@ -194,7 +194,7 @@ func TestReportViewerDataFiles(t *testing.T) {
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
 	// Counters: 2 latest results, 1 retry folded in.
-	status, hdr, body := getRaw(t, e, "/report-viewer/"+id+"/widgets/statistic.json")
+	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json")
 	if status != 200 {
 		t.Fatalf("statistic status = %d: %s", status, body)
 	}
@@ -208,11 +208,11 @@ func TestReportViewerDataFiles(t *testing.T) {
 		t.Fatal("synthesized data carries no ETag")
 	}
 	if cc := hdr.Get("Cache-Control"); cc != "private, no-cache" {
-		t.Errorf("finished-launch cache-control = %q, want private, no-cache", cc)
+		t.Errorf("finished-testRun cache-control = %q, want private, no-cache", cc)
 	}
 
 	// Conditional GET revalidates: matching If-None-Match answers 304.
-	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/report-viewer/"+id+"/widgets/statistic.json", nil)
+	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/testruns/"+id+"/report/widgets/statistic.json", nil)
 	req.Header.Set("If-None-Match", etag)
 	resp, err := e.client.Do(req)
 	if err != nil {
@@ -224,7 +224,7 @@ func TestReportViewerDataFiles(t *testing.T) {
 	}
 
 	// Tree: both fixture suites group the leaves.
-	_, _, body = getRaw(t, e, "/report-viewer/"+id+"/widgets/default/tree.json")
+	_, _, body = getRaw(t, e, "/testruns/"+id+"/report/widgets/default/tree.json")
 	var tree struct {
 		GroupsByID map[string]struct {
 			Name string `json:"name"`
@@ -242,7 +242,7 @@ func TestReportViewerDataFiles(t *testing.T) {
 	// Per-result detail (latest + the failed retry attempt both fetch).
 	var ids []string
 	rows, err := e.dbh.Read.QueryContext(context.Background(),
-		`SELECT id FROM test_results WHERE launch_id = ? ORDER BY seq`, id)
+		`SELECT id FROM test_results WHERE testrun_id = ? ORDER BY seq`, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,31 +256,31 @@ func TestReportViewerDataFiles(t *testing.T) {
 		t.Fatalf("fixture results = %d, want 3", len(ids))
 	}
 	for _, rid := range ids {
-		status, _, body = getRaw(t, e, "/report-viewer/"+id+"/data/test-results/"+rid+".json")
+		status, _, body = getRaw(t, e, "/testruns/"+id+"/report/data/test-results/"+rid+".json")
 		if status != 200 {
 			t.Errorf("result %s detail = %d: %s", rid, status, body)
 		}
 	}
 
 	// Summary + env group ride the same snapshot.
-	if status, _, _ = getRaw(t, e, "/report-viewer/"+id+"/summary.json"); status != 200 {
+	if status, _, _ = getRaw(t, e, "/testruns/"+id+"/report/summary.json"); status != 200 {
 		t.Errorf("summary.json = %d", status)
 	}
 	var caseID string
 	if err := e.dbh.Read.QueryRowContext(context.Background(),
-		`SELECT case_id FROM test_results WHERE launch_id = ? AND is_latest = 1 LIMIT 1`, id).Scan(&caseID); err != nil {
+		`SELECT case_id FROM test_results WHERE testrun_id = ? AND is_latest = 1 LIMIT 1`, id).Scan(&caseID); err != nil {
 		t.Fatal(err)
 	}
-	if status, _, _ = getRaw(t, e, "/report-viewer/"+id+"/data/test-env-groups/"+caseID+".json"); status != 200 {
+	if status, _, _ = getRaw(t, e, "/testruns/"+id+"/report/data/test-env-groups/"+caseID+".json"); status != 200 {
 		t.Errorf("env group = %d", status)
 	}
 
-	// Live launches never cache: data comes straight from the DB, there is
+	// Live testRuns never cache: data comes straight from the DB, there is
 	// no report build to invalidate (re-synthesized on demand).
 	liveID := seedEmbedded(t, e, "rep", "live-1", true)
-	_, hdr, _ = getRaw(t, e, "/report-viewer/"+liveID+"/widgets/statistic.json")
+	_, hdr, _ = getRaw(t, e, "/testruns/"+liveID+"/report/widgets/statistic.json")
 	if cc := hdr.Get("Cache-Control"); cc != "no-store" {
-		t.Errorf("live-launch cache-control = %q, want no-store", cc)
+		t.Errorf("live-testRun cache-control = %q, want no-store", cc)
 	}
 }
 
@@ -290,12 +290,12 @@ func TestReportViewerAttachments(t *testing.T) {
 
 	var hash, ref string
 	if err := e.dbh.Read.QueryRowContext(context.Background(),
-		`SELECT hash, ref FROM attachments WHERE launch_id = ? LIMIT 1`, id).Scan(&hash, &ref); err != nil {
+		`SELECT hash, ref FROM attachments WHERE testrun_id = ? LIMIT 1`, id).Scan(&hash, &ref); err != nil {
 		t.Fatalf("fixture attachment missing: %v", err)
 	}
 
 	// Streams from storage, content-addressed + immutable.
-	status, hdr, body := getRaw(t, e, "/report-viewer/"+id+"/data/attachments/"+hash)
+	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/data/attachments/"+hash)
 	if status != 200 {
 		t.Fatalf("attachment = %d: %s", status, body)
 	}
@@ -314,7 +314,7 @@ func TestReportViewerAttachments(t *testing.T) {
 	}
 
 	// Unknown hash: the explicit placeholder, never fabricated bytes.
-	status, _, body = getRaw(t, e, "/report-viewer/"+id+"/data/attachments/deadbeef")
+	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/data/attachments/deadbeef")
 	if status != 404 {
 		t.Fatalf("unknown attachment = %d", status)
 	}
@@ -328,13 +328,13 @@ func TestReportViewerAttachments(t *testing.T) {
 	if err := os.Remove(filepath.Join(e.store.Root(), filepath.FromSlash(ref))); err != nil {
 		t.Fatalf("prune blob: %v", err)
 	}
-	status, _, body = getRaw(t, e, "/report-viewer/"+id+"/data/attachments/"+hash)
+	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/data/attachments/"+hash)
 	if status != 404 {
 		t.Fatalf("pruned attachment = %d", status)
 	}
-	_, _, body = getRaw(t, e, "/report-viewer/"+id+"/")
+	_, _, body = getRaw(t, e, "/testruns/"+id+"/report/")
 	_ = body
-	stStatus, _, sbody := getJSON(t, e, "/api/v1/projects/rep/launches/"+id+"/report")
+	stStatus, _, sbody := getJSON(t, e, "/api/v1/projects/rep/testruns/"+id+"/report")
 	if stStatus != 200 {
 		t.Fatalf("report status = %d: %v", stStatus, sbody)
 	}
@@ -350,7 +350,7 @@ func TestReportStatusAndLinkMode(t *testing.T) {
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
-	status, _, body := getJSON(t, e, "/api/v1/projects/rep/launches/"+id+"/report")
+	status, _, body := getJSON(t, e, "/api/v1/projects/rep/testruns/"+id+"/report")
 	if status != 200 {
 		t.Fatalf("report status = %d: %v", status, body)
 	}
@@ -359,16 +359,16 @@ func TestReportStatusAndLinkMode(t *testing.T) {
 		t.Errorf("embedded status = %v", data)
 	}
 	if data["history_policy"] != "branch" {
-		t.Errorf("history_policy = %v (launch runs on main, no policy override)", data["history_policy"])
+		t.Errorf("history_policy = %v (testRun runs on main, no policy override)", data["history_policy"])
 	}
 	if data["vendored_version"] != reports.VendoredVersion {
 		t.Errorf("vendored_version = %v", data["vendored_version"])
 	}
 
 	// The full fixture's executor.json carries a reportUrl: link mode —
-	// the launch links out, nothing is served by us.
-	linkID := seedLaunch(t, e, "rep", "executor-run", false)
-	status, _, body = getJSON(t, e, "/api/v1/projects/rep/launches/"+linkID+"/report")
+	// the testRun links out, nothing is served by us.
+	linkID := seedTestRun(t, e, "rep", "executor-run", false)
+	status, _, body = getJSON(t, e, "/api/v1/projects/rep/testruns/"+linkID+"/report")
 	if status != 200 {
 		t.Fatalf("link status = %d", status)
 	}
@@ -377,9 +377,9 @@ func TestReportStatusAndLinkMode(t *testing.T) {
 		t.Errorf("link status = %v", data)
 	}
 
-	// The viewer mount refuses to render a link-mode launch, pointing at
+	// The viewer mount refuses to render a link-mode testRun, pointing at
 	// the external report instead.
-	status, _, raw := getRaw(t, e, "/report-viewer/"+linkID+"/widgets/statistic.json")
+	status, _, raw := getRaw(t, e, "/testruns/"+linkID+"/report/widgets/statistic.json")
 	if status != 404 {
 		t.Fatalf("link-mode viewer = %d", status)
 	}
@@ -394,12 +394,12 @@ func TestReportStatusAndLinkMode(t *testing.T) {
 
 	// Named links surface on the status (label + URL, opaque user input).
 	_, err := e.dbh.Write.ExecContext(context.Background(),
-		`INSERT INTO launch_properties (launch_id, key, value, source) VALUES (?, 'report.links', ?, 'api')`,
+		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, 'report.links', ?, 'api')`,
 		id, `[{"label":"Build log","url":"https://ci.example.com/job/42/log"}]`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, body = getJSON(t, e, "/api/v1/projects/rep/launches/"+id+"/report")
+	_, _, body = getJSON(t, e, "/api/v1/projects/rep/testruns/"+id+"/report")
 	data, _ = body["data"].(map[string]any)
 	links, _ := data["links"].([]any)
 	if len(links) != 1 {
@@ -411,7 +411,7 @@ func TestReportStatusAndLinkMode(t *testing.T) {
 	}
 
 	// Foreign project: indistinguishable from missing.
-	status, _, _ = getJSON(t, e, "/api/v1/projects/other/launches/"+id+"/report")
+	status, _, _ = getJSON(t, e, "/api/v1/projects/other/testruns/"+id+"/report")
 	if status != 404 {
 		t.Errorf("foreign-project status = %d, want 404", status)
 	}
@@ -423,19 +423,19 @@ func TestReportViewerFallbacks(t *testing.T) {
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
-	// Unknown launch: the clear "report unavailable" JSON, no oracle.
-	status, _, raw := getRaw(t, e, "/report-viewer/lc_does_not_exist000/")
+	// Unknown testRun: the clear "report unavailable" JSON, no oracle.
+	status, _, raw := getRaw(t, e, "/testruns/lc_does_not_exist000/report/")
 	if status != 404 {
-		t.Fatalf("unknown launch = %d", status)
+		t.Fatalf("unknown testRun = %d", status)
 	}
 	var ph map[string]any
 	_ = json.Unmarshal(raw, &ph)
 	if ph["error"] != "report-unavailable" {
-		t.Errorf("unknown launch body = %v", ph)
+		t.Errorf("unknown testRun body = %v", ph)
 	}
 
 	// Unknown data path: a fetch-contract gap is loud, never a half report.
-	status, _, raw = getRaw(t, e, "/report-viewer/"+id+"/widgets/not-a-widget.json")
+	status, _, raw = getRaw(t, e, "/testruns/"+id+"/report/widgets/not-a-widget.json")
 	if status != 404 {
 		t.Fatalf("contract gap = %d", status)
 	}
@@ -444,34 +444,34 @@ func TestReportViewerFallbacks(t *testing.T) {
 		t.Errorf("contract-gap body = %v", ph)
 	}
 
-	// A launch without results has nothing to synthesize from.
-	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/rep/launches",
+	// A testRun without results has nothing to synthesize from.
+	req, _ := http.NewRequest(http.MethodPost, e.ts.URL+"/api/v1/projects/rep/testruns",
 		strings.NewReader(`{"external_ref":"empty-1"}`))
 	req.Header.Set("Content-Type", "application/json")
 	resp, body := e.do(t, req)
 	if resp.StatusCode != 201 {
-		t.Fatalf("create empty launch = %d: %v", resp.StatusCode, body)
+		t.Fatalf("create empty testRun = %d: %v", resp.StatusCode, body)
 	}
 	emptyID, _ := body["id"].(string)
 	if emptyID == "" {
-		t.Fatalf("no launch id: %v", body)
+		t.Fatalf("no testRun id: %v", body)
 	}
-	status, _, raw = getRaw(t, e, "/report-viewer/"+emptyID+"/")
+	status, _, raw = getRaw(t, e, "/testruns/"+emptyID+"/report/")
 	if status != 404 {
-		t.Fatalf("empty launch viewer = %d", status)
+		t.Fatalf("empty testRun viewer = %d", status)
 	}
 	_ = json.Unmarshal(raw, &ph)
 	if !strings.Contains(ph["message"].(string), "no results") {
-		t.Errorf("empty-launch body = %v", ph)
+		t.Errorf("empty-testRun body = %v", ph)
 	}
 	// …but its status endpoint answers honestly instead of erroring.
-	st, _, sbody := getJSON(t, e, "/api/v1/projects/rep/launches/"+emptyID+"/report")
+	st, _, sbody := getJSON(t, e, "/api/v1/projects/rep/testruns/"+emptyID+"/report")
 	if st != 200 {
-		t.Fatalf("empty launch status = %d: %v", st, sbody)
+		t.Fatalf("empty testRun status = %d: %v", st, sbody)
 	}
 	data, _ := sbody["data"].(map[string]any)
 	if data["available"] != false {
-		t.Errorf("empty launch available = %v", data)
+		t.Errorf("empty testRun available = %v", data)
 	}
 }
 
@@ -483,25 +483,25 @@ func TestReportViewerGuard(t *testing.T) {
 	payload, contentType := multipartBody(t, files)
 	status, _, body := e.call("POST", "/api/v1/projects/rep/uploads", adminToken,
 		strings.NewReader(string(payload)), map[string]string{
-			"Content-Type": contentType, "X-Launch-Ref": "guarded"})
+			"Content-Type": contentType, "X-Testrun-Ref": "guarded"})
 	if status != 200 {
 		t.Fatalf("seed = %d: %v", status, body)
 	}
-	launch, _ := body["launchId"].(string)
-	if launch == "" {
-		t.Fatalf("no launch id: %v", body)
+	testRun, _ := body["testrunId"].(string)
+	if testRun == "" {
+		t.Fatalf("no testRun id: %v", body)
 	}
-	viewer := "/report-viewer/" + launch + "/"
+	viewer := "/testruns/" + testRun + "/report/"
 
-	// Anonymous: the viewer never serves unauthenticated (launch ids are
+	// Anonymous: the viewer never serves unauthenticated (testRun ids are
 	// guessable hashes).
 	status, _, body = e.call("GET", viewer, "", nil, nil)
 	if status != 401 || body["error"] != "unauthorized" {
 		t.Errorf("anonymous viewer = %d %v, want 401 unauthorized", status, body)
 	}
 
-	// A key from another project must not even learn the launch exists.
-	_, foreign := e.createKey(keyBody("other-key", []string{"other"}, []string{"launches:read"}, ""))
+	// A key from another project must not even learn the testRun exists.
+	_, foreign := e.createKey(keyBody("other-key", []string{"other"}, []string{"testRuns:read"}, ""))
 	status, _, body = e.call("GET", viewer, foreign, nil, nil)
 	if status != 404 || body["error"] != "project-not-found" {
 		t.Errorf("foreign-project viewer = %d %v, want 404 project-not-found", status, body)
@@ -510,12 +510,12 @@ func TestReportViewerGuard(t *testing.T) {
 	// Right project, wrong scope: names the missing scope.
 	_, writeOnly := e.createKey(keyBody("write-key", []string{"rep"}, []string{"results:write"}, ""))
 	status, _, body = e.call("GET", viewer, writeOnly, nil, nil)
-	if status != 403 || !strings.Contains(body["message"].(string), "launches:read") {
-		t.Errorf("wrong-scope viewer = %d %v, want 403 naming launches:read", status, body)
+	if status != 403 || !strings.Contains(body["message"].(string), "testRuns:read") {
+		t.Errorf("wrong-scope viewer = %d %v, want 403 naming testRuns:read", status, body)
 	}
 
 	// Right project + scope: the shell serves.
-	_, reader := e.createKey(keyBody("read-key", []string{"rep"}, []string{"launches:read"}, ""))
+	_, reader := e.createKey(keyBody("read-key", []string{"rep"}, []string{"testRuns:read"}, ""))
 	status, _, body = e.call("GET", viewer, reader, nil, nil)
 	if status != 200 {
 		t.Errorf("scoped viewer = %d %v", status, body)
@@ -525,7 +525,7 @@ func TestReportViewerGuard(t *testing.T) {
 	if status, _, _ = e.admin("GET", viewer, nil); status != 200 {
 		t.Errorf("admin viewer = %d", status)
 	}
-	if status, _, sb := e.admin("GET", "/api/v1/projects/rep/launches/"+launch+"/report", nil); status != 200 {
+	if status, _, sb := e.admin("GET", "/api/v1/projects/rep/testruns/"+testRun+"/report", nil); status != 200 {
 		t.Errorf("admin status = %d: %v", status, sb)
 	}
 }
@@ -557,20 +557,20 @@ func TestReportViewerAttachmentTypeAllowlist(t *testing.T) {
 	}
 	files["00-login-passed-result.json"] = raw
 
-	resp, body := e.postMultipart(t, "/api/v1/projects/rep/uploads", files, map[string]string{"X-Launch-Ref": "xss-run"})
+	resp, body := e.postMultipart(t, "/api/v1/projects/rep/uploads", files, map[string]string{"X-Testrun-Ref": "xss-run"})
 	if resp.StatusCode != 200 {
 		t.Fatalf("seed upload = %d: %v", resp.StatusCode, body)
 	}
-	id, _ := body["launchId"].(string)
+	id, _ := body["testrunId"].(string)
 	if id == "" {
-		t.Fatalf("no launch id: %v", body)
+		t.Fatalf("no testRun id: %v", body)
 	}
 
 	attachmentHash := func(name string) string {
 		t.Helper()
 		var hash string
 		if err := e.dbh.Read.QueryRowContext(context.Background(),
-			`SELECT hash FROM attachments WHERE launch_id = ? AND name = ?`, id, name).Scan(&hash); err != nil {
+			`SELECT hash FROM attachments WHERE testrun_id = ? AND name = ?`, id, name).Scan(&hash); err != nil {
 			t.Fatalf("attachment %s: %v", name, err)
 		}
 		return hash
@@ -578,7 +578,7 @@ func TestReportViewerAttachmentTypeAllowlist(t *testing.T) {
 
 	// HTML: bytes stream unmodified, but inert — text/plain + download, and
 	// a lockdown CSP behind the disposition for defense in depth.
-	status, hdr, got := getRaw(t, e, "/report-viewer/"+id+"/data/attachments/"+attachmentHash("page-source"))
+	status, hdr, got := getRaw(t, e, "/testruns/"+id+"/report/data/attachments/"+attachmentHash("page-source"))
 	if status != 200 {
 		t.Fatalf("html attachment = %d: %s", status, got)
 	}
@@ -597,7 +597,7 @@ func TestReportViewerAttachmentTypeAllowlist(t *testing.T) {
 
 	// The allowlisted png keeps its declared type and renders inline —
 	// the guard must not degrade the legitimate preview path.
-	status, hdr, _ = getRaw(t, e, "/report-viewer/"+id+"/data/attachments/"+attachmentHash("screenshot"))
+	status, hdr, _ = getRaw(t, e, "/testruns/"+id+"/report/data/attachments/"+attachmentHash("screenshot"))
 	if status != 200 {
 		t.Fatalf("png attachment = %d", status)
 	}
@@ -615,7 +615,7 @@ func TestReportViewerAttachmentTypeAllowlist(t *testing.T) {
 // --- auth before build (review F3) ----------------------------------------------------
 
 // TestReportViewerAuthBeforeBuild pins the ordering: the guard's cheap
-// launch→project row read decides 401/404 BEFORE any synthesis. Poison a
+// testRun→project row read decides 401/404 BEFORE any synthesis. Poison a
 // table only the full build reads (case_aggregates); if Build ran first,
 // the anonymous request below would 500 instead of 401 — an unauthenticated
 // Build-per-request DoS.
@@ -625,15 +625,15 @@ func TestReportViewerAuthBeforeBuild(t *testing.T) {
 	payload, contentType := multipartBody(t, files)
 	status, _, body := e.call("POST", "/api/v1/projects/rep/uploads", adminToken,
 		strings.NewReader(string(payload)), map[string]string{
-			"Content-Type": contentType, "X-Launch-Ref": "auth-before-build"})
+			"Content-Type": contentType, "X-Testrun-Ref": "auth-before-build"})
 	if status != 200 {
 		t.Fatalf("seed = %d: %v", status, body)
 	}
-	launch, _ := body["launchId"].(string)
-	if launch == "" {
-		t.Fatalf("no launch id: %v", body)
+	testRun, _ := body["testrunId"].(string)
+	if testRun == "" {
+		t.Fatalf("no testRun id: %v", body)
 	}
-	viewer := "/report-viewer/" + launch + "/"
+	viewer := "/testruns/" + testRun + "/report/"
 
 	// Only the FULL build reads case_aggregates (ETag stats version) — the
 	// one-row project read and the guard never touch it.
@@ -649,7 +649,7 @@ func TestReportViewerAuthBeforeBuild(t *testing.T) {
 
 	// Authorized: the build DOES run after the guard — and now fails loudly
 	// on the poisoned table, proving the ordering both ways.
-	_, reader := e.createKey(keyBody("read-key", []string{"rep"}, []string{"launches:read"}, ""))
+	_, reader := e.createKey(keyBody("read-key", []string{"rep"}, []string{"testRuns:read"}, ""))
 	status, _, body = e.call("GET", viewer, reader, nil, nil)
 	if status != 500 {
 		t.Errorf("authorized viewer = %d %v, want 500 (post-guard build hits the poisoned table)", status, body)
@@ -683,7 +683,7 @@ func TestReportViewerHeadlessBoot(t *testing.T) {
 		"--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
 		"--user-data-dir="+t.TempDir(),
 		"--virtual-time-budget=30000",
-		"--dump-dom", e.ts.URL+"/report-viewer/"+id+"/")
+		"--dump-dom", e.ts.URL+"/testruns/"+id+"/report/")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("chromium dump-dom: %v", err)

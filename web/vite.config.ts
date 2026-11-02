@@ -18,7 +18,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': { target: apiTarget, changeOrigin: false },
-      '/report-viewer': { target: apiTarget, changeOrigin: false },
+      '/testruns': { target: apiTarget, changeOrigin: false },
       '/files': { target: apiTarget, changeOrigin: false },
     },
   },

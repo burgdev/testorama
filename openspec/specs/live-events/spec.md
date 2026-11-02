@@ -20,10 +20,10 @@ event outbox.
 outbox/Redis constraint lands with T2 (spec 05).
 
 ### Requirement: Finish detection
-Launch finish SHALL occur via explicit finish (primary), implicit batch finish, or heartbeat
+Test run finish SHALL occur via explicit finish (primary), implicit batch finish, or heartbeat
 timeout; executor.json is a hint only.
 
-#### Scenario: Abandoned live launch
+#### Scenario: Abandoned live test run
 - **WHEN** no heartbeat or upload arrives for HEARTBEAT_TIMEOUT
-- **THEN** the launch finishes with reason `timeout` and a launch.finished event is emitted
+- **THEN** the test run finishes with reason `timeout` and a testrun.finished event is emitted
 

@@ -35,7 +35,7 @@ issue_templates:                           # same engine as link templates (PoC)
   body: |
     {test.message|first_line}
     Fingerprint: {defect.fingerprint}
-    Launch: {launch.url}   Report: {report.test_url}
+    Test run: {testrun.url}   Report: {report.test_url}
     <!-- testorama-defect:{defect.id} -->
 labels: [testorama, auto]
 state_map: {opened: known, closed: fixed, reopened: known}
@@ -50,7 +50,7 @@ prefill links).
 
 1. **Fingerprint** (case stable key + normalized failure signature) → local defect hit?
    → attach occurrence; no tracker round-trip.
-2. **Scopes**: open defects' scopes (label / RSQL query over launch props / project, optional
+2. **Scopes**: open defects' scopes (label / RSQL query over test run props / project, optional
    signature filter) match? → **suggest** link (auto-attach only with explicit policy).
 3. **Tracker search** (background, debounced): open issues with marker/label/title-match →
    suggestion in triage UI, human confirms (or auto per policy).
@@ -104,10 +104,10 @@ URL/auth/field names — community or commercial adapters.
 
 ## Other reference plugins
 
-* **notifier** (Slack/Teams): subscribes `launch.finished` + `case.status_changed`
+* **notifier** (Slack/Teams): subscribes `testrun.finished` + `case.status_changed`
   (regression), message templates (same engine), per-project channels; "saved query as
   alert" rides on this (04 open question).
-* **rerun-failed**: reads a launch → emits a rerun selection list (for `--rerunfailed`-style
+* **rerun-failed**: reads a test run → emits a rerun selection list (for `--rerunfailed`-style
   runs) — allure test-plan format lands with test plans (M3).
 * **flaky-annotator**: PR comments / commit statuses on flaky cases.
 

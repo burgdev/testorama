@@ -1,8 +1,8 @@
 // Command testo run is the PRIMARY CI entry (task 2c, mirrors Allure
-// TestOps' `allurectl watch -- <cmd>`): create a launch → run an embedded
+// TestOps' `allurectl watch -- <cmd>`): create a testrun → run an embedded
 // watcher over the results dir (LIVE uploads while the suite runs, default
 // on) → exec the opaque command after `--` → wait → flush the tail →
-// finish the launch carrying the command's exit code and wall duration.
+// finish the testrun carrying the command's exit code and wall duration.
 //
 // The wrapped command is opaque: uv/poetry/npm/pytest/make — anything.
 // testorama NEVER sources environments or injects toolchain vars; the
@@ -16,9 +16,9 @@
 // preserves the exit code; a second Ctrl-C aborts the graceful wait
 // immediately.
 //
-// Exit code + duration land on the launch as environment.properties keys
-// `ci.exit_code` / `ci.duration_ms` (standard Allure launch properties —
-// filterable like any launch property) and as the finish body's executor
+// Exit code + duration land on the testrun as environment.properties keys
+// `ci.exit_code` / `ci.duration_ms` (standard Allure testrun properties —
+// filterable like any testrun property) and as the finish body's executor
 // context.
 package main
 
@@ -45,10 +45,10 @@ func testoRunCmd(args []string) error {
 	fs := flag.NewFlagSet("testo run", flag.ContinueOnError)
 	apiURL := fs.String("api-url", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
 	project := fs.String("project", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
-	launchRef := fs.String("launch-ref", os.Getenv("TESTORAMA_LAUNCH_REF"),
-		"launch external ref (env TESTORAMA_LAUNCH_REF; default run-<timestamp>)")
+	testRunRef := fs.String("testrun-ref", os.Getenv("TESTORAMA_TESTRUN_REF"),
+		"testrun external ref (env TESTORAMA_TESTRUN_REF; default run-<timestamp>)")
 	resultsDir := fs.String("results-dir", "allure-results", "directory the watcher uploads while the command runs")
-	title := fs.String("title", "", "launch title (default: the ref)")
+	title := fs.String("title", "", "testrun title (default: the ref)")
 	apiKey := fs.String("api-key", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	live := fs.Bool("live", true, "upload batches while the command runs (default on; off = one tail batch at the end)")
@@ -64,12 +64,12 @@ func testoRunCmd(args []string) error {
 		"window after a forwarded signal before the command is SIGKILLed (the tail flush + finish have their own 2min budget)")
 	args = reorderPositionals(fs, args) // `testo run -- cmd` stays intact; flags may precede --
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: testorama testo run [--launch-ref REF] [--results-dir DIR] [--title T] [flags] -- <command...>")
+		fmt.Fprintln(fs.Output(), "usage: testorama testo run [--testrun-ref REF] [--results-dir DIR] [--title T] [flags] -- <command...>")
 		fmt.Fprintln(fs.Output(), "")
 		fmt.Fprintln(fs.Output(), "examples:")
-		fmt.Fprintln(fs.Output(), "  testorama testo run --launch-ref ci#42 -- uv run pytest")
+		fmt.Fprintln(fs.Output(), "  testorama testo run --testrun-ref ci#42 -- uv run pytest")
 		fmt.Fprintln(fs.Output(), "  testorama testo run --results-dir allure-results -- npm test")
-		fmt.Fprintln(fs.Output(), "  testorama testo run --launch-ref nightly#7 --format json -- bash run-suite.sh")
+		fmt.Fprintln(fs.Output(), "  testorama testo run --testrun-ref nightly#7 --format json -- bash run-suite.sh")
 		fmt.Fprintln(fs.Output(), "")
 		fs.PrintDefaults()
 	}
@@ -92,7 +92,7 @@ func testoRunCmd(args []string) error {
 	if *grace <= 0 {
 		return usageErr("testo run: --grace must be positive (e.g. 10s)")
 	}
-	ref := *launchRef
+	ref := *testRunRef
 	if ref == "" {
 		ref = "run-" + time.Now().UTC().Format("20060102-150405")
 	}
@@ -130,12 +130,12 @@ func testoRunCmd(args []string) error {
 	err = a.prepare(prepCtx)
 	prepCancel()
 	if err != nil {
-		// A signal during launch creation used to surface as a bare
+		// A signal during testrun creation used to surface as a bare
 		// "context canceled" — say what actually happened (exit 1: no
 		// command ever ran, so there is no child code to propagate).
 		if sigCtx.Err() != nil {
-			pg.event("signal", "message", "interrupted during launch creation; nothing was uploaded")
-			return errors.New("testo run: interrupted during launch creation")
+			pg.event("signal", "message", "interrupted during testrun creation; nothing was uploaded")
+			return errors.New("testo run: interrupted during testrun creation")
 		}
 		return fmt.Errorf("testo run: %w", err)
 	}
@@ -198,8 +198,8 @@ waitLoop:
 	exitCode, signaled, sigNum := exitCodeOf(child, waitErr)
 	duration := time.Since(started).Truncate(time.Millisecond)
 
-	// Record exit_code + duration ON the launch: environment.properties is
-	// the standard Allure mechanism and makes both keys filterable launch
+	// Record exit_code + duration ON the testrun: environment.properties is
+	// the standard Allure mechanism and makes both keys filterable testrun
 	// properties (ci.exit_code==0); unknown finish-executor keys are not
 	// persisted server-side, so the file is the carrier.
 	if err := mergeEnvProperties(root, map[string]string{
@@ -273,7 +273,7 @@ func exitCodeOf(cmd *exec.Cmd, waitErr error) (code int, signaled bool, sigNum i
 
 // mergeEnvProperties merges key=value lines into <dir>/environment.properties
 // (created when absent), replacing existing values for known keys. The file
-// is the Allure-standard carrier for launch properties, so the values ride
+// is the Allure-standard carrier for testrun properties, so the values ride
 // through the watcher's normal batching — no side channel needed.
 func mergeEnvProperties(dir string, kv map[string]string) error {
 	path := filepath.Join(dir, "environment.properties")
@@ -311,10 +311,10 @@ func mergeEnvProperties(dir string, kv map[string]string) error {
 	return os.Rename(tmp, path)
 }
 
-// passthrough helper for tests: build the launches path with proper
+// passthrough helper for tests: build the testruns path with proper
 // escaping (kept next to run because the query family reuses it).
-func projectLaunchesPath(project string, query url.Values) string {
-	path := "/api/v1/projects/" + url.PathEscape(project) + "/launches"
+func projectTestRunsPath(project string, query url.Values) string {
+	path := "/api/v1/projects/" + url.PathEscape(project) + "/testruns"
 	if enc := query.Encode(); enc != "" {
 		path += "?" + enc
 	}

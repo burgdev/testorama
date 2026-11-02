@@ -10,7 +10,7 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 )
 
-// Fixture: one migrated database with a project, launch, case and one
+// Fixture: one migrated database with a project, testRun, case and one
 // failed result, plus outbox rows referencing it. The consumer is driven
 // manually (initCursor + pollOnce) — deterministic, no loop timing.
 
@@ -47,10 +47,10 @@ func (e *consumerEnv) seedResult(t *testing.T, resultID, caseID, message string)
 		as []any
 	}{
 		{`INSERT OR IGNORE INTO projects (id, name, created_at) VALUES ('p1', 'p1', ?)`, []any{now}},
-		{`INSERT OR IGNORE INTO launches (id, project_id, created_at) VALUES ('l1', 'p1', ?)`, []any{now}},
+		{`INSERT OR IGNORE INTO testruns (id, project_id, created_at) VALUES ('l1', 'p1', ?)`, []any{now}},
 		{`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_at)
 		  VALUES (?, 'p1', ?, 'history-id', ?, ?, ?)`, []any{caseID, "sk-" + caseID, "Case." + caseID, caseID, now}},
-		{`INSERT INTO test_results (id, launch_id, project_id, case_id, filename, seq, status,
+		{`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status,
 		  message, trace, created_at) VALUES (?, 'l1', 'p1', ?, 'r.json', 1, 'failed', ?, ?, ?)`,
 			[]any{resultID, caseID, message, "    at Case." + caseID + " (x.ts:1)", now}},
 	}
@@ -68,7 +68,7 @@ func (e *consumerEnv) seedEvent(t *testing.T, id, resultID, caseID, payload stri
 		payload = `{"resultId":"` + resultID + `","caseId":"` + caseID + `","status":"failed"}`
 	}
 	if _, err := e.d.Write.ExecContext(context.Background(),
-		`INSERT INTO event_outbox (id, event_type, project_id, launch_id, actor, payload, created_at)
+		`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 		 VALUES (?, 'result.ingested', 'p1', 'l1', 'system', ?, ?)`, id, payload, time.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}

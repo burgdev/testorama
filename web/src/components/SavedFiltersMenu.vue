@@ -14,7 +14,7 @@ import TorIcon from './TorIcon.vue'
 const props = defineProps<{ filter: string }>()
 const emit = defineEmits<{
   /** one event per apply: the parent patches {filter, saved} in a single
-   *  navigation so neither half clobbers the other (see LaunchesView). */
+   *  navigation so neither half clobbers the other (see TestRunsView). */
   apply: [filter: SavedFilter]
 }>()
 

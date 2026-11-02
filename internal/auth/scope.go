@@ -129,7 +129,7 @@ var DefaultKeyScopes = []string{"results:write", "read:*"}
 // RoleScopes maps a role name to its normative scope set.
 func RoleScopes(role string) ([]string, bool) {
 	triager := append([]string{"read:*"}, "defects:write", "triage:write", "mutes:write")
-	editor := append(append([]string{}, triager...), "launches:write", "filters:write", "reruns:write")
+	editor := append(append([]string{}, triager...), "testruns:write", "filters:write", "reruns:write")
 	switch role {
 	case RoleViewer:
 		return []string{"read:*"}, true

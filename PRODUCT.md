@@ -1,7 +1,7 @@
 # PRODUCT.md — what Testorama is and is not
 
 One-liner: **self-hosted, Allure-native test results platform** — aggregate every run,
-query anything, watch launches live, embed Allure reports, extend with plugins. One small
+query anything, watch test runs live, embed Allure reports, extend with plugins. One small
 binary, SQLite by default, Postgres/S3 when you grow.
 
 ## The problem
@@ -14,7 +14,7 @@ ReportPortal solves it with ~8 JVM services. Self-hosters get nothing in between
 
 ## Who it's for
 
-* **QA lead / self-hoster** — wants TestOps' daily value (launch history, triage queue,
+* **QA lead / self-hoster** — wants TestOps' daily value (test run history, triage queue,
   trends, reports) without operating a platform. Runs one container on a VM.
 * **Platform / DevOps engineer** — wants boring ops: static binary, config in git, data in
   S3, DB rebuildable, Prometheus metrics, one Dockerfile.
@@ -27,7 +27,7 @@ ReportPortal solves it with ~8 JVM services. Self-hosters get nothing in between
 |---|---|---|---|---|
 | Self-host footprint | 1 binary (~30 MB) | service + PG + RabbitMQ + S3 + Redis | ~8 JVM services | report-in-a-box |
 | Queryable per-test history | ✅ | ✅ | ✅ | ❌ |
-| Live launches | ✅ SSE | ✅ | ✅ | ❌ |
+| Live test runs | ✅ SSE | ✅ | ✅ | ❌ |
 | Allure reports | embedded, no build | own UI | own UI | generates (Java) |
 | Plugins (closed OK) | ✅ any language | limited | extensions | ❌ |
 | License | AGPL + plugin exception | commercial | Apache + paid features | MIT |
@@ -45,9 +45,9 @@ macOS, Windows — single pure-Go static binary (no cgo).
 1. **Ingest anything** — the Allure results format (v2/v3 share it — adapters unchanged
    across generations; **allure3-ready today**), plus JUnit; any CI via a ~200-line script
    or the static `testo` watch CLI.
-2. **Ask anything** — RSQL filters over every launch dimension (branch/env/device/…),
+2. **Ask anything** — RSQL filters over every test run dimension (branch/env/device/…),
    group-by, facets, CSV — the PoC-proven query UX.
-3. **Watch live** — SSE launch streams with resume; finish detection that tolerates dying
+3. **Watch live** — SSE test run streams with resume; finish detection that tolerates dying
    watchers.
 4. **Reports without building** — Allure 3's viewer embedded, fed by synthesized data
    (cross-branch history included); external/pre-generated reports stay first-class links
@@ -73,7 +73,7 @@ and the Docker image ships `/usr/local/bin/testo -> testorama`.
 
 ## Future (specced, post-1.0)
 
-Terminal dashboard (`testorama dash`): launch tables, drill-down, live SSE in a
+Terminal dashboard (`testorama dash`): test run tables, drill-down, live SSE in a
 terminal — nobody in the space has a TUI; optional SSH serving (`ssh dash@host`).
 
 ## Non-goals (v1)

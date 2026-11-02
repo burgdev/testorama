@@ -6,11 +6,11 @@ TBD - created by archiving change add-agent-publishing. Update Purpose after arc
 ### Requirement: Live agent
 `testorama watch` SHALL watch a results directory and upload files as they appear
 (debounced, batched, idempotent), heartbeat while watching, and explicitly finish the
-launch at exit.
+test run at exit.
 
 #### Scenario: Live run through agent
 - **WHEN** a test run writes results while the agent watches
-- **THEN** the launch updates live in testorama and finishes cleanly when the run ends
+- **THEN** the test run updates live in testorama and finishes cleanly when the run ends
 
 ### Requirement: Shared-volume watcher
 The server SHALL support watcher-mode directories mapped to (project, external_ref),

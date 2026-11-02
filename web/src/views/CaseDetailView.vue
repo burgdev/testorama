@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Case detail (add-ui-complete P4): identity header (status, flaky%,
- * muted, mute/unmute action), the cross-launch history timeline (attempt
- * rows grouped by launch), and the run strip — one row of status-colored
+ * muted, mute/unmute action), the cross-testrun history timeline (attempt
+ * rows grouped by testrun), and the run strip — one row of status-colored
  * dots in run order (review D3: replaces the 5-row status-category
  * scatter; the domain is clamped to the data — no future padding, no
  * legend; hover/touch a dot for the run's detail).
@@ -43,7 +43,7 @@ async function loadAll() {
   error.value = null
   try {
     const [h, m] = await Promise.all([
-      api<ListEnvelope<HistoryItem>>(`/api/v1/projects/${project.value}/cases/${caseId.value}/results`, {
+      api<ListEnvelope<HistoryItem>>(`/api/v1/projects/${project.value}/testcases/${caseId.value}/results`, {
         params: { limit: 100, order: 'created:desc' },
       }),
       api<ListEnvelope<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
@@ -58,7 +58,7 @@ async function loadAll() {
     // the case is (was a last_seen-ordered 200-row scan, which a deep link
     // to an old case could fall off the end of, losing the badges)
     try {
-      const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/cases`, {
+      const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/testcases`, {
         params: { filter: `id==${caseId.value}`, limit: 1 },
       })
       if (mySeq !== seq) return
@@ -144,7 +144,7 @@ function runTitle(i: number): string {
   const p = strip.value[i]
   if (!p) return ''
   const h = p.run
-  const ref = h.launch.externalRef || h.launch.title || h.launch.id.slice(0, 14)
+  const ref = h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14)
   return `${ref} · ${h.status} · ${absTime(h.createdAt)} · ${humanDuration(h.duration)}`
 }
 
@@ -357,10 +357,10 @@ const flakyLabel = computed(() =>
             />
             <div class="tmain">
               <router-link
-                class="tlaunch tor-mono"
-                :to="{ name: 'launch-detail', params: { project: project, launchId: h.launch.id } }"
-                :title="h.launch.title || h.launch.externalRef || h.launch.id"
-              >{{ h.launch.externalRef || h.launch.title || h.launch.id.slice(0, 14) }}</router-link>
+                class="ttestrun tor-mono"
+                :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.testrun.id } }"
+                :title="h.testrun.title || h.testrun.externalRef || h.testrun.id"
+              >{{ h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14) }}</router-link>
               <span
                 v-if="h.message"
                 class="tmsg"
@@ -607,14 +607,14 @@ const flakyLabel = computed(() =>
   align-items: baseline;
   gap: var(--tor-space-2);
 }
-.tlaunch {
+.ttestrun {
   color: var(--color-text-primary);
   text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tlaunch:hover {
+.ttestrun:hover {
   color: var(--color-link-text);
   text-decoration: underline;
 }

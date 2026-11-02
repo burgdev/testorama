@@ -68,3 +68,4 @@ Queue additions (approved):
 - add-fs-sharding (SPECCED — tiny; after api-vocabulary frees internal/storage) — 2-hex fanout for fs blobs, S3 stays flat
 - add-tus-uploads (SPECCED — embedded tusd lib + tusgo client; >20MB artifacts resumable, small files stay batched) — after api-vocabulary
 - add-volume-watcher (SPECCED — PRIORITY with upload completion; dispatches when api-vocabulary frees internal/) — server-side ingest of mounted results dirs
+- add-web-brand (SPECCED — Claude Opus direction doc as design.md; tokens foundation then components) — parallel with upload lanes once api-vocabulary frees web/

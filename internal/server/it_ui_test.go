@@ -20,7 +20,7 @@ import (
 // planes never shadowed by the shell.
 func TestUIShell(t *testing.T) {
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "demo", "ui-shell#1", false) // sanity: data plane works through the same mux
+	seedTestRun(t, e, "demo", "ui-shell#1", false) // sanity: data plane works through the same mux
 
 	resp, body := e.get(t, "/")
 	defer resp.Body.Close()
@@ -80,7 +80,7 @@ func TestUIShell(t *testing.T) {
 	}
 
 	// SPA history-mode fallback: client route serves the shell.
-	fb, fbody := e.get(t, "/p/demo/launches")
+	fb, fbody := e.get(t, "/p/demo/testruns")
 	if fb.StatusCode != 200 || !strings.Contains(fbody, `id="app"`) {
 		t.Errorf("SPA fallback: status %d, shell=%v", fb.StatusCode, strings.Contains(fbody, `id="app"`))
 	}

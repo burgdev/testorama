@@ -1,6 +1,6 @@
 # Run the demo suite
 
-A five-minute tour from clean clone to a live, queryable launch — no test
+A five-minute tour from clean clone to a live, queryable test run — no test
 suite of your own required. The demo wraps `examples/python`, a small
 pytest + [allure-pytest](https://pypi.org/project/allure-pytest/) suite
 that exercises **every result status** (passed, failed, broken, skipped,
@@ -29,7 +29,7 @@ That recipe composes the same steps you would run by hand:
 | Target | What it does |
 |---|---|
 | `just demo-serve` | Builds `./cmd/testorama` and starts it in the background: `TESTORAMA_ADDR=127.0.0.1:8080`, `TESTORAMA_AUTH=none`, SQLite + fs storage under `.demo/`. Log: `.demo/serve.log`. |
-| `just demo-live` | Starts `testorama watch` watching `examples/python/.allure-results`, runs the suite (`uv sync` + `uv run pytest`), then signals the watcher to flush and finish the launch. |
+| `just demo-live` | Starts `testorama watch` watching `examples/python/.allure-results`, runs the suite (`uv sync` + `uv run pytest`), then signals the watcher to flush and finish the testrun. |
 | `just demo-all` | `demo-live` plus a counter check via the query API, a sample of the live SSE stream, and the report-viewer URL. |
 | `just demo-tests` | Just the suite, local only — no server, no upload. Exits non-zero (the failures are shipped on purpose). |
 | `just demo-clean` | Stops server/agent and deletes `.demo/` and the results dir. |
@@ -52,17 +52,17 @@ retried by pytest-rerunfailures (`test_search_index_is_fresh`), and the
 2 browsers × 3 users matrix (`test_login_matrix`) with exactly one
 failing combo (firefox × bob).
 
-Right after, `demo-all` prints the launch state from the query API:
+Right after, `demo-all` prints the test run state from the query API:
 
 ```text
-demo: launch l… → finished
+demo: test run l… → finished
 demo: counters  passed=9 failed=2 broken=1 skipped=1 flaky=1 total=13 (verdict: failed)
 demo: SSE sample (first frames, .demo/sse.log):
 : connected
 id: …
 event: project.created
 …
-demo: report viewer → http://127.0.0.1:8080/report-viewer/l…/
+demo: report viewer → http://127.0.0.1:8080/testruns/l…/
 ```
 
 The counters match the pytest summary once you account for the status
@@ -83,11 +83,11 @@ find:
   (`checkout-debug.log`), a JSON body (`search-response.json`), a CSV
   export (`cart-export.csv`), and a PNG "screenshot" encoded by a
   ~25-line stdlib-only PNG writer in `examples/python/demo_png.py`,
-- launch properties from `environment.properties` (Python version,
+- test run properties from `environment.properties` (Python version,
   platform, seed) written by the session fixture in `conftest.py`.
 
 The watcher log (`.demo/agent.log`) shows the live protocol end to end:
-launch create, batch uploads with per-batch counters, and the explicit
+test run create, batch uploads with per-batch counters, and the explicit
 finish.
 
 ## Metrics history
@@ -147,14 +147,14 @@ ends with `address already in use`. Something else owns 8080:
 agent follow automatically).
 
 **Stale `.demo/` state** — a leftover server from an earlier run, or a
-half-finished launch after a crash: `just demo-clean` removes
+half-finished test run after a crash: `just demo-clean` removes
 `.demo/` (server state, SQLite, logs) and the results dir, then re-run.
 `demo-serve` itself is idempotent — if a server from this `.demo/` is
 already alive it reuses it.
 
-**Counters read zero** — the launch finished before any batch uploaded.
+**Counters read zero** — the test run finished before any batch uploaded.
 The watcher uploads on a debounce (~500 ms quiet); `demo-live` waits for
-the first batch before finishing the launch, so re-running `just
+the first batch before finishing the test run, so re-running `just
 demo-live` fixes it. Check `.demo/agent.log` for `batch … counters=…`
 lines.
 
@@ -174,6 +174,6 @@ pytest-rerunfailures.
   `uv.lock` (pinned deps, `--alluredir=.allure-results` wired in
   `[tool.pytest.ini_options]`).
 - `justfile` `### demo ###` section — the orchestration targets.
-- The launch uploads through the agent lane described in
+- The test run uploads through the agent lane described in
   [Publish from CI](ci-upload.md); the ingest semantics (idempotency,
   retry chains) are in the [ingest spec](../explanation/specs/02-ingest.md).

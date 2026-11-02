@@ -14,16 +14,16 @@ idempotency, the transform pipeline, attachments, size limits, agent protocol.
 | **Batch upload** `POST /api/v1/projects/{p}/uploads` (zip or multipart) | no | none (curl) | default; end-of-run |
 | **Shared-volume watcher** (server watches bind-mounted dirs) | yes | none (mount) | single-node CI (Jenkins/compose) |
 | **Agent** `testorama watch` (single static binary, npm shim, GH Action, Jenkins step) | yes | one binary | distributed CI (GH Actions, cloud runners) |
-| **Per-result POST** `POST …/launches/{l}/results` | yes | any | manual/API integrations |
+| **Per-result POST** `POST …/testruns/{l}/results` | yes | any | manual/API integrations |
 
 All modes end in the same pipeline; all are idempotent.
 
 ## Idempotency (PoC-proven)
 
-Upsert keyed by `(launch_id, filename)` + content hash. Identical re-upload → 200, no-op.
+Upsert keyed by `(testrun_id, filename)` + content hash. Identical re-upload → 200, no-op.
 Changed content for same filename → new **immutable version under `raw/`** (suffix `#v2`, …),
 counters recomputed — never duplicate-counted. `derived/` is exclusively transform output (03).
-Out-of-order arrival tolerated (results before launch create / executor.json at end).
+Out-of-order arrival tolerated (results before test run create / executor.json at end).
 
 ## Formats (registry; v1 = allure2 + junit)
 
@@ -38,7 +38,7 @@ Parser hardening from PoC: malformed labels skipped (not fatal), missing fields 
 **junit** XML: `<testsuites>`/`<testsuite>` roots, nested suites, Ant/JUnit4/5, Surefire/
 Failsafe, pytest, Jest, Cypress dialects; `<failure>`→failed, `<error>`→broken,
 `<skipped>`→skipped, Surefire `<flakyFailure>/<rerunFailure>` → passed+flaky;
-`<properties>` → launch properties; suite `timestamp` (UTC when offset-less) for ordering.
+`<properties>` → test run properties; suite `timestamp` (UTC when offset-less) for ordering.
 No CI metadata in JUnit → caller must pass `external_ref` (CLI does from env).
 
 Later (registry, no core change): allure3 results, CTRF, TRX, Go test2json.
@@ -77,19 +77,19 @@ per-file ≤ 50 MB default, zip entry paths sanitized (no `../`, no absolute), z
 ## Live upload protocol (watch)
 
 Watches `--results-dir` (chokidar-style: fsnotify + **polling fallback** on network mounts),
-debounce 500 ms, batch ≤ 50 files / 2 s; `POST /uploads` batches with `X-Launch-Ref` header
-(or explicit launch create first); ack contains per-file status; agent retries with backoff;
+debounce 500 ms, batch ≤ 50 files / 2 s; `POST /uploads` batches with `X-Testrun-Ref` header
+(or explicit test run create first); ack contains per-file status; agent retries with backoff;
 on finish (CI step end) sends `POST …/finish` with `executor` context. Agent pins its API
-version (spec 10). Heartbeat every 60 s while watching (keeps launch `live`).
+version (spec 10). Heartbeat every 60 s while watching (keeps test run `live`).
 
 ## API (v1, canonical paths; versioning per spec 10)
 
 ```text
-POST /api/v1/projects/{p}/launches                    {external_ref?, metadata…} → launch
-POST /api/v1/projects/{p}/launches/{l}/uploads        zip|multipart (results+attachments)
-POST /api/v1/projects/{p}/launches/{l}/results        one/many result JSONs (live)
-POST /api/v1/projects/{p}/launches/{l}/finish         {executor?, status?} (explicit finish)
-POST /api/v1/projects/{p}/uploads                     batch (auto-resolve launch by ref)
+POST /api/v1/projects/{p}/testruns                    {external_ref?, metadata…} → test run
+POST /api/v1/projects/{p}/testruns/{l}/uploads        zip|multipart (results+attachments)
+POST /api/v1/projects/{p}/testruns/{l}/results        one/many result JSONs (live)
+POST /api/v1/projects/{p}/testruns/{l}/finish         {executor?, status?} (explicit finish)
+POST /api/v1/projects/{p}/uploads                     batch (auto-resolve test run by ref)
 GET  /api/v1/uploads/{id}                             batch status (per-file results)
 ```
 
@@ -98,13 +98,13 @@ commits immediately (append-only)**; **DB indexing commits per batch** — a fai
 transform aborts the whole batch (409, nothing indexed, retried as a unit), while parse errors
 are per-file (other files in the batch proceed). Partial-success responses reflect that split.
 
-**Launch resolution (normative):** every upload MUST carry a resolvable `external_ref`
-(header `X-Launch-Ref`, explicit launch create, or `executor.buildOrder`); unresolvable →
+**Test run resolution (normative):** every upload MUST carry a resolvable `external_ref`
+(header `X-Testrun-Ref`, explicit test run create, or `executor.buildOrder`); unresolvable →
 **400 with guidance**. The project-level `/uploads` endpoint (auto-resolve by ref) is the
-canonical default path; the explicit `…/launches/{l}/uploads` variant serves live agents.
-(01's NULL-ref WARN rule covers only API-created launches.)
+canonical default path; the explicit `…/testruns/{l}/uploads` variant serves live agents.
+(01's NULL-ref WARN rule covers only API-created test runs.)
 
-**Batch finish:** project-level `/uploads` **auto-finishes** the resolved launch when the
+**Batch finish:** project-level `/uploads` **auto-finishes** the resolved test run when the
 request completes successfully, unless `?live=1` — live modes (agent/watcher) finish
 explicitly and heartbeat (05).
 
@@ -114,9 +114,9 @@ explicitly and heartbeat (05).
 |---|---|
 | Half-written result file (watcher mode) | Debounce + settle delay (default 300 ms quiet); parse failure → quarantine dir + `ingest.quarantine` event; retried next batch |
 | Same upload, two agents racing | Idempotent upsert; last-write-wins per file version |
-| Results for a `closed` launch | 409 + quarantine + `ingest.quarantine` event (01) |
+| Results for a `closed` test run | 409 + quarantine + `ingest.quarantine` event (01) |
 | Transform plugin down | Per declared policy: fail-open (flag `transform_skipped`) or fail-closed (409, retryable) |
-| Launch ref unknown on volume watch | Dir mapping config decides: auto-create (flag) or quarantine |
+| Test run ref unknown on volume watch | Dir mapping config decides: auto-create (flag) or quarantine |
 | Disk full | 507, ingest paused, heartbeat alarm (never silently drop) |
 
 ## Security notes

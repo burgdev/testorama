@@ -63,10 +63,10 @@ type junitBody struct {
 
 // JUnitParseOutput is the normalized content of one JUnit XML file.
 type JUnitParseOutput struct {
-	Results     []model.Result
-	LaunchProps []model.Property // suite-level <properties> → launch properties
-	StartedMs   int64            // max suite timestamp (UTC when offset-less)
-	ExternalRef string           // always empty: JUnit carries no CI metadata (spec 02)
+	Results      []model.Result
+	TestRunProps []model.Property // suite-level <properties> → testRun properties
+	StartedMs    int64            // max suite timestamp (UTC when offset-less)
+	ExternalRef  string           // always empty: JUnit carries no CI metadata (spec 02)
 }
 
 // ParseJUnit normalizes one JUnit XML file. Dialect mapping (normative):
@@ -101,7 +101,7 @@ func ParseJUnit(filename string, data []byte) (JUnitParseOutput, error) {
 		}
 		for _, p := range s.Properties {
 			if p.Name != "" {
-				out.LaunchProps = append(out.LaunchProps,
+				out.TestRunProps = append(out.TestRunProps,
 					model.Property{Key: p.Name, Value: p.Value, Source: "file"})
 			}
 		}
@@ -121,7 +121,7 @@ func ParseJUnit(filename string, data []byte) (JUnitParseOutput, error) {
 	if ts := parseJUnitTimestamp(root.Timestamp); ts > out.StartedMs {
 		out.StartedMs = ts
 	}
-	model.SortProperties(out.LaunchProps)
+	model.SortProperties(out.TestRunProps)
 	return out, nil
 }
 

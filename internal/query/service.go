@@ -157,10 +157,10 @@ func parseFilterAST(o ListOpts) (node, *ingest.APIError) {
 	return ast, nil
 }
 
-// Launches --------------------------------------------------------------------
+// TestRuns --------------------------------------------------------------------
 
-// LaunchItem is one row of the launches list.
-type LaunchItem struct {
+// TestRunItem is one row of the testRuns list.
+type TestRunItem struct {
 	ID           string       `json:"id"`
 	ProjectID    string       `json:"projectId"`
 	ExternalRef  string       `json:"externalRef,omitempty"`
@@ -176,21 +176,21 @@ type LaunchItem struct {
 	ResultSeq    int64        `json:"resultSeq"`
 }
 
-// LaunchGroup is one group_by bucket.
-type LaunchGroup struct {
+// TestRunGroup is one group_by bucket.
+type TestRunGroup struct {
 	Group        map[string]string `json:"group"`
-	Launches     int64             `json:"launches"`
+	TestRuns     int64             `json:"testruns"`
 	Counters     model.Counts      `json:"counters"`
 	SuccessRatio float64           `json:"successRatio"`
 }
 
-const launchCols = `l.id, l.project_id, l.external_ref, l.title, l.lifecycle, l.finish_reason,
+const testRunCols = `l.id, l.project_id, l.external_ref, l.title, l.lifecycle, l.finish_reason,
 	l.verdict, l.created_at, l.started_at, l.ended_at, l.finished_at,
 	l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
 	l.cnt_total, l.cnt_flaky, l.result_seq`
 
-func scanLaunchInto(scanner interface{ Scan(...any) error }, extra []any) (LaunchItem, error) {
-	var it LaunchItem
+func scanTestRunInto(scanner interface{ Scan(...any) error }, extra []any) (TestRunItem, error) {
+	var it TestRunItem
 	var ref, reason, verdict sql.NullString
 	var started, ended, finished sql.NullInt64
 	targets := []any{&it.ID, &it.ProjectID, &ref, &it.Title, &it.Lifecycle, &reason, &verdict,
@@ -206,22 +206,22 @@ func scanLaunchInto(scanner interface{ Scan(...any) error }, extra []any) (Launc
 	return it, nil
 }
 
-// LaunchListResult carries rows plus the next-page cursor for link building.
-type LaunchListResult struct {
-	Items     []LaunchItem
+// TestRunListResult carries rows plus the next-page cursor for link building.
+type TestRunListResult struct {
+	Items     []TestRunItem
 	Total     int64
 	NextAfter string
 	Limit     int
 	Offset    int
-	Groups    []LaunchGroup // group_by mode (Items empty)
+	Groups    []TestRunGroup // group_by mode (Items empty)
 	GroupKeys []string
 }
 
-func compileLaunchWhere(project string, ast node) (string, []any, *ingest.APIError) {
+func compileTestRunWhere(project string, ast node) (string, []any, *ingest.APIError) {
 	where := "l.project_id = ?"
 	args := []any{project}
 	if ast != nil {
-		fsql, fargs, err := compileFilter(ast, resolveLaunch)
+		fsql, fargs, err := compileFilter(ast, resolveTestRun)
 		if err != nil {
 			return "", nil, toAPIErr(err)
 		}
@@ -233,8 +233,8 @@ func compileLaunchWhere(project string, ast node) (string, []any, *ingest.APIErr
 	return where, args, nil
 }
 
-// ListLaunches serves GET /projects/{p}/launches (list, group_by, cursor).
-func (s *Service) ListLaunches(ctx context.Context, project string, o ListOpts) (*LaunchListResult, *ingest.APIError) {
+// ListTestRuns serves GET /projects/{p}/testruns (list, group_by, cursor).
+func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) (*TestRunListResult, *ingest.APIError) {
 	if o.Offset > MaxOffset {
 		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
 			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
@@ -244,22 +244,22 @@ func (s *Service) ListLaunches(ctx context.Context, project string, o ListOpts) 
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := compileLaunchWhere(project, ast)
+	where, args, aerr := compileTestRunWhere(project, ast)
 	if aerr != nil {
 		return nil, aerr
 	}
 
 	if o.GroupBy != "" {
-		return s.launchGroups(ctx, where, args, o)
+		return s.testRunGroups(ctx, where, args, o)
 	}
 
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"SELECT COUNT(*) FROM launches l WHERE "+where), args...).Scan(&total); err != nil {
+		"SELECT COUNT(*) FROM testruns l WHERE "+where), args...).Scan(&total); err != nil {
 		return nil, s.internalQ(err)
 	}
 
-	cols, fingerprint, aerr := parseOrder(o.Order, resolveLaunch, "created", "desc")
+	cols, fingerprint, aerr := parseOrder(o.Order, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -277,24 +277,24 @@ func (s *Service) ListLaunches(ctx context.Context, project string, o ListOpts) 
 	for _, c := range cols[:len(cols)-1] {
 		exprs = append(exprs, c.expr)
 	}
-	items, next, aerr := s.pageLaunches(ctx, fullWhere, qargs, cols, exprs, fingerprint, o.Limit, o.Offset)
+	items, next, aerr := s.pageTestRuns(ctx, fullWhere, qargs, cols, exprs, fingerprint, o.Limit, o.Offset)
 	if aerr != nil {
 		return nil, aerr
 	}
-	return &LaunchListResult{Items: items, Total: total, NextAfter: next,
+	return &TestRunListResult{Items: items, Total: total, NextAfter: next,
 		Limit: o.Limit, Offset: o.Offset}, nil
 }
 
-// pageLaunches runs the paged launches query (limit+1 lookahead) and encodes
+// pageTestRuns runs the paged testRuns query (limit+1 lookahead) and encodes
 // the keyset cursor from the last returned row.
-func (s *Service) pageLaunches(ctx context.Context, where string, baseArgs []any,
-	cols []orderCol, exprs []string, fingerprint string, limit, offset int) ([]LaunchItem, string, *ingest.APIError) {
-	query := "SELECT " + launchCols
+func (s *Service) pageTestRuns(ctx context.Context, where string, baseArgs []any,
+	cols []orderCol, exprs []string, fingerprint string, limit, offset int) ([]TestRunItem, string, *ingest.APIError) {
+	query := "SELECT " + testRunCols
 	if len(exprs) > 0 {
 		query += ", " + strings.Join(exprs, ", ")
 	}
 	qargs := append([]any{}, baseArgs...)
-	query += " FROM launches l WHERE " + where + " ORDER BY " + orderClause(cols, "l.id") +
+	query += " FROM testruns l WHERE " + where + " ORDER BY " + orderClause(cols, "l.id") +
 		" LIMIT ? OFFSET ?"
 	qargs = append(qargs, limit+1, offset)
 
@@ -304,7 +304,7 @@ func (s *Service) pageLaunches(ctx context.Context, where string, baseArgs []any
 	}
 	defer func() { _ = rows.Close() }()
 
-	items := []LaunchItem{}
+	items := []TestRunItem{}
 	var cursorExtras []any
 	hasMore := false
 	for rows.Next() {
@@ -313,7 +313,7 @@ func (s *Service) pageLaunches(ctx context.Context, where string, baseArgs []any
 		for i := range extra {
 			ptrs[i] = &extra[i]
 		}
-		it, err := scanLaunchInto(rows, ptrs)
+		it, err := scanTestRunInto(rows, ptrs)
 		if err != nil {
 			return nil, "", s.internalQ(err)
 		}
@@ -334,8 +334,8 @@ func (s *Service) pageLaunches(ctx context.Context, where string, baseArgs []any
 	return items, encodeCursor(fingerprint, cursorValsFromRow(cols, cursorExtras, last.ID)), nil
 }
 
-// launchGroups serves group_by (+top N) with the 10k-cardinality guard.
-func (s *Service) launchGroups(ctx context.Context, where string, args []any, o ListOpts) (*LaunchListResult, *ingest.APIError) {
+// testRunGroups serves group_by (+top N) with the 10k-cardinality guard.
+func (s *Service) testRunGroups(ctx context.Context, where string, args []any, o ListOpts) (*TestRunListResult, *ingest.APIError) {
 	keys := strings.Split(o.GroupBy, ",")
 	if len(keys) > 3 {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
@@ -350,7 +350,7 @@ func (s *Service) launchGroups(ctx context.Context, where string, args []any, o 
 		if k == "" {
 			return nil, &ingest.APIError{Status: 400, Code: "bad-group-by", Message: "empty group_by key"}
 		}
-		def, ok := launchFields[k]
+		def, ok := testRunFields[k]
 		builtin := ok && def.kind != kProp && def.kind != kPropNum
 		if !builtin {
 			propKey := k
@@ -358,7 +358,7 @@ func (s *Service) launchGroups(ctx context.Context, where string, args []any, o 
 				propKey = def.prop
 			}
 			ctes = append(ctes, fmt.Sprintf(
-				"g%d AS (SELECT DISTINCT launch_id, value FROM launch_properties WHERE key = ?)", i))
+				"g%d AS (SELECT DISTINCT testrun_id, value FROM testrun_properties WHERE key = ?)", i))
 			cteArgs = append(cteArgs, propKey)
 			sels = append(sels, fmt.Sprintf("g%d.value AS gv%d", i, i))
 			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
@@ -367,11 +367,11 @@ func (s *Service) launchGroups(ctx context.Context, where string, args []any, o 
 			groupByCols = append(groupByCols, fmt.Sprintf("gv%d", i))
 		}
 	}
-	// gcols projects the group value next to the launch columns.
+	// gcols projects the group value next to the testRun columns.
 	gsel := strings.Join(sels, ", ")
-	base := "SELECT l.*, " + gsel + " FROM launches l"
+	base := "SELECT l.*, " + gsel + " FROM testruns l"
 	for i := range ctes {
-		base += fmt.Sprintf(" JOIN g%d ON g%d.launch_id = l.id", i, i)
+		base += fmt.Sprintf(" JOIN g%d ON g%d.testrun_id = l.id", i, i)
 	}
 	base += " WHERE " + where
 	cteSQL := strings.Join(ctes, ", ")
@@ -400,12 +400,12 @@ func (s *Service) launchGroups(ctx context.Context, where string, args []any, o 
 	}
 	mainSQL := topCTE + fmt.Sprintf(`,
 ranked AS (SELECT top.*, ROW_NUMBER() OVER (PARTITION BY %s ORDER BY created_at DESC, id DESC) AS rn FROM top),
-agg AS (SELECT %s, COUNT(*) AS launches,
+agg AS (SELECT %s, COUNT(*) AS testRuns,
 	SUM(cnt_passed) p, SUM(cnt_failed) f, SUM(cnt_broken) b, SUM(cnt_skipped) s,
 	SUM(cnt_unknown) u, SUM(cnt_total) t, SUM(cnt_flaky) fl,
 	AVG(CASE WHEN cnt_total > 0 THEN CAST(cnt_passed AS REAL) / cnt_total END) sr
 	FROM ranked%s GROUP BY %s)
-SELECT %s, launches, p, f, b, s, u, t, fl, COALESCE(sr, 0) FROM agg ORDER BY launches DESC, %s`,
+SELECT %s, testRuns, p, f, b, s, u, t, fl, COALESCE(sr, 0) FROM agg ORDER BY testRuns DESC, %s`,
 		strings.Join(groupByCols, ", "), strings.Join(groupByCols, ", "),
 		rankedFilter, strings.Join(groupByCols, ", "),
 		strings.Join(groupByCols, ", "), strings.Join(groupByCols, ", "))
@@ -415,16 +415,16 @@ SELECT %s, launches, p, f, b, s, u, t, fl, COALESCE(sr, 0) FROM agg ORDER BY lau
 		return nil, s.internalQ(err)
 	}
 	defer func() { _ = rows.Close() }()
-	res := &LaunchListResult{GroupKeys: keys, Limit: o.Limit, Total: distinct}
+	res := &TestRunListResult{GroupKeys: keys, Limit: o.Limit, Total: distinct}
 	for rows.Next() {
 		vals := make([]sql.NullString, len(keys))
-		var g LaunchGroup
+		var g TestRunGroup
 		g.Group = map[string]string{}
 		scanVals := make([]any, 0, len(keys)+9)
 		for i := range vals {
 			scanVals = append(scanVals, &vals[i])
 		}
-		scanVals = append(scanVals, &g.Launches, &g.Counters.Passed, &g.Counters.Failed,
+		scanVals = append(scanVals, &g.TestRuns, &g.Counters.Passed, &g.Counters.Failed,
 			&g.Counters.Broken, &g.Counters.Skipped, &g.Counters.Unknown, &g.Counters.Total,
 			&g.Counters.Flaky, &g.SuccessRatio)
 		if err := rows.Scan(scanVals...); err != nil {
@@ -441,7 +441,7 @@ SELECT %s, launches, p, f, b, s, u, t, fl, COALESCE(sr, 0) FROM agg ORDER BY lau
 	return res, nil
 }
 
-// Launch detail ----------------------------------------------------------------
+// TestRun detail ----------------------------------------------------------------
 
 // ReportRef surfaces the stored report URL (from executor.json provenance).
 type ReportRef struct {
@@ -449,35 +449,35 @@ type ReportRef struct {
 	URL  string `json:"url,omitempty"`
 }
 
-// LaunchDetail is the full single-launch view.
-type LaunchDetail struct {
-	LaunchItem
+// TestRunDetail is the full single-testRun view.
+type TestRunDetail struct {
+	TestRunItem
 	Properties map[string]string `json:"properties"`
 	ReportRef  *ReportRef        `json:"reportRef,omitempty"`
 }
 
-// LaunchETag returns the latest event_outbox id for the launch (the ETag /
+// TestRunETag returns the latest event_outbox id for the testRun (the ETag /
 // ?since= marker for the polling fallback, spec 05).
-func (s *Service) LaunchETag(ctx context.Context, launchID string) (string, error) {
+func (s *Service) TestRunETag(ctx context.Context, testRunID string) (string, error) {
 	var etag string
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT COALESCE(MAX(id), '') FROM event_outbox WHERE launch_id = ?`), launchID).Scan(&etag)
+		`SELECT COALESCE(MAX(id), '') FROM event_outbox WHERE testrun_id = ?`), testRunID).Scan(&etag)
 	return etag, err
 }
 
-// GetLaunchDetail loads one launch. Conditional-GET matching (ETag /
+// GetTestRunDetail loads one testRun. Conditional-GET matching (ETag /
 // If-None-Match quoting, RFC 7232) is applied by the handler.
-func (s *Service) GetLaunchDetail(ctx context.Context, project, launch string) (*LaunchDetail, string, *ingest.APIError) {
+func (s *Service) GetTestRunDetail(ctx context.Context, project, testRun string) (*TestRunDetail, string, *ingest.APIError) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		"SELECT "+launchCols+" FROM launches l WHERE l.id = ? AND l.project_id = ?"), launch, project)
+		"SELECT "+testRunCols+" FROM testruns l WHERE l.id = ? AND l.project_id = ?"), testRun, project)
 	if err != nil {
 		return nil, "", s.internalQ(err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
-		return nil, "", notFound("launch", launch)
+		return nil, "", notFound("test run", testRun)
 	}
-	it, err := scanLaunchInto(rows, nil)
+	it, err := scanTestRunInto(rows, nil)
 	if err != nil {
 		return nil, "", s.internalQ(err)
 	}
@@ -486,7 +486,7 @@ func (s *Service) GetLaunchDetail(ctx context.Context, project, launch string) (
 	}
 
 	propRows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT key, value FROM launch_properties WHERE launch_id = ? ORDER BY key, source`), launch)
+		`SELECT key, value FROM testrun_properties WHERE testrun_id = ? ORDER BY key, source`), testRun)
 	if err != nil {
 		return nil, "", s.internalQ(err)
 	}
@@ -505,11 +505,11 @@ func (s *Service) GetLaunchDetail(ctx context.Context, project, launch string) (
 			public[k] = v
 		}
 	}
-	d := &LaunchDetail{LaunchItem: it, Properties: public}
+	d := &TestRunDetail{TestRunItem: it, Properties: public}
 	if url := props["report.url"]; url != "" {
 		d.ReportRef = &ReportRef{Name: props["build.name"], URL: url}
 	}
-	etag, err := s.LaunchETag(ctx, launch)
+	etag, err := s.TestRunETag(ctx, testRun)
 	if err != nil {
 		return nil, "", s.internalQ(err)
 	}
@@ -565,11 +565,11 @@ type ListResult[T any] struct {
 	Offset    int
 }
 
-// resultsWhere builds the shared results WHERE (launch existence check
+// resultsWhere builds the shared results WHERE (testRun existence check
 // aside): used by ListResults and the export count (async-job sizing).
-func resultsWhere(project, launch string, ast node) (string, []any, *ingest.APIError) {
-	where := "r.launch_id = ? AND r.project_id = ?"
-	args := []any{launch, project}
+func resultsWhere(project, testRun string, ast node) (string, []any, *ingest.APIError) {
+	where := "r.testrun_id = ? AND r.project_id = ?"
+	args := []any{testRun, project}
 	if ast != nil {
 		fsql, fargs, cerr := compileFilter(ast, resolveResult)
 		if cerr != nil {
@@ -583,8 +583,8 @@ func resultsWhere(project, launch string, ast node) (string, []any, *ingest.APIE
 	return where, args, nil
 }
 
-// ListResults serves GET /launches/{l}/results (paged, filter incl. launch.*).
-func (s *Service) ListResults(ctx context.Context, project, launch string, o ListOpts) (*ListResult[ResultItem], *ingest.APIError) {
+// ListResults serves GET /testruns/{l}/results (paged, filter incl. testRun.*).
+func (s *Service) ListResults(ctx context.Context, project, testRun string, o ListOpts) (*ListResult[ResultItem], *ingest.APIError) {
 	if o.Offset > MaxOffset {
 		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
 			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
@@ -592,9 +592,9 @@ func (s *Service) ListResults(ctx context.Context, project, launch string, o Lis
 	}
 	var one int
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT 1 FROM launches WHERE id = ? AND project_id = ?`), launch, project).Scan(&one)
+		`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, notFound("launch", launch)
+		return nil, notFound("test run", testRun)
 	}
 	if err != nil {
 		return nil, s.internalQ(err)
@@ -604,13 +604,13 @@ func (s *Service) ListResults(ctx context.Context, project, launch string, o Lis
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := resultsWhere(project, launch, ast)
+	where, args, aerr := resultsWhere(project, testRun, ast)
 	if aerr != nil {
 		return nil, aerr
 	}
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"SELECT COUNT(*) FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE "+where),
+		"SELECT COUNT(*) FROM test_results r JOIN testruns l ON l.id = r.testrun_id WHERE "+where),
 		args...).Scan(&total); err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -635,7 +635,7 @@ func (s *Service) ListResults(ctx context.Context, project, launch string, o Lis
 	if len(exprs) > 0 {
 		query += ", " + strings.Join(exprs, ", ")
 	}
-	query += " FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE " + fullWhere +
+	query += " FROM test_results r JOIN testruns l ON l.id = r.testrun_id WHERE " + fullWhere +
 		" ORDER BY " + orderClause(cols, "r.id") + " LIMIT ? OFFSET ?"
 	qargs = append(qargs, o.Limit+1, o.Offset)
 
@@ -675,19 +675,19 @@ func (s *Service) ListResults(ctx context.Context, project, launch string, o Lis
 
 // Cases -----------------------------------------------------------------------
 
-// CaseItem is one stable case with cross-launch stats.
+// CaseItem is one stable case with cross-testRun stats.
 type CaseItem struct {
-	ID                string `json:"id"`
-	StableKey         string `json:"stableKey"`
-	KeyKind           string `json:"keyKind"`
-	Name              string `json:"name,omitempty"`
-	FullName          string `json:"fullName,omitempty"`
-	FirstSeenLaunchID string `json:"firstSeenLaunchId,omitempty"`
-	FirstSeen         int64  `json:"firstSeen"`
-	CurrentStatus     string `json:"currentStatus,omitempty"`
-	LastSeen          int64  `json:"lastSeen,omitempty"`
-	Runs              int64  `json:"runs"`
-	Flaky             bool   `json:"flaky"`
+	ID                 string `json:"id"`
+	StableKey          string `json:"stableKey"`
+	KeyKind            string `json:"keyKind"`
+	Name               string `json:"name,omitempty"`
+	FullName           string `json:"fullName,omitempty"`
+	FirstSeenTestRunID string `json:"firstSeenTestRunId,omitempty"`
+	FirstSeen          int64  `json:"firstSeen"`
+	CurrentStatus      string `json:"currentStatus,omitempty"`
+	LastSeen           int64  `json:"lastSeen,omitempty"`
+	Runs               int64  `json:"runs"`
+	Flaky              bool   `json:"flaky"`
 	// FlakyPct (add-ui-complete): the maintained trailing-window flaky share
 	// (0..1, case_aggregates.flaky_pct) — the cases view renders it as a
 	// percent badge. Bool Flaky stays the API-stable all-time flag.
@@ -697,7 +697,7 @@ type CaseItem struct {
 	P95      int64   `json:"durationP95,omitempty"`
 }
 
-const caseCols = `c.id, c.stable_key, c.key_kind, c.name, c.full_name, c.first_seen_launch_id,
+const caseCols = `c.id, c.stable_key, c.key_kind, c.name, c.full_name, c.first_seen_testrun_id,
 	c.first_seen_at` // + current_status, last_seen, runs, flaky, muted (exprs appended)
 
 func resolveHistoryField(name string) (fieldDef, bool) {
@@ -788,7 +788,7 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 		caseFields["runs"].expr + ", " + caseFields["flaky"].expr + ", " + caseFields["muted"].expr + ", " +
 		// add-case-layer: percentiles from the maintained aggregate columns
 		// (same nearest-rank values the maintenance computed from the
-		// per-launch latest durations — no per-request result scan).
+		// per-testRun latest durations — no per-request result scan).
 		"COALESCE((SELECT a.duration_p50 FROM case_aggregates a WHERE a.case_id = c.id), 0), " +
 		"COALESCE((SELECT a.duration_p95 FROM case_aggregates a WHERE a.case_id = c.id), 0), " +
 		// add-ui-complete: trailing-window flaky share (0..1) for the cases view badge
@@ -824,7 +824,7 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 			ptrs[i] = &extra[i]
 		}
 		targets := []any{&it.ID, &it.StableKey, &it.KeyKind, &it.Name, &it.FullName,
-			&it.FirstSeenLaunchID, &it.FirstSeen, &cur, &lastSeen, &it.Runs, &flaky, &muted,
+			&it.FirstSeenTestRunID, &it.FirstSeen, &cur, &lastSeen, &it.Runs, &flaky, &muted,
 			&it.P50, &it.P95, &it.FlakyPct}
 		targets = append(targets, ptrs...)
 		if err := rows.Scan(targets...); err != nil {
@@ -856,7 +856,7 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 // case_aggregates columns (internal/case), computed with the same
 // nearest-rank formula at maintenance time.
 
-// ListCases serves GET /projects/{p}/cases.
+// ListCases serves GET /projects/{p}/testcases.
 func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*ListResult[CaseItem], *ingest.APIError) {
 	if o.Offset > MaxOffset {
 		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
@@ -875,21 +875,21 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 	return &ListResult[CaseItem]{Items: items, Total: total, NextAfter: next, Limit: o.Limit, Offset: o.Offset}, nil
 }
 
-// HistoryItem is one result row with its launch context.
+// HistoryItem is one result row with its testRun context.
 type HistoryItem struct {
 	ResultItem
-	Launch struct {
+	TestRun struct {
 		ID          string `json:"id"`
 		ExternalRef string `json:"externalRef,omitempty"`
 		Title       string `json:"title,omitempty"`
 		Lifecycle   string `json:"lifecycle"`
 		Verdict     string `json:"verdict,omitempty"`
 		CreatedAt   int64  `json:"createdAt"`
-	} `json:"launch"`
+	} `json:"testrun"`
 }
 
-// CaseHistory serves GET /projects/{p}/cases/{id}/results — the full
-// cross-launch history (PoC's core query).
+// CaseHistory serves GET /projects/{p}/testcases/{id}/results — the full
+// cross-testRun history (PoC's core query).
 func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o ListOpts) (*ListResult[HistoryItem], *ingest.APIError) {
 	if o.Offset > MaxOffset {
 		return nil, &ingest.APIError{Status: 400, Code: "offset-too-deep",
@@ -923,7 +923,7 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 	}
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"SELECT COUNT(*) FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE "+where),
+		"SELECT COUNT(*) FROM test_results r JOIN testruns l ON l.id = r.testrun_id WHERE "+where),
 		args...).Scan(&total); err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -951,7 +951,7 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 	if len(exprs) > 0 {
 		query += ", " + strings.Join(exprs, ", ")
 	}
-	query += " FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE " + fullWhere +
+	query += " FROM test_results r JOIN testruns l ON l.id = r.testrun_id WHERE " + fullWhere +
 		" ORDER BY " + orderClause(cols, "r.id") + " LIMIT ? OFFSET ?"
 	qargs = append(qargs, o.Limit+1, o.Offset)
 
@@ -974,8 +974,8 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 		rscan := []any{&it.ID, &it.CaseID, &it.StableKey, &it.Status, &it.Name, &it.FullName,
 			&it.Stage, &it.Message, &it.Duration, &it.StartMs, &it.StopMs, &it.RetryOf,
 			&it.IsLatest, &it.Flaky, &it.FlakyHint, &it.Seq, &it.Filename, &it.CreatedAt,
-			&it.Launch.ID, &it.Launch.ExternalRef, &it.Launch.Title, &it.Launch.Lifecycle,
-			&it.Launch.Verdict, &it.Launch.CreatedAt}
+			&it.TestRun.ID, &it.TestRun.ExternalRef, &it.TestRun.Title, &it.TestRun.Lifecycle,
+			&it.TestRun.Verdict, &it.TestRun.CreatedAt}
 		rscan = append(rscan, ptrs...)
 		if err := rows.Scan(rscan...); err != nil {
 			return nil, s.internalQ(err)
@@ -1008,28 +1008,28 @@ type FacetValue struct {
 type PropKeyInfo struct {
 	Key       string       `json:"key"`
 	Distinct  int64        `json:"distinct"`
-	Launches  int64        `json:"launches"`
+	TestRuns  int64        `json:"testruns"`
 	TopValues []FacetValue `json:"topValues"`
 }
 
-// Properties lists distinct keys + value samples + run counts. Launches
-// is COUNT(DISTINCT launch_id) per key, so a launch carrying the key from
+// Properties lists distinct keys + value samples + run counts. TestRuns
+// is COUNT(DISTINCT testrun_id) per key, so a testRun carrying the key from
 // several sources (or with several values) counts once.
 func (s *Service) Properties(ctx context.Context, project string) ([]PropKeyInfo, *ingest.APIError) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
 		WITH per_key AS (
-			SELECT p2.key, COUNT(DISTINCT p2.launch_id) AS launches
-			FROM launch_properties p2
-			JOIN launches l2 ON l2.id = p2.launch_id
+			SELECT p2.key, COUNT(DISTINCT p2.testrun_id) AS testRuns
+			FROM testrun_properties p2
+			JOIN testruns l2 ON l2.id = p2.testrun_id
 			WHERE l2.project_id = ? AND p2.key NOT LIKE '\_%' ESCAPE '\'
 			GROUP BY p2.key
 		)
-		SELECT p.key, p.value, COUNT(DISTINCT p.launch_id), per_key.launches
-		FROM launch_properties p
-		JOIN launches l ON l.id = p.launch_id
+		SELECT p.key, p.value, COUNT(DISTINCT p.testrun_id), per_key.testRuns
+		FROM testrun_properties p
+		JOIN testruns l ON l.id = p.testrun_id
 		JOIN per_key ON per_key.key = p.key
 		WHERE l.project_id = ? AND p.key NOT LIKE '\_%' ESCAPE '\'
-		GROUP BY p.key, p.value, per_key.launches ORDER BY p.key`), project, project)
+		GROUP BY p.key, p.value, per_key.testRuns ORDER BY p.key`), project, project)
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -1038,13 +1038,13 @@ func (s *Service) Properties(ctx context.Context, project string) ([]PropKeyInfo
 	byKey := map[string]*PropKeyInfo{}
 	for rows.Next() {
 		var k, v string
-		var c, keyLaunches int64
-		if err := rows.Scan(&k, &v, &c, &keyLaunches); err != nil {
+		var c, keyTestRuns int64
+		if err := rows.Scan(&k, &v, &c, &keyTestRuns); err != nil {
 			return nil, s.internalQ(err)
 		}
 		info, ok := byKey[k]
 		if !ok {
-			info = &PropKeyInfo{Key: k, Launches: keyLaunches}
+			info = &PropKeyInfo{Key: k, TestRuns: keyTestRuns}
 			byKey[k] = info
 			order = append(order, k)
 		}
@@ -1080,22 +1080,22 @@ func (s *Service) Facets(ctx context.Context, project, facet string, o ListOpts)
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := compileLaunchWhere(project, ast)
+	where, args, aerr := compileTestRunWhere(project, ast)
 	if aerr != nil {
 		return nil, aerr
 	}
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"SELECT COUNT(*) FROM launches l WHERE "+where), args...).Scan(&total); err != nil {
+		"SELECT COUNT(*) FROM testruns l WHERE "+where), args...).Scan(&total); err != nil {
 		return nil, s.internalQ(err)
 	}
 	res := &FacetResult{Facet: facet, Total: total, Values: []FacetValue{}}
-	def, ok := launchFields[facet]
+	def, ok := testRunFields[facet]
 	builtin := ok && def.kind != kProp && def.kind != kPropNum
 	var q string
 	var qargs []any
 	if builtin {
-		q = fmt.Sprintf(`SELECT %s, COUNT(*) FROM launches l WHERE %s AND %s IS NOT NULL
+		q = fmt.Sprintf(`SELECT %s, COUNT(*) FROM testruns l WHERE %s AND %s IS NOT NULL
 			GROUP BY %s ORDER BY 2 DESC LIMIT 50`, def.expr, where, def.expr, def.expr)
 		qargs = args
 	} else {
@@ -1109,9 +1109,9 @@ func (s *Service) Facets(ctx context.Context, project, facet string, o ListOpts)
 				Message: fmt.Sprintf("facet %q is not available; internal keys are hidden", facet)}
 		}
 		q = fmt.Sprintf(`SELECT fv.value, COUNT(*)
-			FROM launches l
-			JOIN (SELECT DISTINCT launch_id, value FROM launch_properties WHERE key = ?) fv
-			  ON fv.launch_id = l.id
+			FROM testruns l
+			JOIN (SELECT DISTINCT testrun_id, value FROM testrun_properties WHERE key = ?) fv
+			  ON fv.testrun_id = l.id
 			WHERE %s GROUP BY fv.value ORDER BY 2 DESC LIMIT 50`, where)
 		qargs = append([]any{propKey}, args...)
 	}
@@ -1147,14 +1147,14 @@ type ProjectItem struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	CreatedAt   int64  `json:"createdAt"`
-	Launches    int64  `json:"launches"`
-	LastLaunch  int64  `json:"lastLaunchAt,omitempty"`
+	TestRuns    int64  `json:"testruns"`
+	LastTestRun int64  `json:"lastTestRunAt,omitempty"`
 }
 
 // Projects lists (and substring-searches) projects.
 func (s *Service) Projects(ctx context.Context, q string) ([]ProjectItem, *ingest.APIError) {
 	sqlStr := `SELECT p.id, p.name, p.description, p.created_at, COUNT(l.id), COALESCE(MAX(l.created_at), 0)
-		FROM projects p LEFT JOIN launches l ON l.project_id = p.id`
+		FROM projects p LEFT JOIN testruns l ON l.project_id = p.id`
 	var args []any
 	if q != "" {
 		sqlStr += " WHERE p.id LIKE ? OR p.name LIKE ?"
@@ -1170,10 +1170,10 @@ func (s *Service) Projects(ctx context.Context, q string) ([]ProjectItem, *inges
 	for rows.Next() {
 		var it ProjectItem
 		var last int64
-		if err := rows.Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.Launches, &last); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.TestRuns, &last); err != nil {
 			return nil, s.internalQ(err)
 		}
-		it.LastLaunch = last
+		it.LastTestRun = last
 		out = append(out, it)
 	}
 	return out, nil
@@ -1203,7 +1203,7 @@ func (s *Service) Suggest(ctx context.Context, project, q string) ([]Suggestion,
 	if key != "" && !validFieldName(key) {
 		return nil, nil
 	}
-	def, ok := resolveLaunch(key)
+	def, ok := resolveTestRun(key)
 	if !ok || key == "" {
 		return nil, nil
 	}
@@ -1291,9 +1291,9 @@ func partialOp(rest string) bool {
 
 func (s *Service) suggestKeys(ctx context.Context, project, prefix string) ([]Suggestion, *ingest.APIError) {
 	var out []Suggestion
-	for _, name := range sortedLaunchFieldNames() {
+	for _, name := range sortedTestRunFieldNames() {
 		if strings.HasPrefix(name, prefix) {
-			def := launchFields[name]
+			def := testRunFields[name]
 			label := def.label
 			if label == "" {
 				label = name
@@ -1303,8 +1303,8 @@ func (s *Service) suggestKeys(ctx context.Context, project, prefix string) ([]Su
 	}
 	if project != "" {
 		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
-			SELECT DISTINCT p.key FROM launch_properties p
-			JOIN launches l ON l.id = p.launch_id
+			SELECT DISTINCT p.key FROM testrun_properties p
+			JOIN testruns l ON l.id = p.testrun_id
 			WHERE l.project_id = ? AND p.key NOT LIKE '\_%' ESCAPE '\'`), project)
 		if err != nil {
 			return nil, s.internalQ(err)
@@ -1336,9 +1336,9 @@ func (s *Service) suggestKeys(ctx context.Context, project, prefix string) ([]Su
 	return out, nil
 }
 
-func sortedLaunchFieldNames() []string {
-	names := make([]string, 0, len(launchFields))
-	for n := range launchFields {
+func sortedTestRunFieldNames() []string {
+	names := make([]string, 0, len(testRunFields))
+	for n := range testRunFields {
 		names = append(names, n)
 	}
 	sort.Strings(names)
@@ -1366,8 +1366,8 @@ func (s *Service) suggestValues(ctx context.Context, project, key string, def fi
 	var out []Suggestion
 	if def.kind == kProp || def.kind == kPropNum {
 		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
-			SELECT p.value, COUNT(DISTINCT p.launch_id) FROM launch_properties p
-			JOIN launches l ON l.id = p.launch_id
+			SELECT p.value, COUNT(DISTINCT p.testrun_id) FROM testrun_properties p
+			JOIN testruns l ON l.id = p.testrun_id
 			WHERE l.project_id = ? AND p.key = ? AND p.value LIKE ?
 			GROUP BY p.value ORDER BY 2 DESC LIMIT 10`), project, def.prop, prefix+"%")
 		if err != nil {
@@ -1389,7 +1389,7 @@ func (s *Service) suggestValues(ctx context.Context, project, key string, def fi
 		return nil, nil
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(fmt.Sprintf(
-		`SELECT %s, COUNT(*) FROM launches l WHERE l.project_id = ? AND %s IS NOT NULL AND CAST(%s AS TEXT) LIKE ?
+		`SELECT %s, COUNT(*) FROM testruns l WHERE l.project_id = ? AND %s IS NOT NULL AND CAST(%s AS TEXT) LIKE ?
 		GROUP BY %s ORDER BY 2 DESC LIMIT 10`, def.expr, def.expr, def.expr, def.expr)),
 		project, prefix+"%")
 	if err != nil {
@@ -1435,7 +1435,7 @@ func scanFilterInto(sc interface{ Scan(...any) error }) (*SavedFilter, error) {
 	return &f, nil
 }
 
-// ValidateFilter parses + compiles a filter against the launch registry.
+// ValidateFilter parses + compiles a filter against the testRun registry.
 func ValidateFilter(f string) *ingest.APIError {
 	ast, err := ParseFilter(f)
 	if err != nil {
@@ -1444,7 +1444,7 @@ func ValidateFilter(f string) *ingest.APIError {
 	if ast == nil {
 		return nil
 	}
-	if _, _, cerr := compileFilter(ast, resolveLaunch); cerr != nil {
+	if _, _, cerr := compileFilter(ast, resolveTestRun); cerr != nil {
 		return toAPIErr(cerr)
 	}
 	return nil
@@ -1696,19 +1696,19 @@ func (s *Service) ExportBytes(id string) ([]byte, string, string, bool) {
 	return body, contentType, filename, done
 }
 
-// LaunchCount runs the shared filter/count for export sizing.
-func (s *Service) LaunchCount(ctx context.Context, project string, o ListOpts) (int64, *ingest.APIError) {
+// TestRunCount runs the shared filter/count for export sizing.
+func (s *Service) TestRunCount(ctx context.Context, project string, o ListOpts) (int64, *ingest.APIError) {
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := compileLaunchWhere(project, ast)
+	where, args, aerr := compileTestRunWhere(project, ast)
 	if aerr != nil {
 		return 0, aerr
 	}
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"SELECT COUNT(*) FROM launches l WHERE "+where), args...).Scan(&total); err != nil {
+		"SELECT COUNT(*) FROM testruns l WHERE "+where), args...).Scan(&total); err != nil {
 		return 0, s.internalQ(err)
 	}
 	return total, nil
@@ -1716,12 +1716,12 @@ func (s *Service) LaunchCount(ctx context.Context, project string, o ListOpts) (
 
 // ResultCount runs the shared results filter/count for export sizing
 // (async-job decision, spec 04: any list endpoint over the cap → job).
-func (s *Service) ResultCount(ctx context.Context, project, launch string, o ListOpts) (int64, *ingest.APIError) {
+func (s *Service) ResultCount(ctx context.Context, project, testRun string, o ListOpts) (int64, *ingest.APIError) {
 	var one int
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT 1 FROM launches WHERE id = ? AND project_id = ?`), launch, project).Scan(&one)
+		`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, notFound("launch", launch)
+		return 0, notFound("test run", testRun)
 	}
 	if err != nil {
 		return 0, s.internalQ(err)
@@ -1730,13 +1730,13 @@ func (s *Service) ResultCount(ctx context.Context, project, launch string, o Lis
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := resultsWhere(project, launch, ast)
+	where, args, aerr := resultsWhere(project, testRun, ast)
 	if aerr != nil {
 		return 0, aerr
 	}
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"SELECT COUNT(*) FROM test_results r JOIN launches l ON l.id = r.launch_id WHERE "+where),
+		"SELECT COUNT(*) FROM test_results r JOIN testruns l ON l.id = r.testrun_id WHERE "+where),
 		args...).Scan(&total); err != nil {
 		return 0, s.internalQ(err)
 	}
@@ -1758,22 +1758,22 @@ func (s *Service) CaseCount(ctx context.Context, project string, o ListOpts) (in
 	return total, nil
 }
 
-// WriteLaunchesCSV streams the filtered launch set as CSV (no paging).
-func (s *Service) WriteLaunchesCSV(ctx context.Context, w io.Writer, project string, o ListOpts) (int, *ingest.APIError) {
+// WriteTestRunsCSV streams the filtered testRun set as CSV (no paging).
+func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project string, o ListOpts) (int, *ingest.APIError) {
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := compileLaunchWhere(project, ast)
+	where, args, aerr := compileTestRunWhere(project, ast)
 	if aerr != nil {
 		return 0, aerr
 	}
-	cols, _, aerr := parseOrder(o.Order, resolveLaunch, "created", "desc")
+	cols, _, aerr := parseOrder(o.Order, resolveTestRun, "created", "desc")
 	if aerr != nil {
 		return 0, aerr
 	}
 	qargs := append([]any{}, args...)
-	query := "SELECT " + launchCols + " FROM launches l WHERE " + where +
+	query := "SELECT " + testRunCols + " FROM testruns l WHERE " + where +
 		" ORDER BY " + orderClause(cols, "l.id") + " LIMIT ?"
 	qargs = append(qargs, s.exportCap+1)
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(query), qargs...)
@@ -1790,7 +1790,7 @@ func (s *Service) WriteLaunchesCSV(ctx context.Context, w io.Writer, project str
 		if n >= s.exportCap {
 			break
 		}
-		it, err := scanLaunchInto(rows, nil)
+		it, err := scanTestRunInto(rows, nil)
 		if err != nil {
 			return n, s.internalQ(err)
 		}
@@ -1806,13 +1806,13 @@ func (s *Service) WriteLaunchesCSV(ctx context.Context, w io.Writer, project str
 	return n, nil
 }
 
-// WriteResultsCSV streams a launch's filtered results as CSV.
-func (s *Service) WriteResultsCSV(ctx context.Context, w io.Writer, project, launch string, o ListOpts) (int, *ingest.APIError) {
+// WriteResultsCSV streams a testRun's filtered results as CSV.
+func (s *Service) WriteResultsCSV(ctx context.Context, w io.Writer, project, testRun string, o ListOpts) (int, *ingest.APIError) {
 	q := *(&o)
 	q.Limit = s.exportCap
 	q.After = "" // exports bypass paging
 	q.Offset = 0
-	res, aerr := s.ListResults(ctx, project, launch, q)
+	res, aerr := s.ListResults(ctx, project, testRun, q)
 	if aerr != nil {
 		return 0, aerr
 	}

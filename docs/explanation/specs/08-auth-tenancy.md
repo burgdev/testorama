@@ -24,7 +24,7 @@ Anonymous     optional read-only mode per project (off by default)
 * Fields: name, project(s), scopes, **pinned API version** (spec 10 carrier), expires_at
   (optional), created_by, last_used_at (best effort, throttled writes).
 * Scopes: one grammar suite-wide — **`resource:action`** (07's model): `results:write`,
-  `read:*`, `defects:write`, `triage:write`, `mutes:write`, `launches:write`, `filters:write`,
+  `read:*`, `defects:write`, `triage:write`, `mutes:write`, `testruns:write`, `filters:write`,
   `config:write`, `keys:write`, `plugins:manage`, `*`. Default new key: `results:write read:*`
   on one project.
 
@@ -35,7 +35,7 @@ Anonymous     optional read-only mode per project (off by default)
 |---|---|
 | viewer | `read:*` |
 | triager | viewer + `defects:write triage:write mutes:write` |
-| editor | triager + `launches:write filters:write reruns:write` |
+| editor | triager + `testruns:write filters:write reruns:write` |
 | admin | `*` |
 
 API keys carry explicit scope sets (default `results:write read:*`, one project); plugin
@@ -59,7 +59,7 @@ tokens declare subsets of the same grammar (07).
 |---|---|
 | viewer | read queries/events/reports |
 | triager | viewer + defect/mute/triage actions |
-| editor | triager + launch metadata, saved filters, rerun triggers |
+| editor | triager + test run metadata, saved filters, rerun triggers |
 | admin | editor + keys, config, plugins, retention |
 
 Users↔roles↔projects (M:N tables exist in schema from day one); API keys carry the role-

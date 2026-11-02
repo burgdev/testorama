@@ -193,8 +193,8 @@ func TestAPIVersionEchoOnEveryAPIResponse(t *testing.T) {
 	}{
 		{"health", func() (*http.Response, error) { return e.client.Get(e.ts.URL + "/api/v1/health") }},
 		{"projects list", func() (*http.Response, error) { return e.client.Get(e.ts.URL + "/api/v1/projects") }},
-		{"launch create", func() (*http.Response, error) {
-			return e.client.Post(e.ts.URL+"/api/v1/projects/echoproj/launches",
+		{"testRun create", func() (*http.Response, error) {
+			return e.client.Post(e.ts.URL+"/api/v1/projects/echoproj/testruns",
 				"application/json", strings.NewReader(`{"external_ref":"echo-1"}`))
 		}},
 		{"handler 404 (batch)", func() (*http.Response, error) {
@@ -204,7 +204,7 @@ func TestAPIVersionEchoOnEveryAPIResponse(t *testing.T) {
 			return e.client.Get(e.ts.URL + "/api/v1/nope")
 		}},
 		{"handler 400 (bad json)", func() (*http.Response, error) {
-			return e.client.Post(e.ts.URL+"/api/v1/projects/echoproj/launches",
+			return e.client.Post(e.ts.URL+"/api/v1/projects/echoproj/testruns",
 				"application/json", strings.NewReader("{"))
 		}},
 		{"unsupported version 400 (no echo — no effective version)", func() (*http.Response, error) {
@@ -273,11 +273,11 @@ func TestAPIVersionUnknownHeaderBody(t *testing.T) {
 // fixture-stable values (startMs/stopMs, content hashes, counters, seqs)
 // stay in the golden to keep the gate sharp.
 var gateScrub = map[string]bool{
-	"id": true, "launchId": true, "batchId": true, "caseId": true, "firstSeenLaunchId": true,
+	"id": true, "testrunId": true, "batchId": true, "caseId": true, "firstSeenTestRunId": true,
 	"createdAt": true, "updatedAt": true, "finishedAt": true, "heartbeatAt": true,
 	"lastSeen": true, "firstSeen": true,
-	"lastLaunchAt": true, // projects list embeds the newest launch timestamp
-	"next":         true, // keyset cursor encodes volatile timestamps
+	"lastTestRunAt": true, // projects list embeds the newest testRun timestamp
+	"next":          true, // keyset cursor encodes volatile timestamps
 	// async export job envelopes embed the volatile job id in several
 	// fields; the envelope shape (not the id) is the contract
 	"job": true, "statusUrl": true, "downloadUrl": true,
@@ -288,7 +288,7 @@ var gateScrub = map[string]bool{
 type gateStep struct {
 	name    string
 	method  string
-	path    string // {launch}/{batch}/{case}/{export} instantiated from captures
+	path    string // {testRun}/{batch}/{case}/{export} instantiated from captures
 	query   string
 	headers map[string]string
 	body    []byte
@@ -305,18 +305,18 @@ type gateStep struct {
 func gateScenario() []gateStep {
 	return []gateStep{
 		{name: "health", method: "GET", path: "/api/v1/health"},
-		{name: "create-launch", method: "POST", path: "/api/v1/projects/gateproj/launches",
+		{name: "create-testRun", method: "POST", path: "/api/v1/projects/gateproj/testruns",
 			body: []byte(`{"external_ref":"gate-1","title":"Fixture gate"}`),
 			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
 				if id, _ := body["id"].(string); id != "" {
-					vars["{launch}"] = id
+					vars["{testRun}"] = id
 				} else {
-					t.Fatal("create-launch: no id")
+					t.Fatal("create-testRun: no id")
 				}
 			}},
-		{name: "heartbeat", method: "POST", path: "/api/v1/projects/gateproj/launches/{launch}/heartbeat"},
+		{name: "heartbeat", method: "POST", path: "/api/v1/projects/gateproj/testruns/{testRun}/heartbeat"},
 		{name: "batch-upload", method: "POST", path: "/api/v1/projects/gateproj/uploads", query: "live=1",
-			headers: map[string]string{"X-Launch-Ref": "gate-1"},
+			headers: map[string]string{"X-Testrun-Ref": "gate-1"},
 			files:   func(t *testing.T) map[string][]byte { return allureFixture(t) },
 			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
 				if id, _ := body["batchId"].(string); id != "" {
@@ -326,17 +326,17 @@ func gateScenario() []gateStep {
 				}
 			}},
 		{name: "upload-status", method: "GET", path: "/api/v1/uploads/{batch}"},
-		{name: "launch-upload-noop", method: "POST", path: "/api/v1/projects/gateproj/launches/{launch}/uploads",
+		{name: "testRun-upload-noop", method: "POST", path: "/api/v1/projects/gateproj/testruns/{testRun}/uploads",
 			files: func(t *testing.T) map[string][]byte { return allureFixture(t) }},
-		{name: "finish", method: "POST", path: "/api/v1/projects/gateproj/launches/{launch}/finish",
+		{name: "finish", method: "POST", path: "/api/v1/projects/gateproj/testruns/{testRun}/finish",
 			body: []byte(`{"finish_reason":"explicit"}`)},
-		{name: "launches-list", method: "GET", path: "/api/v1/projects/gateproj/launches"},
-		{name: "launch-detail", method: "GET", path: "/api/v1/projects/gateproj/launches/{launch}"},
-		{name: "launch-results", method: "GET", path: "/api/v1/projects/gateproj/launches/{launch}/results",
+		{name: "testRuns-list", method: "GET", path: "/api/v1/projects/gateproj/testruns"},
+		{name: "testRun-detail", method: "GET", path: "/api/v1/projects/gateproj/testruns/{testRun}"},
+		{name: "testRun-results", method: "GET", path: "/api/v1/projects/gateproj/testruns/{testRun}/results",
 			capture: func(t *testing.T, body map[string]any, vars map[string]string) {
 				data, _ := body["data"].([]any)
 				if len(data) == 0 {
-					t.Fatal("launch-results: empty")
+					t.Fatal("testRun-results: empty")
 				}
 				ids := make([]string, 0, len(data))
 				for _, d := range data {
@@ -349,17 +349,17 @@ func gateScenario() []gateStep {
 				sort.Strings(ids)
 				vars["{case}"] = ids[0]
 			}},
-		{name: "cases", method: "GET", path: "/api/v1/projects/gateproj/cases"},
-		{name: "case-history", method: "GET", path: "/api/v1/projects/gateproj/cases/{case}/results"},
-		// CSV variant, streaming path: one launch ≤ the gate's one-row cap,
+		{name: "cases", method: "GET", path: "/api/v1/projects/gateproj/testcases"},
+		{name: "case-history", method: "GET", path: "/api/v1/projects/gateproj/testcases/{case}/results"},
+		// CSV variant, streaming path: one testRun ≤ the gate's one-row cap,
 		// so this answers 200 text/csv (header line + row count pinned).
-		{name: "launches-list-csv", method: "GET", path: "/api/v1/projects/gateproj/launches",
+		{name: "testRuns-list-csv", method: "GET", path: "/api/v1/projects/gateproj/testruns",
 			query: "format=csv"},
 		// CSV variant, async path: three results > the cap → 202 + job
 		// envelope; the job id is volatile (scrubbed) and the job state
 		// observed at 202 time is scheduling-dependent (queued/running/done)
 		// — blank it; the polled terminal state is pinned by the next step.
-		{name: "launch-results-csv-202", method: "GET", path: "/api/v1/projects/gateproj/launches/{launch}/results",
+		{name: "testRun-results-csv-202", method: "GET", path: "/api/v1/projects/gateproj/testruns/{testRun}/results",
 			query: "format=csv",
 			postProcess: func(t *testing.T, resp *gateResp) {
 				if d, ok := resp.Body.(map[string]any); ok {
@@ -373,7 +373,7 @@ func gateScenario() []gateStep {
 				if id, _ := data["job"].(string); id != "" {
 					vars["{export}"] = id
 				} else {
-					t.Fatal("launch-results-csv-202: no job id in 202 body")
+					t.Fatal("testRun-results-csv-202: no job id in 202 body")
 				}
 			}},
 		{name: "export-status", method: "GET", path: "/api/v1/exports/{export}",
@@ -390,9 +390,9 @@ func gateScenario() []gateStep {
 			body: []byte(`{"name":"Gate fails","filter":"status==failed"}`)},
 		{name: "filter-list", method: "GET", path: "/api/v1/projects/gateproj/filters"},
 		{name: "projects-list", method: "GET", path: "/api/v1/projects"},
-		{name: "close", method: "POST", path: "/api/v1/projects/gateproj/launches/{launch}/close"},
+		{name: "close", method: "POST", path: "/api/v1/projects/gateproj/testruns/{testRun}/close"},
 		{name: "upload-after-close-409", method: "POST", path: "/api/v1/projects/gateproj/uploads",
-			headers: map[string]string{"X-Launch-Ref": "gate-1"},
+			headers: map[string]string{"X-Testrun-Ref": "gate-1"},
 			files:   func(t *testing.T) map[string][]byte { return minimalFixture(t) }},
 	}
 }
@@ -448,7 +448,7 @@ type goldenDoc struct {
 // version, returning the canonical response set.
 func runGateScenario(t *testing.T, e *env, version string) map[string]*gateResp {
 	t.Helper()
-	vars := map[string]string{"{launch}": "", "{batch}": "", "{case}": "", "{export}": ""}
+	vars := map[string]string{"{testRun}": "", "{batch}": "", "{case}": "", "{export}": ""}
 	steps := map[string]*gateResp{}
 	for _, st := range gateScenario() {
 		path := st.path
@@ -607,7 +607,7 @@ func loadGateGolden(t *testing.T, path string) map[string]*gateResp {
 
 // gateExportOpts pins the CSV export cap at one row so the small gate
 // fixture crosses it on the results list (3 rows > cap → async 202 + job)
-// while the launch list (1 row ≤ cap) takes the streaming path — both CSV
+// while the testRun list (1 row ≤ cap) takes the streaming path — both CSV
 // export variants without inflating the fixture.
 func gateExportOpts(c *config.Config, _ *ingest.Options) { c.ExportCapRows = 1 }
 
@@ -666,7 +666,7 @@ func TestAPIVersionFixtureGateRedsOnShapeChange(t *testing.T) {
 	got := runGateScenario(t, e, "latest")
 
 	// Inject 1: field rename (data → items) in the list envelope.
-	if d, ok := got["launches-list"].Body.(map[string]any); ok {
+	if d, ok := got["testRuns-list"].Body.(map[string]any); ok {
 		if v, seen := d["data"]; seen {
 			delete(d, "data")
 			d["items"] = v
@@ -674,12 +674,12 @@ func TestAPIVersionFixtureGateRedsOnShapeChange(t *testing.T) {
 	}
 	// Inject 2: additive field in the detail envelope — still drift for a
 	// server that must pin exact shapes per version.
-	if d, ok := got["launch-detail"].Body.(map[string]any); ok {
+	if d, ok := got["testRun-detail"].Body.(map[string]any); ok {
 		d["unexpectedField"] = true
 	}
 	// Inject 3: CSV header change (id → guid column rename) in the
 	// streaming CSV step — the header line is part of the pinned contract.
-	if d, ok := got["launches-list-csv"].Body.(map[string]any); ok {
+	if d, ok := got["testRuns-list-csv"].Body.(map[string]any); ok {
 		if h, ok := d["csvHeader"].([]any); ok && len(h) > 0 {
 			h[0] = "guid"
 		}
@@ -694,7 +694,7 @@ func TestAPIVersionFixtureGateRedsOnShapeChange(t *testing.T) {
 		t.Fatal("injected shape change was NOT detected — the fixture gate is toothless")
 	}
 	joined := strings.Join(diffs, "\n")
-	for _, step := range []string{"launches-list", "launch-detail", "launches-list-csv"} {
+	for _, step := range []string{"testRuns-list", "testRun-detail", "testRuns-list-csv"} {
 		if !strings.Contains(joined, step) {
 			t.Errorf("expected the gate to flag %s; diffs:\n%s", step, joined)
 		}

@@ -1,12 +1,12 @@
 # Publish from CI
 
 Four packaged lanes push results from a CI job to Testorama; every one ends
-in the same idempotent `/uploads` pipeline with `X-Launch-Ref` resolution
+in the same idempotent `/uploads` pipeline with `X-Testrun-Ref` resolution
 (see [Upload results](upload-results.md) for the API underneath):
 
 | Lane | Tool | When |
 | --- | --- | --- |
-| `testorama testo run -- <cmd>` | the repo binary | **The default.** Wraps your whole test command: live uploads while it runs, launch finished with its exit code + duration (see [Use the CLI](cli.md)) |
+| `testorama testo run -- <cmd>` | the repo binary | **The default.** Wraps your whole test command: live uploads while it runs, test run finished with its exit code + duration (see [Use the CLI](cli.md)) |
 | `scripts/ci-upload.sh` | bash + curl + zip | Zero install — works on any runner with bash, no binary download |
 | `testorama upload` | the repo binary | One batch, streaming zip, `--report-url` link mode |
 | `testorama watch` | the repo binary | Live updates while the suite runs (advanced; `testo run` embeds this lane) |
@@ -20,18 +20,18 @@ end-to-end (real server, real script/binary) by the `TestE2E*` suite in
 One script, two modes:
 
 - **`--once`** (default): zip everything in the results dir, POST one batch,
-  the server auto-finishes the launch. This is the normal "step is done,
+  the server auto-finishes the testrun. This is the normal "step is done,
   ship the results" lane.
 - **`--live`**: watch the results dir for the whole step and upload
   debounced batches as tests finish; on `SIGTERM`/`SIGINT` (step end) upload
-  the tail and explicitly finish the launch. The launch stays `live` between
+  the tail and explicitly finish the testrun. The test run stays `live` between
   batches (heartbeats every 60 s) — dashboards update while the suite runs.
 
 ```console
 $ scripts/ci-upload.sh --api-url http://testorama:8080 --project acme \
-    --launch-ref "ci-tests#42" --results-dir allure-results --once \
+    --testrun-ref "ci-tests#42" --results-dir allure-results --once \
     --title "main branch"
-{"batchId":"…","launchId":"…","lifecycle":"finished","verdict":"passed",…}
+{"batchId":"…","testrunId":"…","lifecycle":"finished","verdict":"passed",…}
 ```
 
 Every flag has an environment fallback, so CI config stays in variables:
@@ -40,7 +40,7 @@ Every flag has an environment fallback, so CI config stays in variables:
 | --- | --- | --- |
 | `--api-url URL` | `TESTORAMA_API_URL` | — (required) |
 | `--project P` | `TESTORAMA_PROJECT` | — (required) |
-| `--launch-ref REF` | `TESTORAMA_LAUNCH_REF` | — (required) |
+| `--testrun-ref REF` | `TESTORAMA_TESTRUN_REF` | — (required) |
 | `--results-dir DIR` | — | `allure-results` |
 | `--report-dir DIR` | — | — (zipped under `report/`) |
 | `--api-key KEY` | `TESTORAMA_API_KEY` | — (auth mode `none` needs none) |
@@ -60,8 +60,8 @@ container.
 **Reliability semantics** (why it is safe as a CI step):
 
 - Retries with exponential backoff (1 s → 30 s cap) per batch. Retried
-  failures: **5xx, 429, 409** (launch-closed race — the retry lands once
-  the launch re-opens) **and network errors**. A permanent 4xx (400,
+  failures: **5xx, 429, 409** (testrun-closed race — the retry lands once
+  the test run re-opens) **and network errors**. A permanent 4xx (400,
   401, 403, 404 …) is *not* retried — the identical request cannot
   succeed — the batch is parked immediately instead.
 - A batch that keeps failing is **parked in an offline queue** at
@@ -73,12 +73,12 @@ container.
 - `--live` batches upload with `?live=1` (no per-batch auto-finish); the
   explicit finish happens once at step end. Heartbeats run every 60 s
   (`TESTORAMA_HEARTBEAT_SECS`) — on a timer that is checked even while
-  writes are streaming, so a busy suite never starves the launch live.
-- Exit codes: `0` success (launch finished), `1` upload/finish failed
+  writes are streaming, so a busy suite never starves the test run live.
+- Exit codes: `0` success (test run finished), `1` upload/finish failed
   after retries **or batches remain parked offline** (the queue location
   is printed — fix the server/auth, rerun the same step, and the queue
   drains), `2` usage error (missing flags, no result files, missing
-  binary). On a finish failure the launch still auto-finishes server-side
+  binary). On a finish failure the test run still auto-finishes server-side
   via the heartbeat timeout — the results are never lost.
 
 ## testorama upload — one batch, streaming
@@ -86,14 +86,14 @@ container.
 The binary lane for a finished results tree: builds the zip **streaming**
 (chunked request body — a huge results dir never buffers in memory), POSTs
 once, prints the counters, exits. `--report-url` stores an external report
-link as the launch's `report.url` property (link mode — Testorama never
+link as the test run's `report.url` property (link mode — Testorama never
 generates reports itself):
 
 ```console
 $ ./bin/testorama upload --api-url http://testorama:8080 --project acme \
-    --launch-ref "nightly#1337" --results-dir allure-results \
+    --testrun-ref "nightly#1337" --results-dir allure-results \
     --report-url "https://ci.example.test/reports/1337" --format json
-{"batchId":"…","launchId":"…","lifecycle":"finished","verdict":"failed",
+{"batchId":"…","testrunId":"…","lifecycle":"finished","verdict":"failed",
  "counters":{"passed":41,"failed":2,…},…}
 ```
 
@@ -110,11 +110,11 @@ outages:
 
 ```console
 $ ./bin/testorama watch --api-url http://testorama:8080 --project acme \
-    --launch-ref "smoke#42" --results-dir allure-results --format json
-{"event":"launch","launchId":"l…","externalRef":"smoke#42",…}
+    --testrun-ref "smoke#42" --results-dir allure-results --format json
+{"event":"test run","testrunId":"l…","externalRef":"smoke#42",…}
 {"event":"batch","files":12,"batchId":"b…","counters":{…},…}
 {"event":"heartbeat","at":1767000000000}
-{"event":"finish","launchId":"l…","lifecycle":"finished","verdict":"passed",…}
+{"event":"finish","testrunId":"l…","lifecycle":"finished","verdict":"passed",…}
 ```
 
 `--format json` makes the progress machine-readable (one object per line);
@@ -126,7 +126,7 @@ with the journal path — re-running it drains the queue.
 ## GitHub Actions
 
 The repo ships a composite action (`.github/actions/upload`). Point it at
-your server and results dir; `live: true` keeps the launch updating for the
+your server and results dir; `live: true` keeps the test run updating for the
 whole job:
 
 ```yaml
@@ -141,7 +141,7 @@ whole job:
     TESTORAMA_API_KEY: ${{ secrets.TESTORAMA_API_KEY }}
 ```
 
-`launch-ref` defaults to `<job>#<run_number>` when omitted. The action wraps
+`test run-ref` defaults to `<job>#<run_number>` when omitted. The action wraps
 `scripts/ci-upload.sh`, so behavior (debounce, retries, exit codes) is
 identical to running the script directly — including the GNU-find
 requirement above (stock on GitHub-hosted Ubuntu runners).
@@ -159,7 +159,7 @@ pipeline {
       sh '''
         ./scripts/ci-upload.sh \
           --api-url "$TESTORAMA_URL" --project acme \
-          --launch-ref "${JOB_NAME}#${BUILD_NUMBER}" \
+          --testrun-ref "${JOB_NAME}#${BUILD_NUMBER}" \
           --results-dir allure-results --once
       '''
     }
@@ -168,13 +168,13 @@ pipeline {
 ```
 
 For live updates during a long suite, start the script with `--live` as a
-background step and let the stage's `SIGTERM` finish the launch:
+background step and let the stage's `SIGTERM` finish the test run:
 
 ```groovy
 stage('Tests') {
   steps {
     sh './scripts/ci-upload.sh --api-url "$TESTORAMA_URL" --project acme \
-          --launch-ref "${JOB_NAME}#${BUILD_NUMBER}" --live & wait $!'
+          --testrun-ref "${JOB_NAME}#${BUILD_NUMBER}" --live & wait $!'
     sh './gradlew test'   // writes allure-results/ as it goes
   }
 }
@@ -191,14 +191,14 @@ upload-results:
   script:
     - bash scripts/ci-upload.sh
         --api-url "$TESTORAMA_URL" --project acme
-        --launch-ref "$CI_JOB_NAME#$CI_PIPELINE_ID"
+        --testrun-ref "$CI_JOB_NAME#$CI_PIPELINE_ID"
         --results-dir allure-results --once
 ```
 
-## What to put in the launch ref
+## What to put in the test run ref
 
 A ref is `(job, build)` — `ci-tests#42`. It keys idempotency and retries:
-re-running the same CI step re-resolves the same launch and re-uploads are
+re-running the same CI step re-resolves the same test run and re-uploads are
 no-ops (changed files version past the old ones — never double-counted).
 Use the CI system's job name + build number/pipeline id; `#` and other
 special characters are fine (the script URL-encodes where needed).

@@ -1,5 +1,5 @@
 // testo — the CLI's human lane over the public v1 API (task 2b): the
-// query family (launches/launch/cases/case/defects/properties), triage
+// query family (testruns/testrun/testcases/testcase/defects/properties), triage
 // actions (mute/unmute/triage), and `testo run` (run.go). Every command
 // honors --json (the API's own schema, passed through verbatim — zero
 // re-encoding, zero drift) and degrades fully outside a TTY (see
@@ -24,18 +24,18 @@ import (
 
 func testoCmd(args []string) error {
 	if len(args) == 0 {
-		return usageErr("testo: need a subcommand (run | launches | launch | cases | case | defects | mute | unmute | triage | properties)")
+		return usageErr("testo: need a subcommand (run | testruns | testrun | testcases | testcase | defects | mute | unmute | triage | properties)")
 	}
 	sub, rest := args[0], args[1:]
 	var err error
 	switch sub {
 	case "run":
 		err = testoRunCmd(rest)
-	case "launches":
-		err = testoLaunchesCmd(rest)
-	case "launch":
-		err = testoLaunchCmd(rest)
-	case "cases":
+	case "testruns":
+		err = testoTestRunsCmd(rest)
+	case "testrun":
+		err = testoTestRunCmd(rest)
+	case "testcases":
 		err = testoCasesCmd(rest)
 	case "case":
 		err = testoCaseCmd(rest)
@@ -102,8 +102,8 @@ func (e *testoEnv) get(ctx context.Context, path string, out any, raw bool) ([]b
 	return nil, nil
 }
 
-// reorderPositionals lets positionals come first ("launch l7f --json"
-// parses like "launch --json l7f"): known flags and their values move
+// reorderPositionals lets positionals come first ("testrun l7f --json"
+// parses like "testrun --json l7f"): known flags and their values move
 // ahead of positionals; positionals keep their relative order (critical
 // for "testo run -- <command...>" and for command arguments after the
 // first positional). Unknown dash-tokens are positionals (they belong to
@@ -169,7 +169,7 @@ type pageInfo struct {
 	Offset int64 `json:"offset"`
 }
 
-type launchFull struct {
+type testRunFull struct {
 	ID           string `json:"id"`
 	ProjectID    string `json:"projectId"`
 	ExternalRef  string `json:"externalRef"`
@@ -190,9 +190,9 @@ type launchFull struct {
 	} `json:"reportRef"`
 }
 
-type launchList struct {
-	Data []launchFull `json:"data"`
-	Page pageInfo     `json:"page"`
+type testRunList struct {
+	Data []testRunFull `json:"data"`
+	Page pageInfo      `json:"page"`
 }
 
 type caseSummary struct {
@@ -217,19 +217,19 @@ type caseList struct {
 }
 
 type resultItem struct {
-	ID       string `json:"id"`
-	CaseID   string `json:"caseId"`
-	Name     string `json:"name"`
-	FullName string `json:"fullName"`
-	Status   string `json:"status"`
-	Stage    string `json:"stage"`
-	Duration int64  `json:"duration"`
-	StartMs  int64  `json:"startMs"`
-	Flaky    bool   `json:"flaky"`
-	RetryOf  string `json:"retryOf"`
-	Latest   bool   `json:"isLatest"`
-	Message  string `json:"message"`
-	LaunchID string `json:"launchId"`
+	ID        string `json:"id"`
+	CaseID    string `json:"caseId"`
+	Name      string `json:"name"`
+	FullName  string `json:"fullName"`
+	Status    string `json:"status"`
+	Stage     string `json:"stage"`
+	Duration  int64  `json:"duration"`
+	StartMs   int64  `json:"startMs"`
+	Flaky     bool   `json:"flaky"`
+	RetryOf   string `json:"retryOf"`
+	Latest    bool   `json:"isLatest"`
+	Message   string `json:"message"`
+	TestRunID string `json:"testrunId"`
 }
 
 type resultList struct {
@@ -296,7 +296,7 @@ type suggestionList struct {
 type propertyItem struct {
 	Key       string `json:"key"`
 	Distinct  int64  `json:"distinct"`
-	Launches  int64  `json:"launches"`
+	TestRuns  int64  `json:"testruns"`
 	TopValues []struct {
 		Value string `json:"value"`
 		Count int64  `json:"count"`
@@ -413,7 +413,7 @@ func (e *testoEnv) resolveCase(ctx context.Context, name string) (caseSummary, e
 		q := url.Values{}
 		q.Set("filter", field+"=="+rsqlValue(name))
 		q.Set("limit", "5")
-		if err := e.cl.call(ctx, "GET", e.pathOf("/cases", q), "", nil, &list, nil); err != nil {
+		if err := e.cl.call(ctx, "GET", e.pathOf("/testcases", q), "", nil, &list, nil); err != nil {
 			return caseSummary{}, err
 		}
 		if len(list.Data) == 1 {

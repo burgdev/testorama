@@ -29,7 +29,7 @@ The canonical lane — everything the Allure adapters emit is consumed:
 | `labels` | test labels | malformed entries (no name/value) are skipped, not fatal |
 | `links` | links | |
 | `steps` | steps | preserved verbatim (JSON) |
-| `attachments` | attachment refs | matched by source name to files in the same or any batch of the launch |
+| `attachments` | attachment refs | matched by source name to files in the same or any batch of the test run |
 
 Case identity (retry chains and de-duplicated counters hinge on it) — first
 match wins:
@@ -43,10 +43,10 @@ match wins:
 
 | File | Effect |
 | --- | --- |
-| `executor.json` | CI context → launch properties; `buildName` + `buildOrder` also form the default launch `external_ref` (`ci-tests#42`) |
-| `environment.properties` | key=value lines → launch properties |
+| `executor.json` | CI context → test run properties; `buildName` + `buildOrder` also form the default test run `external_ref` (`ci-tests#42`) |
+| `environment.properties` | key=value lines → test run properties |
 | `categories.json` | stored raw only (not parsed yet) |
-| `*-attachment.*` | stored raw + content-addressed blob (`blobs/<sha256>`, deduped across launches) |
+| `*-attachment.*` | stored raw + content-addressed blob (`blobs/<sha256>`, deduped across test runs) |
 
 ## JUnit XML (`*.xml`)
 
@@ -66,13 +66,13 @@ of the Ant/JUnit4/5, Surefire/Failsafe, pytest, Jest, and Cypress dialects
 | (none of the above) | `passed` | the parser never emits `unknown` |
 | failure/error body text | trace | fallback: `system-err` |
 | `testcase/properties/property` | test parameters | |
-| `testsuite/properties/property` | launch properties | |
+| `testsuite/properties/property` | test run properties | |
 | `testsuite/@timestamp` | ordering anchor | used when a case carries no times; offset-less stamps read as UTC |
 | suite name | `suite` label | nested suites join as `parent / child` |
 
 JUnit carries **no CI metadata**: nothing in the XML tells Testorama which
-launch the run belongs to, so the upload must carry `X-Launch-Ref` (or the
-launch must exist) — the executor.json fallback does not exist for this
+test run the run belongs to, so the upload must carry `X-Testrun-Ref` (or the
+test run must exist) — the executor.json fallback does not exist for this
 format.
 
 ## Shared behavior

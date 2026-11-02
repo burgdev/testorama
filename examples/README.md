@@ -21,12 +21,12 @@ just demo-all
 
 That builds the server, starts it auth-free on a loopback port (`.demo/`
 state), runs `testo watch` alongside pytest so results upload LIVE while the
-suite runs, finishes the launch, prints the counters, and gives you the
+suite runs, finishes the test run, prints the counters, and gives you the
 report-viewer URL. Expect:
 
 ```
 demo: counters  passed=9 failed=2 broken=1 skipped=1 flaky=1 total=13 (verdict: failed)
-demo: report viewer → http://127.0.0.1:8080/report-viewer/<launch-id>/
+demo: report viewer → http://127.0.0.1:8080/testruns/<test run-id>/
 ```
 
 (The suite fails on purpose — that's the demo.)

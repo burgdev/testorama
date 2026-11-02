@@ -1,6 +1,6 @@
 // Field vocabularies and type coercion rules (spec 04 "RSQL/FIQL grammar"
-// built-in field lists). Any launch field not in the built-in map is
-// addressed as a launch property key verbatim (dotted keys included).
+// built-in field lists). Any testRun field not in the built-in map is
+// addressed as a testRun property key verbatim (dotted keys included).
 package query
 
 import (
@@ -19,7 +19,7 @@ const (
 	kDateMs           // unix-ms column; date literals expand to day bounds
 	kBool             // 0/1 column; true/false/1/0 literals
 	kVocab            // string column with a closed vocabulary
-	kProp             // launch property (string storage; numeric/date discovery per literal)
+	kProp             // testRun property (string storage; numeric/date discovery per literal)
 	kPropNum
 )
 
@@ -42,8 +42,8 @@ type fieldDef struct {
 
 func (f fieldDef) numeric() bool { return f.kind == kNumber }
 
-// Launch built-in fields (spec 04). Unknown keys fall back to properties.
-var launchFields = map[string]fieldDef{
+// TestRun built-in fields (spec 04). Unknown keys fall back to properties.
+var testRunFields = map[string]fieldDef{
 	"group":         {expr: "l.project_id", kind: kString, label: "project (group)"},
 	"external_ref":  {expr: "l.external_ref", kind: kString, nullable: true},
 	"build_name":    {prop: "build.name", kind: kProp, label: "build.name property"},
@@ -52,7 +52,7 @@ var launchFields = map[string]fieldDef{
 	"verdict":       {expr: "l.verdict", kind: kVocab, vocab: statusVocab, nullable: true},
 	"start":         {expr: "l.started_at", kind: kDateMs, nullable: true, label: "first result start"},
 	"finished":      {expr: "l.finished_at", kind: kDateMs, nullable: true},
-	"created":       {expr: "l.created_at", kind: kDateMs, label: "launch creation time"},
+	"created":       {expr: "l.created_at", kind: kDateMs, label: "testRun creation time"},
 	"passed":        {expr: "l.cnt_passed", kind: kNumber},
 	"failed":        {expr: "l.cnt_failed", kind: kNumber},
 	"broken":        {expr: "l.cnt_broken", kind: kNumber},
@@ -64,7 +64,7 @@ var launchFields = map[string]fieldDef{
 	"id":            {expr: "l.id", kind: kString},
 }
 
-// Result fields; `launch.<field>` resolves against the launch registry.
+// Result fields; `testRun.<field>` resolves against the testRun registry.
 var resultFields = map[string]fieldDef{
 	"status":     {expr: "r.status", kind: kVocab, vocab: statusVocab},
 	"name":       {expr: "r.name", kind: kString},
@@ -108,12 +108,12 @@ var caseFields = map[string]fieldDef{
 	"id":             {expr: "c.id", kind: kString},
 }
 
-// resolveLaunch returns the def for a launch-context field: built-in first,
+// resolveTestRun returns the def for a testRun-context field: built-in first,
 // then property fallback (any key addressable, spec 04). Internal
 // `_`-prefixed keys (e.g. _heartbeat_at) are hidden — same posture as
 // properties/suggest, and unknown-field 400s follow.
-func resolveLaunch(name string) (fieldDef, bool) {
-	if d, ok := launchFields[name]; ok {
+func resolveTestRun(name string) (fieldDef, bool) {
+	if d, ok := testRunFields[name]; ok {
 		return d, true
 	}
 	if strings.HasPrefix(name, "_") {
@@ -122,10 +122,10 @@ func resolveLaunch(name string) (fieldDef, bool) {
 	return fieldDef{prop: name, kind: kProp}, true
 }
 
-// resolveResult resolves bare result fields plus `launch.<field>`.
+// resolveResult resolves bare result fields plus `testRun.<field>`.
 func resolveResult(name string) (fieldDef, bool) {
-	if len(name) > 7 && name[:7] == "launch." {
-		return resolveLaunch(name[7:])
+	if len(name) > 8 && name[:8] == "testrun." {
+		return resolveTestRun(name[8:])
 	}
 	d, ok := resultFields[name]
 	return d, ok

@@ -26,7 +26,7 @@ schedules:                    # cron is config, NOT a domain event — payload {
 transforms:                   # pipeline position (02), fail policy
   - {hook: transform_results, position: post-normalize, fail: closed}
 ui:
-  mounts: [{slot: launch-tab, entry: /ui/index.html}]
+  mounts: [{slot: test run-tab, entry: /ui/index.html}]
 settings_schema: {…json-schema…}
 ```
 
@@ -37,9 +37,9 @@ shared token); wasm/js are config-listed files (09). Registry is per-project or 
 
 | Class | Hooks | Delivery |
 |---|---|---|
-| **Events** | `launch.started/finished`, `result.ingested`, `case.first_seen/status_changed`, `defect.*`, `attachment.stored`; **schedules** (`cron`, config-defined, not a domain event) | host→plugin webhook push, **at-least-once**, retries w/ backoff, dead-letter queue + redelivery UI |
-| **Transforms** | `transform_results(batch) → batch`, `transform_launch` | **synchronous**, inline in ingest (02); batched; per-plugin timeout (default 5 s) |
-| **Render** | `allure3_renderer_plugins` (npm list), `postprocess_report(launch, manifest)` | at render time (06) |
+| **Events** | `testrun.started/finished`, `result.ingested`, `case.first_seen/status_changed`, `defect.*`, `attachment.stored`; **schedules** (`cron`, config-defined, not a domain event) | host→plugin webhook push, **at-least-once**, retries w/ backoff, dead-letter queue + redelivery UI |
+| **Transforms** | `transform_results(batch) → batch`, `transform_testrun` | **synchronous**, inline in ingest (02); batched; per-plugin timeout (default 5 s) |
+| **Render** | `allure3_renderer_plugins` (npm list), `postprocess_report(test run, manifest)` | at render time (06) |
 
 Payloads = versioned JSON envelopes: `{event, delivery_id, occurred_at, attempt, actor,
 data:{…}}` (webhook framing). SSE framing (05) = `{id, event, data}` — **one registry
@@ -70,14 +70,14 @@ case (CI-matrix burst, 03) from compounding plugin latency with 409 retries.
 4. **JS Actions (v1.x, scripting)** — admin-authored scripts, same hooks, embedded JS engine:
    **goja** first (pure Go, ES5.1/ES6+), quickjs-on-wazero as upgrade path (ES2023 + unified
    sandbox). Guards: per-run timeout w/ interrupt, size caps, no I/O (admin-approved
-   `ctx.fetch` allowlist later), audit log + OTel span per run. Context API `ctx.launch/result/
+   `ctx.fetch` allowlist later), audit log + OTel span per run. Context API `ctx.test run/result/
    props/labels/defect` (read-only), return value = effect. Optional **RSQL condition** per
    action ("only if props.env==prod;test.status==failed"). Stored as `actions/*.js` in the
    config dir (09), content-hashed into the transform chain.
 
 ## UI mounts (iframe lane v1; import-map web components v2)
 
-Manifest-declared slots: `dashboard-widget`, `launch-tab`, `case-tab`, `defect-tab`,
+Manifest-declared slots: `dashboard-widget`, `test run-tab`, `case-tab`, `defect-tab`,
 `settings-page`. Host provides postMessage bridge: scoped API client (token exchange),
 theming tokens (CSS variables), event subscription (SSE relay), resize protocol. Sandboxed
 iframe (`sandbox="allow-scripts"`, CSP `frame-src`), origin-allowlisted. v2 adds web
@@ -104,7 +104,7 @@ state purge (`plugin_{name}_*` tables / S3 namespace).
 
 | Failure | Behavior |
 |---|---|
-| Sidecar down (events) | Retries → DLQ; redelivery UI; launch flow never blocked |
+| Sidecar down (events) | Retries → DLQ; redelivery UI; test run flow never blocked |
 | Sidecar down (transform) | Declared fail policy: open (pass-through + `transform_skipped` flag) or closed (409 retryable) |
 | Slow hook (>timeout) | Cancel, count as failure, circuit-breaker after N (auto-disable + alarm) |
 | Contract mismatch on upgrade | Registration rejected with clear diff; old version keeps running until cutover |

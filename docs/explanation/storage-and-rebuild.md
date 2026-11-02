@@ -13,7 +13,7 @@ This is the plain-language version of design spec 03; see also
 Every upload flows through the same two-step commit:
 
 1. **Raw bytes land first, unchanged** — exactly what you sent, under
-   `p/{project}/l/{launch}/raw/…`. No normalization, no rewriting, no
+   `p/{project}/l/{test run}/raw/…`. No normalization, no rewriting, no
    deletion. This commit is append-only and happens before parsing matters.
 2. **The DB indexes second, per batch** — parsed results, counters, case
    chains, batch receipts. If indexing fails (or a future transform rejects
@@ -21,12 +21,12 @@ Every upload flows through the same two-step commit:
 
 The visible consequences you rely on:
 
-- **Idempotent uploads.** The registry keys files by `(launch, filename)` and
+- **Idempotent uploads.** The registry keys files by `(test run, filename)` and
   hashes content: identical re-uploads are no-ops, changed content becomes a
   new immutable version (`…-v2`), and the superseded version's index rows are
   replaced — counters can never double-count.
 - **Quarantine instead of drops.** Unparsable files or uploads to a closed
-  launch are parked under `quarantine/` with a receipt batch — a broken file
+  test run are parked under `quarantine/` with a receipt batch — a broken file
   never silently vanishes, and it never half-indexes either.
 - **Nothing to reconcile.** The bytes you can download from `/files/{ref}`
   are the bytes that were uploaded, byte for byte.
@@ -34,8 +34,8 @@ The visible consequences you rely on:
 ## What lives in storage
 
 ```text
-p/{project}/l/{launchId}/raw/…        uploaded bytes, immutable (…-v2, -v3 …)
-p/{project}/l/{launchId}/quarantine/… rejected files, kept for retry
+p/{project}/l/{testrunId}/raw/…        uploaded bytes, immutable (…-v2, -v3 …)
+p/{project}/l/{testrunId}/quarantine/… rejected files, kept for retry
 blobs/{sha256}                        attachments, content-addressed
 tmp/…                                 staging; atomic rename into place
 ```
@@ -43,10 +43,10 @@ tmp/…                                 staging; atomic rename into place
 Two deliberate choices deserve explanation:
 
 **Attachments are content-addressed, not path-addressed.** A screenshot is
-stored once per *content* (`blobs/<sha256>`), no matter how many launches
+stored once per *content* (`blobs/<sha256>`), no matter how many test runs
 reference it — the same failure screenshot across a 50-shard matrix job costs
 one blob. Deletion is correspondingly careful: a blob dies only when nothing
-references it (today via the manual launch-storage delete, which never
+references it (today via the manual test run-storage delete, which never
 removes blobs; reference-aware garbage collection lands with the
 `add-storage-ops` change).
 
@@ -67,7 +67,7 @@ at `TESTORAMA_DISK_CAP` (default 90%):
   (`disk.over: true`, `status: degraded`),
 - an alarm event is recorded.
 
-Recovery is manual and boring: free space (the per-launch storage delete is
+Recovery is manual and boring: free space (the per-test run storage delete is
 the surgical tool — see
 [Inspect uploads and health](../how-to/seed-and-inspect.md)), or raise the
 cap. The point is that the failure mode is loud and early, before the
@@ -76,8 +76,8 @@ filesystem makes it weird.
 ## The rebuild promise
 
 Because raw is immutable and complete, the DB is *derivable*: ids are
-deterministic (launch ids hash from `(project, external_ref)`, case ids from
-`(project, case key)`, result ids from `(launch, filename, occurrence)`), so
+deterministic (test run ids hash from `(project, external_ref)`, case ids from
+`(project, case key)`, result ids from `(test run, filename, occurrence)`), so
 replaying raw through the pipeline lands on identical rows. That is the
 design's insurance policy — a corrupt DB, a bad migration, or a normalizer
 upgrade can be recovered from the storage volume alone.
@@ -86,7 +86,7 @@ What exists today versus what the promise still owes you:
 
 | Piece | State |
 | --- | --- |
-| Immutable raw storage, per-launch layout | shipped |
+| Immutable raw storage, per-test run layout | shipped |
 | Deterministic ids (rebuild parity by construction) | shipped |
 | Content-addressed attachment blobs | shipped |
 | Disk-cap alarm + manual deletes | shipped |
@@ -98,6 +98,6 @@ Until `rebuild` ships, treat your backups ([Self-host](../tutorials/self-host.md
 step 5) as the recovery path: DB + raw together is always sufficient.
 
 One subtlety the rebuild model accepts by design: state that is *decided*
-rather than *derived* (a launch you closed via API, mutes, triage) lives
+rather than *derived* (a test run you closed via API, mutes, triage) lives
 only in the DB today. The snapshot mechanism exists precisely so a rebuild
 can restore it — with a documented staleness window — once it lands.

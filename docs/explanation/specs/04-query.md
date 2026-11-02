@@ -11,12 +11,12 @@ endpoints and payload shapes (versioning behavior itself → spec 10).
 
 ```text
 GET /api/v1/projects                                list/search projects
-GET /api/v1/projects/{p}/launches                   filter, group_by, order, limit/offset, columns
-GET /api/v1/projects/{p}/launches/{l}               detail: counters, properties, links, report_ref
-GET /api/v1/projects/{p}/launches/{l}?since=<id>    live delta (ETag/poll fallback for SSE, 05)
-GET /api/v1/projects/{p}/launches/{l}/results       per-launch results (paged)
-GET /api/v1/projects/{p}/cases                      stable cases (stats, muted, defect links)
-GET /api/v1/projects/{p}/cases/{id}/results         full history across launches (the PoC's core query)
+GET /api/v1/projects/{p}/testruns                   filter, group_by, order, limit/offset, columns
+GET /api/v1/projects/{p}/testruns/{l}               detail: counters, properties, links, report_ref
+GET /api/v1/projects/{p}/testruns/{l}?since=<id>    live delta (ETag/poll fallback for SSE, 05)
+GET /api/v1/projects/{p}/testruns/{l}/results       per-test run results (paged)
+GET /api/v1/projects/{p}/testcases                      stable cases (stats, muted, defect links)
+GET /api/v1/projects/{p}/testcases/{id}/results         full history across test runs (the PoC's core query)
 GET /api/v1/projects/{p}/defects                    + triage queue view (→ 12)
 GET /api/v1/projects/{p}/properties                 distinct keys + value samples + run counts
 GET /api/v1/projects/{p}/facets?filter=…&facet=…    value histograms for filter building
@@ -40,13 +40,13 @@ filter=(platform==Im910,platform==Elara900);start=ge=2026-09-01
 filter=os_build=in=(4.1.0,4.2.0);verdict==failed
 ```
 
-* Built-in fields (launches): `group→project`, `external_ref`, `build_name`, `build_order`,
+* Built-in fields (test runs): `group→project`, `external_ref`, `build_name`, `build_order`,
   `lifecycle`, `verdict`, `start`, `finished`, `passed/failed/broken/skipped/unknown/total`, `success_ratio`.
   (cases): `name`, `full_name`, `stable_key`, `current_status`, `flaky`, `muted`,
-  `last_seen`, `duration_p50/p95`. (results): own status/duration + launch fields via
-  `launch.*`.
-* Any launch property is addressable by key. **Key-scoped predicates are inner-join for every
-  operator** — a launch missing the key is excluded whether the operator is `==`, `!=`, or
+  `last_seen`, `duration_p50/p95`. (results): own status/duration + test run fields via
+  `testrun.*`.
+* Any test run property is addressable by key. **Key-scoped predicates are inner-join for every
+  operator** — a test run missing the key is excluded whether the operator is `==`, `!=`, or
   `=out=` (PoC behavior, now explicit). `branch!=main` means *"has branch, and it isn't
   main"*; "not main including absent" needs an `=absent=` operator (open question 4).
 * Types from property config / discovery: date keys accept `YYYY-MM-DD` (expanded to day
@@ -68,11 +68,11 @@ on save; included in config export (09) and state snapshots (03).
 
 ## Deep links into reports
 
-Launch detail carries `report_ref` + `report_mode` (06); result rows carry `report_test_url`
+Test run detail carries `report_ref` + `report_mode` (06); result rows carry `report_test_url`
 when a report exists — the **report-side uid mapping** (historyId → report file uid) is
-resolved from the stored report's history file at serve time, parsed **once per launch
+resolved from the stored report's history file at serve time, parsed **once per test run
 (LRU-cached)** (PoC's `report_uid_map`, now server-side); link-only mode: URL pattern from
-launch metadata (`report_url` + fragment template), no stored report needed.
+test run metadata (`report_url` + fragment template), no stored report needed.
 
 ## Response envelope
 

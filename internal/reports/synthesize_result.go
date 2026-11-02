@@ -1,13 +1,13 @@
 // Per-result report synthesis (openspec: add-ui-complete): the dataset for
 // exactly ONE result — the chosen attempt plus its retry chain — served at
-// /report-viewer/{launch}/result/{id}/ so the UI can open a single test's
+// /testruns/{testRun}/result/{id}/ so the UI can open a single test's
 // report in a pane without the suite-selection view.
 //
 // NO VIEWER FORK (design decision): the data shape is identical to a full
-// launch dataset — the derivation filters at synthesis. The tree carries
+// testRun dataset — the derivation filters at synthesis. The tree carries
 // one leaf, statistic counts one test, retries ride along as attempts of
-// the same case, suite labels survive for breadcrumbs, and the launch
-// trend stays as honest launch context.
+// the same case, suite labels survive for breadcrumbs, and the testRun
+// trend stays as honest testRun context.
 package reports
 
 import (
@@ -17,27 +17,27 @@ import (
 	"fmt"
 )
 
-// ErrResultNotFound marks a result id absent from the launch (or a launch
+// ErrResultNotFound marks a result id absent from the testRun (or a testRun
 // miss underneath — the handler answers the same 404 either way).
-var ErrResultNotFound = fmt.Errorf("reports: result not found in launch")
+var ErrResultNotFound = fmt.Errorf("reports: result not found in testRun")
 
 // ResultSnapshotFor derives the single-result snapshot on top of the
-// memoized launch snapshot (the SnapshotFor cache discipline applies
-// unchanged: the freshness check is the launch's ETag inputs, and the
+// memoized testRun snapshot (the SnapshotFor cache discipline applies
+// unchanged: the freshness check is the testRun's ETag inputs, and the
 // per-result derivation is a cheap in-memory filter — no second build).
 //
-// ETag: the launch's inputs PLUS the result's own identity (id, seq,
+// ETag: the testRun's inputs PLUS the result's own identity (id, seq,
 // status, stop, duration, latest flag) — a new attempt of the same case
-// moves the launch stamp (result seq), and any counter change does too.
-func (s *Synthesizer) ResultSnapshotFor(ctx context.Context, project, launch, result string) (*Snapshot, error) {
-	snap, err := s.SnapshotFor(ctx, project, launch)
+// moves the testRun stamp (result seq), and any counter change does too.
+func (s *Synthesizer) ResultSnapshotFor(ctx context.Context, project, testRun, result string) (*Snapshot, error) {
+	snap, err := s.SnapshotFor(ctx, project, testRun)
 	if err != nil {
 		return nil, err
 	}
 	return resultSnapshot(snap, result)
 }
 
-// resultSnapshot filters one launch snapshot down to a result (exported
+// resultSnapshot filters one testRun snapshot down to a result (exported
 // test seam: the derivation itself must stay deterministic and cheap).
 func resultSnapshot(snap *Snapshot, resultID string) (*Snapshot, error) {
 	r, ok := snap.byID[resultID]
@@ -46,7 +46,7 @@ func resultSnapshot(snap *Snapshot, resultID string) (*Snapshot, error) {
 	}
 
 	// The case's every attempt rides along (retry chain), ordered by seq —
-	// the same order the launch view shows attempts in.
+	// the same order the testRun view shows attempts in.
 	attempts := make([]ResultRow, 0, 2)
 	for i := range snap.Results {
 		if snap.Results[i].CaseID == r.CaseID {
@@ -110,13 +110,13 @@ func resultSnapshot(snap *Snapshot, resultID string) (*Snapshot, error) {
 	return out, nil
 }
 
-// etagForResult folds the launch stamp with the result's own inputs: the
+// etagForResult folds the testRun stamp with the result's own inputs: the
 // result id + attempt fingerprint. Any change that moves either side
-// (launch counters/case-stats via the launch etag, this attempt's status,
+// (testRun counters/case-stats via the testRun etag, this attempt's status,
 // stop or duration via the fingerprint) produces a new entity tag.
-func etagForResult(launchETag string, r *ResultRow) string {
+func etagForResult(testRunETag string, r *ResultRow) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|res|%s|%d|%s|%d|%d|%t", launchETag, r.ID, r.Seq, r.Status, r.StopMs, r.DurationMs, r.IsLatest)
+	fmt.Fprintf(h, "%s|res|%s|%d|%s|%d|%d|%t", testRunETag, r.ID, r.Seq, r.Status, r.StopMs, r.DurationMs, r.IsLatest)
 	return hex.EncodeToString(h.Sum(nil))[:20]
 }
 
@@ -133,13 +133,13 @@ type AttachmentInfo struct {
 	URL    string `json:"url"`
 }
 
-// AttachmentsFor lists one result's attachments from the memoized launch
+// AttachmentsFor lists one result's attachments from the memoized testRun
 // snapshot (missed flags probed at build time — same caveat as the
 // snapshot's: a retention prune after caching surfaces on the next
 // stamp-moving change, and the URL itself degrades to the explicit
 // placeholder, never fabricated bytes).
-func (s *Synthesizer) AttachmentsFor(ctx context.Context, project, launch, result string) ([]AttachmentInfo, error) {
-	snap, err := s.SnapshotFor(ctx, project, launch)
+func (s *Synthesizer) AttachmentsFor(ctx context.Context, project, testRun, result string) ([]AttachmentInfo, error) {
+	snap, err := s.SnapshotFor(ctx, project, testRun)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +155,7 @@ func (s *Synthesizer) AttachmentsFor(ctx context.Context, project, launch, resul
 			Size:   a.Size,
 			Hash:   a.Hash,
 			Missed: a.Missing,
-			URL:    "/report-viewer/" + launch + "/data/attachments/" + a.Hash,
+			URL:    "/testruns/" + testRun + "/report/data/attachments/" + a.Hash,
 		})
 	}
 	return out, nil

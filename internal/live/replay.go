@@ -39,14 +39,14 @@ func (m *Manager) CheckResumeWindow(ctx context.Context, lastEventID string) (bo
 
 // ReplayRow is one replayable outbox row.
 type ReplayRow struct {
-	ID, Type, ProjectID, LaunchID, Actor, Payload string
+	ID, Type, ProjectID, TestRunID, Actor, Payload string
 }
 
 // Replay loads outbox rows after lastEventID (ascending), topic-filtered by
 // the subscriber. The handler updates sub.since with the last sent id.
 func (m *Manager) Replay(ctx context.Context, sub *subscriber, lastEventID string) ([]Frame, error) {
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
-		`SELECT id, event_type, project_id, launch_id, actor, payload
+		`SELECT id, event_type, project_id, testrun_id, actor, payload
 		 FROM event_outbox WHERE id > ? ORDER BY id LIMIT 5000`), lastEventID)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func (m *Manager) Replay(ctx context.Context, sub *subscriber, lastEventID strin
 	var frames []Frame
 	for rows.Next() {
 		var e ReplayRow
-		if err := rows.Scan(&e.ID, &e.Type, &e.ProjectID, &e.LaunchID, &e.Actor, &e.Payload); err != nil {
+		if err := rows.Scan(&e.ID, &e.Type, &e.ProjectID, &e.TestRunID, &e.Actor, &e.Payload); err != nil {
 			return nil, err
 		}
 		f, ferr := e.frame()
@@ -70,7 +70,7 @@ func (m *Manager) Replay(ctx context.Context, sub *subscriber, lastEventID strin
 }
 
 // frame converts an outbox row to its SSE wire frame (payload fields merged
-// with type/project/launch/actor routing context).
+// with type/project/testRun/actor routing context).
 func (e ReplayRow) frame() (Frame, error) {
 	data := payloadMap(e.Payload)
 	data["type"] = e.Type
@@ -80,12 +80,12 @@ func (e ReplayRow) frame() (Frame, error) {
 	if e.ProjectID != "" {
 		data["project"] = e.ProjectID
 	}
-	if e.LaunchID != "" {
-		data["launch"] = e.LaunchID
+	if e.TestRunID != "" {
+		data["testrun"] = e.TestRunID
 	}
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return Frame{}, err
 	}
-	return Frame{ID: e.ID, Event: e.Type, Data: raw, ProjectID: e.ProjectID, LaunchID: e.LaunchID}, nil
+	return Frame{ID: e.ID, Event: e.Type, Data: raw, ProjectID: e.ProjectID, TestRunID: e.TestRunID}, nil
 }

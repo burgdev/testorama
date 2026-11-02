@@ -19,7 +19,7 @@ import (
 //
 // The PoC's template engine was not ported with the config dir; this is
 // the minimal substitution per the spec-12 settings example: namespaces
-// {test.*} {defect.*} {launch.*} {props.*}, the |first_line filter, and
+// {test.*} {defect.*} {testrun.*} {props.*}, the |first_line filter, and
 // {title}/{body} refs inside url templates (query-encoded).
 
 // MarkerPrefix is the mandatory marker's stable prefix.
@@ -103,7 +103,7 @@ type RenderNS struct {
 		State       string
 		Fingerprint string
 	}
-	Launch *struct {
+	TestRun *struct {
 		ID          string
 		URL         string
 		ExternalRef string
@@ -197,19 +197,19 @@ func lookupNS(key string, ns RenderNS) (string, bool) {
 		case "fingerprint":
 			return ns.Defect.Fingerprint, true
 		}
-	case "launch":
-		if ns.Launch == nil {
+	case "testrun":
+		if ns.TestRun == nil {
 			return "", false
 		}
 		switch parts[1] {
 		case "id":
-			return ns.Launch.ID, true
+			return ns.TestRun.ID, true
 		case "url":
-			return ns.Launch.URL, true
+			return ns.TestRun.URL, true
 		case "external_ref":
-			return ns.Launch.ExternalRef, true
+			return ns.TestRun.ExternalRef, true
 		case "title":
-			return ns.Launch.Title, true
+			return ns.TestRun.Title, true
 		}
 	case "props":
 		if v, ok := ns.Props[parts[1]]; ok {

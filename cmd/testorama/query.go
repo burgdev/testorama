@@ -15,17 +15,17 @@ import (
 	"github.com/burgdev/testorama/internal/cli"
 )
 
-// --- launches -------------------------------------------------------------
+// --- testruns -------------------------------------------------------------
 
-func testoLaunchesCmd(args []string) error {
-	fs := flag.NewFlagSet("testo launches", flag.ContinueOnError)
+func testoTestRunsCmd(args []string) error {
+	fs := flag.NewFlagSet("testo testruns", flag.ContinueOnError)
 	var env testoEnv
 	ui := testoCommon(fs, &env)
 	filter := fs.String("filter", "", "RSQL filter, e.g. 'verdict==failed' or 'external_ref==ci#42' or 'created=ge=<epoch-ms>'")
 	limit := fs.Int("limit", 50, "page size")
-	fs.Usage = usageWithExamples(fs, "testo launches [--filter RSQL] [--json]",
-		"testo testo launches --filter 'verdict==failed' --json",
-		"testo testo launches --limit 10")
+	fs.Usage = usageWithExamples(fs, "testo testruns [--filter RSQL] [--json]",
+		"testo testo testruns --filter 'verdict==failed' --json",
+		"testo testo testruns --limit 10")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
@@ -42,8 +42,8 @@ func testoLaunchesCmd(args []string) error {
 	q.Set("limit", strconv.Itoa(*limit))
 	q.Set("order", "created:desc")
 
-	var list launchList
-	raw, err := env.get(ctx, env.pathOf("/launches", q), &list, env.jsonOut)
+	var list testRunList
+	raw, err := env.get(ctx, env.pathOf("/testruns", q), &list, env.jsonOut)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func testoLaunchesCmd(args []string) error {
 		return nil
 	}
 
-	ui.Header("launches", "project "+env.project)
+	ui.Header("testruns", "project "+env.project)
 	rows := make([][]string, 0, len(list.Data))
 	for _, l := range list.Data {
 		title := l.Title
@@ -68,31 +68,31 @@ func testoLaunchesCmd(args []string) error {
 			fmtAgo(l.CreatedAt),
 		})
 	}
-	ui.Table([]string{"launch", "verdict", "life", "p/f/b/s/t", "flaky", "age"}, rows)
-	ui.Meta("%d of %d launches (counts: passed/failed/broken/skipped/total)", len(list.Data), list.Page.Total)
+	ui.Table([]string{"testrun", "verdict", "life", "p/f/b/s/t", "flaky", "age"}, rows)
+	ui.Meta("%d of %d testruns (counts: passed/failed/broken/skipped/total)", len(list.Data), list.Page.Total)
 	return nil
 }
 
-// --- launch <id> ----------------------------------------------------------
+// --- testrun <id> ----------------------------------------------------------
 
-func testoLaunchCmd(args []string) error {
-	fs := flag.NewFlagSet("testo launch", flag.ContinueOnError)
+func testoTestRunCmd(args []string) error {
+	fs := flag.NewFlagSet("testo testrun", flag.ContinueOnError)
 	var env testoEnv
 	ui := testoCommon(fs, &env)
-	withResults := fs.Bool("results", false, "also list the launch's results")
+	withResults := fs.Bool("results", false, "also list the testrun's results")
 	failedOnly := fs.Bool("failed-only", false, "with --results: only failed/broken rows")
 	args = reorderPositionals(fs, args)
-	fs.Usage = usageWithExamples(fs, "testo launch <id> [--results] [--failed-only] [--json]",
-		"testo testo launch l7f3 --results",
-		"testo testo launch l7f3 --results --failed-only --json")
+	fs.Usage = usageWithExamples(fs, "testo testrun <id> [--results] [--failed-only] [--json]",
+		"testo testo testrun l7f3 --results",
+		"testo testo testrun l7f3 --results --failed-only --json")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
 	if fs.NArg() != 1 {
-		return usageErr("testo launch: exactly one launch id is required")
+		return usageErr("testo testrun: exactly one testrun id is required")
 	}
 	if *failedOnly && !*withResults {
-		return usageErr("testo launch: --failed-only needs --results")
+		return usageErr("testo testrun: --failed-only needs --results")
 	}
 	if err := env.finish(); err != nil {
 		return err
@@ -101,13 +101,13 @@ func testoLaunchCmd(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
 	defer cancel()
 
-	// The detail endpoint wraps the launch in a {"data": …} envelope.
+	// The detail endpoint wraps the testrun in a {"data": …} envelope.
 	var detail struct {
-		Data launchFull `json:"data"`
+		Data testRunFull `json:"data"`
 	}
 	// raw whenever --json (the composite --results path needs BOTH raw
 	// documents; the typed decode only matters for the TTY render)
-	raw, err := env.get(ctx, env.pathOf("/launches/"+url.PathEscape(id), nil), &detail, env.jsonOut)
+	raw, err := env.get(ctx, env.pathOf("/testruns/"+url.PathEscape(id), nil), &detail, env.jsonOut)
 	if err != nil {
 		return err
 	}
@@ -122,26 +122,26 @@ func testoLaunchCmd(args []string) error {
 		}
 		q.Set("limit", "500")
 		var results resultList
-		rawResults, err := env.get(ctx, env.pathOf("/launches/"+url.PathEscape(id)+"/results", q), &results, env.jsonOut)
+		rawResults, err := env.get(ctx, env.pathOf("/testruns/"+url.PathEscape(id)+"/results", q), &results, env.jsonOut)
 		if err != nil {
 			return err
 		}
 		if env.jsonOut {
-			// stable composite schema: {"launch": …, "results": …}, both
+			// stable composite schema: {"testrun": …, "results": …}, both
 			// verbatim API documents. When the 500-row cap hit, the composite
 			// gains truncated:true + the server's total — a caller must not
 			// mistake the capped page for the full result list.
 			capped := len(results.Data) == 500 || results.Page.Total > int64(len(results.Data))
 			if capped {
-				fmt.Fprintf(ui.Writer(), `{"launch":%s,"results":%s,"truncated":true,"total":%d}`+"\n",
+				fmt.Fprintf(ui.Writer(), `{"testrun":%s,"results":%s,"truncated":true,"total":%d}`+"\n",
 					stringOrEmpty(raw), stringOrEmpty(rawResults), results.Page.Total)
 			} else {
-				fmt.Fprintf(ui.Writer(), `{"launch":%s,"results":%s}`+"\n",
+				fmt.Fprintf(ui.Writer(), `{"testrun":%s,"results":%s}`+"\n",
 					stringOrEmpty(raw), stringOrEmpty(rawResults))
 			}
 			return nil
 		}
-		ui.Header("launch "+truncate(id, 12), lv.ExternalRef)
+		ui.Header("testrun "+truncate(id, 12), lv.ExternalRef)
 		ui.Line("verdict %s  lifecycle %s  %s", ui.Status(lv.Verdict), ui.Status(lv.Lifecycle),
 			ui.CountsLine(cliCounts(lv.Counts)))
 		ui.Meta("created %s · finished %s · finish_reason %s",
@@ -173,7 +173,7 @@ func testoLaunchCmd(args []string) error {
 		env.writeRaw(raw)
 		return nil
 	}
-	ui.Header("launch "+truncate(id, 12), lv.ExternalRef)
+	ui.Header("testrun "+truncate(id, 12), lv.ExternalRef)
 	ui.Line("verdict %s   lifecycle %s", ui.Status(lv.Verdict), ui.Status(lv.Lifecycle))
 	ui.Line("counters %s", ui.CountsLine(cliCounts(lv.Counts)))
 	ui.Meta("created %s · first result %s · finished %s",
@@ -220,7 +220,7 @@ func testoCasesCmd(args []string) error {
 	q.Set("limit", strconv.Itoa(*limit))
 
 	var list caseList
-	raw, err := env.get(ctx, env.pathOf("/cases", q), &list, env.jsonOut)
+	raw, err := env.get(ctx, env.pathOf("/testcases", q), &list, env.jsonOut)
 	if err != nil {
 		return err
 	}
@@ -229,7 +229,7 @@ func testoCasesCmd(args []string) error {
 		return nil
 	}
 
-	ui.Header("cases", "project "+env.project)
+	ui.Header("testcases", "project "+env.project)
 	rows := make([][]string, 0, len(list.Data))
 	for _, c := range list.Data {
 		name := c.FullName
@@ -285,7 +285,7 @@ func testoCaseCmd(args []string) error {
 			// re-fetch verbatim for --json (resolveCase decoded a typed view)
 			q := url.Values{}
 			q.Set("filter", "id=="+rsqlValue(c.ID))
-			raw, err := env.get(ctx, env.pathOf("/cases", q), nil, true)
+			raw, err := env.get(ctx, env.pathOf("/testcases", q), nil, true)
 			if err != nil {
 				return err
 			}
@@ -310,7 +310,7 @@ func testoCaseCmd(args []string) error {
 	q.Set("limit", "500")
 
 	var list resultList
-	raw, err := env.get(ctx, env.pathOf("/cases/"+url.PathEscape(c.ID)+"/results", q), &list, env.jsonOut)
+	raw, err := env.get(ctx, env.pathOf("/testcases/"+url.PathEscape(c.ID)+"/results", q), &list, env.jsonOut)
 	if err != nil {
 		return err
 	}
@@ -646,13 +646,13 @@ func testoPropertiesCmd(args []string) error {
 		return nil
 	}
 	if *keysOnly {
-		ui.Header("launch properties", "project "+env.project)
+		ui.Header("testrun properties", "project "+env.project)
 		for _, p := range list.Data {
 			ui.Line("%s", p.Key)
 		}
 		return nil
 	}
-	ui.Header("launch properties", "project "+env.project)
+	ui.Header("testrun properties", "project "+env.project)
 	rows := make([][]string, 0, len(list.Data))
 	for _, p := range list.Data {
 		var vals []string
@@ -662,11 +662,11 @@ func testoPropertiesCmd(args []string) error {
 		rows = append(rows, []string{
 			p.Key,
 			strconv.FormatInt(p.Distinct, 10),
-			strconv.FormatInt(p.Launches, 10),
+			strconv.FormatInt(p.TestRuns, 10),
 			truncate(joinVals(vals), 44),
 		})
 	}
-	ui.Table([]string{"key", "distinct", "launches", "top values"}, rows)
+	ui.Table([]string{"key", "distinct", "testruns", "top values"}, rows)
 	return nil
 }
 

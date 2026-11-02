@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Demo seed for the web UI (openspec: add-ui-shell — FIX R5).
 #
-# What went wrong before: the demo launches were seeded ad-hoc with a
+# What went wrong before: the demo test runs were seeded ad-hoc with a
 # `live` lifecycle AND a 14-month-old ended_at (10316h "durations"). A live
-# launch's ended_at is "last result seen", never "launch over" — seeded
+# test run's ended_at is "last result seen", never "test run over" — seeded
 # correctly that means SECONDS, not months.
 #
 # This script seeds through the public API (same wire the CLI uses):
-#   ci-nightly#1..3   finished lanes; #1 has title≠ref (two-line launch
+#   ci-nightly#1..3   finished lanes; #1 has title≠ref (two-line test run
 #                     cell), #2 title=ref (single line), #3 all-pass
 #   live-run-43       finished, mixed counters
 #   live-run-44/45    LIVE — created seconds ago, results seconds old,
@@ -45,18 +45,18 @@ fi
 curl -sf "$BASE/healthz" >/dev/null || { echo "seed: demo server not reachable at $BASE — run: just demo-serve" >&2; exit 1; }
 
 # --- repair: legacy rows claiming live with an ancient end ----------------
-# ended_at on a live launch is fine (last result), ended months ago is not.
+# ended_at on a live test run is fine (last result), ended months ago is not.
 python3 - "$DB" <<'PY'
 import sqlite3, sys, time
 db = sqlite3.connect(sys.argv[1], timeout=5)
 now = int(time.time() * 1000)
 n = db.execute(
-    "UPDATE launches SET lifecycle='finished', finish_reason=COALESCE(finish_reason,'explicit') "
+    "UPDATE testruns SET lifecycle='finished', finish_reason=COALESCE(finish_reason,'explicit') "
     "WHERE lifecycle='live' AND ended_at IS NOT NULL AND ended_at < ?", (now - 3_600_000,)
 ).rowcount
 db.commit()
 if n:
-    print(f"seed: repaired {n} stale live launch(es) → finished (their data already claimed an end)")
+    print(f"seed: repaired {n} stale live test run(s) → finished (their data already claimed an end)")
 PY
 
 # --- seed -----------------------------------------------------------------
@@ -78,11 +78,11 @@ NOW=$(date +%s000)
 H3600=3600000; H2400=2400000; H1500=1500000; M10=600000; S50=50000; S20=20000
 post() { curl -s -o /tmp/seed-resp.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$@"; }
 
-# create_launch <ref> <title> → echoes launch id; rc 0 if newly created
-create_launch() {
+# create_testrun <ref> <title> → echoes test run id; rc 0 if newly created
+create_testrun() {
   local code
-  code=$(post -d "{\"external_ref\":\"$1\",\"title\":\"$2\"}" "$BASE/api/v1/projects/$PROJECT/launches")
-  # create answers the raw launch view (not an envelope) — handle both
+  code=$(post -d "{\"external_ref\":\"$1\",\"title\":\"$2\"}" "$BASE/api/v1/projects/$PROJECT/testruns")
+  # create answers the raw test run view (not an envelope) — handle both
   python3 -c "
 import json
 d = json.load(open('/tmp/seed-resp.json'))
@@ -92,14 +92,14 @@ print((d.get('data') or d)['id'])" > /tmp/seed-id
 
 seed_lane() { # <ref> <title> <start_ms> <finish?:explicit|live> <results...>
   local ref="$1" title="$2" start="$3" finish="$4"; shift 4
-  if ! create_launch "$ref" "$title"; then
+  if ! create_testrun "$ref" "$title"; then
     say "$ref already exists — skipping"
     return
   fi
   local lid; lid=$(cat /tmp/seed-id)
-  post -d "$(mk_results "$start" "$@")" "$BASE/api/v1/projects/$PROJECT/launches/$lid/results" >/dev/null
+  post -d "$(mk_results "$start" "$@")" "$BASE/api/v1/projects/$PROJECT/testruns/$lid/results" >/dev/null
   if [ "$finish" = explicit ]; then
-    post -d '{"finish_reason":"explicit"}' "$BASE/api/v1/projects/$PROJECT/launches/$lid/finish" >/dev/null
+    post -d '{"finish_reason":"explicit"}' "$BASE/api/v1/projects/$PROJECT/testruns/$lid/finish" >/dev/null
   fi
   say "$ref seeded ($([ "$finish" = explicit ] && echo finished || echo live))"
   LAST_CREATED_REF="$ref"
@@ -138,7 +138,7 @@ sys.stderr.write(f'seed: screenshot {len(png)} bytes\n')
 PY
 }
 
-attach_screenshot() { # <launch-id> <result-name> <start_ms> <duration_ms> <message>
+attach_screenshot() { # <testrun-id> <result-name> <start_ms> <duration_ms> <message>
   local lid="$1" name="$2" start="$3" dur="$4" msg="$5"
   local tmp; tmp=$(mktemp -d)
   gen_shot_png "$tmp/screenshot.png" 2>/dev/null
@@ -156,7 +156,7 @@ EOF
   code=$(curl -s -o /tmp/seed-resp.json -w '%{http_code}' \
     -F "result=@$tmp/result.json;filename=screenshot-retry-result.json;type=application/json" \
     -F "shot=@$tmp/screenshot.png;filename=screenshot.png;type=image/png" \
-    "$BASE/api/v1/projects/$PROJECT/launches/$lid/results")
+    "$BASE/api/v1/projects/$PROJECT/testruns/$lid/results")
   rm -rf "$tmp"
   if [ "$code" = 200 ] && grep -q 'screenshot-retry-result.json' /tmp/seed-resp.json; then
     say "screenshot attached to $name (failed retry, real ~20KB PNG)"
@@ -194,4 +194,4 @@ seed_lane "live-run-44" "" $((NOW - S50)) live \
 seed_lane "live-run-45" "Python demo suite" $((NOW - S20)) live \
   "test_login:passed:2100" "test_checkout:$B:5400" "test_report:passed:1300"
 
-say "done — browse $BASE/p/$PROJECT/launches"
+say "done — browse $BASE/p/$PROJECT/testruns"

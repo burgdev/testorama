@@ -180,7 +180,7 @@ func (r *Registry) Jobs() []Job {
 	return out
 }
 
-// Start launches one goroutine per job with an in-process interval; jobs
+// Start testRuns one goroutine per job with an in-process interval; jobs
 // with Interval 0 (CLI-only) are skipped. Every tick goes through the DB
 // lease, so any number of workers may run Start concurrently — exactly one
 // executes each job. RunOnStart boot passes are staggered: the
@@ -354,9 +354,9 @@ func (r *Registry) recordRun(ctx context.Context, name, outcome string, dur time
 	}
 	e := events.New(events.JobFinished, "", "", summary)
 	if _, err := r.d.Write.ExecContext(ctx, r.d.Rebind(`
-		INSERT INTO event_outbox (id, event_type, project_id, launch_id, actor, payload, created_at)
+		INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		e.ID, e.Type, e.ProjectID, e.LaunchID, e.Actor, payload, e.CreatedAt); err != nil {
+		e.ID, e.Type, e.ProjectID, e.TestRunID, e.Actor, payload, e.CreatedAt); err != nil {
 		r.log.Error("job: event write failed", "job", name, "err", err.Error())
 	}
 	newVal := string(payload)

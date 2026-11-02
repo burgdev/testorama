@@ -169,7 +169,7 @@ func (e *triageEnv) del(t *testing.T, url string) (int, map[string]any) {
 }
 
 // uploadResult POSTs one allure2-shaped result JSON to the batch lane
-// (a unique X-Launch-Ref makes each upload its own launch).
+// (a unique X-Testrun-Ref makes each upload its own testRun).
 func (e *triageEnv) uploadResult(t *testing.T, result map[string]any, hdr map[string]string) (int, map[string]any) {
 	t.Helper()
 	raw, err := json.Marshal(result)
@@ -182,7 +182,7 @@ func (e *triageEnv) uploadResult(t *testing.T, result map[string]any, hdr map[st
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Launch-Ref", mstr(t, result, "uuid"))
+	req.Header.Set("X-Testrun-Ref", mstr(t, result, "uuid"))
 	for k, v := range hdr {
 		req.Header.Set(k, v)
 	}
@@ -274,7 +274,7 @@ func mnum(t *testing.T, m map[string]any, key string) float64 {
 func TestTriageFailureToDefectLifecycleE2E(t *testing.T) {
 	e := newTriageEnv(t, nil, nil)
 
-	// Two failing cases in launch 1 (distinct signatures).
+	// Two failing cases in testRun 1 (distinct signatures).
 	if code, body := e.upload(t, failedResult("f1000000-0000-0000-0000-000000000001",
 		"hist-checkout", "ShopTests.guest can check out", msgDeclined, traceDeclined(42))); code != 200 {
 		t.Fatalf("upload 1: %d %v", code, body)
@@ -343,7 +343,7 @@ func TestTriageFailureToDefectLifecycleE2E(t *testing.T) {
 	}
 	caseID := mstr(t, links[0].(map[string]any), "caseId")
 	eventually(t, "case muted in case view", func() bool {
-		code, cb := e.get(t, "/api/v1/projects/proj/cases", nil)
+		code, cb := e.get(t, "/api/v1/projects/proj/testcases", nil)
 		if code != 200 {
 			return false
 		}
@@ -360,7 +360,7 @@ func TestTriageFailureToDefectLifecycleE2E(t *testing.T) {
 		t.Fatalf("mutes for case: %d %v", code, mb)
 	}
 
-	// Recurring failure (launch 2, same signature under noise: different
+	// Recurring failure (testRun 2, same signature under noise: different
 	// line numbers/uuid) → attaches to the defect, no new suggestion.
 	if code, ub := e.upload(t, failedResult("f2000000-0000-0000-0000-000000000001",
 		"hist-checkout", "ShopTests.guest can check out", msgDeclined+"\nretry 2 of 5 after 900ms", traceDeclined(99))); code != 200 {
@@ -389,7 +389,7 @@ func TestTriageFailureToDefectLifecycleE2E(t *testing.T) {
 		return code == 200 && len(mb["data"].([]any)) == 0
 	})
 	eventually(t, "case view unmuted", func() bool {
-		code, cb := e.get(t, "/api/v1/projects/proj/cases", nil)
+		code, cb := e.get(t, "/api/v1/projects/proj/testcases", nil)
 		if code != 200 {
 			return false
 		}
@@ -451,7 +451,7 @@ func TestTriageScopeSuggestionNoSilentAction(t *testing.T) {
 	}
 
 	// Manual defect, known, scoped to nightly branches via RSQL over
-	// launch props (no fingerprint — scope-only defect).
+	// testRun props (no fingerprint — scope-only defect).
 	code, body := e.post(t, "/api/v1/projects/proj/defects", map[string]any{
 		"title": "nightly infra flakiness", "scopes": []string{"rsql:branch==nightly"},
 	}, nil)
@@ -465,7 +465,7 @@ func TestTriageScopeSuggestionNoSilentAction(t *testing.T) {
 	}
 	defectID := mstr(t, body["data"].(map[string]any), "id")
 
-	// A failing nightly result: the launch carries branch=nightly via
+	// A failing nightly result: the testRun carries branch=nightly via
 	// environment.properties riding the multipart batch.
 	res := failedResult("s1000000-0000-0000-0000-000000000001", "hist-nightly-a",
 		"Nightly.replication works", "connection refused", "ConnectionRefusedError: connect ECONNREFUSED 10.0.0.5:5432")
@@ -518,12 +518,12 @@ func TestTriageScopeSuggestionNoSilentAction(t *testing.T) {
 	})
 }
 
-// uploadMultipart posts files with a launch ref (props ride along).
-func (e *triageEnv) uploadMultipart(t *testing.T, files map[string][]byte, launchRef string) (int, map[string]any) {
+// uploadMultipart posts files with a testRun ref (props ride along).
+func (e *triageEnv) uploadMultipart(t *testing.T, files map[string][]byte, testRunRef string) (int, map[string]any) {
 	t.Helper()
 	body, ct := multipartBody(t, files)
 	req, err := http.NewRequest(http.MethodPost,
-		e.ts.URL+"/api/v1/projects/proj/uploads?launch_ref="+launchRef, bytes.NewReader(body))
+		e.ts.URL+"/api/v1/projects/proj/uploads?testrun_ref="+testRunRef, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -639,7 +639,7 @@ func TestTriagePrefillLinksCarryMarkers(t *testing.T) {
   body: |
     {test.message|first_line}
     Fingerprint: {defect.fingerprint}
-    Launch: {launch.url}
+    TestRun: {testrun.url}
   url: "https://gitlab.example/group/acme/-/issues/new?issue[title]={title}&issue[description]={body}"
 - name: board
   scope: test
@@ -651,7 +651,7 @@ func TestTriagePrefillLinksCarryMarkers(t *testing.T) {
 	e := newTriageEnvRaw(t, func(c *config.Config) { c.BaseURL = "https://testorama.example" }, nil, dir)
 
 	// A failing result + a confirmed defect give every namespace content.
-	// The launch carries branch=main so the props namespace substitutes.
+	// The testRun carries branch=main so the props namespace substitutes.
 	pfRes := failedResult("p1000000-0000-0000-0000-000000000001",
 		"hist-prefill", "ShopTests.prefill target", msgDeclined, traceDeclined(3))
 	pfRaw, _ := json.Marshal(pfRes)
@@ -679,7 +679,7 @@ func TestTriagePrefillLinksCarryMarkers(t *testing.T) {
 
 	// Defect-scoped render: marker injected, namespaces substituted,
 	// title/body URL-encoded into the new-issue URL.
-	code, pb := e.get(t, "/api/v1/projects/proj/cases/"+caseID+"/prefill?template=gitlab&defect="+defectID, nil)
+	code, pb := e.get(t, "/api/v1/projects/proj/testcases/"+caseID+"/prefill?template=gitlab&defect="+defectID, nil)
 	if code != 200 {
 		t.Fatalf("prefill: %d %v", code, pb)
 	}
@@ -698,8 +698,8 @@ func TestTriagePrefillLinksCarryMarkers(t *testing.T) {
 	if !strings.Contains(bodyTxt, "Fingerprint: ") {
 		t.Errorf("defect.fingerprint not substituted: %q", bodyTxt)
 	}
-	if !strings.Contains(bodyTxt, "https://testorama.example/launches/") {
-		t.Errorf("launch.url not substituted: %q", bodyTxt)
+	if !strings.Contains(bodyTxt, "https://testorama.example/testruns/") {
+		t.Errorf("testrun.url not substituted: %q", bodyTxt)
 	}
 	urlOut := mstr(t, pd, "url")
 	if !strings.HasPrefix(urlOut, "https://gitlab.example/group/acme/-/issues/new?") {
@@ -710,7 +710,7 @@ func TestTriagePrefillLinksCarryMarkers(t *testing.T) {
 	}
 
 	// Test-scoped render works without a defect and injects no marker.
-	code, pb2 := e.get(t, "/api/v1/projects/proj/cases/"+caseID+"/prefill?template=board", nil)
+	code, pb2 := e.get(t, "/api/v1/projects/proj/testcases/"+caseID+"/prefill?template=board", nil)
 	if code != 200 {
 		t.Fatalf("prefill board: %d %v", code, pb2)
 	}
@@ -719,7 +719,7 @@ func TestTriagePrefillLinksCarryMarkers(t *testing.T) {
 	}
 
 	// Defect-scope template without ?defect= is a 400 with guidance.
-	code, eb := e.get(t, "/api/v1/projects/proj/cases/"+caseID+"/prefill?template=gitlab", nil)
+	code, eb := e.get(t, "/api/v1/projects/proj/testcases/"+caseID+"/prefill?template=gitlab", nil)
 	if code != 400 {
 		t.Fatalf("defect-scope without defect: want 400, got %d %v", code, eb)
 	}
@@ -962,7 +962,7 @@ func TestTriageConsumerCatchUpAfterRestart(t *testing.T) {
 		raw, _ := json.Marshal(failedResult(uuid, hist, name, msg, msg+"\n    at X (x.ts:1)"))
 		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/projects/proj/uploads", bytes.NewReader(raw))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Launch-Ref", uuid)
+		req.Header.Set("X-Testrun-Ref", uuid)
 		resp, err := ts.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -1048,7 +1048,7 @@ func TestTriagePrefillPrunedCaseVsMissingCase(t *testing.T) {
 
 	// Case exists, results gone → 200 with the case fields and empty
 	// result fields (never a 404, never a crash on NULL scan).
-	code, pb := e.get(t, "/api/v1/projects/proj/cases/"+caseID+"/prefill?template=board", nil)
+	code, pb := e.get(t, "/api/v1/projects/proj/testcases/"+caseID+"/prefill?template=board", nil)
 	if code != 200 {
 		t.Fatalf("prefill on pruned case: want 200, got %d %v", code, pb)
 	}
@@ -1063,7 +1063,7 @@ func TestTriagePrefillPrunedCaseVsMissingCase(t *testing.T) {
 	}
 
 	// A case that never existed → 404 with the case-not-found code.
-	code, eb := e.get(t, "/api/v1/projects/proj/cases/doesnotexist/prefill?template=board", nil)
+	code, eb := e.get(t, "/api/v1/projects/proj/testcases/doesnotexist/prefill?template=board", nil)
 	if code != 404 {
 		t.Fatalf("missing case: want 404, got %d %v", code, eb)
 	}
@@ -1090,7 +1090,7 @@ func TestTriagePrefillValueCannotInjectURLStructure(t *testing.T) {
 	eventually(t, "suggestion", func() bool { return len(e.queueSuggestions(t, "open")) == 1 })
 	caseID := mstr(t, e.queueSuggestions(t, "open")[0], "caseId")
 
-	code, pb := e.get(t, "/api/v1/projects/proj/cases/"+caseID+"/prefill?template=inject", nil)
+	code, pb := e.get(t, "/api/v1/projects/proj/testcases/"+caseID+"/prefill?template=inject", nil)
 	if code != 200 {
 		t.Fatalf("prefill: %d %v", code, pb)
 	}

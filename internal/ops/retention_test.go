@@ -22,7 +22,7 @@ func TestLadderValidate(t *testing.T) {
 	}{
 		{"large after attachments", func(l *Ladder) { l.AttachmentsLargeDays = 31 }},
 		{"raw passed after failed", func(l *Ladder) { l.RawPassedDays = 200 }},
-		{"launch before failed+grace", func(l *Ladder) { l.LaunchDays = 100 }},
+		{"testRun before failed+grace", func(l *Ladder) { l.TestRunDays = 100 }},
 		{"zero day", func(l *Ladder) { l.AttachmentsDays = 0 }},
 		{"zero large size", func(l *Ladder) { l.LargeSizeBytes = 0 }},
 	}
@@ -232,7 +232,7 @@ func TestResolveRetentionProjectLadder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := view.LadderFor("short"); got.AttachmentsDays != 10 || got.LaunchDays != DefaultLadder().LaunchDays {
+	if got := view.LadderFor("short"); got.AttachmentsDays != 10 || got.TestRunDays != DefaultLadder().TestRunDays {
 		t.Fatalf("project override must only replace set keys: %+v", got)
 	}
 	if view.LadderFor("other") != DefaultLadder() {

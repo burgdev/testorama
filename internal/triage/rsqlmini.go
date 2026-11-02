@@ -7,10 +7,10 @@ import (
 )
 
 // Minimal RSQL-over-props evaluator for defect scopes (spec 12 matching
-// order step 2: "RSQL query over launch props"). The query surface mirrors
+// order step 2: "RSQL query over testRun props"). The query surface mirrors
 // the read API's RSQL subset (spec 04 operators) but evaluates in Go
-// against one launch's property map — internal/query compiles filters to
-// SQL for launch lists and is a different, unexported engine; scopes need
+// against one testRun's property map — internal/query compiles filters to
+// SQL for testRun lists and is a different, unexported engine; scopes need
 // point evaluation, not list filtering.
 //
 // Grammar: comparisons joined by ";" (AND) or "," (OR), parentheses for
@@ -122,8 +122,8 @@ func compareVals(a, b, op string) bool {
 	return false
 }
 
-// MatchProps parses an RSQL expression over launch properties and
-// evaluates it against one launch's props (nil/empty props only match
+// MatchProps parses an RSQL expression over testRun properties and
+// evaluates it against one testRun's props (nil/empty props only match
 // =out= comparisons and disjunctions resolving to them).
 func MatchProps(expr string, props map[string]string) (bool, error) {
 	node, err := parsePropExpr(expr)

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// ShellOptions carries the per-launch values injected into the synthesized
+// ShellOptions carries the per-testRun values injected into the synthesized
 // shell's window.allureReportOptions (the same keys the Allure 3 CLI writes
 // at report-generation time; branding slots per spec 06: reportName/logo/
 // theme applied here, at serve time).
@@ -13,11 +13,11 @@ type ShellOptions struct {
 	ReportName  string
 	CacheKey    string // snapshot ETag — the shell's bustCache param
 	CreatedAt   int64
-	ReportUUID  string // launch id
+	ReportUUID  string // testRun id
 	Start       int64
 	Stop        int64
 	Duration    int64
-	ExecutorURL string // launch property build.url, when present
+	ExecutorURL string // testRun property build.url, when present
 	Executor    string // executor.name / build.name
 	BuildOrder  int64  // build.order (0 = absent)
 
@@ -82,7 +82,7 @@ func ShellHTML(o ShellOptions) []byte {
 }
 
 // baseHrefScript pins relative fetches to the shell's directory so the
-// viewer works mounted under /report-viewer/{launchId}/ (verbatim from the
+// viewer works mounted under /testruns/{testRunId}/ (verbatim from the
 // CLI template, plus the CSP nonce attribute — see ShellOptions.Nonce).
 func baseHrefScript(nonce string) string {
 	return "  <script" + nonce + ">\n" +

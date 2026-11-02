@@ -40,7 +40,7 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 	m.HandleFunc("DELETE "+p+"/mutes/{id}", s.handleMutesLift)
 
 	m.HandleFunc("GET "+p+"/links", s.handleLinksList)
-	m.HandleFunc("GET "+p+"/cases/{case}/prefill", s.handlePrefill)
+	m.HandleFunc("GET "+p+"/testcases/{case}/prefill", s.handlePrefill)
 }
 
 func actorOf(r *http.Request) string {
@@ -385,7 +385,7 @@ func (s *Server) handlePrefill(w http.ResponseWriter, r *http.Request) {
 }
 
 // prefillNS assembles the substitution namespaces from the case's latest
-// result (default) or ?launch=, plus the optional ?defect=.
+// result (default) or ?testRun=, plus the optional ?defect=.
 func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError) {
 	project, caseID := r.PathValue("project"), r.PathValue("case")
 	ctx := r.Context()
@@ -405,34 +405,34 @@ func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError)
 	}
 	// Latest retained result (retry-aware: is_latest=1); absent → zero
 	// fields — the render proceeds on the case alone.
-	var resultID, status, message, resultLaunch string
+	var resultID, status, message, resultTestRun string
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT r.id, r.status, r.message, r.launch_id FROM test_results r
+		`SELECT r.id, r.status, r.message, r.testrun_id FROM test_results r
 			 WHERE r.case_id = ? AND r.is_latest = 1
 			 ORDER BY COALESCE(r.created_at, 0) DESC LIMIT 1`),
-		caseID).Scan(&resultID, &status, &message, &resultLaunch); err == nil {
+		caseID).Scan(&resultID, &status, &message, &resultTestRun); err == nil {
 		_ = resultID // namespaces only need status/message here
 		ns.Test.Status, ns.Test.Message = status, message
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, asAPIErr(err)
 	}
-	// An explicit ?launch= wins over the result's own launch.
-	launchID := r.URL.Query().Get("launch")
-	if launchID == "" {
-		launchID = resultLaunch
+	// An explicit ?testRun= wins over the result's own testRun.
+	testRunID := r.URL.Query().Get("testrun")
+	if testRunID == "" {
+		testRunID = resultTestRun
 	}
-	if launchID != "" {
+	if testRunID != "" {
 		l := struct {
 			ID          string
 			URL         string
 			ExternalRef string
 			Title       string
-		}{ID: launchID, URL: s.launchURL(launchID)}
+		}{ID: testRunID, URL: s.testRunURL(testRunID)}
 		_ = s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT COALESCE(external_ref,''), COALESCE(title,'') FROM launches WHERE id = ?`),
-			launchID).Scan(&l.ExternalRef, &l.Title)
-		ns.Launch = &l
-		ns.Props = triage.LaunchProps(ctx, s.db.Read, s.db.Rebind, launchID)
+			`SELECT COALESCE(external_ref,''), COALESCE(title,'') FROM testruns WHERE id = ?`),
+			testRunID).Scan(&l.ExternalRef, &l.Title)
+		ns.TestRun = &l
+		ns.Props = triage.TestRunProps(ctx, s.db.Read, s.db.Rebind, testRunID)
 	}
 	if d := r.URL.Query().Get("defect"); d != "" {
 		def, _, _, _, _, derr := s.tri.GetDefect(ctx, project, d)
@@ -451,12 +451,12 @@ func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError)
 	return &ns, nil
 }
 
-func (s *Server) launchURL(id string) string {
+func (s *Server) testRunURL(id string) string {
 	base := s.cfg.BaseURL
 	for len(base) > 0 && base[len(base)-1] == '/' {
 		base = base[:len(base)-1]
 	}
-	return base + "/launches/" + id
+	return base + "/testruns/" + id
 }
 
 // --- helpers -----------------------------------------------------------------------

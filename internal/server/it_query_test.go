@@ -1,7 +1,7 @@
 // Integration tests for the query API (spec 04) against the real server +
 // SQLite: RSQL semantics matrix (incl. negation-absent and type coercion),
 // guard rails, cursors, group_by, facets, suggest, saved filters, CSV export
-// and the launch ?since= ETag delta. Fixtures reuse the ingest testdata.
+// and the testRun ?since= ETag delta. Fixtures reuse the ingest testdata.
 package server_test
 
 import (
@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -25,27 +26,27 @@ import (
 
 // --- seeding helpers ------------------------------------------------------------
 
-// seedLaunch uploads the full allure2 fixture (environment.properties +
+// seedTestRun uploads the full allure2 fixture (environment.properties +
 // executor.json included) as one batch; live controls ?live=1.
-func seedLaunch(t *testing.T, e *env, project, ref string, live bool) string {
+func seedTestRun(t *testing.T, e *env, project, ref string, live bool) string {
 	t.Helper()
 	u := "/api/v1/projects/" + project + "/uploads"
 	if live {
 		u += "?live=1"
 	}
-	resp, body := e.postMultipart(t, u, allureFixture(t), map[string]string{"X-Launch-Ref": ref})
+	resp, body := e.postMultipart(t, u, allureFixture(t), map[string]string{"X-Testrun-Ref": ref})
 	if resp.StatusCode != 200 {
 		t.Fatalf("seed upload %s: status %d body %v", ref, resp.StatusCode, body)
 	}
-	id, _ := body["launchId"].(string)
+	id, _ := body["testrunId"].(string)
 	if id == "" {
-		t.Fatalf("no launchId in %v", body)
+		t.Fatalf("no testRunId in %v", body)
 	}
 	return id
 }
 
 // minimalFixture is the result set without environment.properties or
-// executor.json — no launch properties at all (negation-absent fixture).
+// executor.json — no testRun properties at all (negation-absent fixture).
 func minimalFixture(t *testing.T) map[string][]byte {
 	t.Helper()
 	files := allureFixture(t)
@@ -70,18 +71,18 @@ func uploadFiles(t *testing.T, e *env, url string, files map[string][]byte, hdr 
 	return body
 }
 
-// directLaunch inserts a launch row directly (paging/guard fixtures).
-func directLaunch(t *testing.T, e *env, project string, i int, created int64, failed int64) string {
+// directTestRun inserts a testRun row directly (paging/guard fixtures).
+func directTestRun(t *testing.T, e *env, project string, i int, created int64, failed int64) string {
 	t.Helper()
 	id := fmt.Sprintf("lc_%s_%04d", project, i)
 	ref := fmt.Sprintf("cur-%d", i)
 	_, err := e.dbh.Write.ExecContext(context.Background(),
-		`INSERT INTO launches (id, project_id, external_ref, lifecycle, verdict,
+		`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict,
 			created_at, cnt_failed, cnt_total)
 		VALUES (?, ?, ?, 'finished', 'failed', ?, ?, 1)`,
 		id, project, ref, created, failed)
 	if err != nil {
-		t.Fatalf("direct launch: %v", err)
+		t.Fatalf("direct testRun: %v", err)
 	}
 	return id
 }
@@ -151,11 +152,11 @@ func eqRefs(t *testing.T, got []string, want ...string) {
 
 func TestQueryRSQLMatrix(t *testing.T) {
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "acme", "ci-tests#42", false) // A: finished, properties
-	seedLaunch(t, e, "acme", "ci-tests#43", true)  // B: live, same properties
-	// C: no launch properties at all (negation-absent fixture)
+	seedTestRun(t, e, "acme", "ci-tests#42", false) // A: finished, properties
+	seedTestRun(t, e, "acme", "ci-tests#43", true)  // B: live, same properties
+	// C: no testRun properties at all (negation-absent fixture)
 	uploadFiles(t, e, "/api/v1/projects/acme/uploads?live=1",
-		minimalFixture(t), map[string]string{"X-Launch-Ref": "bare-1"})
+		minimalFixture(t), map[string]string{"X-Testrun-Ref": "bare-1"})
 
 	cases := []struct {
 		filter string
@@ -188,7 +189,7 @@ func TestQueryRSQLMatrix(t *testing.T) {
 		{"flaky==1", []string{"ci-tests#42", "ci-tests#43", "bare-1"}},
 	}
 	for _, c := range cases {
-		path := "/api/v1/projects/acme/launches?limit=50&filter=" + url.QueryEscape(c.filter)
+		path := "/api/v1/projects/acme/testruns?limit=50&filter=" + url.QueryEscape(c.filter)
 		status, _, body := getJSON(t, e, path)
 		if status != 200 {
 			t.Errorf("filter %q: status %d body %v", c.filter, status, body)
@@ -199,7 +200,7 @@ func TestQueryRSQLMatrix(t *testing.T) {
 
 	// Date-range sugar composes with the filter.
 	status, _, body := getJSON(t, e,
-		"/api/v1/projects/acme/launches?start_from=2025-12-31&start_to=2025-12-31")
+		"/api/v1/projects/acme/testruns?start_from=2025-12-31&start_to=2025-12-31")
 	if status != 200 || len(listItems(t, body)) != 3 {
 		t.Errorf("start_from/to: status %d items %v", status, body)
 	}
@@ -207,13 +208,13 @@ func TestQueryRSQLMatrix(t *testing.T) {
 
 func TestQueryRSQLMalformed(t *testing.T) {
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "acme", "r1", false)
+	seedTestRun(t, e, "acme", "r1", false)
 	for _, f := range []string{
 		"platform==", "platform=xx=1", "(platform==linux", "platform==in=(a,b)",
 		"lifecycle==exploded", "verdict==green", "failed==many", "start=in=(2026-01-01)",
 		"platform==a b", "'oops",
 	} {
-		status, _, body := getJSON(t, e, "/api/v1/projects/acme/launches?filter="+url.QueryEscape(f))
+		status, _, body := getJSON(t, e, "/api/v1/projects/acme/testruns?filter="+url.QueryEscape(f))
 		if status != 400 {
 			t.Errorf("filter %q: want 400, got %d (%v)", f, status, body)
 			continue
@@ -223,7 +224,7 @@ func TestQueryRSQLMalformed(t *testing.T) {
 		}
 	}
 	// Parser detail: token + position.
-	_, _, body := getJSON(t, e, "/api/v1/projects/acme/launches?filter="+url.QueryEscape("platform=xx=1"))
+	_, _, body := getJSON(t, e, "/api/v1/projects/acme/testruns?filter="+url.QueryEscape("platform=xx=1"))
 	msg, _ := body["message"].(string)
 	if !strings.Contains(msg, "position") {
 		t.Errorf("malformed filter message lacks position detail: %q", msg)
@@ -234,10 +235,10 @@ func TestQueryRSQLMalformed(t *testing.T) {
 
 func TestQueryGuards(t *testing.T) {
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "acme", "g1", false)
+	seedTestRun(t, e, "acme", "g1", false)
 
 	// Deep offset → 400 with cursor guidance.
-	status, _, body := getJSON(t, e, "/api/v1/projects/acme/launches?offset=100001")
+	status, _, body := getJSON(t, e, "/api/v1/projects/acme/testruns?offset=100001")
 	if status != 400 {
 		t.Fatalf("deep offset: want 400, got %d", status)
 	}
@@ -250,7 +251,7 @@ func TestQueryGuards(t *testing.T) {
 	for i := range vals {
 		vals[i] = "v"
 	}
-	status, _, body = getJSON(t, e, "/api/v1/projects/acme/launches?filter="+
+	status, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns?filter="+
 		url.QueryEscape("branch=in=("+strings.Join(vals, ",")+")"))
 	if status != 413 {
 		t.Fatalf("huge in-list: want 413, got %d (%v)", status, body)
@@ -269,13 +270,13 @@ func TestQueryGuards(t *testing.T) {
 		val := fmt.Sprintf("value-%d", i)
 		created := now + int64(i)
 		if _, err := tx.ExecContext(context.Background(),
-			`INSERT INTO launches (id, project_id, external_ref, lifecycle, created_at)
+			`INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at)
 			 VALUES (?, 'wide', ?, 'finished', ?)`, id, ref, created); err != nil {
 			_ = tx.Rollback()
 			t.Fatal(err)
 		}
 		if _, err := tx.ExecContext(context.Background(),
-			`INSERT INTO launch_properties (launch_id, key, value, source) VALUES (?, 'gk', ?, 'file')`,
+			`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, 'gk', ?, 'file')`,
 			id, val); err != nil {
 			_ = tx.Rollback()
 			t.Fatal(err)
@@ -284,7 +285,7 @@ func TestQueryGuards(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	status, _, body = getJSON(t, e, "/api/v1/projects/wide/launches?group_by=gk")
+	status, _, body = getJSON(t, e, "/api/v1/projects/wide/testruns?group_by=gk")
 	if status != 400 {
 		t.Fatalf("group-by cardinality: want 400, got %d (%v)", status, body)
 	}
@@ -306,13 +307,13 @@ func TestQueryCursorPaging(t *testing.T) {
 	base := time.Now().UnixMilli()
 	var wantRefs []string
 	for i := 0; i < 25; i++ {
-		directLaunch(t, e, "pager", i, base+int64(i)*1000, int64(i%3))
+		directTestRun(t, e, "pager", i, base+int64(i)*1000, int64(i%3))
 		wantRefs = append(wantRefs, fmt.Sprintf("cur-%d", i))
 	}
 
 	fetch := func(after string) []map[string]any {
 		t.Helper()
-		path := "/api/v1/projects/pager/launches?limit=10&order=created:desc"
+		path := "/api/v1/projects/pager/testruns?limit=10&order=created:desc"
 		if after != "" {
 			path += "&after=" + url.QueryEscape(after)
 		}
@@ -334,7 +335,7 @@ func TestQueryCursorPaging(t *testing.T) {
 	}
 
 	var got []string
-	status, _, body := getJSON(t, e, "/api/v1/projects/pager/launches?limit=10&order=created:desc")
+	status, _, body := getJSON(t, e, "/api/v1/projects/pager/testruns?limit=10&order=created:desc")
 	if status != 200 {
 		t.Fatal(status)
 	}
@@ -348,7 +349,7 @@ func TestQueryCursorPaging(t *testing.T) {
 	}
 
 	// Concurrent ingest between pages must not disturb the snapshot walk.
-	directLaunch(t, e, "pager", 99, base+int64(99)*1000, 0)
+	directTestRun(t, e, "pager", 99, base+int64(99)*1000, 0)
 
 	pages := 1
 	for link != "" {
@@ -382,7 +383,7 @@ func TestQueryCursorPaging(t *testing.T) {
 	for i := 0; i < 25; i++ {
 		rows = append(rows, row{i % 3, i, fmt.Sprintf("cur-%d", i)})
 	}
-	// The concurrently inserted launch (failed=0, newest created) joins the
+	// The concurrently inserted testRun (failed=0, newest created) joins the
 	// walk's snapshot — the multi-sort pass runs after the insert.
 	rows = append(rows, row{0, 99, "cur-99"})
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -397,7 +398,7 @@ func TestQueryCursorPaging(t *testing.T) {
 	var multi []string
 	link = ""
 	for {
-		path := "/api/v1/projects/pager/launches?limit=7&order=failed:desc&order=created:asc"
+		path := "/api/v1/projects/pager/testruns?limit=7&order=failed:desc&order=created:asc"
 		if link != "" {
 			path = link
 		}
@@ -417,7 +418,7 @@ func TestQueryCursorPaging(t *testing.T) {
 	}
 
 	// Cursor bound to its order: switching order rejects the cursor.
-	status, _, body = getJSON(t, e, "/api/v1/projects/pager/launches?order=created:asc&after="+url.QueryEscape("garbage"))
+	status, _, body = getJSON(t, e, "/api/v1/projects/pager/testruns?order=created:asc&after="+url.QueryEscape("garbage"))
 	if status == 200 {
 		_ = body
 		// "garbage" is not valid base64 JSON — must 400.
@@ -427,12 +428,12 @@ func TestQueryCursorPaging(t *testing.T) {
 
 func TestQueryGroupBy(t *testing.T) {
 	e := newEnv(t, nil)
-	a := seedLaunch(t, e, "acme", "gb-1", false) // branch=main, finished
-	seedLaunch(t, e, "acme", "gb-2", false)      // branch=main, finished
-	b := seedLaunch(t, e, "acme", "gb-3", true)  // branch=main, live
+	a := seedTestRun(t, e, "acme", "gb-1", false) // branch=main, finished
+	seedTestRun(t, e, "acme", "gb-2", false)      // branch=main, finished
+	b := seedTestRun(t, e, "acme", "gb-3", true)  // branch=main, live
 	_ = a
 
-	status, _, body := getJSON(t, e, "/api/v1/projects/acme/launches?group_by=lifecycle")
+	status, _, body := getJSON(t, e, "/api/v1/projects/acme/testruns?group_by=lifecycle")
 	if status != 200 {
 		t.Fatalf("group_by: %d %v", status, body)
 	}
@@ -440,32 +441,32 @@ func TestQueryGroupBy(t *testing.T) {
 	byLife := map[string]float64{}
 	for _, g := range groups {
 		grp, _ := g["group"].(map[string]any)
-		byLife[grp["lifecycle"].(string)] = g["launches"].(float64)
+		byLife[grp["lifecycle"].(string)] = g["testruns"].(float64)
 	}
 	if byLife["finished"] != 2 || byLife["live"] != 1 {
 		t.Fatalf("lifecycle groups: %v", byLife)
 	}
 
-	// top=1: only the newest launch per group counts.
-	status, _, body = getJSON(t, e, "/api/v1/projects/acme/launches?group_by=lifecycle&top=1")
+	// top=1: only the newest testRun per group counts.
+	status, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns?group_by=lifecycle&top=1")
 	if status != 200 {
 		t.Fatalf("group_by top: %d %v", status, body)
 	}
 	for _, g := range listItems(t, body) {
 		grp, _ := g["group"].(map[string]any)
-		if grp["lifecycle"] == "finished" && g["launches"].(float64) != 1 {
+		if grp["lifecycle"] == "finished" && g["testruns"].(float64) != 1 {
 			t.Fatalf("top=1 group should count 1: %v", g)
 		}
 	}
 
 	// Property group_by with filter.
 	status, _, body = getJSON(t, e,
-		"/api/v1/projects/acme/launches?group_by=branch&filter="+url.QueryEscape("lifecycle==finished"))
+		"/api/v1/projects/acme/testruns?group_by=branch&filter="+url.QueryEscape("lifecycle==finished"))
 	if status != 200 {
 		t.Fatalf("group_by branch: %d %v", status, body)
 	}
 	groups = listItems(t, body)
-	if len(groups) != 1 || groups[0]["launches"].(float64) != 2 {
+	if len(groups) != 1 || groups[0]["testruns"].(float64) != 2 {
 		t.Fatalf("branch groups: %v", groups)
 	}
 	if grp, _ := groups[0]["group"].(map[string]any); grp["branch"] != "main" {
@@ -474,13 +475,13 @@ func TestQueryGroupBy(t *testing.T) {
 	_ = b
 }
 
-// --- launch detail + ?since= delta ------------------------------------------------------
+// --- testRun detail + ?since= delta ------------------------------------------------------
 
-func TestLaunchDetailAndDelta(t *testing.T) {
+func TestTestRunDetailAndDelta(t *testing.T) {
 	e := newEnv(t, nil)
-	id := seedLaunch(t, e, "acme", "delta-1", true)
+	id := seedTestRun(t, e, "acme", "delta-1", true)
 
-	status, hdr, body := getJSON(t, e, "/api/v1/projects/acme/launches/"+id)
+	status, hdr, body := getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
 	if status != 200 {
 		t.Fatalf("detail: %d %v", status, body)
 	}
@@ -512,7 +513,7 @@ func TestLaunchDetailAndDelta(t *testing.T) {
 			r.Header.Set("If-None-Match", `"nope", `+etag)
 		},
 	} {
-		req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/launches/"+id, nil)
+		req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/testruns/"+id, nil)
 		reqMod(req)
 		resp, _ := e.do(t, req)
 		if resp.StatusCode != http.StatusNotModified {
@@ -520,16 +521,16 @@ func TestLaunchDetailAndDelta(t *testing.T) {
 		}
 	}
 	// A non-matching etag is a plain 200.
-	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/launches/"+id, nil)
+	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/testruns/"+id, nil)
 	req.Header.Set("If-None-Match", `"stale"`)
 	if resp, _ := e.do(t, req); resp.StatusCode != 200 {
 		t.Fatalf("stale If-None-Match: want 200, got %d", resp.StatusCode)
 	}
 
 	// New results → 200 with a fresh ETag.
-	uploadFiles(t, e, "/api/v1/projects/acme/launches/"+id+"/uploads",
+	uploadFiles(t, e, "/api/v1/projects/acme/testruns/"+id+"/uploads",
 		junitFixture(t, "junit-basic.xml"), nil)
-	status, hdr, body = getJSON(t, e, "/api/v1/projects/acme/launches/"+id+"?since="+url.QueryEscape(etag))
+	status, hdr, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id+"?since="+url.QueryEscape(etag))
 	if status != 200 {
 		t.Fatalf("since=etag after upload: want 200, got %d %v", status, body)
 	}
@@ -537,10 +538,10 @@ func TestLaunchDetailAndDelta(t *testing.T) {
 		t.Fatal("ETag should advance after new events")
 	}
 
-	// Missing launch → 404.
-	status, _, _ = getJSON(t, e, "/api/v1/projects/acme/launches/nope")
+	// Missing testRun → 404.
+	status, _, _ = getJSON(t, e, "/api/v1/projects/acme/testruns/nope")
 	if status != 404 {
-		t.Fatalf("missing launch: %d", status)
+		t.Fatalf("missing testRun: %d", status)
 	}
 }
 
@@ -557,7 +558,7 @@ func listData(t *testing.T, body map[string]any) map[string]any {
 
 func TestQueryResultsFilter(t *testing.T) {
 	e := newEnv(t, nil)
-	id := seedLaunch(t, e, "acme", "res-1", true)
+	id := seedTestRun(t, e, "acme", "res-1", true)
 
 	cases := []struct {
 		q    string
@@ -568,14 +569,14 @@ func TestQueryResultsFilter(t *testing.T) {
 		{"filter=" + url.QueryEscape("status==passed"), 2},
 		{"filter=" + url.QueryEscape("duration=ge=1500"), 1},
 		{"filter=" + url.QueryEscape("latest==true"), 2},
-		{"filter=" + url.QueryEscape("launch.branch==main"), 3},
-		{"filter=" + url.QueryEscape("launch.build_order==42"), 3},
-		{"filter=" + url.QueryEscape("launch.branch==nope"), 0},
+		{"filter=" + url.QueryEscape("testrun.branch==main"), 3},
+		{"filter=" + url.QueryEscape("testrun.build_order==42"), 3},
+		{"filter=" + url.QueryEscape("testrun.branch==nope"), 0},
 		{"filter=" + url.QueryEscape("full_name=='AuthTests.user can log in'"), 1},
 		{"filter=" + url.QueryEscape("unknownfield==1"), 400},
 	}
 	for _, c := range cases {
-		status, _, body := getJSON(t, e, "/api/v1/projects/acme/launches/"+id+"/results?"+c.q)
+		status, _, body := getJSON(t, e, "/api/v1/projects/acme/testruns/"+id+"/results?"+c.q)
 		if c.want == 400 {
 			if status != 400 {
 				t.Errorf("%q: want 400 got %d", c.q, status)
@@ -590,10 +591,10 @@ func TestQueryResultsFilter(t *testing.T) {
 			t.Errorf("%q: %d items, want %d", c.q, len(items), c.want)
 		}
 	}
-	// Unknown launch 404.
-	status, _, _ := getJSON(t, e, "/api/v1/projects/acme/launches/zzz/results")
+	// Unknown testRun 404.
+	status, _, _ := getJSON(t, e, "/api/v1/projects/acme/testruns/zzz/results")
 	if status != 404 {
-		t.Fatalf("unknown launch results: %d", status)
+		t.Fatalf("unknown testRun results: %d", status)
 	}
 }
 
@@ -601,10 +602,10 @@ func TestQueryResultsFilter(t *testing.T) {
 
 func TestQueryCasesAndHistory(t *testing.T) {
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "acme", "case-1", false) // finished
-	seedLaunch(t, e, "acme", "case-2", true)  // live
+	seedTestRun(t, e, "acme", "case-1", false) // finished
+	seedTestRun(t, e, "acme", "case-2", true)  // live
 
-	status, _, body := getJSON(t, e, "/api/v1/projects/acme/cases")
+	status, _, body := getJSON(t, e, "/api/v1/projects/acme/testcases")
 	if status != 200 {
 		t.Fatalf("cases: %d %v", status, body)
 	}
@@ -628,7 +629,7 @@ func TestQueryCasesAndHistory(t *testing.T) {
 		t.Fatalf("current statuses: %v %v", login, checkout)
 	}
 	if login["runs"].(float64) != 2 || checkout["runs"].(float64) != 2 {
-		t.Fatalf("runs (latest per launch): %v %v", login["runs"], checkout["runs"])
+		t.Fatalf("runs (latest per testRun): %v %v", login["runs"], checkout["runs"])
 	}
 	if login["durationP50"].(float64) != 1500 {
 		t.Fatalf("login p50: %v", login["durationP50"])
@@ -641,21 +642,21 @@ func TestQueryCasesAndHistory(t *testing.T) {
 	}
 
 	// Case filters.
-	status, _, body = getJSON(t, e, "/api/v1/projects/acme/cases?filter="+url.QueryEscape("current_status==passed"))
+	status, _, body = getJSON(t, e, "/api/v1/projects/acme/testcases?filter="+url.QueryEscape("current_status==passed"))
 	if status != 200 || len(listItems(t, body)) != 2 {
 		t.Fatalf("case filter: %d %v", status, body)
 	}
-	status, _, body = getJSON(t, e, "/api/v1/projects/acme/cases?filter="+url.QueryEscape("name=='user can log in'"))
+	status, _, body = getJSON(t, e, "/api/v1/projects/acme/testcases?filter="+url.QueryEscape("name=='user can log in'"))
 	if status != 200 || len(listItems(t, body)) != 1 {
 		t.Fatalf("case name filter: %d %v", status, body)
 	}
-	status, _, body = getJSON(t, e, "/api/v1/projects/acme/cases?filter="+url.QueryEscape("duration_p50=gt=1"))
+	status, _, body = getJSON(t, e, "/api/v1/projects/acme/testcases?filter="+url.QueryEscape("duration_p50=gt=1"))
 	if status != 400 {
 		t.Fatalf("duration_p50 filter must 400: %d", status)
 	}
 
-	// History across launches (PoC core query): checkout ran twice per launch.
-	histURL := "/api/v1/projects/acme/cases/" + checkout["id"].(string) + "/results"
+	// History across testRuns (PoC core query): checkout ran twice per testRun.
+	histURL := "/api/v1/projects/acme/testcases/" + checkout["id"].(string) + "/results"
 	status, _, body = getJSON(t, e, histURL)
 	if status != 200 {
 		t.Fatalf("history: %d %v", status, body)
@@ -665,13 +666,13 @@ func TestQueryCasesAndHistory(t *testing.T) {
 		t.Fatalf("history rows: %d", len(hist))
 	}
 	first := hist[0]
-	launch, _ := first["launch"].(map[string]any)
-	if launch == nil || launch["id"] == "" || launch["lifecycle"] == "" {
-		t.Fatalf("history launch context missing: %v", first)
+	testRun, _ := first["testrun"].(map[string]any)
+	if testRun == nil || testRun["id"] == "" || testRun["lifecycle"] == "" {
+		t.Fatalf("history testRun context missing: %v", first)
 	}
-	// Default order: newest launch first.
-	if launch["externalRef"] != "case-2" {
-		t.Fatalf("history should start with the newest launch: %v", launch)
+	// Default order: newest testRun first.
+	if testRun["externalRef"] != "case-2" {
+		t.Fatalf("history should start with the newest testRun: %v", testRun)
 	}
 
 	// History filter.
@@ -680,7 +681,7 @@ func TestQueryCasesAndHistory(t *testing.T) {
 		t.Fatalf("history filter: %d %v", status, body)
 	}
 	// Unknown case → 404.
-	status, _, _ = getJSON(t, e, "/api/v1/projects/acme/cases/nope/results")
+	status, _, _ = getJSON(t, e, "/api/v1/projects/acme/testcases/nope/results")
 	if status != 404 {
 		t.Fatalf("unknown case history: %d", status)
 	}
@@ -690,10 +691,10 @@ func TestQueryCasesAndHistory(t *testing.T) {
 
 func TestQueryPropertiesAndFacets(t *testing.T) {
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "acme", "pf-1", false)
-	seedLaunch(t, e, "acme", "pf-2", false)
+	seedTestRun(t, e, "acme", "pf-1", false)
+	seedTestRun(t, e, "acme", "pf-2", false)
 	uploadFiles(t, e, "/api/v1/projects/acme/uploads",
-		minimalFixture(t), map[string]string{"X-Launch-Ref": "pf-3"})
+		minimalFixture(t), map[string]string{"X-Testrun-Ref": "pf-3"})
 
 	status, _, body := getJSON(t, e, "/api/v1/projects/acme/properties")
 	if status != 200 {
@@ -705,7 +706,7 @@ func TestQueryPropertiesAndFacets(t *testing.T) {
 		byKey[p["key"].(string)] = p
 	}
 	branch := byKey["branch"]
-	if branch == nil || branch["distinct"].(float64) != 1 || branch["launches"].(float64) != 2 {
+	if branch == nil || branch["distinct"].(float64) != 1 || branch["testruns"].(float64) != 2 {
 		t.Fatalf("branch property info: %v", branch)
 	}
 	top, _ := branch["topValues"].([]any)
@@ -727,7 +728,7 @@ func TestQueryPropertiesAndFacets(t *testing.T) {
 		t.Fatalf("facet total: %v", data)
 	}
 	if data["missing"].(float64) != 1 {
-		t.Fatalf("facet missing (launch without branch): %v", data)
+		t.Fatalf("facet missing (testRun without branch): %v", data)
 	}
 	vals, _ := data["values"].([]any)
 	if len(vals) != 1 || vals[0].(map[string]any)["count"].(float64) != 2 {
@@ -755,8 +756,8 @@ func TestQueryPropertiesAndFacets(t *testing.T) {
 
 func TestQuerySuggest(t *testing.T) {
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "acme", "sg-1", false)
-	seedLaunch(t, e, "acme", "sg-2", false)
+	seedTestRun(t, e, "acme", "sg-1", false)
+	seedTestRun(t, e, "acme", "sg-2", false)
 
 	sug := func(q string) []map[string]any {
 		t.Helper()
@@ -821,7 +822,7 @@ func TestQuerySuggest(t *testing.T) {
 
 func TestSavedFiltersCRUD(t *testing.T) {
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "acme", "sf-1", false)
+	seedTestRun(t, e, "acme", "sf-1", false)
 
 	// Create (validates RSQL on save).
 	create := func(name, filter string, fav bool) (int, map[string]any) {
@@ -903,9 +904,9 @@ func TestSavedFiltersCRUD(t *testing.T) {
 func TestCSVExportStreamAndJob(t *testing.T) {
 	// Small export streams directly.
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "acme", "csv-1", false)
-	seedLaunch(t, e, "acme", "csv-2", true)
-	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/launches?format=csv", nil)
+	seedTestRun(t, e, "acme", "csv-1", false)
+	seedTestRun(t, e, "acme", "csv-2", true)
+	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/testruns?format=csv", nil)
 	resp, err := e.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -916,7 +917,7 @@ func TestCSVExportStreamAndJob(t *testing.T) {
 		t.Fatalf("csv content type: %q", ct)
 	}
 	lines := strings.Split(strings.TrimSpace(string(body)), "\n")
-	if len(lines) != 3 { // header + 2 launches
+	if len(lines) != 3 { // header + 2 testRuns
 		t.Fatalf("csv lines: %d\n%s", len(lines), body)
 	}
 	if !strings.Contains(lines[0], "external_ref") || !strings.Contains(string(body), "csv-1") || !strings.Contains(string(body), "csv-2") {
@@ -924,10 +925,10 @@ func TestCSVExportStreamAndJob(t *testing.T) {
 	}
 
 	// Results + cases CSV shapes.
-	id := listLaunchIDByRef(t, e, "acme", "csv-1")
+	id := listTestRunIDByRef(t, e, "acme", "csv-1")
 	for _, path := range []string{
-		"/api/v1/projects/acme/launches/" + id + "/results?format=csv",
-		"/api/v1/projects/acme/cases?format=csv",
+		"/api/v1/projects/acme/testruns/" + id + "/results?format=csv",
+		"/api/v1/projects/acme/testcases?format=csv",
 	} {
 		req, _ = http.NewRequest(http.MethodGet, e.ts.URL+path, nil)
 		resp, err = e.client.Do(req)
@@ -951,9 +952,9 @@ func TestCSVExportStreamAndJob(t *testing.T) {
 	ensureProject(t, e2, "big")
 	base := time.Now().UnixMilli()
 	for i := 0; i < 8; i++ {
-		directLaunch(t, e2, "big", i, base+int64(i)*1000, 0)
+		directTestRun(t, e2, "big", i, base+int64(i)*1000, 0)
 	}
-	req, _ = http.NewRequest(http.MethodGet, e2.ts.URL+"/api/v1/projects/big/launches?format=csv", nil)
+	req, _ = http.NewRequest(http.MethodGet, e2.ts.URL+"/api/v1/projects/big/testruns?format=csv", nil)
 	resp, err = e2.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -995,16 +996,16 @@ func TestCSVExportStreamAndJob(t *testing.T) {
 	}
 }
 
-func listLaunchIDByRef(t *testing.T, e *env, project, ref string) string {
+func listTestRunIDByRef(t *testing.T, e *env, project, ref string) string {
 	t.Helper()
 	status, _, body := getJSON(t, e,
-		"/api/v1/projects/"+project+"/launches?filter="+url.QueryEscape("external_ref=='"+ref+"'"))
+		"/api/v1/projects/"+project+"/testruns?filter="+url.QueryEscape("external_ref=='"+ref+"'"))
 	if status != 200 {
-		t.Fatalf("find launch %s: %d", ref, status)
+		t.Fatalf("find testRun %s: %d", ref, status)
 	}
 	items := listItems(t, body)
 	if len(items) != 1 {
-		t.Fatalf("launch %s: %d hits", ref, len(items))
+		t.Fatalf("testRun %s: %d hits", ref, len(items))
 	}
 	return items[0]["id"].(string)
 }
@@ -1013,8 +1014,8 @@ func listLaunchIDByRef(t *testing.T, e *env, project, ref string) string {
 
 func TestProjectsList(t *testing.T) {
 	e := newEnv(t, nil)
-	seedLaunch(t, e, "alpha", "p-1", false)
-	seedLaunch(t, e, "beta", "p-1", false)
+	seedTestRun(t, e, "alpha", "p-1", false)
+	seedTestRun(t, e, "beta", "p-1", false)
 
 	status, _, body := getJSON(t, e, "/api/v1/projects")
 	if status != 200 {
@@ -1028,8 +1029,8 @@ func TestProjectsList(t *testing.T) {
 	if status != 200 || len(listItems(t, body)) != 1 {
 		t.Fatalf("project search: %d %v", status, body)
 	}
-	if items[0]["launches"].(float64) < 1 {
-		t.Fatalf("project launch counts: %v", items[0])
+	if items[0]["testruns"].(float64) < 1 {
+		t.Fatalf("project testRun counts: %v", items[0])
 	}
 }
 
@@ -1052,7 +1053,7 @@ func TestQueryCursorPagingNullableField(t *testing.T) {
 			fin = *f
 		}
 		if _, err := e.dbh.Write.ExecContext(context.Background(),
-			`INSERT INTO launches (id, project_id, external_ref, lifecycle, verdict, created_at, finished_at, cnt_total)
+			`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, created_at, finished_at, cnt_total)
 			 VALUES (?, 'nullpager', ?, 'finished', 'passed', ?, ?, 0)`,
 			id, ref, base+int64(i), fin); err != nil {
 			t.Fatal(err)
@@ -1062,7 +1063,7 @@ func TestQueryCursorPagingNullableField(t *testing.T) {
 	walk := func(dir string) []string {
 		t.Helper()
 		var refs []string
-		path := "/api/v1/projects/nullpager/launches?limit=2&order=finished:" + dir + "&order=id:" + dir
+		path := "/api/v1/projects/nullpager/testruns?limit=2&order=finished:" + dir + "&order=id:" + dir
 		for {
 			status, _, body := getJSON(t, e, path)
 			if status != 200 {
@@ -1156,11 +1157,11 @@ func TestExportJobLifecycle(t *testing.T) {
 	ensureProject(t, e, "jobs")
 	base := time.Now().UnixMilli()
 	for i := 0; i < 5; i++ {
-		directLaunch(t, e, "jobs", i, base+int64(i)*1000, 0)
+		directTestRun(t, e, "jobs", i, base+int64(i)*1000, 0)
 	}
 	startExport := func() (int, string, map[string]any) {
 		t.Helper()
-		req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/jobs/launches?format=csv", nil)
+		req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/jobs/testruns?format=csv", nil)
 		return doRaw(t, e, req)
 	}
 
@@ -1224,14 +1225,14 @@ func TestExportJobLifecycle(t *testing.T) {
 // --- async export for every list endpoint ----------------------------------------
 
 // TestAsyncExportResultsAndCases pins spec 04's "any list endpoint over the
-// cap → async job": results and cases follow the launches path.
+// cap → async job": results and cases follow the testRuns path.
 func TestAsyncExportResultsAndCases(t *testing.T) {
 	e := newEnv(t, func(c *config.Config, _ *ingest.Options) {
 		c.ExportCapRows = 2
 	})
-	id := seedLaunch(t, e, "acme", "async-1", false) // 3 results > cap 2
+	id := seedTestRun(t, e, "acme", "async-1", false) // 3 results > cap 2
 
-	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/launches/"+id+"/results?format=csv", nil)
+	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/testruns/"+id+"/results?format=csv", nil)
 	status, raw, parsed := doRaw(t, e, req)
 	if status != http.StatusAccepted {
 		t.Fatalf("results over cap: want 202, got %d %s", status, raw)
@@ -1253,13 +1254,13 @@ func TestAsyncExportResultsAndCases(t *testing.T) {
 	}
 
 	// Under the cap → still streams synchronously (and the count path's
-	// 404 beats the stream for a missing launch).
-	req, _ = http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/launches/nope/results?format=csv", nil)
+	// 404 beats the stream for a missing testRun).
+	req, _ = http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/testruns/nope/results?format=csv", nil)
 	if resp, b := e.do(t, req); resp.StatusCode != 404 {
-		t.Fatalf("results csv on missing launch: want 404, got %d %v", resp.StatusCode, b)
+		t.Fatalf("results csv on missing testRun: want 404, got %d %v", resp.StatusCode, b)
 	}
 	// Cases endpoint: 2 fixture cases = cap → streams (boundary at cap, not over).
-	req, _ = http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/cases?format=csv", nil)
+	req, _ = http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/testcases?format=csv", nil)
 	if resp, b := e.do(t, req); resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/csv") {
 		t.Fatalf("cases at cap should stream: %d %v", resp.StatusCode, b)
 	}
@@ -1283,7 +1284,7 @@ func doRaw(t *testing.T, e *env, req *http.Request) (int, string, map[string]any
 // --- batched percentiles equivalence ---------------------------------------------
 
 // TestCasePercentilesBatchEquivalence seeds cases with known latest-result
-// duration sets (multiple launches, retries) and checks the batched p50/p95
+// duration sets (multiple testRuns, retries) and checks the batched p50/p95
 // against a per-case reference query — the pre-batch computation.
 func TestCasePercentilesBatchEquivalence(t *testing.T) {
 	e := newEnv(t, nil)
@@ -1291,8 +1292,8 @@ func TestCasePercentilesBatchEquivalence(t *testing.T) {
 	now := time.Now().UnixMilli()
 
 	// cases: c-multi [100,200,300,400], c-one [50], c-pair [10,20], c-none []
-	// One launch per result — the data model allows one is_latest row per
-	// (case, launch), and the case layer (add-case-layer) maintains aggregates
+	// One testRun per result — the data model allows one is_latest row per
+	// (case, testRun), and the case layer (add-case-layer) maintains aggregates
 	// from that shape; direct seeding bypasses ingest, so maintenance runs
 	// explicitly afterwards.
 	sets := map[string][]int64{
@@ -1306,38 +1307,38 @@ func TestCasePercentilesBatchEquivalence(t *testing.T) {
 	for i, name := range names {
 		caseID := "cs_" + name
 		seededCases = append(seededCases, caseID)
-		launchID := "lc_pct_" + name
+		testRunID := "lc_pct_" + name
 		if _, err := e.dbh.Write.ExecContext(context.Background(),
-			`INSERT INTO launches (id, project_id, external_ref, lifecycle, created_at, cnt_total)
-			 VALUES (?, 'pct', ?, 'finished', ?, 0)`, launchID, name, now+int64(i)); err != nil {
+			`INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at, cnt_total)
+			 VALUES (?, 'pct', ?, 'finished', ?, 0)`, testRunID, name, now+int64(i)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := e.dbh.Write.ExecContext(context.Background(),
-			`INSERT INTO test_cases (id, project_id, stable_key, key_kind, name, first_seen_launch_id, first_seen_at)
+			`INSERT INTO test_cases (id, project_id, stable_key, key_kind, name, first_seen_testrun_id, first_seen_at)
 			 VALUES (?, 'pct', ?, 'full-name-hash', ?, ?, ?)`,
-			caseID, "sk-"+name, "case "+name, launchID, now+int64(i)); err != nil {
+			caseID, "sk-"+name, "case "+name, testRunID, now+int64(i)); err != nil {
 			t.Fatal(err)
 		}
 		for j, d := range sets[name] {
-			resID := fmt.Sprintf("rs_%s_%d", name, j)
-			resLaunch := fmt.Sprintf("lc_pct_%s_%d", name, j)
+			resID := "rs_" + name + "_" + strconv.Itoa(j)
+			resTestRun := "lc_pct_" + name + "_" + strconv.Itoa(j)
 			if _, err := e.dbh.Write.ExecContext(context.Background(),
-				`INSERT INTO launches (id, project_id, external_ref, lifecycle, created_at, cnt_total)
-				 VALUES (?, 'pct', ?, 'finished', ?, 0)`, resLaunch, fmt.Sprintf("%s-%d", name, j), now+int64(i)+int64(j)); err != nil {
+				`INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at, cnt_total)
+				 VALUES (?, 'pct', ?, 'finished', ?, 0)`, resTestRun, name+"-"+strconv.Itoa(j), now+int64(i)+int64(j)); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := e.dbh.Write.ExecContext(context.Background(),
-				`INSERT INTO test_results (id, case_id, launch_id, project_id, stable_key, status, duration_ms,
+				`INSERT INTO test_results (id, case_id, testrun_id, project_id, stable_key, status, duration_ms,
 				 start_ms, is_latest, flaky, seq, filename, created_at)
 				 VALUES (?, ?, ?, 'pct', ?, 'passed', ?, ?, 1, 0, ?, 'seed.json', ?)`,
-				resID, caseID, resLaunch, "sk-"+name, d, now+int64(j), 1, now+int64(i)+int64(j)); err != nil {
+				resID, caseID, resTestRun, "sk-"+name, d, now+int64(j), 1, now+int64(i)+int64(j)); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	maintainDirect(t, e, "pct", "", seededCases, nil)
 
-	status, _, body := getJSON(t, e, "/api/v1/projects/pct/cases?order=name:asc")
+	status, _, body := getJSON(t, e, "/api/v1/projects/pct/testcases?order=name:asc")
 	if status != 200 {
 		t.Fatalf("cases: %d %v", status, body)
 	}
@@ -1391,15 +1392,15 @@ func TestCasePercentilesBatchEquivalence(t *testing.T) {
 
 // --- properties rollup dedup ------------------------------------------------------
 
-// TestPropertiesMultiSourceRollup pins Launches = COUNT(DISTINCT launch_id)
-// per key: a launch carrying the key twice (two values) counts once.
+// TestPropertiesMultiSourceRollup pins TestRuns = COUNT(DISTINCT testrun_id)
+// per key: a testRun carrying the key twice (two values) counts once.
 func TestPropertiesMultiSourceRollup(t *testing.T) {
 	e := newEnv(t, nil)
-	a := seedLaunch(t, e, "acme", "roll-1", false) // branch=main
-	seedLaunch(t, e, "acme", "roll-2", false)      // branch=main
+	a := seedTestRun(t, e, "acme", "roll-1", false) // branch=main
+	seedTestRun(t, e, "acme", "roll-2", false)      // branch=main
 	// roll-1 also carries branch=dev from a second source.
 	if _, err := e.dbh.Write.ExecContext(context.Background(),
-		`INSERT INTO launch_properties (launch_id, key, value, source) VALUES (?, 'branch', 'dev', 'extra')`, a); err != nil {
+		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, 'branch', 'dev', 'extra')`, a); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1416,8 +1417,8 @@ func TestPropertiesMultiSourceRollup(t *testing.T) {
 	if branch == nil {
 		t.Fatal("branch key missing from properties")
 	}
-	if branch["launches"].(float64) != 2 {
-		t.Fatalf("branch launches = %v, want 2 (multi-value launch counted once)", branch["launches"])
+	if branch["testruns"].(float64) != 2 {
+		t.Fatalf("branch testRuns = %v, want 2 (multi-value testRun counted once)", branch["testruns"])
 	}
 	if branch["distinct"].(float64) != 2 { // main, dev
 		t.Fatalf("branch distinct = %v, want 2", branch["distinct"])
@@ -1428,25 +1429,25 @@ func TestPropertiesMultiSourceRollup(t *testing.T) {
 
 func TestInternalKeysHiddenFromFiltersAndFacets(t *testing.T) {
 	e := newEnv(t, nil)
-	id := seedLaunch(t, e, "acme", "hidden-1", true)
+	id := seedTestRun(t, e, "acme", "hidden-1", true)
 	// Write an internal property directly (heartbeat-style).
 	if _, err := e.dbh.Write.ExecContext(context.Background(),
-		`INSERT INTO launch_properties (launch_id, key, value, source) VALUES (?, '_internal_key', 'x', 'system')`, id); err != nil {
+		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, '_internal_key', 'x', 'system')`, id); err != nil {
 		t.Fatal(err)
 	}
 
 	// Filter field resolution rejects `_`-prefixed keys.
-	status, _, body := getJSON(t, e, "/api/v1/projects/acme/launches?filter="+url.QueryEscape("_internal_key==x"))
+	status, _, body := getJSON(t, e, "/api/v1/projects/acme/testruns?filter="+url.QueryEscape("_internal_key==x"))
 	if status != 400 {
 		t.Fatalf("filter on _internal_key: want 400, got %d %v", status, body)
 	}
 	if code, _ := body["error"].(string); code != "unknown-field" {
 		t.Fatalf("filter error code: %v", body)
 	}
-	// launch.* path too (results endpoint).
-	status, _, _ = getJSON(t, e, "/api/v1/projects/acme/launches/"+id+"/results?filter="+url.QueryEscape("launch._internal_key==x"))
+	// testRun.* path too (results endpoint).
+	status, _, _ = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id+"/results?filter="+url.QueryEscape("testrun._internal_key==x"))
 	if status != 400 {
-		t.Fatalf("filter on launch._internal_key: want 400, got %d", status)
+		t.Fatalf("filter on testRun._internal_key: want 400, got %d", status)
 	}
 	// Facets on an internal key → 400, not a histogram.
 	status, _, body = getJSON(t, e, "/api/v1/projects/acme/facets?facet=_internal_key")

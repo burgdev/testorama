@@ -37,14 +37,14 @@ func TestSSEBypassShapesIntegration(t *testing.T) {
 		query string
 		want  int
 	}{
-		{"launch after own project", "/api/v1/events?topics=project.alpha,launch.victim-id", 403},
-		{"launch before own project", "/api/v1/events?topics=launch.victim-id,project.alpha", 403},
-		{"percent-encoded comma", "/api/v1/events?topics=project.alpha%2Claunch.victim-id", 403},
-		{"leading space", "/api/v1/events?topics=%20launch.victim-id", 403},
-		{"trailing space", "/api/v1/events?topics=launch.victim-id%20", 403},
-		{"plus-encoded space", "/api/v1/events?topics=+launch.victim-id", 403},
-		{"repeated param, launch second", "/api/v1/events?topics=project.alpha&topics=launch.victim-id", 403},
-		{"star mixed with launch", "/api/v1/events?topics=*%2Claunch.victim-id", 403},
+		{"testRun after own project", "/api/v1/events?topics=project.alpha,testrun.victim-id", 403},
+		{"testRun before own project", "/api/v1/events?topics=testrun.victim-id,project.alpha", 403},
+		{"percent-encoded comma", "/api/v1/events?topics=project.alpha%2Ctestrun.victim-id", 403},
+		{"leading space", "/api/v1/events?topics=%20testrun.victim-id", 403},
+		{"trailing space", "/api/v1/events?topics=testrun.victim-id%20", 403},
+		{"plus-encoded space", "/api/v1/events?topics=+testrun.victim-id", 403},
+		{"repeated param, testRun second", "/api/v1/events?topics=project.alpha&topics=testrun.victim-id", 403},
+		{"star mixed with testRun", "/api/v1/events?topics=*%2Ctestrun.victim-id", 403},
 		{"star then own project", "/api/v1/events?topics=*%2Cproject.alpha", 403},
 		{"own project then star", "/api/v1/events?topics=project.alpha,*", 403},
 		{"repeated param, star second", "/api/v1/events?topics=project.alpha&topics=*", 403},
@@ -62,7 +62,7 @@ func TestSSEBypassShapesIntegration(t *testing.T) {
 			continue
 		}
 		if raw, _ := json.Marshal(body); strings.Contains(string(raw), "victim-id") {
-			t.Errorf("%s: denial echoes the probed launch id (existence oracle): %v", s.label, body)
+			t.Errorf("%s: denial echoes the probed testRun id (existence oracle): %v", s.label, body)
 		}
 	}
 	// The own-project stream still opens (the denials did not break the
@@ -168,29 +168,29 @@ func TestSSEScopedStreamDeliversNoForeignFramesIntegration(t *testing.T) {
 	e := newAuthEnv(t, nil)
 	_, token := e.createKey(keyBody("scoped", []string{"own"}, nil, ""))
 
-	// Seed one foreign launch first so its id is known for the case-variant
+	// Seed one foreign testRun first so its id is known for the case-variant
 	// trap below.
-	_, _, b1 := e.admin("POST", "/api/v1/projects/beta/launches",
+	_, _, b1 := e.admin("POST", "/api/v1/projects/beta/testruns",
 		strings.NewReader(`{"external_ref":"iso-beta#1"}`))
-	betaLaunch, _ := b1["id"].(string)
-	if betaLaunch == "" {
-		t.Fatalf("beta seed launch missing id: %v", b1)
+	betaTestRun, _ := b1["id"].(string)
+	if betaTestRun == "" {
+		t.Fatalf("beta seed testRun missing id: %v", b1)
 	}
 
-	// Stream A: the key's own project. Stream B: a case-variant launch
-	// topic (LAUNCH.<beta-id>) — the middleware correctly does not treat it
-	// as a launch topic, and the live manager matches topics case-exactly,
+	// Stream A: the key's own project. Stream B: a case-variant testRun
+	// topic (TESTRUN.<beta-id>) — the middleware correctly does not treat it
+	// as a testRun topic, and the live manager matches topics case-exactly,
 	// so it must deliver NOTHING even while beta events flow.
 	streamA := penSubscribe(t, e.ts, e.client, "/api/v1/events?topics=project.own", token)
 	streamB := penSubscribe(t, e.ts, e.client,
-		"/api/v1/events?topics=LAUNCH."+betaLaunch, token)
+		"/api/v1/events?topics=TESTRUN."+betaTestRun, token)
 
 	// Generate traffic on both sides of the isolation line.
 	for i, p := range []string{"own", "beta", "own", "beta"} {
 		ref := "iso-" + p + "#" + time.Now().Format("150405.000000000") + string(rune('a'+i))
-		if status, _, body := e.admin("POST", "/api/v1/projects/"+p+"/launches",
+		if status, _, body := e.admin("POST", "/api/v1/projects/"+p+"/testruns",
 			strings.NewReader(`{"external_ref":"`+ref+`"}`)); status != http.StatusCreated {
-			t.Fatalf("seed launch %s = %d: %v", p, status, body)
+			t.Fatalf("seed testRun %s = %d: %v", p, status, body)
 		}
 	}
 
@@ -223,16 +223,16 @@ collect:
 		if d["project"] != "own" {
 			t.Fatalf("foreign frame on scoped stream: event=%s data=%s", f.event, f.data)
 		}
-		if f.event == "launch.started" {
+		if f.event == "testrun.started" {
 			own++
 		}
 	}
 	if own == 0 {
-		t.Fatal("scoped stream delivered no own-project launch.started frames (fixture broken?)")
+		t.Fatal("scoped stream delivered no own-project testrun.started frames (fixture broken?)")
 	}
-	// …and the case-variant launch stream carried nothing at all.
+	// …and the case-variant testRun stream carried nothing at all.
 	if bFrames != 0 {
-		t.Fatalf("case-variant launch topic delivered %d frames (case-insensitive matching leak?)", bFrames)
+		t.Fatalf("case-variant testRun topic delivered %d frames (case-insensitive matching leak?)", bFrames)
 	}
 }
 
@@ -241,15 +241,15 @@ collect:
 func TestCrossProjectUploadsAndFileRefsNoLeakIntegration(t *testing.T) {
 	e := newAuthEnv(t, nil)
 
-	// Seed a launch + uploaded file in each project via the admin token.
-	seed := func(project, ref string) (batchID, launchID string) {
+	// Seed a testRun + uploaded file in each project via the admin token.
+	seed := func(project, ref string) (batchID, testRunID string) {
 		t.Helper()
 		payload, contentType := multipartBody(t, map[string][]byte{"probe.txt": []byte("probe " + project)})
 		req, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/projects/"+project+"/uploads?live=1",
 			strings.NewReader(string(payload)))
 		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("Authorization", "Bearer "+adminToken)
-		req.Header.Set("X-Launch-Ref", ref)
+		req.Header.Set("X-Testrun-Ref", ref)
 		resp, err := e.client.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -261,14 +261,14 @@ func TestCrossProjectUploadsAndFileRefsNoLeakIntegration(t *testing.T) {
 			t.Fatalf("seed upload %s = %d: %v", project, resp.StatusCode, body)
 		}
 		batchID, _ = body["batchId"].(string)
-		launchID, _ = body["launchId"].(string)
-		if batchID == "" || launchID == "" {
+		testRunID, _ = body["testrunId"].(string)
+		if batchID == "" || testRunID == "" {
 			t.Fatalf("seed upload response missing ids: %v", body)
 		}
-		return batchID, launchID
+		return batchID, testRunID
 	}
-	alphaBatch, alphaLaunch := seed("alpha", "iso-alpha#1")
-	betaBatch, betaLaunch := seed("beta", "iso-beta#1")
+	alphaBatch, alphaTestRun := seed("alpha", "iso-alpha#1")
+	betaBatch, betaTestRun := seed("beta", "iso-beta#1")
 
 	_, token := e.createKey(keyBody("alpha-only", []string{"alpha"}, nil, ""))
 
@@ -288,7 +288,7 @@ func TestCrossProjectUploadsAndFileRefsNoLeakIntegration(t *testing.T) {
 
 	// Foreign /files ref vs never-existing project ref: identical 404s
 	// (message echoes only the caller's probed project name).
-	f1, _, fb1 := e.call("GET", "/files/p/beta/l/"+betaLaunch+"/raw/probe.txt", token, nil, nil)
+	f1, _, fb1 := e.call("GET", "/files/p/beta/l/"+betaTestRun+"/raw/probe.txt", token, nil, nil)
 	f2, _, fb2 := e.call("GET", "/files/p/beta-never-existed/l/x/raw/probe.txt", token, nil, nil)
 	if f1 != 404 || f2 != 404 || fb1["error"] != "project-not-found" || fb2["error"] != "project-not-found" {
 		t.Fatalf("files isolation: %d/%d %v %v", f1, f2, fb1, fb2)
@@ -299,10 +299,10 @@ func TestCrossProjectUploadsAndFileRefsNoLeakIntegration(t *testing.T) {
 		t.Fatalf("foreign ref 404 differs from nonexistent ref 404: %v vs %v", fb1, fb2)
 	}
 	// Own file ref is readable; the admin token reads the foreign one too.
-	if s, _, _ := e.call("GET", "/files/p/alpha/l/"+alphaLaunch+"/raw/probe.txt", token, nil, nil); s != 200 {
+	if s, _, _ := e.call("GET", "/files/p/alpha/l/"+alphaTestRun+"/raw/probe.txt", token, nil, nil); s != 200 {
 		t.Fatalf("own file ref = %d", s)
 	}
-	if s, _, _ := e.call("GET", "/files/p/beta/l/"+betaLaunch+"/raw/probe.txt", adminToken, nil, nil); s != 200 {
+	if s, _, _ := e.call("GET", "/files/p/beta/l/"+betaTestRun+"/raw/probe.txt", adminToken, nil, nil); s != 200 {
 		t.Fatalf("admin foreign file ref = %d", s)
 	}
 }
@@ -322,7 +322,7 @@ func TestRateBucketIsolationJunkBurstIntegration(t *testing.T) {
 	// burst itself never 429s.
 	junk401, junk429 := 0, 0
 	for i := 0; i < 60; i++ {
-		status, _, _ := e.call("GET", "/api/v1/projects/ci/launches",
+		status, _, _ := e.call("GET", "/api/v1/projects/ci/testruns",
 			"tor_junkburstnotarealkey0123456789", nil, nil)
 		switch status {
 		case 401:
@@ -338,7 +338,7 @@ func TestRateBucketIsolationJunkBurstIntegration(t *testing.T) {
 	}
 
 	write := func(token, ref string) int {
-		status, _, _ := e.call("POST", "/api/v1/projects/ci/launches", token,
+		status, _, _ := e.call("POST", "/api/v1/projects/ci/testruns", token,
 			strings.NewReader(`{"external_ref":"`+ref+`"}`), nil)
 		return status
 	}
@@ -357,7 +357,7 @@ func TestRateBucketIsolationJunkBurstIntegration(t *testing.T) {
 	if s := write(keyB, "b1"); s != 201 {
 		t.Fatalf("keyB write after keyA exhaustion = %d (buckets not isolated per key?)", s)
 	}
-	if s, _, _ := e.call("GET", "/api/v1/projects/ci/launches", keyB, nil, nil); s != 200 {
+	if s, _, _ := e.call("GET", "/api/v1/projects/ci/testruns", keyB, nil, nil); s != 200 {
 		t.Fatalf("keyB read = %d", s)
 	}
 }

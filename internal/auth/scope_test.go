@@ -9,7 +9,7 @@ func TestParseScopeValid(t *testing.T) {
 		"results:write":       {Resource: "results", Action: "write"},
 		"read:*":              {Resource: "read", Action: "*"},
 		"*":                   {Resource: "*", Action: "*"},
-		"launches:read":       {Resource: "launches", Action: "read"},
+		"testruns:read":       {Resource: "testruns", Action: "read"},
 		" PLUGINS:manage ":    {Resource: "plugins", Action: "manage"},
 		"triage_ops:write_v2": {Resource: "triage_ops", Action: "write_v2"},
 	}
@@ -42,19 +42,19 @@ func TestScopeGrants(t *testing.T) {
 		{"results:write", "results:write", true},
 		{"results:read", "results:write", false},
 		// resource wildcard
-		{"launches:*", "launches:write", true},
-		{"launches:*", "results:write", false},
+		{"testruns:*", "testruns:write", true},
+		{"testruns:*", "results:write", false},
 		// full wildcard
 		{"*", "results:write", true},
 		{"*", "config:write", true},
 		// viewer alias: read:* grants every resource's read action (spec 08
 		// role table — viewer = read:*)
-		{"read:*", "launches:read", true},
+		{"read:*", "testruns:read", true},
 		{"read:*", "results:read", true},
 		{"read:*", "results:write", false},
-		{"read:*", "launches:write", false},
-		{"read:read", "cases:read", true},
-		{"read:write", "cases:read", false},
+		{"read:*", "testruns:write", false},
+		{"read:read", "testcases:read", true},
+		{"read:write", "testcases:read", false},
 		// viewer alias never unlocks admin surfaces (spec 08 role table:
 		// viewer reads queries/events/reports, not key/config management)
 		{"read:*", "keys:read", false},
@@ -64,7 +64,7 @@ func TestScopeGrants(t *testing.T) {
 		{"read:*", "filters:read", true},
 		{"keys:read", "keys:read", true},
 		// action wildcard does not spill onto other resources
-		{"results:*", "launches:read", false},
+		{"results:*", "testruns:read", false},
 	}
 	for _, tc := range cases {
 		held, err := ParseScope(tc.held)
@@ -103,7 +103,7 @@ func TestRoleScopeSets(t *testing.T) {
 	cases := map[string][]string{
 		RoleViewer:  {"read:*"},
 		RoleTriager: {"read:*", "defects:write", "triage:write", "mutes:write"},
-		RoleEditor:  {"read:*", "defects:write", "triage:write", "mutes:write", "launches:write", "filters:write", "reruns:write"},
+		RoleEditor:  {"read:*", "defects:write", "triage:write", "mutes:write", "testruns:write", "filters:write", "reruns:write"},
 		RoleAdmin:   {"*"},
 	}
 	for role, want := range cases {
@@ -118,16 +118,16 @@ func TestRoleScopeSets(t *testing.T) {
 		if len(set) != len(want) {
 			t.Fatalf("role %q = %v, want %v", role, got, want)
 		}
-		// Every role can read launches; only editor+ can write them; only
+		// Every role can read testRuns; only editor+ can write them; only
 		// admin can manage keys/config.
-		launchRead, _ := ParseScope("launches:read")
-		if !set.Grants(launchRead) {
-			t.Fatalf("role %q cannot read launches", role)
+		testRunRead, _ := ParseScope("testruns:read")
+		if !set.Grants(testRunRead) {
+			t.Fatalf("role %q cannot read testRuns", role)
 		}
-		launchWrite, _ := ParseScope("launches:write")
+		testRunWrite, _ := ParseScope("testruns:write")
 		keysWrite, _ := ParseScope("keys:write")
-		if got := set.Grants(launchWrite); got != (role == RoleEditor || role == RoleAdmin) {
-			t.Fatalf("role %q launches:write = %v", role, got)
+		if got := set.Grants(testRunWrite); got != (role == RoleEditor || role == RoleAdmin) {
+			t.Fatalf("role %q testruns:write = %v", role, got)
 		}
 		if got := set.Grants(keysWrite); got != (role == RoleAdmin) {
 			t.Fatalf("role %q keys:write = %v", role, got)
@@ -145,7 +145,7 @@ func TestDefaultKeyScopesAreValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	w, _ := ParseScope("results:write")
-	r, _ := ParseScope("launches:read")
+	r, _ := ParseScope("testruns:read")
 	if !set.Grants(w) || !set.Grants(r) {
 		t.Fatalf("default key scopes must grant results:write and X:read, got %v", DefaultKeyScopes)
 	}
@@ -157,12 +157,12 @@ func TestResolveRouteTable(t *testing.T) {
 		scope        string
 		project      string
 	}{
-		{"POST", "/api/v1/projects/ci/launches", "results:write", "ci"},
-		{"GET", "/api/v1/projects/ci/launches", "launches:read", "ci"},
-		{"POST", "/api/v1/projects/ci/launches/L1/results", "results:write", "ci"},
-		{"GET", "/api/v1/projects/ci/launches/L1/results", "results:read", "ci"},
-		{"DELETE", "/api/v1/projects/ci/launches/L1/storage", "launches:write", "ci"},
-		{"POST", "/api/v1/projects/ci/launches/L1/heartbeat", "results:write", "ci"},
+		{"POST", "/api/v1/projects/ci/testruns", "results:write", "ci"},
+		{"GET", "/api/v1/projects/ci/testruns", "testruns:read", "ci"},
+		{"POST", "/api/v1/projects/ci/testruns/L1/results", "results:write", "ci"},
+		{"GET", "/api/v1/projects/ci/testruns/L1/results", "results:read", "ci"},
+		{"DELETE", "/api/v1/projects/ci/testruns/L1/storage", "testruns:write", "ci"},
+		{"POST", "/api/v1/projects/ci/testruns/L1/heartbeat", "results:write", "ci"},
 		{"GET", "/api/v1/projects/ci/filters", "filters:read", "ci"},
 		{"PUT", "/api/v1/projects/ci/filters/f1", "filters:write", "ci"},
 		{"GET", "/api/v1/uploads/b1", "uploads:read", ""},
@@ -188,8 +188,8 @@ func TestResolveRouteTable(t *testing.T) {
 		}
 	}
 	// method drift and unknown paths deny
-	if _, _, ok := ResolveRoute("DELETE", "/api/v1/projects/ci/launches"); ok {
-		t.Error("DELETE on launches list matched a rule")
+	if _, _, ok := ResolveRoute("DELETE", "/api/v1/projects/ci/testruns"); ok {
+		t.Error("DELETE on testRuns list matched a rule")
 	}
 	if _, _, ok := ResolveRoute("GET", "/api/v1/admin/secret-things"); ok {
 		t.Error("unknown admin path matched a rule")

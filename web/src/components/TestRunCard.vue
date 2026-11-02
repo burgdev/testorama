@@ -1,64 +1,64 @@
 <script setup lang="ts">
-/** Live launch card: identity, lifecycle pulse, counters, freshness. */
-import type { LaunchItem } from '@/api/types'
+/** Live testrun card: identity, lifecycle pulse, counters, freshness. */
+import type { TestRunItem } from '@/api/types'
 import { humanDuration, relTime } from '@/lib/format'
 import StatusChip from './StatusChip.vue'
 import CounterBar from './CounterBar.vue'
 
-defineProps<{ launch: LaunchItem; now?: number }>()
+defineProps<{ testrun: TestRunItem; now?: number }>()
 const emit = defineEmits<{ open: [id: string] }>()
 </script>
 
 <template>
   <article
     class="card"
-    :class="{ live: launch.lifecycle === 'live' }"
+    :class="{ live: testrun.lifecycle === 'live' }"
     tabindex="0"
-    :data-launch="launch.id"
-    @click="emit('open', launch.id)"
-    @keydown.enter.prevent="emit('open', launch.id)"
+    :data-testrun="testrun.id"
+    @click="emit('open', testrun.id)"
+    @keydown.enter.prevent="emit('open', testrun.id)"
   >
     <header class="card-head">
       <StatusChip
-        :status="launch.lifecycle === 'live' ? 'unknown' : (launch.verdict || 'unknown')"
+        :status="testrun.lifecycle === 'live' ? 'unknown' : (testrun.verdict || 'unknown')"
         compact
       />
       <span
-        v-if="launch.lifecycle === 'live'"
+        v-if="testrun.lifecycle === 'live'"
         class="livetag"
       ><span
         class="tor-live-dot"
         aria-hidden="true"
       /> live</span>
-      <span class="time tor-nums">{{ relTime(launch.startedAt || launch.createdAt, now) }}</span>
+      <span class="time tor-nums">{{ relTime(testrun.startedAt || testrun.createdAt, now) }}</span>
     </header>
     <h3 class="card-ref tor-mono">
-      {{ launch.externalRef || launch.title || launch.id }}
+      {{ testrun.externalRef || testrun.title || testrun.id }}
     </h3>
     <p
-      v-if="launch.title && launch.externalRef"
+      v-if="testrun.title && testrun.externalRef"
       class="card-title"
     >
-      {{ launch.title }}
+      {{ testrun.title }}
     </p>
     <CounterBar
       class="card-counters"
-      :counts="launch.counters"
+      :counts="testrun.counters"
       :bar-width="'100%'"
     />
     <footer class="card-foot tor-nums">
       <span
-        v-if="launch.startedAt"
+        v-if="testrun.startedAt"
         class="dur"
-      >{{ humanDuration((launch.endedAt ?? Date.now()) - launch.startedAt) }}</span>
+      >{{ humanDuration((testrun.endedAt ?? Date.now()) - testrun.startedAt) }}</span>
       <span
-        v-if="launch.lifecycle === 'live'"
+        v-if="testrun.lifecycle === 'live'"
         class="seq"
-      >{{ launch.counters.total }} results</span>
+      >{{ testrun.counters.total }} results</span>
       <span
-        v-else-if="launch.finishReason"
+        v-else-if="testrun.finishReason"
         class="reason"
-      >{{ launch.finishReason }}</span>
+      >{{ testrun.finishReason }}</span>
     </footer>
   </article>
 </template>

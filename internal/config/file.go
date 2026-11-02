@@ -118,7 +118,7 @@ type fileRoot struct {
 	DB *fileDB `toml:"db"`
 	// Where report files and objects live.
 	Storage *fileStorage `toml:"storage"`
-	// Upload and live-launch behavior.
+	// Upload and live test-run behavior.
 	Ingest *fileIngest `toml:"ingest"`
 	// Deployment-time authentication mode and opt-ins.
 	Auth *fileAuth `toml:"auth"`
@@ -205,7 +205,7 @@ type fileIngest struct {
 	// Create a project on first ingest. Default true. Env:
 	// TESTORAMA_AUTO_CREATE_PROJECTS.
 	AutoCreateProjects *bool `toml:"auto_create_projects"`
-	// Auto-finish live launches after this inactivity (spec 05 finish
+	// Auto-finish live test runs after this inactivity (spec 05 finish
 	// detection). Go duration string; default 15m. Env:
 	// TESTORAMA_HEARTBEAT_TIMEOUT.
 	HeartbeatTimeout *string `toml:"heartbeat_timeout"`

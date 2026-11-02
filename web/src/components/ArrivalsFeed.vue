@@ -10,8 +10,8 @@ const { arrivals, paused, arrivalsDropped } = storeToRefs(live)
 
 const EVENT_LABEL: Record<string, string> = {
   'result.ingested': 'result',
-  'launch.started': 'started',
-  'launch.finished': 'finished',
+  'testrun.started': 'started',
+  'testrun.finished': 'finished',
   closed: 'closed',
   started: 'started',
   finished: 'finished',
@@ -64,8 +64,8 @@ const EVENT_LABEL: Record<string, string> = {
         />
         <span
           class="line-name"
-          :title="a.name ?? a.launch"
-        >{{ a.name ?? a.launch }}</span>
+          :title="a.name ?? a.testrun"
+        >{{ a.name ?? a.testrun }}</span>
         <span class="line-kind">{{ EVENT_LABEL[a.event] ?? a.event }}</span>
         <span class="line-time tor-nums">{{ relTime(a.at) }}</span>
       </li>
@@ -74,7 +74,7 @@ const EVENT_LABEL: Record<string, string> = {
       v-else
       class="empty"
     >
-      No arrivals yet. Results, launches and lifecycle changes land here as they stream in.
+      No arrivals yet. Results, testruns and lifecycle changes land here as they stream in.
     </p>
   </section>
 </template>

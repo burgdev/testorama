@@ -1,6 +1,6 @@
 # Testorama — architecture (v2.6, working draft)
 
-Self-hosted, Allure-native test-results platform: aggregation + query + live launches + reports + plugins.
+Self-hosted, Allure-native test-results platform: aggregation + query + live test runs + reports + plugins.
 Evolved from v1 after design review, independently **reviewed by Claude Opus** (folded into v2.1),
 refined through the Go/plugin/report (v2.2), WASM/DB/grouping/observability (v2.3),
 API-versioning (v2.4), issue-tracking / JS-actions / spec-structure (v2.5), and the
@@ -17,11 +17,11 @@ Research date: 2026-10. License and product claims verified against the linked s
 | Topic | v1 | v2 | v2.1 (after Opus review) | Why |
 |---|---|---|---|---|
 | Report generation | allure3 embedded in-process (TS) | decoupled: CI step / sidecar / dynamic | **decoupled only**; "dynamic mode" cut to history-synthesis (§2.3) | Renderer decoupling frees the backend language; reverse-engineering Awesome's internal widget layout is a permanent tax |
-| Report integration | generate per launch | 3 modes | **2 modes + sanctioned input** (§2): link-only, artifact (+ server-side history.json synthesis); differentiators live in our SPA; in-report extensions only via upstream plugin | Cosmetic gain vs silent breakage on every Awesome upgrade |
+| Report integration | generate per test run | 3 modes | **2 modes + sanctioned input** (§2): link-only, artifact (+ server-side history.json synthesis); differentiators live in our SPA; in-report extensions only via upstream plugin | Cosmetic gain vs silent breakage on every Awesome upgrade |
 | Backend language | TypeScript | Go recommended | **Go confirmed** (TS close second — see §3 for when TS wins) | Static binary + low idle RAM; decoupled renderer removed TS's structural edge |
 | Plugins | in-process TS + iframe UI | polyglot: go-plugin headline + HTTP fallback | **HTTP/JSON (OpenAPI) contract is the commitment**; plugins are self-registered sidecars (own container/process); gRPC = optional typed variant; WASM = later compute-hook lane; in-process = first-party-only in Go (§8) | A server shouldn't fork/exec-supervise plugins (go-plugin is a CLI pattern); registration fits K8s/compose reality |
 | License | AGPL as-is | AGPL + exception + Apache SDK | **same, claims corrected** (§10): AGPL deters rehosting & forces source-offer to users but does NOT route contributions to us — that's dual-licensing behind a real CLA grant; exception is belt-and-suspenders | Honest about what AGPL buys |
-| Config / data | DB-backed | config-as-code, DB rebuildable | **same + determinism rules** (§5.4, §6): pin normalizer version, rebuild by raw timestamps, launch-lifecycle state is non-derivable (snapshot it), reports = derived cache | "Rebuildable" was silently false across versions otherwise |
+| Config / data | DB-backed | config-as-code, DB rebuildable | **same + determinism rules** (§5.4, §6): pin normalizer version, rebuild by raw timestamps, test run-lifecycle state is non-derivable (snapshot it), reports = derived cache | "Rebuildable" was silently false across versions otherwise |
 | Storage GC | refcount column | refcount + TTL | **mark-and-sweep with grace period**, delete-time = max retention over referrers; no mutable refcount as truth (§5.3) | DB↔S3 has no atomicity; a wrong refcount deletes live blobs |
 | Live | polling | agent + batch + volume watch, SSE | defaults reordered (§7): **batch publish = default, shared-volume watcher = preferred live mode, npm agent = distributed CI**; SSE multiplexed single stream + Last-Event-ID; `executor.json` demoted as finish signal | Zero-install first; inotify hazards; some executors write it at start |
 | Auth / triage | M1 opt / M3 | M1 opt / M2 plugin | **pulled forward & made core**: minimal auth gate in M0; OIDC/SAML + project RBAC + triage queue + flaky-mute in M1 (§12) | Auth is a day-0 deployment gate for corporate self-hosters; triage is the daily driver, not a plugin |
@@ -31,7 +31,7 @@ Research date: 2026-10. License and product claims verified against the linked s
 | Plugin lanes | v2.2: all four at once | v2.3: **phased** (§8.7): v1 = sidecar HTTP + UI iframe; WASM transforms + JS Actions next; gRPC variant + import-map UI later | too many simultaneous surfaces; one contract, staged implementations |
 | Database | implicit | v2.3: **SQLite + Postgres, both from day one** — portable SQL, sqlc, goose (§3.1); no ORM lock-in | Postgres + object storage is the industry-canonical answer for this data |
 | Language | Go recommended | v2.3: **Go confirmed**, Rust comparison documented (§3.2); one binary = server + agent + publish (§3.3) | workload is I/O-bound; iteration speed and contributor pool win |
-| Grouping model | implicit | v2.3: **projects + launches + auto-created test cases; branch/env/platform = launch properties** (§9.1) | flexibility via the PoC's property system — no hardcoded dimensions |
+| Grouping model | implicit | v2.3: **projects + test runs + auto-created test cases; branch/env/platform = test run properties** (§9.1) | flexibility via the PoC's property system — no hardcoded dimensions |
 | DB access (ADR) | implicit | **No ORM**: hand-written portable SQL (both dialects); **sqlc for static queries** (adopted from add-auth-config onward); **internal parameterized-fragment emitter for dynamic RSQL** (no external builder — squirrel is Unsupported, the whole builder ecosystem is in maintenance mode); both-dialect parity tests are the guardrail. Flip condition: relation-heavy compile-time-known query domain (→ ent) | dominant query is a user grammar (RSQL→SQL), dialect diffs must be explicit+tested, hot path is batch upserts, rebuild determinism needs fewest layers |
 | Reports (2026-10-31) | artifact render + dynamic mode | **No report building**: vendored Allure 3 Awesome embedded in the web UI, backend synthesizes the fetched data files (incl. cross-branch history); allure2 via link-only; CI gets a tiny watch+upload script instead of the agent binary by default | results JSON spec is stable; embedding beats generating; pin + golden fetch-contract per re-vendor |
 | Observability | PoC `/metrics` | v2.3: Prometheus **product** metrics + OTel SDK for the app itself; **no** OTel-test-transport in v1 (§11) | two planes: cheap, standard, no NIH |
@@ -49,7 +49,7 @@ order (numbering mirrors the sections here):
 
 ```text
 00 architecture      this doc — concepts, decision log, ADRs
-01 core-concepts     projects, launches, cases, properties, defect model
+01 core-concepts     projects, test runs, cases, properties, defect model
 02 ingest            formats, idempotency, transforms, agents/watchers
 03 storage           layout, GC, retention, rebuild
 04 query             RSQL, endpoints, CSV, paging
@@ -77,7 +77,7 @@ specs) so the suite stays the living source of truth. Draft index: `_work/specs/
 
 Production architecture (docs.qameta.io/server/architecture-and-planning): stateless service +
 **PostgreSQL** (execution data), **RabbitMQ** (async), **S3-compatible storage** (artifacts),
-**Redis** (sessions). Features: live launches (agent `allurectl` watches allure-results, uploads
+**Redis** (sessions). Features: live test runs (agent `allurectl` watches allure-results, uploads
 per test in real time), test cases as stable entities (`Allure ID`/`testCaseId`, auto+manual),
 test plans, milestones, **defects** (triage queues, automation rules, tracker links),
 dashboards/widgets, teams/roles, SSO, retention, webhooks, integrations (Jira, CI, Slack/Teams).
@@ -94,10 +94,10 @@ dashboards/widgets, teams/roles, SSO, retention, webhooks, integrations (Jira, C
 | Kiwi TCMS / TestLink | FOSS TMS | Manual-first test management | Not automation-native |
 
 **Positioning:** Allure-native, single-container TestOps-lite — ingest anything → queryable
-per-test history → live launches → reports (link-only or artifact) → polyglot plugins.
+per-test history → live test runs → reports (link-only or artifact) → polyglot plugins.
 Better than every OSS aggregation option; ~80% of TestOps' daily-use surface at ~1% ops cost.
 Deliberately not matching (state as such, no FOMO): manual test case editing/smart cases,
-launch-vs-launch diff, milestone/release dashboards (M3+ at best).
+test run-vs-test run diff, milestone/release dashboards (M3+ at best).
 
 ---
 
@@ -108,17 +108,17 @@ Two supported modes, one sanctioned input, one opt-in dynamic mode. Per project:
 
 ### 2.1 Link-only (PoC mode, keep forever)
 
-Launch carries `report_url` to wherever CI already published (Jenkins, file server, Report
+Test run carries `report_url` to wherever CI already published (Jenkins, file server, Report
 Storage). Testorama indexes results for query/history, links out for viewing.
 
 ### 2.2 Artifact mode (decoupled render)
 
-A report is an artifact of a launch, produced by:
+A report is an artifact of a test run, produced by:
 * **CI build step** — the job runs the renderer (`allure` CLI) and uploads both results and the
   generated report dir (`testorama upload`). The core needs no Node, no Java — ever.
 * **Renderer sidecar** (optional small Node image, enabled per project) for server-side
-  rendering of every launch.
-* Backend serves stored reports immutable at `/r/{launchId}/` with deep links per test.
+  rendering of every testrun.
+* Backend serves stored reports immutable at `/r/{testrunId}/` with deep links per test.
 
 ### 2.3 The sanctioned input: server-side history synthesis (kept)
 
@@ -130,7 +130,7 @@ it to the renderer as an *input*. This is a documented input contract (low risk)
 **v2.1 cut this; v2.2 restores it in a hardened form (see §2.4):** the inputs *are* standardized
 (allure results JSON + history), and the Awesome UI build is only a consumer of data files — so
 **pinning/vendoring one shell build makes its internal contract stable**. Cross-branch trends,
-merged launches, live grid, triage still live in **our SPA**; the report remains a per-launch view.
+merged test runs, live grid, triage still live in **our SPA**; the report remains a per-test run view.
 
 ### 2.4 Opt-in: vendored-shell dynamic mode
 
@@ -146,9 +146,9 @@ Guardrails that answer the "unversioned internal contract" objection (why v2.1 c
 * **Golden contract test**: on each re-vendor, run the vendored build headless against a fixture,
   record every network fetch (file list + shapes) and assert the synthesizer covers it. The
   recorded fetch set *is* the contract — versioned together with the build.
-* **Escape hatches**: per-launch fallback to artifact mode if synthesis misses; externally built
+* **Escape hatches**: per-test run fallback to artifact mode if synthesis misses; externally built
   reports (any Allure version) remain first-class via link/artifact mode.
-* **Upgrade discipline**: re-vendor deliberately for fixes; if a v4 ecosystem lands, old launches
+* **Upgrade discipline**: re-vendor deliberately for fixes; if a v4 ecosystem lands, old test runs
   keep rendering with the vendored v3 shell (data compatibility is frozen per shell).
 
 Residual risk (accepted by opting in): you own a de facto fork — upstream fixes arrive only when
@@ -264,8 +264,8 @@ push** for CI agents — watch a results dir and stream per-file, single ~15 MB 
   └───┼──────────────────────────────┼─────────────────────┘
       ▼                              ▼ results (+ optional report artifact)
 ┌─────────────────── testorama core (Go, one static binary) ───────────────────┐
-│ API: ingest (launches/results/attachments) · RSQL query · SSE /events        │
-│      auth (admin login, project-scoped API keys) · admin · /r/{launch}       │
+│ API: ingest (test runs/results/attachments) · RSQL query · SSE /events        │
+│      auth (admin login, project-scoped API keys) · admin · /r/{test run}       │
 │      /plugins/{name}/... mounts                                              │
 │ Ingest: format registry (allure2, junit; allure3/ctrf later) → normalizer →  │
 │         case resolution (testCaseId/historyId) → DB + storage writers        │
@@ -334,12 +334,12 @@ the expensive path.
 **Split by mutability; S3 is the source of truth, DB is a rebuildable index.**
 
 1. **Raw files → object storage, immutable, content-addressed**
-   (`p/{project}/l/{launchId}/raw/…`): every `*-result.json`, attachment, `executor.json`,
+   (`p/{project}/l/{testrunId}/raw/…`): every `*-result.json`, attachment, `executor.json`,
    `environment.properties`, JUnit XML, uploaded zips. Dedup by hash; retention per project.
    ⚠️ The PoC discards bytes today (`run_files` keeps only hashes) — closing this is task #1.
    **Rendered reports are derived cache, not source** — stored and served, but excluded from
    "git + S3 = everything" (re-producible by re-rendering).
-2. **DB = queryable index only**: launches, flattened result rows, test-case entities,
+2. **DB = queryable index only**: test runs, flattened result rows, test-case entities,
    labels/params, aggregate stats, triage/defects, users, keys. **Never blobs.**
 3. **GC = mark-and-sweep with grace period** (no mutable refcount column as truth — DB↔S3 has no
    atomicity): derive the referenced-hash set from the index, diff against stored objects, never
@@ -352,7 +352,7 @@ the expensive path.
      a normalizer upgrade — pin the normalizer version per raw record and document that history
      can move on rebuild-after-upgrade.
    * **Non-derivable state is broader than defects/saved-views:** anything set by an API action
-     and not written into raw (launch `status` finished/closed via explicit-finish or
+     and not written into raw (test run `status` finished/closed via explicit-finish or
      heartbeat-timeout, triage decisions, mutes, defect links & scopes) → nightly **state
      snapshots** to S3
      (`s3://…/state/{date}/…`), which double as the backup story.
@@ -360,7 +360,7 @@ the expensive path.
      retries, GC) → periodic reconcile job + golden test asserting
      `rebuild == steady-state incremental`.
 5. **History is ours**: synthesize `history.json`/JSONL from aggregates (§2.3).
-6. **Idempotency** (proven in PoC): upsert keyed `(launch, filename)` + content hash — safe
+6. **Idempotency** (proven in PoC): upsert keyed `(test run, filename)` + content hash — safe
    re-uploads, live re-publishes, retries; tolerates out-of-order arrival.
 
 ---
@@ -421,8 +421,8 @@ A plugin registers a manifest (name, capabilities, hook URLs, auth, versions). T
 
 | Hook class | Direction & timing | Use |
 |---|---|---|
-| **Event hooks** (`result.ingested`, `launch.started/finished`, `case.statusChanged`, `attachment.stored`, cron) | host → plugin **webhook push**, async, at-least-once + retries + DLQ | reactions: notify, tracker sync, annotations |
-| **Pipeline transforms** (`transform_results(batch) → batch`, `transform_launch`) | host → plugin, **synchronous, inline in ingest**, batched, per-plugin timeout + fail-open/closed policy declared in the manifest | **mutate every uploaded JSON** before normalization: scrub secrets, add labels, rewrite names, enrich |
+| **Event hooks** (`result.ingested`, `testrun.started/finished`, `case.statusChanged`, `attachment.stored`, cron) | host → plugin **webhook push**, async, at-least-once + retries + DLQ | reactions: notify, tracker sync, annotations |
+| **Pipeline transforms** (`transform_results(batch) → batch`, `transform_testrun`) | host → plugin, **synchronous, inline in ingest**, batched, per-plugin timeout + fail-open/closed policy declared in the manifest | **mutate every uploaded JSON** before normalization: scrub secrets, add labels, rewrite names, enrich |
 | **Render hooks** (`allure3_renderer_plugins` registration, `postprocess_report(manifest)`) | at render time (renderer sidecar / CI step) | **add content to the generated report**: install company allure3 npm plugins (private registry), post-process the report dir before storage |
 
 Synchronous external calls in a hot path are a solved pattern (Kong external plugin server,
@@ -492,9 +492,9 @@ targets — which is exactly our sidecar lane: both models coexist here, same ho
 * **Guards (the part that makes it safe):** per-execution **timeout** (Zitadel's model — the
   runtime interrupts), script size + result size caps, **no I/O by default** (no network, no
   files; a host-function allowlist — e.g. `ctx.fetch` against admin-approved hosts — is a later,
-  opt-in grant), execution budget per launch, admin-only authoring, full audit log + OTel span
+  opt-in grant), execution budget per test run, admin-only authoring, full audit log + OTel span
   per action run.
-* **Context API (`ctx`), versioned like everything (§4.1):** read-only `ctx.launch`,
+* **Context API (`ctx`), versioned like everything (§4.1):** read-only `ctx.test run`,
   `ctx.result`, `ctx.props`, `ctx.labels`, `ctx.defect`; return value = effect (mutated JSON for
   transform hooks, `{mute: true, days: 14}` for `case.statusChanged`, etc.). No secrets in ctx.
 * **Conditions for free:** actions attach with an optional **RSQL condition** (same engine as
@@ -523,12 +523,12 @@ targets — which is exactly our sidecar lane: both models coexist here, same ho
 * **Web components via import map** for panel/widget extensions (Grafana/Strapi-style): native
   UX, themed, runs same-origin — opt-in per plugin like Grafana's unsigned-plugins flag.
 
-Mounts: dashboard widget, launch tab, test-case tab, admin/settings page. Host provides a scoped
+Mounts: dashboard widget, test run tab, test-case tab, admin/settings page. Host provides a scoped
 API client, theming tokens, and the event bus (§7).
 
 ### 8.6 Contract contents
 
-Versioned hooks across the three classes of §8.1 (`result.ingested`, `launch.started/finished`,
+Versioned hooks across the three classes of §8.1 (`result.ingested`, `testrun.started/finished`,
 `case.statusChanged`, `attachment.stored`, `transform_results`, render hooks, cron). Capabilities:
 plugin state (S3-namespaced or plugin tables), settings schema (rendered in admin UI), UI
 manifests (both lanes), link-template/defect providers. **Plugin SDK + OpenAPI spec published
@@ -579,7 +579,7 @@ poll/webhook → state mapping → defect state machine → `case.statusChanged`
   **Testorama's DB is authoritative for everything around it**: the defect entity (fingerprint,
   category, triage state), links to cases/results/scopes, occurrence history, analytics.
 * **Why a local projection, not fetch-per-request:**
-  * a launch view with 40 failures must not fan out 40 tracker API calls (latency + rate limits);
+  * a test run view with 40 failures must not fan out 40 tracker API calls (latency + rate limits);
   * trackers sit behind VPNs / go down — triage must not;
   * **history independence**: "was this failure known *at run time*" must survive the issue
     being closed, renamed or deleted in the tracker (TestOps' defect module exists precisely
@@ -610,7 +610,7 @@ poll/webhook → state mapping → defect state machine → `case.statusChanged`
   failing 12 tests), one case → many defects over time. Materialized in `defect_case_links`;
   per-occurrence audit in `defect_result_links` (which run, branch, device).
 * **Scoped ("category-based") defects — yes**: a defect may carry **scopes** in addition to (or
-  instead of) explicit case links: `label=feature:checkout`, an **RSQL query** over launch
+  instead of) explicit case links: `label=feature:checkout`, an **RSQL query** over test run
   properties (`props.env==staging;platform==Im910`), or whole project. On ingest, a failure
   that doesn't fingerprint-match is checked against open defects' scopes (label/query match +
   optional signature filter) → **suggest** by default, auto-attach only per explicit policy.
@@ -644,13 +644,13 @@ artifacts — the core binary stays tracker-free, keeping "core simple").
 
 ```text
 projects
-launches          id, project, status(live|finished|closed), finish_reason, build info,
+test runs          id, project, status(live|finished|closed), finish_reason, build info,
                   executor json, started/finished, counters, report_ref, report_mode
-launch_properties (launch_id, key, value)            ← environment.properties etc.
+testrun_properties (testrun_id, key, value)            ← environment.properties etc.
 test_cases        id, project, stable_key (testCaseId, historyId fallback),
                   full_name, current_status, stats (flaky%, duration p50/p95, last_seen),
                   muted (reason, expiry)
-test_results      id, launch_id, case_id, uuid, status, message, stage, start/stop,
+test_results      id, testrun_id, case_id, uuid, status, message, stage, start/stop,
                   retry_of, storage_ref, steps_json?, normalizer_version
 test_labels       (result_id, name, value)
 attachments       hash PK, size, mime, first_seen, last_seen
@@ -666,15 +666,15 @@ plugin_{name}_*                                                            ← p
 ```
 
 Hot queries (proven in PoC): "results of test X across devices/properties"
-(`test_results.case_id` ⨝ `launch_properties`), launch feed with RSQL filters.
+(`test_results.case_id` ⨝ `testrun_properties`), test run feed with RSQL filters.
 
-### 9.1 How tests and launches are created and grouped (flexible by design)
+### 9.1 How tests and test runs are created and grouped (flexible by design)
 
 **Creation is automatic, structure is metadata:**
 
 * **Project** = top namespace (repo/product/whatever). Created explicitly (config or UI) or
   auto-created on first ingest (opt-in).
-* **Launch** = one test-run occurrence (PoC `run` generalized). Idempotent identity:
+* **Test run** = one test-run occurrence (PoC `run` generalized). Idempotent identity:
   `(project, external_ref)` — `external_ref` defaults to CI job + build order (the PoC's
   `(group, build_order)`, proven), overridable (pipeline-id, matrix shard id + parent).
 * **Test case** = auto-created on first sight of a result, keyed by **stable key**:
@@ -683,7 +683,7 @@ Hot queries (proven in PoC): "results of test X across devices/properties"
 
 **Grouping — two orthogonal axes, both metadata-driven (no hardcoded dimensions):**
 
-* **Launches group by *launch properties*** (key-values): branch, env, platform, device, os,
+* **Test runs group by *test run properties*** (key-values): branch, env, platform, device, os,
   PR, stage, runner… discovered from `environment.properties`, `executor.json`, CI env, agent
   flags — the PoC's property system as-is. Filter/group/trend = RSQL over properties; admins
   curate names/enabled/metric promotion (`property_config`). "Branch" is just a property — with
@@ -693,8 +693,8 @@ Hot queries (proven in PoC): "results of test X across devices/properties"
   (`test_labels`), rendered as dynamic trees (TestOps "project trees" are exactly this: metadata
   navigation, not folders).
 
-Test plans / milestones (later): **collections referencing** cases and launches — layered on
-top, not structural. Manual test runs (later): API-created launches with results POSTed by a
+Test plans / milestones (later): **collections referencing** cases and test runs — layered on
+top, not structural. Manual test runs (later): API-created test runs with results POSTed by a
 runner — same model.
 
 ---

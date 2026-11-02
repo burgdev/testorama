@@ -127,7 +127,7 @@ func ParseAllure2Result(filename string, data []byte) (model.Result, error) {
 
 // ParseExecutor extracts the CI context. external_ref default is PoC-proven:
 // CI job + build order ("job#order"); empty when buildOrder is absent so the
-// caller can fall back to an explicit header (spec 02 launch resolution).
+// caller can fall back to an explicit header (spec 02 testRun resolution).
 func ParseExecutor(data []byte) (ex allureExecutor, externalRef string, props []model.Property) {
 	if err := json.Unmarshal(data, &ex); err != nil {
 		return allureExecutor{}, "", nil

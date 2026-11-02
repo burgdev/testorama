@@ -19,11 +19,11 @@ import (
 
 func (s *Server) routesQuery(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/projects", s.handleProjectsList)
-	m.HandleFunc("GET /api/v1/projects/{project}/launches", s.handleLaunchesList)
-	m.HandleFunc("GET /api/v1/projects/{project}/launches/{launch}", s.handleLaunchDetail)
-	m.HandleFunc("GET /api/v1/projects/{project}/launches/{launch}/results", s.handleLaunchResults)
-	m.HandleFunc("GET /api/v1/projects/{project}/cases", s.handleCasesList)
-	m.HandleFunc("GET /api/v1/projects/{project}/cases/{case}/results", s.handleCaseHistory)
+	m.HandleFunc("GET /api/v1/projects/{project}/testruns", s.handleTestRunsList)
+	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}", s.handleTestRunDetail)
+	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results", s.handleTestRunResults)
+	m.HandleFunc("GET /api/v1/projects/{project}/testcases", s.handleCasesList)
+	m.HandleFunc("GET /api/v1/projects/{project}/testcases/{case}/results", s.handleCaseHistory)
 	m.HandleFunc("GET /api/v1/projects/{project}/properties", s.handleProperties)
 	m.HandleFunc("GET /api/v1/projects/{project}/facets", s.handleFacets)
 	m.HandleFunc("GET /api/v1/query/suggest", s.handleSuggest)
@@ -164,9 +164,9 @@ func (s *Server) handleProjectsList(w http.ResponseWriter, r *http.Request) {
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
 }
 
-// --- launches ---------------------------------------------------------------------
+// --- testRuns ---------------------------------------------------------------------
 
-func (s *Server) handleLaunchesList(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleTestRunsList(w http.ResponseWriter, r *http.Request) {
 	project := r.PathValue("project")
 	o, aerr := parseListOpts(r)
 	if aerr != nil {
@@ -174,14 +174,14 @@ func (s *Server) handleLaunchesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if o.Format == "csv" {
-		s.exportOrStreamCSV(w, r, "launches-"+project+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
-			return s.q.WriteLaunchesCSV(ctx, jw, project, o)
+		s.exportOrStreamCSV(w, r, "testRuns-"+project+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
+			return s.q.WriteTestRunsCSV(ctx, jw, project, o)
 		}, func(ctx context.Context) (int64, *ingest.APIError) {
-			return s.q.LaunchCount(ctx, project, o)
+			return s.q.TestRunCount(ctx, project, o)
 		})
 		return
 	}
-	res, aerr := s.q.ListLaunches(r.Context(), project, o)
+	res, aerr := s.q.ListTestRuns(r.Context(), project, o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -197,12 +197,12 @@ func (s *Server) handleLaunchesList(w http.ResponseWriter, r *http.Request) {
 	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
 }
 
-func (s *Server) handleLaunchDetail(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 	since := r.URL.Query().Get("since")
 	if since == "" {
 		since = r.Header.Get("If-None-Match")
 	}
-	d, etag, aerr := s.q.GetLaunchDetail(r.Context(), r.PathValue("project"), r.PathValue("launch"))
+	d, etag, aerr := s.q.GetTestRunDetail(r.Context(), r.PathValue("project"), r.PathValue("testRun"))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -217,22 +217,22 @@ func (s *Server) handleLaunchDetail(w http.ResponseWriter, r *http.Request) {
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": d})
 }
 
-func (s *Server) handleLaunchResults(w http.ResponseWriter, r *http.Request) {
-	project, launch := r.PathValue("project"), r.PathValue("launch")
+func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
+	project, testRun := r.PathValue("project"), r.PathValue("testRun")
 	o, aerr := parseListOpts(r)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
 	if o.Format == "csv" {
-		s.exportOrStreamCSV(w, r, "results-"+launch+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
-			return s.q.WriteResultsCSV(ctx, jw, project, launch, o)
+		s.exportOrStreamCSV(w, r, "results-"+testRun+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
+			return s.q.WriteResultsCSV(ctx, jw, project, testRun, o)
 		}, func(ctx context.Context) (int64, *ingest.APIError) {
-			return s.q.ResultCount(ctx, project, launch, o)
+			return s.q.ResultCount(ctx, project, testRun, o)
 		})
 		return
 	}
-	res, aerr := s.q.ListResults(r.Context(), project, launch, o)
+	res, aerr := s.q.ListResults(r.Context(), project, testRun, o)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return

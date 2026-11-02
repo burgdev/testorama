@@ -1,5 +1,5 @@
 // Spinner: the Bubbles spinner behind long CLI operations (uploads,
-// launch creation). Styled TTYs get an animated line that resolves into a
+// testRun creation). Styled TTYs get an animated line that resolves into a
 // final message; non-TTY callers get a silent no-op — CI logs never
 // receive carriage-return animation. The spinner's frames are advanced
 // manually (no Bubble Tea runtime: this is a plain CLI, and the full

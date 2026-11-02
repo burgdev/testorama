@@ -138,7 +138,7 @@ brings real dev-tool character and excellent tabular figures
 
 ## Color semantics (normative)
 
-Status vocabulary per spec 01: result `status`, launch `verdict` (derived), `lifecycle`,
+Status vocabulary per spec 01: result `status`, test run `verdict` (derived), `lifecycle`,
 defect `state`. Status colors only ever mean status — never decorative; brand greens
 never mean status. `live` may use `spring` (brand moment, not a status). Charts use the
 categorical ramp for non-status series, status hues only for status series.

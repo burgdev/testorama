@@ -1,12 +1,12 @@
-# Run your first launch in 10 minutes
+# Run your first test run in 10 minutes
 
-This tutorial takes you from a fresh clone to a finished launch with pass/fail
+This tutorial takes you from a fresh clone to a finished test run with pass/fail
 counters, using only `go`, `curl`, and `zip`. You will:
 
 1. Build and start the server (SQLite + a local data directory — zero config).
-2. Create a launch.
+2. Create a testrun.
 3. Upload a real Allure2 results directory as a zip.
-4. Read the launch counters and confirm idempotent re-upload.
+4. Read the test run counters and confirm idempotent re-upload.
 
 **Prerequisites:** Go 1.27+, `curl`, `zip`, a terminal. (All commands were run
 against the current `main`; every output shown is real.)
@@ -47,13 +47,13 @@ $ curl -s http://localhost:8080/api/v1/health
 `status` is `ok` (or `degraded` with HTTP 503 when the DB is unreachable or
 disk usage crosses `TESTORAMA_DISK_CAP`).
 
-## 2. Create a launch
+## 2. Create a test run
 
-A launch is one CI run. Its identity is `external_ref` — job name plus build
+A test run is one CI run. Its identity is `external_ref` — job name plus build
 number is the convention (e.g. `ci-tests#42`):
 
 ```console
-$ curl -s -X POST http://localhost:8080/api/v1/projects/demo/launches \
+$ curl -s -X POST http://localhost:8080/api/v1/projects/demo/testruns \
     -H 'Content-Type: application/json' \
     -d '{"external_ref":"ci-tests#42","title":"Nightly #42"}'
 {"id":"lda32ac7f49378c440096ce74","projectId":"demo","externalRef":"ci-tests#42",
@@ -62,12 +62,12 @@ $ curl -s -X POST http://localhost:8080/api/v1/projects/demo/launches \
  "createdAt":1793464197516}
 ```
 
-The response is the launch view: `lifecycle` starts `live`, `verdict` is empty
+The response is the test run view: `lifecycle` starts `live`, `verdict` is empty
 until results arrive. Creating the same `external_ref` again is idempotent —
-you get the same launch back with HTTP 200 instead of 201.
+you get the same test run back with HTTP 200 instead of 201.
 
 > You can skip this step entirely: a project-level upload with an
-> `X-Launch-Ref` header creates the launch on the fly. It is done explicitly
+> `X-Testrun-Ref` header creates the test run on the fly. It is done explicitly
 > here so each step is visible.
 
 ## 3. Upload an Allure2 results directory
@@ -80,18 +80,18 @@ $ zip -qr /tmp/results.zip .
 $ cd -
 ```
 
-Upload it with the launch reference in the `X-Launch-Ref` header:
+Upload it with the test run reference in the `X-Testrun-Ref` header:
 
 ```console
 $ curl -s -X POST http://localhost:8080/api/v1/projects/demo/uploads \
-    -H 'X-Launch-Ref: ci-tests#42' \
+    -H 'X-Testrun-Ref: ci-tests#42' \
     -H 'Content-Type: application/zip' \
     --data-binary @/tmp/results.zip
 ```
 
 ```json
 {"batchId":"e221d87a6ddec7ab0a836673fe126824","projectId":"demo",
- "launchId":"lda32ac7f49378c440096ce74","launchTitle":"Nightly #42",
+ "testrunId":"lda32ac7f49378c440096ce74","testrunTitle":"Nightly #42",
  "externalRef":"ci-tests#42","lifecycle":"finished","verdict":"passed",
  "counters":{"passed":2,"failed":0,"broken":0,"skipped":0,"unknown":0,"total":2,"flaky":1},
  "created":false,
@@ -111,7 +111,7 @@ Read the response like a report:
   pass, one `checkout` fail and its passing retry; the retry chain collapses
   to `passed: 2, total: 2`, and `flaky: 1` flags that checkout's attempts
   disagreed.
-- **`lifecycle: finished`** — a project-level upload auto-finishes the launch
+- **`lifecycle: finished`** — a project-level upload auto-finishes the test run
   when it completes (append `?live=1` to keep it open for streaming uploads).
 - **`verdict: passed`** — derived from the counters
   (`failed` > `broken` > `unknown` > `passed` > `skipped`).
@@ -125,14 +125,14 @@ upload:
 
 ```console
 $ curl -s -X POST http://localhost:8080/api/v1/projects/demo/uploads \
-    -H 'X-Launch-Ref: ci-tests#42' \
+    -H 'X-Testrun-Ref: ci-tests#42' \
     -H 'Content-Type: application/zip' \
     --data-binary @/tmp/results.zip
 ```
 
 Every file now reports `"status":"noop"` with `"version":1` (the version
 already stored), the counters are unchanged — `passed: 2, flaky: 1` — and the
-launch stays `finished`. Changed content under the same filename becomes a new
+test run stays `finished`. Changed content under the same filename becomes a new
 immutable version (`-v2`) and the counters are recomputed; see
 [Upload results](../how-to/upload-results.md).
 
@@ -144,14 +144,14 @@ record — useful when an agent needs to ack what landed:
 ```console
 $ curl -s http://localhost:8080/api/v1/uploads/e221d87a6ddec7ab0a836673fe126824
 {"id":"e221d87a6ddec7ab0a836673fe126824","projectId":"demo",
- "launchId":"lda32ac7f49378c440096ce74","createdAt":1793464197526,
+ "testrunId":"lda32ac7f49378c440096ce74","createdAt":1793464197526,
  "files":[{"filename":"00-login-passed-result.json","status":"stored","version":1,"hash":"1a3f2f1c…"},…]}
 ```
 
 ## What you saw, and what is next
 
-The server accepted an Allure2 bundle, resolved the launch by reference,
-indexed it into de-duplicated counters, and finished the launch — one HTTP
+The server accepted an Allure2 bundle, resolved the test run by reference,
+indexed it into de-duplicated counters, and finished the test run — one HTTP
 call, idempotent by construction.
 
 - Keep the server running for other people: [Self-host](self-host.md)
@@ -166,18 +166,18 @@ call, idempotent by construction.
 ## Run a suite through the CLI
 
 The `testo` subcommands wrap the same API in one binary. Wrap a whole test
-command — launch creation, live uploads while the suite runs, and a finish
+command — test run creation, live uploads while the suite runs, and a finish
 carrying the command's exit code and duration:
 
 ```console
 $ testorama testo run --api-url http://localhost:8080 --project demo \
-    --launch-ref "local#1" --results-dir allure-results -- uv run pytest
+    --testrun-ref "local#1" --results-dir allure-results -- uv run pytest
 ```
 
 Afterwards, read it back without opening the browser:
 
 ```console
-$ testorama testo launches --api-url http://localhost:8080 --project demo
+$ testorama testo testruns --api-url http://localhost:8080 --project demo
 $ testorama testo case "ShopTests.guest can check out" --history
 ```
 

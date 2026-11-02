@@ -6,7 +6,7 @@
 //   - match-on-ingest as an event_outbox consumer (zero ingest-code
 //     coupling): fingerprint hit → attach the result occurrence and
 //     suppress re-triage; miss → triage suggestion rows; scope-based
-//     defects (label / RSQL over launch props / project) suggest links
+//     defects (label / RSQL over testRun props / project) suggest links
 //     only, never silent auto-attach;
 //   - the defect state machine new → known → fixed → verified (+ invalid)
 //     with both verified paths (explicit links all green after fixed_at;
@@ -14,7 +14,7 @@
 //     override;
 //   - mutes with reason + expiry (manual and defect-driven), lifted
 //     automatically on expiry and defect resolution;
-//   - prefill-link templates (test/defect/launch/props namespaces) with
+//   - prefill-link templates (test/defect/testRun/props namespaces) with
 //     mandatory marker injection; every substituted URL value is
 //     percent-encoded.
 //
@@ -31,6 +31,6 @@
 //
 //   - Parameter naming: a case is referenced as `case` in query strings
 //     and path segments (GET defects?case=…, DELETE …/links/{case},
-//     GET …/cases/{case}/prefill, GET mutes?case=…); JSON bodies use
+//     GET …/testcases/{case}/prefill, GET mutes?case=…); JSON bodies use
 //     camelCase caseId/caseIds. `case_id` is not used anywhere.
 package triage

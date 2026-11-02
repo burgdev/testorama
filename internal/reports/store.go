@@ -12,8 +12,8 @@ import (
 	"github.com/burgdev/testorama/internal/metrics"
 )
 
-// LaunchMeta is the launch row the report is synthesized from.
-type LaunchMeta struct {
+// TestRunMeta is the testRun row the report is synthesized from.
+type TestRunMeta struct {
 	ID          string
 	ProjectID   string
 	ExternalRef string
@@ -33,16 +33,16 @@ type LaunchMeta struct {
 	Unknown     int64
 	Flaky       int64
 
-	Props map[string]string // launch properties; per key the last source wins
+	Props map[string]string // testRun properties; per key the last source wins
 }
 
-// Live reports whether the launch still accepts results (live
+// Live reports whether the testRun still accepts results (live
 // re-synthesis: data comes straight from the DB, there is no report cache to
 // invalidate — spec 06).
-func (m *LaunchMeta) Live() bool { return m.Lifecycle == "live" }
+func (m *TestRunMeta) Live() bool { return m.Lifecycle == "live" }
 
-// Prop reads one launch property ("" when absent).
-func (m *LaunchMeta) Prop(key string) string {
+// Prop reads one testRun property ("" when absent).
+func (m *TestRunMeta) Prop(key string) string {
 	if m == nil || m.Props == nil {
 		return ""
 	}
@@ -109,11 +109,11 @@ func (r *ResultRow) Label(name string) string {
 	return ""
 }
 
-// TrendPoint is one prior launch in the synthesized history (spec 06
+// TrendPoint is one prior testRun in the synthesized history (spec 06
 // "history synthesis": aggregates are the sanctioned input — counters only,
 // nothing fabricated).
 type TrendPoint struct {
-	LaunchID    string
+	TestRunID   string
 	ExternalRef string
 	Title       string
 	Branch      string
@@ -126,12 +126,12 @@ type TrendPoint struct {
 	Unknown     int64
 }
 
-// CaseHistoryItem is a case's latest result in some launch (drives the
+// CaseHistoryItem is a case's latest result in some testRun (drives the
 // per-result history view).
 type CaseHistoryItem struct {
 	CaseID     string
 	ResultID   string
-	LaunchID   string
+	TestRunID  string
 	Status     string
 	DurationMs int64
 	StartMs    int64
@@ -144,18 +144,18 @@ type store struct {
 	db *db.DB
 }
 
-// ErrLaunchNotFound marks a missing (or foreign-project) launch.
-var ErrLaunchNotFound = errors.New("reports: launch not found")
+// ErrTestRunNotFound marks a missing (or foreign-project) testRun.
+var ErrTestRunNotFound = errors.New("reports: testRun not found")
 
-// loadLaunch reads the launch row plus properties. project narrows the
-// lookup when non-empty ("" = resolve by id alone — the report-viewer mount
+// loadTestRun reads the testRun row plus properties. project narrows the
+// lookup when non-empty ("" = resolve by id alone — the testrun report mount
 // carries no project segment; the resolved project feeds the guard).
-func (st *store) loadLaunch(ctx context.Context, project, launch string) (*LaunchMeta, error) {
-	var m LaunchMeta
+func (st *store) loadTestRun(ctx context.Context, project, testRun string) (*TestRunMeta, error) {
+	var m TestRunMeta
 	var ext, title, verdict sql.NullString
 	var started, ended, finished sql.NullInt64
 	where := "id = ?"
-	args := []any{launch}
+	args := []any{testRun}
 	if project != "" {
 		where = "id = ? AND project_id = ?"
 		args = append(args, project)
@@ -164,61 +164,61 @@ func (st *store) loadLaunch(ctx context.Context, project, launch string) (*Launc
 		SELECT id, project_id, external_ref, title, lifecycle, verdict,
 		       created_at, started_at, ended_at, finished_at, result_seq,
 		       cnt_total, cnt_passed, cnt_failed, cnt_broken, cnt_skipped, cnt_unknown, cnt_flaky
-		FROM launches WHERE `+where), args...).Scan(
+		FROM testruns WHERE `+where), args...).Scan(
 		&m.ID, &m.ProjectID, &ext, &title, &m.Lifecycle, &verdict,
 		&m.CreatedAt, &started, &ended, &finished, &m.ResultSeq,
 		&m.Total, &m.Passed, &m.Failed, &m.Broken, &m.Skipped, &m.Unknown, &m.Flaky)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrLaunchNotFound
+		return nil, ErrTestRunNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reports: load launch: %w", err)
+		return nil, fmt.Errorf("reports: load testRun: %w", err)
 	}
 	m.ExternalRef, m.Title, m.Verdict = ext.String, title.String, verdict.String
 	m.StartedAt, m.EndedAt, m.FinishedAt = started.Int64, ended.Int64, finished.Int64
 
 	// Properties: per key the LAST source wins (same rule as the query
-	// package's launch detail).
+	// package's testRun detail).
 	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(
-		`SELECT key, value FROM launch_properties WHERE launch_id = ? ORDER BY key, source`), launch)
+		`SELECT key, value FROM testrun_properties WHERE testrun_id = ? ORDER BY key, source`), testRun)
 	if err != nil {
-		return nil, fmt.Errorf("reports: load launch props: %w", err)
+		return nil, fmt.Errorf("reports: load testRun props: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	m.Props = map[string]string{}
 	for rows.Next() {
 		var k, v string
 		if err := rows.Scan(&k, &v); err != nil {
-			return nil, fmt.Errorf("reports: scan launch prop: %w", err)
+			return nil, fmt.Errorf("reports: scan testRun prop: %w", err)
 		}
 		m.Props[k] = v
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reports: launch props: %w", err)
+		return nil, fmt.Errorf("reports: testRun props: %w", err)
 	}
 	return &m, nil
 }
 
-// launchProjectID is the viewer guard's cheap read: the owning project from
+// testRunProjectID is the viewer guard's cheap read: the owning project from
 // one indexed row — no results/props/aggregates scan. A missing (or
-// foreign-project) launch is ErrLaunchNotFound, the same no-oracle miss a
+// foreign-project) testRun is ErrTestRunNotFound, the same no-oracle miss a
 // full Build produces.
-func (st *store) launchProjectID(ctx context.Context, launch string) (string, error) {
+func (st *store) testRunProjectID(ctx context.Context, testRun string) (string, error) {
 	var project string
 	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(
-		`SELECT project_id FROM launches WHERE id = ?`), launch).Scan(&project)
+		`SELECT project_id FROM testruns WHERE id = ?`), testRun).Scan(&project)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrLaunchNotFound
+		return "", ErrTestRunNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("reports: load launch project: %w", err)
+		return "", fmt.Errorf("reports: load testRun project: %w", err)
 	}
 	return project, nil
 }
 
-// results loads every result row of the launch (attempts + latest) with
+// results loads every result row of the testRun (attempts + latest) with
 // labels and attachment rows attached.
-func (st *store) results(ctx context.Context, launch string) ([]ResultRow, error) {
+func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, error) {
 	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
 		SELECT r.id, r.case_id, r.seq, r.status, r.name, r.full_name, r.stage, r.message, r.trace,
 		       r.start_ms, r.stop_ms, r.duration_ms, r.retry_of, r.is_latest, r.flaky, r.history_id,
@@ -226,8 +226,8 @@ func (st *store) results(ctx context.Context, launch string) ([]ResultRow, error
 		       c.full_name, c.stable_key, c.name
 		FROM test_results r
 		JOIN test_cases c ON c.id = r.case_id
-		WHERE r.launch_id = ?
-		ORDER BY r.seq`), launch)
+		WHERE r.testrun_id = ?
+		ORDER BY r.seq`), testRun)
 	if err != nil {
 		return nil, fmt.Errorf("reports: load results: %w", err)
 	}
@@ -257,8 +257,8 @@ func (st *store) results(ctx context.Context, launch string) ([]ResultRow, error
 	labelRows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
 		SELECT l.result_id, l.name, l.value
 		FROM test_labels l JOIN test_results r ON r.id = l.result_id
-		WHERE r.launch_id = ?
-		ORDER BY l.result_id, l.name, l.value`), launch)
+		WHERE r.testrun_id = ?
+		ORDER BY l.result_id, l.name, l.value`), testRun)
 	if err != nil {
 		return nil, fmt.Errorf("reports: load labels: %w", err)
 	}
@@ -278,8 +278,8 @@ func (st *store) results(ctx context.Context, launch string) ([]ResultRow, error
 
 	attRows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
 		SELECT result_id, name, mime, size, hash, ref
-		FROM attachments WHERE launch_id = ?
-		ORDER BY result_id, name, hash`), launch)
+		FROM attachments WHERE testrun_id = ?
+		ORDER BY result_id, name, hash`), testRun)
 	if err != nil {
 		return nil, fmt.Errorf("reports: load attachments: %w", err)
 	}
@@ -306,40 +306,40 @@ func (st *store) results(ctx context.Context, launch string) ([]ResultRow, error
 	return out, nil
 }
 
-// priorLaunches loads the project's recent launches (candidate trend points;
+// priorTestRuns loads the project's recent testRuns (candidate trend points;
 // the synthesizer filters them per the history policy). limit bounds the scan
 // (newest first).
-func (st *store) priorLaunches(ctx context.Context, project, excludeID string, limit int) ([]TrendPoint, error) {
+func (st *store) priorTestRuns(ctx context.Context, project, excludeID string, limit int) ([]TrendPoint, error) {
 	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
 		SELECT l.id, COALESCE(l.external_ref, ''), COALESCE(l.title, ''), l.created_at,
 		       l.cnt_total, l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
-		       COALESCE((SELECT p.value FROM launch_properties p
-		                 WHERE p.launch_id = l.id AND p.key = 'branch'
+		       COALESCE((SELECT p.value FROM testrun_properties p
+		                 WHERE p.testrun_id = l.id AND p.key = 'branch'
 		                 ORDER BY p.source DESC LIMIT 1), '')
-		FROM launches l
+		FROM testruns l
 		WHERE l.project_id = ? AND l.id != ? AND l.cnt_total > 0
 		ORDER BY l.created_at DESC
 		LIMIT ?`), project, excludeID, limit)
 	if err != nil {
-		return nil, fmt.Errorf("reports: load prior launches: %w", err)
+		return nil, fmt.Errorf("reports: load prior testRuns: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []TrendPoint
 	for rows.Next() {
 		var t TrendPoint
-		if err := rows.Scan(&t.LaunchID, &t.ExternalRef, &t.Title, &t.CreatedAt,
+		if err := rows.Scan(&t.TestRunID, &t.ExternalRef, &t.Title, &t.CreatedAt,
 			&t.Total, &t.Passed, &t.Failed, &t.Broken, &t.Skipped, &t.Unknown, &t.Branch); err != nil {
-			return nil, fmt.Errorf("reports: scan prior launch: %w", err)
+			return nil, fmt.Errorf("reports: scan prior testRun: %w", err)
 		}
 		out = append(out, t)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reports: prior launches: %w", err)
+		return nil, fmt.Errorf("reports: prior testRuns: %w", err)
 	}
 	return out, nil
 }
 
-// caseHistory loads, for each of caseIDs, the latest result of every launch
+// caseHistory loads, for each of caseIDs, the latest result of every testRun
 // the case appeared in (newest first, bounded) — the per-result history view.
 func (st *store) caseHistory(ctx context.Context, caseIDs []string, perCase int) (map[string][]CaseHistoryItem, error) {
 	out := map[string][]CaseHistoryItem{}
@@ -353,7 +353,7 @@ func (st *store) caseHistory(ctx context.Context, caseIDs []string, perCase int)
 		args[i] = id
 	}
 	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
-		SELECT case_id, id, launch_id, status, duration_ms, start_ms, created_at
+		SELECT case_id, id, testrun_id, status, duration_ms, start_ms, created_at
 		FROM test_results
 		WHERE is_latest = 1 AND case_id IN (`+strings.Join(ph, ",")+`)
 		ORDER BY created_at DESC`), args...)
@@ -363,7 +363,7 @@ func (st *store) caseHistory(ctx context.Context, caseIDs []string, perCase int)
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var it CaseHistoryItem
-		if err := rows.Scan(&it.CaseID, &it.ResultID, &it.LaunchID, &it.Status,
+		if err := rows.Scan(&it.CaseID, &it.ResultID, &it.TestRunID, &it.Status,
 			&it.DurationMs, &it.StartMs, &it.CreatedAt); err != nil {
 			return nil, fmt.Errorf("reports: scan case history: %w", err)
 		}
@@ -378,12 +378,12 @@ func (st *store) caseHistory(ctx context.Context, caseIDs []string, perCase int)
 }
 
 // statsVersion is the case-stats freshness stamp for the ETag (spec 06:
-// ETag from launch counters + case-stats hash).
-func (st *store) statsVersion(ctx context.Context, launch string) (int64, error) {
+// ETag from testRun counters + case-stats hash).
+func (st *store) statsVersion(ctx context.Context, testRun string) (int64, error) {
 	var v sql.NullInt64
 	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
 		SELECT MAX(u.updated_at) FROM case_aggregates u
-		WHERE u.case_id IN (SELECT case_id FROM test_results WHERE launch_id = ?)`), launch).Scan(&v)
+		WHERE u.case_id IN (SELECT case_id FROM test_results WHERE testrun_id = ?)`), testRun).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -394,16 +394,16 @@ func (st *store) statsVersion(ctx context.Context, launch string) (int64, error)
 }
 
 // attStamp is the attachment freshness input for the ETag/memo (add-ui-
-// complete fix): (row count, max stored_at) over the launch's attachment
-// rows. Attachment linkage does NOT move launch counters or result_seq —
+// complete fix): (row count, max stored_at) over the testRun's attachment
+// rows. Attachment linkage does NOT move testRun counters or result_seq —
 // a result's declared ref links to a blob that arrives in a LATER batch
 // (spec 02/05 out-of-order tolerance) — so without this input a memoized
 // snapshot would keep serving stale attachment lists (and stale missed
 // flags) forever. One cheap aggregate per freshness check.
-func (st *store) attStamp(ctx context.Context, launch string) (int64, int64, error) {
+func (st *store) attStamp(ctx context.Context, testRun string) (int64, int64, error) {
 	var count, maxStored sql.NullInt64
 	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
-		SELECT COUNT(*), MAX(stored_at) FROM attachments WHERE launch_id = ?`), launch).
+		SELECT COUNT(*), MAX(stored_at) FROM attachments WHERE testrun_id = ?`), testRun).
 		Scan(&count, &maxStored)
 	if err != nil {
 		return 0, 0, fmt.Errorf("reports: attachment stamp: %w", err)
@@ -414,11 +414,11 @@ func (st *store) attStamp(ctx context.Context, launch string) (int64, int64, err
 // attachmentByHash reads one attachment row by blob hash (live lookup —
 // no memo; the attachment URL answers from current DB+storage state, so
 // late-arriving blobs serve immediately).
-func (st *store) attachmentByHash(ctx context.Context, launch, hash string) (AttachmentRow, bool) {
+func (st *store) attachmentByHash(ctx context.Context, testRun, hash string) (AttachmentRow, bool) {
 	var a AttachmentRow
 	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
 		SELECT name, mime, size, hash, ref FROM attachments
-		WHERE launch_id = ? AND hash = ? LIMIT 1`), launch, hash).
+		WHERE testrun_id = ? AND hash = ? LIMIT 1`), testRun, hash).
 		Scan(&a.Name, &a.Mime, &a.Size, &a.Hash, &a.Ref)
 	if err != nil {
 		return a, false

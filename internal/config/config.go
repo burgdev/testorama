@@ -47,7 +47,7 @@ type Config struct {
 	DiskCapRatio float64
 	// AutoCreateProjects creates a project on first ingest (default true).
 	AutoCreateProjects bool
-	// HeartbeatTimeout auto-finishes live launches after this inactivity
+	// HeartbeatTimeout auto-finishes live test runs after this inactivity
 	// (TESTORAMA_HEARTBEAT_TIMEOUT, default 15m; spec 05 finish detection).
 	HeartbeatTimeout time.Duration
 	// SweepInterval is the finisher + outbox-prune interval

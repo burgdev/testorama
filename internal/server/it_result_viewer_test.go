@@ -1,9 +1,9 @@
 // Integration tests for the per-result report viewer + the result
 // attachment listing (openspec: add-ui-complete): the
-// /report-viewer/{launch}/result/{result}/ mount serves the same shell /
-// CSP-nonce / synthesized-data contract as the launch mount over the
+// /testruns/{testrun}/results/{result}/report mount serves the same shell /
+// CSP-nonce / synthesized-data contract as the testRun mount over the
 // single-result dataset, ETags revalidate (finished) or no-store (live),
-// unknown ids 404 without an oracle, link-mode launches refuse, and the
+// unknown ids 404 without an oracle, link-mode testRuns refuse, and the
 // attachments API lists name/mime/size/missed + the viewer URL.
 package server_test
 
@@ -16,12 +16,12 @@ import (
 	"github.com/burgdev/testorama/internal/reports"
 )
 
-// seedEmbeddedResult seeds an embedded-mode launch and returns the launch
+// seedEmbeddedResult seeds an embedded-mode testRun and returns the testRun
 // id + the results listing (id-ordered) for picking a result.
 func seedEmbeddedResult(t *testing.T, e *env, project, ref string, live bool) (string, []map[string]any) {
 	t.Helper()
 	id := seedEmbedded(t, e, project, ref, live)
-	resp, body := e.get(t, "/api/v1/projects/"+project+"/launches/"+id+"/results?limit=50")
+	resp, body := e.get(t, "/api/v1/projects/"+project+"/testruns/"+id+"/results?limit=50")
 	if resp.StatusCode != 200 {
 		t.Fatalf("results listing: status %d body %s", resp.StatusCode, body)
 	}
@@ -32,7 +32,7 @@ func seedEmbeddedResult(t *testing.T, e *env, project, ref string, live bool) (s
 		t.Fatalf("results listing JSON: %v", err)
 	}
 	if len(env.Data) == 0 {
-		t.Fatal("no results in the seeded launch")
+		t.Fatal("no results in the seeded testRun")
 	}
 	return id, env.Data
 }
@@ -46,10 +46,10 @@ func TestResultViewerShell(t *testing.T) {
 	e := newEnv(t, nil)
 	id, results := seedEmbeddedResult(t, e, "res", "run-1", false)
 	rid := resultID(results[0])
-	mount := "/report-viewer/" + id + "/result/" + rid + "/"
+	mount := "/testruns/" + id + "/results/" + rid + "/report/"
 
 	// Bare path redirects onto the trailing-slash mount.
-	resp, err := e.client.Get(e.ts.URL + "/report-viewer/" + id + "/result/" + rid)
+	resp, err := e.client.Get(e.ts.URL + "/testruns/" + id + "/results/" + rid + "/report")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestResultViewerShell(t *testing.T) {
 		t.Fatalf("bare result path did not redirect onto the mount: %s", resp.Request.URL.Path)
 	}
 
-	// The shell: same CSP/nonce contract as the launch mount, per-RESULT
+	// The shell: same CSP/nonce contract as the testRun mount, per-RESULT
 	// options (the test's own name + window, cacheKey = per-result etag).
 	status, hdr, body := getRaw(t, e, mount)
 	if status != 200 {
@@ -78,7 +78,7 @@ func TestResultViewerShell(t *testing.T) {
 	if cc := hdr.Get("Cache-Control"); cc != "no-cache" {
 		t.Errorf("result shell cache-control = %q, want no-cache", cc)
 	}
-	// The report name is the TEST's (per-result meta), not the launch's.
+	// The report name is the TEST's (per-result meta), not the testRun's.
 	name, _ := results[0]["name"].(string)
 	if name != "" && !strings.Contains(page, name) {
 		t.Errorf("result shell should carry the test name %q", name)
@@ -100,7 +100,7 @@ func TestResultViewerShell(t *testing.T) {
 
 // TestResultViewerDataFiles pins the per-result dataset over HTTP: one
 // leaf in the tree, one test in the counters, the chosen attempt's detail,
-// the retry chain, ETag revalidation on a finished launch, and no-store on
+// the retry chain, ETag revalidation on a finished testRun, and no-store on
 // a live one.
 func TestResultViewerDataFiles(t *testing.T) {
 	e := newEnv(t, nil)
@@ -126,7 +126,7 @@ func TestResultViewerDataFiles(t *testing.T) {
 	if rid == "" {
 		t.Fatal("fixture should carry a case with a retry chain")
 	}
-	mount := "/report-viewer/" + id + "/result/" + rid + "/"
+	mount := "/testruns/" + id + "/results/" + rid + "/report/"
 
 	// Counters: exactly one test, retries folded.
 	status, hdr, body := getRaw(t, e, mount+"widgets/statistic.json")
@@ -173,7 +173,7 @@ func TestResultViewerDataFiles(t *testing.T) {
 		}
 	}
 
-	// ETag revalidation (finished launch): If-None-Match answers 304.
+	// ETag revalidation (finished testRun): If-None-Match answers 304.
 	etag := strings.Trim(hdr.Get("ETag"), `"`)
 	if etag == "" {
 		t.Fatal("per-result data file carries no ETag")
@@ -188,16 +188,16 @@ func TestResultViewerDataFiles(t *testing.T) {
 	if resp.StatusCode != http.StatusNotModified {
 		t.Errorf("If-None-Match on per-result data: status %d, want 304", resp.StatusCode)
 	}
-	// The per-result ETag is NOT the launch viewer's ETag.
-	_, lhdr, _ := getRaw(t, e, "/report-viewer/"+id+"/widgets/statistic.json")
+	// The per-result ETag is NOT the testRun viewer's ETag.
+	_, lhdr, _ := getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json")
 	if strings.Trim(lhdr.Get("ETag"), `"`) == etag {
-		t.Error("per-result ETag collides with the launch viewer ETag")
+		t.Error("per-result ETag collides with the testRun viewer ETag")
 	}
 
-	// Live launch: per-result data files are no-store (re-synthesized on
+	// Live testRun: per-result data files are no-store (re-synthesized on
 	// demand — there is no report build to invalidate).
 	liveID, liveResults := seedEmbeddedResult(t, e, "res", "run-live", true)
-	lmount := "/report-viewer/" + liveID + "/result/" + resultID(liveResults[0]) + "/"
+	lmount := "/testruns/" + liveID + "/results/" + resultID(liveResults[0]) + "/report/"
 	_, lhdrc, _ := getRaw(t, e, lmount+"widgets/statistic.json")
 	if cc := lhdrc.Get("Cache-Control"); cc != "no-store" {
 		t.Errorf("live per-result data cache-control = %q, want no-store", cc)
@@ -264,14 +264,14 @@ func TestResultViewerTreeLeafDataWalk(t *testing.T) {
 		}
 	}
 
-	t.Run("launch mount", func(t *testing.T) { walk(t, "/report-viewer/"+id+"/") })
+	t.Run("testRun mount", func(t *testing.T) { walk(t, "/testruns/"+id+"/report/") })
 	t.Run("result mount", func(t *testing.T) {
-		walk(t, "/report-viewer/"+id+"/result/"+rid+"/")
+		walk(t, "/testruns/"+id+"/results/"+rid+"/report/")
 	})
 }
 
 // TestResultViewerMisses pins the fallback paths: unknown result, unknown
-// launch, malformed ids, link-mode launches — all honest 404 JSON, never a
+// testRun, malformed ids, link-mode testRuns — all honest 404 JSON, never a
 // broken report.
 func TestResultViewerMisses(t *testing.T) {
 	e := newEnv(t, nil)
@@ -280,9 +280,9 @@ func TestResultViewerMisses(t *testing.T) {
 	for _, tc := range []struct {
 		path, want string
 	}{
-		{"/report-viewer/" + id + "/result/no-such-result/", "no such result"},
-		{"/report-viewer/" + id + "/result/../../etc/", "no such launch"}, // the client cleans ../.. before the wire; the cleaned miss is still a 404
-		{"/report-viewer/unknown-launch/result/whatever/", "no such launch"},
+		{"/testruns/" + id + "/results/no-such-result/report/", "no such result"},
+		{"/testruns/" + id + "/results/../../unknown-testrun/report/", "no such test run"}, // the client cleans ../.. before the wire; the cleaned miss is still a 404
+		{"/testruns/unknown-testrun/results/whatever/report/", "no such test run"},
 	} {
 		status, _, body := getRaw(t, e, tc.path)
 		if status != 404 {
@@ -294,20 +294,20 @@ func TestResultViewerMisses(t *testing.T) {
 		}
 	}
 
-	// Link-mode launch: refused with the external pointer (the UI shows the
+	// Link-mode testRun: refused with the external pointer (the UI shows the
 	// link card instead — spec 06 + add-ui-complete).
 	linkID, linkResults := seedEmbeddedResult(t, e, "res", "run-link", false)
 	setProp := func(key, value string) {
 		t.Helper()
 		if _, err := e.dbh.Write.Exec(
-			`INSERT INTO launch_properties (launch_id, key, value, source) VALUES (?, ?, ?, 'api')
-			 ON CONFLICT (launch_id, key, source) DO UPDATE SET value = excluded.value`, linkID, key, value); err != nil {
+			`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, ?, ?, 'api')
+			 ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value`, linkID, key, value); err != nil {
 			t.Fatalf("set prop %s: %v", key, err)
 		}
 	}
 	setProp("report.mode", "link")
 	setProp("report.url", "https://ci.example.com/report")
-	status, _, body := getRaw(t, e, "/report-viewer/"+linkID+"/result/"+resultID(linkResults[0])+"/")
+	status, _, body := getRaw(t, e, "/testruns/"+linkID+"/results/"+resultID(linkResults[0])+"/report/")
 	if status != 404 || !strings.Contains(string(body), "link mode") {
 		t.Errorf("link-mode result viewer: status %d body %s", status, body)
 	}
@@ -331,7 +331,7 @@ func TestResultAttachmentsAPI(t *testing.T) {
 		t.Fatal("fixture should carry an attempt with an attachment and one without")
 	}
 
-	status, _, body := getRaw(t, e, "/api/v1/projects/res/launches/"+id+"/results/"+withAtt+"/attachments")
+	status, _, body := getRaw(t, e, "/api/v1/projects/res/testruns/"+id+"/results/"+withAtt+"/attachments")
 	if status != 200 {
 		t.Fatalf("attachments listing: status %d body %s", status, body)
 	}
@@ -349,7 +349,7 @@ func TestResultAttachmentsAPI(t *testing.T) {
 		t.Errorf("attachment item = %v", a)
 	}
 	url, _ := a["url"].(string)
-	if !strings.HasPrefix(url, "/report-viewer/"+id+"/data/attachments/") {
+	if !strings.HasPrefix(url, "/testruns/"+id+"/report/data/attachments/") {
 		t.Errorf("attachment url = %q", url)
 	}
 	// The URL streams real bytes with the strict allowlist applied.
@@ -358,18 +358,18 @@ func TestResultAttachmentsAPI(t *testing.T) {
 	}
 
 	// Attachment-free result: empty data array.
-	status, _, body = getRaw(t, e, "/api/v1/projects/res/launches/"+id+"/results/"+withoutAtt+"/attachments")
+	status, _, body = getRaw(t, e, "/api/v1/projects/res/testruns/"+id+"/results/"+withoutAtt+"/attachments")
 	if status != 200 || !strings.Contains(string(body), `"data":[]`) {
 		t.Errorf("attachment-free listing: status %d body %s", status, body)
 	}
 
 	// Unknown result: 404 JSON (no oracle).
-	status, _, body = getRaw(t, e, "/api/v1/projects/res/launches/"+id+"/results/nope/attachments")
+	status, _, body = getRaw(t, e, "/api/v1/projects/res/testruns/"+id+"/results/nope/attachments")
 	if status != 404 || !strings.Contains(string(body), "result-not-found") {
 		t.Errorf("unknown result attachments: status %d body %s", status, body)
 	}
-	// Foreign project: launch not found from that scope.
-	status, _, body = getRaw(t, e, "/api/v1/projects/other/launches/"+id+"/results/"+withAtt+"/attachments")
+	// Foreign project: testRun not found from that scope.
+	status, _, body = getRaw(t, e, "/api/v1/projects/other/testruns/"+id+"/results/"+withAtt+"/attachments")
 	if status != 404 {
 		t.Errorf("foreign project attachments: status %d, want 404", status)
 	}

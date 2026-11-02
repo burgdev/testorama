@@ -265,19 +265,19 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 					writeNoLeakProject(w, pid)
 					return false
 				}
-				// launch.<id> topics: launch ids are caller-chosen strings with
-				// no launch→project mapping on the stream, so a project-scoped
+				// testRun.<id> topics: testRun ids are caller-chosen strings with
+				// no testRun→project mapping on the stream, so a project-scoped
 				// key subscribing one would stream FOREIGN projects' frames
-				// (cross-project leak). DECISION: launch topics are denied to
-				// project-scoped keys ENTIRELY — resolving launch→project at
+				// (cross-project leak). DECISION: testRun topics are denied to
+				// project-scoped keys ENTIRELY — resolving testRun→project at
 				// subscribe time would need a DB lookup per topic and still
 				// leave the long-lived stream unscoped for ids created after
 				// subscribe. project.<id> topics carry the same frames for the
 				// key's own projects, so nothing legitimate is lost. The 403 is
-				// uniform for every launch id — no existence oracle.
-				if isLaunchTopic(topic) && !p.AllProjects() {
+				// uniform for every testRun id — no existence oracle.
+				if isTestRunTopic(topic) && !p.AllProjects() {
 					writeAuthErr(w, http.StatusForbidden, "forbidden",
-						"launch topics require an unrestricted key",
+						"testRun topics require an unrestricted key",
 						"subscribe with project.<id> topics scoped to your key's projects instead")
 					return false
 				}
@@ -358,10 +358,10 @@ func topicProject(topic string) (string, bool) {
 	return "", false
 }
 
-// isLaunchTopic matches the live stream's launch.<id> topic shape
-// (internal/live manager: frames match launch.<LaunchID>).
-func isLaunchTopic(topic string) bool {
-	const pref = "launch."
+// isTestRunTopic matches the live stream's testRun.<id> topic shape
+// (internal/live manager: frames match testRun.<TestRunID>).
+func isTestRunTopic(topic string) bool {
+	const pref = "testrun."
 	return len(topic) > len(pref) && topic[:len(pref)] == pref
 }
 

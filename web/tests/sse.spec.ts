@@ -37,8 +37,8 @@ afterEach(() => {
 
 describe('SSE wire parsing', () => {
   it('parses complete frames', () => {
-    const frames = parseSSEChunk('id: 7\nevent: launch.progress\ndata: {"launch":"x","total":3}\n\n')
-    expect(frames).toEqual([{ id: '7', event: 'launch.progress', data: ['{"launch":"x","total":3}'] }])
+    const frames = parseSSEChunk('id: 7\nevent: testrun.progress\ndata: {"testrun":"x","total":3}\n\n')
+    expect(frames).toEqual([{ id: '7', event: 'testrun.progress', data: ['{"testrun":"x","total":3}'] }])
   })
 
   it('ignores comments and blank tails', () => {
@@ -89,8 +89,8 @@ describe('live store over a mock stream', () => {
     const store = useLiveStore()
     const trueUp = vi.fn()
     const stream = [
-      'id: 10\nevent: result.ingested\ndata: {"launch":"L1","status":"failed","name":"test_login"}\n\n',
-      'id: 11\nevent: launch.started\ndata: {"launch":"L2","project":"acme","title":"nightly"}\n\n',
+      'id: 10\nevent: result.ingested\ndata: {"testrun":"L1","status":"failed","name":"test_login"}\n\n',
+      'id: 11\nevent: testrun.started\ndata: {"testrun":"L2","project":"acme","title":"nightly"}\n\n',
     ]
     store.subscribe({ topics: ['project.acme'], onResume: trueUp }, {
       fetcher: async () => sseResponse(stream),
@@ -109,9 +109,9 @@ describe('live store over a mock stream', () => {
     const store = useLiveStore()
     let connects = 0
     const frames = [
-      'id: 1\nevent: launch.progress\ndata: {"launch":"L1","project":"acme","total":3}\n\n',
-      'id: 2\nevent: launch.progress\ndata: {"launch":"L9","project":"other","total":7}\n\n',
-      'id: 3\nevent: launch.started\ndata: {"launch":"L2","project":"acme","title":"t"}\n\n',
+      'id: 1\nevent: testrun.progress\ndata: {"testrun":"L1","project":"acme","total":3}\n\n',
+      'id: 2\nevent: testrun.progress\ndata: {"testrun":"L9","project":"other","total":7}\n\n',
+      'id: 3\nevent: testrun.started\ndata: {"testrun":"L2","project":"acme","title":"t"}\n\n',
     ].join('')
     const fetcher = async (_u: string, init?: RequestInit) => {
       connects++
@@ -123,12 +123,12 @@ describe('live store over a mock stream', () => {
     const acme: string[] = []
     const other: string[] = []
     const unsubA = store.subscribe(
-      { topics: ['project.acme'], onEvent: (ev) => acme.push(String(ev.data.launch)) },
+      { topics: ['project.acme'], onEvent: (ev) => acme.push(String(ev.data.testrun)) },
       { fetcher },
     )
     // A second consumer on the same project widens the connection's topic
     // union (one reconnect) — never a second connection per consumer.
-    const unsubB = store.subscribe({ topics: ['project.other'], onEvent: (ev) => other.push(String(ev.data.launch)) })
+    const unsubB = store.subscribe({ topics: ['project.other'], onEvent: (ev) => other.push(String(ev.data.testrun)) })
     await vi.advanceTimersByTimeAsync(50)
     expect(connects).toBeGreaterThanOrEqual(2)
     // the project-scoped consumer saw ONLY its frames…
@@ -148,7 +148,7 @@ describe('live store over a mock stream', () => {
       fetcher: async (_url, init) => {
         calls++
         seenHeaders.push((init?.headers as Record<string, string> | undefined)?.['Last-Event-ID'])
-        return sseResponse(calls === 1 ? ['id: 5\nevent: launch.progress\ndata: {"launch":"L1"}\n\n'] : [])
+        return sseResponse(calls === 1 ? ['id: 5\nevent: testrun.progress\ndata: {"testrun":"L1"}\n\n'] : [])
       },
     })
     await vi.advanceTimersByTimeAsync(50) // first stream ends cleanly
@@ -163,7 +163,7 @@ describe('live store over a mock stream', () => {
     store.setPaused(true)
     store.subscribe({ topics: ['project.acme'] }, {
       fetcher: async () =>
-        sseResponse(['id: 20\nevent: result.ingested\ndata: {"launch":"L1","name":"p"}\n\n']),
+        sseResponse(['id: 20\nevent: result.ingested\ndata: {"testrun":"L1","name":"p"}\n\n']),
     })
     await vi.advanceTimersByTimeAsync(50)
     expect(store.arrivals).toHaveLength(0)
@@ -198,7 +198,7 @@ describe('live store over a mock stream', () => {
       new Response(
         new ReadableStream({
           start(c) {
-            c.enqueue(enc.encode('id: 30\nevent: launch.progress\ndata: {"launch":"L1"}\n\n'))
+            c.enqueue(enc.encode('id: 30\nevent: testrun.progress\ndata: {"testrun":"L1"}\n\n'))
           },
         }),
         { status: 200, headers: { 'Content-Type': 'text/event-stream' } },

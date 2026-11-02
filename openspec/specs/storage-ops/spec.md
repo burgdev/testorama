@@ -13,12 +13,12 @@ re-check and a grace period; blob delete time is max retention over referrers.
 
 ### Requirement: Layered retention ladder
 Retention SHALL be configurable as a monotonic ladder (large attachments, attachments,
-passed raw, failed raw, result rows, launch rows; aggregates forever); purged layers leave
-tombstones so launch views and rendered reports stay coherent.
+passed raw, failed raw, result rows, test run rows; aggregates forever); purged layers leave
+tombstones so test run views and rendered reports stay coherent.
 
 #### Scenario: Passed raw expires first
-- **WHEN** a launch is older than the passed-raw TTL but younger than the failed-raw TTL
-- **THEN** its passed results' raw files are purged, failed raw remains, and the launch view
+- **WHEN** a test run is older than the passed-raw TTL but younger than the failed-raw TTL
+- **THEN** its passed results' raw files are purged, failed raw remains, and the test run view
   shows counters plus "raw pruned" markers for the passed results
 
 ### Requirement: Attachment pattern rules per project

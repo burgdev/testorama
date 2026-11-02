@@ -1,7 +1,7 @@
 # Testorama
 
 Self-hosted, Allure-native test results platform: aggregate every run, query anything,
-watch launches live, embed Allure reports, extend with plugins. One small Go binary —
+watch test runs live, embed Allure reports, extend with plugins. One small Go binary —
 SQLite by default, Postgres + S3 when you grow.
 
 * [PRODUCT.md](PRODUCT.md) — what it is, for whom, positioning, principles

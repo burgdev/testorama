@@ -50,7 +50,7 @@ func CardinalityCapFromEnv(log *slog.Logger) int {
 type Attachment struct {
 	ResultFile string // the producing result's source filename
 	Name       string // attachment display name
-	Source     string // attachment file name within the launch
+	Source     string // attachment file name within the testRun
 	Mime       string // declared mime (+metrics marker preserved verbatim)
 	Content    []byte
 }
@@ -69,11 +69,11 @@ type seriesKey struct {
 	identity string
 }
 
-// summaryKey identifies one per-run summary tuple: launch x case x name.
+// summaryKey identifies one per-run summary tuple: testRun x case x name.
 type summaryKey struct {
-	launchID string
-	caseID   string
-	name     string
+	testRunID string
+	caseID    string
+	name      string
 }
 
 // parsedAtt is one attachment's parse outcome bound to its result context.
@@ -103,11 +103,11 @@ func NewExtractor(d *db.DB, log *slog.Logger) *Extractor {
 
 // Extract processes one batch's stored attachments under the project
 // toggle. One transaction covers the whole pass — delete+insert of the
-// batch's attachment rows, the launch-scoped orphan sweep (rows whose
+// batch's attachment rows, the testRun-scoped orphan sweep (rows whose
 // result was replaced/deleted) and the affected per-run summary
 // recomputes — all-or-nothing and idempotent on re-upload (deterministic
 // row ids converge to the same state).
-func (x *Extractor) Extract(ctx context.Context, projectID, launchID string, atts []Attachment) {
+func (x *Extractor) Extract(ctx context.Context, projectID, testRunID string, atts []Attachment) {
 	if len(atts) == 0 {
 		return
 	}
@@ -135,7 +135,7 @@ func (x *Extractor) Extract(ctx context.Context, projectID, launchID string, att
 	// on different captured_at / deterministic ids).
 	anchor := int64(0)
 	for file := range resultFiles {
-		rc, rerr := x.resultFor(ctx, launchID, file)
+		rc, rerr := x.resultFor(ctx, testRunID, file)
 		if rerr != nil {
 			continue
 		}
@@ -159,7 +159,7 @@ func (x *Extractor) Extract(ctx context.Context, projectID, launchID string, att
 			// Strict errors: logged, never fatal — the attachment stays a
 			// normal attachment and the upload already succeeded.
 			x.log.Warn("metrics: extraction failed for attachment",
-				"project", projectID, "launch", launchID,
+				"project", projectID, "testrun", testRunID,
 				"attachment", a.Source, "err", perr.Error())
 			continue
 		}
@@ -208,7 +208,7 @@ func (x *Extractor) Extract(ctx context.Context, projectID, launchID string, att
 	now := time.Now().UnixMilli()
 	affected := map[summaryKey]bool{}
 
-	// Launch-scoped orphan sweep — DENSE rows only: a dense row is an
+	// TestRun-scoped orphan sweep — DENSE rows only: a dense row is an
 	// index of its attachment blob and prunes with its result row, whether
 	// that result was replaced (a replaced file's vanished extra attempts)
 	// or purged by retention/quota. Scalar rows SURVIVE the sweep: history
@@ -219,21 +219,21 @@ func (x *Extractor) Extract(ctx context.Context, projectID, launchID string, att
 	// result id (ingest's resultIDFor), so its stale scalars are superseded
 	// there. Swept tuples recompute below.
 	orphanTuples, serr := distinctTuples(ctx, tx, q,
-		`SELECT DISTINCT case_id, name FROM metric_rows WHERE launch_id = ? AND dense = 1 AND result_id NOT IN
-		 (SELECT id FROM test_results WHERE launch_id = ?)`, launchID, launchID)
+		`SELECT DISTINCT case_id, name FROM metric_rows WHERE testrun_id = ? AND dense = 1 AND result_id NOT IN
+		 (SELECT id FROM test_results WHERE testrun_id = ?)`, testRunID, testRunID)
 	if serr != nil {
 		x.log.Error("metrics: orphan select", "err", serr.Error())
 		return
 	}
 	if len(orphanTuples) > 0 {
 		if _, err := tx.ExecContext(ctx, q(
-			`DELETE FROM metric_rows WHERE launch_id = ? AND dense = 1 AND result_id NOT IN
-			 (SELECT id FROM test_results WHERE launch_id = ?)`), launchID, launchID); err != nil {
+			`DELETE FROM metric_rows WHERE testrun_id = ? AND dense = 1 AND result_id NOT IN
+			 (SELECT id FROM test_results WHERE testrun_id = ?)`), testRunID, testRunID); err != nil {
 			x.log.Error("metrics: orphan sweep", "err", err.Error())
 			return
 		}
 		for _, t := range orphanTuples {
-			affected[summaryKey{launchID, t[0], t[1]}] = true
+			affected[summaryKey{testRunID, t[0], t[1]}] = true
 		}
 	}
 
@@ -254,7 +254,7 @@ func (x *Extractor) Extract(ctx context.Context, projectID, launchID string, att
 			return
 		}
 		for _, t := range priorTuples {
-			affected[summaryKey{launchID, t[0], t[1]}] = true
+			affected[summaryKey{testRunID, t[0], t[1]}] = true
 		}
 		for idx, p := range b.points {
 			base := b.rc.startMs
@@ -264,23 +264,23 @@ func (x *Extractor) Extract(ctx context.Context, projectID, launchID string, att
 			captured := base + int64(math.Round(p.OffsetSec*1000))
 			identity := identityJSON(p.Dims, identityKeys)
 			if _, err := tx.ExecContext(ctx, q(`
-				INSERT INTO metric_rows (id, project_id, launch_id, result_id, case_id, attachment,
+				INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
 					name, unit, type, value_num, value_str, captured_at, dims_json, identity_json,
 					dense, quarantine, created_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-				rowID(launchID, b.rc.resultID, b.att.Source, p.Name, captured, idx),
-				projectID, launchID, b.rc.resultID, b.rc.caseID, b.att.Source,
+				rowID(testRunID, b.rc.resultID, b.att.Source, p.Name, captured, idx),
+				projectID, testRunID, b.rc.resultID, b.rc.caseID, b.att.Source,
 				p.Name, p.Unit, string(p.Type), nullableFloat(p), p.ValueStr,
 				captured, dimsJSONOf(p.Dims), identity,
 				boolInt(p.Dense), boolInt(quarantined[seriesKey{b.rc.caseID, p.Name, identity}]), now); err != nil {
 				x.log.Error("metrics: insert row", "err", err.Error())
 				return
 			}
-			affected[summaryKey{launchID, b.rc.caseID, p.Name}] = true
+			affected[summaryKey{testRunID, b.rc.caseID, p.Name}] = true
 		}
 	}
 
-	// Recompute per-run summaries for every affected (launch, case, name)
+	// Recompute per-run summaries for every affected (testRun, case, name)
 	// tuple — the reduce-at-ingest sibling of case_aggregates.
 	keys := make([]summaryKey, 0, len(affected))
 	for k := range affected {
@@ -305,11 +305,11 @@ func (x *Extractor) Extract(ctx context.Context, projectID, launchID string, att
 }
 
 // resultFor resolves the latest result row of one result file.
-func (x *Extractor) resultFor(ctx context.Context, launchID, file string) (resultCtx, error) {
+func (x *Extractor) resultFor(ctx context.Context, testRunID, file string) (resultCtx, error) {
 	var rc resultCtx
 	err := x.db.Read.QueryRowContext(ctx, x.db.Rebind(
 		`SELECT id, case_id, start_ms FROM test_results
-		 WHERE launch_id = ? AND filename = ? ORDER BY seq DESC LIMIT 1`), launchID, file).
+		 WHERE testrun_id = ? AND filename = ? ORDER BY seq DESC LIMIT 1`), testRunID, file).
 		Scan(&rc.resultID, &rc.caseID, &rc.startMs)
 	return rc, err
 }
@@ -470,7 +470,7 @@ func distinctTuples(ctx context.Context, tx *sql.Tx, rebind func(string) string,
 	return out, rows.Err()
 }
 
-// recomputeSummary rebuilds the per-run summaries of one (launch, case,
+// recomputeSummary rebuilds the per-run summaries of one (testRun, case,
 // name) tuple from the stored rows — the same function a future
 // rebuild/reconcile path calls. Non-number series keep count + first/last
 // only (NULL stats).
@@ -484,7 +484,7 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 	// any prior summary (the canonical-unit record) deliberately stands.
 	rows, err := tx.QueryContext(ctx, x.db.Rebind(
 		`SELECT unit, type, value_num, captured_at, identity_json FROM metric_rows
-		 WHERE launch_id = ? AND case_id = ? AND name = ? AND quarantine = 0`), k.launchID, k.caseID, k.name)
+		 WHERE testrun_id = ? AND case_id = ? AND name = ? AND quarantine = 0`), k.testRunID, k.caseID, k.name)
 	if err != nil {
 		return err
 	}
@@ -547,15 +547,15 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 			p95V = sql.NullFloat64{Float64: nearestRank(a.nums, 95), Valid: true}
 		}
 		if _, err := tx.ExecContext(ctx, x.db.Rebind(`
-			INSERT INTO metric_run_summaries (id, project_id, launch_id, case_id, name, unit,
+			INSERT INTO metric_run_summaries (id, project_id, testrun_id, case_id, name, unit,
 				identity_json, cnt, min, max, mean, p95, first_at, last_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (launch_id, case_id, name, identity_json) DO UPDATE SET
+			ON CONFLICT (testrun_id, case_id, name, identity_json) DO UPDATE SET
 				unit = excluded.unit, cnt = excluded.cnt, min = excluded.min, max = excluded.max,
 				mean = excluded.mean, p95 = excluded.p95, first_at = excluded.first_at,
 				last_at = excluded.last_at, updated_at = excluded.updated_at`),
-			summaryID(k.launchID, k.caseID, k.name, identity), projectID,
-			k.launchID, k.caseID, k.name, a.unit, identity,
+			summaryID(k.testRunID, k.caseID, k.name, identity), projectID,
+			k.testRunID, k.caseID, k.name, a.unit, identity,
 			a.cnt, minV, maxV, meanV, p95V, a.firstAt, a.lastAt, now); err != nil {
 			return err
 		}
@@ -600,19 +600,19 @@ func firstKey(set map[seriesKey]bool) seriesKey {
 	return seriesKey{}
 }
 
-// Deterministic ids: rows derive from (launch, result, attachment, metric,
-// captured_at, seq), summaries from (launch, case, name, identity) — a
+// Deterministic ids: rows derive from (testRun, result, attachment, metric,
+// captured_at, seq), summaries from (testRun, case, name, identity) — a
 // re-extraction or rebuild of the same inputs lands on identical ids.
 func hash24(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:12])
 }
 
-func rowID(launchID, resultID, att, name string, captured int64, seq int) string {
+func rowID(testRunID, resultID, att, name string, captured int64, seq int) string {
 	return "m" + hash24(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%d\x00%d",
-		launchID, resultID, att, name, captured, seq))
+		testRunID, resultID, att, name, captured, seq))
 }
 
-func summaryID(launchID, caseID, name, identity string) string {
-	return "ms" + hash24(fmt.Sprintf("%s\x00%s\x00%s\x00%s", launchID, caseID, name, identity))
+func summaryID(testRunID, caseID, name, identity string) string {
+	return "ms" + hash24(fmt.Sprintf("%s\x00%s\x00%s\x00%s", testRunID, caseID, name, identity))
 }

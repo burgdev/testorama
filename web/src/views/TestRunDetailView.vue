@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Launch detail: identity header, properties/executor panel, results
+ * TestRun detail: identity header, properties/executor panel, results
  * table with status filter, report card (status endpoint → link or
  * embedded viewer; spec 06 routing decision).
  */
@@ -8,7 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
-import type { LaunchDetail, ListEnvelope, ReportStatus, ResultItem } from '@/api/types'
+import type { TestRunDetail, ListEnvelope, ReportStatus, ResultItem } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import StatusChip from '@/components/StatusChip.vue'
 import CounterBar from '@/components/CounterBar.vue'
@@ -22,9 +22,9 @@ const route = useRoute()
 const router = useRouter()
 
 const project = computed(() => (route.params.project as string) ?? '')
-const launchId = computed(() => (route.params.launchId as string) ?? '')
+const testrunId = computed(() => (route.params.testrunId as string) ?? '')
 
-const launch = ref<LaunchDetail | null>(null)
+const testrun = ref<TestRunDetail | null>(null)
 const loading = ref(false)
 const error = ref<Error | null>(null)
 
@@ -49,9 +49,9 @@ async function fetchDetail() {
   loading.value = true
   error.value = null
   try {
-    const env = await api<{ data: LaunchDetail }>(`/api/v1/projects/${project.value}/launches/${launchId.value}`)
+    const env = await api<{ data: TestRunDetail }>(`/api/v1/projects/${project.value}/testruns/${testrunId.value}`)
     if (mySeq !== seq) return
-    launch.value = env.data
+    testrun.value = env.data
   } catch (err) {
     if (mySeq !== seq) return
     error.value = err as Error
@@ -70,7 +70,7 @@ async function fetchResults() {
     }
     if (statusFilter.value) params.filter = `status==${statusFilter.value}`
     const env = await api<ListEnvelope<ResultItem>>(
-      `/api/v1/projects/${project.value}/launches/${launchId.value}/results`,
+      `/api/v1/projects/${project.value}/testruns/${testrunId.value}/results`,
       { params },
     )
     if (mySeq !== rseq) return
@@ -88,7 +88,7 @@ async function fetchReport() {
   reportError.value = ''
   try {
     const env = await api<{ data: ReportStatus }>(
-      `/api/v1/projects/${project.value}/launches/${launchId.value}/report`,
+      `/api/v1/projects/${project.value}/testruns/${testrunId.value}/report`,
     )
     report.value = env.data
   } catch (err) {
@@ -103,11 +103,11 @@ function setStatusFilter(s: string) {
 }
 
 watch(
-  () => [project.value, launchId.value],
+  () => [project.value, testrunId.value],
   (_nv, ov) => {
     embeddedOpen.value = false
-    // Only an actual launch CHANGE drops the pane selection (the old
-    // launch's ?r= must not leak into the new one). The immediate run is
+    // Only an actual testrun CHANGE drops the pane selection (the old
+    // testrun's ?r= must not leak into the new one). The immediate run is
     // the initial mount: a deep-linked ?r= is the payload, not a leak —
     // stripping it there was the deep-link bug (review B3).
     if (ov && route.query.r) closePane()
@@ -127,21 +127,21 @@ onBeforeUnmount(() => {
 const STATUSES = ['failed', 'broken', 'passed', 'skipped', 'unknown'] as const
 const statusCounts = computed(() => {
   const c: Record<string, number> = {}
-  if (launch.value) {
-    for (const s of STATUSES) c[s] = launch.value.counters[s]
+  if (testrun.value) {
+    for (const s of STATUSES) c[s] = testrun.value.counters[s]
   }
   return c
 })
 
 const executorKeys = computed(() => {
-  if (!launch.value) return []
-  return Object.keys(launch.value.properties)
+  if (!testrun.value) return []
+  return Object.keys(testrun.value.properties)
     .filter((k) => k === 'executor.type' || k.startsWith('build.') || k.startsWith('executor.'))
     .sort()
 })
 const otherProps = computed(() => {
-  if (!launch.value) return []
-  return Object.keys(launch.value.properties)
+  if (!testrun.value) return []
+  return Object.keys(testrun.value.properties)
     .filter((k) => !executorKeys.value.includes(k))
     .sort()
 })
@@ -151,17 +151,17 @@ const otherProps = computed(() => {
  *  context at a glance without opening the strip. */
 const IMPORTANT_KEYS = ['executor.name', 'build.name', 'build.url', 'build.order', 'branch']
 const importantProps = computed(() => {
-  if (!launch.value) return []
-  return IMPORTANT_KEYS.filter((k) => launch.value!.properties[k]).map((k) => ({
+  if (!testrun.value) return []
+  return IMPORTANT_KEYS.filter((k) => testrun.value!.properties[k]).map((k) => ({
     k,
-    v: String(launch.value!.properties[k]).replace(/^https?:\/\/[^/]+\//, '…/').slice(0, 60),
+    v: String(testrun.value!.properties[k]).replace(/^https?:\/\/[^/]+\//, '…/').slice(0, 60),
   }))
 })
 
 const durationText = computed(() => {
-  if (!launch.value?.startedAt) return ''
-  const end = launch.value.endedAt ?? Date.now()
-  return humanDuration(end - launch.value.startedAt)
+  if (!testrun.value?.startedAt) return ''
+  const end = testrun.value.endedAt ?? Date.now()
+  return humanDuration(end - testrun.value.startedAt)
 })
 
 const shownResults = computed(() => results.value.slice(0, visiblePage.value * RESULTS_PAGE))
@@ -217,7 +217,7 @@ async function resolvePaneResult() {
   paneError.value = ''
   try {
     const env = await api<ListEnvelope<ResultItem>>(
-      `/api/v1/projects/${project.value}/launches/${launchId.value}/results`,
+      `/api/v1/projects/${project.value}/testruns/${testrunId.value}/results`,
       { params: { filter: `id==${id}`, limit: 1 } },
     )
     if (mySeq !== pseq || paneResultId.value !== id) return
@@ -266,33 +266,33 @@ onMounted(() => {
     >
       <router-link
         class="back"
-        :to="{ name: 'launches', params: { project } }"
+        :to="{ name: 'testruns', params: { project } }"
       >
         <TorIcon
           name="back"
           :size="13"
-        /> Launches
+        /> Test runs
       </router-link>
       <TorIcon
         name="chevron-right"
         :size="12"
       />
-      <span class="tor-mono crumb-ref">{{ launch?.externalRef || launchId }}</span>
+      <span class="tor-mono crumb-ref">{{ testrun?.externalRef || testrunId }}</span>
     </nav>
 
-    <LoadingSkeleton v-if="loading && !launch" />
+    <LoadingSkeleton v-if="loading && !testrun" />
     <ErrorState
-      v-else-if="error && !launch"
+      v-else-if="error && !testrun"
       :message="error.message"
       @retry="fetchDetail()"
     />
-    <template v-else-if="launch">
+    <template v-else-if="testrun">
       <header class="head">
         <div class="head-main">
           <div class="head-line">
-            <StatusChip :status="launch.verdict || 'unknown'" />
+            <StatusChip :status="testrun.verdict || 'unknown'" />
             <span
-              v-if="launch.lifecycle === 'live'"
+              v-if="testrun.lifecycle === 'live'"
               class="livetag"
             ><span
               class="tor-live-dot"
@@ -301,32 +301,32 @@ onMounted(() => {
             <span
               v-else
               class="lifecycle"
-            >{{ launch.lifecycle }}</span>
+            >{{ testrun.lifecycle }}</span>
             <span
-              v-if="launch.finishReason"
+              v-if="testrun.finishReason"
               class="reason"
-            >finished by {{ launch.finishReason }}</span>
+            >finished by {{ testrun.finishReason }}</span>
           </div>
           <h1 class="title">
-            {{ launch.title || launch.externalRef || launch.id }}
+            {{ testrun.title || testrun.externalRef || testrun.id }}
             <span
-              v-if="launch.title && launch.externalRef && launch.title !== launch.externalRef"
+              v-if="testrun.title && testrun.externalRef && testrun.title !== testrun.externalRef"
               class="title-ref tor-mono"
-            >{{ launch.externalRef }}</span>
+            >{{ testrun.externalRef }}</span>
           </h1>
           <p class="meta tor-nums">
-            started {{ absTime(launch.startedAt || launch.createdAt) }} ({{ relTime(launch.startedAt || launch.createdAt) }})
+            started {{ absTime(testrun.startedAt || testrun.createdAt) }} ({{ relTime(testrun.startedAt || testrun.createdAt) }})
             <template v-if="durationText">
               · ran {{ durationText }}
             </template>
-            <template v-if="launch.finishedAt">
-              · finished {{ relTime(launch.finishedAt) }}
+            <template v-if="testrun.finishedAt">
+              · finished {{ relTime(testrun.finishedAt) }}
             </template>
           </p>
         </div>
         <CounterBar
           class="head-counters"
-          :counts="launch.counters"
+          :counts="testrun.counters"
           :bar-width="'160px'"
         />
       </header>
@@ -366,7 +366,7 @@ onMounted(() => {
             v-else
             class="report-none"
           >
-            No report available yet{{ launch.lifecycle === 'live' ? ' — it renders when the launch finishes' : '' }}.
+            No report available yet{{ testrun.lifecycle === 'live' ? ' — it renders when the testrun finishes' : '' }}.
           </p>
         </template>
         <p
@@ -433,16 +433,16 @@ onMounted(() => {
                 <dt>{{ k }}</dt>
                 <dd>
                   <a
-                    v-if="k.endsWith('.url') && launch!.properties[k].startsWith('http')"
-                    :href="launch!.properties[k]"
+                    v-if="k.endsWith('.url') && testrun!.properties[k].startsWith('http')"
+                    :href="testrun!.properties[k]"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="tor-mono proplink"
-                  >{{ launch!.properties[k] }}</a>
+                  >{{ testrun!.properties[k] }}</a>
                   <span
                     v-else
                     class="tor-mono"
-                  >{{ launch!.properties[k] }}</span>
+                  >{{ testrun!.properties[k] }}</span>
                 </dd>
               </template>
             </dl>
@@ -450,10 +450,10 @@ onMounted(() => {
               v-else
               class="none"
             >
-              No executor metadata on this launch.
+              No executor metadata on this testrun.
             </p>
           </section>
-          <section aria-label="Launch properties">
+          <section aria-label="TestRun properties">
             <h2>Properties</h2>
             <dl v-if="otherProps.length">
               <template
@@ -461,7 +461,7 @@ onMounted(() => {
                 :key="k"
               >
                 <dt>{{ k }}</dt>
-                <dd><span class="tor-mono">{{ launch!.properties[k] }}</span></dd>
+                <dd><span class="tor-mono">{{ testrun!.properties[k] }}</span></dd>
               </template>
             </dl>
             <p
@@ -521,7 +521,7 @@ onMounted(() => {
           <EmptyState
             v-else-if="!results.length"
             :title="statusFilter ? `No ${statusFilter} results` : 'No results'"
-            :hint="statusFilter ? 'Clear the status filter to see all results.' : 'This launch has no ingested results.'"
+            :hint="statusFilter ? 'Clear the status filter to see all results.' : 'This testrun has no ingested results.'"
           />
           <div
             v-else
@@ -594,7 +594,7 @@ onMounted(() => {
                     <span
                       v-if="r.flaky"
                       class="badge flaky"
-                      title="Retries disagreed within this launch"
+                      title="Retries disagreed within this testrun"
                     >flaky</span>
                     <span
                       v-if="r.retryOf"
@@ -636,7 +636,7 @@ onMounted(() => {
           <ResultReportPane
             v-if="paneResult"
             :project="project"
-            :launch-id="launchId"
+            :testrun-id="testrunId"
             :result="paneResult"
             :report-mode="report ? report.mode : 'unknown'"
             :external-url="report?.url"
@@ -674,7 +674,7 @@ onMounted(() => {
                 Result not found
               </p>
               <p class="pane-state-hint">
-                This link points at a result that is not in this launch — it may have
+                This link points at a result that is not in this testrun — it may have
                 been pruned, or the link is stale.
               </p>
             </template>
@@ -704,7 +704,7 @@ onMounted(() => {
           <ResultReportPane
             v-if="paneResult"
             :project="project"
-            :launch-id="launchId"
+            :testrun-id="testrunId"
             :result="paneResult"
             :report-mode="report ? report.mode : 'unknown'"
             :external-url="report?.url"
@@ -726,7 +726,7 @@ onMounted(() => {
               Result not found
             </p>
             <p class="pane-state-hint">
-              This link points at a result that is not in this launch.
+              This link points at a result that is not in this testrun.
             </p>
             <button
               class="pane-state-btn"

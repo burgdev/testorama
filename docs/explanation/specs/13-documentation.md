@@ -22,7 +22,7 @@ Public-facing docs as a product surface, not an afterthought:
 docs/
   index.md                       what/why, 10-min value prop, quickstart CTA
   tutorials/
-    quickstart.md                10 minutes: docker run → upload → query → see launch (happy path ONLY)
+    quickstart.md                10 minutes: docker run → upload → query → see test run (happy path ONLY)
     self-host.md                 from zero to a production-ish single box (T0)
   how-to/                        ← the important layer
     ci-integrations/             jenkins.md, github-actions.md, gitlab-ci.md, generic-cli.md
@@ -105,7 +105,7 @@ pointer plus primitives:
 * Code samples: tested where feasible (CLI snippets run in CI smoke job; API snippets
   generated from fixtures — same golden fixtures as spec 10!).
 * Terminology glossary page — including the suite's hard-won vocabulary: `lifecycle` vs
-  `verdict` vs result `status` vs defect `state`, launch ≠ run ≠ job, property vs label,
+  `verdict` vs result `status` vs defect `state`, test run ≠ run ≠ job, property vs label,
   case vs result — the architecture doc's table, public cut.
 
 ## Failure modes

@@ -44,16 +44,16 @@ type Report struct {
 
 // storedAggregate mirrors case_aggregates for comparison.
 type storedAggregate struct {
-	currentStatus     string
-	lastSeen          int64
-	runs              int64
-	flakyEver         int64
-	windowLaunches    int64
-	windowFlakyLaunch int64
-	flakyPct          float64
-	durationsJSON     string
-	durationP50       int64
-	durationP95       int64
+	currentStatus      string
+	lastSeen           int64
+	runs               int64
+	flakyEver          int64
+	windowTestRuns     int64
+	windowFlakyTestRun int64
+	flakyPct           float64
+	durationsJSON      string
+	durationP50        int64
+	durationP95        int64
 }
 
 // caseRef identifies one case to the scan (id + owning project).
@@ -276,11 +276,11 @@ func (m *Maintainer) maintainTx(ctx context.Context, project string, caseIDs []s
 func (m *Maintainer) storedAggregate(ctx context.Context, q queryer, caseID string) (*storedAggregate, error) {
 	var a storedAggregate
 	err := q.QueryRowContext(ctx, m.db.Rebind(`
-		SELECT current_status, last_seen, runs, flaky_ever, window_launches,
-		       window_flaky_launches, flaky_pct, durations_json, duration_p50, duration_p95
+		SELECT current_status, last_seen, runs, flaky_ever, window_testruns,
+		       window_flaky_testruns, flaky_pct, durations_json, duration_p50, duration_p95
 		FROM case_aggregates WHERE case_id = ?`), caseID).
-		Scan(&a.currentStatus, &a.lastSeen, &a.runs, &a.flakyEver, &a.windowLaunches,
-			&a.windowFlakyLaunch, &a.flakyPct, &a.durationsJSON, &a.durationP50, &a.durationP95)
+		Scan(&a.currentStatus, &a.lastSeen, &a.runs, &a.flakyEver, &a.windowTestRuns,
+			&a.windowFlakyTestRun, &a.flakyPct, &a.durationsJSON, &a.durationP50, &a.durationP95)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -308,8 +308,8 @@ func diffAggregate(caseID string, stored *storedAggregate, st *caseStats, epsilo
 	add("last_seen", stored.lastSeen, st.lastSeen)
 	add("runs", stored.runs, st.runs)
 	add("flaky_ever", stored.flakyEver, st.flakyEver)
-	add("window_launches", stored.windowLaunches, st.windowLaunches)
-	add("window_flaky_launches", stored.windowFlakyLaunch, st.windowFlakyLaunch)
+	add("window_testruns", stored.windowTestRuns, st.windowTestRuns)
+	add("window_flaky_testruns", stored.windowFlakyTestRun, st.windowFlakyTestRun)
 	add("duration_p50", stored.durationP50, st.p50)
 	add("duration_p95", stored.durationP95, st.p95)
 	durJSON, _ := json.Marshal(st.durations)

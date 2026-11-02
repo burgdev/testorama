@@ -205,7 +205,7 @@ func (u *UI) Good(s string) string {
 	return u.rend.NewStyle().Bold(true).Foreground(lipgloss.Color(colPassed)).Render(s)
 }
 
-// Accent emphasizes a fragment (launch ids, refs) in composed lines.
+// Accent emphasizes a fragment (testRun ids, refs) in composed lines.
 func (u *UI) Accent(s string) string { return u.accent.Render(s) }
 
 // Bold emphasizes a fragment.

@@ -45,7 +45,7 @@ func TestKeyLifecycle(t *testing.T) {
 	if got.PinnedVersion != "2024-03-01" {
 		t.Fatalf("pin = %q", got.PinnedVersion)
 	}
-	if !got.Grants(parse(t, "results:write")) || !got.Grants(parse(t, "launches:read")) {
+	if !got.Grants(parse(t, "results:write")) || !got.Grants(parse(t, "testRuns:read")) {
 		t.Fatalf("default scopes missing: %v", got.Scopes)
 	}
 

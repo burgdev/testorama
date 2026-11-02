@@ -27,7 +27,7 @@ const router = useRouter()
 const projects = useProjectsStore()
 
 const nav = [
-  { name: 'launches', label: 'Launches', icon: 'list' },
+  { name: 'testruns', label: 'Test runs', icon: 'list' },
   { name: 'live', label: 'Live', icon: 'radio' },
   { name: 'triage', label: 'Triage', icon: 'shield' },
   { name: 'cases', label: 'Cases', icon: 'layers' },
@@ -45,7 +45,7 @@ function switchProject(id: string | null) {
   if (!id) return
   const target = { ...route, params: { ...route.params, project: id } }
   if (route.name === 'settings') {
-    router.push({ name: 'launches', params: { project: id } })
+    router.push({ name: 'testruns', params: { project: id } })
   } else {
     router.push(target)
   }
@@ -109,7 +109,7 @@ onMounted(async () => {
   window.addEventListener('tor:keychange', onKeyChange)
   await projects.load()
   if (route.name === 'root' && projects.items.length) {
-    router.replace({ name: 'launches', params: { project: projects.items[0].id } })
+    router.replace({ name: 'testruns', params: { project: projects.items[0].id } })
   }
 })
 onUnmounted(() => {
@@ -144,7 +144,7 @@ function onKeyChange() {
       >
         <router-link
           class="brand"
-          :to="project ? `/p/${project}/launches` : '/'"
+          :to="project ? `/p/${project}/testruns` : '/'"
           aria-label="Testorama home"
         >
           <!-- the color mark: the sidebar header is the one controlled brand
@@ -166,7 +166,7 @@ function onKeyChange() {
             <router-link
               class="nav-item"
               :to="`/p/${project}/${item.name}`"
-              :class="{ active: route.name === item.name || (item.name === 'launches' && route.name === 'launch-detail') }"
+              :class="{ active: route.name === item.name || (item.name === 'testruns' && route.name === 'testrun-detail') }"
               :aria-current="route.name === item.name ? 'page' : undefined"
             >
               <TorIcon :name="item.icon" />

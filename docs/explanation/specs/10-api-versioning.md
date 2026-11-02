@@ -57,7 +57,7 @@ design, architecture §4.1).
 
 ## Golden fixtures (the contract, CI-enforced)
 
-A fixed scenario suite (fixtures: launches, results, properties, defects) replays against
+A fixed scenario suite (fixtures: test runs, results, properties, defects) replays against
 **every supported version** in CI: expected JSON per endpoint per version, **canonically
 compared** (sorted keys, normalized floats, fixture-stable timestamps) — byte comparison
 would red-flake on map order. A diff without a new dated version **fails the build**. New version = copy fixtures + changelog

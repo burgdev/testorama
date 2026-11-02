@@ -1,8 +1,8 @@
 // Package model defines the canonical, format-independent data model
 // (spec 01) and its normative vocabulary:
 //
-//   - lifecycle — launch phase: live | finished | closed
-//   - verdict   — derived launch outcome (never a bare "status" on launches)
+//   - lifecycle — testRun phase: live | finished | closed
+//   - verdict   — derived testRun outcome (never a bare "status" on testRuns)
 //   - status    — a result's own outcome, including unknown
 //   - state     — defect phase (spec 12; type reserved here)
 package model
@@ -47,20 +47,20 @@ func NormalizeStatus(s string) Status {
 	return StatusUnknown
 }
 
-// Lifecycle is a launch phase.
+// Lifecycle is a testRun phase.
 type Lifecycle string
 
-// Launch lifecycles (normative).
+// TestRun lifecycles (normative).
 const (
 	LifecycleLive     Lifecycle = "live"
 	LifecycleFinished Lifecycle = "finished"
 	LifecycleClosed   Lifecycle = "closed"
 )
 
-// Verdict is the derived outcome of a launch.
+// Verdict is the derived outcome of a testRun.
 type Verdict string
 
-// Launch verdicts, in derivation-priority order (spec 01).
+// TestRun verdicts, in derivation-priority order (spec 01).
 const (
 	VerdictFailed  Verdict = "failed"
 	VerdictBroken  Verdict = "broken"
@@ -69,7 +69,7 @@ const (
 	VerdictSkipped Verdict = "skipped"
 )
 
-// Counts is the de-duplicated counter set for one launch: each case counts
+// Counts is the de-duplicated counter set for one testRun: each case counts
 // once, latest result wins; unknown is a first-class counter.
 type Counts struct {
 	Passed  int64 `json:"passed"`
@@ -78,10 +78,10 @@ type Counts struct {
 	Skipped int64 `json:"skipped"`
 	Unknown int64 `json:"unknown"`
 	Total   int64 `json:"total"`
-	Flaky   int64 `json:"flaky"` // cases whose retries disagreed within the launch
+	Flaky   int64 `json:"flaky"` // cases whose retries disagreed within the testRun
 }
 
-// Verdict derives the launch verdict: failed > broken > unknown > passed,
+// Verdict derives the testRun verdict: failed > broken > unknown > passed,
 // else skipped (spec 01, normative order).
 func (c Counts) Verdict() Verdict {
 	switch {
@@ -125,7 +125,7 @@ type AttachmentInput struct {
 	Type   string `json:"type"`   // declared mime
 }
 
-// Result is one occurrence of one test in one launch, normalized.
+// Result is one occurrence of one test in one testRun, normalized.
 type Result struct {
 	UUID        string            `json:"uuid"`
 	HistoryID   string            `json:"historyId"`
@@ -183,7 +183,7 @@ func (r *Result) StableKey() (key, kind string) {
 	return "fn:" + hex.EncodeToString(sum[:16]), KeyFullNameHash
 }
 
-// Property is a key/value on a launch with its provenance.
+// Property is a key/value on a testRun with its provenance.
 type Property struct {
 	Key    string `json:"key"`
 	Value  string `json:"value"`

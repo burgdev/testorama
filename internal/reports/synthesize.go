@@ -19,23 +19,23 @@ import (
 )
 
 // History policies (spec 06 "history synthesis"): the sanctioned input is
-// the DB aggregates; the policy selects which prior launches feed the trend.
+// the DB aggregates; the policy selects which prior testRuns feed the trend.
 type HistoryPolicy string
 
 const (
 	PolicyBranch   HistoryPolicy = "branch"   // same branch only (CI parity)
 	PolicyBaseline HistoryPolicy = "baseline" // branch + baseline branches merged in
-	// PolicyAll spans EVERY project launch (cross-branch). It is NOT the
+	// PolicyAll spans EVERY project testRun (cross-branch). It is NOT the
 	// spec's merged-shard "one report for the whole pipeline" — that needs
-	// parent_launch_id launch grouping (add-ui-shell); see add-reports
+	// parent_testrun_id testRun grouping (add-ui-shell); see add-reports
 	// tasks 2.2 for the deferred sub-item.
 	PolicyAll HistoryPolicy = "all"
 )
 
-// historyPolicy reads the launch's configured policy + baselines from launch
+// historyPolicy reads the testRun's configured policy + baselines from testRun
 // properties: `report.history` = branch|baseline|all (default branch) and
 // `report.history.baselines` = JSON array of baseline branch names.
-func historyPolicy(m *LaunchMeta) (HistoryPolicy, []string) {
+func historyPolicy(m *TestRunMeta) (HistoryPolicy, []string) {
 	p := HistoryPolicy(m.Prop("report.history"))
 	switch p {
 	case PolicyBranch, PolicyBaseline, PolicyAll:
@@ -56,9 +56,9 @@ func historyPolicy(m *LaunchMeta) (HistoryPolicy, []string) {
 	return p, baselines
 }
 
-// launchBranch resolves the launch's branch: launch property first, else the
+// testRunBranch resolves the testRun's branch: testRun property first, else the
 // majority branch label of its latest results, else "".
-func launchBranch(m *LaunchMeta, latest []ResultRow) string {
+func testRunBranch(m *TestRunMeta, latest []ResultRow) string {
 	if b := m.Prop("branch"); b != "" {
 		return b
 	}
@@ -78,12 +78,12 @@ func launchBranch(m *LaunchMeta, latest []ResultRow) string {
 }
 
 // Synthesizer builds every data file the vendored Awesome shell fetches,
-// from the DB + storage, per launch, on demand (spec 06 embedded mode).
+// from the DB + storage, per testRun, on demand (spec 06 embedded mode).
 type Synthesizer struct {
 	db    *db.DB
 	blobs storage.Storage
 
-	// memo caches the last build per launch id (review F4): one viewer page
+	// memo caches the last build per testRun id (review F4): one viewer page
 	// load fetches ~20 data files and re-running a full Build for each was
 	// pure waste. Snapshots are immutable after Build, so sharing a cached
 	// pointer across concurrent requests is safe.
@@ -92,14 +92,14 @@ type Synthesizer struct {
 }
 
 // memoBuild is one cached build: the snapshot plus the ETag inputs it was
-// built from (launch counters + result seq + case-stats version + policy +
+// built from (testRun counters + result seq + case-stats version + policy +
 // vendored version — exactly the Snapshot.ETag formula).
 type memoBuild struct {
 	etag string
 	snap *Snapshot
 }
 
-// memoCap bounds the memo table (one entry per launch ever viewed). At cap
+// memoCap bounds the memo table (one entry per testRun ever viewed). At cap
 // the whole table drops: a rare one-shot rebuild storm beats an unbounded
 // map on a long-lived server.
 const memoCap = 256
@@ -110,16 +110,16 @@ func NewSynthesizer(d *db.DB, blobs storage.Storage) *Synthesizer {
 	return &Synthesizer{db: d, blobs: blobs, memo: map[string]*memoBuild{}}
 }
 
-// Snapshot is one launch's synthesized report data: immutable after build,
+// Snapshot is one testRun's synthesized report data: immutable after build,
 // safe for concurrent reads (the handler synthesizes per request — live
-// launches re-synthesize on demand; there is no report cache to invalidate).
+// testRuns re-synthesize on demand; there is no report cache to invalidate).
 type Snapshot struct {
-	Meta     *LaunchMeta
+	Meta     *TestRunMeta
 	Results  []ResultRow // every attempt (retries included)
 	Latest   []ResultRow // the attempts the tree shows (is_latest)
 	byID     map[string]*ResultRow
 	retries  map[string]int // case id → non-latest attempt count
-	Trend    []TrendPoint   // policy-filtered prior launches, oldest → newest
+	Trend    []TrendPoint   // policy-filtered prior testRuns, oldest → newest
 	CaseHist map[string][]CaseHistoryItem
 	Policy   HistoryPolicy
 	partial  bool // some attachment blobs are pruned/missing
@@ -131,26 +131,26 @@ type Snapshot struct {
 // failure table: render with what exists, never fabricate).
 func (s *Snapshot) Partial() bool { return s.partial }
 
-// ETag is the per-launch entity tag: hash over the vendored version, launch
+// ETag is the per-testRun entity tag: hash over the vendored version, testRun
 // counters, result seq, case-stats freshness and history policy (spec 06:
-// "ETag from (launch counters + case stats hash)"). Any new result, counter
+// "ETag from (testRun counters + case stats hash)"). Any new result, counter
 // change or aggregate maintenance moves it.
 func (s *Snapshot) ETag() string { return s.etag }
 
-// LaunchProjectID resolves a launch's owning project with one indexed row
+// TestRunProjectID resolves a testRun's owning project with one indexed row
 // read — the auth-before-build path for the viewer mount (review F3): the
 // guard needs the project before any synthesis runs, and a full Build is
 // several queries over the whole results set.
-func (s *Synthesizer) LaunchProjectID(ctx context.Context, launch string) (string, error) {
-	return (&store{db: s.db}).launchProjectID(ctx, launch)
+func (s *Synthesizer) TestRunProjectID(ctx context.Context, testRun string) (string, error) {
+	return (&store{db: s.db}).testRunProjectID(ctx, testRun)
 }
 
-// SnapshotFor returns the launch's snapshot, memoized on the ETag inputs
-// (review F4). The freshness check is cheap — launch row + props +
+// SnapshotFor returns the testRun's snapshot, memoized on the ETag inputs
+// (review F4). The freshness check is cheap — testRun row + props +
 // case-stats version, the same inputs the ETag hashes — so an unchanged
-// launch serves the cached snapshot, and any new result, counter change or
+// testRun serves the cached snapshot, and any new result, counter change or
 // aggregate maintenance rebuilds immediately (no TTL guessing; live
-// launches move their stamp with every ingest).
+// testRuns move their stamp with every ingest).
 //
 // PRUNED-BLOB CAVEAT: blob existence is probed at build time only, so a
 // retention prune after caching leaves stale Missing flags in the cached
@@ -158,17 +158,17 @@ func (s *Synthesizer) LaunchProjectID(ctx context.Context, launch string) (strin
 // blob and answers the placeholder on miss), but synthesis_ok health must
 // reflect reality — the report-status endpoint therefore calls Build, not
 // this memoized path.
-func (s *Synthesizer) SnapshotFor(ctx context.Context, project, launch string) (*Snapshot, error) {
+func (s *Synthesizer) SnapshotFor(ctx context.Context, project, testRun string) (*Snapshot, error) {
 	st := &store{db: s.db}
-	meta, err := st.loadLaunch(ctx, project, launch)
+	meta, err := st.loadTestRun(ctx, project, testRun)
 	if err != nil {
 		return nil, err
 	}
-	statsV, err := st.statsVersion(ctx, launch)
+	statsV, err := st.statsVersion(ctx, testRun)
 	if err != nil {
 		return nil, err
 	}
-	attCount, attMax, err := st.attStamp(ctx, launch)
+	attCount, attMax, err := st.attStamp(ctx, testRun)
 	if err != nil {
 		return nil, err
 	}
@@ -176,12 +176,12 @@ func (s *Synthesizer) SnapshotFor(ctx context.Context, project, launch string) (
 	stamp := etagFor(meta, statsV, policy, VendoredVersion, attCount, attMax)
 
 	s.mu.RLock()
-	m, ok := s.memo[launch]
+	m, ok := s.memo[testRun]
 	s.mu.RUnlock()
 	if ok && m.snap != nil && m.etag == stamp {
 		return m.snap, nil
 	}
-	snap, err := s.Build(ctx, project, launch)
+	snap, err := s.Build(ctx, project, testRun)
 	if err != nil {
 		return nil, err
 	}
@@ -189,19 +189,19 @@ func (s *Synthesizer) SnapshotFor(ctx context.Context, project, launch string) (
 	if len(s.memo) >= memoCap {
 		s.memo = make(map[string]*memoBuild, memoCap/4)
 	}
-	s.memo[launch] = &memoBuild{etag: snap.etag, snap: snap}
+	s.memo[testRun] = &memoBuild{etag: snap.etag, snap: snap}
 	s.mu.Unlock()
 	return snap, nil
 }
 
-// Build snapshots one launch's report data (mode/status included).
-func (s *Synthesizer) Build(ctx context.Context, project, launch string) (*Snapshot, error) {
+// Build snapshots one testRun's report data (mode/status included).
+func (s *Synthesizer) Build(ctx context.Context, project, testRun string) (*Snapshot, error) {
 	st := &store{db: s.db}
-	meta, err := st.loadLaunch(ctx, project, launch)
+	meta, err := st.loadTestRun(ctx, project, testRun)
 	if err != nil {
 		return nil, err
 	}
-	results, err := st.results(ctx, launch)
+	results, err := st.results(ctx, testRun)
 	if err != nil {
 		return nil, err
 	}
@@ -216,12 +216,12 @@ func (s *Synthesizer) Build(ctx context.Context, project, launch string) (*Snaps
 		}
 	}
 
-	// Trend points per the history policy (the launch's own project — the
-	// viewer mount resolves launches by id alone, project "").
+	// Trend points per the history policy (the testRun's own project — the
+	// viewer mount resolves testRuns by id alone, project "").
 	policy, baselines := historyPolicy(meta)
 	snap.Policy = policy
-	branch := launchBranch(meta, snap.Latest)
-	priors, err := st.priorLaunches(ctx, meta.ProjectID, launch, 64)
+	branch := testRunBranch(meta, snap.Latest)
+	priors, err := st.priorTestRuns(ctx, meta.ProjectID, testRun, 64)
 	if err != nil {
 		return nil, err
 	}
@@ -281,11 +281,11 @@ func (s *Synthesizer) Build(ctx context.Context, project, launch string) (*Snaps
 		snap.partial = len(snap.Latest) > 0 && hasAttachments(snap.Results)
 	}
 
-	statsV, err := st.statsVersion(ctx, launch)
+	statsV, err := st.statsVersion(ctx, testRun)
 	if err != nil {
 		return nil, err
 	}
-	attCount, attMax, err := st.attStamp(ctx, launch)
+	attCount, attMax, err := st.attStamp(ctx, testRun)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +302,7 @@ func hasAttachments(rows []ResultRow) bool {
 	return false
 }
 
-func etagFor(m *LaunchMeta, statsV int64, policy HistoryPolicy, version string, attCount, attMax int64) string {
+func etagFor(m *TestRunMeta, statsV int64, policy HistoryPolicy, version string, attCount, attMax int64) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d",
 		version, m.Total, m.Passed, m.Failed, m.Broken, m.Skipped, m.Unknown,
@@ -323,17 +323,17 @@ type Status struct {
 	Viewer          string       `json:"viewer,omitempty"`
 }
 
-// StatusLink is one named launch link (label + URL — opaque user input,
+// StatusLink is one named testRun link (label + URL — opaque user input,
 // never fetched or validated; spec 06 link mode).
 type StatusLink struct {
 	Label string `json:"label"`
 	URL   string `json:"url"`
 }
 
-// LaunchLinks parses the launch's named links from the `report.links`
+// TestRunLinks parses the testRun's named links from the `report.links`
 // property (JSON [{label,url}]); malformed input yields no links (opaque
 // user data degrades silently, never 500s).
-func LaunchLinks(raw string) []StatusLink {
+func TestRunLinks(raw string) []StatusLink {
 	if raw == "" {
 		return nil
 	}
@@ -362,7 +362,7 @@ func LaunchLinks(raw string) []StatusLink {
 
 // StatusOf derives the report status from a snapshot. Mode resolution:
 // `report.mode=embedded` forces the embedded viewer; `report.mode=link`
-// forces link-out; unset defaults to link when the launch carries an
+// forces link-out; unset defaults to link when the testRun carries an
 // external report url (executor.json reportUrl — the executor already
 // self-hosted a report) and embedded otherwise (spec 06).
 func StatusOf(snap *Snapshot) Status {
@@ -375,8 +375,8 @@ func StatusOf(snap *Snapshot) Status {
 		SynthesisOK:     "ok",
 		VendoredVersion: VendoredVersion,
 		HistoryPolicy:   string(snap.Policy),
-		Viewer:          "/report-viewer/" + snap.Meta.ID + "/",
-		Links:           LaunchLinks(snap.Meta.Prop("report.links")),
+		Viewer:          "/testruns/" + snap.Meta.ID + "/report/",
+		Links:           TestRunLinks(snap.Meta.Prop("report.links")),
 	}
 	if snap.Partial() {
 		st.SynthesisOK = "partial"
@@ -532,7 +532,7 @@ func (s *Snapshot) retryCount() int64 {
 	return n
 }
 
-// ReportName is the launch's display name.
+// ReportName is the testRun's display name.
 func (s *Snapshot) ReportName() string {
 	if t := strings.TrimSpace(s.Meta.Title); t != "" {
 		return t
@@ -593,7 +593,7 @@ func (s *Snapshot) Duration() int64 {
 }
 
 // FinishedOrCreated is the report's creation stamp (finish time when the
-// launch finished, else creation).
+// testRun finished, else creation).
 func (s *Snapshot) FinishedOrCreated() int64 {
 	if s.Meta.FinishedAt > 0 {
 		return s.Meta.FinishedAt
@@ -919,16 +919,16 @@ func (s *Snapshot) charts() map[string]any {
 }
 
 // trendSeries is the sanctioned history injection: one point per prior
-// launch (per the policy), newest last, current last-but-labeled. Points
+// testRun (per the policy), newest last, current last-but-labeled. Points
 // carry only aggregate counters — nothing fabricated.
 func (s *Snapshot) trendSeries() []map[string]any {
 	series := []map[string]any{}
 	for _, p := range s.Trend {
 		series = append(series, map[string]any{
 			"statistic": pointStat(p.Total, p.Passed, p.Failed, p.Broken, p.Skipped, p.Unknown),
-			"id":        p.LaunchID,
+			"id":        p.TestRunID,
 			"timestamp": p.CreatedAt,
-			"name":      firstNonEmpty(p.ExternalRef, p.Title, p.LaunchID),
+			"name":      firstNonEmpty(p.ExternalRef, p.Title, p.TestRunID),
 		})
 	}
 	series = append(series, map[string]any{
@@ -951,14 +951,14 @@ func pointStat(total, passed, failed, broken, skipped, unknown int64) statistic 
 }
 
 func (s *Snapshot) transitionsSeries() []map[string]any {
-	// Per-case transition derivation across arbitrary trend launches is not
+	// Per-case transition derivation across arbitrary trend testRuns is not
 	// part of the aggregates the DB maintains; the CLI build itself emits
 	// zero deltas when it cannot derive them. Omitted, never fabricated.
 	series := []map[string]any{}
 	var prevTS int64
 	for _, p := range s.Trend {
 		series = append(series, map[string]any{
-			"id": p.LaunchID, "timestamp": p.CreatedAt, "prevItemTimestamp": prevTS,
+			"id": p.TestRunID, "timestamp": p.CreatedAt, "prevItemTimestamp": prevTS,
 			"fixed": 0, "regressed": 0, "malfunctioned": 0,
 		})
 		prevTS = p.CreatedAt
@@ -981,7 +981,7 @@ func (s *Snapshot) growthSeries() []map[string]any {
 		return e
 	}
 	for _, p := range s.Trend {
-		series = append(series, entry(p.LaunchID, p.CreatedAt))
+		series = append(series, entry(p.TestRunID, p.CreatedAt))
 	}
 	series = append(series, entry("current", s.FinishedOrCreated()))
 	return series
@@ -1183,11 +1183,11 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 	}
 	history := []map[string]any{}
 	for _, h := range s.CaseHist[r.CaseID] {
-		if h.LaunchID == s.Meta.ID {
+		if h.TestRunID == s.Meta.ID {
 			continue
 		}
 		history = append(history, map[string]any{
-			"id": h.LaunchID, "name": h.LaunchID, "status": h.Status,
+			"id": h.TestRunID, "name": h.TestRunID, "status": h.Status,
 			"timestamp": h.CreatedAt, "duration": h.DurationMs,
 		})
 	}
@@ -1373,14 +1373,14 @@ func (s *Snapshot) envGroup(id string) (json.RawMessage, error) {
 // LIVE-STATE CONTRACT (add-ui-complete fix): the lookup reads the CURRENT
 // attachments row + storage, deliberately NOT the memoized snapshot —
 // blobs may link to an already-counted result in a later batch (out-of-
-// order tolerance, spec 02/05) without moving the launch counters, and a
+// order tolerance, spec 02/05) without moving the testRun counters, and a
 // memoized snapshot can carry stale Missing flags. The URL either streams
 // real bytes or honestly 404s based on the world as it is now.
-func (s *Synthesizer) AttachmentLive(ctx context.Context, launch, hash string) (rc io.ReadCloser, row *AttachmentRow, ok bool) {
+func (s *Synthesizer) AttachmentLive(ctx context.Context, testRun, hash string) (rc io.ReadCloser, row *AttachmentRow, ok bool) {
 	if s.blobs == nil {
 		return nil, nil, false
 	}
-	a, found := (&store{db: s.db}).attachmentByHash(ctx, launch, hash)
+	a, found := (&store{db: s.db}).attachmentByHash(ctx, testRun, hash)
 	if !found {
 		return nil, nil, false
 	}

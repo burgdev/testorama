@@ -15,11 +15,11 @@ test-result transport (no semantic conventions exist; exporter plugin later).
 testorama_ingest_uploads_total{project, outcome=ok|rejected|quarantined}
 testorama_ingest_results_total{project, format}
 testorama_ingest_batch_duration_seconds{project}          (histogram)
-# launches
-testorama_launch_active{project}                           (gauge)
-testorama_launch_tests{project, result_status}   (gauge: counts of result **status** — 01 vocabulary, not verdict — over a rolling window, default 24 h)
-testorama_launch_success_ratio{project}                    (gauge, last finished)
-testorama_launch_duration_seconds{project}                 (histogram)
+# test runs
+testorama_testrun_active{project}                           (gauge)
+testorama_testrun_tests{project, result_status}   (gauge: counts of result **status** — 01 vocabulary, not verdict — over a rolling window, default 24 h)
+testorama_testrun_success_ratio{project}                    (gauge, last finished)
+testorama_testrun_duration_seconds{project}                 (histogram)
 # cases (rollups, windowed)
 testorama_case_flaky_ratio{project}  testorama_case_new_failures_total{project}
 # defects (12)
@@ -34,7 +34,7 @@ a property beyond cap → series dropped + warning metric. `/metrics` is scrape-
 scrape token or admin scope only (08) — never a project-scoped key** (a scrape returns all
 series; project `read` scope must not reach it).
 
-Phasing: M0 = ingest + launch + system series; case/flaky/defect/MTTF series land with the
+Phasing: M0 = ingest + test run + system series; case/flaky/defect/MTTF series land with the
 M1/M2 features they measure (01, 12).
 
 CSV/JSON export on query endpoints (04) covers the ad-hoc/spreadsheet lane.

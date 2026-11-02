@@ -99,7 +99,7 @@ func TestTokenFromRequestCarriers(t *testing.T) {
 	}
 	// query strings NEVER carry keys — not read, and flagged
 	r := mk(nil)
-	r.URL, _ = url.Parse("/api/v1/projects/ci/launches?key=tor_supersecret1234567890123456789")
+	r.URL, _ = url.Parse("/api/v1/projects/ci/testruns?key=tor_supersecret1234567890123456789")
 	if got := TokenFromRequest(r); got != "" {
 		t.Fatalf("query-string key leaked into token: %q", got)
 	}

@@ -1,6 +1,6 @@
 // testo_test.go — unit tests for reorderPositionals (the shared
-// positional-reordering shim): positionals may precede flags ("launch l7
-// --json" parses like "launch --json l7"), the `--` separator must keep
+// positional-reordering shim): positionals may precede flags ("testrun l7
+// --json" parses like "testrun --json l7"), the `--` separator must keep
 // the wrapped command intact, and unknown dash-tokens are positionals
 // (they belong to the wrapped command, not to us). The table pins the
 // quirks too: "--title --" swallows the separator as the flag's value
@@ -18,7 +18,7 @@ import (
 // duration flags — the three shapes reorderPositionals must tell apart).
 func testFlagSet() *flag.FlagSet {
 	fs := flag.NewFlagSet("testo run", flag.ContinueOnError)
-	fs.String("title", "", "launch title")
+	fs.String("title", "", "testrun title")
 	fs.String("api-url", "", "server base URL")
 	fs.Bool("json", false, "machine output")
 	fs.Duration("debounce", 500*time.Millisecond, "quiet window")

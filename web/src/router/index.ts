@@ -10,27 +10,27 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'root', component: () => import('@/views/RootRedirect.vue') },
     {
-      path: '/p/:project/launches',
-      name: 'launches',
-      component: () => import('@/views/LaunchesView.vue'),
+      path: '/p/:project/testruns',
+      name: 'testruns',
+      component: () => import('@/views/TestRunsView.vue'),
     },
     {
-      path: '/p/:project/launches/:launchId',
-      name: 'launch-detail',
-      component: () => import('@/views/LaunchDetailView.vue'),
+      path: '/p/:project/testruns/:testrunId',
+      name: 'testrun-detail',
+      component: () => import('@/views/TestRunDetailView.vue'),
     },
-    // The singular /launch/<id> guess (QA repro: hard-navigated deep link
+    // The singular /testrun/<id> guess (QA repro: hard-navigated deep link
     // 404'd) redirects to the canonical plural route instead of falling
     // through to NotFound — the URL bar updates, share links normalize.
     {
-      path: '/p/:project/launch/:launchId',
-      redirect: (to) => ({ name: 'launch-detail', params: to.params }),
+      path: '/p/:project/testrun/:testrunId',
+      redirect: (to) => ({ name: 'testrun-detail', params: to.params }),
     },
     { path: '/p/:project/live', name: 'live', component: () => import('@/views/LiveView.vue') },
     { path: '/p/:project/triage', name: 'triage', component: () => import('@/views/TriageView.vue') },
-    { path: '/p/:project/cases', name: 'cases', component: () => import('@/views/CasesView.vue') },
+    { path: '/p/:project/testcases', name: 'cases', component: () => import('@/views/CasesView.vue') },
     {
-      path: '/p/:project/cases/:caseId',
+      path: '/p/:project/testcases/:caseId',
       name: 'case-detail',
       component: () => import('@/views/CaseDetailView.vue'),
     },

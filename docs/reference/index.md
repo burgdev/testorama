@@ -3,7 +3,7 @@
 Dry facts, tables, and shapes — no narratives. What exists today:
 
 - [Result formats](formats.md) — Allure2 and JUnit field mapping, status
-  mapping, launch resolution
+  mapping, test run resolution
 - [HTTP API](#http-api) — endpoints that exist today, inline below
 - [Configuration](#configuration) — pointer to the env-knob table
 
@@ -19,13 +19,13 @@ the server beyond your CI network until then).
 
 | Method & path | Purpose |
 | --- | --- |
-| `POST /api/v1/projects/{p}/launches` | Create launch (`{external_ref, title?}`); idempotent re-create → 200 |
-| `POST /api/v1/projects/{p}/uploads` | Batch upload: zip \| multipart \| result JSON; auto-resolve launch, auto-finish (unless `?live=1`) |
-| `POST /api/v1/projects/{p}/launches/{l}/uploads` | Upload into an explicit launch (live transports) |
-| `POST /api/v1/projects/{p}/launches/{l}/results` | Per-result lane: one result object or an array |
-| `POST /api/v1/projects/{p}/launches/{l}/finish` | Explicit finish (`{executor?, finish_reason?}`); idempotent |
-| `POST /api/v1/projects/{p}/launches/{l}/close` | finished → closed (uploads then 409 + quarantine) |
-| `DELETE /api/v1/projects/{p}/launches/{l}/storage` | Drop the launch's stored objects (blobs survive); index keeps history |
+| `POST /api/v1/projects/{p}/testruns` | Create test run (`{external_ref, title?}`); idempotent re-create → 200 |
+| `POST /api/v1/projects/{p}/uploads` | Batch upload: zip \| multipart \| result JSON; auto-resolve test run, auto-finish (unless `?live=1`) |
+| `POST /api/v1/projects/{p}/testruns/{l}/uploads` | Upload into an explicit test run (live transports) |
+| `POST /api/v1/projects/{p}/testruns/{l}/results` | Per-result lane: one result object or an array |
+| `POST /api/v1/projects/{p}/testruns/{l}/finish` | Explicit finish (`{executor?, finish_reason?}`); idempotent |
+| `POST /api/v1/projects/{p}/testruns/{l}/close` | finished → closed (uploads then 409 + quarantine) |
+| `DELETE /api/v1/projects/{p}/testruns/{l}/storage` | Drop the test run's stored objects (blobs survive); index keeps history |
 | `GET /api/v1/uploads/{id}` | Batch status: per-file outcomes (`stored`/`noop`/`quarantined`) |
 | `GET /api/v1/health` | Liveness, DB reachability, disk-cap alarm state |
 | `GET /files/{ref…}` | Stream stored bytes (ref = storage key) |
@@ -33,7 +33,7 @@ the server beyond your CI network until then).
 How to drive each endpoint: [Upload results](../how-to/upload-results.md) ·
 [Inspect uploads and health](../how-to/seed-and-inspect.md).
 
-**Launch view** (returned by create/finish/close and embedded in batch
+**Test run view** (returned by create/finish/close and embedded in batch
 responses):
 
 ```json
@@ -48,19 +48,19 @@ responses):
 
 - `lifecycle`: `live` → `finished` → `closed`
 - `verdict` (derived, in precedence order): `failed` > `broken` > `unknown` >
-  `passed` > `skipped`; empty while the launch has no results
+  `passed` > `skipped`; empty while the test run has no results
 - `counters` are de-duplicated per test case (latest attempt of a retry chain
   wins); `flaky` counts cases whose attempts disagreed
 
-**Errors**: `{"status":409,"error":"launch-closed","message":…,"guidance":…,"batchId":…}` —
+**Errors**: `{"status":409,"error":"testrun-closed","message":…,"guidance":…,"batchId":…}` —
 `error` is a stable code, `guidance` the fix, `batchId` present when files
 were quarantined. Internal errors are opaque with a correlation id.
 
 ### Landing later
 
-- Query API (list launches/results, RSQL filters, facets, CSV export) — lands
+- Query API (list test runs/results, RSQL filters, facets, CSV export) — lands
   with the `add-query-live-api` change
-- Live SSE stream (launch events) — lands with the `add-query-live-api` change
+- Live SSE stream (test run events) — lands with the `add-query-live-api` change
 - API versioning (OpenAPI artifacts, generated pages) — lands with the
   `add-api-versioning` change
 
@@ -81,5 +81,5 @@ The binary has three subcommands today — `serve [--addr]`, `migrate`,
 - Metrics reference — `add-observability`
 - Plugin contract & JS Actions — `add-plugin-system`, `add-js-actions-ui`
 - Auth & scopes — `add-auth-config`
-- Glossary (lifecycle/verdict/status/state, launch ≠ run ≠ job) — with the
+- Glossary (lifecycle/verdict/status/state, test run ≠ run ≠ job) — with the
   first generated reference batch

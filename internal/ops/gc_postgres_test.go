@@ -86,7 +86,7 @@ func TestPostgresRunGCRoundTrip(t *testing.T) {
 	view.Global.LargeSizeBytes = 128
 	e := &gcEnv{t: t, d: d, store: st, fakeNow: fakeNow, view: view,
 		opts: GCOptions{Now: func() time.Time { return fakeNow }, MaxDeletesPerSec: 0}}
-	_, _ = e.seed(seedSpec{launchAgeDays: 400,
+	_, _ = e.seed(seedSpec{testRunAgeDays: 400,
 		results: []struct {
 			file   string
 			status string
@@ -105,16 +105,16 @@ func TestPostgresRunGCRoundTrip(t *testing.T) {
 		t.Fatalf("pg gc: %v", err)
 	}
 	// The whole ladder expires at 400d: everything purges.
-	if s.LaunchesDeleted != 1 || s.BlobsDeleted != 1 || s.AttachmentsTombstoned != 1 {
-		// Attachments cascade-deleted with the launch row may pre-empt the
+	if s.TestRunsDeleted != 1 || s.BlobsDeleted != 1 || s.AttachmentsTombstoned != 1 {
+		// Attachments cascade-deleted with the testRun row may pre-empt the
 		// tombstone counter on either dialect — the invariant is the blob
-		// sweep and the empty launch table below.
-		if s.LaunchesDeleted != 1 || s.BlobsDeleted != 1 {
+		// sweep and the empty testRun table below.
+		if s.TestRunsDeleted != 1 || s.BlobsDeleted != 1 {
 			t.Fatalf("pg gc summary: %+v", s)
 		}
 	}
-	var launches int
-	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM launches`).Scan(&launches); err != nil || launches != 0 {
-		t.Fatalf("launches left: %d %v", launches, err)
+	var testRuns int
+	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM testruns`).Scan(&testRuns); err != nil || testRuns != 0 {
+		t.Fatalf("testRuns left: %d %v", testRuns, err)
 	}
 }

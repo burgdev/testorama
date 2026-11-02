@@ -18,12 +18,12 @@
 -- design — a cascade would take the forever-lived scalars with it).
 
 CREATE TABLE metric_rows (
-    id            TEXT PRIMARY KEY,   -- deterministic: launch+result+attachment+metric+captured_at+seq
+    id            TEXT PRIMARY KEY,   -- deterministic: testrun+result+attachment+metric+captured_at+seq
     project_id    TEXT NOT NULL,
-    launch_id     TEXT NOT NULL,
+    testrun_id     TEXT NOT NULL,
     result_id     TEXT NOT NULL,      -- producing result (no FK: dense rows prune, scalars stay)
     case_id       TEXT NOT NULL,
-    attachment    TEXT NOT NULL DEFAULT '', -- attachment source file name within the launch
+    attachment    TEXT NOT NULL DEFAULT '', -- attachment source file name within the testrun
     name          TEXT NOT NULL,      -- metric name (series key part 1)
     unit          TEXT NOT NULL DEFAULT '',
     type          TEXT NOT NULL CHECK (type IN ('number', 'state', 'categorical')),
@@ -40,16 +40,16 @@ CREATE TABLE metric_rows (
 -- windowed series scans both start here.
 CREATE INDEX ix_metric_rows_series ON metric_rows(case_id, name, identity_json, captured_at);
 CREATE INDEX ix_metric_rows_project ON metric_rows(project_id, name, captured_at);
-CREATE INDEX ix_metric_rows_launch ON metric_rows(launch_id);
+CREATE INDEX ix_metric_rows_testrun ON metric_rows(testrun_id);
 CREATE INDEX ix_metric_rows_result ON metric_rows(result_id);
 
--- Per-run (launch x series) summaries, kept FOREVER: min/max/mean/p95/count
+-- Per-run (testrun x series) summaries, kept FOREVER: min/max/mean/p95/count
 -- over the numeric points of one run, so history survives attachment/blob
 -- pruning. Non-numeric series keep count + first/last only (NULL stats).
 CREATE TABLE metric_run_summaries (
-    id            TEXT PRIMARY KEY,   -- deterministic: launch+case+name+identity
+    id            TEXT PRIMARY KEY,   -- deterministic: testrun+case+name+identity
     project_id    TEXT NOT NULL,
-    launch_id     TEXT NOT NULL,
+    testrun_id     TEXT NOT NULL,
     case_id       TEXT NOT NULL,
     name          TEXT NOT NULL,
     unit          TEXT NOT NULL DEFAULT '',
@@ -62,7 +62,7 @@ CREATE TABLE metric_run_summaries (
     first_at      BIGINT NOT NULL DEFAULT 0,
     last_at       BIGINT NOT NULL DEFAULT 0,
     updated_at    BIGINT NOT NULL DEFAULT 0,
-    UNIQUE (launch_id, case_id, name, identity_json)
+    UNIQUE (testrun_id, case_id, name, identity_json)
 );
 CREATE INDEX ix_metric_summaries_series ON metric_run_summaries(case_id, name, identity_json, last_at);
 CREATE INDEX ix_metric_summaries_project ON metric_run_summaries(project_id, name);
@@ -96,7 +96,7 @@ DROP TABLE metric_chart_prefs;
 DROP TABLE metrics_config;
 DROP TABLE metric_run_summaries;
 DROP INDEX ix_metric_rows_result;
-DROP INDEX ix_metric_rows_launch;
+DROP INDEX ix_metric_rows_testrun;
 DROP INDEX ix_metric_rows_project;
 DROP INDEX ix_metric_rows_series;
 DROP TABLE metric_rows;

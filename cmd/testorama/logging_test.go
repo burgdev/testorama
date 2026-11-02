@@ -57,10 +57,10 @@ func TestSetupLoggingPrettyForced(t *testing.T) {
 		if format := setupLogging(&buf); format != "pretty" {
 			t.Fatalf("forced pretty: format = %q, want pretty", format)
 		}
-		slog.Warn("careful", "launch_id", "l1")
+		slog.Warn("careful", "testrun_id", "l1")
 		out := buf.String()
 		if !strings.Contains(out, "level=WARN") || !strings.Contains(out, "msg=careful") ||
-			!strings.Contains(out, "launch_id=l1") {
+			!strings.Contains(out, "testrun_id=l1") {
 			t.Fatalf("expected text-handler line, got: %s", out)
 		}
 		if strings.Contains(out, "\x1b[") {

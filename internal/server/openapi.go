@@ -49,55 +49,55 @@ func apiRoutes() []apiRoute {
 	admin := []string{"admin"}
 	triage := []string{"triage"}
 	return []apiRoute{
-		{Method: "POST", Path: "/api/v1/projects/{project}/launches", Summary: "Create a launch (external_ref required; idempotent re-create answers 200)",
-			Tags: ingest, BodyRef: "LaunchCreate", RespRef: "Launch", Status: 201},
-		{Method: "POST", Path: "/api/v1/projects/{project}/launches/{launch}/uploads", Summary: "Upload results/attachments to an explicit live launch (zip | multipart | JSON)",
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns", Summary: "Create a testRun (external_ref required; idempotent re-create answers 200)",
+			Tags: ingest, BodyRef: "TestRunCreate", RespRef: "TestRun", Status: 201},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/uploads", Summary: "Upload results/attachments to an explicit live testRun (zip | multipart | JSON)",
 			Tags: ingest, Binary: true, RespRef: "BatchResult"},
-		{Method: "POST", Path: "/api/v1/projects/{project}/launches/{launch}/results", Summary: "Post one or many result JSONs to a live launch (per-result lane)",
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/results", Summary: "Post one or many result JSONs to a live testRun (per-result lane)",
 			Tags: ingest, BodyRef: "ResultPost", RespRef: "BatchResult"},
-		{Method: "POST", Path: "/api/v1/projects/{project}/launches/{launch}/finish", Summary: "Explicitly finish a launch (body {executor?, status?, finish_reason?})",
-			Tags: ingest, BodyRef: "FinishBody", RespRef: "Launch"},
-		{Method: "POST", Path: "/api/v1/projects/{project}/launches/{launch}/close", Summary: "Close a finished launch (further uploads quarantine with 409)",
-			Tags: ingest, RespRef: "Launch"},
-		{Method: "DELETE", Path: "/api/v1/projects/{project}/launches/{launch}/storage", Summary: "Manually delete the launch's stored objects (disk hygiene; content-addressed blobs are shared and kept)",
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/finish", Summary: "Explicitly finish a testRun (body {executor?, status?, finish_reason?})",
+			Tags: ingest, BodyRef: "FinishBody", RespRef: "TestRun"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/close", Summary: "Close a finished testRun (further uploads quarantine with 409)",
+			Tags: ingest, RespRef: "TestRun"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/testruns/{testRun}/storage", Summary: "Manually delete the testRun's stored objects (disk hygiene; content-addressed blobs are shared and kept)",
 			Tags: ingest, RespRef: "StorageDeleted"},
-		{Method: "POST", Path: "/api/v1/projects/{project}/uploads", Summary: "Batch upload: auto-resolve the launch by ref, auto-finish unless ?live=1",
+		{Method: "POST", Path: "/api/v1/projects/{project}/uploads", Summary: "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1",
 			Tags: ingest, Binary: true, RespRef: "BatchResult",
-			Query:   []apiParam{{"live", "1 = keep the launch live for streaming agents"}, {"title", "launch title when the launch is auto-created"}},
-			Headers: []apiParam{{"X-Launch-Ref", "external_ref of the launch to resolve (also multipart form field or ?launch_ref=)"}}},
+			Query:   []apiParam{{"live", "1 = keep the testRun live for streaming agents"}, {"title", "testRun title when the testRun is auto-created"}},
+			Headers: []apiParam{{"X-Testrun-Ref", "external_ref of the testRun to resolve (also multipart form field or ?testrun_ref=)"}}},
 		{Method: "GET", Path: "/api/v1/uploads/{id}", Summary: "Upload batch status with per-file outcomes (agent acks)",
 			Tags: ingest, RespRef: "BatchView"},
 		{Method: "GET", Path: "/api/v1/health", Summary: "Liveness: DB reachability + disk alarm state", Tags: []string{"ops"}, RespRef: "Health"},
 
 		{Method: "GET", Path: "/api/v1/projects", Summary: "List projects", Tags: query, RespRef: "ProjectList",
 			Query: []apiParam{{"q", "name substring filter"}}},
-		{Method: "GET", Path: "/api/v1/projects/{project}/launches", Summary: "List launches (RSQL filter, keyset cursor, group_by, CSV export)",
-			Tags: query, RespRef: "LaunchList", CSV: true,
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns", Summary: "List testRuns (RSQL filter, keyset cursor, group_by, CSV export)",
+			Tags: query, RespRef: "TestRunList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size (default 50)"}, {"offset", "offset page (keyset via after preferred)"},
 				{"after", "keyset cursor from links.next"}, {"order", "sort keys, e.g. created:desc"}, {"group_by", "facet key to group over"},
 				{"top", "groups to return when group_by is set"}, {"format", "json (default) or csv"}, {"start_from", "start_ms range lower bound (epoch ms or ISO-8601)"},
 				{"start_to", "start_ms range upper bound"}}},
-		{Method: "GET", Path: "/api/v1/projects/{project}/launches/{launch}", Summary: "Launch detail with public properties and report ref (ETag / If-None-Match conditional GET)",
-			Tags: query, RespRef: "LaunchDetail",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}", Summary: "TestRun detail with public properties and report ref (ETag / If-None-Match conditional GET)",
+			Tags: query, RespRef: "TestRunDetail",
 			Query: []apiParam{{"since", "ETag marker; matching answers 304"}}},
-		{Method: "GET", Path: "/api/v1/projects/{project}/launches/{launch}/report", Summary: "Report status: embedded viewer vs external link, synthesis health, history policy (the UI routes on this)",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/report", Summary: "Report status: embedded viewer vs external link, synthesis health, history policy (the UI routes on this)",
 			Tags: []string{"reports"}, RespRef: "ReportStatus"},
-		{Method: "GET", Path: "/api/v1/projects/{project}/launches/{launch}/results", Summary: "List the launch's results (filter, cursor, CSV export)",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results", Summary: "List the testRun's results (filter, cursor, CSV export)",
 			Tags: query, RespRef: "ResultList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
 				{"order", "sort keys"}, {"format", "json (default) or csv"}}},
-		{Method: "GET", Path: "/api/v1/projects/{project}/launches/{launch}/results/{result}/attachments", Summary: "One result's attachments: name/mime/size/hash + missed (pruned blob) + the viewer URL the bytes stream from",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments", Summary: "One result's attachments: name/mime/size/hash + missed (pruned blob) + the viewer URL the bytes stream from",
 			Tags: []string{"reports"}, RespRef: "AttachmentList"},
-		{Method: "GET", Path: "/api/v1/projects/{project}/cases", Summary: "List case summaries (stable identity across launches)",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases", Summary: "List case summaries (stable identity across testRuns)",
 			Tags: query, RespRef: "CaseList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
 				{"order", "sort keys"}, {"group_by", "facet key to group over"}, {"format", "json (default) or csv"}}},
-		{Method: "GET", Path: "/api/v1/projects/{project}/cases/{case}/results", Summary: "A case's result history (retry chains, flakiness)",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/results", Summary: "A case's result history (retry chains, flakiness)",
 			Tags: query, RespRef: "ResultList",
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"}}},
-		{Method: "GET", Path: "/api/v1/projects/{project}/properties", Summary: "Distinct launch-property keys with value samples and run counts",
+		{Method: "GET", Path: "/api/v1/projects/{project}/properties", Summary: "Distinct testRun-property keys with value samples and run counts",
 			Tags: query, RespRef: "PropertyList"},
-		{Method: "GET", Path: "/api/v1/projects/{project}/facets", Summary: "Value histogram of one property/facet key over the filtered launch set",
+		{Method: "GET", Path: "/api/v1/projects/{project}/facets", Summary: "Value histogram of one property/facet key over the filtered testRun set",
 			Tags: query, RespRef: "FacetResult",
 			Query: []apiParam{{"facet", "the key to histogram (required)"}, {"filter", "RSQL filter expression"}, {"top", "values to return"}}},
 		{Method: "GET", Path: "/api/v1/query/suggest", Summary: "Autocomplete for RSQL filter authoring",
@@ -131,7 +131,7 @@ func apiRoutes() []apiRoute {
 			Tags: triage, BodyRef: "Transition", RespRef: "DefectView"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/links", Summary: "Link cases (N:M)", Tags: triage, BodyRef: "LinkBody", RespRef: "DefectView"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/links/{case}", Summary: "Unlink a case", Tags: triage, NoBody: true, Status: 204},
-		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/scopes", Summary: "Add a scope (label | rsql over launch props | project; scopes only ever suggest links)",
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/scopes", Summary: "Add a scope (label | rsql over testRun props | project; scopes only ever suggest links)",
 			Tags: triage, BodyRef: "ScopeBody", NoBody: true, Status: 204},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/scopes/{sid}", Summary: "Remove a scope", Tags: triage, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/mutes", Summary: "Mutes with reason/expiry (triage-owned view the UI joins case views on; paginated)",
@@ -140,15 +140,15 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/mutes", Summary: "Mute one or many cases (reason required; optional expiry)", Tags: triage, BodyRef: "MuteBody", RespRef: "MuteCreated", Status: 201},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/mutes/{id}", Summary: "Lift a mute (defect-driven mutes also lift automatically on defect fixed/invalid)", Tags: triage, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/links", Summary: "Prefill-link templates from links.yaml (test/defect scopes)", Tags: triage, RespRef: "LinkList"},
-		{Method: "GET", Path: "/api/v1/projects/{project}/cases/{case}/prefill", Summary: "Render a prefill link (title/body/url with test/defect/launch/props namespaces; marker injected for defects)",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/prefill", Summary: "Render a prefill link (title/body/url with test/defect/testrun/props namespaces; marker injected for defects)",
 			Tags: triage, RespRef: "Prefill",
-			Query: []apiParam{{"template", "links.yaml entry name (required)"}, {"defect", "defect id when the template has defect scope"}, {"launch", "launch id (default: the case's latest)"}}},
+			Query: []apiParam{{"template", "links.yaml entry name (required)"}, {"defect", "defect id when the template has defect scope"}, {"testrun", "test run id (default: the case's latest)"}}},
 
 		{Method: "GET", Path: "/api/v1/events", Summary: "Multiplexed SSE stream (topics, Last-Event-ID resume, proxy-hostile headers); version resolves at connection time",
 			Tags: live, SSE: true,
-			Query:   []apiParam{{"topics", "comma list: project.<id>, launch.<id>, * (all)"}},
+			Query:   []apiParam{{"topics", "comma list: project.<id>, testrun.<id>, * (all)"}},
 			Headers: []apiParam{{"Last-Event-ID", "resume marker from a prior stream"}}},
-		{Method: "POST", Path: "/api/v1/projects/{project}/launches/{launch}/heartbeat", Summary: "Record launch activity for the timeout finisher (crashed-agent detection)",
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/heartbeat", Summary: "Record testRun activity for the timeout finisher (crashed-agent detection)",
 			Tags: live, RespRef: "Heartbeat"},
 
 		// admin surface (specs 08/09) — admin-surface scopes (keys:read/write,
@@ -224,7 +224,7 @@ func OpenAPIv1() ([]byte, error) {
 		},
 		"servers": []any{map[string]any{"url": "/"}},
 		"tags": []any{
-			map[string]any{"name": "ingest", "description": "Launch lifecycle and result uploads"},
+			map[string]any{"name": "ingest", "description": "TestRun lifecycle and result uploads"},
 			map[string]any{"name": "query", "description": "Read API: filtering, paging, facets, saved filters, exports"},
 			map[string]any{"name": "live", "description": "SSE event stream and heartbeats"},
 			map[string]any{"name": "ops", "description": "Health and operations"},
@@ -328,17 +328,17 @@ func buildPaths() map[string]any {
 				"content":     map[string]any{"application/json": map[string]any{"schema": ref("ExportAccepted")}},
 			}
 		}
-		if rt.Method == "POST" && rt.Path == "/api/v1/projects/{project}/launches" {
+		if rt.Method == "POST" && rt.Path == "/api/v1/projects/{project}/testruns" {
 			resps["200"] = map[string]any{
-				"description": "Idempotent re-create: the existing launch",
-				"content":     map[string]any{"application/json": map[string]any{"schema": ref("Launch")}},
+				"description": "Idempotent re-create: the existing testRun",
+				"content":     map[string]any{"application/json": map[string]any{"schema": ref("TestRun")}},
 			}
 		}
 		resps["400"] = map[string]any{
 			"description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)",
 			"content":     map[string]any{"application/json": map[string]any{"schema": ref("APIError")}},
 		}
-		if strings.Contains(rt.Path, "{id}") || strings.Contains(rt.Path, "{launch}") ||
+		if strings.Contains(rt.Path, "{id}") || strings.Contains(rt.Path, "{testRun}") ||
 			strings.Contains(rt.Path, "{case}") {
 			resps["404"] = map[string]any{
 				"description": "Not found",
@@ -394,18 +394,18 @@ func boo(desc string) map[string]any          { return map[string]any{"type": "b
 func arr(items map[string]any) map[string]any { return map[string]any{"type": "array", "items": items} }
 
 func counts() map[string]any {
-	return obj("Launch counters", map[string]any{
+	return obj("TestRun counters", map[string]any{
 		"passed": num("passed results"), "failed": num("failed results"),
 		"broken": num("broken results"), "skipped": num("skipped results"),
 		"unknown": num("unknown results"), "total": num("total results"),
-		"flaky": num("cases whose retries disagreed within the launch"),
+		"flaky": num("cases whose retries disagreed within the testRun"),
 	})
 }
 
 func buildSchemas() map[string]any {
-	launchProps := map[string]any{
-		"id": str("launch id"), "projectId": str("owning project"),
-		"externalRef": str("CI-provided launch identity"), "title": str("launch title"),
+	testRunProps := map[string]any{
+		"id": str("testRun id"), "projectId": str("owning project"),
+		"externalRef": str("CI-provided testRun identity"), "title": str("testRun title"),
 		"lifecycle": str("live | finished | closed"), "verdict": str("failed | broken | unknown | passed | skipped"),
 		"finishReason": str("explicit | implicit-batch | heartbeat | timeout"),
 		"counters":     counts(), "createdAt": num("epoch ms"),
@@ -416,19 +416,19 @@ func buildSchemas() map[string]any {
 		"APIError": obj("Error envelope", map[string]any{
 			"status": num("HTTP status"), "error": str("machine-readable code"),
 			"message": str("human-readable message"), "guidance": str("how to fix it (when known)"),
-			"batchId": str("quarantine batch on 409 launch-closed"),
+			"batchId": str("quarantine batch on 409 testrun-closed"),
 		}, "status", "error", "message"),
-		"Launch": obj("Launch view", launchProps),
-		"LaunchDetail": obj("Launch + public properties + report ref", map[string]any{
+		"TestRun": obj("TestRun view", testRunProps),
+		"TestRunDetail": obj("TestRun + public properties + report ref", map[string]any{
 			"properties": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
 			"reportRef":  obj("stored report link from executor.json", map[string]any{"name": str(""), "url": str("")}),
 		}),
-		"LaunchCreate": obj("Create-launch body", map[string]any{
-			"external_ref": str("required launch identity (project, external_ref)"),
+		"TestRunCreate": obj("Create-testRun body", map[string]any{
+			"external_ref": str("required testRun identity (project, external_ref)"),
 			"title":        str("optional title"),
 		}, "external_ref"),
 		"FinishBody": obj("Finish body", map[string]any{
-			"executor":      map[string]any{"type": "object", "description": "executor.json context stored on the launch"},
+			"executor":      map[string]any{"type": "object", "description": "executor.json context stored on the testRun"},
 			"status":        str("informational agent hint; not finish_reason"),
 			"finish_reason": str("explicit | implicit-batch | heartbeat | timeout"),
 		}),
@@ -444,7 +444,7 @@ func buildSchemas() map[string]any {
 			"vendored_version": str("pinned @allurereport/web-awesome build"),
 			"history_policy":   str("branch | baseline | all"),
 			"url":              str("link mode: the external report URL"),
-			"links":            arr(obj("named launch link", map[string]any{"label": str(""), "url": str("")})),
+			"links":            arr(obj("named testRun link", map[string]any{"label": str(""), "url": str("")})),
 			"viewer":           str("embedded mode: the vendored viewer mount path"),
 		}),
 		"FileOutcome": obj("One file's ingest outcome", map[string]any{
@@ -452,13 +452,13 @@ func buildSchemas() map[string]any {
 			"version": num("raw version allocated"), "hash": str("content hash"), "detail": str("failure detail"),
 		}),
 		"BatchResult": obj("Batch acceptance summary", map[string]any{
-			"batchId": str("batch id"), "projectId": str(""), "launchId": str(""),
-			"launchTitle": str(""), "externalRef": str(""), "lifecycle": str(""), "verdict": str(""),
-			"counters": counts(), "created": boo("launch newly created by this batch"),
+			"batchId": str("batch id"), "projectId": str(""), "testrunId": str(""),
+			"testrunTitle": str(""), "externalRef": str(""), "lifecycle": str(""), "verdict": str(""),
+			"counters": counts(), "created": boo("testRun newly created by this batch"),
 			"files": arr(obj("", map[string]any{"filename": str(""), "status": str(""), "version": num("")})),
 		}),
 		"BatchView": obj("Batch status with per-file outcomes", map[string]any{
-			"id": str("batch id"), "projectId": str(""), "launchId": str(""), "createdAt": num(""),
+			"id": str("batch id"), "projectId": str(""), "testrunId": str(""), "createdAt": num(""),
 			"files": arr(obj("", map[string]any{"filename": str(""), "status": str(""), "version": num(""), "hash": str(""), "detail": str("")})),
 		}),
 		"StorageDeleted": obj("Manual storage delete result", map[string]any{
@@ -475,8 +475,8 @@ func buildSchemas() map[string]any {
 			"limit": num(""), "offset": num(""), "total": num(""),
 		}),
 		"Links": obj("", map[string]any{"next": str("keyset cursor URL; empty on last page")}),
-		"LaunchList": obj("Paged launches or grouped rows", map[string]any{
-			"data": arr(ref("Launch")),
+		"TestRunList": obj("Paged testRuns or grouped rows", map[string]any{
+			"data": arr(ref("TestRun")),
 			"page": ref("PageInfo"), "links": ref("Links"),
 			"groupBy": arr(map[string]any{"type": "string"}),
 		}),
@@ -498,9 +498,9 @@ func buildSchemas() map[string]any {
 		"AttachmentList": obj("A result's attachments", map[string]any{
 			"data": arr(ref("AttachmentItem")), "page": ref("PageInfo"),
 		}),
-		"CaseSummary": obj("Case summary (stable identity across launches)", map[string]any{
+		"CaseSummary": obj("Case summary (stable identity across testRuns)", map[string]any{
 			"id": str(""), "stableKey": str(""), "keyKind": str(""), "name": str(""), "fullName": str(""),
-			"firstSeenLaunchId": str(""), "firstSeen": num(""), "currentStatus": str(""), "lastSeen": num(""),
+			"firstSeenTestRunId": str(""), "firstSeen": num(""), "currentStatus": str(""), "lastSeen": num(""),
 			"runs": num(""), "flaky": boo(""), "flakyPct": num("trailing-window flaky share 0..1 (maintained case aggregate)"), "muted": boo(""),
 		}),
 		"CaseList": obj("Paged cases or grouped rows", map[string]any{
@@ -510,7 +510,7 @@ func buildSchemas() map[string]any {
 		"FacetValue": obj("", map[string]any{"value": str(""), "count": num("")}),
 		"PropertyList": obj("", map[string]any{
 			"data": arr(obj("", map[string]any{
-				"key": str(""), "distinct": num(""), "launches": num(""),
+				"key": str(""), "distinct": num(""), "testruns": num(""),
 				"topValues": arr(ref("FacetValue")),
 			})),
 		}),
@@ -537,7 +537,7 @@ func buildSchemas() map[string]any {
 			"job": str("job id"), "status": str(""), "statusUrl": str(""), "downloadUrl": str(""), "guidance": str(""),
 		}),
 		"Heartbeat": obj("", map[string]any{
-			"data": obj("", map[string]any{"launchId": str(""), "heartbeatAt": num("epoch ms")}),
+			"data": obj("", map[string]any{"testrunId": str(""), "heartbeatAt": num("epoch ms")}),
 		}),
 		"KeyCreate": obj("Create-key body (scopes XOR role; both empty = the spec-08 default results:write read:*)", map[string]any{
 			"name":               str("key name (audit rows, last-used reports)"),
@@ -649,7 +649,7 @@ func buildSchemas() map[string]any {
 				"defect":      ref("DefectView"),
 				"links":       arr(obj("case link", map[string]any{"caseId": str(""), "fullName": str(""), "createdAt": num("")})),
 				"scopes":      arr(obj("scope rule", map[string]any{"id": str(""), "type": str("label | rsql | project"), "value": str("")})),
-				"occurrences": arr(obj("attached result", map[string]any{"resultId": str(""), "caseId": str(""), "launchId": str(""), "status": str(""), "createdAt": num("")})),
+				"occurrences": arr(obj("attached result", map[string]any{"resultId": str(""), "caseId": str(""), "testrunId": str(""), "status": str(""), "createdAt": num("")})),
 				"mutes":       arr(ref("Mute")),
 			}),
 		}),
@@ -666,7 +666,7 @@ func buildSchemas() map[string]any {
 			"to": str("new | known | fixed | verified | invalid"), "note": str("triage-log note"),
 		}, "to"),
 		"LinkBody":  obj("Case-link body", map[string]any{"caseIds": arr(str(""))}, "caseIds"),
-		"ScopeBody": obj("Scope body", map[string]any{"type": str("label | rsql | project"), "value": str("name[=value] | RSQL over launch props | project id")}, "type", "value"),
+		"ScopeBody": obj("Scope body", map[string]any{"type": str("label | rsql | project"), "value": str("name[=value] | RSQL over testRun props | project id")}, "type", "value"),
 		"Mute": obj("One mute", map[string]any{
 			"id": str(""), "projectId": str(""), "caseId": str(""), "caseName": str(""),
 			"scope": str(""), "reason": str("why"), "until": num("epoch ms; absent = no expiry"),
@@ -715,13 +715,13 @@ func buildSchemas() map[string]any {
 			"capturedAt": num("epoch ms — result start + t offset"),
 			"value":      num("numeric value (number/state)"), "valueStr": str("raw value (state/categorical)"),
 			"unit": str(""), "quarantine": boo("unit-drift flag"),
-			"caseId": str(""), "launchId": str(""), "resultId": str(""), "dims": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
+			"caseId": str(""), "testrunId": str(""), "resultId": str(""), "dims": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
 		}),
 		"MetricSeriesGroup": obj("One group_by bucket", map[string]any{
 			"group": str("bucket key ('' when ungrouped)"), "points": arr(ref("MetricSeriesPoint")),
 		}),
 		"MetricRunSummary": obj("Per-run summary (forever-lived; survives attachment pruning)", map[string]any{
-			"launchId": str(""), "caseId": str(""), "name": str(""), "unit": str(""),
+			"testrunId": str(""), "caseId": str(""), "name": str(""), "unit": str(""),
 			"count": num("points in the run"),
 			"min":   map[string]any{"type": "number", "description": "number series only"},
 			"max":   map[string]any{"type": "number"}, "mean": map[string]any{"type": "number"},

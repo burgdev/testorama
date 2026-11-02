@@ -4,7 +4,7 @@
 TBD - created by archiving change add-observability. Update Purpose after archive.
 ## Requirements
 ### Requirement: Product metrics endpoint
-/metrics SHALL expose ingest/launch/system series with cardinality caps and require a
+/metrics SHALL expose ingest/test run/system series with cardinality caps and require a
 global scrape token or admin scope — never a project-scoped key.
 
 #### Scenario: Project key denied

@@ -91,7 +91,7 @@ func TestOpenAPITableMatchesMountedRoutes(t *testing.T) {
 func routeProbePath(pattern string) string {
 	return strings.NewReplacer(
 		"{project}", "drift-probe",
-		"{launch}", "lc-drift",
+		"{testRun}", "lc-drift",
 		"{case}", "cs-drift",
 		"{id}", "id-drift",
 	).Replace(pattern)

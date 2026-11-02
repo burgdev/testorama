@@ -9,25 +9,25 @@
 //
 // Design decisions (documented once, normative for this package):
 //
-//   - Flaky window (spec 01): a case's launch is in the trailing window iff
-//     it ranks within the project's window_launches (default 30) most recent
-//     launches OR was created within window_days (default 90) of the case's
+//   - Flaky window (spec 01): a case's testRun is in the trailing window iff
+//     it ranks within the project's window_testruns (default 30) most recent
+//     testRuns OR was created within window_days (default 90) of the case's
 //     last_seen. The window is anchored to last_seen (the case's newest
 //     result ingest time), NOT to wall-clock now: aggregates are then pure
 //     functions of stored rows, so recomputes are now-independent and
 //     rebuild-stable — which is also what makes the reconcile drift guard
 //     meaningful (a time-slide between maintenance and reconcile would
 //     otherwise read as drift).
-//   - flaky% = window launches with the per-launch flaky flag / window
-//     launches with ≥1 result, exactly per spec 01. The per-launch flag uses
-//     the same rule as the ingest launch counters (recount): retries
+//   - flaky% = window testRuns with the per-testRun flaky flag / window
+//     testRuns with ≥1 result, exactly per spec 01. The per-testRun flag uses
+//     the same rule as the ingest testRun counters (recount): retries
 //     disagreed in status OR the latest result carries a parser flaky hint.
 //   - The boolean cases ?flaky keeps its pre-aggregate semantics: any
-//     launch, all time, with retry status disagreement (hint excluded) —
+//     testRun, all time, with retry status disagreement (hint excluded) —
 //     maintained as the flaky_ever counter so API responses and golden
 //     fixtures stay identical.
 //   - Duration percentiles (p50/p95, nearest-rank over the multiset of
-//     per-launch latest-result durations): inputs are stored as a
+//     per-testRun latest-result durations): inputs are stored as a
 //     run-length-encoded, duration-sorted multiset (durations_json,
 //     [[duration,count],...]) rather than histogram buckets. Exact, not
 //     approximate — a histogram could not reproduce the previous Go-side
@@ -37,7 +37,7 @@
 //     published API values).
 //   - Bounded duration storage: the RLE multiset is capped at
 //     DefaultDurationCap distinct entries (TESTORAMA_CASE_DURATION_CAP). A
-//     case whose per-launch durations exceed the cap quantizes to the
+//     case whose per-testRun durations exceed the cap quantizes to the
 //     smallest power-of-ten ms bucket that fits within it: percentile
 //     POSITIONS stay exact (quantization is monotone), each reported
 //     percentile reads low by less than one bucket, and durations_json
@@ -48,7 +48,7 @@
 //   - Fail semantics: a Maintain failure inside the ingest batch ABORTS
 //     the batch (fail-closed — counters, results, aggregates and events
 //     commit atomically or not at all; a silent partial aggregate is worse
-//     than a rejected upload, which the agent retries). The FinishLaunch
+//     than a rejected upload, which the agent retries). The FinishTestRun
 //     hook is best-effort: finish must never be blocked or un-done by a
 //     maintenance hiccup, because the retry set is already final at that
 //     point and the nightly reconcile is the drift backstop. The explicit
@@ -59,20 +59,20 @@
 //     same-transaction case.status_changed events replay in emission order
 //     deterministically. Across transactions the usual ms-prefix order
 //     applies. Emission is guarded against double-fires: the flaky kind by
-//     the (case, launch) partial unique index, and
+//     the (case, testRun) partial unique index, and
 //     regression/recovered/new_failure by claimTransition's atomic claim —
-//     under concurrent Postgres writers on different launches, only the
+//     under concurrent Postgres writers on different testRuns, only the
 //     writer whose compare-and-set wins emits; SQLite's single serialized
 //     writer cannot race at all (the guard is exercised there via its
 //     predicate alone).
 //   - Rebuild determinism (spec 03 golden test, add-storage-ops): the
 //     rebuild replay re-runs the same Maintain function on the same inputs
-//     (result rows + launch created_at order), so incremental and rebuilt
+//     (result rows + testRun created_at order), so incremental and rebuilt
 //     aggregates converge bit-for-bit. current_status picks the latest
 //     result by (created_at, seq, id) — the same order the pre-aggregate
 //     query used (created_at DESC, seq DESC) plus a deterministic id
-//     tiebreak. Launch order in the compute is (created_at,
-//     external_ref, seq, id): external_ref is the launch identity
+//     tiebreak. TestRun order in the compute is (created_at,
+//     external_ref, seq, id): external_ref is the testRun identity
 //     (unique per project), so the order is stable across rebuilds and
 //     dialects (NULLs coalesced — SQLite and Postgres disagree on where
 //     NULLs sort).
@@ -104,7 +104,7 @@ import (
 // Default trailing-window sizes (per-project overrides live in
 // case_window_config; 0 in an override row disables that dimension).
 const (
-	DefaultWindowLaunches = 30
+	DefaultWindowTestRuns = 30
 	DefaultWindowDays     = 90
 )
 
@@ -138,7 +138,7 @@ const DefaultDurationCap = 10_000
 
 // Window is a project's trailing flaky window.
 type Window struct {
-	Launches int // rank window; 0 = disabled
+	TestRuns int // rank window; 0 = disabled
 	Days     int // time window; 0 = disabled
 }
 

@@ -53,7 +53,7 @@ func NewConsumer(d *db.DB, svc *Service, cfg Settings) *Consumer {
 	return &Consumer{db: d, svc: svc, cfg: cfg, log: slog.Default()}
 }
 
-// Start seeds the cursor and launches the tail + sweep loops. The cursor
+// Start seeds the cursor and testRuns the tail + sweep loops. The cursor
 // seeds BEFORE the first poll; a pruned cursor self-heals on the first
 // tail (see pollOnce).
 func (c *Consumer) Start(ctx context.Context) {
@@ -158,7 +158,7 @@ func (c *Consumer) initCursor(ctx context.Context) {
 
 // outboxEvt is one tailed row.
 type outboxEvt struct {
-	id, typ, project, launch, actor, payload string
+	id, typ, project, testRun, actor, payload string
 }
 
 // pollOnce tails new result.ingested events, processes the failed/broken
@@ -187,7 +187,7 @@ func (c *Consumer) pollOnce(ctx context.Context) error {
 	}
 
 	rows, err := c.db.Read.QueryContext(ctx, c.db.Rebind(
-		`SELECT id, event_type, project_id, launch_id, actor, payload
+		`SELECT id, event_type, project_id, testrun_id, actor, payload
 		 FROM event_outbox WHERE id > ? AND event_type = 'result.ingested'
 		 ORDER BY id LIMIT 500`), cursor)
 	if err != nil {
@@ -196,7 +196,7 @@ func (c *Consumer) pollOnce(ctx context.Context) error {
 	var batch []outboxEvt
 	for rows.Next() {
 		var e outboxEvt
-		if err := rows.Scan(&e.id, &e.typ, &e.project, &e.launch, &e.actor, &e.payload); err != nil {
+		if err := rows.Scan(&e.id, &e.typ, &e.project, &e.testRun, &e.actor, &e.payload); err != nil {
 			rows.Close()
 			return err
 		}
@@ -305,7 +305,7 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt) error {
 	}
 	if d != nil {
 		seq := ids.NewEventSequencer()
-		if err := c.svc.attachTx(ctx, tx, seq, d, p.ResultID, p.CaseID, e.project, e.launch, ActorSystem); err != nil {
+		if err := c.svc.attachTx(ctx, tx, seq, d, p.ResultID, p.CaseID, e.project, e.testRun, ActorSystem); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -337,7 +337,7 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt) error {
 		return err
 	}
 	for _, sd := range scoped {
-		match, err := c.scopeMatchesResult(ctx, sd.scopes, e.project, e.launch, p.ResultID)
+		match, err := c.scopeMatchesResult(ctx, sd.scopes, e.project, e.testRun, p.ResultID)
 		if err != nil || !match {
 			continue
 		}
@@ -396,8 +396,8 @@ func (c *Consumer) scopedDefects(ctx context.Context, project string) ([]scopedD
 }
 
 // scopeMatchesResult evaluates one defect's scopes against a failed
-// result (label on the result, RSQL over the launch props, project).
-func (c *Consumer) scopeMatchesResult(ctx context.Context, scopes []*DefectScope, project, launchID, resultID string) (bool, error) {
+// result (label on the result, RSQL over the testRun props, project).
+func (c *Consumer) scopeMatchesResult(ctx context.Context, scopes []*DefectScope, project, testRunID, resultID string) (bool, error) {
 	propsLoaded := false
 	var props map[string]string
 	for _, sc := range scopes {
@@ -412,7 +412,7 @@ func (c *Consumer) scopeMatchesResult(ctx context.Context, scopes []*DefectScope
 			}
 		case ScopeRSQL:
 			if !propsLoaded {
-				props = loadLaunchProps(ctx, c.db.Read, c.db.Rebind, launchID)
+				props = loadTestRunProps(ctx, c.db.Read, c.db.Rebind, testRunID)
 				propsLoaded = true
 			}
 			ok, err := MatchProps(sc.ScopeValue, props)

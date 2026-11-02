@@ -76,7 +76,7 @@ beforeEach(() => {
     if (path.endsWith('/defects') && method === 'GET')
       return Promise.resolve(env([] as Defect[], 4))
     if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env([] as Mute[], 11))
-    if (path.includes('/cases/') && path.endsWith('/results'))
+    if (path.includes('/testcases/') && path.endsWith('/results'))
       return Promise.resolve(env([], 0))
     return Promise.reject(new Error(`unmocked ${method} ${path}`))
   })

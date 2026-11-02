@@ -60,10 +60,10 @@
             "version": 1
           }
         ],
-        "launchId": "<scrubbed:launchId>",
-        "launchTitle": "Fixture gate",
         "lifecycle": "live",
         "projectId": "gateproj",
+        "testrunId": "<scrubbed:testrunId>",
+        "testrunTitle": "Fixture gate",
         "verdict": "passed"
       }
     },
@@ -81,21 +81,21 @@
             "fullName": "AuthTests.user can log in",
             "id": "<scrubbed:id>",
             "isLatest": true,
-            "launch": {
-              "createdAt": "<scrubbed:createdAt>",
-              "externalRef": "gate-1",
-              "id": "<scrubbed:id>",
-              "lifecycle": "finished",
-              "title": "Fixture gate",
-              "verdict": "passed"
-            },
             "name": "user can log in",
             "seq": 1,
             "stableKey": "tc:tc-login-1",
             "stage": "finished",
             "startMs": 1767139200000,
             "status": "passed",
-            "stopMs": 1767139201500
+            "stopMs": 1767139201500,
+            "testrun": {
+              "createdAt": "<scrubbed:createdAt>",
+              "externalRef": "gate-1",
+              "id": "<scrubbed:id>",
+              "lifecycle": "finished",
+              "title": "Fixture gate",
+              "verdict": "passed"
+            }
           }
         ],
         "links": {
@@ -117,7 +117,7 @@
             "durationP50": 1200,
             "durationP95": 1200,
             "firstSeen": "<scrubbed:firstSeen>",
-            "firstSeenLaunchId": "<scrubbed:firstSeenLaunchId>",
+            "firstSeenTestRunId": "<scrubbed:firstSeenTestRunId>",
             "flaky": true,
             "flakyPct": 1,
             "fullName": "ShopTests.guest can check out",
@@ -134,7 +134,7 @@
             "durationP50": 1500,
             "durationP95": 1500,
             "firstSeen": "<scrubbed:firstSeen>",
-            "firstSeenLaunchId": "<scrubbed:firstSeenLaunchId>",
+            "firstSeenTestRunId": "<scrubbed:firstSeenTestRunId>",
             "flaky": false,
             "fullName": "AuthTests.user can log in",
             "id": "<scrubbed:id>",
@@ -181,7 +181,7 @@
         "verdict": "passed"
       }
     },
-    "create-launch": {
+    "create-testRun": {
       "status": 201,
       "body": {
         "counters": {
@@ -315,11 +315,151 @@
       "body": {
         "data": {
           "heartbeatAt": "<scrubbed:heartbeatAt>",
-          "launchId": "<scrubbed:launchId>"
+          "testrunId": "<scrubbed:testrunId>"
         }
       }
     },
-    "launch-detail": {
+    "projects-list": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "createdAt": "<scrubbed:createdAt>",
+            "id": "<scrubbed:id>",
+            "lastTestRunAt": "<scrubbed:lastTestRunAt>",
+            "name": "gateproj",
+            "testruns": 1
+          }
+        ]
+      }
+    },
+    "properties": {
+      "status": 200,
+      "body": {
+        "data": [
+          {
+            "distinct": 1,
+            "key": "branch",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "main"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "build.name",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "ci-tests"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "build.order",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "42"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "build.url",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "https://ci.example.com/job/ci-tests/42/"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "device",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "thinkpad-x1"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "env",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "staging"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "executor.name",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "github"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "executor.type",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "github"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "platform",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "linux"
+              }
+            ]
+          },
+          {
+            "distinct": 1,
+            "key": "report.url",
+            "testruns": 1,
+            "topValues": [
+              {
+                "count": 1,
+                "value": "https://ci.example.com/job/ci-tests/42/allure/"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "suggest": {
+      "status": 200,
+      "body": {
+        "data": {
+          "q": "status==passed",
+          "suggestions": null
+        }
+      }
+    },
+    "testRun-detail": {
       "status": 200,
       "body": {
         "data": {
@@ -363,7 +503,7 @@
         }
       }
     },
-    "launch-results": {
+    "testRun-results": {
       "status": 200,
       "body": {
         "data": [
@@ -434,7 +574,7 @@
         }
       }
     },
-    "launch-results-csv-202": {
+    "testRun-results-csv-202": {
       "status": 202,
       "body": {
         "data": {
@@ -446,7 +586,7 @@
         }
       }
     },
-    "launch-upload-noop": {
+    "testRun-upload-noop": {
       "status": 200,
       "body": {
         "batchId": "<scrubbed:batchId>",
@@ -505,14 +645,14 @@
             "version": 1
           }
         ],
-        "launchId": "<scrubbed:launchId>",
-        "launchTitle": "Fixture gate",
         "lifecycle": "live",
         "projectId": "gateproj",
+        "testrunId": "<scrubbed:testrunId>",
+        "testrunTitle": "Fixture gate",
         "verdict": "passed"
       }
     },
-    "launches-list": {
+    "testRuns-list": {
       "status": 200,
       "body": {
         "data": [
@@ -550,7 +690,7 @@
         }
       }
     },
-    "launches-list-csv": {
+    "testRuns-list-csv": {
       "status": 200,
       "body": {
         "csvHeader": [
@@ -576,153 +716,13 @@
         "dataRows": 1
       }
     },
-    "projects-list": {
-      "status": 200,
-      "body": {
-        "data": [
-          {
-            "createdAt": "<scrubbed:createdAt>",
-            "id": "<scrubbed:id>",
-            "lastLaunchAt": "<scrubbed:lastLaunchAt>",
-            "launches": 1,
-            "name": "gateproj"
-          }
-        ]
-      }
-    },
-    "properties": {
-      "status": 200,
-      "body": {
-        "data": [
-          {
-            "distinct": 1,
-            "key": "branch",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "main"
-              }
-            ]
-          },
-          {
-            "distinct": 1,
-            "key": "build.name",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "ci-tests"
-              }
-            ]
-          },
-          {
-            "distinct": 1,
-            "key": "build.order",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "42"
-              }
-            ]
-          },
-          {
-            "distinct": 1,
-            "key": "build.url",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "https://ci.example.com/job/ci-tests/42/"
-              }
-            ]
-          },
-          {
-            "distinct": 1,
-            "key": "device",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "thinkpad-x1"
-              }
-            ]
-          },
-          {
-            "distinct": 1,
-            "key": "env",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "staging"
-              }
-            ]
-          },
-          {
-            "distinct": 1,
-            "key": "executor.name",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "github"
-              }
-            ]
-          },
-          {
-            "distinct": 1,
-            "key": "executor.type",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "github"
-              }
-            ]
-          },
-          {
-            "distinct": 1,
-            "key": "platform",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "linux"
-              }
-            ]
-          },
-          {
-            "distinct": 1,
-            "key": "report.url",
-            "launches": 1,
-            "topValues": [
-              {
-                "count": 1,
-                "value": "https://ci.example.com/job/ci-tests/42/allure/"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    "suggest": {
-      "status": 200,
-      "body": {
-        "data": {
-          "q": "status==passed",
-          "suggestions": null
-        }
-      }
-    },
     "upload-after-close-409": {
       "status": 409,
       "body": {
         "batchId": "<scrubbed:batchId>",
-        "error": "launch-closed",
-        "guidance": "files were quarantined under the launch prefix; create a new launch",
-        "message": "launch l747d558ad6f5583a8cb4f3dd is closed; results are rejected",
+        "error": "testrun-closed",
+        "guidance": "files were quarantined under the testRun prefix; create a new testRun",
+        "message": "testRun l747d558ad6f5583a8cb4f3dd is closed; results are rejected",
         "status": 409
       }
     },
@@ -775,8 +775,8 @@
           }
         ],
         "id": "<scrubbed:id>",
-        "launchId": "<scrubbed:launchId>",
-        "projectId": "gateproj"
+        "projectId": "gateproj",
+        "testrunId": "<scrubbed:testrunId>"
       }
     }
   }

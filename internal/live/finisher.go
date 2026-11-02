@@ -1,6 +1,6 @@
 // Finish detection (spec 05, ordered explicit-first): the explicit finish
 // endpoint and implicit batch finish live in ingest; this loop owns the
-// heartbeat-timeout auto-finish for abandoned live launches (reason:
+// heartbeat-timeout auto-finish for abandoned live testRuns (reason:
 // timeout) plus outbox window pruning. executor.json stays a hint only.
 package live
 
@@ -14,7 +14,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 )
 
-// HeartbeatPropKey is the launch property recording the last heartbeat ms.
+// HeartbeatPropKey is the testRun property recording the last heartbeat ms.
 const HeartbeatPropKey = "_heartbeat_at"
 
 // sweepOnce runs one finisher + prune pass.
@@ -25,34 +25,34 @@ func (m *Manager) sweepOnce(ctx context.Context) error {
 	return m.pruneOutbox(ctx)
 }
 
-// finishTimedOut finishes live launches whose last activity (creation,
+// finishTimedOut finishes live testRuns whose last activity (creation,
 // latest upload batch, or heartbeat) is older than HeartbeatTimeout.
 // Activity proxy: every upload writes an upload_batches row; heartbeat
-// POSTs write the _heartbeat_at launch property.
+// POSTs write the _heartbeat_at testRun property.
 func (m *Manager) finishTimedOut(ctx context.Context) error {
 	cutoff := time.Now().UnixMilli() - m.opt.HeartbeatTimeout.Milliseconds()
 	// The scalar-max keyword differs by dialect (MAX on SQLite, GREATEST
 	// on Postgres); both bodies are literals — every value is a bound
 	// parameter (no interpolation).
 	const sqliteBody = `
-		SELECT l.id, l.project_id FROM launches l
+		SELECT l.id, l.project_id FROM testruns l
 		WHERE l.lifecycle = 'live' AND MAX(
 			l.created_at,
 			COALESCE((SELECT MAX(COALESCE(b.completed_at, b.created_at))
-			          FROM upload_batches b WHERE b.launch_id = l.id), 0),
+			          FROM upload_batches b WHERE b.testrun_id = l.id), 0),
 			COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
-			          FROM launch_properties p
-			          WHERE p.launch_id = l.id AND p.key = ?), 0)
+			          FROM testrun_properties p
+			          WHERE p.testrun_id = l.id AND p.key = ?), 0)
 		) < ?`
 	const postgresBody = `
-		SELECT l.id, l.project_id FROM launches l
+		SELECT l.id, l.project_id FROM testruns l
 		WHERE l.lifecycle = 'live' AND GREATEST(
 			l.created_at,
 			COALESCE((SELECT MAX(COALESCE(b.completed_at, b.created_at))
-			          FROM upload_batches b WHERE b.launch_id = l.id), 0),
+			          FROM upload_batches b WHERE b.testrun_id = l.id), 0),
 			COALESCE((SELECT MAX(CAST(p.value AS INTEGER))
-			          FROM launch_properties p
-			          WHERE p.launch_id = l.id AND p.key = ?), 0)
+			          FROM testrun_properties p
+			          WHERE p.testrun_id = l.id AND p.key = ?), 0)
 		) < ?`
 	body := sqliteBody
 	if m.db.Dialect == "postgres" {
@@ -76,60 +76,60 @@ func (m *Manager) finishTimedOut(ctx context.Context) error {
 		return err
 	}
 	for _, s := range stale {
-		if err := m.finishLaunch(ctx, s.project, s.id); err != nil {
+		if err := m.finishTestRun(ctx, s.project, s.id); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// finishLaunch applies the guarded timeout finish + launch.finished event.
-func (m *Manager) finishLaunch(ctx context.Context, projectID, launchID string) error {
+// finishTestRun applies the guarded timeout finish + testrun.finished event.
+func (m *Manager) finishTestRun(ctx context.Context, projectID, testRunID string) error {
 	tx, err := m.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx, m.db.Rebind(
-		`UPDATE launches SET lifecycle = 'finished', finish_reason = 'timeout', finished_at = ?
-		 WHERE id = ? AND lifecycle = 'live'`), time.Now().UnixMilli(), launchID)
+		`UPDATE testruns SET lifecycle = 'finished', finish_reason = 'timeout', finished_at = ?
+		 WHERE id = ? AND lifecycle = 'live'`), time.Now().UnixMilli(), testRunID)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return tx.Commit() // finished concurrently; nothing to do
 	}
-	e := events.New(events.LaunchFinished, projectID, launchID,
+	e := events.New(events.TestRunFinished, projectID, testRunID,
 		map[string]any{"reason": events.ReasonTimeout})
 	payload, err := json.Marshal(e.Payload)
 	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, m.db.Rebind(`
-		INSERT INTO event_outbox (id, event_type, project_id, launch_id, actor, payload, created_at)
+		INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		e.ID, e.Type, e.ProjectID, e.LaunchID, e.Actor, payload, e.CreatedAt); err != nil {
+		e.ID, e.Type, e.ProjectID, e.TestRunID, e.Actor, payload, e.CreatedAt); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	// Launch-duration histogram (spec 11): the timeout finish path feeds
+	// TestRun-duration histogram (spec 11): the timeout finish path feeds
 	// the same series as explicit + implicit-batch finishes. Best-effort.
 	if m.opt.Metrics != nil {
 		var created, finished int64
 		if qerr := m.db.Read.QueryRowContext(ctx, m.db.Rebind(
-			`SELECT created_at, finished_at FROM launches WHERE id = ?`), launchID).
+			`SELECT created_at, finished_at FROM testruns WHERE id = ?`), testRunID).
 			Scan(&created, &finished); qerr == nil && finished > 0 {
 			d := float64(finished-created) / 1000
 			if d < 0 {
 				d = 0
 			}
-			m.opt.Metrics.LaunchFinished(projectID, d)
+			m.opt.Metrics.TestRunFinished(projectID, d)
 		}
 	}
-	m.log.Info("auto-finished stale live launch (heartbeat timeout)",
-		"launch", launchID, "timeout", m.opt.HeartbeatTimeout.String())
+	m.log.Info("auto-finished stale live testRun (heartbeat timeout)",
+		"testrun", testRunID, "timeout", m.opt.HeartbeatTimeout.String())
 	return nil
 }
 
@@ -149,27 +149,27 @@ func (m *Manager) pruneOutbox(ctx context.Context) error {
 	return err
 }
 
-// Heartbeat records a launch heartbeat (activity signal for the finisher).
-// Non-live launches reject with 409 (spec 05 closed-launch posture) and the
-// property is NOT written — heartbeats apply to live launches only.
-func (m *Manager) Heartbeat(ctx context.Context, projectID, launchID string) (int64, error) {
+// Heartbeat records a testRun heartbeat (activity signal for the finisher).
+// Non-live testRuns reject with 409 (spec 05 closed-testRun posture) and the
+// property is NOT written — heartbeats apply to live testRuns only.
+func (m *Manager) Heartbeat(ctx context.Context, projectID, testRunID string) (int64, error) {
 	var lifecycle string
 	err := m.db.Read.QueryRowContext(ctx, m.db.Rebind(
-		`SELECT lifecycle FROM launches WHERE id = ? AND project_id = ?`), launchID, projectID).Scan(&lifecycle)
+		`SELECT lifecycle FROM testruns WHERE id = ? AND project_id = ?`), testRunID, projectID).Scan(&lifecycle)
 	if err != nil {
 		return 0, err
 	}
 	if lifecycle != "live" {
-		return 0, &ingest.APIError{Status: 409, Code: "launch-not-live",
-			Message:  "launch is " + lifecycle + "; heartbeats apply to live launches only",
-			Guidance: "start a new launch for a new run; a finished launch no longer tracks liveness"}
+		return 0, &ingest.APIError{Status: 409, Code: "testRun-not-live",
+			Message:  "testRun is " + lifecycle + "; heartbeats apply to live testRuns only",
+			Guidance: "start a new testRun for a new run; a finished testRun no longer tracks liveness"}
 	}
 	now := time.Now().UnixMilli()
 	if _, err := m.db.Write.ExecContext(ctx, m.db.Rebind(`
-		INSERT INTO launch_properties (launch_id, key, value, source)
+		INSERT INTO testrun_properties (testrun_id, key, value, source)
 		VALUES (?, ?, ?, 'heartbeat')
-		ON CONFLICT (launch_id, key, source) DO UPDATE SET value = excluded.value`),
-		launchID, HeartbeatPropKey, strconv.FormatInt(now, 10)); err != nil {
+		ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value`),
+		testRunID, HeartbeatPropKey, strconv.FormatInt(now, 10)); err != nil {
 		return 0, err
 	}
 	return now, nil
