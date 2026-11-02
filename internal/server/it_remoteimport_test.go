@@ -287,7 +287,9 @@ func TestRemoteImportJobE2E(t *testing.T) {
 		t.Fatalf("snapshot round-trip missing report files: %v", found)
 	}
 
-	// SSE frames: classify + ingest + done with counts, in order.
+	// SSE frames: fetch → preflight → classify → batch(es) → import →
+	// finish → snapshot → done with counts (the streaming lane emits one
+	// batch frame per landed batch; the fixture is one batch).
 	seenPhase := map[string]bool{}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) && !seenPhase["done"] {
@@ -312,8 +314,10 @@ func TestRemoteImportJobE2E(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
-	if !seenPhase["done"] || !seenPhase["ingest"] || !seenPhase["classify"] {
-		t.Fatalf("sse import.progress phases incomplete: %v", seenPhase)
+	for _, want := range []string{"done", "preflight", "classify", "batch", "import"} {
+		if !seenPhase[want] {
+			t.Fatalf("sse import.progress phases incomplete (want %s): %v", want, seenPhase)
+		}
 	}
 
 	// Idempotent re-import (D6): everything dedupes, nothing new stored.

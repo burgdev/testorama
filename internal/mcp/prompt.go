@@ -231,7 +231,7 @@ func (e *env) analysisPacket(ctx context.Context, project, testRunID, focus stri
 			break
 		}
 		raw, err := e.get(ctx, "/testruns/"+url.PathEscape(brief.ID)+
-			"/report/data/test-results/"+url.PathEscape(r.ID)+".json")
+			"/report/awesome/data/test-results/"+url.PathEscape(r.ID)+".json")
 		if err != nil {
 			// A missing detail document must not sink the packet — the
 			// list row still carries the message.

@@ -110,9 +110,11 @@ func TestReportViewerShell(t *testing.T) {
 		t.Fatalf("bare viewer path did not redirect onto the mount: %s", resp.Request.URL.Path)
 	}
 
-	// The synthesized shell: per-testRun options, brand.css injected after
-	// the vendored stylesheet, NO analytics tags (VENDORED.md deviation).
-	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/")
+	// The synthesized shell (the AWESOME style — D0.4 relocated the
+	// pre-namespace mount under /report/awesome/): per-testRun options,
+	// brand.css injected after the vendored stylesheet, NO analytics tags
+	// (VENDORED.md deviation).
+	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/awesome/")
 	if status != 200 {
 		t.Fatalf("shell status = %d: %s", status, body)
 	}
@@ -153,7 +155,7 @@ func TestReportViewerShell(t *testing.T) {
 	}
 	// Fresh nonce per response: a reused nonce would be a cache bug, not a
 	// nonce (and would keep working after the response it was minted for).
-	_, hdr2, _ := getRaw(t, e, "/testruns/"+id+"/report/")
+	_, hdr2, _ := getRaw(t, e, "/testruns/"+id+"/report/awesome/")
 	if nonce2 := cspShellNonce(t, hdr2.Get("Content-Security-Policy")); nonce2 == nonce {
 		t.Error("shell nonce reused across responses")
 	}
@@ -170,7 +172,7 @@ func TestReportViewerShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, asset := range []string{js, css, "brand.css", "fonts/ibm-plex-sans-400.woff2"} {
-		status, hdr, body = getRaw(t, e, "/testruns/"+id+"/report/"+asset)
+		status, hdr, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/"+asset)
 		if status != 200 {
 			t.Errorf("asset %s: status %d", asset, status)
 			continue
@@ -280,7 +282,7 @@ func TestReportViewerDataFiles(t *testing.T) {
 	id := seedEmbedded(t, e, "rep", "run-1", false)
 
 	// Counters: 2 latest results, 1 retry folded in.
-	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json")
+	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/statistic.json")
 	if status != 200 {
 		t.Fatalf("statistic status = %d: %s", status, body)
 	}
@@ -298,7 +300,7 @@ func TestReportViewerDataFiles(t *testing.T) {
 	}
 
 	// Conditional GET revalidates: matching If-None-Match answers 304.
-	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/testruns/"+id+"/report/widgets/statistic.json", nil)
+	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/testruns/"+id+"/report/awesome/widgets/statistic.json", nil)
 	req.Header.Set("If-None-Match", etag)
 	resp, err := e.client.Do(req)
 	if err != nil {
@@ -310,7 +312,7 @@ func TestReportViewerDataFiles(t *testing.T) {
 	}
 
 	// Tree: both fixture suites group the leaves.
-	_, _, body = getRaw(t, e, "/testruns/"+id+"/report/widgets/default/tree.json")
+	_, _, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/default/tree.json")
 	var tree struct {
 		GroupsByID map[string]struct {
 			Name string `json:"name"`
@@ -342,14 +344,14 @@ func TestReportViewerDataFiles(t *testing.T) {
 		t.Fatalf("fixture results = %d, want 3", len(ids))
 	}
 	for _, rid := range ids {
-		status, _, body = getRaw(t, e, "/testruns/"+id+"/report/data/test-results/"+rid+".json")
+		status, _, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/data/test-results/"+rid+".json")
 		if status != 200 {
 			t.Errorf("result %s detail = %d: %s", rid, status, body)
 		}
 	}
 
 	// Summary + env group ride the same snapshot.
-	if status, _, _ = getRaw(t, e, "/testruns/"+id+"/report/summary.json"); status != 200 {
+	if status, _, _ = getRaw(t, e, "/testruns/"+id+"/report/awesome/summary.json"); status != 200 {
 		t.Errorf("summary.json = %d", status)
 	}
 	var caseID string
@@ -357,14 +359,14 @@ func TestReportViewerDataFiles(t *testing.T) {
 		`SELECT case_id FROM test_results WHERE testrun_id = ? AND is_latest = 1 LIMIT 1`, id).Scan(&caseID); err != nil {
 		t.Fatal(err)
 	}
-	if status, _, _ = getRaw(t, e, "/testruns/"+id+"/report/data/test-env-groups/"+caseID+".json"); status != 200 {
+	if status, _, _ = getRaw(t, e, "/testruns/"+id+"/report/awesome/data/test-env-groups/"+caseID+".json"); status != 200 {
 		t.Errorf("env group = %d", status)
 	}
 
 	// Live testRuns never cache: data comes straight from the DB, there is
 	// no report build to invalidate (re-synthesized on demand).
 	liveID := seedEmbedded(t, e, "rep", "live-1", true)
-	_, hdr, _ = getRaw(t, e, "/testruns/"+liveID+"/report/widgets/statistic.json")
+	_, hdr, _ = getRaw(t, e, "/testruns/"+liveID+"/report/awesome/widgets/statistic.json")
 	if cc := hdr.Get("Cache-Control"); cc != "no-store" {
 		t.Errorf("live-testRun cache-control = %q, want no-store", cc)
 	}
@@ -381,7 +383,7 @@ func TestReportViewerAttachments(t *testing.T) {
 	}
 
 	// Streams from storage, content-addressed + immutable.
-	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/data/attachments/"+hash)
+	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/awesome/data/attachments/"+hash)
 	if status != 200 {
 		t.Fatalf("attachment = %d: %s", status, body)
 	}
@@ -400,7 +402,7 @@ func TestReportViewerAttachments(t *testing.T) {
 	}
 
 	// Unknown hash: the explicit placeholder, never fabricated bytes.
-	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/data/attachments/deadbeef")
+	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/data/attachments/deadbeef")
 	if status != 404 {
 		t.Fatalf("unknown attachment = %d", status)
 	}
@@ -417,11 +419,11 @@ func TestReportViewerAttachments(t *testing.T) {
 	if err := e.store.Delete(context.Background(), ref); err != nil {
 		t.Fatalf("prune blob: %v", err)
 	}
-	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/data/attachments/"+hash)
+	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/data/attachments/"+hash)
 	if status != 404 {
 		t.Fatalf("pruned attachment = %d", status)
 	}
-	_, _, body = getRaw(t, e, "/testruns/"+id+"/report/")
+	_, _, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/")
 	_ = body
 	stStatus, _, sbody := getJSON(t, e, "/api/v1/projects/rep/testruns/"+id+"/report")
 	if stStatus != 200 {
@@ -468,7 +470,7 @@ func TestReportStatusAndLinkMode(t *testing.T) {
 
 	// The viewer mount refuses to render a link-mode testRun, pointing at
 	// the external report instead.
-	status, _, raw := getRaw(t, e, "/testruns/"+linkID+"/report/widgets/statistic.json")
+	status, _, raw := getRaw(t, e, "/testruns/"+linkID+"/report/awesome/widgets/statistic.json")
 	if status != 404 {
 		t.Fatalf("link-mode viewer = %d", status)
 	}
@@ -524,7 +526,7 @@ func TestReportViewerFallbacks(t *testing.T) {
 	}
 
 	// Unknown data path: a fetch-contract gap is loud, never a half report.
-	status, _, raw = getRaw(t, e, "/testruns/"+id+"/report/widgets/not-a-widget.json")
+	status, _, raw = getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/not-a-widget.json")
 	if status != 404 {
 		t.Fatalf("contract gap = %d", status)
 	}
@@ -545,7 +547,7 @@ func TestReportViewerFallbacks(t *testing.T) {
 	if emptyID == "" {
 		t.Fatalf("no testRun id: %v", body)
 	}
-	status, _, raw = getRaw(t, e, "/testruns/"+emptyID+"/report/")
+	status, _, raw = getRaw(t, e, "/testruns/"+emptyID+"/report/awesome/")
 	if status != 404 {
 		t.Fatalf("empty testRun viewer = %d", status)
 	}
@@ -667,7 +669,7 @@ func TestReportViewerAttachmentTypeAllowlist(t *testing.T) {
 
 	// HTML: bytes stream unmodified, but inert — text/plain + download, and
 	// a lockdown CSP behind the disposition for defense in depth.
-	status, hdr, got := getRaw(t, e, "/testruns/"+id+"/report/data/attachments/"+attachmentHash("page-source"))
+	status, hdr, got := getRaw(t, e, "/testruns/"+id+"/report/awesome/data/attachments/"+attachmentHash("page-source"))
 	if status != 200 {
 		t.Fatalf("html attachment = %d: %s", status, got)
 	}
@@ -686,7 +688,7 @@ func TestReportViewerAttachmentTypeAllowlist(t *testing.T) {
 
 	// The allowlisted png keeps its declared type and renders inline —
 	// the guard must not degrade the legitimate preview path.
-	status, hdr, _ = getRaw(t, e, "/testruns/"+id+"/report/data/attachments/"+attachmentHash("screenshot"))
+	status, hdr, _ = getRaw(t, e, "/testruns/"+id+"/report/awesome/data/attachments/"+attachmentHash("screenshot"))
 	if status != 200 {
 		t.Fatalf("png attachment = %d", status)
 	}
@@ -722,7 +724,7 @@ func TestReportViewerAuthBeforeBuild(t *testing.T) {
 	if testRun == "" {
 		t.Fatalf("no testRun id: %v", body)
 	}
-	viewer := "/testruns/" + testRun + "/report/"
+	viewer := "/testruns/" + testRun + "/report/awesome/"
 
 	// Only the FULL build reads case_aggregates (ETag stats version) — the
 	// one-row project read and the guard never touch it.
@@ -772,7 +774,7 @@ func TestReportViewerHeadlessBoot(t *testing.T) {
 		"--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
 		"--user-data-dir="+t.TempDir(),
 		"--virtual-time-budget=30000",
-		"--dump-dom", e.ts.URL+"/testruns/"+id+"/report/")
+		"--dump-dom", e.ts.URL+"/testruns/"+id+"/report/awesome/")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("chromium dump-dom: %v", err)

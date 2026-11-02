@@ -331,16 +331,24 @@ func etagFor(m *TestRunMeta, statsV int64, policy HistoryPolicy, version string,
 }
 
 // Status is the report-status answer for the API (spec 06 API surface — the
-// UI routes on it: embedded viewer vs link-out).
+// UI routes on it: embedded viewer vs link-out). It carries the same
+// verdict + fail-knowledge fields as run list/detail rows
+// (add-run-verdict-known-fails): the snapshot verdict/counters, plus the
+// live knownFailsResolvedSince badge (filled by the handler's fresh
+// defect-plane read — StatusOf itself stays a pure snapshot function).
 type Status struct {
-	Mode            string       `json:"mode"`         // link | embedded
-	Available       bool         `json:"available"`    // anything to view?
-	SynthesisOK     string       `json:"synthesis_ok"` // ok | partial | n/a
-	VendoredVersion string       `json:"vendored_version"`
-	HistoryPolicy   string       `json:"history_policy"`
-	URL             string       `json:"url,omitempty"`   // link mode: the external report
-	Links           []StatusLink `json:"links,omitempty"` // named links (label + URL)
-	Viewer          string       `json:"viewer,omitempty"`
+	Mode                    string       `json:"mode"`         // link | embedded
+	Available               bool         `json:"available"`    // anything to view?
+	SynthesisOK             string       `json:"synthesis_ok"` // ok | partial | n/a
+	VendoredVersion         string       `json:"vendored_version"`
+	HistoryPolicy           string       `json:"history_policy"`
+	Verdict                 string       `json:"verdict,omitempty"`                 // failed | unstable | passed
+	KnownFails              int64        `json:"knownFails"`                        // snapshot (always present, like run rows)
+	NewFails                int64        `json:"newFails"`                          // snapshot
+	KnownFailsResolvedSince int64        `json:"knownFailsResolvedSince,omitempty"` // live badge (absent = 0)
+	URL                     string       `json:"url,omitempty"`                     // link mode: the external report
+	Links                   []StatusLink `json:"links,omitempty"`                   // named links (label + URL)
+	Viewer                  string       `json:"viewer,omitempty"`
 }
 
 // StatusLink is one named testRun link (label + URL — opaque user input,
@@ -397,6 +405,9 @@ func StatusOf(snap *Snapshot) Status {
 		HistoryPolicy:   string(snap.Policy),
 		Viewer:          "/testruns/" + snap.Meta.ID + "/report/",
 		Links:           TestRunLinks(snap.Meta.Prop("report.links")),
+		Verdict:         snap.Meta.Verdict,
+		KnownFails:      snap.Meta.KnownFails,
+		NewFails:        snap.Meta.NewFails,
 	}
 	if snap.Partial() {
 		st.SynthesisOK = "partial"

@@ -444,8 +444,13 @@ func TestReuploadChangedContentVersionsNotDoubleCounted(t *testing.T) {
 	if f64(t, c2, "flaky") != 0 {
 		t.Fatalf("flaky = %v, want 0 (attempts now agree)", c2["flaky"])
 	}
-	if body2["verdict"] != "failed" {
-		t.Fatalf("verdict = %v, want failed", body2["verdict"])
+	// Snapshot law (add-run-verdict-known-fails): this re-upload lands on
+	// the run the FIRST upload's implicit batch finish already finished —
+	// a straggler batch. The plain counters recount (1 passed + 1 failed
+	// above) but the stored verdict is the finish-time snapshot and never
+	// rewrites: still passed, frozen at upload #1's all-passed state.
+	if body2["verdict"] != "passed" {
+		t.Fatalf("verdict = %v, want passed (finish-time snapshot frozen; only the counters flip)", body2["verdict"])
 	}
 
 	// Both immutable raw versions exist under the testRun prefix.

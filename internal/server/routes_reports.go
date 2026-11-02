@@ -709,8 +709,12 @@ func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
 	// links block AFTER the run's own declared links: configured links
 	// (commit → GitLab, ticket, log bucket) augment what the executor
 	// reported. Read-side render — the synthesizer stays engine-free.
+	// The same detail read fills the live knownFailsResolvedSince badge
+	// (add-run-verdict-known-fails) — the snapshot fields themselves come
+	// from StatusOf.
 	if d, _, aerr := s.q.GetTestRunDetail(r.Context(), r.PathValue("project"), r.PathValue("testRun")); aerr == nil {
 		st.Links = append(st.Links, s.renderStatusLinks(r.Context(), &d.TestRunItem, d.Properties)...)
+		st.KnownFailsResolvedSince = d.TestRunItem.KnownFailsResolvedSince
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": st})
 }

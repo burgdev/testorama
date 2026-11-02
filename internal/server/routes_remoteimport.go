@@ -573,8 +573,31 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			MaxFiles:           view.MaxFiles,
 			MaxAttachmentBytes: gate,
 		}
+
+		// Preflight sizing (add-streaming-import): what the transport can
+		// know BEFORE any report body is fetched decides the caps — an
+		// over-cap source refuses here, with the projected numbers, never
+		// minutes into a download. Unknowns (a bare listing's sizes, an
+		// unstreamed tar.gz's count) stay unknown — the mid-stream budget
+		// caps remain the backstop.
+		s.imports.mutate(st, func(x *importState) { x.Phase = "preflight" })
+		s.importEvent(ctx, st, map[string]any{"phase": "preflight", "url": st.URL})
+		est, eerr := importfmt.EstimateSource(ctx, st.URL, opts)
+		if eerr != nil {
+			if netguard.Refused(eerr) {
+				return fail(eerr, 400, "ssrf-refused")
+			}
+			return fail(eerr, 502, "fetch-failed")
+		}
+		s.importEvent(ctx, st, map[string]any{"phase": "preflight", "estimate": est})
+		if over := est.OverCap(opts.MaxFiles, opts.MaxTotalBytes); over != nil {
+			return fail(over, 413, "cap-exceeded")
+		}
+
 		// Open the location once; classify/import and (optionally) the
-		// snapshot share the same fetched view, then Close.
+		// snapshot share the same fetched view, then Close. Zip locations
+		// on range-serving hosts index through the central directory —
+		// nothing stages (bounded disk throughout).
 		loc, err := importfmt.OpenLocation(ctx, st.URL, opts)
 		if err != nil {
 			if netguard.Refused(err) {
@@ -609,9 +632,49 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		s.imports.mutate(st, func(x *importState) { x.Format = format.ID() })
 		s.importEvent(ctx, st, map[string]any{"phase": "classify", "format": format.ID()})
 
+		// Streaming import (add-streaming-import): the location walks ONCE
+		// and lands in bounded batches through the SAME idempotent ingest
+		// path as every other transport — memory bounded at one batch, the
+		// run growing live in the UI (one import.progress frame per
+		// batch), lifecycle=finished only after the last batch commits.
 		s.imports.mutate(st, func(x *importState) { x.Phase = "import" })
-		out, ierr := format.Import(ctx, loc, opts)
+		totals := map[string]int64{"imported": 0, "deduped": 0, "quarantined": 0}
+		var lastBatchID string
+		var ingestErr *ingest.APIError // a failed batch's envelope (surfaced verbatim)
+		sink := func(bctx context.Context, b *importfmt.StreamBatch) error {
+			res, aerr := s.svc.IngestBatch(bctx, ingest.BatchRequest{
+				Project:   st.Project,
+				TestRunID: st.TestRunID,
+				Source:    importJobName(st.ID),
+				Files:     b.Files,
+			})
+			if aerr != nil {
+				ingestErr = aerr
+				return errors.New(aerr.Message)
+			}
+			for _, f := range res.Files {
+				switch f.Status {
+				case ingest.OutcomeStored:
+					totals["imported"]++
+				case ingest.OutcomeNoop:
+					totals["deduped"]++
+				case ingest.OutcomeQuarantined:
+					totals["quarantined"]++
+				}
+			}
+			lastBatchID = res.BatchID
+			snapshot := map[string]int64{"imported": totals["imported"],
+				"deduped": totals["deduped"], "quarantined": totals["quarantined"]}
+			s.imports.mutate(st, func(x *importState) { x.BatchID = lastBatchID; x.Counts = snapshot })
+			s.importEvent(bctx, st, map[string]any{"phase": "batch", "batch": b.Index,
+				"batchFiles": len(b.Files), "batchId": res.BatchID, "counts": snapshot})
+			return nil
+		}
+		out, ierr := importfmt.StreamFormat(ctx, format, loc, opts, importfmt.StreamConfig{}, nil, sink)
 		if ierr != nil {
+			if ingestErr != nil {
+				return fail(errors.New(ingestErr.Message), ingestErr.Status, ingestErr.Code)
+			}
 			if netguard.Refused(ierr) {
 				return fail(ierr, 400, "ssrf-refused")
 			}
@@ -622,32 +685,7 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		s.imports.mutate(st, func(x *importState) { x.Report = out.Report })
 		s.importEvent(ctx, st, map[string]any{"phase": "import", "format": format.ID(),
 			"files": out.Report.Files, "results": out.Report.Results,
-			"attachments": out.Report.Attachments})
-
-		s.imports.mutate(st, func(x *importState) { x.Phase = "ingest" })
-		s.importEvent(ctx, st, map[string]any{"phase": "ingest", "files": len(out.Files)})
-		res, aerr := s.svc.IngestBatch(ctx, ingest.BatchRequest{
-			Project:   st.Project,
-			TestRunID: st.TestRunID,
-			Source:    importJobName(st.ID),
-			Files:     out.Files,
-		})
-		if aerr != nil {
-			return fail(errors.New(aerr.Message), aerr.Status, aerr.Code)
-		}
-		counts := map[string]int64{"imported": 0, "deduped": 0, "quarantined": 0}
-		for _, f := range res.Files {
-			switch f.Status {
-			case ingest.OutcomeStored:
-				counts["imported"]++
-			case ingest.OutcomeNoop:
-				counts["deduped"]++
-			case ingest.OutcomeQuarantined:
-				counts["quarantined"]++
-			}
-		}
-		s.imports.mutate(st, func(x *importState) { x.BatchID = res.BatchID; x.Counts = counts })
-		s.importEvent(ctx, st, map[string]any{"phase": "ingest", "batchId": res.BatchID, "counts": counts})
+			"attachments": out.Report.Attachments, "counts": totals})
 
 		// Finish semantics: a URL import is a COMPLETE snapshot of the
 		// source, so the run finishes by default (reason implicit-batch —
@@ -686,7 +724,7 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		s.importEvent(ctx, st, final)
 		summary := map[string]any{
 			"url": st.URL, "format": st.Format, "testrun": st.TestRunID,
-			"batchId": res.BatchID, "counts": counts,
+			"batchId": lastBatchID, "counts": totals,
 			"results": out.Report.Results, "files": out.Report.Files,
 			"skipped_attachments": len(out.Report.SkippedAttachments),
 			"warnings":            len(out.Report.Warnings),

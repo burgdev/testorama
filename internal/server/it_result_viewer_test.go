@@ -188,8 +188,9 @@ func TestResultViewerDataFiles(t *testing.T) {
 	if resp.StatusCode != http.StatusNotModified {
 		t.Errorf("If-None-Match on per-result data: status %d, want 304", resp.StatusCode)
 	}
-	// The per-result ETag is NOT the testRun viewer's ETag.
-	_, lhdr, _ := getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json")
+	// The per-result ETag is NOT the testRun viewer's ETag (the awesome
+	// style carries the run mount's dataset — D0.4 relocation).
+	_, lhdr, _ := getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/statistic.json")
 	if strings.Trim(lhdr.Get("ETag"), `"`) == etag {
 		t.Error("per-result ETag collides with the testRun viewer ETag")
 	}
@@ -264,7 +265,7 @@ func TestResultViewerTreeLeafDataWalk(t *testing.T) {
 		}
 	}
 
-	t.Run("testRun mount", func(t *testing.T) { walk(t, "/testruns/"+id+"/report/") })
+	t.Run("testRun mount", func(t *testing.T) { walk(t, "/testruns/"+id+"/report/awesome/") })
 	t.Run("result mount", func(t *testing.T) {
 		walk(t, "/testruns/"+id+"/results/"+rid+"/report/")
 	})
@@ -349,7 +350,7 @@ func TestResultAttachmentsAPI(t *testing.T) {
 		t.Errorf("attachment item = %v", a)
 	}
 	url, _ := a["url"].(string)
-	if !strings.HasPrefix(url, "/testruns/"+id+"/report/data/attachments/") {
+	if !strings.HasPrefix(url, "/testruns/"+id+"/report/awesome/data/attachments/") {
 		t.Errorf("attachment url = %q", url)
 	}
 	// The URL streams real bytes with the strict allowlist applied.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/metrics"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // TestRunMeta is the testRun row the report is synthesized from.
@@ -32,6 +33,11 @@ type TestRunMeta struct {
 	Skipped     int64
 	Unknown     int64
 	Flaky       int64
+	// Fail-knowledge snapshot counters (add-run-verdict-known-fails):
+	// stored at the finish transition, never rewritten. Verdict above is
+	// the PRESENTED verdict derived from them.
+	KnownFails int64
+	NewFails   int64
 
 	Props map[string]string // testRun properties; per key the last source wins
 }
@@ -199,18 +205,24 @@ func (st *store) loadTestRun(ctx context.Context, project, testRun string) (*Tes
 	err := st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
 		SELECT id, project_id, external_ref, title, lifecycle, verdict,
 		       created_at, started_at, ended_at, finished_at, result_seq,
-		       cnt_total, cnt_passed, cnt_failed, cnt_broken, cnt_skipped, cnt_unknown, cnt_flaky
+		       cnt_total, cnt_passed, cnt_failed, cnt_broken, cnt_skipped, cnt_unknown, cnt_flaky,
+		       cnt_known_fails, cnt_new_fails
 		FROM testruns WHERE `+where), args...).Scan(
 		&m.ID, &m.ProjectID, &ext, &title, &m.Lifecycle, &verdict,
 		&m.CreatedAt, &started, &ended, &finished, &m.ResultSeq,
-		&m.Total, &m.Passed, &m.Failed, &m.Broken, &m.Skipped, &m.Unknown, &m.Flaky)
+		&m.Total, &m.Passed, &m.Failed, &m.Broken, &m.Skipped, &m.Unknown, &m.Flaky,
+		&m.KnownFails, &m.NewFails)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrTestRunNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reports: load testRun: %w", err)
 	}
-	m.ExternalRef, m.Title, m.Verdict = ext.String, title.String, verdict.String
+	m.ExternalRef, m.Title = ext.String, title.String
+	// Verdict is the PRESENTED verdict (failed | unstable | passed) from
+	// the stored coarse verdict + fail counters — same mapping as every
+	// read surface (model.PresentedVerdict, add-run-verdict-known-fails).
+	m.Verdict = model.PresentedVerdict(verdict.String, m.NewFails, m.KnownFails)
 	m.StartedAt, m.EndedAt, m.FinishedAt = started.Int64, ended.Int64, finished.Int64
 
 	// Properties: per key the LAST source wins (same rule as the query

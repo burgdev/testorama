@@ -493,7 +493,9 @@ func counts() map[string]any {
 		"passed": num("passed results"), "failed": num("failed results"),
 		"broken": num("broken results"), "skipped": num("skipped results"),
 		"unknown": num("unknown results"), "total": num("total results"),
-		"flaky": num("cases whose retries disagreed within the testRun"),
+		"flaky":      num("cases whose retries disagreed within the testRun"),
+		"knownFails": num("fails linked to OPEN defects at the finish snapshot (defect-aware verdict)"),
+		"newFails":   num("fails with no open-defect link at the finish snapshot"),
 	})
 }
 
@@ -501,7 +503,7 @@ func buildSchemas() map[string]any {
 	testRunProps := map[string]any{
 		"id": str("testRun id"), "projectId": str("owning project"),
 		"externalRef": str("CI-provided testRun identity"), "title": str("testRun title"),
-		"lifecycle": str("live | finished | closed"), "verdict": str("failed | broken | unknown | passed | skipped"),
+		"lifecycle": str("live | finished | closed"), "verdict": str("failed | unstable | passed — derived: zero fails = passed; fails all linked to open defects = unstable; any unknown fail = failed"),
 		"finishReason": str("explicit | implicit-batch | heartbeat | timeout"),
 		"counters":     counts(), "createdAt": num("epoch ms"),
 		"startedAt": num("epoch ms, first result start"), "endedAt": num("epoch ms, last result stop"),
@@ -585,14 +587,18 @@ func buildSchemas() map[string]any {
 		}),
 		"Counts": counts(),
 		"ReportStatus": obj("Report routing/status (spec 06)", map[string]any{
-			"mode":             str("link | embedded | artifact"),
-			"available":        boo("anything to view?"),
-			"synthesis_ok":     str("ok | partial | n/a"),
-			"vendored_version": str("pinned @allurereport/web-awesome build"),
-			"history_policy":   str("branch | baseline | all"),
-			"url":              str("link mode: the external report URL; artifact mode: the snapshot download mount"),
-			"links":            arr(obj("named testRun link", map[string]any{"label": str(""), "url": str("")})),
-			"viewer":           str("embedded mode: the vendored viewer mount path"),
+			"mode":                    str("link | embedded | artifact"),
+			"available":               boo("anything to view?"),
+			"synthesis_ok":            str("ok | partial | n/a"),
+			"vendored_version":        str("pinned @allurereport/web-awesome build"),
+			"history_policy":          str("branch | baseline | all"),
+			"verdict":                 str("failed | unstable | passed — same derivation as run rows"),
+			"knownFails":              num("fails linked to open defects at the finish snapshot"),
+			"newFails":                num("fails with no open-defect link at the finish snapshot"),
+			"knownFailsResolvedSince": num("live badge: fails whose defects closed after the finish snapshot"),
+			"url":                     str("link mode: the external report URL; artifact mode: the snapshot download mount"),
+			"links":                   arr(obj("named testRun link", map[string]any{"label": str(""), "url": str("")})),
+			"viewer":                  str("embedded mode: the vendored viewer mount path"),
 		}),
 		"FileOutcome": obj("One file's ingest outcome", map[string]any{
 			"filename": str(""), "status": str("stored | noop | quarantined | …"),

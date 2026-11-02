@@ -30,6 +30,7 @@ import (
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/query"
 	"github.com/burgdev/testorama/internal/reports"
 	"github.com/burgdev/testorama/internal/template"
@@ -671,7 +672,11 @@ func (s *Server) linkConditionMatch(ctx context.Context, cond, testRunID string)
 func (s *Server) runContext(ctx context.Context, it *query.TestRunItem, props map[string]string) template.Context {
 	status := it.Verdict
 	if status == "" {
-		status = string(it.Counters.Verdict())
+		// No stored verdict yet (live, results pending): derive the
+		// presented verdict from the counters directly (same mapping as
+		// model.PresentedVerdict over stored values).
+		status = model.PresentedVerdict(string(it.Counters.CoarseVerdict()),
+			it.Counters.NewFails, it.Counters.KnownFails)
 	}
 	successRatio := 0.0
 	if it.Counters.Total > 0 {

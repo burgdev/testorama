@@ -69,9 +69,18 @@ func TestReportSnapshotNegotiation(t *testing.T) {
 	e := newEnv(t, nil)
 	id := seedEmbedded(t, e, "rep", "snap-1", false)
 
-	// Baseline: no snapshot → the vendored synthesized mount answers, with
-	// the metric-s2 augmentation hook and brand intact.
+	// Baseline: no snapshot → the BASE path serves the TESTORAMA style
+	// directly (D0.4: default, no redirect — it is the SPA shell, not the
+	// vendored app), while the AWESOME style keeps the pre-namespace
+	// vendored mount: metric-s2 augmentation hook and brand intact.
 	status, hdr, body := getRaw(t, e, "/testruns/"+id+"/report/")
+	if status != 200 || hdr.Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("base style shell: status=%d ct=%q", status, hdr.Get("Content-Type"))
+	}
+	if strings.Contains(string(body), "window.allureReportOptions") {
+		t.Error("base shell renders the vendored app — the default style is testorama, served directly")
+	}
+	status, hdr, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/")
 	if status != 200 || !strings.Contains(string(body), "window.allureReportOptions") {
 		t.Fatalf("vendored shell: status=%d", status)
 	}
@@ -100,6 +109,18 @@ func TestReportSnapshotNegotiation(t *testing.T) {
 	}
 	if !bytes.Equal(body, zipBytes) {
 		t.Error("served bytes differ from the uploaded snapshot (round-trip must be byte-identical)")
+	}
+
+	// Takeover precedence (D0.4): the artifact owns ONLY the base path —
+	// the named styles stay available beside it (awesome = the vendored
+	// app, testorama = the composed SPA shell).
+	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/")
+	if status != 200 || !strings.Contains(string(body), "window.allureReportOptions") {
+		t.Errorf("awesome style under takeover = %d, want the vendored shell (always available)", status)
+	}
+	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/testorama/")
+	if status != 200 || strings.Contains(string(body), "window.allureReportOptions") {
+		t.Errorf("testorama style under takeover = %d, want the SPA shell", status)
 	}
 
 	// Content-addressed ETag + revalidation.
@@ -211,7 +232,7 @@ func TestReportViewerDimsFilteredSynthesis(t *testing.T) {
 	id := seedEmbedded(t, e, "rep", "dims-1", false)
 
 	// Unfiltered baseline.
-	status, hdr0, base := getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json")
+	status, hdr0, base := getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/statistic.json")
 	if status != 200 {
 		t.Fatalf("baseline statistic: %d", status)
 	}
@@ -220,7 +241,7 @@ func TestReportViewerDimsFilteredSynthesis(t *testing.T) {
 	// Filter to the checkout case by label (fixture: severity blocker
 	// labels the checkout case, whose LATEST attempt is the passed retry)
 	// — total drops to 1, the login case drops out entirely.
-	status, hdr1, filtered := getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json?dims=severity=blocker")
+	status, hdr1, filtered := getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/statistic.json?dims=severity=blocker")
 	if status != 200 {
 		t.Fatalf("filtered statistic: %d", status)
 	}
@@ -235,36 +256,36 @@ func TestReportViewerDimsFilteredSynthesis(t *testing.T) {
 	// Prefix vocabularies: label:, param: (fixture param env=staging on
 	// the login case), env: (testRun property from environment.properties).
 	for _, dim := range []string{"label:severity=blocker", "param:env=staging"} {
-		status, _, body := getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json?dims="+dim)
+		status, _, body := getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/statistic.json?dims="+dim)
 		if status != 200 || strings.Contains(string(body), `"total":0`) {
 			t.Errorf("dims %s = %d %s", dim, status, body)
 		}
 	}
 	// env: filter that matches nothing → empty-but-valid dataset.
-	status, _, body := getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json?dims=env:nope=void")
+	status, _, body := getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/statistic.json?dims=env:nope=void")
 	if status != 200 {
 		t.Errorf("empty env dims = %d %s", status, body)
 	}
 
 	// The tree narrows under the same filter (the wrapped viewer consumes
 	// one dataset): unfiltered tree carries both fixture suites.
-	status, _, treeAll := getRaw(t, e, "/testruns/"+id+"/report/widgets/default/tree.json")
+	status, _, treeAll := getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/default/tree.json")
 	if status != 200 || !strings.Contains(string(treeAll), "Auth tests") || !strings.Contains(string(treeAll), "Shop tests") {
 		t.Fatalf("unfiltered tree = %d", status)
 	}
-	status, _, treeOne := getRaw(t, e, "/testruns/"+id+"/report/widgets/default/tree.json?dims=severity=blocker")
+	status, _, treeOne := getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/default/tree.json?dims=severity=blocker")
 	if status != 200 || strings.Contains(string(treeOne), "Auth tests") {
 		t.Errorf("filtered tree = %d %s, want Shop tests only", status, treeOne)
 	}
 
 	// Unfiltered default after all of this: byte-identical, same ETag.
-	status, hdr2, again := getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json")
+	status, hdr2, again := getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/statistic.json")
 	if status != 200 || !bytes.Equal(again, base) || hdr2.Get("ETag") != etag0 {
 		t.Error("unfiltered default changed after a filtered request")
 	}
 
 	// Malformed dims: 400 with guidance, never a half-filtered 200.
-	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/widgets/statistic.json?dims=novalue")
+	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/widgets/statistic.json?dims=novalue")
 	if status != 400 || !strings.Contains(string(body), "key=value") {
 		t.Errorf("malformed dims = %d %s, want 400 naming the pair shape", status, body)
 	}

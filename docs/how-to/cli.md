@@ -275,6 +275,45 @@ The server and one-shot commands log through one central slog setup:
 (passed=green, warn=amber, error=red) and honors `NO_COLOR`/`TERM=dumb`.
 Collectors get structured JSON by default — no configuration needed.
 
+## The thin client (`testo-client`) for CI
+
+The `testorama` binary carries the whole platform — server, report
+synthesizer, embedded viewer, query family — which is right on a
+self-hosted box but heavy in a CI step that only wraps a test command.
+`testo-client` is the **thin CI client** (~8 MB vs ~46 MB): the exact
+same `run`, `watch` and `upload` implementations, same flags, same exit
+codes, same `--` semantics — one commands package shared by both
+binaries, so behavior cannot drift.
+
+```console
+$ testo-client run --testrun-ref ci#42 -- uv run pytest
+$ testo-client upload --api-url https://testorama.internal --project acme \
+    --testrun-ref nightly#7 --results-dir allure-results
+```
+
+What ships in the client — and what deliberately does not:
+
+- **In**: `run`, `watch`, `upload`, `version`, `help`, and the
+  `testo run` hidden alias. `[cli]` settings from `testorama.toml`
+  (`--config` works identically), env fallbacks, project autodiscovery,
+  the tus resumable lane, the offline journal — the full CI feature
+  set.
+- **Out**: everything else — `serve`, `mcp`, `admin`, `config`, `init`,
+  `set`, the `test`/`defect`/`triage` reads, and `upload`'s URL-source
+  lane (the remote-import registry pulls the server's ingest stack into
+  the binary — exactly the weight the client sheds). Invoking any of
+  those prints a usage error, exit 2, pointing at the fat binary.
+- **Plain by construction**: the client builds with the `nostyle` tag —
+  the charm/lipgloss stack is absent, not disabled. Its output is
+  byte-identical to `testorama` piped into a file, which is what CI
+  logs want anyway.
+
+Build it locally with `just build thin` (release flags, plus a size and
+dependency gate: the build fails if the binary reaches 10 MB or the
+closure gains charm/server/db packages). Release artifacts ship both
+binaries for every OS/arch target — same tarball naming, `testo-client`
+prefix.
+
 ## Where to go next
 
 - [Publish from CI](ci-upload.md) — the zero-dependency curl script and

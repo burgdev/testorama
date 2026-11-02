@@ -405,7 +405,7 @@ func TestMetricsServingTransparencyE2E(t *testing.T) {
 	// Raw serving: text/csv+metrics behaves EXACTLY like text/csv (the
 	// strict allowlist downgrades both to inert text/plain downloads).
 	getAtt := func(hash string) (int, http.Header) {
-		status, hdr, _ := getRaw(t, e, "/testruns/"+testRunID+"/report/data/attachments/"+hash)
+		status, hdr, _ := getRaw(t, e, "/testruns/"+testRunID+"/report/awesome/data/attachments/"+hash)
 		return status, hdr
 	}
 	var hashMarker, hashPlain string
@@ -446,7 +446,7 @@ func TestMetricsServingTransparencyE2E(t *testing.T) {
 		`SELECT id FROM test_results WHERE testrun_id = ? ORDER BY seq LIMIT 1`, testRunID).Scan(&resultID); err != nil {
 		t.Fatalf("result row: %v", err)
 	}
-	status, _, dataBody := getRaw(t, e, "/testruns/"+testRunID+"/report/data/test-results/"+resultID+".json")
+	status, _, dataBody := getRaw(t, e, "/testruns/"+testRunID+"/report/awesome/data/test-results/"+resultID+".json")
 	if status != 200 {
 		t.Fatalf("result data file = %d", status)
 	}
