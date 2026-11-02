@@ -222,7 +222,8 @@ func TestRegistryDuplicateIDRejected(t *testing.T) {
 	if _, ok := r.Get("nope"); ok {
 		t.Fatal("unknown format must not resolve")
 	}
-	if got := r.IDs(); len(got) != 2 || got[0] != IDAllure2Report || got[1] != IDAllureResults {
+	if got := r.IDs(); len(got) != 4 || got[0] != IDAllure2Report || got[1] != IDAllure3Report ||
+		got[2] != IDAllureResults || got[3] != IDJUnit {
 		t.Fatalf("IDs() = %v", got)
 	}
 }

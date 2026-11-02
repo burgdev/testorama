@@ -28,6 +28,7 @@ type junitSuites struct {
 }
 
 type junitSuite struct {
+	XMLName    xml.Name        `xml:"testsuite"` // validates the bare-root flavor too
 	Name       string          `xml:"name,attr"`
 	Timestamp  string          `xml:"timestamp,attr"`
 	Time       string          `xml:"time,attr"`
@@ -76,12 +77,12 @@ type JUnitParseOutput struct {
 func ParseJUnit(filename string, data []byte) (JUnitParseOutput, error) {
 	var root junitSuites
 	if err := xml.Unmarshal(data, &root); err != nil {
-		return JUnitParseOutput{}, fmt.Errorf("junit: parse %s: %w", filename, err)
-	}
-	if root.XMLName.Local == "" {
-		// Tolerate a bare <testsuite> root: decode into the same shape.
+		// Tolerate a bare <testsuite> root (the maven-surefire flavor —
+		// surefire writes no <testsuites> wrapper): decode into the same
+		// shape. junitSuite's XMLName keeps the tolerance strict — any
+		// OTHER root still reports the original error (quarantine).
 		var single junitSuite
-		if err := xml.Unmarshal(data, &single); err != nil {
+		if serr := xml.Unmarshal(data, &single); serr != nil {
 			return JUnitParseOutput{}, fmt.Errorf("junit: parse %s: %w", filename, err)
 		}
 		root.TestSuites = []junitSuite{single}

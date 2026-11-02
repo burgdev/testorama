@@ -204,6 +204,41 @@ func TestParseJUnitNested(t *testing.T) {
 	}
 }
 
+// TestParseJUnitBareSuiteRoot: the maven-surefire flavor writes a bare
+// <testsuite> root with no <testsuites> wrapper (genuine surefire 3.2.5
+// output — see internal/importfmt/testdata/junit/PROVENANCE.md); the
+// parser must decode it, and still reject non-JUnit roots (quarantine,
+// not silent empty results).
+func TestParseJUnitBareSuiteRoot(t *testing.T) {
+	bare := `<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="demo.ShopTest" time="0.257" tests="2" failures="1" errors="0" skipped="0">
+  <properties><property name="java.version" value="17"/></properties>
+  <testcase name="addsItems" classname="demo.ShopTest" time="0.01"/>
+  <testcase name="checkoutFails" classname="demo.ShopTest" time="0.02">
+    <failure message="payment declined" type="java.lang.AssertionError">assertion text</failure>
+  </testcase>
+</testsuite>`
+	out, err := ParseJUnit("TEST-demo.ShopTest.xml", []byte(bare))
+	if err != nil {
+		t.Fatalf("bare testsuite root must parse (surefire flavor): %v", err)
+	}
+	if len(out.Results) != 2 {
+		t.Fatalf("results = %d, want 2", len(out.Results))
+	}
+	if out.Results[0].Status != model.StatusPassed || out.Results[1].Status != model.StatusFailed {
+		t.Fatalf("statuses = %s/%s", out.Results[0].Status, out.Results[1].Status)
+	}
+	if out.TestRunProps[0].Key != "java.version" {
+		t.Errorf("suite properties lost: %v", out.TestRunProps)
+	}
+
+	for _, root := range []string{"<coverage/>", "<html><body/></html>"} {
+		if _, err := ParseJUnit("not-junit.xml", []byte(root)); err == nil {
+			t.Fatalf("non-JUnit root %q must not parse", root)
+		}
+	}
+}
+
 // TestVerdictDerivation pins the normative verdict order (spec 01).
 func TestVerdictDerivation(t *testing.T) {
 	cases := []struct {

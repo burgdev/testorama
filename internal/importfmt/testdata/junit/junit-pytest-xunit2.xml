@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="1" tests="5" time="0.059" timestamp="2026-11-02T16:20:24.715203+01:00" hostname="x1"><testcase classname="test_shop" name="test_add" time="0.001" /><testcase classname="test_shop" name="test_checkout_fails" time="0.001"><failure message="AssertionError: payment declined&#10;assert 'OK' == 'CARD_DECLINED'&#10;  &#10;  - CARD_DECLINED&#10;  + OK">def test_checkout_fails():
+&gt;       assert "OK" == "CARD_DECLINED", "payment declined"
+E       AssertionError: payment declined
+E       assert 'OK' == 'CARD_DECLINED'
+E         
+E         - CARD_DECLINED
+E         + OK
+
+test_shop.py:7: AssertionError</failure></testcase><testcase classname="test_shop" name="test_skip_me" time="0.000"><skipped type="pytest.skip" message="gateway not configured">/tmp/junit-fix/pytest/test_shop.py:9: gateway not configured</skipped></testcase><testcase classname="test_shop" name="test_cart" time="0.001" /><testcase classname="test_shop" name="test_broken" time="0.000"><failure message="RuntimeError: gateway unreachable">def test_broken():
+&gt;       raise RuntimeError("gateway unreachable")
+E       RuntimeError: gateway unreachable
+
+test_shop.py:21: RuntimeError</failure></testcase></testsuite></testsuites>

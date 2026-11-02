@@ -73,6 +73,12 @@ func (l *Location) httpOpen(ctx context.Context, p string) (io.ReadCloser, int64
 	if uerr := underRoot(l.URL, target); uerr != nil {
 		return nil, 0, uerr
 	}
+	return l.httpOpenURL(ctx, target, p)
+}
+
+// httpOpenURL GETs one absolute same-origin URL (the single-file
+// transport's root fetch); p names the file for error reporting only.
+func (l *Location) httpOpenURL(ctx context.Context, target, p string) (io.ReadCloser, int64, error) {
 	cctx, cancel := context.WithTimeout(ctx, l.opts.RequestTimeout)
 	req, err := http.NewRequestWithContext(cctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -130,13 +136,14 @@ func httpText(status int) string { return fmt.Sprintf("HTTP %d %s", status, http
 // staticFetcher serves static-host locations (any index-serving host —
 // GH-Pages, apache/nginx with DirectoryIndex: the report's own index.html
 // answers at the root, so no directory listing is ever seen). Classified
-// via the widgets/summary.json marker. data/test-cases is enumerated by
-// trying a real listing first, then the report's own data/test-cases.json
-// index (covers both file-naming conventions: source-named and uid-named).
+// via the widgets/summary.json marker (allure2) or the test-results.json
+// marker (allure3). Report data dirs are enumerated by trying a real
+// listing first, then the report's OWN index files.
 type staticFetcher struct{ loc *Location }
 
 func (s *staticFetcher) List(ctx context.Context, dir string) ([]FileInfo, error) {
-	if cleanRel(dir) == reportCasesDir {
+	switch cleanRel(dir) {
+	case reportCasesDir:
 		// Some static hosts still expose autoindex on subdirectories.
 		lf := &listingFetcher{loc: s.loc}
 		if entries, err := lf.List(ctx, dir); err == nil {
@@ -146,6 +153,19 @@ func (s *staticFetcher) List(ctx context.Context, dir string) ([]FileInfo, error
 			out := make([]FileInfo, 0, len(uids))
 			for _, u := range uids {
 				out = append(out, FileInfo{Path: childPath(reportCasesDir, u+".json")})
+			}
+			return out, nil
+		}
+	case a3ResultsDir:
+		// Some static hosts still expose autoindex on subdirectories.
+		lf := &listingFetcher{loc: s.loc}
+		if entries, err := lf.List(ctx, dir); err == nil {
+			return entries, nil
+		}
+		if ids, ok := a3IndexIDs(ctx, s.loc); ok {
+			out := make([]FileInfo, 0, len(ids))
+			for _, id := range ids {
+				out = append(out, FileInfo{Path: childPath(a3ResultsDir, id+".json")})
 			}
 			return out, nil
 		}

@@ -1,6 +1,7 @@
 package importfmt
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,9 +17,10 @@ import (
 
 // Transport kinds (Location.Kind).
 const (
-	KindArchive  = "archive"  // single zip / tar.gz fetched whole
-	KindListing  = "listing"  // HTTP directory listing (apache/nginx/GH-Pages HTML)
-	KindManifest = "manifest" // manifest.json escape hatch
+	KindArchive    = "archive"     // single zip / tar.gz fetched whole
+	KindListing    = "listing"     // HTTP directory listing (apache/nginx/GH-Pages HTML)
+	KindManifest   = "manifest"    // manifest.json escape hatch
+	KindSingleFile = "single-file" // the root URL IS one file (single XML document)
 )
 
 // ErrFileTooLarge marks a fetch that exceeded MaxFileBytes (never a silent
@@ -138,6 +140,14 @@ func openLocation(ctx context.Context, rawURL string, opts Options) (*Location, 
 			loc.f = &listingFetcher{loc: loc}
 			return loc, nil
 		}
+		// A lone XML document (a JUnit report published as one file): the
+		// body's first element is testsuites/testsuite. Checked only after
+		// the listing parse fails — a real autoindex page is the directory
+		// case and wins.
+		if root, ok := xmlRootElement(body); ok && isJUnitRootElement(root) {
+			probe("GET", u.String(), "junit-xml", "root element "+root)
+			return loc.openSingleFile(u)
+		}
 		probe("GET", u.String(), "html", "no directory entries under this path")
 	default:
 		if status > 0 {
@@ -170,7 +180,63 @@ func openLocation(ctx context.Context, rawURL string, opts Options) (*Location, 
 		probe("GET", summaryURL, strconv.Itoa(status), "")
 	}
 
+	// --- 3b. static allure3-report marker: the Awesome shell answers the
+	// root and test-results.json (the report's own result index) enumerates
+	// the data files a static host cannot list.
+	idxURL := joinURL(u, "test-results.json")
+	if body, status, _ := loc.fetchPrefix(ctx, idxURL); status == 200 {
+		if ids, ok := parseA3IndexBody(body); ok && len(ids) > 0 {
+			probe("GET", idxURL, "report-marker", fmt.Sprintf("test-results.json: %d results", len(ids)))
+			loc.Kind = KindListing // static tree: paths are known, listing off
+			loc.f = &staticFetcher{loc: loc}
+			return loc, nil
+		}
+		probe("GET", idxURL, "json", "not a test-results index")
+	} else if status > 0 {
+		probe("GET", idxURL, strconv.Itoa(status), "")
+	}
+
 	return nil, &ClassifyError{URL: u.String(), Probes: loc.Probes}
+}
+
+// openSingleFile wraps a single-file location: the URL names one XML
+// document; the location surface is that file alone (List at the root
+// returns it, any other path is not found). The name is the URL's base
+// segment — validated at the boundary like every fetchable path.
+func (l *Location) openSingleFile(u *url.URL) (*Location, error) {
+	name := path.Base(u.Path)
+	if name == "" || name == "/" || name == "." {
+		return nil, fmt.Errorf("importfmt: single-file location needs a file-named URL: %s", u)
+	}
+	if _, err := safeRel(name); err != nil {
+		return nil, fmt.Errorf("importfmt: single-file location name %q: %w", name, err)
+	}
+	l.Kind = KindSingleFile
+	l.f = &singleFileFetcher{loc: l, name: name}
+	return l, nil
+}
+
+// singleFileFetcher is the one-file transport: the root URL IS the file.
+type singleFileFetcher struct {
+	loc  *Location
+	name string
+}
+
+// List returns the single file at the root; every other directory is
+// not found (there is nothing else at this location).
+func (s *singleFileFetcher) List(_ context.Context, dir string) ([]FileInfo, error) {
+	if cleanRel(dir) != "" {
+		return nil, &FetchError{Path: dir, NotFound: true}
+	}
+	return []FileInfo{{Path: s.name, Size: -1}}, nil
+}
+
+// Open fetches the root URL for the one file it serves.
+func (s *singleFileFetcher) Open(ctx context.Context, p string) (io.ReadCloser, int64, error) {
+	if p != s.name {
+		return nil, 0, &FetchError{Path: p, NotFound: true}
+	}
+	return s.loc.httpOpenURL(ctx, s.loc.URL.String(), p)
 }
 
 // Close releases transport resources (archive temp files).
@@ -353,8 +419,17 @@ func looksLikeJSON(b []byte) bool {
 	return strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[")
 }
 
+// utf8BOM: publishers emit BOM'd XML documents (editors, some CI
+// toolchains); the markup sniff strips it so the root-URL classification
+// still reaches the XML root branch — xmlRootElement tolerates the BOM
+// itself, but the branch is only entered when the body first LOOKS like
+// markup. A BOM'd lone JUnit document must classify as single-file, not
+// fall through to a ClassifyError that --format forcing cannot rescue
+// (classification precedes format).
+var utf8BOM = []byte("\xef\xbb\xbf")
+
 func looksLikeHTML(b []byte) bool {
-	t := strings.TrimLeft(string(b), " \t\r\n")
+	t := strings.TrimLeft(string(bytes.TrimPrefix(b, utf8BOM)), " \t\r\n")
 	return strings.HasPrefix(t, "<")
 }
 

@@ -17,8 +17,10 @@ Two lanes, same formats:
 
 ## Source shapes
 
-All three classify automatically (add `--import-format` / `"format"` to
+All formats classify automatically (add `--import-format` / `"format"` to
 skip sniffing):
+
+### Allure
 
 - **Archive** — one `zip`/`tar.gz` containing `allure-results/…` (the
   common CI-artifact shape).
@@ -30,6 +32,30 @@ skip sniffing):
   labels), `data/attachments/*` (the actual bytes), `widgets/*`
   (executor, environment, summary). History depth beyond the report's
   own aggregates is absent, not synthesized.
+- **Published Allure 3 report** — the `allure@3` CLI's tree (the same
+  data shapes Testorama synthesizes for its embedded viewer):
+  `data/test-results/*.json` (one flat record per attempt — retries
+  included), `data/attachments/*` (content-hash-named bytes),
+  `widgets/allure_environment.json`, and the shell `index.html`, whose
+  options block carries the executor and run timing. On static hosts
+  the report's own `test-results.json` index enumerates the results.
+- **Raw Allure 3 results** — no separate format: the allure3 ecosystem
+  writes allure2 result files (`*-result.json`, containers, executor,
+  environment), which the **allure-results** importer above already
+  covers (verified against the allure3 reader; its extra
+  `*-globals.json` kind is ignored).
+
+### JUnit
+
+- **`junit`** — a directory, listing, or archive of JUnit XML reports,
+  or one lone XML document: any `*.xml` whose root element is
+  `testsuites`/`testsuite` (Maven Surefire/Failsafe, pytest, Jest,
+  Cypress dialects; nested multi-module trees keep their relative
+  paths). Files pass through byte-identical and are normalized by the
+  same parser file-based JUnit uploads use; sibling `.xml` with other
+  roots (`coverage.xml`, …) is ignored, not imported. A UTF-8 BOM
+  before the XML declaration is tolerated everywhere a document is
+  sniffed or parsed (editors and some CI toolchains emit one).
 
 Unrecognized locations fail honestly — the error names every URL probed
 and every format tried.
@@ -48,7 +74,7 @@ normal batch/tus lanes — no server-side fetch happens. Flags:
 
 | flag | meaning |
 |---|---|
-| `--import-format F` | force `allure-results` \| `allure2-report` (skip sniffing); env `TESTORAMA_IMPORT_FORMAT` |
+| `--import-format F` | force `allure-results` \| `allure2-report` \| `allure3-report` \| `junit` (skip sniffing); env `TESTORAMA_IMPORT_FORMAT` |
 | `--max-attachment 512kb` | attachment cap in human units (`b/kb/mb/gb`, bare number = MB). Oversized attachments are **skipped and recorded**, never fatal; env `TESTORAMA_IMPORT_MAX_ATTACHMENT` |
 | `--header "NAME: VALUE"` | request header for private artifact hosts (repeatable); env `TESTORAMA_IMPORT_HEADER_<NAME>` adds more |
 | `--include-report` | zip the fetched location and attach it as the run's report snapshot — the run's report URL then serves the original report |

@@ -603,6 +603,35 @@ func importReportAttachments(ctx context.Context, loc *Location, out *Output,
 	return nil
 }
 
+// environmentPropertiesFromWidget converts the environments-widget
+// shape ([{name, values[]}]) to environment.properties bytes (multi-
+// values comma-joined) — the conversion both report formats share
+// (allure2 widgets/environment.json, allure3
+// widgets/allure_environment.json; same [{name,values[]}] shape).
+func environmentPropertiesFromWidget(data []byte) ([]byte, bool) {
+	var env []struct {
+		Name   string   `json:"name"`
+		Values []string `json:"values"`
+	}
+	if jerr := json.Unmarshal(data, &env); jerr != nil || len(env) == 0 {
+		return nil, false
+	}
+	var b strings.Builder
+	for _, e := range env {
+		if e.Name == "" {
+			continue
+		}
+		b.WriteString(e.Name)
+		b.WriteByte('=')
+		b.WriteString(strings.Join(e.Values, ", "))
+		b.WriteByte('\n')
+	}
+	if b.Len() == 0 {
+		return nil, false
+	}
+	return []byte(b.String()), true
+}
+
 // importReportWidgets converts the run-level widgets. A widget that is
 // MISSING (404 / absent archive entry) was never written upstream — fine.
 // A widget that is UNAVAILABLE (transport error, 5xx) must not read as
@@ -647,22 +676,7 @@ func importReportWidgets(ctx context.Context, loc *Location, out *Output,
 	}
 	// Environment: array of {name, values[]} → environment.properties.
 	if data, err := readWidget("environment.json"); err == nil {
-		var env []struct {
-			Name   string   `json:"name"`
-			Values []string `json:"values"`
-		}
-		if jerr := json.Unmarshal(data, &env); jerr == nil && len(env) > 0 {
-			var b strings.Builder
-			for _, e := range env {
-				if e.Name == "" {
-					continue
-				}
-				b.WriteString(e.Name)
-				b.WriteByte('=')
-				b.WriteString(strings.Join(e.Values, ", "))
-				b.WriteByte('\n')
-			}
-			content := []byte(b.String())
+		if content, ok := environmentPropertiesFromWidget(data); ok {
 			if berr := bud.add("environment.properties", int64(len(content))); berr != nil {
 				return berr
 			}

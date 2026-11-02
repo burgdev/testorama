@@ -1,8 +1,9 @@
 // Package importfmt implements pluggable remote-import formats
-// (openspec add-remote-import D1/D2): a Location abstraction over the two
-// source transports (single archive, HTTP directory listing + manifest
-// fallback), a registry of ImportFormat implementations, and the in-the-box
-// formats allure-results and allure2-report.
+// (openspec add-remote-import D1/D2): a Location abstraction over the
+// source transports (single archive, single XML file, HTTP directory
+// listing + manifest fallback), a registry of ImportFormat
+// implementations, and the in-the-box formats allure-results,
+// allure2-report, allure3-report and junit.
 //
 // Contract: Import produces a batch of ingest.FileInput — the exact shapes
 // a local allure-results upload would produce — plus run-level facts from
@@ -31,6 +32,8 @@ import (
 const (
 	IDAllureResults = "allure-results"
 	IDAllure2Report = "allure2-report"
+	IDAllure3Report = "allure3-report"
+	IDJUnit         = "junit"
 )
 
 // Options carries fetch-level limits plus the attachment gate. Zero values
@@ -184,16 +187,20 @@ type Registry struct {
 }
 
 // NewRegistry returns a registry with the core formats registered
-// (sniff order: report first — a report root also lists widget files that
-// could look like loose results entries; the report check is cheaper and
-// more specific than the results walk).
+// (sniff order: the report formats first — a report root also lists
+// widget and data files that could look like loose entries; report
+// checks are more specific than the results walk; junit last — *.xml is
+// the broadest pattern, and an allure tree can legally contain xml
+// attachments that are not JUnit).
 func NewRegistry() *Registry {
 	return &Registry{
 		byID: map[string]Format{
 			IDAllure2Report: &Allure2ReportFormat{},
+			IDAllure3Report: &Allure3ReportFormat{},
 			IDAllureResults: &AllureResultsFormat{},
+			IDJUnit:         &JUnitFormat{},
 		},
-		order: []string{IDAllure2Report, IDAllureResults},
+		order: []string{IDAllure2Report, IDAllure3Report, IDAllureResults, IDJUnit},
 	}
 }
 
