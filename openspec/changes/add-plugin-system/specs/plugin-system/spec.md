@@ -6,7 +6,7 @@ retries and a dead-letter queue with redelivery.
 
 #### Scenario: Plugin down during event
 - **WHEN** a registered plugin is unreachable when an event fires
-- **THEN** delivery retries with backoff and lands in the DLQ; the launch flow is unaffected
+- **THEN** delivery retries with backoff and lands in the DLQ; the test run flow is unaffected
 
 ### Requirement: Sync transforms with backpressure
 Transform hooks SHALL run inline under a shared per-batch budget; exceeding it moves the

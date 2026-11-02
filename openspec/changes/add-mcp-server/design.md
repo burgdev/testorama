@@ -11,7 +11,7 @@ endpoints, just typed tool calls over the existing service layer.
 ## Decisions
 
 - mark3labs/mcp-go (MIT, the de-facto Go MCP library) — stdio transport (subprocess).
-- Tool schema mirrors the REST API shapes (launches, results, cases, defects) so the
+- Tool schema mirrors the REST API shapes (test runs, results, cases, defects) so the
   OpenAPI doc doubles as tool documentation.
 - get_report_data returns the SYNTHESIZED report data (same JSON the embedded viewer
   consumes) — agents get structured step trees, not HTML.

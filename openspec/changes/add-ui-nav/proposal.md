@@ -3,7 +3,7 @@
 User's Allure TestOps reference round (screenshots + walkthrough): the nav vocabulary
 and project flow should match what TestOps users expect; the filter builder should be
 the chip-based pattern (TestOps and the PoC's proven UX); the defects overview should
-carry TestOps-depth provenance and per-launch health bars.
+carry TestOps-depth provenance and per-test run health bars.
 
 ## What Changes
 
@@ -12,12 +12,13 @@ carry TestOps-depth provenance and per-launch health bars.
   **Live nav item REMOVED** (user decision — the live-updating Test runs table
   covers it; the SSE store stays).
 - **URL vocabulary matches the CLI** (user decision): `/p/{project}/testruns/...`,
-  `/p/{project}/testcases/...`, and the report viewer becomes
-  `/testreport/{launch}/...` (replacing `/report-viewer/). **NO legacy
+  `/p/{project}/testcases/...`, and the report viewer nests under its owner
+  (`/testruns/{id}/report/...` + `/testruns/{id}/results/{rid}/report/...`,
+  landed with add-api-vocabulary). **NO legacy
   redirects — alpha, nothing released** (user decision): rename in place, update
-  every internal link + docs reference. API paths keep `launches` (Allure-format
-  lineage, documented alias). One vocabulary everywhere: plural in URLs AND CLI
-  (testo test runs == /testruns/) — GitHub/K8s/Stripe convention; list and
+  every internal link + docs reference. API paths use the same vocabulary
+  (`/testruns`, `/testcases` — add-api-vocabulary). One vocabulary everywhere: plural in URLs AND CLI
+  (testo testruns == /testruns/) — GitHub/K8s/Stripe convention; list and
   detail share the segment (/testruns + /testruns/{id}).
 - **Metrics: no separate nav item in v1** (user decision) — metric presence is a
   filter/badge on Test cases (`has metrics`), the case detail carries the
@@ -30,8 +31,8 @@ carry TestOps-depth provenance and per-launch health bars.
   (field chip + bright value chip), `+` adds, popover per chip = search + checkbox
   value list + "No value" toggle + Filter conditions submenu (AND/OR); free RSQL
   stays as power mode. Same suggest API underneath.
-- **Defects overview depth** (extends the master-detail pane): per-launch stacked
-  red/green health bars, "created from launch X / last found at launch Y"
+- **Defects overview depth** (extends the master-detail pane): per-test run stacked
+  red/green health bars, "created from test run X / last found at test run Y"
   provenance lines, Open|Closed lifecycle tabs, inline affected-cases counts,
   sortable columns, bulk-select.
 - DESIGN.md: shared-status-dialect position documented (Allure-true colors are

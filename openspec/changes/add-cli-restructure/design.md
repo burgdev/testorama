@@ -4,7 +4,7 @@
   keep their domain verb — 'set mute' would be forced; 'set defect --state' is
   a true setting). CI family (run/watch/upload) stays flat — grouping would
   kill `testo run` brevity, the primary entry.
-- Hidden aliases: previous flat commands (launches, launch <id>, cases, case,
+- Hidden aliases: previous flat commands (test runs, test run <id>, cases, case,
   defects, mute, unmute, triage <flags-only>, properties, migrate, doctor,
   reconcile, openapi, job, testo group) dispatch identically but vanish from
   help — scripts and the e2e suite keep working; tests migrate to new forms.

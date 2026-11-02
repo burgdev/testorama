@@ -1,14 +1,14 @@
 ## ADDED Requirements
 
 ### Requirement: Template engine with settings-backed variables
-The platform SHALL render `{ns.key}` templates over launch context with locked-vs-editable
+The platform SHALL render `{ns.key}` templates over test run context with locked-vs-editable
 variable origins and an allowlisted env namespace, reporting unresolvable placeholders at
 save time, and SHALL expose configurable link templates whose rendered URLs surface on
-launches and reports.
+test runs and reports.
 
 #### Scenario: Commit link from properties
-- **WHEN** a launch carries props.git_hash and a template https://git/{var.gitlab_host}/{props.project}/-/commit/{props.git_hash} is configured
-- **THEN** launch detail and the report links block show the rendered URL; a launch without git_hash shows no broken link (optional placeholder)
+- **WHEN** a test run carries props.git_hash and a template https://git/{var.gitlab_host}/{props.project}/-/commit/{props.git_hash} is configured
+- **THEN** test run detail and the report links block show the rendered URL; a test run without git_hash shows no broken link (optional placeholder)
 
 #### Scenario: Locked variable wins
 - **WHEN** gitlab_host is set both in TESTORAMA_VARS_FILE and via the API

@@ -17,10 +17,10 @@ Specs 09/12 say "PoC format carried over" — this change ports them.
   in UI.
 - **`{env.*}` allowlist**: TESTORAMA_TEMPLATE_ENV comma list; secret-shaped names
   (TOKEN|SECRET|PASSWORD|...) refused even when allowlisted (templates are world-readable).
-- **Link templates over launch context** (port links.py): `{launch.*}` fields named like
-  filter selectors, `{props.*}` launch properties, `{var.*}`, `{env.*}` → URLs (commit
+- **Link templates over test run context** (port links.py): `{testrun.*}` fields named like
+  filter selectors, `{props.*}` test run properties, `{var.*}`, `{env.*}` → URLs (commit
   hash → GitLab commit, etc.); links.yaml in the config dir (spec 09 format) + CRUD API;
-  rendered links surface on launch detail + in the report links block; issue_templates
+  rendered links surface on test run detail + in the report links block; issue_templates
   share the engine (spec 12; tracker-integrations consumes it).
 - UI: Settings page section (template vars CRUD w/ lock badges — PoC ConfigView as
   reference) + link-template editor with placeholder completion from live context.

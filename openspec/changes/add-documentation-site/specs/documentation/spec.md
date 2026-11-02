@@ -6,7 +6,7 @@ live watching, filtering, deploy, rebuild/restore) with copy-pasteable, tested s
 
 #### Scenario: New user quickstart
 - **WHEN** a reader follows the quickstart verbatim
-- **THEN** they get a running server, an uploaded result set, and a viewed launch
+- **THEN** they get a running server, an uploaded result set, and a viewed test run
 
 ### Requirement: Generated API reference
 API reference pages SHALL be generated from OpenAPI artifacts and CI-gated against drift;

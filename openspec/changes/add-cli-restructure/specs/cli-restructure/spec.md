@@ -12,10 +12,10 @@ POSIX long flags with curated short forms on every command.
   while the root help shows only a one-line overview of the admin group
 
 #### Scenario: Old spellings still work
-- **WHEN** a script runs `testo launches --json` or `testorama migrate`
+- **WHEN** a script runs `testo testruns --json` or `testorama migrate`
 - **THEN** both execute exactly as before (hidden aliases), but --help no
   longer advertises them
 
 #### Scenario: Short and long flags
-- **WHEN** a user runs `testo get launch l04b9e78 -r` or `--results`
+- **WHEN** a user runs `testo get test run l04b9e78 -r` or `--results`
 - **THEN** both parse identically, and the group help documents `-r, --results`

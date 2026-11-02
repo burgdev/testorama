@@ -5,7 +5,7 @@
 - [ ] 1.1 Tracker-adapter contract in SDK; registration; token storage (secret-typed)
 - [ ] 1.2 plugins/tracker-gitlab + tracker-github: CRUD/search, webhook receiver, state map,
       poll-open schedules; recorded-fixture contract tests
-- [ ] 1.3 plugins/notifier: launch.finished / regression events → Slack/Teams templates
+- [ ] 1.3 plugins/notifier: testrun.finished / regression events → Slack/Teams templates
 
 ## 2. Tests & commit
 

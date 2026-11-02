@@ -2,7 +2,7 @@
 
 - [x] 1.1 Parsers: long CSV (reserved header), wide CSV (name convention + t column,
       fan-out), JSON envelope(s); typed values number/state/categorical; strict errors
-- [x] 1.2 Migration 00009: metrics rows (result grain: result_id, case_id, launch_id,
+- [x] 1.2 Migration 00009: metrics rows (result grain: result_id, case_id, testrun_id,
       name, unit, type, value, captured_at, dims JSON, quarantine flag) + per-run
       summaries; indexes for case/window queries
 - [x] 1.3 Transform hook in the ingest pipeline; project toggle off|auto|strict

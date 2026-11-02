@@ -9,7 +9,7 @@ default, with detection that never relies on ambiguous content sniffing.
 - **WHEN** a test attaches a CSV whose first two header cells are exactly `metric,value`
 - **THEN** each row becomes a typed metric row (number/state/categorical) with unit,
   optional t (anchored to result execution time) and allowlisted dim columns, attached
-  to the producing result/case/launch
+  to the producing result/case/test run
 
 #### Scenario: Wide CSV by declared MIME marker
 - **WHEN** a test attaches a CSV declared `text/csv+metrics` whose first column is `t`
@@ -34,8 +34,8 @@ an explicit per-project dim allowlist that defaults to empty, where each allowli
 dimension is classed identity (partitions series) or breakdown (annotates points), and
 test parameters already folded into case identity SHALL NOT be double-counted as dims.
 
-#### Scenario: Allowlist gates launch properties
-- **WHEN** launch properties include high-cardinality keys (build.order, external_ref)
+#### Scenario: Allowlist gates test run properties
+- **WHEN** test run properties include high-cardinality keys (build.order, external_ref)
   and the allowlist is empty
 - **THEN** no property becomes a series dim; series stay case-grained
 
@@ -68,10 +68,10 @@ user-overridable with defaults when unset, restricted to the JSON-safe subset.
   override is returned once set and falls back to the default if invalid
 
 #### Scenario: Grouping by point context
-- **WHEN** a user chart preference sets query.group_by to env.serial_number (a launch
+- **WHEN** a user chart preference sets query.group_by to env.serial_number (a test run
   property from environment.properties) on a numeric metric
 - **THEN** the series query returns one bucket per serial via joins over the result's
-  launch properties, and the rendered chart (e.g. histogram) groups per serial without
+  test run properties, and the rendered chart (e.g. histogram) groups per serial without
   any denormalized storage
 
 ### Requirement: Viewer integration without forking
@@ -82,7 +82,7 @@ injection, and the plot SHALL render from the metrics table so it survives attac
 pruning.
 
 #### Scenario: Pruned attachment still plots
-- **WHEN** a launch's metric attachment has been pruned by retention and its viewer is
+- **WHEN** a test run's metric attachment has been pruned by retention and its viewer is
   opened
 - **THEN** the attachment shows the standard missed placeholder while the injected
   series link and iframe still render the full history from the metrics table

@@ -5,7 +5,7 @@ pure client, zero server changes expected (any gaps become API additions, not TU
 
 ## Goals / Non-Goals
 
-**Goals:** keyboard-first dashboard that a QA lead actually lives in; live launches in a
+**Goals:** keyboard-first dashboard that a QA lead actually lives in; live test runs in a
 terminal; same visual language (status palette) as web and docs. **Non-Goals:** replacing
 the web UI, TUI report rendering (embedded viewer stays web), mouse-first design.
 

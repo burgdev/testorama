@@ -6,7 +6,7 @@ over stdio, authenticated with the existing API key scope model, enabling LLM ag
 investigate and act on test failures without parsing CLI text or raw HTTP.
 
 #### Scenario: Agent investigates a failure
-- **WHEN** an LLM agent calls the MCP tools to list failed launches, get results with
+- **WHEN** an LLM agent calls the MCP tools to list failed test runs, get results with
   steps and messages, and search for correlated defects
 - **THEN** it receives structured JSON per tool call, scoped to the key's projects
 

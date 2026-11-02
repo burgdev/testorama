@@ -30,7 +30,7 @@ vendored viewer = a fork in disguise -> native UI + tier-2 shell augmentation on
   (unit optional). Rendering differs (line vs timeline lanes vs steps) but storage is
   uniform typed rows.
 - Dim allowlist lives in project settings (same surface as retention pattern rules);
-  each entry: key, class (identity|breakdown). Default empty — launch properties are
+  each entry: key, class (identity|breakdown). Default empty — test run properties are
   never implicitly dims. Envelope/CSV dim columns become dims only when allowlisted;
   unknown dims are stored as point annotations (visible, not identity).
 - Chart prefs: per-metric ECharts option JSON (project-scoped); auto-proposed by type;
@@ -50,13 +50,13 @@ triage auto-suggestions; tier-3 custom viewer with registered MIME type
 image "open original" buttons (v2, same mechanism).
 ## Chart grouping over point context (user decision)
 
-Charts may group/color by ANY point context — not just envelope dims: launch
+Charts may group/color by ANY point context — not just envelope dims: test run
 properties (env.*, e.g. env.serial_number from environment.properties — the global
 environment), test labels (label.* — ALL of them: tag, severity, epic, story, owner,
 AND arbitrary custom labels such as label.env for per-test environments set via
 @allure.label("env", "staging")), and parameters (param.*). Tags are label.tag;
-'test envs' resolve as label.env (per-test, custom label) or env.* (launch-wide). These resolve at QUERY
-time via joins (metrics -> result -> test_labels / launch_properties) — NO
+'test envs' resolve as label.env (per-test, custom label) or env.* (test run-wide). These resolve at QUERY
+time via joins (metrics -> result -> test_labels / testrun_properties) — NO
 denormalization onto metric rows, no storage change, and cardinality stays the user's
 explicit chart-time choice (they pick the group key). The dim allowlist still governs
 IDENTITY only. Chart preference shape: { "query": { "group_by": "env.serial_number",

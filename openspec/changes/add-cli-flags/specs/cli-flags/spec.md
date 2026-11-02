@@ -6,5 +6,5 @@ Every testorama/testo command SHALL accept long flags in `--name` and
 while `--` argument termination and existing exit codes remain unchanged.
 
 #### Scenario: Short and long forms
-- **WHEN** a user runs `testo launches -p demo` or `testo launches --project demo`
+- **WHEN** a user runs `testo testruns -p demo` or `testo testruns --project demo`
 - **THEN** both parse identically, and `--help` documents `-p, --project <name>`

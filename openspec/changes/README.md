@@ -66,3 +66,4 @@ Queue additions (approved):
 - add-link-templates (SPECCED — PoC port: template engine, {var}/{env} settings, link templates) — before add-tracker-integrations (it consumes the engine)
 - add-api-vocabulary (SPECCED, PRIORITY — before ui-nav/cli-restructure so all lanes build on final names) — testrun/testcase rename across API/scopes/events/consumers
 - add-fs-sharding (SPECCED — tiny; after api-vocabulary frees internal/storage) — 2-hex fanout for fs blobs, S3 stays flat
+- add-tus-uploads (SPECCED — embedded tusd lib + tusgo client; >20MB artifacts resumable, small files stay batched) — after api-vocabulary

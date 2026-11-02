@@ -4,7 +4,7 @@
 The web UI SHALL use user-facing vocabulary Test cases / Test runs / Defects with
 TestOps nav ordering, provide a project-selection landing and prominent top-bar
 selector, replace the filter affordance with a chip-pair builder popover, and
-deepen the defects overview with provenance and per-launch health bars.
+deepen the defects overview with provenance and per-test run health bars.
 
 #### Scenario: First open with several projects
 - **WHEN** a user opens the UI with no project in the URL and multiple projects

@@ -6,7 +6,7 @@ suggestions; scope-based defects suggest links by label/RSQL-query match and nev
 silently mute.
 
 #### Scenario: Recurring failure auto-attached
-- **WHEN** the same failure signature arrives in a later launch
+- **WHEN** the same failure signature arrives in a later test run
 - **THEN** the result attaches to the existing defect and appears as a known failure
 
 ### Requirement: Tracker adapter sync
