@@ -147,6 +147,15 @@ type Config struct {
 	// "all" (default) does both — the single-box default).
 	Roles  string
 	Limits Limits
+	// Imports carries the remote-import (add-remote-import D3) server-side
+	// knobs: the SSRF posture and the per-import caps. Zero values mean
+	// the code defaults (64 MiB per file, 512 MiB total, 10 000 files, 30s
+	// per request, no attachment gate, private hosts denied) — hand-built
+	// configs (tests, embedders) get the safe baseline without filling it
+	// in. The TOML [imports] section sets it at boot; imports.yaml in the
+	// config dir overlays allow_private_hosts hot and owns the credential
+	// store (credentials never live in testorama.toml — refused there).
+	Imports Imports
 	// ConfigFile is the testorama.toml that participated in this
 	// resolution ("" = none — env-only configuration; discovery in
 	// file.go). Boot-time layer: no hot reload, env always wins.
@@ -299,6 +308,7 @@ func defaultConfig() *Config {
 		MetricsMaxSeries:   obs.DefaultMaxSeries,
 		OTelEndpoint:       obs.OTelOff,
 		Roles:              RoleAll,
+		Imports:            DefaultImports(),
 		Limits: Limits{
 			MaxBodyBytes:      int64(defaultMaxBodyMB) << 20,
 			MaxFileBytes:      int64(defaultMaxFileMB) << 20,
@@ -306,6 +316,66 @@ func defaultConfig() *Config {
 			ZipBombFactor:     defaultZipFactor,
 		},
 	}
+}
+
+// Imports is the remote-import knob set (add-remote-import D3). The
+// values here are the SERVER-side defaults; the importfmt package's own
+// fetch defaults mirror them. MaxAttachmentBytes 0 = no attachment gate
+// (oversized attachments then only fail against MaxFileBytes, as an
+// error — the gate is what makes skipping non-fatal).
+type Imports struct {
+	// AllowPrivateHosts opts into private destinations for server-side
+	// import fetches (loopback, RFC1918, link-local, …). Default false —
+	// the SSRF guard refuses them. Flippable at runtime through
+	// imports.yaml in the config dir (hot-reload lane).
+	AllowPrivateHosts bool
+	// MaxAttachmentBytes gates attachments during import (oversized →
+	// skipped + recorded, never fatal). 0 = no gate. A request may lower
+	// it (max_attachment_bytes) but never raise it above this ceiling.
+	MaxAttachmentBytes int64
+	// MaxFileBytes caps any single fetched file (hard error over).
+	MaxFileBytes int64
+	// MaxTotalBytes caps the summed import size (hard error over).
+	MaxTotalBytes int64
+	// MaxFiles caps the number of files one import may emit.
+	MaxFiles int
+	// RequestTimeout bounds each HTTP request an import makes.
+	RequestTimeout time.Duration
+}
+
+// DefaultImports returns the safe remote-import baseline: private hosts
+// denied, no attachment gate, importfmt's fetch caps. Zero-value Imports
+// (hand-built configs) normalize to exactly this view.
+func DefaultImports() Imports {
+	return Imports{
+		AllowPrivateHosts: false,
+		MaxFileBytes:      64 << 20,
+		MaxTotalBytes:     512 << 20,
+		MaxFiles:          10000,
+		RequestTimeout:    30 * time.Second,
+	}
+}
+
+// WithDefaults normalizes a zero/partial Imports view onto the safe
+// baseline (per-field: zero keeps the default; a smaller non-zero cap
+// stays, a larger one stays too — the resolver layers explicitly).
+func (i Imports) WithDefaults() Imports {
+	d := DefaultImports()
+	if i.MaxFileBytes > 0 {
+		d.MaxFileBytes = i.MaxFileBytes
+	}
+	if i.MaxTotalBytes > 0 {
+		d.MaxTotalBytes = i.MaxTotalBytes
+	}
+	if i.MaxFiles > 0 {
+		d.MaxFiles = i.MaxFiles
+	}
+	if i.RequestTimeout > 0 {
+		d.RequestTimeout = i.RequestTimeout
+	}
+	d.MaxAttachmentBytes = i.MaxAttachmentBytes // 0 = no gate, a legal value
+	d.AllowPrivateHosts = i.AllowPrivateHosts
+	return d
 }
 
 // applyEnv overlays the process environment onto a base config

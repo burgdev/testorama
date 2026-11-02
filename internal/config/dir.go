@@ -91,6 +91,29 @@ type StorageFile struct {
 	Quota StorageQuotaFile `yaml:"quota"`
 }
 
+// ImportsFile is imports.yaml (add-remote-import D3): the remote-import
+// hot knobs AND the server-held credential store. This file is the one
+// dir surface that exists primarily FOR its secrets (like trackers.yaml):
+// 0600 config dir, never exported, values never cross the API — requests
+// reference credentials by NAME.
+type ImportsFile struct {
+	// AllowPrivateHosts opts server-side import fetches into private
+	// destinations (hot-reload lane; overlays the TOML [imports] value
+	// when the file sets it).
+	AllowPrivateHosts *bool `yaml:"allow_private_hosts"`
+	// Credentials maps NAME → auth material applied to every fetch of an
+	// import that references the name. Bearer XOR headers (never both).
+	Credentials map[string]ImportCredential `yaml:"credentials"`
+}
+
+// ImportCredential is one named server-held credential.
+type ImportCredential struct {
+	// Bearer is sent as `Authorization: Bearer <value>`.
+	Bearer string `yaml:"bearer"`
+	// Headers are sent verbatim on every request.
+	Headers map[string]string `yaml:"headers"`
+}
+
 // StorageQuotaFile carries the byte-quota knobs (spec 03 quota ceiling).
 type StorageQuotaFile struct {
 	GlobalBytes *int64 `yaml:"global_bytes"` // fleet-wide ceiling; env TESTORAMA_QUOTA_GLOBAL_BYTES wins
@@ -183,6 +206,10 @@ type DirConfig struct {
 	// vocabulary, including its secret fields: tokens never leave it).
 	Trackers  []map[string]any
 	Retention *RetentionFile
+	// Imports is imports.yaml (add-remote-import D3): hot remote-import
+	// knobs + the named credential store. Nil when the dir carries no
+	// imports.yaml. Values are never exported and never cross the API.
+	Imports *ImportsFile
 	// Volumes is volumes.yaml (add-volume-watcher, specs 05/02): resolved
 	// shared-volume watcher mappings — validated, defaults applied, entries
 	// in file order. Empty when the dir carries no volumes.yaml.
@@ -276,6 +303,18 @@ func LoadDir(dir string) (*DirConfig, error) {
 			return nil, err
 		}
 		dc.Volumes = vols
+	}
+	if raw, ok, err := readIfExists(filepath.Join(dir, "imports.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		imf := &ImportsFile{}
+		if err := strictUnmarshal(raw, imf, "imports.yaml"); err != nil {
+			return nil, err
+		}
+		if err := validateImportsFile(imf); err != nil {
+			return nil, err
+		}
+		dc.Imports = imf
 	}
 	for name, field := range map[string]*[]map[string]any{
 		"properties.yaml": &dc.Properties,
@@ -505,6 +544,52 @@ func resolveVolumes(entries []volumeEntryFile) ([]VolumeMapping, error) {
 
 // refTemplateKey matches one {KEY} placeholder in a testrun_ref template.
 var refTemplateKey = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\}`)
+
+// importCredNameRe is the credential-name shape (the same slug grammar as
+// tracker names): the name is the API-facing reference — it must be
+// unguessable-by-convention only in the sense of being a clean identifier,
+// never a secret itself.
+var importCredNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+
+// headerNameRe accepts valid HTTP header names (RFC 9110 token).
+var headerNameRe = regexp.MustCompile(`^[!#$%&'*+.^_|~0-9A-Za-z-]+$`)
+
+// validateImportsFile enforces the imports.yaml contract: slug-shaped
+// credential names, bearer XOR headers (not both, not neither — an empty
+// credential is a config typo), valid non-empty header names and values,
+// no duplicate header names by case-insensitive comparison. Errors name
+// the file and the offending entry (a rejected reload keeps last-good).
+func validateImportsFile(f *ImportsFile) error {
+	for name, cred := range f.Credentials {
+		where := "imports.yaml: credentials." + name
+		if !importCredNameRe.MatchString(name) {
+			return fmt.Errorf("config: %s: credential names are lowercase slugs (letters, digits, dashes), got %q", where, name)
+		}
+		hasBearer := cred.Bearer != ""
+		hasHeaders := len(cred.Headers) > 0
+		switch {
+		case hasBearer && hasHeaders:
+			return fmt.Errorf("config: %s: carries both bearer and headers — exactly one auth shape per credential", where)
+		case !hasBearer && !hasHeaders:
+			return fmt.Errorf("config: %s: empty credential — set bearer or headers, or remove the entry", where)
+		}
+		seen := map[string]bool{}
+		for h, v := range cred.Headers {
+			if !headerNameRe.MatchString(h) {
+				return fmt.Errorf("config: %s: header name %q is not a valid HTTP header name", where, h)
+			}
+			lower := strings.ToLower(h)
+			if seen[lower] {
+				return fmt.Errorf("config: %s: duplicate header %q (names are unique case-insensitively)", where, h)
+			}
+			seen[lower] = true
+			if v == "" {
+				return fmt.Errorf("config: %s: header %q has an empty value — remove it or provide the value", where, h)
+			}
+		}
+	}
+	return nil
+}
 
 // validateRefTemplate rejects malformed placeholder syntax up front
 // (fail-loud on load): every braced token must be an identifier-shaped key.

@@ -32,6 +32,8 @@ import (
 
 	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/importfmt"
+	"github.com/burgdev/testorama/internal/units"
 )
 
 func publishCmd(args []string) error {
@@ -53,9 +55,20 @@ func publishCmd(args []string) error {
 	timeout := fs.Duration("timeout", 5*time.Minute, "per-attempt HTTP timeout")
 	tusThreshold := fs.String("tus-threshold", firstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
-	fs.Usage = subUsage(fs, "testorama upload --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]",
+	// URL-source flags (add-remote-import): the positional URL form.
+	// NOTE --format is already the OUTPUT format, so the import format is
+	// --import-format (spec naming kept distinct on purpose).
+	importFormat := fs.String("import-format", os.Getenv("TESTORAMA_IMPORT_FORMAT"),
+		"with a URL source: force the import format (allure-results | allure2-report), bypassing sniffing (env TESTORAMA_IMPORT_FORMAT)")
+	maxAttachment := fs.String("max-attachment", os.Getenv("TESTORAMA_IMPORT_MAX_ATTACHMENT"),
+		"with a URL source: attachment size cap in human units (b/kb/mb/gb; a bare number = MB). Oversized attachments skip + record, never fatal (env TESTORAMA_IMPORT_MAX_ATTACHMENT)")
+	headers := fs.StringArray("header", nil,
+		"with a URL source: request header `NAME: VALUE` (repeatable; env TESTORAMA_IMPORT_HEADER_<NAME> adds more)")
+	includeReport := fs.Bool("include-report", false,
+		"with a URL source: also snapshot the fetched location as the testRun's report artifact")
+	fs.Usage = subUsage(fs, "testo upload --api-url URL --project P --testrun-ref REF [--results-dir DIR | SOURCE-URL] [flags]",
 		"testorama upload --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
-		"testorama upload --format json --report-url https://reports.acme.test/42")
+		"testo upload --api-url http://testorama:8080 --project acme --testrun-ref ci#42 https://ci.example.test/artifacts/42/allure-report --include-report")
 	if wantsHelp(args) {
 		fs.Usage()
 		return nil
@@ -75,6 +88,29 @@ func publishCmd(args []string) error {
 	tusLimit, terr := tusThresholdFromFlag(*tusThreshold)
 	if terr != nil {
 		return fmt.Errorf("upload: %w", terr)
+	}
+	// URL source: exactly one positional, and it must be http(s).
+	srcURL := ""
+	if fs.NArg() > 0 {
+		if fs.NArg() > 1 {
+			return usageError{fmt.Errorf("upload: one source at a time — a results dir via --results-dir or ONE source URL, got %d positional args", fs.NArg())}
+		}
+		if u, uerr := url.Parse(fs.Arg(0)); uerr != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+			return usageError{fmt.Errorf("upload: positional source %q is not an http(s) URL (use --results-dir for a local directory)", fs.Arg(0))}
+		}
+		srcURL = fs.Arg(0)
+	}
+	var gate int64
+	if *maxAttachment != "" {
+		g, gerr := units.ParseBytes(*maxAttachment)
+		if gerr != nil {
+			return usageError{fmt.Errorf("upload: --max-attachment: %v", gerr)}
+		}
+		gate = g
+	}
+	reqHeaders, herr := importRequestHeaders(*headers)
+	if herr != nil {
+		return usageError{fmt.Errorf("upload: %v", herr)}
 	}
 
 	// Client settings + project/URL autodiscovery (add-run-autodiscovery).
@@ -115,12 +151,34 @@ func publishCmd(args []string) error {
 	}
 	ref, uploadTitle := expand(*testRunRef), expand(*title)
 
-	root, err := filepath.Abs(*resultsDir)
-	if err != nil {
-		return err
-	}
-	if st, err := os.Stat(root); err != nil || !st.IsDir() {
-		return fmt.Errorf("upload: results dir %s is not a directory", root)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cl := newClient(resolvedURL, *apiKey, *timeout)
+
+	var snap *urlSnapshot // held open for --include-report
+	root := ""
+	if srcURL != "" {
+		var err error
+		snap, root, err = fetchURLSource(ctx, srcURL, *importFormat, gate, reqHeaders, *includeReport,
+			func(f string, a ...any) {
+				fmt.Fprintf(os.Stderr, "testorama upload: "+f+"\n", a...)
+			})
+		if err != nil {
+			return fmt.Errorf("upload: %w", err)
+		}
+		if snap != nil {
+			defer snap.close()
+		}
+	} else {
+		var err error
+		root, err = filepath.Abs(*resultsDir)
+		if err != nil {
+			return err
+		}
+		if st, serr := os.Stat(root); serr != nil || !st.IsDir() {
+			return fmt.Errorf("upload: results dir %s is not a directory", root)
+		}
 	}
 
 	// tus routing (openspec add-tus-uploads): files above the threshold
@@ -131,18 +189,36 @@ func publishCmd(args []string) error {
 		return perr
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	cl := newClient(resolvedURL, *apiKey, *timeout)
 	if len(big) > 0 {
-		return publishTUS(ctx, cl, root, proj, ref, uploadTitle,
+		err := publishTUS(ctx, cl, root, proj, ref, uploadTitle,
 			*reportURL, *format, *retries, big, small, envProps)
+		if err == nil && snap != nil {
+			if serr := snap.upload(ctx, cl, proj, ref, *format); serr != nil {
+				return fmt.Errorf("upload: report snapshot: %w", serr)
+			}
+		}
+		return err
 	}
+	if _, err := publishBatchLane(ctx, cl, root, proj, ref, uploadTitle,
+		*reportURL, *format, *retries, envProps); err != nil {
+		return err
+	}
+	if snap != nil {
+		if serr := snap.upload(ctx, cl, proj, ref, *format); serr != nil {
+			return fmt.Errorf("upload: report snapshot: %w", serr)
+		}
+	}
+	return nil
+}
 
+// publishBatchLane is the plain batch POST lane (zips root, one request,
+// auto-resolve by ref, auto-finish server-side): the tail of the dir
+// upload path, shared with the URL source (which spools first).
+func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, reportURL,
+	format string, retries int, envProps map[string]string) (batchResult, error) {
 	q := url.Values{}
-	if uploadTitle != "" {
-		q.Set("title", uploadTitle)
+	if title != "" {
+		q.Set("title", title)
 	}
 	path := "/api/v1/projects/" + url.PathEscape(proj) + "/uploads"
 	if enc := q.Encode(); enc != "" {
@@ -151,7 +227,7 @@ func publishCmd(args []string) error {
 
 	ui := cli.New(os.Stdout)
 	var spin *cli.Spinner
-	if *format != "json" {
+	if format != "json" {
 		// The long-op spinner the design promised (task 2.1): zipping +
 		// uploading the whole dir animates on a TTY; piped/CI output stays
 		// clean (the plain Spinner is a silent no-op until Stop's final line).
@@ -159,15 +235,15 @@ func publishCmd(args []string) error {
 	}
 
 	var res batchResult
-	err = retry(ctx, *retries, time.Second, func() error {
-		body, errBody := zipDirStream(ctx, root, *reportURL, envProps)
+	err := retry(ctx, retries, time.Second, func() error {
+		body, errBody := zipDirStream(ctx, root, reportURL, envProps)
 		if errBody != nil {
 			return errBody
 		}
 		return cl.Call(ctx, "POST", path, "application/zip", body, &res,
 			map[string]string{"X-Testrun-Ref": ref})
 	})
-	if *format != "json" {
+	if format != "json" {
 		if err != nil {
 			spin.Stop("upload failed: " + err.Error())
 		} else {
@@ -177,13 +253,13 @@ func publishCmd(args []string) error {
 	if err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) {
-			return fmt.Errorf("upload: request failed: %w", err)
+			return res, fmt.Errorf("upload: request failed: %w", err)
 		}
 		fmt.Fprintln(os.Stderr, "upload: server unreachable: "+err.Error())
 		os.Exit(2)
 	}
 
-	if *format == "json" {
+	if format == "json" {
 		enc := json.NewEncoder(os.Stdout)
 		_ = enc.Encode(res)
 	} else {
@@ -199,6 +275,209 @@ func publishCmd(args []string) error {
 			fmt.Printf("batch %s: %s\n", res.BatchID, res.Counts)
 		}
 	}
+	return res, nil
+}
+
+// --- URL source (add-remote-import) ---------------------------------------------
+
+// headerTripper injects client-held request headers onto every fetch
+// (client-side only — the server lane injects its own named credentials
+// behind the SSRF guard).
+type headerTripper struct {
+	base    http.RoundTripper
+	headers map[string]string
+}
+
+func (t headerTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if len(t.headers) > 0 {
+		req = req.Clone(req.Context())
+		for k, v := range t.headers {
+			req.Header.Set(k, v)
+		}
+	}
+	return t.base.RoundTrip(req)
+}
+
+// importRequestHeaders merges --header `NAME: VALUE` flags with
+// TESTORAMA_IMPORT_HEADER_<NAME> env entries (the env suffix IS the header
+// name verbatim — e.g. TESTORAMA_IMPORT_HEADER_Authorization='Bearer x').
+// Flags win per name over env.
+func importRequestHeaders(flagHeaders []string) (map[string]string, error) {
+	out := map[string]string{}
+	const envPrefix = "TESTORAMA_IMPORT_HEADER_"
+	for _, kv := range os.Environ() {
+		k, v, found := strings.Cut(kv, "=")
+		if found && strings.HasPrefix(k, envPrefix) {
+			name := strings.TrimPrefix(k, envPrefix)
+			if name != "" && v != "" {
+				out[name] = v
+			}
+		}
+	}
+	for _, h := range flagHeaders {
+		name, value, found := strings.Cut(h, ":")
+		if !found {
+			return nil, fmt.Errorf("--header %q must be NAME: VALUE", h)
+		}
+		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+		if name == "" || value == "" {
+			return nil, fmt.Errorf("--header %q must be NAME: VALUE", h)
+		}
+		out[name] = value
+	}
+	return out, nil
+}
+
+// fetchURLSource is the client-side import lane: classify the published
+// URL (archive / listing / Allure 2 report) through the SAME importfmt
+// registry the server uses, transform to an allure-results-shaped batch
+// and spool it to a temp dir — from there the normal batch/tus lanes
+// upload it unchanged. Returns the still-open location when --include-
+// report needs it (nil-able; the caller Closes it).
+func fetchURLSource(ctx context.Context, rawURL, formatID string, gate int64, headers map[string]string,
+	keepOpen bool, meta func(string, ...any)) (*urlSnapshot, string, error) {
+	if meta == nil {
+		meta = func(string, ...any) {}
+	}
+	tr := http.RoundTripper(http.DefaultTransport)
+	if len(headers) > 0 {
+		tr = headerTripper{base: tr, headers: headers}
+	}
+	opts := importfmt.Options{
+		HTTPClient:         &http.Client{Timeout: 60 * time.Second, Transport: tr},
+		MaxAttachmentBytes: gate,
+	}
+	loc, err := importfmt.OpenLocation(ctx, rawURL, opts)
+	if err != nil {
+		return nil, "", err // includes the honest ClassifyError envelope
+	}
+	// The recorder remembers every path the import actually opened — the
+	// snapshot zips exactly those (static report hosts are not walkable).
+	rec := importfmt.NewRecorder()
+	rec.Attach(loc)
+	reg := importfmt.NewRegistry()
+	var format importfmt.Format
+	if formatID != "" {
+		f, ok := reg.Get(formatID)
+		if !ok {
+			loc.Close()
+			return nil, "", fmt.Errorf("unknown --import-format %q (registered: %s)",
+				formatID, strings.Join(reg.IDs(), ", "))
+		}
+		format = f
+	} else {
+		f, cerr := reg.Classify(ctx, loc)
+		if cerr != nil {
+			loc.Close()
+			return nil, "", cerr
+		}
+		format = f
+	}
+	meta("source %s classified as %s", rawURL, format.ID())
+	out, ierr := format.Import(ctx, loc, opts)
+	if ierr != nil {
+		loc.Close()
+		return nil, "", fmt.Errorf("import %s: %w", format.ID(), ierr)
+	}
+	out.SourceURL = rawURL
+	out.Report.Format = format.ID()
+	meta("imported %d results, %d attachments, %d skipped attachments, %d ignored files",
+		out.Report.Results, out.Report.Attachments, len(out.Report.SkippedAttachments), out.Report.Ignored)
+	for _, warn := range out.Report.Warnings {
+		meta("warning: %s", warn)
+	}
+
+	// Spool the batch to disk so the EXISTING lanes (batch zip stream,
+	// tus partitioning, offline journal) run unchanged.
+	dir, derr := os.MkdirTemp("", "testorama-import-*")
+	if derr != nil {
+		loc.Close()
+		return nil, "", derr
+	}
+	for _, f := range out.Files {
+		if !filepath.IsLocal(f.Name) || strings.Contains(f.Name, "..") {
+			continue // importfmt emits sanitized relative names; defense here too
+		}
+		p := filepath.Join(dir, filepath.FromSlash(f.Name))
+		if merr := os.MkdirAll(filepath.Dir(p), 0o755); merr != nil {
+			loc.Close()
+			return nil, "", merr
+		}
+		if werr := os.WriteFile(p, f.Content, 0o644); werr != nil {
+			loc.Close()
+			return nil, "", werr
+		}
+	}
+	if !keepOpen {
+		loc.Close()
+		return nil, dir, nil
+	}
+	return &urlSnapshot{loc: loc, rec: rec}, dir, nil
+}
+
+// urlSnapshot holds the still-open location plus the recorder of what
+// the import fetched, and streams both into the server's snapshot lane.
+type urlSnapshot struct {
+	loc *importfmt.Location
+	rec *importfmt.Recorder
+}
+
+func (s *urlSnapshot) close() { _ = s.loc.Close() }
+
+// upload streams the fetched location as a zip — exactly the recorded
+// paths plus the browsable root document — to the remote-import snapshot
+// lane (run-level artifact; the run's report URL serves it once landed).
+func (s *urlSnapshot) upload(ctx context.Context, cl *client, project, ref, format string) error {
+	paths := s.rec.Paths()
+	if len(paths) == 0 {
+		return errors.New("nothing was fetched to snapshot")
+	}
+	if rc, _, oerr := s.loc.OpenFile(ctx, "index.html"); oerr == nil {
+		_ = rc.Close()
+		paths = append([]string{"index.html"}, paths...)
+	}
+	pr, pw := io.Pipe()
+	zw := zip.NewWriter(pw)
+	go func() {
+		var zipErr error
+		for _, p := range paths {
+			rc, _, oerr := s.loc.OpenFile(ctx, p)
+			if oerr != nil {
+				continue // vanished between import and snapshot: skip, not fail
+			}
+			w, cerr := zw.Create(p)
+			if cerr != nil {
+				_ = rc.Close()
+				zipErr = cerr
+				break
+			}
+			if _, cerr = io.Copy(w, rc); cerr != nil {
+				_ = rc.Close()
+				zipErr = cerr
+				break
+			}
+			_ = rc.Close()
+		}
+		if zerr := zw.Close(); zipErr == nil && zerr != nil {
+			zipErr = zerr
+		}
+		_ = pw.CloseWithError(zipErr)
+	}()
+	path := "/api/v1/projects/" + url.PathEscape(project) +
+		"/testruns/" + url.PathEscape(ref) + "/remote-import/snapshot"
+	var out struct {
+		Data struct {
+			TestRunID string `json:"testrunId"`
+			Snapshot  string `json:"snapshot"`
+			Size      int64  `json:"size"`
+		} `json:"data"`
+	}
+	if err := cl.Call(ctx, "POST", path, "application/zip", pr, &out, nil); err != nil {
+		return err
+	}
+	// Output parity: stdout stays EXACTLY the batchResult JSON object (the
+	// one-line contract CI parses); snapshot info rides stderr.
+	fmt.Fprintf(os.Stderr, "testorama upload: report snapshot %s (%d bytes)\n", out.Data.Snapshot, out.Data.Size)
 	return nil
 }
 

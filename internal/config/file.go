@@ -153,6 +153,11 @@ type fileRoot struct {
 	Jobs *fileJobs `toml:"jobs"`
 	// Upload body/file/part/zip hardening caps.
 	Limits *fileLimits `toml:"limits"`
+	// Remote-import server-side knobs (add-remote-import D3): SSRF
+	// posture and per-import caps. Credentials never live here — the
+	// [imports] section has no credential fields and imports.yaml in the
+	// config dir owns the secret store.
+	Imports *fileImports `toml:"imports"`
 	// Client-side defaults for the CLI family (run/watch/upload).
 	// Server-ignored: these knobs steer the CLIENT commands a repo runs
 	// (project, api_url, discovery_root, env_file) — the team-shared
@@ -323,6 +328,32 @@ type fileLimits struct {
 	ZipBombFactor *int `toml:"zip_bomb_factor"`
 }
 
+// fileImports is the [imports] section: remote-import server-side
+// defaults (add-remote-import D3). No secret fields exist here — named
+// credentials (bearer/header values) live in imports.yaml in the config
+// dir, the deployment secret surface; any credential-shaped key in this
+// section is refused by the secret-shaped-name check.
+type fileImports struct {
+	// Allow private destinations (loopback, RFC1918, link-local, ULA …)
+	// for server-side import fetches. Default false: the SSRF guard
+	// refuses them. Intranet artifact hosts opt in explicitly. Hot
+	// override: allow_private_hosts in imports.yaml (config dir).
+	AllowPrivateHosts *bool `toml:"allow_private_hosts"`
+	// Attachment gate in whole MB: attachments larger than this are
+	// skipped and recorded during import (never fatal). Default 0 = no
+	// gate (only the hard file cap applies). A request may lower it via
+	// max_attachment_bytes, never raise it above this ceiling.
+	MaxAttachmentMB *int `toml:"max_attachment_mb"`
+	// Cap on any single fetched file, in whole MB. Default 64.
+	MaxFileMB *int `toml:"max_file_mb"`
+	// Cap on the summed import size, in whole MB. Default 512.
+	MaxTotalMB *int `toml:"max_total_mb"`
+	// Cap on how many files one import may emit. Default 10000.
+	MaxFiles *int `toml:"max_files"`
+	// Per-HTTP-request timeout, a Go duration string. Default "30s".
+	RequestTimeout *string `toml:"request_timeout"`
+}
+
 // fileSchema is the closed key set: section -> leaf keys. Drives
 // unknown-key suggestions and doubles as the schema documentation.
 var fileSchema = map[string][]string{
@@ -335,6 +366,7 @@ var fileSchema = map[string][]string{
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
+	"imports":       {"allow_private_hosts", "max_attachment_mb", "max_file_mb", "max_total_mb", "max_files", "request_timeout"},
 	"cli":           {"project", "api_url", "discovery_root", "env_file"},
 }
 
@@ -347,11 +379,13 @@ var nonSecretFileKeys = map[string]bool{
 }
 
 // secretishFileKey reports whether a TOML key name is secret-shaped:
-// anything key/token/password/secret is refused in the file, pointing
-// at env/settings-DB instead (secrets never live in a committed file).
+// anything key/token/password/secret/credential is refused in the file,
+// pointing at env/settings-DB instead (secrets never live in a committed
+// file). "credential" joined the set with add-remote-import: import
+// credentials are named imports.yaml entries, never TOML values.
 func secretishFileKey(name string) bool {
 	n := strings.ToLower(name)
-	for _, frag := range []string{"token", "password", "secret", "key"} {
+	for _, frag := range []string{"token", "password", "secret", "key", "credential"} {
 		if strings.Contains(n, frag) {
 			return true
 		}
@@ -370,6 +404,8 @@ func secretEnvFor(leaf string) string {
 		return "TESTORAMA_KEY_PEPPER"
 	case "metrics_token":
 		return "TESTORAMA_METRICS_TOKEN"
+	case "credentials", "credential":
+		return "imports.yaml in the config dir (TESTORAMA_CONFIG_DIR) — credentials are named entries there, referenced by name in remote-import requests"
 	}
 	return "the matching TESTORAMA_* env var"
 }
@@ -551,6 +587,30 @@ func validateConfigFile(path string, raw []byte, root *fileRoot, md toml.MetaDat
 				if err := pos("limits", key, *v); err != nil {
 					return err
 				}
+			}
+		}
+	}
+	if im := root.Imports; im != nil {
+		// max_attachment_mb is the one imports knob where 0 is a legal,
+		// meaningful value (no gate) — the rest are strictly positive.
+		if im.MaxAttachmentMB != nil && *im.MaxAttachmentMB < 0 {
+			return fmt.Errorf("config: %s: imports.max_attachment_mb must be a non-negative integer (0 = no attachment gate), got %d",
+				path, *im.MaxAttachmentMB)
+		}
+		for key, v := range map[string]*int{
+			"max_file_mb":  im.MaxFileMB,
+			"max_total_mb": im.MaxTotalMB,
+			"max_files":    im.MaxFiles,
+		} {
+			if v != nil {
+				if err := pos("imports", key, *v); err != nil {
+					return err
+				}
+			}
+		}
+		if im.RequestTimeout != nil {
+			if err := dur("imports", "request_timeout", *im.RequestTimeout); err != nil {
+				return err
 			}
 		}
 	}
@@ -810,6 +870,36 @@ func (f *fileRoot) apply(c *Config, path string) error {
 		if l.ZipBombFactor != nil {
 			c.Limits.ZipBombFactor = int64(*l.ZipBombFactor)
 			fs["TESTORAMA_ZIP_FACTOR"] = true
+		}
+	}
+	if im := f.Imports; im != nil {
+		if im.AllowPrivateHosts != nil {
+			c.Imports.AllowPrivateHosts = *im.AllowPrivateHosts
+			fs["imports.allow_private_hosts"] = true
+		}
+		if im.MaxAttachmentMB != nil {
+			c.Imports.MaxAttachmentBytes = int64(*im.MaxAttachmentMB) << 20
+			fs["imports.max_attachment_mb"] = true
+		}
+		if im.MaxFileMB != nil {
+			c.Imports.MaxFileBytes = int64(*im.MaxFileMB) << 20
+			fs["imports.max_file_mb"] = true
+		}
+		if im.MaxTotalMB != nil {
+			c.Imports.MaxTotalBytes = int64(*im.MaxTotalMB) << 20
+			fs["imports.max_total_mb"] = true
+		}
+		if im.MaxFiles != nil {
+			c.Imports.MaxFiles = *im.MaxFiles
+			fs["imports.max_files"] = true
+		}
+		if im.RequestTimeout != nil {
+			d, derr := time.ParseDuration(*im.RequestTimeout)
+			if derr != nil || d <= 0 {
+				return fmt.Errorf("config: %s: imports.request_timeout invalid (validated earlier): %q", path, *im.RequestTimeout)
+			}
+			c.Imports.RequestTimeout = d
+			fs["imports.request_timeout"] = true
 		}
 	}
 	c.FileSet = fs

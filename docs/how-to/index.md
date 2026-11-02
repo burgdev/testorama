@@ -9,6 +9,12 @@ against the current `main` binary. Start with the
 - [Upload results](upload-results.md) — the three upload lanes (zip,
   multipart, per-result JSON), test run resolution, idempotency and `-v2`
   versioning, live mode
+- [Import from a URL](remote-import.md) — published archives, directory
+  listings and Allure 2 reports: `testo upload <URL>` client-side or the
+  SSRF-guarded server-side import job, with report snapshots and
+  attachment size gates
+- [Ingest from mounted volumes](volume-mount.md) — server-side watching of
+  shared results directories
 - [Publish from CI](ci-upload.md) — `scripts/ci-upload.sh`, `testorama
   publish` / `agent`, and ready-made steps for GitHub Actions, Jenkins,
   and GitLab CI
@@ -21,6 +27,10 @@ against the current `main` binary. Start with the
   tree API (suite/behaviors/package/file/any-label, lazy expansion), what
   `/testruns/{id}/report/` serves (uploaded snapshot vs embedded viewer),
   and `?dims=` filtered report datasets
+- [Report styles](report-styles.md) — the `/report/{style}/` namespace
+  (testorama composed view, vendored Awesome, compare page), the
+  testorama style's hash semantics, before/after fixture stages, and how
+  future styles join
 
 ## Agent tooling
 

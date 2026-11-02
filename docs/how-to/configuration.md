@@ -222,21 +222,17 @@ unknown-key squiggles **before** the server ever boots.
 
 The schema is served by this site at
 `https://burgdev.github.io/testorama/schemas/` (GitHub Pages — a real
-CDN with correct JSON content types). Versioned filenames are the
-ranges:
+CDN with correct JSON content types). Two files are published — the
+major float and the dev pointer:
 
 | URL | Resolves to |
 | --- | --- |
-| `…/schemas/config.v1.json` | **Major float** — always the latest schema of config format v1. This is what exported files pin. |
-| `…/schemas/config.v1.1.json` | **Minor float** — latest within schema v1.1. |
-| `…/schemas/config.v1.1.0.json` | **Exact snapshot** — the schema as it shipped, frozen at release-tag time. |
+| `…/schemas/config.v1.json` | **Major float** — the current schema of config format v1. This is what exported files pin. |
 | `…/schemas/config.latest.json` | **Dev pointer** — current `main`; for exploration and pre-release testing, not for exported files. |
 
-The schema carries its own semver, decoupled from the app version:
-additive keys bump the minor, documentation polish the patch, and a
-breaking format change bumps the major — exported files keep pinning
-`config.v1.json`, so they validate against the latest v1 schema
-forever (and a future v2 coexists as `config.v2.json`).
+alpha: the schema may break at any time; only the major float and
+latest are published (no minor floats, no release-tag snapshots — git
+history keeps every schema state that ever shipped).
 
 ### Taplo (VS Code, Zed, CLI)
 

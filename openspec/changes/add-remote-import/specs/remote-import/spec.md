@@ -8,7 +8,11 @@ The `testo upload` command MUST accept an HTTP(S) URL as the source. The
 client MUST resolve the location shape — single archive (zip/tar.gz),
 HTTP directory listing, or published Allure 2 report — classify the
 format, transform to results, and upload through the existing batch/tus
-lanes.
+lanes. With `--include-report` the client uploads the zipped location
+to the run-level snapshot lane
+(`POST …/testruns/{ref}/remote-import/snapshot`, scope `imports:write`)
+— the tus lane is result-scoped by contract and cannot carry a run-level
+zip.
 
 #### Scenario: Archive URL ingests as raw results
 
@@ -40,8 +44,12 @@ able to register via the plugin extension point without modifying core.
 
 #### Scenario: Forced format skips sniffing
 
-- **WHEN** `--format allure2-report` is given
+- **WHEN** `--import-format allure2-report` is given
 - **THEN** sniffing is skipped and the format imports directly
+
+(Shipped as `--import-format`: `--format` is the CLI's pre-existing
+output-format flag text|json — renaming it would break CI scripts. The
+API body field stays `format`.)
 
 #### Scenario: Custom format via plugin
 
@@ -72,7 +80,10 @@ gate alone.
 
 `--include-report` MUST preserve the fetched location as a zip artifact
 on the target testrun, stored in blob storage, subject to retention and
-byte quotas, and linked as the run's report snapshot.
+byte quotas, and linked as the run's report snapshot. The snapshot zips
+exactly what the import fetched (static report hosts are not walkable:
+the recorded open set is the faithful file list, plus the browsable root
+document).
 
 #### Scenario: Snapshot attaches to the run
 
@@ -85,13 +96,37 @@ byte quotas, and linked as the run's report snapshot.
 `POST /api/v1/projects/{p}/testruns/{ref}/remote-import` MUST run the
 same import server-side as a jobs-registry job with SSE progress and an
 import report; the `imports:write` scope MUST be required; job execution
-MUST be audited.
+MUST be audited. A report import is a complete snapshot of the source,
+so the job MUST finish the target run by default (finish_reason
+implicit-batch, like a project-level batch upload); `finish: false` in
+the body MUST opt out (the run stays live until an explicit finish).
+Unknown request-body fields MUST be refused with the known-field list,
+never silently dropped. The job status route MUST be bound to the owning
+project/testRun — a job id MUST NOT be a cross-run read handle.
 
 #### Scenario: API import with progress
 
 - **WHEN** the endpoint is called with a public URL and `include_report`
 - **THEN** the job streams import.progress events and finishes with the
   import report counts
+
+#### Scenario: Default import finishes the run
+
+- **WHEN** an import completes without `finish: false`
+- **THEN** the target testRun transitions to finished with finish_reason
+  implicit-batch (the job reports `finished: true`)
+
+#### Scenario: Opting out keeps the run live
+
+- **WHEN** the body carries `"finish": false`
+- **THEN** the testRun stays live for further transports until an
+  explicit finish
+
+#### Scenario: Status is bound to the owning run
+
+- **WHEN** the job status route is called with a project or testRun the
+  job was not enqueued for — live or after a restart
+- **THEN** the API answers the unknown-job 404 (no existence oracle)
 
 ### Requirement: SSRF guard on server-side fetches
 
@@ -116,8 +151,24 @@ explicitly allows private hosts.
 
 #### Scenario: Client-supplied secret rejected
 
-- **WHEN** a request body carries raw credential header values
+- **WHEN** a request body carries raw credential header values — at any
+  nesting depth (maps and arrays; the refusal names the field path)
 - **THEN** the API rejects it; only server-held named credentials resolve
+
+#### Scenario: URL-embedded credentials refused
+
+- **WHEN** the request URL carries user info (`user:pass@host`)
+- **THEN** the API refuses it with a pointed envelope, no fetch happens,
+  and nothing persists (no job row, no event, no audit row) — the HTTP
+  client would auto-send user info as Basic auth and the URL persists
+  with the job
+
+#### Scenario: Unknown body fields refused
+
+- **WHEN** the request body carries fields outside the remote-import
+  schema
+- **THEN** the API rejects it with the known-field list instead of
+  silently dropping them
 
 ### Requirement: Idempotent re-import
 

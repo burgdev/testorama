@@ -1794,6 +1794,218 @@
         },
         "type": "object"
       },
+      "RemoteImportAccepted": {
+        "description": "Import job accepted (202)",
+        "properties": {
+          "events": {
+            "description": "SSE: import.progress frames on topics project.\u003cid\u003e / testRun.\u003cid\u003e",
+            "type": "string"
+          },
+          "jobId": {
+            "description": "job id for the status route",
+            "type": "string"
+          },
+          "status": {
+            "description": "queued",
+            "type": "string"
+          },
+          "statusUrl": {
+            "description": "GET path for job status",
+            "type": "string"
+          },
+          "testrunId": {
+            "description": "target testRun",
+            "type": "string"
+          },
+          "url": {
+            "description": "the imported URL",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RemoteImportBody": {
+        "description": "Remote-import enqueue body (credentials are referenced by NAME — raw secret values are refused)",
+        "properties": {
+          "credential": {
+            "description": "name of a server-held credential (imports.yaml in the config dir) — never a raw value",
+            "type": "string"
+          },
+          "format": {
+            "description": "force a format (bypasses sniffing): allure-results | allure2-report",
+            "type": "string"
+          },
+          "include_report": {
+            "description": "also snapshot the location as the testRun's report-snapshot artifact (zip → blob storage)",
+            "type": "boolean"
+          },
+          "max_attachment_bytes": {
+            "description": "attachment gate: oversized attachments skip + record, never fatal; may lower the deployment cap, never raise it (0/absent = deployment default)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "description": "required: the published location — a zip/tar.gz archive, an HTTP directory listing, or an Allure 2 report root",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "RemoteImportStatus": {
+        "description": "Import job status (live in-memory state, or the durable jobs-table/audit fallback after a restart)",
+        "properties": {
+          "batchId": {
+            "description": "",
+            "type": "string"
+          },
+          "counts": {
+            "description": "ingest outcomes",
+            "properties": {
+              "deduped": {
+                "description": "identical re-uploads (idempotent upserts)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "imported": {
+                "description": "stored files",
+                "format": "int64",
+                "type": "integer"
+              },
+              "quarantined": {
+                "description": "unparsable files quarantined server-side",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "endedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "terminal error envelope",
+            "properties": {
+              "code": {
+                "description": "",
+                "type": "string"
+              },
+              "message": {
+                "description": "",
+                "type": "string"
+              },
+              "status": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "format": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "job id",
+            "type": "string"
+          },
+          "phase": {
+            "description": "fetch | classify | import | ingest | snapshot | done | failed",
+            "type": "string"
+          },
+          "project": {
+            "description": "",
+            "type": "string"
+          },
+          "report": {
+            "description": "the final import report (phase done)",
+            "properties": {
+              "attachments": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "files": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "format": {
+                "description": "",
+                "type": "string"
+              },
+              "results": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "skipped_attachments": {
+                "items": {
+                  "description": "gate skip",
+                  "properties": {
+                    "limit": {
+                      "description": "",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "name": {
+                      "description": "",
+                      "type": "string"
+                    },
+                    "size": {
+                      "description": "",
+                      "format": "int64",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "warnings": {
+                "items": {
+                  "description": "",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "snapshot": {
+            "description": "report-snapshot storage key when include_report landed",
+            "type": "string"
+          },
+          "startedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "queued | running | done | error | interrupted",
+            "type": "string"
+          },
+          "testrunId": {
+            "description": "",
+            "type": "string"
+          },
+          "url": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ReportStatus": {
         "description": "Report routing/status (spec 06)",
         "properties": {
@@ -2305,6 +2517,33 @@
           },
           "value": {
             "description": "only for non-secrets",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SnapshotAccepted": {
+        "description": "Report snapshot stored (201)",
+        "properties": {
+          "hash": {
+            "description": "sha256 hex",
+            "type": "string"
+          },
+          "reportUrl": {
+            "description": "the run's report URL now serves this artifact",
+            "type": "string"
+          },
+          "size": {
+            "description": "stored bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "snapshot": {
+            "description": "content-addressed storage key",
+            "type": "string"
+          },
+          "testrunId": {
+            "description": "",
             "type": "string"
           }
         },
@@ -7406,6 +7645,234 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testruns/{testRun}/remote-import": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteImportAccepted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Enqueue a server-side import of a published URL (archive / directory listing / Allure 2 report; {testRun} = external_ref). 202 + job id; progress on import.progress SSE events for project.\u003cid\u003e / testRun.\u003cid\u003e; private destinations refused by default (netguard); credentials referenced by NAME only",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/remote-import/snapshot": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResultPost"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "application/zip": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "items": {
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotAccepted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Client-side --include-report lane: upload the zipped location as the testRun's report-snapshot artifact (staging write → content-addressed blob → ownership registry row → report_snapshot property link)",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/remote-import/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteImportStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Remote-import job status: live state (queued/running/done/error with the import report), or the durable jobs-table/audit fallback after a restart (running/interrupted/done)",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testruns/{testRun}/report": {
       "get": {
         "parameters": [
@@ -8741,6 +9208,10 @@
     {
       "description": "Resumable large-artifact uploads (tus 1.0.0 protocol mount, add-tus-uploads)",
       "name": "uploads"
+    },
+    {
+      "description": "Remote imports: server-side URL pull + report snapshots (add-remote-import)",
+      "name": "imports"
     }
   ]
 }

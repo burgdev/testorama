@@ -78,6 +78,57 @@
       },
       "type": "object"
     },
+    "imports": {
+      "additionalProperties": false,
+      "description": "Remote-import server-side knobs (add-remote-import D3): SSRF posture and per-import caps. Credentials never live here — the [imports] section has no credential fields and imports.yaml in the config dir owns the secret store.",
+      "properties": {
+        "allow_private_hosts": {
+          "default": false,
+          "description": "Allow private destinations (loopback, RFC1918, link-local, ULA …) for server-side import fetches. Default false: the SSRF guard refuses them. Intranet artifact hosts opt in explicitly. Hot override: allow_private_hosts in imports.yaml (config dir).",
+          "type": "boolean"
+        },
+        "credentials": {
+          "description": "Secret — REFUSED in testorama.toml (import credentials never live in a committed file). Define named credentials in imports.yaml inside the config dir (TESTORAMA_CONFIG_DIR) and reference them BY NAME in remote-import requests.",
+          "readOnly": true,
+          "title": "credentials (env-only)",
+          "type": "string"
+        },
+        "max_attachment_mb": {
+          "default": 0,
+          "description": "Attachment gate in whole MB: attachments larger than this are skipped and recorded during import (never fatal). Default 0 = no gate (only the hard file cap applies). A request may lower it via max_attachment_bytes, never raise it above this ceiling.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_file_mb": {
+          "default": 64,
+          "description": "Cap on any single fetched file, in whole MB. Default 64.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_files": {
+          "default": 10000,
+          "description": "Cap on how many files one import may emit. Default 10000.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max_total_mb": {
+          "default": 512,
+          "description": "Cap on the summed import size, in whole MB. Default 512.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "request_timeout": {
+          "default": "30s",
+          "description": "Per-HTTP-request timeout, a Go duration string. Default \"30s\".",
+          "examples": [
+            "15m",
+            "300ms"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "ingest": {
       "additionalProperties": false,
       "description": "Upload and live test-run behavior.",

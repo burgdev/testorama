@@ -89,6 +89,16 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun("report")),     // report viewer status (add-reports)
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, proj("uploads")),
 
+		// remote-import plane (add-remote-import D3/D5): the server-side URL
+		// pull, its job status and the client-side report-snapshot upload all
+		// carry imports:write — a CI-plane surface (a viewer wildcard must
+		// never reach it: imports trigger server-side fetches with
+		// server-held credentials). {ref} in the URL is the testRun's
+		// external ref; the status route's {id} is the job id.
+		spSegs(http.MethodPost, Scope{"imports", "write"}, KindProject, testRun("remote-import")),
+		spSegs(http.MethodGet, Scope{"imports", "write"}, KindProject, testRun("remote-import", pID)),
+		spSegs(http.MethodPost, Scope{"imports", "write"}, KindProject, testRun("remote-import", "snapshot")),
+
 		// tus resumable-upload plane (add-tus-uploads): the whole protocol
 		// mount — creation, per-upload HEAD/PATCH/DELETE, OPTIONS discovery
 		// — carries the testruns:write scope. It is an upload plane: even

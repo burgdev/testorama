@@ -102,6 +102,10 @@ type Server struct {
 	// the debounced job rides the ops registry (EnsureJob lane).
 	snap *snapshotPlane
 
+	// Remote imports (add-remote-import) — wired in routes_remoteimport.go:
+	// job state + the per-import jobs-registry lane.
+	imports *importsPlane
+
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
 }
@@ -202,6 +206,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.initVersioning()
 	s.initTus()
 	s.initSnapshot()
+	s.imports = &importsPlane{jobs: map[string]*importState{}}
 	s.routes()
 	// Job registry (spec 09): worker-role processes own the recurring
 	// maintenance behind DB leases (jobs.go). Tests control the loop's
@@ -219,6 +224,9 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		// Debounced state-snapshot writer (add-state-snapshots): same
 		// EnsureJob lane, DB lease = single writer across worker processes.
 		s.registerSnapshotJob(jobsCtx)
+		// Remote imports (add-remote-import): the plane's registry parent
+		// context (per-import jobs are ensured at request time).
+		s.imports.ctx = jobsCtx
 	}
 	return s
 }
@@ -369,6 +377,7 @@ func (s *Server) routes() {
 	s.routesMetrics(m)
 	s.routesTus(m)
 	s.routesSnapshot(m)
+	s.routesRemoteImport(m)
 }
 
 // storageScheme extracts the backend name for metric labels

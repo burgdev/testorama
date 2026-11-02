@@ -1,0 +1,161 @@
+# Import from a URL
+
+The fourth ingest path (openspec `add-remote-import`): CI **publishes**
+Allure artifacts over HTTP — a zip archive, a directory listing, or a
+whole generated Allure 2 report — and Testorama takes the results
+straight from the URL. No client install, no shared filesystem, no
+re-download-and-re-push step in your job.
+
+Two lanes, same formats:
+
+| | `testo upload <URL>` (client) | `POST …/remote-import` (server job) |
+|---|---|---|
+| Who fetches | the machine running `testo` | the Testorama server |
+| Works when CI network is private | yes | only with `allow_private_hosts` |
+| Progress | stderr / JSON events | SSE `import.progress` + status route |
+| Report snapshot (`--include-report`) | uploaded after the batch | stored by the job |
+
+## Source shapes
+
+All three classify automatically (add `--import-format` / `"format"` to
+skip sniffing):
+
+- **Archive** — one `zip`/`tar.gz` containing `allure-results/…` (the
+  common CI-artifact shape).
+- **Directory listing** — an HTTP-indexed tree (Apache/nginx autoindex,
+  GH-Pages with listings on); a `manifest.json` (`["file", …]`) is the
+  escape hatch when listings are off.
+- **Published Allure 2 report** — the browsable site itself:
+  `data/test-cases/*.json` (per-test records with steps, parameters,
+  labels), `data/attachments/*` (the actual bytes), `widgets/*`
+  (executor, environment, summary). History depth beyond the report's
+  own aggregates is absent, not synthesized.
+
+Unrecognized locations fail honestly — the error names every URL probed
+and every format tried.
+
+## Client lane: `testo upload <URL>`
+
+```sh
+testo upload --api-url http://testorama:8080 --project acme \
+  --testrun-ref "ci#42" https://ci.example.test/artifacts/42/allure-report \
+  --include-report            # also snapshot the report as a run artifact
+```
+
+The client classifies and transforms the location **locally** (same
+format registry as the server), then streams the results through the
+normal batch/tus lanes — no server-side fetch happens. Flags:
+
+| flag | meaning |
+|---|---|
+| `--import-format F` | force `allure-results` \| `allure2-report` (skip sniffing); env `TESTORAMA_IMPORT_FORMAT` |
+| `--max-attachment 512kb` | attachment cap in human units (`b/kb/mb/gb`, bare number = MB). Oversized attachments are **skipped and recorded**, never fatal; env `TESTORAMA_IMPORT_MAX_ATTACHMENT` |
+| `--header "NAME: VALUE"` | request header for private artifact hosts (repeatable); env `TESTORAMA_IMPORT_HEADER_<NAME>` adds more |
+| `--include-report` | zip the fetched location and attach it as the run's report snapshot — the run's report URL then serves the original report |
+
+Exit codes match the dir form: `0` ok, `1` import/upload failure,
+`2` server unreachable.
+
+## Server lane: the API job
+
+```sh
+curl -X POST http://testorama:8080/api/v1/projects/acme/testruns/ci%2342/remote-import \
+  -H "Authorization: Bearer $KEY" \
+  -d '{"url": "https://ci.example.test/artifacts/42/allure-report", "include_report": true}'
+# 202 → {"jobId": "…", "statusUrl": "…/remote-import/<id>"}
+```
+
+The `{testRun}` path segment is the run's **external ref**; the run must
+exist. The import runs as a jobs-registry job (DB lease, restart-safe:
+an interrupted import reports `interrupted` and a re-POST dedupes
+idempotently). Progress rides the SSE stream as `import.progress` frames
+on the `project.<id>` / `testRun.<id>` topics; the final frame carries
+the report: imported/deduped counts, skipped attachments, warnings. Job
+status: `GET …/remote-import/{id}` — bound to the owning project/run
+(a wrong project or ref answers the same 404 as an unknown job id).
+
+Body fields: `url`, `format`, `include_report`, `max_attachment_bytes`,
+`credential`, `finish`. Unknown fields are a pointed 400 — never a
+silent drop — and secret-shaped keys (`headers`, `token`,
+`authorization`, `x-api-key`, …) are refused at **any** nesting depth.
+URLs carrying user info (`user:pass@host`) are refused outright: Go's
+HTTP client would send that as Basic auth on every fetch, and the URL
+is persisted with the job (state, events, audit).
+
+**Finish semantics.** A URL import is a complete snapshot of the source,
+so the job finishes the target run by default (`finish_reason:
+implicit-batch`), exactly like a project-level batch upload. Pass
+`"finish": false` to keep the run live — for pipelines that import
+partial artifacts or several locations into one run and finish it
+explicitly at CI step end (`POST …/testruns/{id}/finish`).
+
+Scope: `imports:write` (mint a key for it — viewer keys cannot trigger
+server-side fetches).
+
+### SSRF posture (default: deny)
+
+Server-side fetches refuse private destinations (loopback, RFC1918,
+link-local incl. cloud metadata, ULA, IPv6-mapped forms) by default,
+re-check the resolved IP at dial time (DNS rebinding), and follow only
+same-host redirects. To import from an intranet artifact host, opt in:
+
+```toml
+# testorama.toml (boot) — or allow_private_hosts in config/imports.yaml (hot)
+[imports]
+allow_private_hosts = true
+```
+
+### Credentials (server-held, referenced by name)
+
+Private artifact hosts that need auth get a **named** credential in
+`config/imports.yaml` (0600 config dir — the secret surface; never
+testorama.toml, never the API):
+
+```yaml
+# config/imports.yaml
+credentials:
+  ci-artifacts:
+    bearer: ghp_your_token          # → Authorization: Bearer …
+  internal-reports:
+    headers:
+      X-Custom-Auth: s3cret-value   # sent verbatim on every fetch
+```
+
+Reference it by name: `{"url": "…", "credential": "ci-artifacts"}`. Raw
+secret values in a request body are a pointed `400` — scanned at any
+nesting depth — and so is any URL with embedded user info
+(`user:pass@host`): secrets never cross the API.
+
+## Size caps
+
+`[imports]` in testorama.toml (schema-documented, hot override for
+`allow_private_hosts` via imports.yaml): `max_file_mb` (64),
+`max_total_mb` (512), `max_files` (10000), `request_timeout` (`"30s"`),
+`max_attachment_mb` (0 = no attachment gate). Requests may **lower** the
+attachment gate (`max_attachment_bytes`), never raise it above the
+deployment ceiling. Over-cap files fail the import with a typed error —
+never a silent truncation.
+
+## Report snapshots
+
+`--include-report` / `"include_report": true` zips **exactly what the
+import fetched** (for static report hosts: the report tree the import
+exercised, including the browsable `index.html`) into content-addressed
+blob storage, registered for the run and linked as its `report_snapshot`
+— the run's report URL then serves the original report as-is, and the
+snapshot is GC-able through the run-file retention ladder. Concurrent
+snapshots of one run version-race safely (distinct `version` rows, no
+500s), and an over-cap snapshot fails the job with the typed size error
+immediately — never a silent truncation, never a stalled fetch.
+
+## Demo
+
+```sh
+cd internal/importfmt/testdata/report && python3 -m http.server 8123
+# then, from another terminal:
+testo upload --api-url http://127.0.0.1:8670 --project demo --testrun-ref report#1 \
+  http://127.0.0.1:8123/ --include-report
+```
+
+(Serve the fixture from its own directory so `index.html` answers at the
+root — the GH-Pages shape.)

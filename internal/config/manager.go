@@ -144,6 +144,10 @@ func (m *Manager) resolve() (*Snapshot, error) {
 		snap.Dir = dir
 	}
 	eff, sources := applyDir(m.env, snap.Dir)
+	eff = applyImportsDir(eff, snap.Dir)
+	if snap.Dir != nil && snap.Dir.Imports != nil && snap.Dir.Imports.AllowPrivateHosts != nil {
+		sources["imports.allow_private_hosts"] = "dir" // dir-only imports.yaml knob
+	}
 	snap.Eff, snap.Sources = eff, sources
 
 	// DB runtime overrides (top of the chain, "config.*" settings rows).
@@ -252,6 +256,21 @@ func applyDir(env *Config, dir *DirConfig) (*Config, map[string]string) {
 	return &eff, markDefaults(env, sources)
 }
 
+// applyImportsDir overlays imports.yaml (add-remote-import D3): the hot
+// knobs (allow_private_hosts — the caps stay TOML/boot) and the credential
+// store (dir-only by construction: no TOML fields, no env vars, never the
+// API). Runs for every dir snapshot, including dir.Base == nil — the
+// imports file is independent of testorama.yaml.
+func applyImportsDir(eff *Config, dir *DirConfig) *Config {
+	if dir == nil || dir.Imports == nil {
+		return eff
+	}
+	if dir.Imports.AllowPrivateHosts != nil {
+		eff.Imports.AllowPrivateHosts = *dir.Imports.AllowPrivateHosts
+	}
+	return eff
+}
+
 // markDefaults labels unset overlay keys with their lowest layer —
 // "file" when testorama.toml provided the value, "default" otherwise
 // (visibility for status/export; keys not in the map are simply not
@@ -276,7 +295,27 @@ func markDefaults(env *Config, sources map[string]string) map[string]string {
 			sources["auth.anonymous_read"] = "default"
 		}
 	}
+	// imports.* knobs (add-remote-import): no env vars; the file layer
+	// records them path-keyed, and applyDir below overlays the dir layer
+	// (imports.yaml) on top when the file did not set them.
+	for _, p := range importsKeyPaths {
+		if _, ok := sources[p]; !ok {
+			if env.FileSet[p] {
+				sources[p] = "file"
+			} else {
+				sources[p] = "default"
+			}
+		}
+	}
 	return sources
+}
+
+// importsKeyPaths are the overlay-relevant imports.* paths (file + dir
+// layers; env vars do not exist for them — credentials are dir-only).
+var importsKeyPaths = []string{
+	"imports.allow_private_hosts", "imports.max_attachment_mb",
+	"imports.max_file_mb", "imports.max_total_mb", "imports.max_files",
+	"imports.request_timeout",
 }
 
 // bootCriticalKeys are the overlay paths that only apply after restart.

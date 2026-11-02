@@ -23,16 +23,13 @@ var schemaUpdateGolden = flag.Bool("update-golden", false, "rewrite golden schem
 // schemaGoldenDir is the committed artifact directory at the repo root.
 var schemaGoldenDir = filepath.Join("..", "..", "schemas")
 
-// schemaFloatFiles are the artifacts `just config-schema` maintains:
-// the major float (the '#:schema' directive target), the minor float
-// and the dev-pointer latest — identical bytes while the current major
-// is current (design.md "All versions live in the repo"). Exact
-// snapshots (config.v{major.minor.patch}.json) are added by
-// `just release`, not by this test.
+// schemaFloatFiles are the artifacts `just config-schema` maintains —
+// under the alpha policy EXACTLY TWO: the major float (the '#:schema'
+// directive target) and the dev-pointer latest. No minor floats, no
+// release-tag snapshots (git history keeps every shipped state).
 func schemaFloatFiles() []string {
 	return []string{
 		filepath.Join(schemaGoldenDir, "config.v"+strconv.Itoa(SchemaMajor)+".json"),
-		filepath.Join(schemaGoldenDir, "config.v"+strconv.Itoa(SchemaMajor)+"."+strconv.Itoa(SchemaMinor)+".json"),
 		filepath.Join(schemaGoldenDir, "config.latest.json"),
 	}
 }
@@ -171,6 +168,7 @@ var hintValidators = map[string]func(string) error{
 	"ingest.heartbeat_timeout": validAdvertisedDuration,
 	"jobs.sweep_interval":      validAdvertisedDuration,
 	"jobs.export_job_ttl":      validAdvertisedDuration,
+	"imports.request_timeout":  validAdvertisedDuration,
 }
 
 // nonEmptyAdvertised mirrors the loader's empty-boot-value contract for
@@ -390,6 +388,12 @@ func TestSchemaDefaultsMirrorDefaultConfig(t *testing.T) {
 		"limits.max_file_mb":               c.Limits.MaxFileBytes >> 20,
 		"limits.max_multipart_parts":       c.Limits.MaxMultipartParts,
 		"limits.zip_bomb_factor":           c.Limits.ZipBombFactor,
+		"imports.allow_private_hosts":      c.Imports.AllowPrivateHosts,
+		"imports.max_attachment_mb":        c.Imports.MaxAttachmentBytes >> 20,
+		"imports.max_file_mb":              c.Imports.MaxFileBytes >> 20,
+		"imports.max_total_mb":             c.Imports.MaxTotalBytes >> 20,
+		"imports.max_files":                c.Imports.MaxFiles,
+		"imports.request_timeout":          c.Imports.RequestTimeout,
 	}
 	got := map[string]any{}
 	var walk func(obj map[string]any, prefix string)
@@ -469,10 +473,9 @@ func TestExportTOMLSchemaDirective(t *testing.T) {
 	}
 }
 
-// TestSchemaVersionNaming: float artifact names derive from the schema
-// constants — drift between the filename and the embedded
-// schema_version (which `just release` reads to name snapshots) would
-// misfile them.
+// TestSchemaVersionNaming: the schema surface is exactly the major
+// float + latest (alpha policy) — the directive URL pins the major
+// float and the embedded schema_version matches SchemaVersion().
 func TestSchemaVersionNaming(t *testing.T) {
 	if got, want := SchemaVersion(), "1.1.0"; got != want {
 		t.Fatalf("SchemaVersion() = %q, want %q (bump with intent — see schema.go)", got, want)

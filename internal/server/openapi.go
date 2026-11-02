@@ -67,6 +67,17 @@ func apiRoutes() []apiRoute {
 			Headers: []apiParam{{"X-Testrun-Ref", "external_ref of the testRun to resolve (also multipart form field or ?testrun_ref=)"}}},
 		{Method: "GET", Path: "/api/v1/uploads/{id}", Summary: "Upload batch status with per-file outcomes (agent acks)",
 			Tags: ingest, RespRef: "BatchView"},
+
+		// remote-import plane (add-remote-import): the server-side URL pull
+		// as a jobs-registry job (SSRF-guarded fetch, idempotent ingest,
+		// SSE import.progress), its status route, and the client-side
+		// report-snapshot upload lane.
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/remote-import", Summary: "Enqueue a server-side import of a published URL (archive / directory listing / Allure 2 report; {testRun} = external_ref). 202 + job id; progress on import.progress SSE events for project.<id> / testRun.<id>; private destinations refused by default (netguard); credentials referenced by NAME only",
+			Tags: []string{"imports"}, BodyRef: "RemoteImportBody", RespRef: "RemoteImportAccepted", Status: 202},
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/remote-import/{id}", Summary: "Remote-import job status: live state (queued/running/done/error with the import report), or the durable jobs-table/audit fallback after a restart (running/interrupted/done)",
+			Tags: []string{"imports"}, RespRef: "RemoteImportStatus"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/remote-import/snapshot", Summary: "Client-side --include-report lane: upload the zipped location as the testRun's report-snapshot artifact (staging write → content-addressed blob → ownership registry row → report_snapshot property link)",
+			Tags: []string{"imports"}, Binary: true, RespRef: "SnapshotAccepted", Status: 201},
 		{Method: "GET", Path: "/api/v1/health", Summary: "Liveness: DB reachability + disk alarm state", Tags: []string{"ops"}, RespRef: "Health"},
 
 		{Method: "GET", Path: "/api/v1/projects", Summary: "List projects", Tags: query, RespRef: "ProjectList",
@@ -287,6 +298,7 @@ func OpenAPIv1() ([]byte, error) {
 			map[string]any{"name": "triage", "description": "Defects, triage queue, mutes, prefill links (spec 12)"},
 			map[string]any{"name": "metrics", "description": "Metric history: registry, series, chart preferences (add-metric-history)"},
 			map[string]any{"name": "uploads", "description": "Resumable large-artifact uploads (tus 1.0.0 protocol mount, add-tus-uploads)"},
+			map[string]any{"name": "imports", "description": "Remote imports: server-side URL pull + report snapshots (add-remote-import)"},
 		},
 		"paths": buildPaths(),
 		"components": map[string]any{
@@ -517,6 +529,40 @@ func buildSchemas() map[string]any {
 		"BatchView": obj("Batch status with per-file outcomes", map[string]any{
 			"id": str("batch id"), "projectId": str(""), "testrunId": str(""), "createdAt": num(""),
 			"files": arr(obj("", map[string]any{"filename": str(""), "status": str(""), "version": num(""), "hash": str(""), "detail": str("")})),
+		}),
+		"RemoteImportBody": obj("Remote-import enqueue body (credentials are referenced by NAME — raw secret values are refused)", map[string]any{
+			"url":                  str("required: the published location — a zip/tar.gz archive, an HTTP directory listing, or an Allure 2 report root"),
+			"format":               str("force a format (bypasses sniffing): allure-results | allure2-report"),
+			"include_report":       boo("also snapshot the location as the testRun's report-snapshot artifact (zip → blob storage)"),
+			"max_attachment_bytes": num("attachment gate: oversized attachments skip + record, never fatal; may lower the deployment cap, never raise it (0/absent = deployment default)"),
+			"credential":           str("name of a server-held credential (imports.yaml in the config dir) — never a raw value"),
+		}, "url"),
+		"RemoteImportAccepted": obj("Import job accepted (202)", map[string]any{
+			"jobId": str("job id for the status route"), "status": str("queued"), "url": str("the imported URL"),
+			"testrunId": str("target testRun"), "statusUrl": str("GET path for job status"),
+			"events": str("SSE: import.progress frames on topics project.<id> / testRun.<id>"),
+		}),
+		"RemoteImportStatus": obj("Import job status (live in-memory state, or the durable jobs-table/audit fallback after a restart)", map[string]any{
+			"id": str("job id"), "url": str(""), "project": str(""), "format": str(""),
+			"status": str("queued | running | done | error | interrupted"), "phase": str("fetch | classify | import | ingest | snapshot | done | failed"),
+			"testrunId": str(""), "batchId": str(""), "snapshot": str("report-snapshot storage key when include_report landed"),
+			"createdAt": num("epoch ms"), "startedAt": num("epoch ms"), "endedAt": num("epoch ms"),
+			"report": obj("the final import report (phase done)", map[string]any{
+				"format": str(""), "files": num(""), "results": num(""), "attachments": num(""),
+				"skipped_attachments": arr(obj("gate skip", map[string]any{"name": str(""), "size": num(""), "limit": num("")})),
+				"warnings":            arr(str("")),
+			}),
+			"counts": obj("ingest outcomes", map[string]any{
+				"imported": num("stored files"), "deduped": num("identical re-uploads (idempotent upserts)"),
+				"quarantined": num("unparsable files quarantined server-side"),
+			}),
+			"error": obj("terminal error envelope", map[string]any{
+				"status": num(""), "code": str(""), "message": str(""),
+			}),
+		}),
+		"SnapshotAccepted": obj("Report snapshot stored (201)", map[string]any{
+			"testrunId": str(""), "snapshot": str("content-addressed storage key"), "hash": str("sha256 hex"),
+			"size": num("stored bytes"), "reportUrl": str("the run's report URL now serves this artifact"),
 		}),
 		"StorageDeleted": obj("Manual storage delete result", map[string]any{
 			"prefix": str("deleted key prefix"), "deleted": num("objects deleted"),
