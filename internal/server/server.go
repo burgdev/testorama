@@ -22,6 +22,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -63,6 +64,12 @@ type Server struct {
 	cfgMgr   *config.Manager   // config precedence + hot reload (optional)
 	trust    *auth.ProxyTrust  // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
 
+	// Template vars + run links (add-link-templates) — vars bind the
+	// settings DB (editable) with deployment locks winning; run links
+	// layer links.yaml (locked) over API-managed link_templates rows.
+	vars       *config.Vars
+	runLinksFn func() []map[string]any
+
 	// Triage/defects (spec 12, add-triage-defect) — wired below.
 	tri        *triage.Service  // queue/defects/mutes domain
 	triConsume *triage.Consumer // outbox tailer: match-on-ingest
@@ -83,6 +90,10 @@ type Server struct {
 	// tus resumable-upload plane (add-tus-uploads) — wired in tus.go;
 	// nil when staging construction failed (patterns answer 503).
 	tus *tusPlane
+
+	// State snapshots (add-state-snapshots) — wired in routes_snapshot.go;
+	// the debounced job rides the ops registry (EnsureJob lane).
+	snap *snapshotPlane
 
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
@@ -174,9 +185,15 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		})
 	}
 	s.initAuth()
+	// Template vars + run link templates (add-link-templates): a broken
+	// TESTORAMA_VARS_FILE disables the locked layer loudly (payload
+	// carries the error) — the editable surface keeps serving.
+	s.vars = config.NewVars(d, os.Getenv, s.settingsAuditHook)
+	s.runLinksFn = s.buildRunLinksFn(opts)
 	s.initTriage(opts)
 	s.initVersioning()
 	s.initTus()
+	s.initSnapshot()
 	s.routes()
 	// Job registry (spec 09): worker-role processes own the recurring
 	// maintenance behind DB leases (jobs.go). Tests control the loop's
@@ -191,6 +208,9 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		// default 24h TTL — tus.go). EnsureJob is the post-Start lane: the
 		// ops package's static table belongs to a parallel slice.
 		s.registerTusJanitor(jobsCtx)
+		// Debounced state-snapshot writer (add-state-snapshots): same
+		// EnsureJob lane, DB lease = single writer across worker processes.
+		s.registerSnapshotJob(jobsCtx)
 	}
 	return s
 }
@@ -279,12 +299,14 @@ func (s *Server) routes() {
 	s.routesQuery(m)
 	s.routesLive(m)
 	s.routesAdmin(m)
+	s.routesTemplates(m)
 	s.routesTriage(m)
 	s.routesObs(m)
 	s.routesReports(m)
 	s.routesUI(m)
 	s.routesMetrics(m)
 	s.routesTus(m)
+	s.routesSnapshot(m)
 }
 
 // storageScheme extracts the backend name for metric labels

@@ -88,6 +88,21 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun("report")),     // report viewer status (add-reports)
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, proj("uploads")),
 
+		// tus resumable-upload plane (add-tus-uploads): the whole protocol
+		// mount — creation, per-upload HEAD/PATCH/DELETE, OPTIONS discovery
+		// — carries the testruns:write scope. It is an upload plane: even
+		// HEAD (offset queries mid-resume) is a write-session operation, and
+		// viewer keys must not resume or probe another session's upload.
+		// The {id} here is the server-issued tus id (one opaque segment —
+		// the server wrapper rejects anything but server-shaped ids before
+		// tusd's filestore ever joins it into a path).
+		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("attachments", "upload")),
+		spSegs(http.MethodHead, Scope{"testruns", "write"}, KindProject, testRun("attachments", "upload", pID)),
+		spSegs(http.MethodPatch, Scope{"testruns", "write"}, KindProject, testRun("attachments", "upload", pID)),
+		spSegs(http.MethodDelete, Scope{"testruns", "write"}, KindProject, testRun("attachments", "upload", pID)),
+		spSegs(http.MethodOptions, Scope{"testruns", "write"}, KindProject, testRun("attachments", "upload")),
+		spSegs(http.MethodOptions, Scope{"testruns", "write"}, KindProject, testRun("attachments", "upload", pID)),
+
 		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases")),
 		spSegs(http.MethodGet, Scope{"testcases", "read"}, KindProject, proj("testcases", "{case}", "results")),
 		spSegs(http.MethodGet, Scope{"properties", "read"}, KindProject, proj("properties")),
@@ -102,6 +117,12 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"metrics", "read"}, KindProject, proj("metrics", "series")),
 		spSegs(http.MethodGet, Scope{"metrics", "read"}, KindProject, proj("metrics", "{name}", "chart")),
 		spSegs(http.MethodPut, Scope{"metrics", "write"}, KindProject, proj("metrics", "{name}", "chart")),
+
+		// state snapshots (add-state-snapshots): export reads the project's
+		// full human state (triager scale — read:* covers it); import
+		// rewrites it (admin scale — mint an explicit snapshots:write key).
+		spSegs(http.MethodGet, Scope{"snapshots", "read"}, KindProject, proj("snapshot")),
+		spSegs(http.MethodPost, Scope{"snapshots", "write"}, KindProject, proj("snapshot", "import")),
 
 		// triage surface (spec 12) — triager role: read:* + defects:write +
 		// triage:write + mutes:write; viewer covers the reads via read:*
@@ -149,6 +170,17 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "admin", "config", "export"),
 		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "admin", "config", "status"),
 		sp(http.MethodPost, Scope{"config", "write"}, KindGlobal, "api", "v1", "admin", "config", "reload"),
+
+		// template vars + run link templates (add-link-templates) — the
+		// config surface: deployment-locked entries refuse writes (409),
+		// secrets never template. Preview renders read-only → config:read.
+		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "vars"),
+		sp(http.MethodPut, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "vars"),
+		sp(http.MethodDelete, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "vars", "{name}"),
+		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "links"),
+		sp(http.MethodPut, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "links"),
+		sp(http.MethodDelete, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "links", "{name}"),
+		sp(http.MethodPost, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "links", "preview"),
 
 		// observability surface (spec 11) — admin detail; /metrics and the
 		// health probes live OUTSIDE /api/v1 and auth there is scrape-token

@@ -1,0 +1,352 @@
+package snapshot
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/burgdev/testorama/internal/db"
+)
+
+// Serializer reads the snapshot sections from the database. It is the
+// single source of truth for both write lanes — the debounced job and the
+// explicit export API/CLI serialize through the same code.
+type Serializer struct {
+	d        *db.DB
+	patterns func(project string) []PatternRule // resolved config view (nil = no rules)
+	now      func() time.Time
+	maxFilt  int
+	maxDef   int
+}
+
+// SerializerOptions tunes the serializer (tests lower the caps and pin
+// the clock; production uses the defaults).
+type SerializerOptions struct {
+	Patterns   func(project string) []PatternRule
+	Now        func() time.Time
+	MaxFilters int
+	MaxDefects int
+}
+
+// NewSerializer binds the section readers. d must be migrated.
+func NewSerializer(d *db.DB, opts SerializerOptions) *Serializer {
+	s := &Serializer{d: d, patterns: opts.Patterns, now: opts.Now,
+		maxFilt: opts.MaxFilters, maxDef: opts.MaxDefects}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.maxFilt <= 0 {
+		s.maxFilt = MaxFilters
+	}
+	if s.maxDef <= 0 {
+		s.maxDef = MaxDefects
+	}
+	return s
+}
+
+// Serialize reads every section for one project and enforces the size
+// caps (an over-cap section fails the whole export — see ErrTooLarge).
+func (s *Serializer) Serialize(ctx context.Context, project string) (*Snapshot, error) {
+	sec := Sections{}
+	var err error
+	if sec.Settings, err = s.readSettings(ctx); err != nil {
+		return nil, err
+	}
+	sec.Patterns = s.readPatterns(project)
+	if sec.Windows, err = s.readWindows(ctx, project); err != nil {
+		return nil, err
+	}
+	if sec.Defects, err = s.readDefects(ctx, project); err != nil {
+		return nil, err
+	}
+	if sec.Mutes, err = s.readMutes(ctx, project); err != nil {
+		return nil, err
+	}
+	if sec.Filters, err = s.readFilters(ctx, project); err != nil {
+		return nil, err
+	}
+	if sec.PluginState, err = s.readPluginState(ctx); err != nil {
+		return nil, err
+	}
+	if n := len(sec.Filters.Filters); n > s.maxFilt {
+		return nil, &ErrTooLarge{Section: "filters", Count: n, Cap: s.maxFilt}
+	}
+	if n := len(sec.Defects.Defects); n > s.maxDef {
+		return nil, &ErrTooLarge{Section: "defects", Count: n, Cap: s.maxDef}
+	}
+	return &Snapshot{
+		Kind:          Kind,
+		SchemaVersion: CurrentSchemaVersion,
+		Project:       project,
+		CreatedAt:     s.now().UnixMilli(),
+		Sections:      sec,
+	}, nil
+}
+
+// --- section readers -----------------------------------------------------------
+
+// readSettings reads every NON-SECRET settings row. Secret rows (and the
+// api_keys/users/sessions tables) are never read here — exclusion by
+// construction, pinned by TestSerializeExcludesSecrets.
+func (s *Serializer) readSettings(ctx context.Context) (SettingsSection, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT name, value, updated_at, updated_by FROM settings WHERE secret = 0 ORDER BY name`))
+	if err != nil {
+		return SettingsSection{}, fmt.Errorf("snapshot: read settings: %w", err)
+	}
+	defer rows.Close()
+	out := SettingsSection{Rows: []SettingRow{}}
+	for rows.Next() {
+		var r SettingRow
+		if err := rows.Scan(&r.Name, &r.Value, &r.UpdatedAt, &r.UpdatedBy); err != nil {
+			return SettingsSection{}, fmt.Errorf("snapshot: scan settings: %w", err)
+		}
+		out.Rows = append(out.Rows, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Serializer) readPatterns(project string) PatternsSection {
+	sec := PatternsSection{Rules: []PatternRule{}}
+	if s.patterns == nil {
+		return sec
+	}
+	for _, r := range s.patterns(project) {
+		sec.Rules = append(sec.Rules, PatternRule(r))
+	}
+	return sec
+}
+
+func (s *Serializer) readWindows(ctx context.Context, project string) (WindowsSection, error) {
+	var wt, wd int
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT window_testruns, window_days FROM case_window_config WHERE project_id = ?`), project).Scan(&wt, &wd)
+	if err == sql.ErrNoRows {
+		return WindowsSection{}, nil
+	}
+	if err != nil {
+		return WindowsSection{}, fmt.Errorf("snapshot: read case window: %w", err)
+	}
+	return WindowsSection{Set: true, WindowTestruns: wt, WindowDays: wd}, nil
+}
+
+func (s *Serializer) readDefects(ctx context.Context, project string) (DefectsSection, error) {
+	out := DefectsSection{Defects: []DefectRow{}, Links: []DefectLinkRow{}, Scopes: []DefectScopeRow{}}
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
+		SELECT id, title, state, category, created_by, created_at, updated_at,
+		       fingerprint, message, fixed_at, verified_at, occurrences, last_occurrence_at
+		FROM defects WHERE project_id = ? ORDER BY created_at, id`), project)
+	if err != nil {
+		return out, fmt.Errorf("snapshot: read defects: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			d        DefectRow
+			fixed    sql.NullInt64
+			verified sql.NullInt64
+			lastOcc  sql.NullInt64
+		)
+		if err := rows.Scan(&d.ID, &d.Title, &d.State, &d.Category, &d.CreatedBy, &d.CreatedAt,
+			&d.UpdatedAt, &d.Fingerprint, &d.Message, &fixed, &verified,
+			&d.Occurrences, &lastOcc); err != nil {
+			return out, fmt.Errorf("snapshot: scan defects: %w", err)
+		}
+		if fixed.Valid {
+			d.FixedAt = &fixed.Int64
+		}
+		if verified.Valid {
+			d.VerifiedAt = &verified.Int64
+		}
+		if lastOcc.Valid {
+			d.LastOccurrenceAt = &lastOcc.Int64
+		}
+		out.Defects = append(out.Defects, d)
+	}
+	if err := rows.Err(); err != nil {
+		return out, fmt.Errorf("snapshot: defects rows: %w", err)
+	}
+	lrows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
+		SELECT l.defect_id, l.case_id, l.created_at
+		FROM defect_links l JOIN defects d ON d.id = l.defect_id
+		WHERE d.project_id = ? ORDER BY l.created_at, l.defect_id, l.case_id`), project)
+	if err != nil {
+		return out, fmt.Errorf("snapshot: read defect links: %w", err)
+	}
+	defer lrows.Close()
+	for lrows.Next() {
+		var l DefectLinkRow
+		if err := lrows.Scan(&l.DefectID, &l.CaseID, &l.CreatedAt); err != nil {
+			return out, fmt.Errorf("snapshot: scan defect links: %w", err)
+		}
+		out.Links = append(out.Links, l)
+	}
+	if err := lrows.Err(); err != nil {
+		return out, fmt.Errorf("snapshot: defect links rows: %w", err)
+	}
+	srows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
+		SELECT sc.id, sc.defect_id, sc.scope_type, sc.scope_value
+		FROM defect_scopes sc JOIN defects d ON d.id = sc.defect_id
+		WHERE d.project_id = ? ORDER BY sc.id`), project)
+	if err != nil {
+		return out, fmt.Errorf("snapshot: read defect scopes: %w", err)
+	}
+	defer srows.Close()
+	for srows.Next() {
+		var sc DefectScopeRow
+		if err := srows.Scan(&sc.ID, &sc.DefectID, &sc.ScopeType, &sc.ScopeValue); err != nil {
+			return out, fmt.Errorf("snapshot: scan defect scopes: %w", err)
+		}
+		out.Scopes = append(out.Scopes, sc)
+	}
+	return out, srows.Err()
+}
+
+func (s *Serializer) readMutes(ctx context.Context, project string) (MutesSection, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
+		SELECT id, case_id, scope, reason, defect_id, created_by, until, created_at
+		FROM mutes WHERE project_id = ? ORDER BY created_at, id`), project)
+	if err != nil {
+		return MutesSection{}, fmt.Errorf("snapshot: read mutes: %w", err)
+	}
+	defer rows.Close()
+	out := MutesSection{Mutes: []MuteRow{}}
+	for rows.Next() {
+		var (
+			m     MuteRow
+			until sql.NullInt64
+		)
+		if err := rows.Scan(&m.ID, &m.CaseID, &m.Scope, &m.Reason, &m.DefectID,
+			&m.CreatedBy, &until, &m.CreatedAt); err != nil {
+			return MutesSection{}, fmt.Errorf("snapshot: scan mutes: %w", err)
+		}
+		if until.Valid {
+			m.Until = &until.Int64
+		}
+		out.Mutes = append(out.Mutes, m)
+	}
+	return out, rows.Err()
+}
+
+func (s *Serializer) readFilters(ctx context.Context, project string) (FiltersSection, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
+		SELECT id, name, filter, description, favorite, created_at, updated_at
+		FROM saved_filters WHERE project_id = ? ORDER BY created_at, id`), project)
+	if err != nil {
+		return FiltersSection{}, fmt.Errorf("snapshot: read filters: %w", err)
+	}
+	defer rows.Close()
+	out := FiltersSection{Filters: []FilterRow{}}
+	for rows.Next() {
+		var f FilterRow
+		if err := rows.Scan(&f.ID, &f.Name, &f.Filter, &f.Description, &f.Favorite,
+			&f.CreatedAt, &f.UpdatedAt); err != nil {
+			return FiltersSection{}, fmt.Errorf("snapshot: scan filters: %w", err)
+		}
+		out.Filters = append(out.Filters, f)
+	}
+	return out, rows.Err()
+}
+
+// readPluginState reads the whole plugin key/value plane (global table,
+// shared by every project snapshot — the plugin surface owns no secrets).
+func (s *Serializer) readPluginState(ctx context.Context) (PluginStateSection, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT plugin, key, value, updated_at FROM plugin_state ORDER BY plugin, key`))
+	if err != nil {
+		return PluginStateSection{}, fmt.Errorf("snapshot: read plugin_state: %w", err)
+	}
+	defer rows.Close()
+	out := PluginStateSection{Entries: []PluginStateRow{}}
+	for rows.Next() {
+		var p PluginStateRow
+		if err := rows.Scan(&p.Plugin, &p.Key, &p.Value, &p.UpdatedAt); err != nil {
+			return PluginStateSection{}, fmt.Errorf("snapshot: scan plugin_state: %w", err)
+		}
+		out.Entries = append(out.Entries, p)
+	}
+	return out, rows.Err()
+}
+
+// --- dirty fingerprint ---------------------------------------------------------
+
+// CheapFingerprint is the debounced job's poll signal: a hash over cheap
+// aggregates (row counts + max timestamps + the window values) of every
+// snapshotted table for one project. Any mutation — insert, update,
+// DELETE (count drops) — moves it, without coupling to audit action names
+// or outbox event types. It is a dirty signal only: the write path
+// re-checks the full content hash before spending a version.
+func (s *Serializer) CheapFingerprint(ctx context.Context, project string) (string, error) {
+	q := func(query string, args ...any) (string, error) {
+		var v sql.NullString
+		if err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(query), args...).Scan(&v); err != nil {
+			return "", err
+		}
+		if !v.Valid {
+			return "<null>", nil
+		}
+		return v.String, nil
+	}
+	parts := make([]string, 0, 8)
+	add := func(label, query string, args ...any) error {
+		v, err := q(query, args...)
+		if err != nil {
+			return fmt.Errorf("snapshot: fingerprint %s: %w", label, err)
+		}
+		parts = append(parts, label+"="+v)
+		return nil
+	}
+	steps := []struct {
+		label string
+		query string
+		args  []any
+	}{
+		{"settings", `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), 0) FROM settings WHERE secret = 0`, nil},
+		{"windows", `SELECT COUNT(*) || ':' || COALESCE(MAX(window_testruns), -1) || ':' || COALESCE(MAX(window_days), -1) FROM case_window_config WHERE project_id = ?`, []any{project}},
+		{"defects", `SELECT COUNT(*) || ':' || COALESCE(MAX(created_at), 0) || ':' || COALESCE(MAX(updated_at), 0) || ':' || COALESCE(MAX(fixed_at), 0) || ':' || COALESCE(MAX(verified_at), 0) FROM defects WHERE project_id = ?`, []any{project}},
+		{"links", `SELECT COUNT(*) || ':' || COALESCE(MAX(l.created_at), 0) FROM defect_links l JOIN defects d ON d.id = l.defect_id WHERE d.project_id = ?`, []any{project}},
+		{"scopes", `SELECT COUNT(*) FROM defect_scopes sc JOIN defects d ON d.id = sc.defect_id WHERE d.project_id = ?`, []any{project}},
+		{"mutes", `SELECT COUNT(*) || ':' || COALESCE(MAX(created_at), 0) FROM mutes WHERE project_id = ?`, []any{project}},
+		{"filters", `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), 0) FROM saved_filters WHERE project_id = ?`, []any{project}},
+		{"plugin_state", `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), 0) FROM plugin_state`, nil},
+	}
+	for _, st := range steps {
+		if err := add(st.label, st.query, st.args...); err != nil {
+			return "", err
+		}
+	}
+	// Patterns come from the config dir, not the DB — include them so a
+	// config-dir rule change still bumps the fingerprint while serving.
+	if s.patterns != nil {
+		var b strings.Builder
+		for _, r := range s.patterns(project) {
+			fmt.Fprintf(&b, "%s|%t|%d;", r.Pattern, r.Keep, r.PurgeAfterDays)
+		}
+		parts = append(parts, "patterns="+b.String())
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// Projects lists snapshot-eligible projects (every project — the
+// debounced job snapshots them all).
+func Projects(ctx context.Context, d *db.DB) ([]string, error) {
+	rows, err := d.Read.QueryContext(ctx, d.Rebind(`SELECT id FROM projects ORDER BY id`))
+	if err != nil {
+		return nil, fmt.Errorf("snapshot: list projects: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("snapshot: scan project: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
