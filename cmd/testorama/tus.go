@@ -636,7 +636,7 @@ func resolveTestRun(ctx context.Context, cl *client, project, ref, title string)
 	err := retry(ctx, 5, time.Second, func() error {
 		var data []byte
 		var err error
-		status, data, err = cl.callRawStatus(ctx, "POST",
+		status, data, err = cl.CallRawStatus(ctx, "POST",
 			"/api/v1/projects/"+url.PathEscape(project)+"/testruns",
 			"application/json", strings.NewReader(string(body)), nil)
 		if err == nil {

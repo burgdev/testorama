@@ -43,6 +43,7 @@ nav = [
     { "Configure link templates" = "how-to/link-templates.md" },
     { "Publish from CI" = "how-to/ci-upload.md" },
     { "Use the CLI" = "how-to/cli.md" },
+    { "Connect LLM agents (MCP)" = "how-to/mcp.md" },
     { "Configure the server" = "how-to/configure-server.md" },
     { "Configure with testorama.toml" = "how-to/configuration.md" },
     { "Back up and restore" = "how-to/backup-restore.md" },

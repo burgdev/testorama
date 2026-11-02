@@ -239,7 +239,7 @@ func (a *agent) prepare(ctx context.Context) error {
 	if err := retry(ctx, 5, time.Second, func() error {
 		var data []byte
 		var err error
-		status, data, err = a.cl.callRawStatus(ctx, "POST",
+		status, data, err = a.cl.CallRawStatus(ctx, "POST",
 			"/api/v1/projects/"+url.PathEscape(a.project)+"/testruns",
 			"application/json", bytes.NewReader(body), nil)
 		if err == nil {
@@ -274,7 +274,7 @@ func (a *agent) prepare(ctx context.Context) error {
 	// lane journals upload locations for cross-process resume).
 	if a.tusThreshold > 0 {
 		a.tus = &tusLane{
-			base: a.cl.base, apiKey: a.cl.apiKey, project: a.project,
+			base: a.cl.Base(), apiKey: a.cl.APIKey(), project: a.project,
 			testRunID: lv.ID, pg: a.pg, journal: a.journal,
 			tty: a.pg.format != "json" && cliTTY(os.Stdout),
 		}
@@ -397,7 +397,7 @@ func (a *agent) loop(ctx context.Context) error {
 // heartbeatOnce posts one liveness beat (the loop's ticker and the
 // long-transfer side heartbeater share it).
 func (a *agent) heartbeatOnce(ctx context.Context) {
-	if err := a.cl.callBytes(ctx, "POST", a.testRunPath("/heartbeat"), "", nil, nil, nil); err != nil {
+	if err := a.cl.CallBytes(ctx, "POST", a.testRunPath("/heartbeat"), "", nil, nil, nil); err != nil {
 		a.pg.event("warn", "message", "heartbeat failed: "+err.Error())
 		return
 	}
@@ -586,7 +586,7 @@ func (a *agent) postBatch(ctx context.Context, files []string) (*batchResult, er
 	}
 	var res batchResult
 	rerr := retry(ctx, 6, 500*time.Millisecond, func() error {
-		return a.cl.callBytes(ctx, "POST", a.testRunPath("/uploads"),
+		return a.cl.CallBytes(ctx, "POST", a.testRunPath("/uploads"),
 			"application/zip", data, &res, nil)
 	})
 	if rerr != nil {
@@ -762,7 +762,7 @@ func (a *agent) postJournalBatch(ctx context.Context, files []string) (*batchRes
 	}
 	var res batchResult
 	if err := retry(ctx, 3, time.Second, func() error {
-		return a.cl.callBytes(ctx, "POST", a.testRunPath("/uploads"),
+		return a.cl.CallBytes(ctx, "POST", a.testRunPath("/uploads"),
 			"application/zip", data, &res, nil)
 	}); err != nil {
 		return nil, err
@@ -783,7 +783,7 @@ func (a *agent) finishWith(ctx context.Context, exec map[string]any, statusHint 
 	body, _ := json.Marshal(map[string]any{"executor": exec, "status": statusHint})
 	var lv testRunView
 	err := retry(ctx, 5, time.Second, func() error {
-		return a.cl.callBytes(ctx, "POST", a.testRunPath("/finish"),
+		return a.cl.CallBytes(ctx, "POST", a.testRunPath("/finish"),
 			"application/json", body, &lv, nil)
 	})
 	if err != nil {

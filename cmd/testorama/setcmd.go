@@ -98,7 +98,7 @@ func setChartCmd(args []string) error {
 
 	body := mustJSON(map[string]any{"query": json.RawMessage(query), "option": opt})
 	var stored json.RawMessage
-	raw, err := o.env.cl.callBytesRaw(ctx, "PUT",
+	raw, err := o.env.cl.CallBytesRaw(ctx, "PUT",
 		o.env.pathOf("/metrics/"+url.PathEscape(name)+"/chart", nil),
 		"application/json", body, &stored, o.env.jsonOut, nil)
 	if err != nil {
@@ -183,7 +183,7 @@ func setDimsCmd(args []string) error {
 	}
 	body := mustJSON(map[string]any{"mode": mode, "dims": dims})
 	var out json.RawMessage
-	raw, err := o.env.cl.callBytesRaw(ctx, "PUT", o.env.pathOf("/metrics/settings", nil),
+	raw, err := o.env.cl.CallBytesRaw(ctx, "PUT", o.env.pathOf("/metrics/settings", nil),
 		"application/json", body, &out, o.env.jsonOut, nil)
 	if err != nil {
 		return err
@@ -488,7 +488,7 @@ func setDefectCmd(args []string) error {
 	}
 	var raw []byte
 	var err error
-	raw, err = o.env.cl.callBytesRaw(ctx, "POST",
+	raw, err = o.env.cl.CallBytesRaw(ctx, "POST",
 		o.env.pathOf("/defects/"+url.PathEscape(fs.Arg(0))+"/transition", nil),
 		"application/json", mustJSON(body), nil, o.env.jsonOut, nil)
 	if err != nil {

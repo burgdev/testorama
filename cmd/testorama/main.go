@@ -48,7 +48,7 @@ func main() {
 	if cfgPath != "" {
 		config.SetExplicitConfigFile(cfgPath)
 	}
-	// Top level (12 visible commands; add-cli-restructure): the ci family
+	// Top level (13 visible commands; add-cli-restructure + add-mcp-server): the ci family
 	// stays flat (run/watch/upload — grouping would kill `testo run`
 	// brevity), reads group under test/defect/triage, settings under set,
 	// ops under admin. Every previous flat spelling below the marker is a
@@ -71,6 +71,8 @@ func main() {
 		err = setGroupCmd(args[1:])
 	case "serve":
 		err = serve(args[1:])
+	case "mcp":
+		err = mcpCmd(args[1:])
 	case "config":
 		err = configCmd(args[1:])
 	case "admin":
@@ -247,6 +249,8 @@ section set & admin
 section server & misc
   serve [--addr ADDR] [--insecure]       run the HTTP server (default loopback, random port;
                                           the bound URL is logged at boot)
+  mcp                                   run the stdio MCP server for LLM agents (12 tools
+                                          + failure-analysis prompt; docs/how-to/mcp.md)
   config export|import                   write / validate the effective configuration
   version                                print version
   help [<group>]                         this overview; <group> -h shows full flags + examples

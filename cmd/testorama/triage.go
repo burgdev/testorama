@@ -113,7 +113,7 @@ func (o *triageActionOpts) runAction(ctx context.Context, verb, id string) error
 	if o.note != "" {
 		body["note"] = o.note
 	}
-	raw, err := o.env.cl.callBytesRaw(ctx, "POST",
+	raw, err := o.env.cl.CallBytesRaw(ctx, "POST",
 		o.env.pathOf("/triage/queue/"+url.PathEscape(id)+"/"+verb, nil),
 		"application/json", mustJSON(body), nil, o.env.jsonOut, nil)
 	if err != nil {
@@ -211,7 +211,7 @@ func testoMuteCmd(args []string) error {
 	var created struct {
 		Data []muteView `json:"data"`
 	}
-	raw, err := o.env.cl.callBytesRaw(ctx, "POST", o.env.pathOf("/mutes", nil),
+	raw, err := o.env.cl.CallBytesRaw(ctx, "POST", o.env.pathOf("/mutes", nil),
 		"application/json", mustJSON(body), &created, o.env.jsonOut, nil)
 	if err != nil {
 		return err
@@ -272,7 +272,7 @@ func testoUnmuteCmd(args []string) error {
 	q := url.Values{}
 	q.Set("case", c.ID)
 	var active muteList
-	if err := o.env.cl.call(ctx, "GET", o.env.pathOf("/mutes", q), "", nil, &active, nil); err != nil {
+	if err := o.env.cl.Call(ctx, "GET", o.env.pathOf("/mutes", q), "", nil, &active, nil); err != nil {
 		return err
 	}
 	if len(active.Data) == 0 {
@@ -285,7 +285,7 @@ func testoUnmuteCmd(args []string) error {
 	}
 	ids := make([]string, 0, len(active.Data))
 	for _, m := range active.Data {
-		if err := o.env.cl.call(ctx, "DELETE", o.env.pathOf("/mutes/"+url.PathEscape(m.ID), nil), "", nil, nil, nil); err != nil {
+		if err := o.env.cl.Call(ctx, "DELETE", o.env.pathOf("/mutes/"+url.PathEscape(m.ID), nil), "", nil, nil, nil); err != nil {
 			return fmt.Errorf("testo triage unmute: %w", err)
 		}
 		ids = append(ids, m.ID)

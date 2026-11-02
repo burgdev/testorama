@@ -121,7 +121,7 @@ func publishCmd(args []string) error {
 		if errBody != nil {
 			return errBody
 		}
-		return cl.call(ctx, "POST", path, "application/zip", body, &res,
+		return cl.Call(ctx, "POST", path, "application/zip", body, &res,
 			map[string]string{"X-Testrun-Ref": *testRunRef})
 	})
 	if *format != "json" {
@@ -339,7 +339,7 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 		return jerr
 	}
 	lane := &tusLane{
-		base: cl.base, apiKey: cl.apiKey, project: project, testRunID: lv.ID,
+		base: cl.Base(), apiKey: cl.APIKey(), project: project, testRunID: lv.ID,
 		pg: pg, journal: jr, tty: format != "json" && cliTTY(os.Stdout),
 		retries: retries, // --retries governs the tus attempt budget too (review fix)
 	}
@@ -358,7 +358,7 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 		var zipped []string
 		perr := retry(ctx, retries, time.Second, func() error {
 			zs := zipSelectedStream(ctx, root, present, reportURL)
-			err := cl.call(ctx, "POST", upPath, "application/zip", zs, &res, nil)
+			err := cl.Call(ctx, "POST", upPath, "application/zip", zs, &res, nil)
 			zipped = zs.finish(err)
 			return err
 		})
@@ -396,7 +396,7 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	// interval from tusHeartbeatInterval (env TESTORAMA_TUS_HEARTBEAT,
 	// default 60s — watch/run reuse their --heartbeat flag instead).
 	beat := func(bctx context.Context) {
-		if err := cl.callBytes(bctx, "POST",
+		if err := cl.CallBytes(bctx, "POST",
 			"/api/v1/projects/"+url.PathEscape(project)+
 				"/testruns/"+url.PathEscape(lv.ID)+"/heartbeat",
 			"", nil, nil, nil); err != nil {
@@ -431,7 +431,7 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	fbody, _ := json.Marshal(map[string]any{"executor": executorFromEnv()})
 	var fin testRunView
 	if ferr := retry(ctx, 5, time.Second, func() error {
-		return cl.callBytes(ctx, "POST",
+		return cl.CallBytes(ctx, "POST",
 			"/api/v1/projects/"+url.PathEscape(project)+
 				"/testruns/"+url.PathEscape(lv.ID)+"/finish",
 			"application/json", fbody, &fin, nil)

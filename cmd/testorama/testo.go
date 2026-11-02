@@ -103,9 +103,9 @@ func (e *testoEnv) finish() error {
 // --json passthrough, otherwise it decodes into out.
 func (e *testoEnv) get(ctx context.Context, path string, out any, raw bool) ([]byte, error) {
 	if raw {
-		return e.cl.callRaw(ctx, "GET", path, "", nil, nil)
+		return e.cl.CallRaw(ctx, "GET", path, "", nil, nil)
 	}
-	if err := e.cl.call(ctx, "GET", path, "", nil, out, nil); err != nil {
+	if err := e.cl.Call(ctx, "GET", path, "", nil, out, nil); err != nil {
 		return nil, err
 	}
 	return nil, nil
@@ -458,7 +458,7 @@ func (e *testoEnv) resolveCase(ctx context.Context, name string) (caseSummary, e
 		q := url.Values{}
 		q.Set("filter", field+"=="+rsqlValue(name))
 		q.Set("limit", "5")
-		if err := e.cl.call(ctx, "GET", e.pathOf("/testcases", q), "", nil, &list, nil); err != nil {
+		if err := e.cl.Call(ctx, "GET", e.pathOf("/testcases", q), "", nil, &list, nil); err != nil {
 			return caseSummary{}, err
 		}
 		if len(list.Data) == 1 {

@@ -15,6 +15,12 @@ against the current `main` binary. Start with the
 - [Inspect uploads and health](seed-and-inspect.md) — batch status, file
   download via `/files/{ref}`, the health endpoint, quarantine semantics
 
+## Agent tooling
+
+- [Connect LLM agents (MCP)](mcp.md) — `testo mcp`: typed tools over the
+  query/triage/report/metrics surfaces for MCP clients (Claude Desktop,
+  coding agents), scoped by the same API keys as the CLI
+
 ## Operations
 
 - [Configure the server](configure-server.md) — every `TESTORAMA_*` env knob:
