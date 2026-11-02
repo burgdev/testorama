@@ -167,6 +167,15 @@ func Upload(args []string) error {
 
 	cl := newClient(resolvedURL, *apiKey, *timeout)
 
+	// URL imports render ONE in-place progress line (elapsed · ↓ fetched
+	// · ↑ uploaded — progress.go); local-dir uploads keep plain output.
+	var pl *progressLine
+	if srcURL != "" {
+		pl = newProgressLine(os.Stderr)
+		defer pl.end()
+	}
+	spoolBytes := int64(0)
+
 	var snap URLSnapshot // held open for --include-report
 	root := ""
 	if srcURL != "" {
@@ -181,6 +190,15 @@ func Upload(args []string) error {
 		var err error
 		snap, root, err = FetchURLSource(ctx, srcURL, *importFormat, gate, *maxFiles, maxTotalB, reqHeaders, *includeReport,
 			func(f string, a ...any) {
+				if pl != nil && len(f) >= 8 && f[:8] == "fetched " {
+					if n, b := parseFetched(fmt.Sprintf(f, a...)); n > 0 {
+						pl.fetched(n, b)
+					}
+					return
+				}
+				if pl != nil {
+					pl.newline()
+				}
 				fmt.Fprintf(os.Stderr, "testorama upload: "+f+"\n", a...)
 			})
 		if err != nil {
@@ -188,6 +206,10 @@ func Upload(args []string) error {
 		}
 		if snap != nil {
 			defer snap.Close()
+		}
+		if pl != nil {
+			spoolBytes = dirBytes(root)
+			pl.uploadPhase(spoolBytes)
 		}
 	} else {
 		var err error
@@ -216,6 +238,9 @@ func Upload(args []string) error {
 				return fmt.Errorf("upload: report snapshot: %w", serr)
 			}
 		}
+		if err == nil && pl != nil {
+			pl.uploaded(spoolBytes)
+		}
 		return err
 	}
 	if _, err := publishBatchLane(ctx, cl, root, proj, ref, uploadTitle,
@@ -226,6 +251,9 @@ func Upload(args []string) error {
 		if serr := snap.Upload(ctx, cl, proj, ref, *format); serr != nil {
 			return fmt.Errorf("upload: report snapshot: %w", serr)
 		}
+	}
+	if pl != nil {
+		pl.uploaded(spoolBytes)
 	}
 	return nil
 }

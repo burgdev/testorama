@@ -1,0 +1,219 @@
+package commands
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/burgdev/testorama/internal/units"
+)
+
+// progressLine renders ONE in-place console line tracking a URL import:
+//
+//	⠋ 3m12s  ↓ 19,600 files (108.1 MB)  ·  ↑ 96.4/108.1 MB
+//
+// elapsed · download counters · upload counters, always the same line.
+// On a TTY it rewrites in place (\r\x1b[2K — identical styled and
+// nostyle, no charm dependency) with a 1s ticker so the clock advances
+// between file callbacks; on a non-TTY it prints sparsely (every 5000th
+// file / phase flips) so logs stay greppable. ↑ appears once the upload
+// phase starts (totals from the spool walk; unknown totals render as a
+// bare counter). The import's summary meta line reports final counts.
+//
+// v1 note: "fetched" meta lines from FetchURLSource are parsed here to
+// avoid a third signature churn; the streaming lane replaces the parse
+// with structured callbacks (its preflight also learns TOTALS, growing
+// a percentage — see add-streaming-import).
+type progressLine struct {
+	w       io.Writer
+	isTTY   bool
+	mu      sync.Mutex
+	start   time.Time
+	dnDone  bool  // download segment shown at all
+	dnN     int   // files
+	dnB     int64 // bytes
+	upOn    bool  // upload segment shown
+	upB     int64 // uploaded bytes
+	upTot   int64 // spool total (0 = unknown)
+	active  bool  // a rewritten line is on screen
+	lastLog int   // last sparse non-TTY print (files)
+	tick    *time.Ticker
+	done    chan struct{}
+}
+
+func newProgressLine(w io.Writer) *progressLine {
+	f, ok := w.(*os.File)
+	isTTY := false
+	if ok {
+		if st, err := f.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
+			isTTY = true
+		}
+	}
+	p := &progressLine{w: w, isTTY: isTTY, start: time.Now(), done: make(chan struct{})}
+	if p.isTTY {
+		p.tick = time.NewTicker(time.Second)
+		go p.loop()
+	}
+	return p
+}
+
+func (p *progressLine) loop() {
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-p.tick.C:
+			p.render()
+		}
+	}
+}
+
+// fetched records download progress (cumulative files/bytes).
+func (p *progressLine) fetched(n int, b int64) {
+	p.mu.Lock()
+	p.dnDone, p.dnN, p.dnB = true, n, b
+	sparse := !p.isTTY && (p.lastLog == 0 || n-p.lastLog >= 5000)
+	if sparse {
+		p.lastLog = n
+	}
+	p.mu.Unlock()
+	if sparse {
+		fmt.Fprintf(p.w, "fetched %s files (%s)\n", humanCount(n), units.Format(b))
+		return
+	}
+	p.render()
+}
+
+// uploadPhase flips the line to the upload segment (tot = spool bytes, 0
+// if unknown).
+func (p *progressLine) uploadPhase(tot int64) {
+	p.mu.Lock()
+	p.upOn, p.upTot = true, tot
+	sparse := !p.isTTY
+	p.mu.Unlock()
+	if sparse {
+		fmt.Fprintf(p.w, "uploading (%s)\n", units.Format(tot))
+		return
+	}
+	p.render()
+}
+
+// uploaded records cumulative uploaded bytes.
+func (p *progressLine) uploaded(b int64) {
+	p.mu.Lock()
+	p.upB = b
+	p.mu.Unlock()
+	p.render()
+}
+
+// newline clears any active in-place line so following plain output
+// starts fresh (without stopping the ticker).
+func (p *progressLine) newline() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.isTTY && p.active {
+		fmt.Fprint(p.w, "\r\x1b[2K")
+		p.active = false
+	}
+}
+
+// end stops the ticker and clears the line (TTY) so following output
+// starts fresh.
+func (p *progressLine) end() {
+	if p.tick != nil {
+		p.tick.Stop()
+	}
+	close(p.done)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.isTTY && p.active {
+		fmt.Fprint(p.w, "\r\x1b[2K")
+		p.active = false
+	}
+}
+
+func (p *progressLine) render() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.isTTY {
+		return
+	}
+	var b strings.Builder
+	b.WriteString("\r\x1b[2K⠋ ")
+	b.WriteString(elapsed(p.start))
+	if p.dnDone {
+		fmt.Fprintf(&b, "  ↓ %s files (%s)", humanCount(p.dnN), units.Format(p.dnB))
+	}
+	if p.upOn {
+		if p.upTot > 0 {
+			fmt.Fprintf(&b, "  ·  ↑ %s/%s", units.Format(p.upB), units.Format(p.upTot))
+		} else {
+			fmt.Fprintf(&b, "  ·  ↑ %s", units.Format(p.upB))
+		}
+	}
+	p.active = true
+	fmt.Fprint(p.w, b.String())
+}
+
+// parseFetched extracts cumulative (files, bytes) from a "fetched …"
+// meta line (the FetchURLSource Progress format). Best-effort: on any
+// parse miss it reports zeros and the caller keeps the last state.
+func parseFetched(line string) (int, int64) {
+	var n int
+	var size string
+	if _, err := fmt.Sscanf(line, "fetched %d files (%s", &n, &size); err != nil {
+		return 0, 0
+	}
+	size = strings.TrimSuffix(strings.TrimSpace(size), ")")
+	size = strings.TrimSuffix(size, "—") // " (108.1MB) — file" splits at the space
+	if b, err := units.ParseBytes(strings.Fields(size)[0]); err == nil {
+		return n, b
+	}
+	return n, 0
+}
+
+func elapsed(from time.Time) string {
+	d := time.Since(from).Round(time.Second)
+	if d < time.Minute {
+		return d.String()
+	}
+	return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
+}
+
+// humanCount renders 19600 as 19,600.
+func humanCount(n int) string {
+	s := fmt.Sprint(n)
+	if len(s) <= 3 {
+		return s
+	}
+	var b strings.Builder
+	pre := len(s) % 3
+	if pre > 0 {
+		b.WriteString(s[:pre])
+	}
+	for i := pre; i < len(s); i += 3 {
+		if b.Len() > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(s[i : i+3])
+	}
+	return b.String()
+}
+
+// dirBytes sums regular-file sizes under root (the spool/upload total).
+func dirBytes(root string) int64 {
+	var total int64
+	_ = filepath.WalkDir(root, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if info, ierr := d.Info(); ierr == nil {
+				total += info.Size()
+			}
+		}
+		return nil
+	})
+	return total
+}
