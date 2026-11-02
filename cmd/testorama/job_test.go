@@ -25,7 +25,7 @@ func jobTestEnv(t *testing.T) string {
 func TestJobRunCLI(t *testing.T) {
 	jobTestEnv(t)
 	// Seed one stale audit row so audit-prune has observable work.
-	if err := jobCmd([]string{"run", "audit-prune"}); err != nil {
+	if err := adminJobCmd([]string{"run", "audit-prune"}); err != nil {
 		t.Fatalf("audit-prune one-shot: %v", err)
 	}
 	// The run left registry + audit + event traces.
@@ -55,7 +55,7 @@ func TestJobRunCLI(t *testing.T) {
 
 func TestJobRunCLIUnknownJob(t *testing.T) {
 	jobTestEnv(t)
-	err := jobCmd([]string{"run", "nope"})
+	err := adminJobCmd([]string{"run", "nope"})
 	if err == nil || !strings.Contains(err.Error(), "unknown job") {
 		t.Fatalf("unknown job must error with the known set, got: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestJobListCLI(t *testing.T) {
 	jobTestEnv(t)
 	// job list prints; capture via stdout swap is unnecessary for the smoke
 	// check — a clean exit with output on stdout is the contract.
-	if err := jobCmd([]string{"list"}); err != nil {
+	if err := adminJobCmd([]string{"list"}); err != nil {
 		t.Fatalf("job list: %v", err)
 	}
 }
@@ -73,7 +73,7 @@ func TestJobListCLI(t *testing.T) {
 func TestJobCLIInvalidEnv(t *testing.T) {
 	jobTestEnv(t)
 	t.Setenv("TESTORAMA_RETENTION_RAW_PASSED_DAYS", "zero")
-	if err := jobCmd([]string{"run", "gc"}); err == nil {
+	if err := adminJobCmd([]string{"run", "gc"}); err == nil {
 		t.Fatal("bad retention env must fail the CLI loudly")
 	}
 }
@@ -94,7 +94,7 @@ func runJobCaptureDry(t *testing.T, args ...string) (map[string]any, error) {
 	}
 	os.Stdout = w
 	full := append([]string{"run"}, args...)
-	runErr := jobCmd(full)
+	runErr := adminJobCmd(full)
 	_ = w.Close()
 	os.Stdout = old
 	buf := make([]byte, 16384)

@@ -1,6 +1,6 @@
 ## 1. Structure
 
-- [x] 1.1 Dispatch regroup: get/triage/set/admin groups + 11 top-level; hidden
+- [x] 1.1 Dispatch regroup: get/triage/set/admin groups + 12 top-level; hidden
       alias table for ALL prior spellings (incl. testo group); e2e suite moved
       to new forms + one alias-pinning test
 - [x] 1.2 Two-level help: overview usageText (5 sections, one-liners); groupHelp

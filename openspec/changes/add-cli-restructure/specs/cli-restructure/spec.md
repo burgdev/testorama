@@ -2,7 +2,7 @@
 
 ### Requirement: Verb-grouped CLI with two-level help
 The CLI SHALL organize commands into verb groups (get/set/triage) and an admin
-group with 11 top-level commands, keep prior flat spellings as hidden aliases,
+group with 12 top-level commands, keep prior flat spellings as hidden aliases,
 provide overview help at the root and full per-group detail via -h, and accept
 POSIX long flags with curated short forms on every command.
 

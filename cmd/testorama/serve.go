@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"flag"
 	"fmt"
 	"log/slog"
 	"net"
@@ -19,6 +18,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/spf13/pflag"
 
 	"github.com/burgdev/testorama/internal/auth"
 	testcase "github.com/burgdev/testorama/internal/case"
@@ -34,12 +35,18 @@ import (
 )
 
 func serve(args []string) error {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs := pflag.NewFlagSet("serve", pflag.ContinueOnError)
 	addr := fs.String("addr", "", "listen address (overrides TESTORAMA_ADDR)")
 	insecure := fs.Bool("insecure", false,
 		"allow auth=none on non-loopback binds (intranet/proxy-fronted; you own the consequences)")
+	fs.Usage = subUsage(fs, "testorama serve [--addr ADDR] [--insecure] [flags]",
+		"testorama serve --addr 0.0.0.0:8080 --insecure")
+	if wantsHelp(args) {
+		fs.Usage()
+		return nil
+	}
 	if err := fs.Parse(args); err != nil {
-		return err
+		return usageError{err}
 	}
 	cfg, err := config.FromEnv()
 	if err != nil {

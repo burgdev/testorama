@@ -1,58 +1,83 @@
-// The testo query family implementations (task 2b). Each command:
-// parse → fetch via client.go → --json passthrough (verbatim API schema)
-// or TTY/plain rendering through internal/cli.
+// The test and defect group implementations (task 2b + add-cli-restructure).
+// Each command: parse → fetch via client.go → --json passthrough (verbatim
+// API schema) or TTY/plain rendering through internal/cli.
+//
+// Every subcommand's flags are registered by a small constructor
+// (runsListFlags etc.) shared between the command runner and the group
+// help renderer — the help can never drift from the parser.
 package main
 
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"net/url"
+	"os/exec"
+	"runtime"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/spf13/pflag"
 
 	"github.com/burgdev/testorama/internal/cli"
 )
 
-// --- testruns -------------------------------------------------------------
+// --- test runs [list] -----------------------------------------------------
 
+type runsListOpts struct {
+	env    testoEnv
+	filter string
+	limit  int
+}
+
+func runsListFlags(fs *pflag.FlagSet) *runsListOpts {
+	o := &runsListOpts{}
+	testoCommon(fs, &o.env)
+	fs.StringVarP(&o.filter, "filter", "f", "", "RSQL filter, e.g. 'verdict==failed' or 'external_ref==ci#42' or 'created=ge=<epoch-ms>'")
+	fs.IntVarP(&o.limit, "limit", "l", 50, "page size")
+	return o
+}
+
+// testoTestRunsCmd is the runner for `testo test runs [list]` (and the
+// legacy `testruns` alias).
 func testoTestRunsCmd(args []string) error {
-	fs := flag.NewFlagSet("testo testruns", flag.ContinueOnError)
-	var env testoEnv
-	ui := testoCommon(fs, &env)
-	filter := fs.String("filter", "", "RSQL filter, e.g. 'verdict==failed' or 'external_ref==ci#42' or 'created=ge=<epoch-ms>'")
-	limit := fs.Int("limit", 50, "page size")
-	fs.Usage = usageWithExamples(fs, "testo testruns [--filter RSQL] [--json]",
-		"testo testo testruns --filter 'verdict==failed' --json",
-		"testo testo testruns --limit 10")
+	fs := pflag.NewFlagSet("testo test runs list", pflag.ContinueOnError)
+	o := runsListFlags(fs)
+	fs.Usage = subUsage(fs, "testorama test runs [list] [flags]",
+		"testorama test runs --filter 'verdict==failed' -j",
+		"testorama test runs list --limit 10")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
-	if err := env.finish(); err != nil {
+	if fs.NArg() > 0 { // stray positionals are never silently ignored
+		return usageErr("testo test runs: takes no positional arguments (want one run? `testorama test runs <id>`)")
+	}
+	if err := o.env.finish(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), o.env.timeout)
 	defer cancel()
 
 	q := url.Values{}
-	if *filter != "" {
-		q.Set("filter", *filter)
+	if o.filter != "" {
+		q.Set("filter", o.filter)
 	}
-	q.Set("limit", strconv.Itoa(*limit))
+	q.Set("limit", strconv.Itoa(o.limit))
 	q.Set("order", "created:desc")
 
 	var list testRunList
-	raw, err := env.get(ctx, env.pathOf("/testruns", q), &list, env.jsonOut)
+	raw, err := o.env.get(ctx, o.env.pathOf("/testruns", q), &list, o.env.jsonOut)
 	if err != nil {
 		return err
 	}
-	if env.jsonOut {
-		env.writeRaw(raw)
+	if o.env.jsonOut {
+		o.env.writeRaw(raw)
 		return nil
 	}
 
-	ui.Header("testruns", "project "+env.project)
+	ui := o.env.ui
+	ui.Header("test runs", "project "+o.env.project)
 	rows := make([][]string, 0, len(list.Data))
 	for _, l := range list.Data {
 		title := l.Title
@@ -63,70 +88,91 @@ func testoTestRunsCmd(args []string) error {
 			truncate(title, 34),
 			ui.Status(l.Verdict),
 			ui.Status(l.Lifecycle),
-			env.countsCell(l.Counts),
+			o.env.countsCell(l.Counts),
 			strconv.FormatInt(l.Counts.Flaky, 10),
 			fmtAgo(l.CreatedAt),
 		})
 	}
 	ui.Table([]string{"testrun", "verdict", "life", "p/f/b/s/t", "flaky", "age"}, rows)
-	ui.Meta("%d of %d testruns (counts: passed/failed/broken/skipped/total)", len(list.Data), list.Page.Total)
+	ui.Meta("%d of %d test runs (counts: passed/failed/broken/skipped/total)", len(list.Data), list.Page.Total)
 	return nil
 }
 
-// --- testrun <id> ----------------------------------------------------------
+// --- test runs <id> --------------------------------------------------------
 
+type runsDetailOpts struct {
+	env        testoEnv
+	withResult bool
+	failedOnly bool
+	open       bool
+}
+
+func runsDetailFlags(fs *pflag.FlagSet) *runsDetailOpts {
+	o := &runsDetailOpts{}
+	testoCommon(fs, &o.env)
+	fs.BoolVarP(&o.withResult, "results", "r", false, "also list the test run's results")
+	fs.BoolVar(&o.failedOnly, "failed-only", false, "with --results: only failed/broken rows")
+	fs.BoolVarP(&o.open, "open", "o", false, "print the report URL (and open it in a browser on a TTY)")
+	return o
+}
+
+// testoTestRunCmd is the runner for `testo test runs <id>` (and the legacy
+// `testrun <id>` alias).
 func testoTestRunCmd(args []string) error {
-	fs := flag.NewFlagSet("testo testrun", flag.ContinueOnError)
-	var env testoEnv
-	ui := testoCommon(fs, &env)
-	withResults := fs.Bool("results", false, "also list the testrun's results")
-	failedOnly := fs.Bool("failed-only", false, "with --results: only failed/broken rows")
+	fs := pflag.NewFlagSet("testo test runs <id>", pflag.ContinueOnError)
+	o := runsDetailFlags(fs)
 	args = reorderPositionals(fs, args)
-	fs.Usage = usageWithExamples(fs, "testo testrun <id> [--results] [--failed-only] [--json]",
-		"testo testo testrun l7f3 --results",
-		"testo testo testrun l7f3 --results --failed-only --json")
+	fs.Usage = subUsage(fs, "testorama test runs <id> [--results] [--failed-only] [--open] [flags]",
+		"testorama test runs l7f3 --results",
+		"testorama test runs l7f3 -r --failed-only -j",
+		"testorama test runs l7f3 --open")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
 	if fs.NArg() != 1 {
-		return usageErr("testo testrun: exactly one testrun id is required")
+		return usageErr("testo test runs: exactly one test run id is required")
 	}
-	if *failedOnly && !*withResults {
-		return usageErr("testo testrun: --failed-only needs --results")
+	if o.failedOnly && !o.withResult {
+		return usageErr("testo test runs: --failed-only needs --results")
 	}
-	if err := env.finish(); err != nil {
+	if err := o.env.finish(); err != nil {
 		return err
 	}
 	id := fs.Arg(0)
-	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), o.env.timeout)
 	defer cancel()
 
-	// The detail endpoint wraps the testrun in a {"data": …} envelope.
+	if o.open {
+		return openReportURL(o.env, id)
+	}
+
+	// The detail endpoint wraps the test run in a {"data": …} envelope.
 	var detail struct {
 		Data testRunFull `json:"data"`
 	}
 	// raw whenever --json (the composite --results path needs BOTH raw
 	// documents; the typed decode only matters for the TTY render)
-	raw, err := env.get(ctx, env.pathOf("/testruns/"+url.PathEscape(id), nil), &detail, env.jsonOut)
+	raw, err := o.env.get(ctx, o.env.pathOf("/testruns/"+url.PathEscape(id), nil), &detail, o.env.jsonOut)
 	if err != nil {
 		return err
 	}
 	lv := detail.Data
+	ui := o.env.ui
 
-	if *withResults {
+	if o.withResult {
 		q := url.Values{}
-		if *failedOnly {
+		if o.failedOnly {
 			// top-level RSQL OR (commas): the =out=(…) value form is not
 			// supported by the results filter grammar
 			q.Set("filter", "status==failed,status==broken")
 		}
 		q.Set("limit", "500")
 		var results resultList
-		rawResults, err := env.get(ctx, env.pathOf("/testruns/"+url.PathEscape(id)+"/results", q), &results, env.jsonOut)
+		rawResults, err := o.env.get(ctx, o.env.pathOf("/testruns/"+url.PathEscape(id)+"/results", q), &results, o.env.jsonOut)
 		if err != nil {
 			return err
 		}
-		if env.jsonOut {
+		if o.env.jsonOut {
 			// stable composite schema: {"testrun": …, "results": …}, both
 			// verbatim API documents. When the 500-row cap hit, the composite
 			// gains truncated:true + the server's total — a caller must not
@@ -141,7 +187,7 @@ func testoTestRunCmd(args []string) error {
 			}
 			return nil
 		}
-		ui.Header("testrun "+truncate(id, 12), lv.ExternalRef)
+		ui.Header("test run "+truncate(id, 12), lv.ExternalRef)
 		ui.Line("verdict %s  lifecycle %s  %s", ui.Status(lv.Verdict), ui.Status(lv.Lifecycle),
 			ui.CountsLine(cliCounts(lv.Counts)))
 		ui.Meta("created %s · finished %s · finish_reason %s",
@@ -169,11 +215,11 @@ func testoTestRunCmd(args []string) error {
 		return nil
 	}
 
-	if env.jsonOut {
-		env.writeRaw(raw)
+	if o.env.jsonOut {
+		o.env.writeRaw(raw)
 		return nil
 	}
-	ui.Header("testrun "+truncate(id, 12), lv.ExternalRef)
+	ui.Header("test run "+truncate(id, 12), lv.ExternalRef)
 	ui.Line("verdict %s   lifecycle %s", ui.Status(lv.Verdict), ui.Status(lv.Lifecycle))
 	ui.Line("counters %s", ui.CountsLine(cliCounts(lv.Counts)))
 	ui.Meta("created %s · first result %s · finished %s",
@@ -187,49 +233,100 @@ func testoTestRunCmd(args []string) error {
 	if lv.ReportRef.URL != "" {
 		ui.Meta("report: %s", lv.ReportRef.URL)
 	}
+	ui.Meta("report viewer: %s", reportURL(o.env.apiURL, id))
 	return nil
 }
 
-// --- cases ----------------------------------------------------------------
+// openReportURL prints (and, on a TTY, opens) the embedded report viewer
+// URL for one test run — `test report` is NOT a command; the report is a
+// VIEW of a run (proposal add-cli-restructure).
+func openReportURL(env testoEnv, testRunID string) error {
+	u := reportURL(env.apiURL, testRunID)
+	fmt.Fprintln(env.ui.Writer(), u)
+	if !env.ui.Styled() { // piped/CI: print only, never spawn a browser
+		return nil
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", u)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", u)
+	default:
+		cmd = exec.Command("xdg-open", u)
+	}
+	if err := cmd.Start(); err != nil {
+		env.ui.Meta("open %s yourself (no browser launcher: %v)", u, err)
+		return nil
+	}
+	go func() { _ = cmd.Wait() }() // fire and forget: never block the CLI
+	return nil
+}
 
+// reportURL builds the embedded viewer URL for one test run.
+func reportURL(apiURL, testRunID string) string {
+	return strings.TrimSuffix(apiURL, "/") + "/testruns/" + url.PathEscape(testRunID) + "/report/"
+}
+
+// --- test cases [list] -----------------------------------------------------
+
+type casesListOpts struct {
+	env    testoEnv
+	filter string
+	flaky  bool
+	muted  bool
+	limit  int
+}
+
+func casesListFlags(fs *pflag.FlagSet) *casesListOpts {
+	o := &casesListOpts{}
+	testoCommon(fs, &o.env)
+	fs.StringVarP(&o.filter, "filter", "f", "", "RSQL filter, e.g. 'current_status==failed'")
+	fs.BoolVar(&o.flaky, "flaky", false, "only flaky cases (flaky==true)")
+	fs.BoolVar(&o.muted, "muted", false, "only muted cases (muted==true)")
+	fs.IntVarP(&o.limit, "limit", "l", 50, "page size")
+	return o
+}
+
+// testoCasesCmd is the runner for `testo test cases [list]` (and the
+// legacy `testcases` alias).
 func testoCasesCmd(args []string) error {
-	fs := flag.NewFlagSet("testo cases", flag.ContinueOnError)
-	var env testoEnv
-	ui := testoCommon(fs, &env)
-	filter := fs.String("filter", "", "RSQL filter, e.g. 'current_status==failed'")
-	flaky := fs.Bool("flaky", false, "only flaky cases (flaky==true)")
-	muted := fs.Bool("muted", false, "only muted cases (muted==true)")
-	limit := fs.Int("limit", 50, "page size")
-	fs.Usage = usageWithExamples(fs, "testo cases [--filter] [--flaky] [--muted] [--json]",
-		"testo testo cases --flaky",
-		"testo testo cases --filter 'current_status==failed' --json")
+	fs := pflag.NewFlagSet("testo test cases list", pflag.ContinueOnError)
+	o := casesListFlags(fs)
+	fs.Usage = subUsage(fs, "testorama test cases [list] [flags]",
+		"testorama test cases --flaky",
+		"testorama test cases --filter 'current_status==failed' -j")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
-	if err := env.finish(); err != nil {
+	if fs.NArg() > 0 {
+		return usageErr("testo test cases: takes no positional arguments (want one case? `testorama test cases <name>`)")
+	}
+	if err := o.env.finish(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), o.env.timeout)
 	defer cancel()
 
-	f := andFilter(*filter, boolFrag("flaky", *flaky), boolFrag("muted", *muted))
+	f := andFilter(o.filter, boolFrag("flaky", o.flaky), boolFrag("muted", o.muted))
 	q := url.Values{}
 	if f != "" {
 		q.Set("filter", f)
 	}
-	q.Set("limit", strconv.Itoa(*limit))
+	q.Set("limit", strconv.Itoa(o.limit))
 
 	var list caseList
-	raw, err := env.get(ctx, env.pathOf("/testcases", q), &list, env.jsonOut)
+	raw, err := o.env.get(ctx, o.env.pathOf("/testcases", q), &list, o.env.jsonOut)
 	if err != nil {
 		return err
 	}
-	if env.jsonOut {
-		env.writeRaw(raw)
+	if o.env.jsonOut {
+		o.env.writeRaw(raw)
 		return nil
 	}
 
-	ui.Header("testcases", "project "+env.project)
+	ui := o.env.ui
+	ui.Header("test cases", "project "+o.env.project)
 	rows := make([][]string, 0, len(list.Data))
 	for _, c := range list.Data {
 		name := c.FullName
@@ -251,45 +348,59 @@ func testoCasesCmd(args []string) error {
 	return nil
 }
 
-// --- case <name> ----------------------------------------------------------
+// --- test cases <name> -----------------------------------------------------
 
+type casesDetailOpts struct {
+	env     testoEnv
+	history bool
+	window  string
+}
+
+func casesDetailFlags(fs *pflag.FlagSet) *casesDetailOpts {
+	o := &casesDetailOpts{}
+	testoCommon(fs, &o.env)
+	fs.BoolVar(&o.history, "history", false, "show the result history (retry chains, flakiness)")
+	fs.StringVarP(&o.window, "window", "w", "30d", "history window (e.g. 30d, 12h, 2w)")
+	return o
+}
+
+// testoCaseCmd is the runner for `testo test cases <name>` (and the legacy
+// `case <name>` alias).
 func testoCaseCmd(args []string) error {
-	fs := flag.NewFlagSet("testo case", flag.ContinueOnError)
-	var env testoEnv
-	ui := testoCommon(fs, &env)
-	history := fs.Bool("history", false, "show the result history (retry chains, flakiness)")
-	window := fs.String("window", "30d", "history window (e.g. 30d, 12h, 2w)")
+	fs := pflag.NewFlagSet("testo test cases <name>", pflag.ContinueOnError)
+	o := casesDetailFlags(fs)
 	args = reorderPositionals(fs, args)
-	fs.Usage = usageWithExamples(fs, "testo case <name> [--history] [--window 30d] [--json]",
-		"testo testo case 'acme.tests.Login' --history",
-		"testo testo case login --window 7d --json")
+	fs.Usage = subUsage(fs, "testorama test cases <name> [--history] [--window 30d] [flags]",
+		"testorama test cases 'acme.tests.Login' --history",
+		"testorama test cases login -w 7d -j")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
 	if fs.NArg() != 1 {
-		return usageErr("testo case: exactly one case name (or stable key) is required")
+		return usageErr("testo test cases: exactly one case name (or stable key) is required")
 	}
-	if err := env.finish(); err != nil {
+	if err := o.env.finish(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), o.env.timeout)
 	defer cancel()
 
-	c, err := env.resolveCase(ctx, fs.Arg(0))
+	c, err := o.env.resolveCase(ctx, fs.Arg(0))
 	if err != nil {
 		return err
 	}
+	ui := o.env.ui
 
-	if !*history {
-		if env.jsonOut {
+	if !o.history {
+		if o.env.jsonOut {
 			// re-fetch verbatim for --json (resolveCase decoded a typed view)
 			q := url.Values{}
 			q.Set("filter", "id=="+rsqlValue(c.ID))
-			raw, err := env.get(ctx, env.pathOf("/testcases", q), nil, true)
+			raw, err := o.env.get(ctx, o.env.pathOf("/testcases", q), nil, true)
 			if err != nil {
 				return err
 			}
-			env.writeRaw(raw)
+			o.env.writeRaw(raw)
 			return nil
 		}
 		ui.Header(truncate(orDefault(c.FullName, c.Name), 52), "case "+c.ID)
@@ -301,21 +412,21 @@ func testoCaseCmd(args []string) error {
 		return nil
 	}
 
-	win, err := parseWindow(*window)
+	win, err := parseWindow(o.window)
 	if err != nil {
-		return usageErr("testo case: %v", err)
+		return usageErr("testo test cases: %v", err)
 	}
 	q := url.Values{}
 	q.Set("filter", "created=ge="+strconv.FormatInt(time.Now().Add(-win).UnixMilli(), 10))
 	q.Set("limit", "500")
 
 	var list resultList
-	raw, err := env.get(ctx, env.pathOf("/testcases/"+url.PathEscape(c.ID)+"/results", q), &list, env.jsonOut)
+	raw, err := o.env.get(ctx, o.env.pathOf("/testcases/"+url.PathEscape(c.ID)+"/results", q), &list, o.env.jsonOut)
 	if err != nil {
 		return err
 	}
-	if env.jsonOut {
-		env.writeRaw(raw)
+	if o.env.jsonOut {
+		o.env.writeRaw(raw)
 		return nil
 	}
 
@@ -334,325 +445,169 @@ func testoCaseCmd(args []string) error {
 			fmtAgo(r.StartMs),
 		})
 	}
-	ui.Header(truncate(orDefault(c.FullName, c.Name), 52), "history "+*window)
+	ui.Header(truncate(orDefault(c.FullName, c.Name), 52), "history "+o.window)
 	ui.Line("flaky %s of %d results (%.1f%%) · status %s",
 		strconv.Itoa(flakyN), len(list.Data), pct(flakyN, len(list.Data)), ui.Status(c.Status))
 	ui.Table([]string{"status", "case", "dur", "flaky", "retry", "when"}, rows)
 	return nil
 }
 
-// --- defects --------------------------------------------------------------
+// --- test results <id> -----------------------------------------------------
 
-func testoDefectsCmd(args []string) error {
-	fs := flag.NewFlagSet("testo defects", flag.ContinueOnError)
-	var env testoEnv
-	ui := testoCommon(fs, &env)
-	state := fs.String("state", "", "new | known | fixed | verified | invalid | open | all")
-	category := fs.String("category", "", "product | test | env | known")
-	fs.Usage = usageWithExamples(fs, "testo defects [--state new] [--category product] [--json]",
-		"testo testo defects --state known",
-		"testo testo defects --category test --json")
-	if err := fs.Parse(args); err != nil {
-		return usageError{err}
-	}
-	if err := env.finish(); err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
-	defer cancel()
-
-	q := url.Values{}
-	if *state != "" {
-		q.Set("state", *state)
-	}
-	if *category != "" {
-		q.Set("category", *category)
-	}
-
-	var list defectList
-	raw, err := env.get(ctx, env.pathOf("/defects", q), &list, env.jsonOut)
-	if err != nil {
-		return err
-	}
-	if env.jsonOut {
-		env.writeRaw(raw)
-		return nil
-	}
-
-	ui.Header("defects", "project "+env.project+stateSuffix(*state, *category))
-	rows := make([][]string, 0, len(list.Data))
-	for _, d := range list.Data {
-		rows = append(rows, []string{
-			truncate(d.ID, 10),
-			truncate(d.Title, 40),
-			ui.Status(defectStateStatus(d.State)),
-			d.Category,
-			strconv.FormatInt(d.CaseCount, 10),
-			strconv.FormatInt(d.Occurrences, 10),
-			fmtAgo(d.LastOccurrenceAt),
-		})
-	}
-	ui.Table([]string{"id", "title", "state", "cat", "cases", "occ", "last"}, rows)
-	ui.Meta("%d of %d defects", len(list.Data), list.Page.Total)
-	return nil
+type resultDetailOpts struct {
+	env     testoEnv
+	testRun string // pin the scan to one test run (skips the search)
+	scan    int    // how many recent test runs to scan (default 20)
 }
 
-// --- mute / unmute --------------------------------------------------------
+func resultDetailFlags(fs *pflag.FlagSet) *resultDetailOpts {
+	o := &resultDetailOpts{}
+	testoCommon(fs, &o.env)
+	fs.StringVarP(&o.testRun, "testrun", "R", "", "pin the lookup to one test run id (skips the scan)")
+	fs.IntVar(&o.scan, "scan", 20, "scan window: how many recent test runs to search for the result id")
+	return o
+}
 
-func testoMuteCmd(args []string) error {
-	fs := flag.NewFlagSet("testo mute", flag.ContinueOnError)
-	var env testoEnv
-	ui := testoCommon(fs, &env)
-	reason := fs.String("reason", "", "why this case is muted (required)")
-	until := fs.String("until", "", "expiry, e.g. 7d (default: no expiry)")
-	scope := fs.String("scope", "", "mute scope label")
+// testoTestResultCmd implements `testo test results <id>` — single-test
+// detail plus the report deep-link. The v1 API has no global
+// result-by-id endpoint, so the CLI scans recent test runs (bounded by
+// --scan; --testrun pins the scan to one run) and filters server-side by
+// id==<id>. The common case (a recent failure) hits in the first call.
+func testoTestResultCmd(args []string) error {
+	fs := pflag.NewFlagSet("testo test results <id>", pflag.ContinueOnError)
+	o := resultDetailFlags(fs)
 	args = reorderPositionals(fs, args)
-	fs.Usage = usageWithExamples(fs, "testo mute <case> --reason <text> [--until 7d]",
-		"testo testo mute 'acme.tests.FlakyWidget' --reason 'infra flake INFRA-41' --until 7d")
+	fs.Usage = subUsage(fs, "testorama test results <id> [--testrun ID] [flags]",
+		"testorama test results r8k2",
+		"testorama test results r8k2 --testrun l7f3 -j")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
 	if fs.NArg() != 1 {
-		return usageErr("testo mute: exactly one case name is required")
+		return usageErr("testo test results: exactly one result id is required")
 	}
-	if *reason == "" {
-		return usageErr("testo mute: --reason is required")
+	if o.scan < 1 {
+		return usageErr("testo test results: --scan must be ≥ 1")
 	}
-	if err := env.finish(); err != nil {
+	if err := o.env.finish(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
+	rid := fs.Arg(0)
+	ctx, cancel := context.WithTimeout(context.Background(), o.env.timeout)
 	defer cancel()
 
-	c, err := env.resolveCase(ctx, fs.Arg(0))
-	if err != nil {
-		return err
-	}
-	body := map[string]any{"caseId": c.ID, "reason": *reason}
-	if *scope != "" {
-		body["scope"] = *scope
-	}
-	if *until != "" {
-		d, err := parseWindow(*until)
-		if err != nil {
-			return usageErr("testo mute: %v", err)
+	// Candidate runs: the pinned one, or the N most recent.
+	var runs testRunList
+	if o.testRun != "" {
+		runs.Data = []testRunFull{{ID: o.testRun}}
+	} else {
+		q := url.Values{}
+		q.Set("limit", strconv.Itoa(o.scan))
+		q.Set("order", "created:desc")
+		if _, err := o.env.get(ctx, o.env.pathOf("/testruns", q), &runs, false); err != nil {
+			return err
 		}
-		body["until"] = time.Now().Add(d).UnixMilli()
 	}
 
-	var created struct {
-		Data []muteView `json:"data"`
-	}
-	raw, err := env.cl.callBytesRaw(ctx, "POST", env.pathOf("/mutes", nil),
-		"application/json", mustJSON(body), &created, env.jsonOut, nil)
-	if err != nil {
-		return err
-	}
-	if env.jsonOut {
-		env.writeRaw(raw)
-		return nil
-	}
-	for _, m := range created.Data {
-		untilStr := "no expiry"
-		if m.Until > 0 {
-			untilStr = "until " + time.UnixMilli(m.Until).Format(time.DateOnly)
-		}
-		ui.Line("muted %s (%s)", ui.Bold(orDefault(c.FullName, c.Name)), untilStr)
-	}
-	return nil
-}
-
-func testoUnmuteCmd(args []string) error {
-	fs := flag.NewFlagSet("testo unmute", flag.ContinueOnError)
-	var env testoEnv
-	ui := testoCommon(fs, &env)
-	args = reorderPositionals(fs, args)
-	fs.Usage = usageWithExamples(fs, "testo unmute <case>",
-		"testo testo unmute 'acme.tests.FlakyWidget'")
-	if err := fs.Parse(args); err != nil {
-		return usageError{err}
-	}
-	if fs.NArg() != 1 {
-		return usageErr("testo unmute: exactly one case name is required")
-	}
-	if err := env.finish(); err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
-	defer cancel()
-
-	c, err := env.resolveCase(ctx, fs.Arg(0))
-	if err != nil {
-		return err
-	}
 	q := url.Values{}
-	q.Set("case", c.ID)
-	var active muteList
-	if err := env.cl.call(ctx, "GET", env.pathOf("/mutes", q), "", nil, &active, nil); err != nil {
-		return err
-	}
-	if len(active.Data) == 0 {
-		if env.jsonOut {
-			jsonEncode(ui.Writer(), map[string]any{"unmuted": []string{}})
-			return nil
+	q.Set("filter", "id=="+rsqlValue(rid))
+	q.Set("limit", "2")
+	var found *resultItem
+	var hitRun string
+	for _, l := range runs.Data {
+		var list resultList
+		// Always the typed decode for the scan: env.get with raw=true
+		// skips decoding, so a --json scan would see empty pages and
+		// report every existing result as missing. The verbatim bytes for
+		// --json are re-fetched once after the hit.
+		if _, err := o.env.get(ctx, o.env.pathOf("/testruns/"+url.PathEscape(l.ID)+"/results", q), &list, false); err != nil {
+			return err
 		}
-		ui.Meta("%s is not muted", orDefault(c.FullName, c.Name))
-		return nil
-	}
-	ids := make([]string, 0, len(active.Data))
-	for _, m := range active.Data {
-		if err := env.cl.call(ctx, "DELETE", env.pathOf("/mutes/"+url.PathEscape(m.ID), nil), "", nil, nil, nil); err != nil {
-			return fmt.Errorf("testo unmute: %w", err)
+		if len(list.Data) == 0 {
+			continue
 		}
-		ids = append(ids, m.ID)
+		found, hitRun = &list.Data[0], l.ID
+		break
 	}
-	if env.jsonOut {
-		jsonEncode(ui.Writer(), map[string]any{"unmuted": ids})
-		return nil
+	if found == nil {
+		if o.testRun != "" {
+			return fmt.Errorf("testo: result %q not found in test run %q", rid, o.testRun)
+		}
+		return fmt.Errorf("testo: result %q not found in the %d most recent test runs (widen with --scan N, currently %d, or pin with --testrun ID)", rid, len(runs.Data), o.scan)
 	}
-	ui.Line("unmuted %s (%d mute%s lifted)", ui.Bold(orDefault(c.FullName, c.Name)),
-		len(ids), plural(len(ids)))
-	return nil
-}
 
-// --- triage ---------------------------------------------------------------
-
-func testoTriageCmd(args []string) error {
-	fs := flag.NewFlagSet("testo triage", flag.ContinueOnError)
-	var env testoEnv
-	ui := testoCommon(fs, &env)
-	queue := fs.Bool("queue", false, "list the suggestion queue (default action)")
-	_ = queue // the queue IS the default action; the flag exists for discoverability
-	state := fs.String("state", "", "queue filter: open (default) | confirmed | dismissed | all")
-	kind := fs.String("kind", "", "queue filter: fingerprint | scope")
-	confirm := fs.String("confirm", "", "confirm a suggestion by id (creates the defect / links the case)")
-	dismiss := fs.String("dismiss", "", "dismiss a suggestion by id")
-	note := fs.String("note", "", "triage-log note for --confirm/--dismiss")
-	fs.Usage = usageWithExamples(fs, "testo triage [--queue] | [--confirm <id>] | [--dismiss <id>]",
-		"testo testo triage",
-		"testo testo triage --dismiss s9k2",
-		"testo testo triage --confirm s9k3 --note 'confirmed bug'")
-	if err := fs.Parse(args); err != nil {
-		return usageError{err}
-	}
-	actions := 0
-	for _, s := range []string{*confirm, *dismiss} {
-		if s != "" {
-			actions++
-		}
-	}
-	if actions > 1 {
-		return usageErr("testo triage: --confirm and --dismiss are mutually exclusive")
-	}
-	if err := env.finish(); err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
-	defer cancel()
-
-	if *confirm != "" || *dismiss != "" {
-		id, verb := *confirm, "confirm"
-		if *dismiss != "" {
-			id, verb = *dismiss, "dismiss"
-		}
-		body := map[string]any{}
-		if *note != "" {
-			body["note"] = *note
-		}
-		var raw []byte
-		var err error
-		if verb == "confirm" {
-			raw, err = env.cl.callBytesRaw(ctx, "POST",
-				env.pathOf("/triage/queue/"+url.PathEscape(id)+"/confirm", nil),
-				"application/json", mustJSON(body), nil, env.jsonOut, nil)
-		} else {
-			raw, err = env.cl.callBytesRaw(ctx, "POST",
-				env.pathOf("/triage/queue/"+url.PathEscape(id)+"/dismiss", nil),
-				"application/json", mustJSON(body), nil, env.jsonOut, nil)
-		}
+	if o.env.jsonOut {
+		raw, err := o.env.get(ctx, o.env.pathOf("/testruns/"+url.PathEscape(hitRun)+"/results", q), nil, true)
 		if err != nil {
-			return fmt.Errorf("testo triage: %w", err)
+			return err
 		}
-		if env.jsonOut {
-			env.writeRaw(raw)
-			return nil
-		}
-		ui.Line("%s %s %s", verb+"ed", ui.Bold(id), ui.Dim("(queue updated)"))
+		o.env.writeRaw(raw)
 		return nil
 	}
-
-	// default + --queue: the suggestion queue
-	q := url.Values{}
-	if *state != "" {
-		q.Set("state", *state)
+	ui := o.env.ui
+	ui.Header(truncate(orDefault(found.FullName, found.Name), 52), "result "+found.ID)
+	ui.Line("status %s   duration %s   flaky %s   retry %s",
+		ui.Status(found.Status), fmtDur(found.Duration), boolMark(found.Flaky), orDefault(found.RetryOf, "—"))
+	ui.Meta("case %s · test run %s · %s", found.CaseID, hitRun, fmtAgo(found.StartMs))
+	ui.Meta("report: %s", reportURL(o.env.apiURL, hitRun))
+	if found.Message != "" {
+		ui.Meta("message: %s", truncate(firstLine(found.Message), 100))
 	}
-	if *kind != "" {
-		q.Set("kind", *kind)
-	}
-	var list suggestionList
-	raw, err := env.get(ctx, env.pathOf("/triage/queue", q), &list, env.jsonOut)
-	if err != nil {
-		return err
-	}
-	if env.jsonOut {
-		env.writeRaw(raw)
-		return nil
-	}
-	ui.Header("triage queue", "project "+env.project)
-	rows := make([][]string, 0, len(list.Data))
-	for _, s := range list.Data {
-		rows = append(rows, []string{
-			truncate(s.ID, 10),
-			s.Kind,
-			ui.Status(sampleStatus(s)),
-			s.Category,
-			truncate(firstLine(s.SampleMessage), 40),
-			strconv.FormatInt(s.Occurrences, 10),
-			fmtAgo(s.LastSeenAt),
-		})
-	}
-	ui.Table([]string{"id", "kind", "status", "cat", "sample", "occ", "last"}, rows)
-	ui.Meta("%d of %d suggestions — confirm with --confirm <id>, drop with --dismiss <id>",
-		len(list.Data), list.Page.Total)
 	return nil
 }
 
-// --- properties -----------------------------------------------------------
+// --- test properties -------------------------------------------------------
 
+type propertiesOpts struct {
+	env      testoEnv
+	keysOnly bool
+}
+
+func propertiesFlags(fs *pflag.FlagSet) *propertiesOpts {
+	o := &propertiesOpts{}
+	testoCommon(fs, &o.env)
+	fs.BoolVar(&o.keysOnly, "keys", false, "just the key list (filter-building shorthand)")
+	return o
+}
+
+// testoPropertiesCmd is the runner for `testo test properties` (and the
+// legacy `properties` alias).
 func testoPropertiesCmd(args []string) error {
-	fs := flag.NewFlagSet("testo properties", flag.ContinueOnError)
-	var env testoEnv
-	ui := testoCommon(fs, &env)
-	keysOnly := fs.Bool("keys", false, "just the key list (filter-building shorthand)")
-	fs.Usage = usageWithExamples(fs, "testo properties [--keys] [--json]",
-		"testo testo properties --keys",
-		"testo testo properties --json")
+	fs := pflag.NewFlagSet("testo test properties", pflag.ContinueOnError)
+	o := propertiesFlags(fs)
+	fs.Usage = subUsage(fs, "testorama test properties [--keys] [flags]",
+		"testorama test properties --keys",
+		"testorama test properties -j")
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
-	if err := env.finish(); err != nil {
+	if fs.NArg() > 0 {
+		return usageErr("testo test properties: takes no positional arguments")
+	}
+	if err := o.env.finish(); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), env.timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), o.env.timeout)
 	defer cancel()
 
 	var list propertyList
-	raw, err := env.get(ctx, env.pathOf("/properties", nil), &list, env.jsonOut)
+	raw, err := o.env.get(ctx, o.env.pathOf("/properties", nil), &list, o.env.jsonOut)
 	if err != nil {
 		return err
 	}
-	if env.jsonOut {
-		env.writeRaw(raw)
+	if o.env.jsonOut {
+		o.env.writeRaw(raw)
 		return nil
 	}
-	if *keysOnly {
-		ui.Header("testrun properties", "project "+env.project)
+	ui := o.env.ui
+	if o.keysOnly {
+		ui.Header("test run properties", "project "+o.env.project)
 		for _, p := range list.Data {
 			ui.Line("%s", p.Key)
 		}
 		return nil
 	}
-	ui.Header("testrun properties", "project "+env.project)
+	ui.Header("test run properties", "project "+o.env.project)
 	rows := make([][]string, 0, len(list.Data))
 	for _, p := range list.Data {
 		var vals []string
@@ -670,9 +625,179 @@ func testoPropertiesCmd(args []string) error {
 	return nil
 }
 
+// --- defect [list] ----------------------------------------------------------
+
+type defectListOpts struct {
+	env      testoEnv
+	state    string
+	category string
+}
+
+func defectListFlags(fs *pflag.FlagSet) *defectListOpts {
+	o := &defectListOpts{}
+	testoCommon(fs, &o.env)
+	fs.StringVarP(&o.state, "state", "s", "", "new | known | fixed | verified | invalid | open | all")
+	fs.StringVarP(&o.category, "category", "c", "", "product | test | env | known")
+	return o
+}
+
+// testoDefectsCmd is the runner for `testo defect [list]` (and the legacy
+// `defects` alias).
+func testoDefectsCmd(args []string) error {
+	fs := pflag.NewFlagSet("testo defect list", pflag.ContinueOnError)
+	o := defectListFlags(fs)
+	fs.Usage = subUsage(fs, "testorama defect [list] [flags]",
+		"testorama defect --state known",
+		"testorama defect list --category test -j")
+	if err := fs.Parse(args); err != nil {
+		return usageError{err}
+	}
+	if fs.NArg() > 0 {
+		return usageErr("testo defect: takes no positional arguments (want one defect? `testorama defect <id>`)")
+	}
+	if err := o.env.finish(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), o.env.timeout)
+	defer cancel()
+
+	q := url.Values{}
+	if o.state != "" {
+		q.Set("state", o.state)
+	}
+	if o.category != "" {
+		q.Set("category", o.category)
+	}
+
+	var list defectList
+	raw, err := o.env.get(ctx, o.env.pathOf("/defects", q), &list, o.env.jsonOut)
+	if err != nil {
+		return err
+	}
+	if o.env.jsonOut {
+		o.env.writeRaw(raw)
+		return nil
+	}
+
+	ui := o.env.ui
+	ui.Header("defects", "project "+o.env.project+stateSuffix(o.state, o.category))
+	rows := make([][]string, 0, len(list.Data))
+	for _, d := range list.Data {
+		rows = append(rows, []string{
+			truncate(d.ID, 10),
+			truncate(d.Title, 40),
+			ui.Status(defectStateStatus(d.State)),
+			d.Category,
+			strconv.FormatInt(d.CaseCount, 10),
+			strconv.FormatInt(d.Occurrences, 10),
+			fmtAgo(d.LastOccurrenceAt),
+		})
+	}
+	ui.Table([]string{"id", "title", "state", "cat", "cases", "occ", "last"}, rows)
+	ui.Meta("%d of %d defects", len(list.Data), list.Page.Total)
+	return nil
+}
+
+// --- defect <id> ------------------------------------------------------------
+
+// defectDetailOpts — no per-command flags today; the constructor exists so
+// group help renders the shared connection flags uniformly.
+type defectDetailOpts struct {
+	env testoEnv
+}
+
+func defectDetailFlags(fs *pflag.FlagSet) *defectDetailOpts {
+	o := &defectDetailOpts{}
+	testoCommon(fs, &o.env)
+	return o
+}
+
+// testoDefectCmd implements `testo defect <id>`: the defect with its case
+// links, scopes, occurrences and policy mutes.
+func testoDefectCmd(args []string) error {
+	fs := pflag.NewFlagSet("testo defect <id>", pflag.ContinueOnError)
+	o := defectDetailFlags(fs)
+	args = reorderPositionals(fs, args)
+	fs.Usage = subUsage(fs, "testorama defect <id> [flags]",
+		"testorama defect d41",
+		"testorama defect d41 -j")
+	if err := fs.Parse(args); err != nil {
+		return usageError{err}
+	}
+	if fs.NArg() != 1 {
+		return usageErr("testo defect: exactly one defect id is required")
+	}
+	if err := o.env.finish(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), o.env.timeout)
+	defer cancel()
+
+	var detail struct {
+		Data struct {
+			Defect defectView `json:"defect"`
+			Links  []struct {
+				CaseID    string `json:"caseId"`
+				FullName  string `json:"fullName"`
+				CreatedAt int64  `json:"createdAt"`
+			} `json:"links"`
+			Scopes []struct {
+				ID    string `json:"id"`
+				Type  string `json:"type"`
+				Value string `json:"value"`
+			} `json:"scopes"`
+			Occurrences []struct {
+				ResultID  string `json:"resultId"`
+				TestRunID string `json:"testrunId"`
+				Status    string `json:"status"`
+				CreatedAt int64  `json:"createdAt"`
+			} `json:"occurrences"`
+			Mutes []muteView `json:"mutes"`
+		} `json:"data"`
+	}
+	raw, err := o.env.get(ctx, o.env.pathOf("/defects/"+url.PathEscape(fs.Arg(0)), nil), &detail, o.env.jsonOut)
+	if err != nil {
+		return err
+	}
+	if o.env.jsonOut {
+		o.env.writeRaw(raw)
+		return nil
+	}
+	d := detail.Data.Defect
+	ui := o.env.ui
+	ui.Header(truncate(d.Title, 52), "defect "+d.ID)
+	ui.Line("state %s   category %s   cases %d   occurrences %d",
+		ui.Status(defectStateStatus(d.State)), d.Category, d.CaseCount, d.Occurrences)
+	ui.Meta("created %s · last occurrence %s", fmtAgo(d.CreatedAt), fmtAgo(d.LastOccurrenceAt))
+	if d.Message != "" {
+		ui.Meta("message: %s", truncate(firstLine(d.Message), 100))
+	}
+	if n := len(detail.Data.Links); n > 0 {
+		ui.Header("linked cases", strconv.Itoa(n))
+		for _, l := range detail.Data.Links {
+			ui.Line("  %s %s", ui.Dim(l.CaseID), orDefault(l.FullName, "?"))
+		}
+	}
+	if n := len(detail.Data.Scopes); n > 0 {
+		ui.Header("scopes", strconv.Itoa(n))
+		for _, sc := range detail.Data.Scopes {
+			ui.Line("  %s %s", ui.Dim(sc.Type), sc.Value)
+		}
+	}
+	if n := len(detail.Data.Mutes); n > 0 {
+		ui.Header("policy mutes", strconv.Itoa(n))
+		for _, m := range detail.Data.Mutes {
+			ui.Line("  %s — %s", orDefault(m.CaseName, m.CaseID), m.Reason)
+		}
+	}
+	return nil
+}
+
 // --- tiny helpers ----------------------------------------------------------
 
-func usageWithExamples(fs *flag.FlagSet, usage string, examples ...string) func() {
+// subUsage renders one subcommand's usage: usage line, examples, flags
+// (pflag's aligned `-s, --long` form). Used as fs.Usage for every command.
+func subUsage(fs *pflag.FlagSet, usage string, examples ...string) func() {
 	return func() {
 		out := fs.Output()
 		fmt.Fprintln(out, "usage: "+usage)
@@ -684,7 +809,7 @@ func usageWithExamples(fs *flag.FlagSet, usage string, examples ...string) func(
 			}
 		}
 		fmt.Fprintln(out, "")
-		fs.PrintDefaults()
+		fmt.Fprintln(out, fs.FlagUsages())
 	}
 }
 

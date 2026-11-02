@@ -16,12 +16,14 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+
+	"github.com/spf13/pflag"
 
 	testcase "github.com/burgdev/testorama/internal/case"
 	"github.com/burgdev/testorama/internal/cli"
@@ -29,23 +31,45 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 )
 
+// reconcileOpts carries `admin reconcile`'s flags.
+type reconcileOpts struct {
+	watch    bool
+	repair   bool
+	interval time.Duration
+	epsilon  float64
+	detail   int
+	jsonOut  bool
+}
+
+// reconcileFlags registers reconcile's flags (pflag).
+func reconcileFlags(fs *pflag.FlagSet) *reconcileOpts {
+	o := &reconcileOpts{}
+	fs.BoolVarP(&o.watch, "watch", "w", false, "run continuously on the reconcile interval (the nightly job)")
+	fs.BoolVar(&o.repair, "repair", false, "before reporting, re-run maintenance on drifted cases (the upgrade backfill: run once when upgrading a pre-case-layer deployment; exit 1 when repairs were applied)")
+	fs.DurationVar(&o.interval, "interval", 0, "reconcile interval for --watch (default $TESTORAMA_RECONCILE_INTERVAL or 24h)")
+	fs.Float64Var(&o.epsilon, "epsilon", testcase.DefaultEpsilon, "drift tolerance for the flaky ratio")
+	fs.IntVarP(&o.detail, "detail", "d", 50, "drift entries printed and persisted per run")
+	fs.BoolVarP(&o.jsonOut, "json", "j", false, "machine output: the reconcile Report as one JSON document")
+	return o
+}
+
 func reconcileCmd(args []string) error {
-	fs := flag.NewFlagSet("reconcile", flag.ContinueOnError)
-	watch := fs.Bool("watch", false, "run continuously on the reconcile interval (the nightly job)")
-	repair := fs.Bool("repair", false, "before reporting, re-run maintenance on drifted cases (the upgrade backfill: run once when upgrading a pre-case-layer deployment; exit 1 when repairs were applied)")
-	interval := fs.Duration("interval", 0, "reconcile interval for --watch (default $TESTORAMA_RECONCILE_INTERVAL or 24h)")
-	epsilon := fs.Float64("epsilon", testcase.DefaultEpsilon, "drift tolerance for the flaky ratio")
-	detail := fs.Int("detail", 50, "drift entries printed and persisted per run")
-	jsonOut := fs.Bool("json", false, "machine output: the reconcile Report as one JSON document")
-	fs.Usage = usageWithExamples(fs, "testorama reconcile [--repair] [--json]",
-		"testorama reconcile --json",
-		"testorama reconcile --repair   # upgrade backfill, then re-run to confirm")
+	fs := pflag.NewFlagSet("admin reconcile", pflag.ContinueOnError)
+	o := reconcileFlags(fs)
+	fs.Usage = subUsage(fs, "testorama admin reconcile [--repair] [--watch] [flags]",
+		"testorama admin reconcile --json",
+		"testorama admin reconcile --repair   # upgrade backfill, then re-run to confirm")
+	if wantsHelp(args) {
+		fs.Usage()
+		return nil
+	}
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
 	if fs.NArg() > 0 {
 		return usageErr("reconcile takes no positional arguments")
 	}
+	watch, repair, interval, epsilon, detail, jsonOut := &o.watch, &o.repair, &o.interval, &o.epsilon, &o.detail, &o.jsonOut
 
 	cfg, err := config.FromEnv()
 	if err != nil {

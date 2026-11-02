@@ -1,16 +1,21 @@
 // testo — the CLI's human lane over the public v1 API (task 2b): the
-// query family (testruns/testrun/testcases/testcase/defects/properties), triage
-// actions (mute/unmute/triage), and `testo run` (run.go). Every command
-// honors --json (the API's own schema, passed through verbatim — zero
-// re-encoding, zero drift) and degrades fully outside a TTY (see
-// internal/cli). Common connection flags mirror watch/upload: --api-url,
-// --project, --api-key with TESTORAMA_* env fallbacks.
+// test group (test runs/cases/results + properties), the defect and
+// triage groups, the set group (settings surface) and `testo run`
+// (run.go). Every command honors --json (the API's own schema, passed
+// through verbatim — zero re-encoding, zero drift) and degrades fully
+// outside a TTY (see internal/cli). Common connection flags mirror
+// watch/upload: --api-url, --project, --api-key with TESTORAMA_* env
+// fallbacks.
+//
+// testoCmd below is the LEGACY dispatch (change add-cli-restructure): the
+// old flat spellings (testruns, testrun, cases, case, defects, mute,
+// unmute, triage, properties) and the old `testo` group dispatch here,
+// hidden from help but byte-compatible for scripts.
 package main
 
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/url"
@@ -20,11 +25,12 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/cli"
+	"github.com/spf13/pflag"
 )
 
 func testoCmd(args []string) error {
 	if len(args) == 0 {
-		return usageErr("testo: need a subcommand (run | testruns | testrun | testcases | testcase | defects | mute | unmute | triage | properties)")
+		return usageErr("testo: need a subcommand (run | testruns | testrun | testcases | case | defects | mute | unmute | triage | properties)")
 	}
 	sub, rest := args[0], args[1:]
 	var err error
@@ -37,7 +43,7 @@ func testoCmd(args []string) error {
 		err = testoTestRunCmd(rest)
 	case "testcases":
 		err = testoCasesCmd(rest)
-	case "case":
+	case "case", "testcase":
 		err = testoCaseCmd(rest)
 	case "defects":
 		err = testoDefectsCmd(rest)
@@ -67,16 +73,19 @@ type testoEnv struct {
 }
 
 // testoCommon registers the shared flags on fs and resolves them after
-// parse. Every family member accepts the same connection surface.
-func testoCommon(fs *flag.FlagSet, env *testoEnv) *cli.UI {
-	fs.StringVar(&env.apiURL, "api-url", os.Getenv("TESTORAMA_API_URL"),
+// parse. Every family member accepts the same connection surface. The
+// short forms are the curated table (change add-cli-restructure): -a
+// --api-url, -p --project, -k --api-key, -j --json — identical letters on
+// every command that talks to the API (run/watch/upload included).
+func testoCommon(fs *pflag.FlagSet, env *testoEnv) *cli.UI {
+	fs.StringVarP(&env.apiURL, "api-url", "a", os.Getenv("TESTORAMA_API_URL"),
 		"server base URL (env TESTORAMA_API_URL)")
-	fs.StringVar(&env.project, "project", os.Getenv("TESTORAMA_PROJECT"),
+	fs.StringVarP(&env.project, "project", "p", os.Getenv("TESTORAMA_PROJECT"),
 		"project id (env TESTORAMA_PROJECT)")
-	fs.StringVar(&env.apiKey, "api-key", os.Getenv("TESTORAMA_API_KEY"),
+	fs.StringVarP(&env.apiKey, "api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	fs.DurationVar(&env.timeout, "timeout", 30*time.Second, "per-request HTTP timeout")
-	fs.BoolVar(&env.jsonOut, "json", false, "machine output: the API's own JSON, verbatim")
+	fs.BoolVarP(&env.jsonOut, "json", "j", false, "machine output: the API's own JSON, verbatim")
 	env.ui = cli.New(os.Stdout)
 	return env.ui
 }
@@ -102,36 +111,72 @@ func (e *testoEnv) get(ctx context.Context, path string, out any, raw bool) ([]b
 	return nil, nil
 }
 
-// reorderPositionals lets positionals come first ("testrun l7f --json"
-// parses like "testrun --json l7f"): known flags and their values move
+// reorderPositionals lets positionals come first ("test runs l7f --json"
+// parses like "test runs --json l7f"): known flags and their values move
 // ahead of positionals; positionals keep their relative order (critical
 // for "testo run -- <command...>" and for command arguments after the
 // first positional). Unknown dash-tokens are positionals (they belong to
-// the wrapped command, not to us).
-func reorderPositionals(fs *flag.FlagSet, args []string) []string {
-	bools := map[string]bool{}
-	fs.VisitAll(func(f *flag.Flag) {
-		if bv, ok := f.Value.(interface{ IsBoolFlag() bool }); ok && bv.IsBoolFlag() {
-			bools[f.Name] = true
+// the wrapped command, not to us). pflag-aware: long names, shorthands
+// (-j, -fvalue, -f value, -f=value) and combined bool shorthands all
+// count as known flags; bool-ness reads NoOptDefVal, pflag's marker.
+//
+// The `--` terminator is PRESERVED in the output, anchored after the
+// moved flags: pflag stops flag parsing at it, so everything after is
+// the wrapped command's argv, byte-identical — `run -- true --verbose`
+// never parses --verbose as ours, and `run -- pytest --title x` does
+// not steal our --title for the wrapper. (Dropping the token — an early
+// bug — let pflag's interspersed parser eat the child's flags.)
+func reorderPositionals(fs *pflag.FlagSet, args []string) []string {
+	lookup := func(name string) bool {
+		if fs.Lookup(name) != nil {
+			return true
 		}
-	})
+		return len(name) == 1 && fs.ShorthandLookup(name) != nil
+	}
+	boolFlag := func(name string) bool {
+		f := fs.Lookup(name)
+		if f == nil {
+			f = fs.ShorthandLookup(name)
+		}
+		return f != nil && f.NoOptDefVal != ""
+	}
 	var flags, pos []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
+			// keep the terminator: flags already moved ahead of it, so it
+			// still lands after ours and before the child's argv
+			pos = append(pos, "--")
 			pos = append(pos, args[i+1:]...)
 			break
 		}
-		if strings.HasPrefix(a, "-") && a != "-" {
-			name := strings.TrimLeft(a, "-")
+		if strings.HasPrefix(a, "--") && a != "---" {
+			name := strings.TrimPrefix(a, "--")
 			if eq := strings.IndexByte(name, '='); eq >= 0 {
 				name = name[:eq]
 			}
-			if fs.Lookup(name) != nil {
+			if lookup(name) {
 				flags = append(flags, a)
 				// known non-bool flag with a separate value: the value
 				// rides along (never mistaken for a positional)
-				if !strings.Contains(a, "=") && !bools[name] && i+1 < len(args) {
+				if !strings.Contains(a, "=") && !boolFlag(name) && i+1 < len(args) {
+					i++
+					flags = append(flags, args[i])
+				}
+				continue
+			}
+		} else if strings.HasPrefix(a, "-") && a != "-" && len(a) > 1 {
+			// shorthand cluster: known when the FIRST letter is a known
+			// shorthand (pflag consumes the cluster as flag + inline value)
+			name := strings.TrimPrefix(a, "-")
+			if eq := strings.IndexByte(name, '='); eq >= 0 {
+				name = name[:eq]
+			}
+			if lookup(name[:1]) {
+				flags = append(flags, a)
+				// separate value only when the cluster is a lone shorthand
+				// of a non-bool flag (-f x, not -fx / -f=x)
+				if len(name) == 1 && !strings.Contains(a, "=") && !boolFlag(name) && i+1 < len(args) {
 					i++
 					flags = append(flags, args[i])
 				}

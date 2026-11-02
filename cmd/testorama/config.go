@@ -6,10 +6,11 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"time"
+
+	"github.com/spf13/pflag"
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
@@ -18,8 +19,14 @@ import (
 )
 
 func configCmd(args []string) error {
+	if wantsHelp(args) { // `config -h` joins the help law: usage, exit 0
+		fmt.Println("usage: testorama config export [--effective] [--format yaml] | testorama config import <file>")
+		fmt.Println("  export   write the effective configuration (yaml | toml | json | env)")
+		fmt.Println("  import   validate + merge a config file into the config dir")
+		return nil
+	}
 	if len(args) == 0 {
-		return fmt.Errorf("usage: testorama config export [--effective] | config import <file>")
+		return usageErr("usage: testorama config export [--effective] | config import <file>")
 	}
 	switch args[0] {
 	case "export":
@@ -27,16 +34,22 @@ func configCmd(args []string) error {
 	case "import":
 		return configImportCmd(args[1:])
 	default:
-		return fmt.Errorf("unknown config subcommand %q (export | import)", args[0])
+		return usageErr("unknown config subcommand %q (export | import)", args[0])
 	}
 }
 
 func configExportCmd(args []string) error {
-	fs := flag.NewFlagSet("config export", flag.ContinueOnError)
-	effective := fs.Bool("effective", false, "include DB runtime overrides (marked '# overridden:db')")
+	fs := pflag.NewFlagSet("config export", pflag.ContinueOnError)
+	effective := fs.BoolP("effective", "e", false, "include DB runtime overrides (marked '# overridden:db')")
 	format := fs.String("format", "yaml", "output format: yaml (config dir) | toml (config file) | json | env (shell exports)")
+	fs.Usage = subUsage(fs, "testorama config export [--effective] [--format yaml] [flags]",
+		"testorama config export --effective --format toml")
+	if wantsHelp(args) {
+		fs.Usage()
+		return nil
+	}
 	if err := fs.Parse(args); err != nil {
-		return err
+		return usageError{err}
 	}
 	cfg, err := config.FromEnv()
 	if err != nil {
@@ -67,14 +80,18 @@ func configExportCmd(args []string) error {
 	case "env":
 		os.Stdout.Write(config.ExportEnv(mgr.Effective()))
 	default:
-		return fmt.Errorf("unknown --format %q (yaml | toml | json | env)", *format)
+		return usageErr("unknown --format %q (yaml | toml | json | env)", *format)
 	}
 	return nil
 }
 
 func configImportCmd(args []string) error {
+	if wantsHelp(args) {
+		fmt.Println("usage: testorama config import <file>")
+		return nil
+	}
 	if len(args) != 1 {
-		return fmt.Errorf("usage: testorama config import <file>")
+		return usageErr("usage: testorama config import <file>")
 	}
 	raw, err := os.ReadFile(args[0])
 	if err != nil {

@@ -37,7 +37,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -52,19 +51,20 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/spf13/pflag"
 )
 
 func agentCmd(args []string) error {
-	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
-	apiURL := fs.String("api-url", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
-	project := fs.String("project", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
-	testRunRef := fs.String("testrun-ref", os.Getenv("TESTORAMA_TESTRUN_REF"),
-		"testrun external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF)")
-	resultsDir := fs.String("results-dir", "allure-results", "directory to watch for result files")
-	title := fs.String("title", "", "testrun title (default: the ref)")
-	apiKey := fs.String("api-key", os.Getenv("TESTORAMA_API_KEY"),
+	fs := pflag.NewFlagSet("watch", pflag.ContinueOnError)
+	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
+	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
+	testRunRef := fs.StringP("testrun-ref", "R", os.Getenv("TESTORAMA_TESTRUN_REF"),
+		"test run external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF)")
+	resultsDir := fs.StringP("results-dir", "d", "allure-results", "directory to watch for result files")
+	title := fs.StringP("title", "t", "", "test run title (default: the ref)")
+	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
-	once := fs.Bool("once", false, "upload one batch of everything present, finish, exit (no watching)")
+	once := fs.BoolP("once", "1", false, "upload one batch of everything present, finish, exit (no watching)")
 	format := fs.String("format", "text", "progress output: text | json (machine-readable, one object per line)")
 	debounce := fs.Duration("debounce", 500*time.Millisecond, "quiet window before a batch flushes")
 	settle := fs.Duration("settle", 300*time.Millisecond, "per-file stability window (half-written tolerance)")
@@ -73,18 +73,15 @@ func agentCmd(args []string) error {
 	heartbeat := fs.Duration("heartbeat", 60*time.Second, "heartbeat interval while watching")
 	poll := fs.Duration("poll", 2*time.Second, "polling fallback interval (network mounts)")
 	timeout := fs.Duration("timeout", 60*time.Second, "per-request HTTP timeout")
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: testorama watch --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]")
-		fmt.Fprintln(fs.Output(), "")
-		fmt.Fprintln(fs.Output(), "examples:")
-		fmt.Fprintln(fs.Output(), "  testorama watch --api-url http://testorama:8080 --project acme \\")
-		fmt.Fprintln(fs.Output(), "    --testrun-ref ci#42 --results-dir allure-results")
-		fmt.Fprintln(fs.Output(), "  (CI tip: `testorama testo run -- <cmd>` wraps this lane around your command)")
-		fmt.Fprintln(fs.Output(), "")
-		fs.PrintDefaults()
+	fs.Usage = subUsage(fs, "testorama watch --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]",
+		"testorama watch --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
+		"(CI tip: `testo run -- <cmd>` wraps this lane around your command)")
+	if wantsHelp(args) {
+		fs.Usage()
+		return nil
 	}
 	if err := fs.Parse(args); err != nil {
-		return err
+		return usageError{err}
 	}
 	if *apiURL == "" || *project == "" || *testRunRef == "" || *resultsDir == "" {
 		return errors.New("watch: --api-url, --project and --testrun-ref are required")

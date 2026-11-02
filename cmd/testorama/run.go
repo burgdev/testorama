@@ -25,7 +25,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"net/url"
 	"os"
@@ -38,18 +37,20 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/pflag"
+
 	"github.com/burgdev/testorama/internal/cli"
 )
 
 func testoRunCmd(args []string) error {
-	fs := flag.NewFlagSet("testo run", flag.ContinueOnError)
-	apiURL := fs.String("api-url", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
-	project := fs.String("project", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
-	testRunRef := fs.String("testrun-ref", os.Getenv("TESTORAMA_TESTRUN_REF"),
-		"testrun external ref (env TESTORAMA_TESTRUN_REF; default run-<timestamp>)")
-	resultsDir := fs.String("results-dir", "allure-results", "directory the watcher uploads while the command runs")
-	title := fs.String("title", "", "testrun title (default: the ref)")
-	apiKey := fs.String("api-key", os.Getenv("TESTORAMA_API_KEY"),
+	fs := pflag.NewFlagSet("testo run", pflag.ContinueOnError)
+	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
+	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
+	testRunRef := fs.StringP("testrun-ref", "R", os.Getenv("TESTORAMA_TESTRUN_REF"),
+		"test run external ref (env TESTORAMA_TESTRUN_REF; default run-<timestamp>)")
+	resultsDir := fs.StringP("results-dir", "d", "allure-results", "directory the watcher uploads while the command runs")
+	title := fs.StringP("title", "t", "", "test run title (default: the ref)")
+	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	live := fs.Bool("live", true, "upload batches while the command runs (default on; off = one tail batch at the end)")
 	format := fs.String("format", "text", "progress output: text | json (machine-readable, one object per line)")
@@ -62,23 +63,32 @@ func testoRunCmd(args []string) error {
 	timeout := fs.Duration("timeout", 60*time.Second, "per-request HTTP timeout")
 	grace := fs.Duration("grace", 10*time.Second,
 		"window after a forwarded signal before the command is SIGKILLed (the tail flush + finish have their own 2min budget)")
+	// The `--` terminator is the child-argv contract: everything after it
+	// is opaque. reorderPositionals preserves the token (pflag stops flag
+	// parsing at it); additionally disabling interspersed parsing once a
+	// terminator is seen is the belt+suspenders guarantee — no flag after
+	// the first positional can ever be parsed as ours.
+	for _, a := range args {
+		if a == "--" {
+			fs.SetInterspersed(false)
+			break
+		}
+	}
 	args = reorderPositionals(fs, args) // `testo run -- cmd` stays intact; flags may precede --
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: testorama testo run [--testrun-ref REF] [--results-dir DIR] [--title T] [flags] -- <command...>")
-		fmt.Fprintln(fs.Output(), "")
-		fmt.Fprintln(fs.Output(), "examples:")
-		fmt.Fprintln(fs.Output(), "  testorama testo run --testrun-ref ci#42 -- uv run pytest")
-		fmt.Fprintln(fs.Output(), "  testorama testo run --results-dir allure-results -- npm test")
-		fmt.Fprintln(fs.Output(), "  testorama testo run --testrun-ref nightly#7 --format json -- bash run-suite.sh")
-		fmt.Fprintln(fs.Output(), "")
-		fs.PrintDefaults()
+	fs.Usage = subUsage(fs, "testorama run [--testrun-ref REF] [--results-dir DIR] [--title T] [flags] -- <command...>",
+		"testorama run --testrun-ref ci#42 -- uv run pytest",
+		"testorama run --results-dir allure-results -- npm test",
+		"testorama run --testrun-ref nightly#7 --format json -- bash run-suite.sh")
+	if wantsHelp(args) {
+		fs.Usage()
+		return nil
 	}
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
 	cmdArgs := fs.Args()
 	if len(cmdArgs) == 0 {
-		return usageErr("testo run: no command after -- (e.g. testorama testo run -- pytest)")
+		return usageErr("testo run: no command after -- (e.g. testorama run -- pytest)")
 	}
 	if *apiURL == "" || *project == "" {
 		return usageErr("testo run: --api-url and --project are required")

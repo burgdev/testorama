@@ -5,9 +5,8 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
-	"io/fs"
+	iofs "io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -15,21 +14,41 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spf13/pflag"
+
 	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
+// doctorOpts carries `admin doctor`'s flags.
+type doctorOpts struct {
+	jsonOut bool
+}
+
+// doctorFlags registers doctor's flags (pflag; -j is the curated --json
+// short form).
+func doctorFlags(fs *pflag.FlagSet) *doctorOpts {
+	o := &doctorOpts{}
+	fs.BoolVarP(&o.jsonOut, "json", "j", false, "machine output: {\"status\":\"ok|failed\",\"checks\":[{\"status\",\"name\",\"detail\"}…]} (stable schema)")
+	return o
+}
+
 func doctorCmd(args []string) error {
-	flags := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	jsonOut := flags.Bool("json", false, "machine output: {\"status\":\"ok|failed\",\"checks\":[{\"status\",\"name\",\"detail\"}…]} (stable schema)")
-	flags.Usage = usageWithExamples(flags, "testorama doctor [--json]",
-		"testorama doctor --json")
-	if err := flags.Parse(args); err != nil {
+	fs := pflag.NewFlagSet("admin doctor", pflag.ContinueOnError)
+	o := doctorFlags(fs)
+	fs.Usage = subUsage(fs, "testorama admin doctor [--json] [flags]",
+		"testorama admin doctor --json")
+	if wantsHelp(args) {
+		fs.Usage()
+		return nil
+	}
+	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
-	if flags.NArg() > 0 {
+	jsonOut := &o.jsonOut
+	if fs.NArg() > 0 {
 		return usageErr("doctor takes no arguments")
 	}
 	// Charm polish (task 1.x/2.2): colored OK/WARN/FAIL markers on a TTY,
@@ -105,7 +124,7 @@ func doctorCmd(args []string) error {
 			report(true, "config dir", cfg.ConfigDir)
 		}
 		var loose []string
-		_ = filepath.WalkDir(cfg.ConfigDir, func(path string, d fs.DirEntry, err error) error {
+		_ = filepath.WalkDir(cfg.ConfigDir, func(path string, d iofs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() {
 				if info, ierr := d.Info(); ierr == nil && info.Mode().Perm()&0o077 != 0 {
 					if rel, rerr := filepath.Rel(cfg.ConfigDir, path); rerr == nil {

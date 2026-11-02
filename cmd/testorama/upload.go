@@ -15,7 +15,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/url"
@@ -26,35 +25,34 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/pflag"
+
 	"github.com/burgdev/testorama/internal/cli"
 )
 
 func publishCmd(args []string) error {
-	fs := flag.NewFlagSet("upload", flag.ContinueOnError)
-	apiURL := fs.String("api-url", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
-	project := fs.String("project", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
-	testRunRef := fs.String("testrun-ref", os.Getenv("TESTORAMA_TESTRUN_REF"),
-		"testrun external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF)")
-	resultsDir := fs.String("results-dir", "allure-results", "directory with result files")
-	title := fs.String("title", "", "testrun title (default: the ref)")
+	fs := pflag.NewFlagSet("upload", pflag.ContinueOnError)
+	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
+	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
+	testRunRef := fs.StringP("testrun-ref", "R", os.Getenv("TESTORAMA_TESTRUN_REF"),
+		"test run external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF)")
+	resultsDir := fs.StringP("results-dir", "d", "allure-results", "directory with result files")
+	title := fs.StringP("title", "t", "", "test run title (default: the ref)")
 	reportURL := fs.String("report-url", "", "external report URL (link mode; stored as report.url)")
-	apiKey := fs.String("api-key", os.Getenv("TESTORAMA_API_KEY"),
+	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	format := fs.String("format", "text", "output: text | json")
 	retries := fs.Int("retries", 4, "upload attempts (exponential backoff, 30s cap)")
 	timeout := fs.Duration("timeout", 5*time.Minute, "per-attempt HTTP timeout")
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: testorama upload --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]")
-		fmt.Fprintln(fs.Output(), "")
-		fmt.Fprintln(fs.Output(), "examples:")
-		fmt.Fprintln(fs.Output(), "  testorama upload --api-url http://testorama:8080 --project acme \\")
-		fmt.Fprintln(fs.Output(), "    --testrun-ref ci#42 --results-dir allure-results")
-		fmt.Fprintln(fs.Output(), "  testorama upload --format json --report-url https://reports.acme.test/42 …")
-		fmt.Fprintln(fs.Output(), "")
-		fs.PrintDefaults()
+	fs.Usage = subUsage(fs, "testorama upload --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]",
+		"testorama upload --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
+		"testorama upload --format json --report-url https://reports.acme.test/42")
+	if wantsHelp(args) {
+		fs.Usage()
+		return nil
 	}
 	if err := fs.Parse(args); err != nil {
-		return err
+		return usageError{err}
 	}
 	if *apiURL == "" || *project == "" || *testRunRef == "" {
 		return errors.New("upload: --api-url, --project and --testrun-ref are required")

@@ -1,6 +1,17 @@
 
 # Developing Testorama
 
+## The CLI surface
+
+The CLI is verb-grouped (`test` / `defect` / `triage` / `set` / `admin`,
+CI family flat) with two-level help and pflag-style flags. When adding
+or changing a command: register its flags through a constructor shared
+with the group help (see `cmd/testorama/groups.go`), keep the curated
+short-form table collision-free, and update `docs/how-to/cli.md` — the
+short-flag table and the rendered group helps live there. Old flat
+spellings must keep dispatching as hidden aliases (alias matrix pinned
+in `cmd/testorama/testo_e2e_test.go`).
+
 ## Cutting a release
 
 One command prepares a release locally, one push publishes it. Changelog

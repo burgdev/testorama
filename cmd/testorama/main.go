@@ -19,6 +19,7 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/version"
+	"github.com/spf13/pflag"
 )
 
 func main() {
@@ -47,44 +48,101 @@ func main() {
 	if cfgPath != "" {
 		config.SetExplicitConfigFile(cfgPath)
 	}
+	// Top level (12 visible commands; add-cli-restructure): the ci family
+	// stays flat (run/watch/upload — grouping would kill `testo run`
+	// brevity), reads group under test/defect/triage, settings under set,
+	// ops under admin. Every previous flat spelling below the marker is a
+	// HIDDEN alias dispatching identically — scripts keep working, help
+	// stays clean.
 	switch args[0] {
-	case "serve":
-		err = serve(args[1:])
+	case "run":
+		err = testoRunCmd(args[1:])
 	case "watch":
 		err = agentCmd(args[1:])
 	case "upload":
 		err = publishCmd(args[1:])
-	case "run", "testruns", "testrun", "testcases", "testcase", "defects",
-		"mute", "unmute", "triage", "properties":
-		// Query family + run are top-level (user decision): `testorama testruns`.
-		// The `testo` group below stays as the alias path — and `testo` doubles
-		// as the short binary alias (alias testo=testorama / Docker symlink),
-		// so `testo testruns` works via argv without any dispatch magic.
-		err = testoCmd(args)
-	case "testo":
-		err = testoCmd(args[1:])
-	case "migrate":
-		err = migrateCmd(args[1:])
-	case "job":
-		err = jobCmd(args[1:])
-	case "reconcile":
-		err = reconcileCmd(args[1:])
-	case "version", "--version", "-v":
-		fmt.Println(version.String())
-	case "openapi":
-		err = openapiCmd(args[1:])
-	case "doctor":
-		err = doctorCmd(args[1:])
+	case "test":
+		err = testGroupCmd(args[1:])
+	case "defect":
+		err = defectGroupCmd(args[1:])
+	case "triage":
+		err = triageGroupCmd(args[1:])
+	case "set":
+		err = setGroupCmd(args[1:])
+	case "serve":
+		err = serve(args[1:])
 	case "config":
 		err = configCmd(args[1:])
+	case "admin":
+		err = adminGroupCmd(args[1:])
+	case "version", "--version", "-v":
+		fmt.Println(version.String())
 	case "help", "-h", "--help":
-		usage()
+		if len(args) > 1 {
+			if g, ok := allGroups[args[1]]; ok {
+				writeGroupHelp(os.Stdout, g)
+			} else {
+				fmt.Fprintf(os.Stderr, "testorama: unknown group %q (test | defect | triage | set | admin)\n\n", args[1])
+				usage()
+				os.Exit(2)
+			}
+		} else {
+			usage()
+		}
+
+	// --- hidden aliases: every pre-restructure spelling, identical dispatch ---
+	case "testo": // the old group path: testo testruns / testo run / …
+		err = testoCmd(args[1:])
+	case "testruns":
+		err = testGroupCmd(prepend(args[1:], "runs", "list"))
+	case "testrun":
+		err = testGroupCmd(prepend(args[1:], "runs", "detail"))
+	case "testcases":
+		err = testGroupCmd(prepend(args[1:], "cases", "list"))
+	case "case", "testcase":
+		err = testGroupCmd(prepend(args[1:], "cases", "detail"))
+	case "properties":
+		err = testGroupCmd(prepend(args[1:], "properties"))
+	case "defects":
+		err = defectGroupCmd(prepend(args[1:], "list"))
+	case "mute":
+		err = triageGroupCmd(prepend(args[1:], "mute"))
+	case "unmute":
+		err = triageGroupCmd(prepend(args[1:], "unmute"))
+	case "migrate":
+		err = adminGroupCmd(prepend(args[1:], "migrate"))
+	case "doctor":
+		err = adminGroupCmd(prepend(args[1:], "doctor"))
+	case "reconcile":
+		err = adminGroupCmd(prepend(args[1:], "reconcile"))
+	case "openapi":
+		err = adminGroupCmd(prepend(args[1:], "openapi"))
+	case "job":
+		err = adminGroupCmd(prepend(args[1:], "job"))
 	default:
 		fmt.Fprintf(os.Stderr, "testorama: unknown subcommand %q\n\n", args[0])
 		usage()
 		os.Exit(2)
 	}
 	if err != nil {
+		// pflag.ErrHelp: the command already printed its usage (a -h that
+		// reached fs.Parse instead of the wantsHelp pre-check). Help is
+		// success: exit 0, no error line.
+		if errors.Is(err, pflag.ErrHelp) {
+			os.Exit(0)
+		}
+		var gue groupUsageError
+		if errors.As(err, &gue) {
+			// unknown subcommand INSIDE a group: print that group's help
+			// (the relevant surface), exit 2.
+			fmt.Fprintf(os.Stderr, "testorama: %v\n\n", err)
+			if g, ok := allGroups[gue.group]; ok {
+				writeGroupHelp(os.Stderr, g)
+			} else {
+				usage()
+			}
+			os.Exit(2)
+		}
 		var ue usageError
 		if errors.As(err, &ue) {
 			fmt.Fprintf(os.Stderr, "testorama: %v\n", err)
@@ -95,6 +153,15 @@ func main() {
 		cli.New(os.Stderr).ErrorLine("testorama", err.Error())
 		os.Exit(1)
 	}
+}
+
+// prepend builds argv prefixes for the hidden aliases: prepend(rest, "runs",
+// "detail") turns `testrun l7f --json` into the group argv [runs detail
+// l7f --json].
+func prepend(rest []string, head ...string) []string {
+	out := make([]string, 0, len(head)+len(rest))
+	out = append(out, head...)
+	return append(out, rest...)
 }
 
 // usageError marks usage problems (bad flags, missing required args): the
@@ -111,10 +178,17 @@ func usageErr(format string, a ...any) error {
 
 // splitConfigFlag extracts the persistent --config flag (either
 // "--config=path" or "--config path") from anywhere in the argument
-// vector and returns the remaining args in order. A --config without a
-// value is an error.
+// vector BEFORE the `--` terminator and returns the remaining args in
+// order. A --config without a value is an error. Everything from a `--`
+// terminator on is verbatim subcommand argv — a wrapped command's own
+// `--config` flag is never ours to strip (`run -- myapp --config
+// prod.toml` must hand the child its flag).
 func splitConfigFlag(args []string) (rest []string, path string, err error) {
 	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			rest = append(rest, args[i:]...)
+			break
+		}
 		switch {
 		case args[i] == "--config":
 			if i+1 >= len(args) {
@@ -136,97 +210,60 @@ func splitConfigFlag(args []string) (rest []string, path string, err error) {
 
 func usage() { writeUsage(os.Stderr) }
 
-// usageText is the plain help; writeUsage styles it on a TTY (byte-identical
-// when piped — the parity law).
+// usageText is the plain help — the OVERVIEW (add-cli-restructure): five
+// sections, one line per command; full flags + examples live one level
+// down (`<group> -h` / `<command> -h`). Old flat spellings still dispatch
+// as hidden aliases.
 func usageText() string {
 	return `testorama — self-hosted test-results platform
 
 usage:
-  testorama [--config FILE] <command> [flags]   run a command against one config
-  testorama serve    [--addr ADDR] [--insecure]   run the HTTP server (default 127.0.0.1:0 —
-                                     loopback, kernel-picked port; the bound URL is logged at boot).
-                                     --insecure: allow auth=none on non-loopback binds
-                                     (intranet/proxy-fronted; you own the consequences)
-  testorama run [--testrun-ref REF] [--title T] [--results-dir DIR] -- <command...>
-                                     PRIMARY CI ENTRY (mirrors allurectl watch -- <cmd>): create a testrun,
-                                     watch + upload the results dir live while the command runs, then
-                                     finish the testrun with the command's exit code + duration.
-                                     The command is opaque (uv/poetry/npm/pytest — env is never touched).
-  testorama testruns [--filter RSQL] [--json]    query family over the v1 API:
-  testorama testrun <id> [--results] [--failed-only] [--json]
-  testorama cases [--filter] [--flaky] [--muted] [--json]
-  testorama case <name> [--history] [--window 30d] [--json]
-  testorama defects [--state new|known|fixed|verified] [--category] [--json]
-  testorama mute <case> --reason <text> [--until 7d] / unmute <case>
-  testorama triage [--confirm <id>] [--dismiss <id>] [--json]
-  testorama properties [--keys] [--json]
-                           (the query family also groups under 'testo'; testo is also the
-                           short binary alias — alias testo=testorama or the Docker
-                           symlink — so 'testo testruns' etc. work as-is)
-  testorama watch    --api-url URL --project P --testrun-ref REF [--results-dir DIR] [--once]
-                                     live watcher: debounced batch uploads, heartbeat, explicit finish
-  testorama upload   --api-url URL --project P --testrun-ref REF [--results-dir DIR]
-                                     batch: zip results, upload once, print counters, exit
-  testorama migrate                    apply database migrations and exit
-  testorama job run <name> [--dry-run]  one-shot registry run (gc, audit-prune) for central scheduling
-  testorama job list                   registry contents + lease state
-  testorama reconcile [--watch|--repair]  recompute + diff case aggregates (report-only; exit 1 on drift)
-                                       --repair backfills drifted/pre-migration cases first (upgrade step: run once; exit 1 when repairs were applied)
-  testorama openapi                    print the OpenAPI document for the v1 API
-  testorama doctor                     deployment health checks (bind guard, storage, migrations, config drift)
-  testorama config export [--effective] [--format yaml|toml|json|env]  write the effective config (secrets never exported)
-  testorama config import <file>          validate + merge an exported config file
-  testorama version                    print version
+  testorama [--config FILE] <command> [flags]
+  testorama <group> -h                  full flags + examples for one group
 
-configuration (config file, then environment — env always wins):
-  --config FILE            explicit testorama.toml (missing = startup error);
-                           without it: ./testorama.toml > $XDG_CONFIG_HOME/
-                           testorama/config.toml > /etc/testorama/testorama.toml
-                           (first hit wins; secrets are refused in the file —
-                           see docs/how-to/configuration.md)
+section ci — wrap a test command
+  run [--testrun-ref REF] -- <command...>   create a test run, upload live while the command runs,
+                                           finish it with the command's exit code + duration
+  watch                                  live watcher over a results dir (debounced batches,
+                                           heartbeat, explicit finish)
+  upload                                 one-shot batch: zip the results, upload once, exit
 
-configuration (environment):
-  TESTORAMA_ADDR          listen address (default 127.0.0.1:0 — loopback, random
-                          free port; set :8080 or 0.0.0.0:9000 for a predictable/remote bind)
-  TESTORAMA_DB            sqlite://path | postgres://dsn
-  TESTORAMA_STORAGE       fs://dir | s3://bucket/prefix?region=…&endpoint=…
-  TESTORAMA_AUTH          none | single-admin | keys (default none — safe with the loopback
-                          default bind; non-loopback binds require keys/single-admin or an
-                          explicit TESTORAMA_AUTH_INSECURE_BIND=1 / serve --insecure opt-in)
-  TESTORAMA_AUTH_INSECURE_BIND  1 | 0 (default 0) — opt into auth=none on a non-loopback
-                          bind: trusted intranets and reverse-proxy-fronted containers only
-  TESTORAMA_ADMIN_TOKEN   admin bearer token (default: bootstrap token printed once at first boot)
-  TESTORAMA_CONFIG_DIR    config dir (YAML, hot-reloaded; spec 09 layout)
-  TESTORAMA_MAX_BODY      max upload body in MB (default 100)
-  TESTORAMA_DISK_CAP      disk-cap alarm ratio, (0,1] (default 0.9)
-  TESTORAMA_RECONCILE_INTERVAL  nightly case reconcile interval (Go duration; default 24h, 0 disables)
-  TESTORAMA_ROLES          api | worker | all (default all) — api serves HTTP only,
-                          worker runs the job registry only (spec 09 T2 split)
-  TESTORAMA_GC_INTERVAL    gc + retention sweep cadence (Go duration; default 24h, 0 = CLI-only)
-  TESTORAMA_ZSTD           transparent zstd compression on|off (default on; spec 03)
-  TESTORAMA_ZSTD_LEVEL     zstd level 1..22 (default 3)
-  TESTORAMA_ZSTD_SKIP      extra skip-list entries (builtin names or hex:<magic>)
-  TESTORAMA_RETENTION_*    retention ladder overrides (attachments_large_days, attachments_days,
-                          raw_passed_days, raw_failed_days, result_grace_days, testrun_days,
-                          large_size_mb, audit_days)
-  TESTORAMA_CASE_DURATION_CAP   distinct-duration entries kept per case (default 10000; must match across serve/reconcile/rebuild — exceeding it quantizes durations to power-of-ten ms buckets, percentiles read low by <1 bucket)
+section test — reads over the v1 API
+  test runs [list]|<id>                  test run list / one run (--results, --failed-only,
+                                          --open prints/opens the report view)
+  test cases [list]|<name>               case list / one case (--history, --window)
+  test results <id>                      one result detail + the report deep-link
+  test properties                        discovered test run property keys (filter building)
 
-logging (change add-cli-logging):
-  TESTORAMA_LOG_FORMAT   auto | pretty | json (default auto: pretty on a TTY, json otherwise)
-  TESTORAMA_LOG_LEVEL    debug | info | warn | error (default info)
-  NO_COLOR / TERM=dumb   strip colors everywhere (styled output degrades to plain)
+section defect & triage
+  defect [list]|<id>                     defect queues (--state, --category) / one defect
+  triage [queue|confirm|dismiss|mute|unmute]   the suggestion queue + its actions
 
-exit codes (all commands):
-  0   success
-  1   runtime failure (server error, upload failure after retries, drift …)
-  2   usage error (unknown subcommand, bad flags); testo run instead exits
-      with the wrapped command's exit code (128+signal when it was killed)
+section set & admin
+  set chart|dims|project|defect          settings surface (metrics prefs, dim allowlist,
+                                          project YAML, defect state)
+  admin migrate|doctor|reconcile|openapi|job   deployment + maintenance ops
+
+section server & misc
+  serve [--addr ADDR] [--insecure]       run the HTTP server (default loopback, random port;
+                                          the bound URL is logged at boot)
+  config export|import                   write / validate the effective configuration
+  version                                print version
+  help [<group>]                         this overview; <group> -h shows full flags + examples
+
+configuration: --config FILE picks testorama.toml; TESTORAMA_* env always wins
+  (TESTORAMA_DB, TESTORAMA_STORAGE, TESTORAMA_AUTH, TESTORAMA_CONFIG_DIR … —
+  see docs/how-to/configuration.md). Connection flags for the API commands:
+  --api-url/--project/--api-key with TESTORAMA_API_URL/PROJECT/KEY fallbacks.
+
+exit codes: 0 success · 1 runtime failure · 2 usage error; ` + "`testo run`" + ` instead
+  exits with the wrapped command's exit code (128+signal when killed).
 `
 }
 
 // writeUsage renders usageText plain, or with bold section headers and
 // accented command phrases on a color-capable TTY (NO_COLOR/TERM=dumb/pipe
-// degrade to the identical plain bytes).
+// degrade to the identical plain bytes — the parity law).
 func writeUsage(w io.Writer) {
 	u := cli.New(w)
 	text := usageText()
@@ -236,23 +273,25 @@ func writeUsage(w io.Writer) {
 	}
 	headers := map[string]bool{
 		"usage:": true,
-		"configuration (config file, then environment — env always wins):": true,
-		"configuration (environment):":                                     true,
-		"logging (change add-cli-logging):":                                true,
-		"exit codes (all commands):":                                       true,
+		"configuration: --config FILE picks testorama.toml; TESTORAMA_* env always wins": true,
+		"exit codes: 0 success · 1 runtime failure · 2 usage error; `testo run` instead": true,
 	}
-	cmdRe := regexp.MustCompile(`^(  )(testorama|testo)( [a-z][a-zA-Z0-9_-]*)?`)
+	sectionRe := regexp.MustCompile(`^section ([a-z& ]+)$`)
+	cmdRe := regexp.MustCompile(`^(  )([^ ].*?)(\s{2,}|$)`)
 	for _, line := range strings.Split(text, "\n") {
-		if headers[strings.TrimSpace(line)] {
+		if headers[strings.TrimSpace(line)] || sectionRe.MatchString(line) {
 			line = u.Bold(line)
 		} else if m := cmdRe.FindStringSubmatch(line); m != nil {
-			line = m[1] + u.Accent(strings.TrimPrefix(m[0], m[1])) + strings.TrimPrefix(line, m[0])
+			line = m[1] + u.Accent(m[2]) + strings.TrimPrefix(line, m[1]+m[2])
 		}
 		fmt.Fprintln(w, line)
 	}
 }
 
 func migrateCmd(args []string) error {
+	if wantsHelp(args) { // `admin migrate -h`: help is success, not "takes no arguments"
+		return groupHelpCmd(adminGroupSpec)
+	}
 	if len(args) > 0 {
 		return usageErr("migrate takes no arguments")
 	}

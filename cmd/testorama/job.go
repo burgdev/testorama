@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -18,20 +17,6 @@ import (
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/storage"
 )
-
-func jobCmd(args []string) error {
-	if len(args) == 0 {
-		return fmt.Errorf("usage: testorama job run <name> [--dry-run] | testorama job list")
-	}
-	switch args[0] {
-	case "list":
-		return jobList()
-	case "run":
-		return jobRun(args[1:])
-	default:
-		return fmt.Errorf("job: unknown subcommand %q (want run|list)", args[0])
-	}
-}
 
 // jobEnv opens db + storage from the environment (same resolution as serve).
 func jobEnv() (*config.Config, *db.DB, storage.Storage, error) {
@@ -121,29 +106,9 @@ func jobList() error {
 	return nil
 }
 
-func jobRun(args []string) error {
-	// Spec-09 syntax is `job run <name> [--dry-run]` — the flag may follow
-	// the positional, which Go's flag package does not parse, so scan
-	// manually and reject unknown dash-arguments loudly.
-	dryRun := false
-	var pos []string
-	for _, a := range args {
-		switch a {
-		case "--dry-run", "-dry-run":
-			dryRun = true
-		case "--dry-run=true", "--dry-run=false":
-			dryRun = strings.HasSuffix(a, "true")
-		default:
-			if strings.HasPrefix(a, "-") {
-				return fmt.Errorf("job run: unknown flag %q (known: --dry-run)", a)
-			}
-			pos = append(pos, a)
-		}
-	}
-	if len(pos) != 1 {
-		return fmt.Errorf("usage: testorama job run <name> [--dry-run]")
-	}
-	name := pos[0]
+// jobRunExec runs one registry job (the pflag-parsed `admin job run` and
+// the legacy `job run` alias both land here).
+func jobRunExec(name string, dryRun bool) error {
 	cfg, d, st, err := jobEnv()
 	if err != nil {
 		return err
