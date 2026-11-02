@@ -1,0 +1,452 @@
+// Results-tree grouping (add-ui-refactor D5/D7): server-side grouped tree
+// nodes for one testRun — per-node counts + verdict mix, children loaded
+// lazily one level per request. Grouping keys: suite (parentSuite/suite/
+// subSuite composite), behaviors (epic/feature/story), package, file (the
+// case's source file), or any single label key (Allure-3-style flexible
+// grouping). Label values resolve through the indexed test_labels joins —
+// the same machinery the metrics series group_by uses, mirrored here for
+// the results plane.
+package query
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
+)
+
+// Tree children caps: the default bound per node expansion (the UI fetches
+// summaries first, children on expand), and the hard ceiling a client may
+// ask for.
+const (
+	DefaultTreeChildren = 200
+	MaxTreeChildren     = 1000
+)
+
+// treeGroupers are the named composite groupings (Allure viewer tabs).
+// "file" and any other key are handled separately (single level).
+var treeGroupers = map[string][]string{
+	"suite":     {"parentSuite", "suite", "subSuite"},
+	"behaviors": {"epic", "feature", "story"},
+	"package":   {"package"},
+}
+
+// TreeOpts is the results-tree request shape.
+type TreeOpts struct {
+	GroupBy string // suite | behaviors | package | file | <label key>
+	Node    string // expansion path of the node to fetch ("" = root)
+	Filter  string // RSQL filter over the results grammar (optional)
+	Limit   int    // max children returned (default 200)
+}
+
+// TreeNode is one child of a tree response: a group node (aggregated
+// counters over its subtree, children fetchable via ?node=<path>) or a
+// result leaf (the row itself).
+type TreeNode struct {
+	Type       string       `json:"type"` // "group" | "result"
+	Key        string       `json:"key"`  // raw group value ("" = Unknown)
+	Name       string       `json:"name"` // display name ("" = Unknown <level>)
+	Path       string       `json:"path"` // expansion token for ?node=
+	Counters   model.Counts `json:"counters"`
+	Expandable bool         `json:"expandable"`
+	Result     *ResultItem  `json:"result,omitempty"` // type=result only
+}
+
+// TreeResult is one node's response: the node's children (one level), the
+// aggregated result count under it, and the cap state.
+type TreeResult struct {
+	GroupBy       string     `json:"groupBy"`
+	Levels        []string   `json:"levels"` // the group keys per depth (file/label keys included)
+	Node          string     `json:"node"`   // echoed expansion path ("" = root)
+	NodeName      string     `json:"nodeName,omitempty"`
+	Children      []TreeNode `json:"children"`
+	Truncated     bool       `json:"truncated"`     // children capped at limit
+	TotalChildren int        `json:"totalChildren"` // children at this node, pre-cap
+	Results       int64      `json:"results"`       // results under this node (post-filter)
+}
+
+// treeLevel is one depth of a grouper: a label name, or the result's
+// source file.
+type treeLevel struct {
+	key  string
+	file bool
+}
+
+func (lv treeLevel) unknownName() string {
+	switch lv.key {
+	case "file":
+		return "Unknown file"
+	case "parentSuite", "suite":
+		return "Unknown suite"
+	case "subSuite":
+		return "Unknown story"
+	case "package":
+		return "Unknown package"
+	default:
+		return "Unknown " + lv.key
+	}
+}
+
+// resolveTreeGrouper maps group_by to its levels.
+func resolveTreeGrouper(groupBy string) ([]treeLevel, *ingest.APIError) {
+	switch groupBy {
+	case "file":
+		return []treeLevel{{key: "file", file: true}}, nil
+	case "suite", "behaviors", "package":
+		names := treeGroupers[groupBy]
+		levels := make([]treeLevel, len(names))
+		for i, n := range names {
+			levels[i] = treeLevel{key: n}
+		}
+		return levels, nil
+	}
+	// Any other key: a single label-key grouper (Allure-3-style flexible).
+	// Guard the shape: label names are short identifier-ish strings; a
+	// pathological key only ever misses every label (everything lands under
+	// Unknown), but bound it anyway so the error surfaces at the API edge.
+	if len(groupBy) > 128 || strings.ContainsAny(groupBy, "\"'\\\x00") {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
+			Message: fmt.Sprintf("invalid group_by %q (want suite | behaviors | package | file | a label key)", groupBy)}
+	}
+	return []treeLevel{{key: groupBy}}, nil
+}
+
+// --- node path codec -----------------------------------------------------------
+//
+// A node path is the group VALUES down the chain, "/"-joined with per-value
+// escaping (backslash and slash) so values containing the separator stay
+// unambiguous. The client treats it as opaque: echo the path a response
+// handed you.
+
+func encodeTreePath(vals []string) string {
+	esc := make([]string, len(vals))
+	for i, v := range vals {
+		if v == "" {
+			esc[i] = `\e` // empty segment: distinguishable from "no segment" (root)
+			continue
+		}
+		r := strings.ReplaceAll(v, `\`, `\\`)
+		r = strings.ReplaceAll(r, `/`, `\/`)
+		esc[i] = r
+	}
+	return strings.Join(esc, "/")
+}
+
+var errBadNodePath = errors.New("malformed node path")
+
+func decodeTreePath(p string) ([]string, error) {
+	if p == "" {
+		return nil, nil
+	}
+	var vals []string
+	var cur strings.Builder
+	escaped := false
+	for _, c := range p {
+		if escaped {
+			switch c {
+			case '\\', '/':
+				cur.WriteRune(c)
+			case 'e': // \e encodes an empty segment (Unknown groups)
+			default:
+				return nil, fmt.Errorf("%w: dangling escape before %q", errBadNodePath, string(c))
+			}
+			escaped = false
+			continue
+		}
+		switch c {
+		case '\\':
+			escaped = true
+		case '/':
+			vals = append(vals, cur.String())
+			cur.Reset()
+		default:
+			cur.WriteRune(c)
+		}
+	}
+	if escaped {
+		return nil, fmt.Errorf("%w: trailing escape", errBadNodePath)
+	}
+	return append(vals, cur.String()), nil
+}
+
+// --- grouping engine ------------------------------------------------------------
+
+// treeRow is one latest-attempt result with its resolved group values.
+type treeRow struct {
+	item   ResultItem
+	values []string // one value per level ("" = absent)
+}
+
+// groupTree partitions rows under the requested node and builds one level
+// of children. rows arrive in seq order (leaf order is ingest order).
+func groupTree(levels []treeLevel, rows []treeRow, node []string, limit int, gb string) (*TreeResult, error) {
+	if len(node) > len(levels) {
+		return nil, fmt.Errorf("%w: node deeper (%d) than the grouper's %d levels",
+			errBadNodePath, len(node), len(levels))
+	}
+	// Rows under the requested node.
+	matching := make([]treeRow, 0, len(rows))
+	for _, r := range rows {
+		ok := true
+		for i, nv := range node {
+			if r.values[i] != nv {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			matching = append(matching, r)
+		}
+	}
+	res := &TreeResult{GroupBy: gb, Node: encodeTreePath(node), Children: []TreeNode{},
+		Levels: make([]string, len(levels))}
+	for i, lv := range levels {
+		res.Levels[i] = lv.key
+	}
+	if len(node) > 0 {
+		res.NodeName = node[len(node)-1]
+	}
+	counts := func(rows []treeRow) model.Counts {
+		var c model.Counts
+		for _, r := range rows {
+			switch r.item.Status {
+			case "passed":
+				c.Passed++
+			case "failed":
+				c.Failed++
+			case "broken":
+				c.Broken++
+			case "skipped":
+				c.Skipped++
+			default:
+				c.Unknown++
+			}
+			if r.item.Flaky {
+				c.Flaky++
+			}
+			c.Total++
+		}
+		return c
+	}
+	res.Results = int64(len(matching))
+
+	if len(node) == len(levels) {
+		// Leaf level: the results themselves, capped.
+		for _, r := range matching {
+			if len(res.Children) == limit {
+				res.Truncated = true
+				break
+			}
+			res.Children = append(res.Children, TreeNode{
+				Type: "result", Name: r.item.Name, Path: res.Node,
+				Counters: counts([]treeRow{r}), Result: &r.item,
+			})
+		}
+		res.TotalChildren = len(matching)
+		return res, nil
+	}
+
+	// Group level: distinct values at the next depth, aggregated.
+	depth := len(node)
+	lv := levels[depth]
+	type bucket struct {
+		key  string
+		rows []treeRow
+	}
+	buckets := map[string]*bucket{}
+	var order []string
+	for _, r := range matching {
+		k := r.values[depth]
+		b, ok := buckets[k]
+		if !ok {
+			b = &bucket{key: k}
+			buckets[k] = b
+			order = append(order, k)
+		}
+		b.rows = append(b.rows, r)
+	}
+	// Deterministic order: named groups by key ascending, Unknown ("")
+	// last (the viewer convention).
+	sort.Slice(order, func(i, j int) bool {
+		if (order[i] == "") != (order[j] == "") {
+			return order[j] == ""
+		}
+		return order[i] < order[j]
+	})
+	for _, k := range order {
+		if len(res.Children) == limit {
+			res.Truncated = true
+			break
+		}
+		b := buckets[k]
+		name := b.key
+		if name == "" {
+			name = lv.unknownName()
+		}
+		res.Children = append(res.Children, TreeNode{
+			Type: "group", Key: b.key, Name: name,
+			Path:       encodeTreePath(append(append([]string{}, node...), b.key)),
+			Counters:   counts(b.rows),
+			Expandable: true,
+		})
+	}
+	res.TotalChildren = len(order)
+	return res, nil
+}
+
+// ResultsTree serves GET /testruns/{l}/results/tree: one level of the
+// grouped tree (root without ?node=), over the testRun's LATEST attempts
+// (retries stay per-result detail, matching the viewer tree) after any
+// RSQL filter.
+func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o TreeOpts) (*TreeResult, *ingest.APIError) {
+	gb := strings.TrimSpace(o.GroupBy)
+	if gb == "" {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
+			Message: "group_by selects the tree grouping (suite | behaviors | package | file | any label key)"}
+	}
+	levels, aerr := resolveTreeGrouper(gb)
+	if aerr != nil {
+		return nil, aerr
+	}
+	node, nerr := decodeTreePath(o.Node)
+	if nerr != nil {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-node",
+			Message: "invalid node path: " + nerr.Error()}
+	}
+	if len(node) > len(levels) {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-node",
+			Message: fmt.Sprintf("node path has %d segments but group_by=%s has %d levels", len(node), gb, len(levels))}
+	}
+	if o.Limit <= 0 {
+		o.Limit = DefaultTreeChildren
+	}
+	if o.Limit > MaxTreeChildren {
+		o.Limit = MaxTreeChildren
+	}
+
+	// Existence + ownership: the clean 404 before any grouping work
+	// (mirrors ListResults).
+	var one int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("test run", testRun)
+	}
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+
+	ast, aerr := parseFilterAST(ListOpts{Filter: o.Filter})
+	if aerr != nil {
+		return nil, aerr
+	}
+	where, args, aerr := resultsWhere(project, testRun, ast)
+	if aerr != nil {
+		return nil, aerr
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		"SELECT "+resultCols+" FROM test_results r JOIN testruns l ON l.id = r.testrun_id WHERE "+where+
+			" AND r.is_latest = 1 ORDER BY r.seq"), args...)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var items []ResultItem
+	for rows.Next() {
+		it, err := scanResultInto(rows, nil)
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+
+	// Label values for the grouper's label levels, one indexed read per
+	// name set (mirrors the metrics group_by label join; the file level
+	// reads the result's own source filename).
+	labelNames := make([]string, 0, len(levels))
+	for _, lv := range levels {
+		if !lv.file {
+			labelNames = append(labelNames, lv.key)
+		}
+	}
+	labels := map[string]map[string]string{} // result id -> name -> first value
+	if len(labelNames) > 0 {
+		ph := make([]string, len(labelNames))
+		largs := make([]any, 0, len(labelNames)+1)
+		largs = append(largs, testRun)
+		for i, n := range labelNames {
+			ph[i] = "?"
+			largs = append(largs, n)
+		}
+		lrows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+			SELECT l.result_id, l.name, l.value
+			FROM test_labels l JOIN test_results r ON r.id = l.result_id
+			WHERE r.testrun_id = ? AND r.is_latest = 1 AND l.name IN (`+
+			strings.Join(ph, ",")+`) ORDER BY l.result_id, l.name, l.value`), largs...)
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		defer func() { _ = lrows.Close() }()
+		for lrows.Next() {
+			var rid, name, value string
+			if err := lrows.Scan(&rid, &name, &value); err != nil {
+				return nil, s.internalQ(err)
+			}
+			m := labels[rid]
+			if m == nil {
+				m = map[string]string{}
+				labels[rid] = m
+			}
+			if _, dup := m[name]; !dup { // first (lowest) value wins — one result, one count
+				m[name] = value
+			}
+		}
+		if err := lrows.Err(); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+
+	trows := make([]treeRow, 0, len(items))
+	for _, it := range items {
+		tr := treeRow{item: it, values: make([]string, len(levels))}
+		for i, lv := range levels {
+			if lv.file {
+				tr.values[i] = it.Filename
+			} else {
+				tr.values[i] = labels[it.ID][lv.key]
+			}
+		}
+		trows = append(trows, tr)
+	}
+
+	// A node that matches nothing under the current (filtered) set is a
+	// miss: the client refetches from the root when its filter moves.
+	for i, nv := range node {
+		found := false
+		for _, r := range trows {
+			if r.values[i] == nv {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, &ingest.APIError{Status: 404, Code: "tree-node-not-found",
+				Message:  fmt.Sprintf("node %q matches no results under group_by=%s with this filter", o.Node, gb),
+				Guidance: "refetch the root without ?node= when the filter changes"}
+		}
+	}
+
+	res, err := groupTree(levels, trows, node, o.Limit, gb)
+	if err != nil {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-node", Message: err.Error()}
+	}
+	return res, nil
+}
