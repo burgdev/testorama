@@ -1,12 +1,14 @@
 ## 1. Snapshot machinery
 
-- [ ] 1.1 Serializer + section readers (settings/patterns/windows, defects+links,
+- [x] 1.1 Serializer + section readers (settings/patterns/windows, defects+links,
       mutes, filters, plugin_state); secret exclusion tests
-- [ ] 1.2 Debounced snapshot job on jobs registry (settings/triage/mute/defect
+- [x] 1.2 Debounced snapshot job on jobs registry (settings/triage/mute/defect
       mutation events → meta/{project}/state-v{n}.json + latest pointer)
-- [ ] 1.3 `testorama project export [--file]` / `project import <file>`:
+- [x] 1.3 `testorama project export [--file]` / `project import <file>`:
       idempotent upsert, schema_version check, transformer chain v1→vN
-- [ ] 1.4 Restore docs (docs/how-to/backup-restore.md): the full path incl.
+      (server slice: internal/snapshot import/export + HTTP API; the CLI
+      subcommands ride the tus-client/cmd lane, the UI rides ui-nav)
+- [x] 1.4 Restore docs (docs/how-to/backup-restore.md): the full path incl.
       reconcile --repair
 
 ## 2. Tests & commit
