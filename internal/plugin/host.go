@@ -88,6 +88,9 @@ type Host struct {
 	mu      sync.Mutex
 	plugins []*pluginState // sorted by id (Load)
 
+	// heartbeats: the fan-out loop runs at most once per host.
+	heartbeating bool
+
 	wg      sync.WaitGroup
 	stopped bool
 }
@@ -156,9 +159,18 @@ type pluginState struct {
 	proc     *proc
 	upSince  time.Time // when the current process came up (streak reset)
 	formats  []ImportFormat
-	changed  chan struct{} // closed+recreated on every state change
-	stopOnce sync.Once
-	stopCh   chan struct{}
+	// Dispatch accounting (slice 2a): pending = transform jobs admitted
+	// but not completed; dropped = dead-lettered at admission. Surfaced
+	// in Statuses — the operator-visible DLQ signal.
+	pending int
+	dropped int
+	// lastHealth is the most recent health.check view (heartbeat fan-out
+	// or an explicit Health call), with its wall-clock time.
+	lastHealth   HealthResult
+	lastHealthAt time.Time
+	changed      chan struct{} // closed+recreated on every state change
+	stopOnce     sync.Once
+	stopCh       chan struct{}
 }
 
 // Load discovers and validates plugins (no processes started). It is the
@@ -579,12 +591,16 @@ func (p *pluginState) curState() State {
 }
 
 // disable transitions to StateDisabled remembering the error VALUE so
-// Start/Stop callers can errors.As into typed refusals.
+// Start/Stop callers can errors.As into typed refusals. It also detaches
+// the process: the breaker's kill is already in flight, and a caller in
+// that window must see circuit-open (state-based), not a dead-process
+// race (proc-based).
 func (p *pluginState) disable(err error) {
 	p.mu.Lock()
 	p.state = StateDisabled
 	p.lastErr = err.Error()
 	p.lastErrV = err
+	p.proc = nil
 	close(p.changed)
 	p.changed = make(chan struct{})
 	p.mu.Unlock()
@@ -769,6 +785,15 @@ type PluginStatus struct {
 	Restarts  int
 	LastError string
 	Formats   []ImportFormat
+	// Pending/Dropped: transform-dispatcher dead-letter accounting
+	// (slice 2a). Pending counts admitted-not-completed jobs; Dropped
+	// counts jobs dead-lettered at admission (queue full / stopped).
+	Pending int
+	Dropped int
+	// LastHealth is the latest health.check result (zero Status = never
+	// probed), LastHealthAt when it was observed.
+	LastHealth   HealthResult
+	LastHealthAt time.Time
 }
 
 // Statuses snapshots every plugin, id-sorted.
@@ -783,13 +808,17 @@ func (h *Host) Statuses() []PluginStatus {
 			API: p.manifest.API, State: p.state, Enabled: p.enabledByConfig(),
 			Caps: p.manifest.Capabilities, Restarts: p.restarts, LastError: p.lastErr,
 			Formats: p.formats,
+			Pending: p.pending, Dropped: p.dropped,
+			LastHealth: p.lastHealth, LastHealthAt: p.lastHealthAt,
 		})
 		p.mu.Unlock()
 	}
 	return out
 }
 
-// Health probes one plugin (live wire round-trip, not just state).
+// Health probes one plugin (live wire round-trip, not just state). The
+// observed result feeds the Statuses surface (LastHealth), shared with
+// the heartbeat fan-out.
 func (h *Host) Health(ctx context.Context, id string) (HealthResult, error) {
 	p := h.find(id)
 	if p == nil {
@@ -800,13 +829,49 @@ func (h *Host) Health(ctx context.Context, id string) (HealthResult, error) {
 	}
 	raw, err := p.callHook(ctx, MethodHealthCheck, map[string]any{})
 	if err != nil {
+		p.noteHealth(HealthResult{Status: "unreachable", Detail: err.Error()})
 		return HealthResult{}, err
 	}
 	var res HealthResult
 	if err := json.Unmarshal(raw, &res); err != nil {
-		return HealthResult{}, &ProtocolError{PluginID: id, Detail: fmt.Sprintf("health.check result is not valid JSON: %v", err)}
+		err = &ProtocolError{PluginID: id, Detail: fmt.Sprintf("health.check result is not valid JSON: %v", err)}
+		p.noteHealth(HealthResult{Status: "unreachable", Detail: err.Error()})
+		return HealthResult{}, err
 	}
+	p.noteHealth(res)
 	return res, nil
+}
+
+// noteHealth records the latest health view (Statuses surface). No
+// health-failure streak here by design: probe failures already feed the
+// hang streak through the callHook path (a plugin that only ever fails
+// health checks still reaches the breaker), so a second, softer
+// health-streak gate would only duplicate the breaker with weaker
+// signal (decision recorded in the change's design notes).
+func (p *pluginState) noteHealth(res HealthResult) {
+	p.mu.Lock()
+	p.lastHealth = res
+	p.lastHealthAt = time.Now().UTC()
+	p.mu.Unlock()
+}
+
+// dispatchPending adjusts the plugin's admitted-job counter (transform
+// dispatcher accounting; delta is +1/-1).
+func (h *Host) dispatchPending(id string, delta int) {
+	if p := h.find(id); p != nil {
+		p.mu.Lock()
+		p.pending += delta
+		p.mu.Unlock()
+	}
+}
+
+// dispatchDropped counts one dead-lettered transform job.
+func (h *Host) dispatchDropped(id string) {
+	if p := h.find(id); p != nil {
+		p.mu.Lock()
+		p.dropped++
+		p.mu.Unlock()
+	}
 }
 
 func (h *Host) find(id string) *pluginState {

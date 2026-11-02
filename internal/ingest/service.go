@@ -24,6 +24,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	testcase "github.com/burgdev/testorama/internal/case"
@@ -68,12 +69,16 @@ type Options struct {
 
 // Service runs the ingest pipeline against the DB and storage.
 type Service struct {
-	db      *db.DB
-	st      storage.Storage
-	opt     Options
-	log     *slog.Logger
-	cases   *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
-	metricx *mh.Extractor        // post-store metric extraction (add-metric-history)
+	db  *db.DB
+	st  storage.Storage
+	opt Options
+	log *slog.Logger
+	// Plugin-transform activation (slice 2a): nil = off (zero overhead).
+	// Guarded by its own RWMutex so attach stays safe under traffic.
+	transformMu  sync.RWMutex
+	transformSrc PluginHooks
+	cases        *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
+	metricx      *mh.Extractor        // post-store metric extraction (add-metric-history)
 }
 
 // NewService builds a Service.
@@ -669,6 +674,10 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	}
 	defer func() { _ = tx.Rollback() }()
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
+	// The batch's transform chain, resolved ONCE (declared chain + live
+	// plugin hooks when activated): the recorded chain and the executed
+	// chain must agree, whatever the plugins do mid-flight.
+	chain := s.batchChain()
 
 	// Outbox ids are monotonic WITHIN this transaction (nonce+seq suffix,
 	// ids.EventSequencer): several events minted in the same millisecond
@@ -704,7 +713,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 				created_at, normalizer, transform_chain)
 			VALUES (?, ?, ?, ?, 'live', ?, '', ?)`),
 			p.testRun.ID, p.projectID, nullString(p.testRun.ExternalRef), p.testRun.Title,
-			p.now, chainJSON(s.opt.Transforms)); err != nil {
+			p.now, chainJSON(chain)); err != nil {
 			if isUniqueViolation(err) {
 				return out, fmt.Errorf("insert testRun: %w", errConcurrentCreate)
 			}
@@ -804,7 +813,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// --- 2. Transform hooks (spec 02 order: raw committed above,
 	// append-only). Fail-closed aborts before anything is indexed; a
 	// fail-open skip is recorded on the batch row (transform_skipped).
-	skipped, terr := applyChain(ctx, s.opt.Transforms, out.results)
+	skipped, terr := applyChain(ctx, chain, out.results)
 	if terr != nil {
 		return out, fmt.Errorf("%w: %w", errTransformAbort, terr)
 	}

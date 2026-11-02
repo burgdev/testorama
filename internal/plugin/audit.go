@@ -16,6 +16,7 @@ const (
 	AuditTimedOut      = "plugin.timed_out"    // a hook call exceeded its budget
 	AuditCircuitOpened = "plugin.circuit_open" // auto-disabled after N consecutive failures
 	AuditStopped       = "plugin.stopped"      // host unload (graceful or forced)
+	AuditHeartbeat     = "plugin.heartbeat"    // periodic health.check fan-out (slice 2a)
 )
 
 // AuditEvent is one lifecycle audit row.
