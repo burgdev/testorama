@@ -233,6 +233,23 @@ func (s *Server) handleResultViewer(w http.ResponseWriter, r *http.Request) {
 // streams, and synthesized data files. Shared by the testRun mount and the
 // per-result mount — byte-identical contract, different snapshots.
 func (s *Server) serveViewerTree(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot, testRun, p string) {
+	// TRAVERSAL GUARD (defense in depth, before any snapshot-dependent
+	// branch): ServeMux never dispatches a literal dot-dot path (it
+	// redirects to the cleaned path), but %-escaped dots (%2e%2e) survive
+	// the mux's escaped-path cleaning and arrive here DECODED — p is cut
+	// from r.URL.Path, so "…/report/%2e%2e/%2e%2e/etc/passwd" yields
+	// p="../../etc/passwd". No legitimate asset, synthesized data file, or
+	// attachment id contains a dot-dot segment (or a backslash, the
+	// windows-separator smuggling form the vendored/brand guards reject):
+	// reject at the mount with 400 rather than relying on every downstream
+	// lookup to miss.
+	if strings.Contains(p, "\\") || hasDotDotSegment(p) {
+		reportUnavailable(w, http.StatusBadRequest,
+			"malformed path below the report mount",
+			"dot-dot segments are never valid below the mount")
+		return
+	}
+
 	// Link-mode testRuns are not served by us at all (spec 06): point at the
 	// external report rather than rendering an empty shell.
 	if st := reports.StatusOf(snap); st.Mode == "link" {
@@ -306,6 +323,18 @@ func (s *Server) handleViewerBuildErr(w http.ResponseWriter, err error) {
 }
 
 func stOK(snap *reports.Snapshot) bool { return snap.Meta.Total > 0 }
+
+// hasDotDotSegment reports whether any /-separated segment of p is "..".
+// Segment-wise, not substring-wise: "a..b.css" is a legitimate (if odd)
+// name, "a/../b" is a traversal.
+func hasDotDotSegment(p string) bool {
+	for _, seg := range strings.Split(p, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
+}
 
 // serveShell writes the synthesized shell page: vendored entrypoints +
 // per-testRun options + injected brand.css (spec 06 branding at serve time).

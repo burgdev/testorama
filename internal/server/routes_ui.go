@@ -10,7 +10,11 @@
 //	GET <anything else>   SPA history-mode fallback (index.html) — EXCEPT
 //	                      /api/*, /files/*, /testruns/* which 404 here
 //	                      when nothing more specific matched (API planes are
-//	                      never shadowed by the shell)
+//	                      never shadowed by the shell — checked against the
+//	                      CLEANED path, so mux-redirected dot-dot probes and
+//	                      %-escaped dots land on the 404 too; in binaries
+//	                      without the bundle the notice serves only at the
+//	                      shell's own paths, never as a universal 200)
 //
 // AUTH: this tree is static shell only. The auth middleware owns /api/v1
 // and /files; the SPA fetches data exclusively through authenticated API
@@ -36,19 +40,24 @@ func (s *Server) routesUI(m *http.ServeMux) {
 
 // handleUIShell resolves one GET against the embedded bundle: an exact
 // file, else the SPA shell for client-side routes, else a boundary 404 for
-// reserved prefixes. When the bundle was not built into the binary, every
-// path gets the build-notice page (still useful ops signal, never a
-// misleading blank page).
+// reserved prefixes. When the bundle was not built into the binary, the
+// build-notice page stands in for the shell — at exactly the paths the
+// shell itself would serve, never as a universal 200 (every other path
+// 404s precisely as a built binary would).
 func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
-	if !web.Built() {
-		s.serveUINotBuilt(w)
-		return
-	}
 	up := r.URL.Path
-	// Reserved planes that reached the catch-all are unknown paths on those
-	// planes — answer with their conventions, never with the SPA shell
-	// (an API client probing /api/v2 must not parse HTML as JSON).
-	if strings.HasPrefix(up, "/api/") || strings.HasPrefix(up, "/files/") || strings.HasPrefix(up, "/testruns/") {
+	clean := path.Clean("/" + up) // defeats ../ traversal before any prefix test or FS touch
+
+	// Reserved planes FIRST, against the CLEANED path, before every other
+	// branch — including the not-built notice below. Traversal probes reach
+	// this catch-all exactly this way: the mux never serves an uncleaned
+	// dot-dot path, it redirects to the cleaned one (GET
+	// /testruns/{id}/report/../../etc/passwd → 3xx → /testruns/etc/passwd,
+	// which matches no viewer pattern and lands here), and %-escaped dots
+	// decode into up after the mux's escaped-path cleaning. Answering 200
+	// HTML (the notice) for these paths was the traversal regression: an
+	// API plane must never be shadowed by a shell, built or not.
+	if strings.HasPrefix(clean, "/api/") || strings.HasPrefix(clean, "/files/") || strings.HasPrefix(clean, "/testruns/") {
 		s.writeJSON(w, http.StatusNotFound, map[string]any{
 			"status": 404, "error": "not-found",
 			"message": "no such path on this plane",
@@ -56,7 +65,23 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clean := path.Clean("/" + up) // defeats ../ traversal before touching the FS
+	if !web.Built() {
+		// The notice is a stand-in for the SPA shell, so it serves exactly
+		// where a built binary serves the shell: the client router's own
+		// paths (/, /settings, /p/…). A universal notice would resurrect the
+		// traversal hole one plane over — GET /files/../etc/passwd redirects
+		// to /etc/passwd, which no plane owns, and must not 200.
+		if clean == "/" || clean == "/settings" || strings.HasPrefix(clean, "/p/") {
+			s.serveUINotBuilt(w)
+			return
+		}
+		s.writeJSON(w, http.StatusNotFound, map[string]any{
+			"status": 404, "error": "not-found",
+			"message": "no such path; the web app lives at /, /p/{project}/… and /settings",
+		})
+		return
+	}
+
 	name := strings.TrimPrefix(clean, "/")
 
 	// Exact bundle file (index.html, favicon.svg, assets/…).
@@ -68,11 +93,12 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 	}
 	// SPA history-mode fallback — but ONLY for paths the client router owns
 	// (/p/…, /settings, and the root). The restriction is a security
-	// contract, not a nicety: net/http cleans dot-dot paths with a redirect
-	// (GET /files/../etc/passwd → 301 → GET /etc/passwd), and a universal
+	// contract, not a nicety: net/http redirects dot-dot paths
+	// (GET /files/../etc/passwd → 3xx → GET /etc/passwd), and a universal
 	// fallback would turn that probe into a 200 shell — the /files and
 	// /testruns-viewer traversal tests pin exactly that. Unknown paths on
-	// this plane 404 instead.
+	// this plane 404 instead. The not-built notice above follows the same
+	// allowlist for the same reason.
 	if clean == "/" || clean == "/settings" || strings.HasPrefix(clean, "/p/") {
 		s.serveUIIndex(w, r)
 		return
