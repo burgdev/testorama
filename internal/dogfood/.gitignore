@@ -1,0 +1,2 @@
+# dogfood adapter output (TESTORAMA_DOGFOOD=1 go test writes here)
+allure-results/

@@ -1,0 +1,96 @@
+# Dogfood lane (openspec: add-dogfood-tests, slice A): Testorama tests
+# itself with REAL adapter output. The Go dogfood suite runs with
+# TESTORAMA_DOGFOOD=1 so allure-go writes genuine allure-results, then the
+# pipeline serves an ephemeral self-hosted instance (loopback, auth=none —
+# spec 08 dev mode), uploads those results through `testo upload` (the
+# batch lane real CI users hit), and REST-verifies the stored testrun
+# against the files on disk. The internal/ingest drift guard (allure-go
+# output parsed by our own parser, not handcrafted fixtures) already ran
+# inside the suite — see internal/dogfood/roundtrip_test.go and
+# docs/how-to/dogfood.md.
+name: dogfood
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: dogfood-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dogfood:
+    name: self-test (allure-go → ingest → verify)
+    runs-on: ubuntu-latest
+    env:
+      DOGFOOD_PORT: '18086'
+      DOGFOOD_BASE: http://127.0.0.1:18086
+    steps:
+      # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # v5.6.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27'
+      - name: Build testorama
+        run: go build -o bin/testorama ./cmd/testorama
+      - name: Run dogfood suite (allure output on)
+        # The suite's drift guard (TestDogfoodRoundTrip) spawns a palette
+        # child that fails on purpose — but as its own process with its own
+        # scratch dir, so this step itself must exit 0 and the uploaded
+        # results are all-passed.
+        run: |
+          TESTORAMA_DOGFOOD=1 ALLURE_OUTPUT_PATH="$PWD/internal/dogfood" \
+            go test ./internal/dogfood/... -count=1 -timeout 10m
+          echo "results on disk: $(find internal/dogfood/allure-results \
+            -name '*-result.json' | wc -l)"
+      - name: Serve (ephemeral, loopback, auth=none)
+        run: |
+          mkdir -p .dogfood
+          TESTORAMA_ADDR=127.0.0.1:$DOGFOOD_PORT \
+            TESTORAMA_DB=sqlite://.dogfood/dogfood.db \
+            TESTORAMA_STORAGE=fs://.dogfood/data \
+            TESTORAMA_AUTH=none \
+            ./bin/testorama serve > .dogfood/serve.log 2>&1 &
+          echo $! > .dogfood/serve.pid
+          for i in $(seq 1 60); do
+            curl -sf "$DOGFOOD_BASE/healthz" >/dev/null \
+              && { echo "server ready"; exit 0; }
+            sleep 0.5
+          done
+          echo "::error::server did not become ready"
+          cat .dogfood/serve.log
+          exit 1
+      - name: Upload through the product (batch lane)
+        run: |
+          ./bin/testorama upload --api-url "$DOGFOOD_BASE" --project dogfood \
+            --testrun-ref "dogfood-${GITHUB_RUN_ID}#${GITHUB_RUN_ATTEMPT}" \
+            --results-dir internal/dogfood/allure-results \
+            --title "Testorama dogfood lane" --format json > upload.json
+          cat upload.json
+      - name: REST-verify the stored testrun
+        run: |
+          python3 internal/dogfood/verify-upload.py \
+            --api-url "$DOGFOOD_BASE" --project dogfood \
+            --upload-json upload.json \
+            --results-dir internal/dogfood/allure-results
+      - name: Viewer data sanity (report page answers)
+        run: |
+          id=$(python3 -c \
+            'import json; print(json.load(open("upload.json"))["testrunId"])')
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            "$DOGFOOD_BASE/testruns/$id/report/index.html")
+          [ "$code" = 200 ] \
+            || { echo "::error::report viewer answered $code"; exit 1; }
+          echo "report viewer: 200"
+      - name: Teardown
+        if: always()
+        run: |
+          [ -f .dogfood/serve.pid ] \
+            && kill "$(cat .dogfood/serve.pid)" 2>/dev/null || true
