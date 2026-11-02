@@ -20,8 +20,7 @@ just check committed   # build + vet the COMMITTED tree (post-commit gate)
 just testf RUN PKG     # focused race suite: just testf TestE2ETus ./cmd/testorama
 just build [dev|release]
 just web / just docs / just demo   # workspace dispatchers
-just ci / just ci-full # legacy aliases (check / check full)
-just docs-build        # Zensical strict docs build
+just docs build        # Zensical strict docs build
 ```
 
 Raw `go test` / `npm` / `pnpm` invocations are forbidden in lanes — the
@@ -33,7 +32,7 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
    does not exist (gate: `grep -ri launch` minus `archive/ _work/
    node_modules/ _site/ vendor/` = 0).
 2. Implementers never commit. The orchestrator commits with pathspecs,
-   then runs `just check-committed`.
+   then runs `just check committed`.
 3. Parallel lanes own disjoint file zones; `go.mod`, `web/package.json`
    and shared wiring files have exactly one owner at a time.
 4. One fresh-context review per change, fix-first. Security-critical code

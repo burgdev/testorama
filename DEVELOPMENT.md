@@ -79,7 +79,7 @@ A per-domain changelog is written **only when it has content**: a domain
 with no matching PRs yet has no file, and a file that renders empty is
 removed by the next `just release` — `plugin`/`web` stay out of the repo
 until their first PR. On the docs site, the *Changelog* section renders
-these files as pages (`just docs-changelogs` materializes
+these files as pages (`just docs changelogs` materializes
 `docs/changelog/*.md`; domains without a changelog get a placeholder
 page).
 
@@ -240,7 +240,7 @@ and the jobs split accordingly:
 
 | Job | stable `vX.Y.Z` | prerelease `vX.Y.Z-<pre>.N` |
 | --- | --- | --- |
-| `ci` | tag-shape guard (strict `vX.Y.Z` or `vX.Y.Z-(rc\|beta\|alpha).N` only — a pushed `v1.2.3-weird` is rejected here with a clear error), then `just ci` (fmt + lint + race tests + build) — gate for everything below | same |
+| `ci` | tag-shape guard (strict `vX.Y.Z` or `vX.Y.Z-(rc\|beta\|alpha).N` only — a pushed `v1.2.3-weird` is rejected here with a clear error), then `just check` (fmt + lint + race tests + build) — gate for everything below | same |
 | `goreleaser` | Binaries for linux/darwin × amd64/arm64 + windows/amd64 (`tar.gz`, `zip` on windows), `checksums.txt`, and the GitHub Release whose notes are the folded changelog section of `CHANGELOG.md` | — (the `prerelease` job runs instead) |
 | `prerelease` | — | `goreleaser build` of the same 5 targets + `checksums.txt` uploaded to the run as `testorama-<tag>` (14-day retention) — **no GitHub Release object** |
 | `docker` | Multi-arch ghcr.io image tagged `vX.Y.Z`, `X.Y`, `latest` (version injected via `--build-arg`, `testo` symlink included) | ghcr.io image tagged `vX.Y.Z-<pre>.N` only — no `X.Y`/`latest` promotion |

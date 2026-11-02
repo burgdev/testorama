@@ -21,20 +21,20 @@ local data directory under `.demo/`, and the Python deps are pinned in
 ## One command
 
 ```console
-$ just demo-all
+$ just demo all
 ```
 
 That recipe composes the same steps you would run by hand:
 
 | Target | What it does |
 |---|---|
-| `just demo-serve` | Builds `./cmd/testorama` and starts it in the background: `TESTORAMA_ADDR=127.0.0.1:8080`, `TESTORAMA_AUTH=none`, SQLite + fs storage under `.demo/`. Log: `.demo/serve.log`. |
-| `just demo-live` | Starts `testorama watch` watching `examples/python/.allure-results`, runs the suite (`uv sync` + `uv run pytest`), then signals the watcher to flush and finish the testrun. |
-| `just demo-all` | `demo-live` plus a counter check via the query API, a sample of the live SSE stream, and the report-viewer URL. |
-| `just demo-tests` | Just the suite, local only — no server, no upload. Exits non-zero (the failures are shipped on purpose). |
-| `just demo-clean` | Stops server/agent and deletes `.demo/` and the results dir. |
+| `just demo serve` | Builds `./cmd/testorama` and starts it in the background: `TESTORAMA_ADDR=127.0.0.1:8080`, `TESTORAMA_AUTH=none`, SQLite + fs storage under `.demo/`. Log: `.demo/serve.log`. |
+| `just demo live` | Starts `testorama watch` watching `examples/python/.allure-results`, runs the suite (`uv sync` + `uv run pytest`), then signals the watcher to flush and finish the testrun. |
+| `just demo all` | `demo-live` plus a counter check via the query API, a sample of the live SSE stream, and the report-viewer URL. |
+| `just demo tests` | Just the suite, local only — no server, no upload. Exits non-zero (the failures are shipped on purpose). |
+| `just demo clean` | Stops server/agent and deletes `.demo/` and the results dir. |
 
-The demo port defaults to 8080; override with `DEMO_PORT=18080 just demo-all`.
+The demo port defaults to 8080; override with `DEMO_PORT=18080 just demo all`.
 
 ## What you should see
 
@@ -128,7 +128,7 @@ In the report viewer the metric attachments render as ordinary CSV/JSON
 ## Deterministic runs: DEMO_SEED
 
 The flaky test draws from a session RNG (`random.random() < 0.3`). Set
-`DEMO_SEED` to pin the whole run (the just demo targets default it to `3`, so `just demo-all` out of the box is deterministic — override or unset it for random runs) — same draws, same order, same retry
+`DEMO_SEED` to pin the whole run (the just demo targets default it to `3`, so `just demo all` out of the box is deterministic — override or unset it for random runs) — same draws, same order, same retry
 sequence — which makes the demo snapshot-stable:
 
 ```console
@@ -143,11 +143,11 @@ byte-for-byte reproducible.
 
 **Port busy** — `demo: server did not become ready` and `.demo/serve.log`
 ends with `address already in use`. Something else owns 8080:
-`DEMO_PORT=18080 just demo-all` picks another port (the viewer URL and
+`DEMO_PORT=18080 just demo all` picks another port (the viewer URL and
 agent follow automatically).
 
 **Stale `.demo/` state** — a leftover server from an earlier run, or a
-half-finished test run after a crash: `just demo-clean` removes
+half-finished test run after a crash: `just demo clean` removes
 `.demo/` (server state, SQLite, logs) and the results dir, then re-run.
 `demo-serve` itself is idempotent — if a server from this `.demo/` is
 already alive it reuses it.
@@ -158,7 +158,7 @@ the first batch before finishing the test run, so re-running `just
 demo-live` fixes it. Check `.demo/agent.log` for `batch … counters=…`
 lines.
 
-**pytest exit code 1 from `just demo-tests`** — expected: the suite ships
+**pytest exit code 1 from `just demo tests`** — expected: the suite ships
 failures on purpose. `demo-tests` propagates the exit code because it is
 a test command; `demo-live`/`demo-all` tolerate it.
 
