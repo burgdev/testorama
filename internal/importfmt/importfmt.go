@@ -57,6 +57,11 @@ type Options struct {
 	// a hostile or enormous location must not size the batch. Overflows
 	// fail with ErrTooManyFiles.
 	MaxFiles int
+	// Progress, when set, is called after every fetched file with the
+	// running count, byte total, and current path — the upload command
+	// renders it (TTY single-line / plain interval); never blocks the
+	// fetch loop.
+	Progress func(files int, bytes int64, current string)
 	// MaxTotalBytes caps the sum of emitted file bytes (default 512 MiB).
 	// Overflows fail with ErrTooManyBytes.
 	MaxTotalBytes int64
@@ -115,16 +120,20 @@ type budget struct {
 	maxBytes int64
 	files    int
 	bytes    int64
+	progress func(files int, bytes int64, current string)
 }
 
 func newBudget(o Options) *budget {
-	return &budget{maxFiles: o.MaxFiles, maxBytes: o.MaxTotalBytes}
+	return &budget{maxFiles: o.MaxFiles, maxBytes: o.MaxTotalBytes, progress: o.Progress}
 }
 
 // add accounts for one emitted file of n bytes.
 func (b *budget) add(name string, n int64) error {
 	b.files++
 	b.bytes += n
+	if b.progress != nil {
+		b.progress(b.files, b.bytes, name)
+	}
 	if b.files > b.maxFiles {
 		return fmt.Errorf("%w (%d > %d, at %s)", ErrTooManyFiles, b.files, b.maxFiles, name)
 	}
