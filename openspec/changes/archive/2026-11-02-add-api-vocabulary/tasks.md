@@ -18,4 +18,4 @@
 
 ## 2. Ship
 
-- [ ] 2.1 Review, fix, commit
+- [x] 2.1 Review, fix, commit (landed: 505b2b8 scheme gate + orphaned-test fixes; 1174160 event constants)
