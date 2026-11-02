@@ -25,13 +25,17 @@ import (
 //	  properties.yaml    property_config
 //	  filters.yaml       saved filters
 //	  links.yaml         link templates (PoC format carried over)
+//	  trackers.yaml      tracker definitions (add-tracker-integrations;
+//	                      the locked layer — may carry secrets)
 //	  retention.yaml     global retention defaults
 //	  volumes.yaml       shared-volume watcher mappings (specs 05/02: dir →
 //	                      {project, testrun_ref template}) — server-side ingest
 //	                      of mounted results dirs, no CI-side tooling
-//	  actions/*.js, plugins.yaml, watchers/*.yaml  ← owned by specs 07/02/05;
-//	                                                  validated as opaque YAML
-//	                                                  placeholders for now.
+//	  actions/*.js, watchers/*.yaml  ← owned by specs 07/02/05; validated
+//	                              as opaque YAML placeholders for now.
+//	  plugins.yaml  plugin host settings (add-plugin-system, spec 07):
+//	                enabled, dir, per-plugin overrides — typed load, see
+//	                plugins.go in this package
 //
 // Boot-critical keys (db, storage, auth, base_url, listeners) are marked
 // `# boot` in testorama.yaml: validated on load, applied only after restart.
@@ -173,13 +177,22 @@ type DirConfig struct {
 	Properties []map[string]any // property_config entries (opaque in M0)
 	Filters    []map[string]any // saved-filter seeds (opaque in M0)
 	Links      []map[string]any // link templates (opaque in M0)
-	Retention  *RetentionFile
+	// Trackers is trackers.yaml (add-tracker-integrations): deployment-
+	// owned tracker definitions — the LOCKED layer of the tracker config
+	// surface; entries stay opaque maps here (the tracker package owns the
+	// vocabulary, including its secret fields: tokens never leave it).
+	Trackers  []map[string]any
+	Retention *RetentionFile
 	// Volumes is volumes.yaml (add-volume-watcher, specs 05/02): resolved
 	// shared-volume watcher mappings — validated, defaults applied, entries
 	// in file order. Empty when the dir carries no volumes.yaml.
 	Volumes []VolumeMapping
 	// Placeholders holds not-yet-realized surfaces as raw bytes.
-	Placeholders map[string][]byte // actions/*.js, plugins.yaml, watchers/*.yaml — specs 07/02/05
+	Placeholders map[string][]byte // actions/*.js, watchers/*.yaml — specs 07/02/05
+	// Plugins is plugins.yaml, resolved and validated (add-plugin-system;
+	// consumed by internal/plugin.Host via OptionsFromSettings). Nil when
+	// the dir carries no plugins.yaml.
+	Plugins *PluginsSettings
 }
 
 // LoadDir reads and validates the whole config dir. Missing files are fine
@@ -268,6 +281,7 @@ func LoadDir(dir string) (*DirConfig, error) {
 		"properties.yaml": &dc.Properties,
 		"filters.yaml":    &dc.Filters,
 		"links.yaml":      &dc.Links,
+		"trackers.yaml":   &dc.Trackers,
 	} {
 		if raw, ok, err := readIfExists(filepath.Join(dir, name)); err != nil {
 			return nil, err
@@ -325,11 +339,15 @@ func LoadDir(dir string) (*DirConfig, error) {
 	if raw, ok, err := readIfExists(filepath.Join(dir, "plugins.yaml")); err != nil {
 		return nil, err
 	} else if ok {
-		var anyyaml any
-		if err := strictUnmarshal(raw, &anyyaml, "plugins.yaml"); err != nil {
+		var pf pluginsFile
+		if err := strictUnmarshal(raw, &pf, "plugins.yaml"); err != nil {
 			return nil, err
 		}
-		dc.Placeholders["plugins.yaml"] = raw
+		ps, err := resolvePlugins(pf)
+		if err != nil {
+			return nil, err
+		}
+		dc.Plugins = ps
 	}
 	return dc, nil
 }

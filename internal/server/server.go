@@ -39,6 +39,7 @@ import (
 	"github.com/burgdev/testorama/internal/query"
 	"github.com/burgdev/testorama/internal/reports"
 	"github.com/burgdev/testorama/internal/storage"
+	"github.com/burgdev/testorama/internal/tracker"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
@@ -74,6 +75,12 @@ type Server struct {
 	tri        *triage.Service  // queue/defects/mutes domain
 	triConsume *triage.Consumer // outbox tailer: match-on-ingest
 	linksFn    func() []triage.LinkTemplate
+
+	// Tracker integrations (add-tracker-integrations) — wired in
+	// routes_tracker.go: layered defs (trackers.yaml locked + API rows),
+	// the async job plane, webhooks. Secrets never cross the API.
+	trkStore *tracker.Store
+	trk      *tracker.Plane
 
 	// Observability (spec 11, add-observability) — wired in routes_obs.go.
 	metrics       *obs.Metrics        // nil only in bare-constructor tests
@@ -191,6 +198,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.vars = config.NewVars(d, os.Getenv, s.settingsAuditHook)
 	s.runLinksFn = s.buildRunLinksFn(opts)
 	s.initTriage(opts)
+	s.initTracker(opts)
 	s.initVersioning()
 	s.initTus()
 	s.initSnapshot()
@@ -278,6 +286,59 @@ func (s *Server) linkTemplates() []triage.LinkTemplate {
 	return s.linksFn()
 }
 
+// initTracker wires the tracker plane (add-tracker-integrations): the
+// store resolves trackers.yaml (locked layer, secrets live there or in
+// TESTORAMA_TRACKER_*; never in the DB), the plane runs the outbox tailer
+// + job worker on the caller's context — mirroring the triage consumer
+// (every process tails; effects are idempotent/deduped).
+func (s *Server) initTracker(opts Options) {
+	s.trkStore = tracker.NewStore(s.db, s.buildTrackersFileFn(opts), os.Getenv)
+	audit := s.audit
+	s.trk = tracker.NewPlane(s.db, s.tri, s.trkStore, tracker.PlaneOptions{
+		Vars:    func(ctx context.Context) map[string]string { return s.vars.Effective(ctx) },
+		BaseURL: s.cfg.BaseURL,
+		Poll:    opts.TrackerPoll,
+		Audit: func(ctx context.Context, actor, action, target string, before, after any) {
+			audit.Record(ctx, auth.AuditEntry{Actor: actor, Action: action, Target: target,
+				Before: before, After: after})
+		},
+	})
+	runCtx := opts.TrackerCtx
+	if runCtx == nil {
+		runCtx = context.Background()
+	}
+	s.trk.Start(runCtx)
+}
+
+// buildTrackersFileFn resolves trackers.yaml: hot through the config
+// manager when wired, else a live read from the config dir per call
+// (config-surface reads are rare; the file stays reloadable either way).
+func (s *Server) buildTrackersFileFn(opts Options) func() []map[string]any {
+	if opts.Manager != nil {
+		return func() []map[string]any {
+			snap := opts.Manager.Current()
+			if snap == nil || snap.Dir == nil {
+				return nil
+			}
+			return snap.Dir.Trackers
+		}
+	}
+	if s.cfg.ConfigDir == "" {
+		return nil
+	}
+	return func() []map[string]any {
+		raw, err := os.ReadFile(s.cfg.ConfigDir + "/trackers.yaml")
+		if err != nil {
+			return nil // absent file = no locked layer; unreadable logged by FileErr
+		}
+		var list []map[string]any
+		if err := parseYAMLList(raw, &list); err != nil {
+			return nil
+		}
+		return list
+	}
+}
+
 // Handler returns the root handler: the whole /api/v1 tree wrapped in the
 // version-resolution middleware (spec 10) with the AUTH MIDDLEWARE INSIDE
 // it (the version resolver consults the key pin before scopes are
@@ -301,6 +362,7 @@ func (s *Server) routes() {
 	s.routesAdmin(m)
 	s.routesTemplates(m)
 	s.routesTriage(m)
+	s.routesTracker(m)
 	s.routesObs(m)
 	s.routesReports(m)
 	s.routesUI(m)

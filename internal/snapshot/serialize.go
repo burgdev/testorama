@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -76,6 +77,12 @@ func (s *Serializer) Serialize(ctx context.Context, project string) (*Snapshot, 
 		return nil, err
 	}
 	if sec.LinkTemplates, err = s.readLinkTemplates(ctx); err != nil {
+		return nil, err
+	}
+	if sec.Trackers, err = s.readTrackers(ctx); err != nil {
+		return nil, err
+	}
+	if sec.TrackerIssues, err = s.readTrackerIssues(ctx, project); err != nil {
 		return nil, err
 	}
 	if n := len(sec.Filters.Filters); n > s.maxFilt {
@@ -328,6 +335,62 @@ func (s *Serializer) readLinkTemplates(ctx context.Context) (LinkTemplatesSectio
 	return out, rows.Err()
 }
 
+// readTrackers reads the API-managed tracker definitions (global config
+// table, shared by every project snapshot). Secrets never live in the
+// table — the section is secret-free by construction.
+func (s *Serializer) readTrackers(ctx context.Context) (TrackersSection, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT name, type, enabled, base_url, repo, project, projects, issue_title, issue_body,
+		        comment_tpl, labels, create_on, close_map, state_map, timeout_ms, rate_per_min
+		 FROM trackers ORDER BY name`))
+	if err != nil {
+		return TrackersSection{}, fmt.Errorf("snapshot: read trackers: %w", err)
+	}
+	defer rows.Close()
+	out := TrackersSection{Trackers: []TrackerDefRow{}}
+	for rows.Next() {
+		var (
+			t                  TrackerDefRow
+			enabled            int
+			projects, labels   string
+			closeMap, stateMap string
+		)
+		if err := rows.Scan(&t.Name, &t.Type, &enabled, &t.BaseURL, &t.Repo, &t.Project, &projects,
+			&t.IssueTitle, &t.IssueBody, &t.CommentTpl, &labels, &t.CreateOn, &closeMap, &stateMap,
+			&t.TimeoutMS, &t.RatePerMin); err != nil {
+			return TrackersSection{}, fmt.Errorf("snapshot: scan trackers: %w", err)
+		}
+		t.Enabled = enabled != 0
+		_ = json.Unmarshal([]byte(projects), &t.Projects)
+		_ = json.Unmarshal([]byte(labels), &t.Labels)
+		_ = json.Unmarshal([]byte(closeMap), &t.CloseMap)
+		_ = json.Unmarshal([]byte(stateMap), &t.StateMap)
+		out.Trackers = append(out.Trackers, t)
+	}
+	return out, rows.Err()
+}
+
+// readTrackerIssues reads the project's defect↔issue mappings.
+func (s *Serializer) readTrackerIssues(ctx context.Context, project string) (TrackerIssuesSection, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT id, tracker, defect_id, issue_key, COALESCE(issue_url,''), COALESCE(state,''), created_at, updated_at
+		 FROM tracker_issues WHERE project_id = ? ORDER BY created_at, tracker`), project)
+	if err != nil {
+		return TrackerIssuesSection{}, fmt.Errorf("snapshot: read tracker_issues: %w", err)
+	}
+	defer rows.Close()
+	out := TrackerIssuesSection{Issues: []TrackerIssueRow{}}
+	for rows.Next() {
+		var t TrackerIssueRow
+		if err := rows.Scan(&t.ID, &t.Tracker, &t.DefectID, &t.IssueKey, &t.IssueURL,
+			&t.State, &t.CreatedAt, &t.UpdatedAt); err != nil {
+			return TrackerIssuesSection{}, fmt.Errorf("snapshot: scan tracker_issues: %w", err)
+		}
+		out.Issues = append(out.Issues, t)
+	}
+	return out, rows.Err()
+}
+
 // --- dirty fingerprint ---------------------------------------------------------
 
 // CheapFingerprint is the debounced job's poll signal: a hash over cheap
@@ -397,6 +460,25 @@ func (s *Serializer) CheapFingerprint(ctx context.Context, project string) (stri
 			l.URLTemplate, l.Condition, l.Description, l.SortOrder, l.Enabled)
 	}
 	parts = append(parts, "link_templates="+lb.String())
+	// trackers likewise (config-sized, no mutation timestamp beyond the
+	// shared updated_at — hash the content); tracker_issues carries
+	// timestamps and key state.
+	trk, err := s.readTrackers(ctx)
+	if err != nil {
+		return "", fmt.Errorf("snapshot: fingerprint trackers: %w", err)
+	}
+	var tb strings.Builder
+	for _, t := range trk.Trackers {
+		fmt.Fprintf(&tb, "%s|%s|%t|%s|%s|%s|%v|%s|%s|%s|%v|%s|%v|%v|%d|%d;", t.Name, t.Type, t.Enabled,
+			t.BaseURL, t.Repo, t.Project, t.Projects, t.IssueTitle, t.IssueBody, t.CommentTpl, t.Labels,
+			t.CreateOn, t.CloseMap, t.StateMap, t.TimeoutMS, t.RatePerMin)
+	}
+	parts = append(parts, "trackers="+tb.String())
+	if err := add("tracker_issues",
+		`SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), 0) FROM tracker_issues WHERE project_id = ?`,
+		project); err != nil {
+		return "", err
+	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
 	return hex.EncodeToString(sum[:]), nil
 }

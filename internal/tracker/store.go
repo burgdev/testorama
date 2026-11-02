@@ -1,0 +1,389 @@
+// Layered definition store + the tracker-plane tables: API-managed rows
+// (trackers), the defect↔issue mapping, webhook replay dedupe. Layering
+// mirrors links.yaml/links_templates exactly: the file layer (trackers.yaml,
+// deployment-owned) wins over same-named API rows, and PUT/DELETE naming a
+// locked tracker refuses with 409.
+package tracker
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/ingest"
+)
+
+// ErrLockedName is the PUT/DELETE refusal for file-owned names (409).
+var ErrLockedName = errors.New("tracker name is owned by trackers.yaml (the deployment)")
+
+// Store owns the definition layers and the shared tables.
+type Store struct {
+	d    *db.DB
+	read func() []map[string]any // trackers.yaml resolver (manager snapshot or direct file read)
+	env  func(string) string
+}
+
+// NewStore binds the store. readFile resolves trackers.yaml's raw entries
+// (nil-safe: no config dir → no file layer).
+func NewStore(d *db.DB, readFile func() []map[string]any, env func(string) string) *Store {
+	if env == nil {
+		env = os.Getenv
+	}
+	return &Store{d: d, read: readFile, env: env}
+}
+
+// FileDefs parses the file layer (a broken file drops the layer loudly —
+// the API layer keeps serving, mirroring fileLinks).
+func (s *Store) FileDefs() []Def {
+	if s.read == nil {
+		return nil
+	}
+	defs, err := ParseFileDefs(s.read())
+	if err != nil {
+		return nil // the resolver already logged the read failure; a parse
+		// failure returns the error text the caller may surface — here the
+		// loud drop is the same posture as links.yaml: never fatal.
+	}
+	return defs
+}
+
+// FileErr reports the file layer's parse error (nil when clean/absent) so
+// handlers can surface WHY the locked layer is empty instead of guessing.
+func (s *Store) FileErr() error {
+	if s.read == nil {
+		return nil
+	}
+	_, err := ParseFileDefs(s.read())
+	return err
+}
+
+// envKey maps a tracker name to its env-var suffix (gh-main → GH_MAIN).
+func envKey(name, suffix string) string {
+	up := strings.ToUpper(name)
+	var b strings.Builder
+	for _, r := range up {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return envTrackerPrefix + b.String() + suffix
+}
+
+// ResolveSecrets fills Token/WebhookSecret for a definition: env wins over
+// the file layer (deployment can rotate without touching the git surface).
+func (s *Store) ResolveSecrets(d *Def) {
+	if v := strings.TrimSpace(s.env(envKey(d.Name, envTokenSuffix))); v != "" {
+		d.Token = v
+	}
+	if v := strings.TrimSpace(s.env(envKey(d.Name, envWebhookSuffix))); v != "" {
+		d.WebhookSecret = v
+	}
+}
+
+// APIDefs loads the editable layer (secrets never stored — env only).
+func (s *Store) APIDefs(ctx context.Context) ([]Def, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT name, type, enabled, base_url, repo, project, projects, issue_title, issue_body,
+		        comment_tpl, labels, create_on, close_map, state_map, timeout_ms, rate_per_min
+		 FROM trackers ORDER BY name`))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Def
+	for rows.Next() {
+		var (
+			d                                    Def
+			enabled                              int
+			projects, labels, closeMap, stateMap string
+		)
+		if err := rows.Scan(&d.Name, &d.Type, &enabled, &d.BaseURL, &d.Repo, &d.Project, &projects,
+			&d.IssueTitle, &d.IssueBody, &d.CommentTpl, &labels, &d.CreateOn, &closeMap, &stateMap,
+			&d.TimeoutMS, &d.RatePerMin); err != nil {
+			return nil, err
+		}
+		d.Enabled, d.Origin = enabled != 0, "api"
+		_ = json.Unmarshal([]byte(projects), &d.Projects)
+		_ = json.Unmarshal([]byte(labels), &d.Labels)
+		_ = json.Unmarshal([]byte(closeMap), &d.CloseMap)
+		_ = json.Unmarshal([]byte(stateMap), &d.StateMap)
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// Effective merges the layers: file entries win over same-named API rows;
+// secrets resolve from file+env for both layers (an API row may carry an
+// env-minted token — that is its only secret channel).
+func (s *Store) Effective(ctx context.Context) ([]Def, error) {
+	merged := map[string]Def{}
+	for _, d := range s.FileDefs() {
+		merged[d.Name] = d
+	}
+	api, err := s.APIDefs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range api {
+		if _, locked := merged[d.Name]; !locked {
+			merged[d.Name] = d
+		}
+	}
+	out := make([]Def, 0, len(merged))
+	for _, d := range merged {
+		dd := d
+		s.ResolveSecrets(&dd)
+		dd.ApplyDefaults()
+		out = append(out, dd)
+	}
+	SortDefs(out)
+	return out, nil
+}
+
+// EffectiveFor projects one effective set.
+func (s *Store) EffectiveFor(ctx context.Context, project string) ([]Def, error) {
+	defs, err := s.Effective(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Def
+	for _, d := range defs {
+		if d.Enabled && d.AppliesTo(project) {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// Def finds one effective definition by name.
+func (s *Store) Def(ctx context.Context, name string) (*Def, bool) {
+	defs, err := s.Effective(ctx)
+	if err != nil {
+		return nil, false
+	}
+	for i := range defs {
+		if defs[i].Name == name {
+			return &defs[i], true
+		}
+	}
+	return nil, false
+}
+
+// ReplaceAPI swaps the API-managed layer (all-or-nothing, PoC PUT
+// semantics). Locked names were refused by the caller (409) — defense in
+// depth: the delete skips nothing (the whole layer is replaced) and file
+// names win at read time anyway.
+func (s *Store) ReplaceAPI(ctx context.Context, defs []Def, actor string) error {
+	tx, err := s.d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.d.Rebind(`DELETE FROM trackers`)); err != nil {
+		return err
+	}
+	now := nowMillis()
+	for _, d := range defs {
+		projects := "[]"
+		if len(d.Projects) > 0 {
+			if raw, err := json.Marshal(d.Projects); err == nil {
+				projects = string(raw)
+			}
+		}
+		labels := "[]"
+		if len(d.Labels) > 0 {
+			if raw, err := json.Marshal(d.Labels); err == nil {
+				labels = string(raw)
+			}
+		}
+		closeMap := "{}"
+		if len(d.CloseMap) > 0 {
+			if raw, err := json.Marshal(d.CloseMap); err == nil {
+				closeMap = string(raw)
+			}
+		}
+		stateMap := "{}"
+		if len(d.StateMap) > 0 {
+			if raw, err := json.Marshal(d.StateMap); err == nil {
+				stateMap = string(raw)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, s.d.Rebind(
+			`INSERT INTO trackers (name, type, enabled, base_url, repo, project, projects, issue_title,
+			       issue_body, comment_tpl, labels, create_on, close_map, state_map, timeout_ms, rate_per_min,
+			       updated_at, updated_by)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			d.Name, d.Type, b2i(d.Enabled), d.BaseURL, d.Repo, d.Project, projects,
+			d.IssueTitle, d.IssueBody, d.CommentTpl, labels, d.CreateOn, closeMap, stateMap,
+			d.TimeoutMS, d.RatePerMin, now, actor); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// DeleteAPI drops one API row (locked names refused by the handler).
+func (s *Store) DeleteAPI(ctx context.Context, name string) (bool, error) {
+	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`DELETE FROM trackers WHERE name = ?`), name)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// --- mapping (link-back) ---------------------------------------------------------
+
+// IssueLink is one defect↔issue mapping row (the link-back shown in the
+// defect API and the webhook's defect resolver).
+type IssueLink struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Tracker   string `json:"tracker"`
+	DefectID  string `json:"defectId"`
+	IssueKey  string `json:"issueKey"`
+	IssueURL  string `json:"issueUrl"`
+	State     string `json:"state"`
+	CreatedAt int64  `json:"createdAt"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+const issueCols = `id, project_id, tracker, defect_id, issue_key, COALESCE(issue_url,''),
+	COALESCE(state,''), created_at, updated_at`
+
+func scanIssue(sc interface{ Scan(...any) error }) (*IssueLink, error) {
+	var l IssueLink
+	if err := sc.Scan(&l.ID, &l.ProjectID, &l.Tracker, &l.DefectID, &l.IssueKey,
+		&l.IssueURL, &l.State, &l.CreatedAt, &l.UpdatedAt); err != nil {
+		return nil, err
+	}
+	return &l, nil
+}
+
+// LinkByIssue resolves an issue key to its mapping (webhook IN).
+func (s *Store) LinkByIssue(ctx context.Context, tracker, key string) (*IssueLink, error) {
+	row := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT `+issueCols+` FROM tracker_issues WHERE tracker = ? AND issue_key = ?`), tracker, key)
+	l, err := scanIssue(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return l, err
+}
+
+// LinkByDefect resolves a defect's issue on one tracker.
+func (s *Store) LinkByDefect(ctx context.Context, tracker, defectID string) (*IssueLink, error) {
+	row := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT `+issueCols+` FROM tracker_issues WHERE tracker = ? AND defect_id = ?`), tracker, defectID)
+	l, err := scanIssue(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return l, err
+}
+
+// LinksForDefect lists every issue linked to a defect (all trackers).
+func (s *Store) LinksForDefect(ctx context.Context, project, defectID string) ([]*IssueLink, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT `+issueCols+` FROM tracker_issues WHERE project_id = ? AND defect_id = ?
+		 ORDER BY created_at, tracker`), project, defectID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*IssueLink
+	for rows.Next() {
+		l, err := scanIssue(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// SaveLink inserts or refreshes a mapping (idempotent by (tracker,
+// issue_key) and (defect_id, tracker); returns the surviving row).
+func (s *Store) SaveLink(ctx context.Context, l *IssueLink) (*IssueLink, error) {
+	now := nowMillis()
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO tracker_issues (id, project_id, tracker, defect_id, issue_key, issue_url, state, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (tracker, issue_key) DO UPDATE SET
+		   issue_url = excluded.issue_url, state = excluded.state, updated_at = excluded.updated_at`),
+		ids.New(), l.ProjectID, l.Tracker, l.DefectID, l.IssueKey, l.IssueURL, l.State, now, now); err != nil {
+		return nil, fmt.Errorf("save tracker issue link: %w", err)
+	}
+	// A create race (two jobs, one mapping each direction) leaves the
+	// losing row; the (defect_id, tracker) unique constraint folds the
+	// second insert — resolve the surviving row either way.
+	return s.LinkByIssue(ctx, l.Tracker, l.IssueKey)
+}
+
+// TouchLinkState updates the last-known issue state (webhook IN).
+func (s *Store) TouchLinkState(ctx context.Context, tracker, key, state string) error {
+	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`UPDATE tracker_issues SET state = ?, updated_at = ? WHERE tracker = ? AND issue_key = ?`),
+		state, nowMillis(), tracker, key)
+	return err
+}
+
+// --- webhook dedupe --------------------------------------------------------------
+
+// WebhookSeen reports whether (tracker, event id) was already applied
+// (the dedupe check; the marker itself lands via MarkWebhookSeen only
+// after a successful apply — at-least-once, see HandleWebhook).
+func (s *Store) WebhookSeen(ctx context.Context, tracker, eventID string) (bool, error) {
+	var one int
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT 1 FROM tracker_webhook_events WHERE tracker = ? AND event_id = ?`),
+		tracker, eventID).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// MarkWebhookSeen records (tracker, event id) as applied. The ON
+// CONFLICT no-op makes a racing delivery the loser — exactly one seen
+// row survives either way.
+func (s *Store) MarkWebhookSeen(ctx context.Context, tracker, eventID string) error {
+	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO tracker_webhook_events (tracker, event_id, received_at) VALUES (?, ?, ?)
+		 ON CONFLICT (tracker, event_id) DO NOTHING`), tracker, eventID, nowMillis())
+	return err
+}
+
+// --- helpers ---------------------------------------------------------------------
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func nowMillis() int64 { return nowFunc().UnixMilli() }
+
+// badReq/notFound are the handler-facing errors (same shape as triage's).
+func badReq(format string, a ...any) *ingest.APIError {
+	return &ingest.APIError{Status: 400, Code: "bad-request", Message: fmt.Sprintf(format, a...)}
+}
+
+func notFound(what, id string) *ingest.APIError {
+	return &ingest.APIError{Status: 404, Code: what + "-not-found",
+		Message: fmt.Sprintf("no such %s: %s", what, id)}
+}

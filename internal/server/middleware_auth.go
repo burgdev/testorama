@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
@@ -30,6 +31,12 @@ type Options struct {
 	// (nil = context.Background(); tests cancel it to stop the loop
 	// deterministically — the HTTP server has no lifecycle API).
 	TriageCtx context.Context
+	// TrackerCtx runs the tracker plane loops (outbox tailer + job
+	// worker) on this context (nil = Background; same rationale).
+	TrackerCtx context.Context
+	// TrackerPoll overrides the tracker plane's pass interval (0 = 500ms;
+	// tests shrink it for fast, deterministic queue drains).
+	TrackerPoll time.Duration
 	// JobsCtx runs the job registry loops on this context (nil =
 	// context.Background(); same test-lifecycle rationale as TriageCtx).
 	JobsCtx context.Context

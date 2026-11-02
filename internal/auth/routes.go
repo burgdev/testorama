@@ -182,6 +182,23 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodDelete, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "links", "{name}"),
 		sp(http.MethodPost, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "links", "preview"),
 
+		// tracker integrations (add-tracker-integrations) — the config
+		// plane mirrors the link-template surface (locked names refuse with
+		// 409, secrets never accepted); the project plane is the triager
+		// surface (tracker:read rides read:* for viewers); the webhook mount
+		// is PUBLIC to the key middleware — a tracker cannot carry an API
+		// key, so the HMAC signature IS the auth (handler-verified, 401 on
+		// bad/missing signature, replay-deduped).
+		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "trackers"),
+		sp(http.MethodPut, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "trackers"),
+		sp(http.MethodDelete, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "trackers", "{name}"),
+		sp(http.MethodPost, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "trackers", "preview"),
+		spSegs(http.MethodGet, Scope{"tracker", "read"}, KindProject, proj("trackers")),
+		spSegs(http.MethodGet, Scope{"tracker", "read"}, KindProject, proj("defects", pID, "issues")),
+		spSegs(http.MethodPost, Scope{"tracker", "write"}, KindProject, proj("defects", pID, "issues")),
+		spSegs(http.MethodGet, Scope{"tracker", "read"}, KindProject, proj("trackers", "{name}", "jobs")),
+		sp(http.MethodPost, Scope{}, KindPublic, "api", "v1", "trackers", "{name}", "webhook"),
+
 		// observability surface (spec 11) — admin detail; /metrics and the
 		// health probes live OUTSIDE /api/v1 and auth there is scrape-token
 		// or admin-token only (never a project-scoped key).

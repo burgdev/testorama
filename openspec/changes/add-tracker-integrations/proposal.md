@@ -1,15 +1,21 @@
 ## Why
 
-Tracker adapters (docs/specs/12) on top of the CORE triage/defect workflows that
-add-triage-defects now owns (change-set review split): the adapter contract with bundled
-GitLab and GitHub adapters, tracker sync, and the notifier plugin.
+Tracker integrations (docs/specs/12) on top of the landed triage/defect
+workflows (add-triage-defects): file confirmed defects as issues on GitHub
+or Jira, keep both directions in sync, and never let a tracker outage
+disturb triage.
 
 ## What Changes
 
-Tracker-adapter plugin interfaces (search/create/read/updateState), bundled
-tracker-gitlab + tracker-github sidecars, marker round-trip matching, webhook-first/
-poll-open-only sync with state mapping into the (existing) defect state machine, and the
-notifier plugin (Slack/Teams).
+Server-side tracker adapters (internal/tracker, stdlib net/http — no new
+dependencies, no sidecar binaries): layered tracker definitions
+(trackers.yaml locked layer + API-managed rows, mirrors links.yaml),
+per-defect issue creation rendered through the shared template engine
+({defect.*}/{testrun.*}/{var.*}, marker round-trip), a two-way sync
+(create-on-transition, comment/close on transition; signature-verified,
+replay-deduped webhooks IN), the defect↔issue link-back, an async job
+queue with visible failure status, server-held secrets, audit rows, and
+state-snapshot sections for definitions + mappings.
 
 ## Capabilities
 

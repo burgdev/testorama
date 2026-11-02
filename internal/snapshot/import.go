@@ -205,7 +205,13 @@ func (im *Importer) importSections(ctx context.Context, tx *sql.Tx, project stri
 	if err := im.importTemplateVars(ctx, tx, snap, sum); err != nil {
 		return err
 	}
-	return im.importLinkTemplates(ctx, tx, snap, sum)
+	if err := im.importLinkTemplates(ctx, tx, snap, sum); err != nil {
+		return err
+	}
+	if err := im.importTrackers(ctx, tx, snap, sum); err != nil {
+		return err
+	}
+	return im.importTrackerIssues(ctx, tx, project, snap, sum)
 }
 
 // importSettings upserts non-secret rows and NEVER touches a row that is
@@ -408,9 +414,106 @@ func (im *Importer) importLinkTemplates(ctx context.Context, tx *sql.Tx, snap *S
 	return nil
 }
 
+// importTrackers restores the API-managed tracker definitions by name
+// (rows were validated at save time; the trackers.yaml layer keeps winning
+// over same-named restored rows — it is config-dir state, and its secrets
+// never lived in the DB anyway).
+func (im *Importer) importTrackers(ctx context.Context, tx *sql.Tx, snap *Snapshot, sum *ImportSummary) error {
+	sum.Sections["trackers"] = len(snap.Sections.Trackers.Trackers)
+	for _, t := range snap.Sections.Trackers.Trackers {
+		projects, labels, closeMap, stateMap := "[]", "[]", "{}", "{}"
+		if raw, err := json.Marshal(t.Projects); err == nil {
+			projects = string(raw)
+		}
+		if raw, err := json.Marshal(t.Labels); err == nil {
+			labels = string(raw)
+		}
+		if raw, err := json.Marshal(t.CloseMap); err == nil {
+			closeMap = string(raw)
+		}
+		if raw, err := json.Marshal(t.StateMap); err == nil {
+			stateMap = string(raw)
+		}
+		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
+			INSERT INTO trackers (name, type, enabled, base_url, repo, project, projects, issue_title,
+			       issue_body, comment_tpl, labels, create_on, close_map, state_map, timeout_ms, rate_per_min,
+			       updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'snapshot-restore')
+			ON CONFLICT (name) DO UPDATE SET
+				type = excluded.type, enabled = excluded.enabled, base_url = excluded.base_url,
+				repo = excluded.repo, project = excluded.project, projects = excluded.projects,
+				issue_title = excluded.issue_title, issue_body = excluded.issue_body,
+				comment_tpl = excluded.comment_tpl, labels = excluded.labels,
+				create_on = excluded.create_on, close_map = excluded.close_map,
+				state_map = excluded.state_map, timeout_ms = excluded.timeout_ms,
+				rate_per_min = excluded.rate_per_min, updated_at = excluded.updated_at`),
+			t.Name, t.Type, b2iSnapshot(t.Enabled), t.BaseURL, t.Repo, t.Project, projects,
+			t.IssueTitle, t.IssueBody, t.CommentTpl, labels, t.CreateOn, closeMap, stateMap,
+			t.TimeoutMS, t.RatePerMin, im.now().UnixMilli()); err != nil {
+			return fmt.Errorf("snapshot: import tracker %s: %w", t.Name, err)
+		}
+		sum.Counts["trackers"]++
+	}
+	return nil
+}
+
+// importTrackerIssues restores the defect↔issue mappings, skipping rows
+// whose defect or tracker definition is missing (skipped+counted — the
+// documented restore path re-imports config before mappings resolve; a
+// snapshot cannot resurrect a removed tracker).
+func (im *Importer) importTrackerIssues(ctx context.Context, tx *sql.Tx, project string, snap *Snapshot, sum *ImportSummary) error {
+	sum.Sections["tracker_issues"] = len(snap.Sections.TrackerIssues.Issues)
+	for _, t := range snap.Sections.TrackerIssues.Issues {
+		defOK, err := im.exists(ctx, tx, `SELECT 1 FROM trackers WHERE name = ?`, t.Tracker)
+		if err != nil {
+			return err
+		}
+		defectOK, err := im.exists2(ctx, tx,
+			`SELECT 1 FROM defects WHERE id = ? AND project_id = ?`, t.DefectID, project)
+		if err != nil {
+			return err
+		}
+		if !defOK || !defectOK {
+			sum.Counts["tracker_issues_skipped"]++
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
+			INSERT INTO tracker_issues (id, project_id, tracker, defect_id, issue_key, issue_url, state, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (tracker, issue_key) DO UPDATE SET
+				issue_url = excluded.issue_url, state = excluded.state, updated_at = excluded.updated_at`),
+			t.ID, project, t.Tracker, t.DefectID, t.IssueKey, t.IssueURL, t.State,
+			t.CreatedAt, t.UpdatedAt); err != nil {
+			return fmt.Errorf("snapshot: import tracker_issue %s: %w", t.ID, err)
+		}
+		sum.Counts["tracker_issues"]++
+	}
+	return nil
+}
+
+func b2iSnapshot(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 func (im *Importer) exists(ctx context.Context, tx *sql.Tx, query string, arg any) (bool, error) {
 	var one int
 	err := tx.QueryRowContext(ctx, im.d.Rebind(query), arg).Scan(&one)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// exists2 is exists with two bind args (defect + project checks).
+func (im *Importer) exists2(ctx context.Context, tx *sql.Tx, query string, a, b any) (bool, error) {
+	var one int
+	err := tx.QueryRowContext(ctx, im.d.Rebind(query), a, b).Scan(&one)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}

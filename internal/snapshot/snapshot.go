@@ -72,6 +72,12 @@ type Sections struct {
 	// tables — no cap needed (see MaxFilters/MaxDefects for the sized ones).
 	TemplateVars  TemplateVarsSection  `json:"template_vars"`
 	LinkTemplates LinkTemplatesSection `json:"link_templates"`
+	// Tracker integrations (add-tracker-integrations): the API-managed
+	// tracker definitions (global, config-sized; the trackers.yaml layer
+	// deploys with the config dir and keeps winning — secrets never in the
+	// DB, so never here) and the per-project defect↔issue mappings.
+	Trackers      TrackersSection      `json:"trackers"`
+	TrackerIssues TrackerIssuesSection `json:"tracker_issues"`
 }
 
 // SettingsSection carries non-secret runtime settings rows (secret rows
@@ -241,6 +247,53 @@ type LinkTemplateRow struct {
 	Description string `json:"description,omitempty"`
 	SortOrder   int    `json:"sort_order"`
 	Enabled     bool   `json:"enabled"`
+}
+
+// TrackersSection carries the API-managed tracker definitions (the
+// trackers.yaml locked layer is config-dir state, not DB state — restored
+// rows lose to it by name, the deployment-owns semantics). Secrets are
+// excluded BY CONSTRUCTION: the table has no secret columns.
+type TrackersSection struct {
+	Trackers []TrackerDefRow `json:"trackers"`
+}
+
+// TrackerDefRow mirrors one trackers row.
+type TrackerDefRow struct {
+	Name       string            `json:"name"`
+	Type       string            `json:"type"`
+	Enabled    bool              `json:"enabled"`
+	BaseURL    string            `json:"base_url,omitempty"`
+	Repo       string            `json:"repo,omitempty"`
+	Project    string            `json:"project,omitempty"`
+	Projects   []string          `json:"projects,omitempty"`
+	IssueTitle string            `json:"issue_title,omitempty"`
+	IssueBody  string            `json:"issue_body,omitempty"`
+	CommentTpl string            `json:"comment_template,omitempty"`
+	Labels     []string          `json:"labels,omitempty"`
+	CreateOn   string            `json:"create_on"`
+	CloseMap   map[string]string `json:"close_map,omitempty"`
+	StateMap   map[string]string `json:"state_map,omitempty"`
+	TimeoutMS  int               `json:"timeout_ms"`
+	RatePerMin int               `json:"rate_per_min"`
+}
+
+// TrackerIssuesSection carries the per-project defect↔issue mappings (the
+// link-back). Restored only when the defect AND the tracker definition
+// exist — a snapshot cannot resurrect a removed tracker.
+type TrackerIssuesSection struct {
+	Issues []TrackerIssueRow `json:"issues"`
+}
+
+// TrackerIssueRow mirrors one tracker_issues row.
+type TrackerIssueRow struct {
+	ID        string `json:"id"`
+	Tracker   string `json:"tracker"`
+	DefectID  string `json:"defect_id"`
+	IssueKey  string `json:"issue_key"`
+	IssueURL  string `json:"issue_url,omitempty"`
+	State     string `json:"state,omitempty"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
 }
 
 // ContentHash is the stable content identity of a snapshot's sections

@@ -197,6 +197,19 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/config/links/{name}", Summary: "Delete one API-managed link template (links.yaml-owned names refuse with 409)", Tags: admin, RespRef: "RunLinkList"},
 		{Method: "POST", Path: "/api/v1/config/links/preview", Summary: "Render a template against one test run (most recent by default); unresolved placeholders are reported, not failed", Tags: admin, BodyRef: "RunLinkPreview", RespRef: "RunLinkPreviewResult"},
 
+		// tracker integrations (add-tracker-integrations)
+		{Method: "GET", Path: "/api/v1/config/trackers", Summary: "Tracker definitions: trackers.yaml entries locked, API rows editable, secrets collapsed to has-value flags", Tags: admin, RespRef: "TrackerConfig"},
+		{Method: "PUT", Path: "/api/v1/config/trackers", Summary: "Replace the API-managed tracker definitions (trackers.yaml entries win and refuse overwrites; secret fields refuse with 400)", Tags: admin, BodyRef: "TrackersSet", RespRef: "TrackerList"},
+		{Method: "DELETE", Path: "/api/v1/config/trackers/{name}", Summary: "Delete one API-managed tracker definition (trackers.yaml-owned names refuse with 409)", Tags: admin, RespRef: "TrackerList"},
+		{Method: "POST", Path: "/api/v1/config/trackers/preview", Summary: "Render a tracker's issue title/body templates against one defect (latest occurrence's test run fills {testrun.*})", Tags: admin, BodyRef: "TrackerPreview", RespRef: "TrackerPreviewResult"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/trackers", Summary: "Effective, enabled trackers serving this project (redacted views)", Tags: triage, RespRef: "TrackerList"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}/issues", Summary: "Link-back: tracker issues filed for the defect, with URLs and last-known state", Tags: triage, RespRef: "TrackerIssueList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/issues", Summary: "File the defect on a tracker (async: 202 + job id; failures are visible job status, never failed triage)", Tags: triage, BodyRef: "DefectIssueCreate", RespRef: "TrackerJobAccepted", Status: 202},
+		{Method: "GET", Path: "/api/v1/projects/{project}/trackers/{name}/jobs", Summary: "Tracker job queue for one tracker (visible status incl. failures and retries)", Tags: triage, RespRef: "TrackerJobList",
+			Query: []apiParam{{"state", "pending | running | done | failed | all (default all)"}, {"limit", "page size (default 50)"}}},
+		{Method: "POST", Path: "/api/v1/trackers/{name}/webhook", Summary: "Tracker webhook IN (GitHub/Jira): HMAC-SHA256 signature-verified, replay-deduped; comment → defect note, issue state → defect state via the tracker's state map", Tags: []string{"ingest"}, BodyRef: "TrackerWebhook", RespRef: "TrackerWebhookResult",
+			Headers: []apiParam{{"X-Hub-Signature-256", "sha256=<hex HMAC of the raw body> (required; refused 401 without/invalid)"}, {"X-GitHub-Delivery", "GitHub delivery id (replay dedupe key; Jira events dedupe on a body hash)"}}},
+
 		// metric history (add-metric-history): registry, series, settings,
 		// chart preferences
 		{Method: "GET", Path: "/api/v1/projects/{project}/metrics", Summary: "Metric registry: extracted metric names with types, units, quarantine flags",
@@ -643,6 +656,63 @@ func buildSchemas() map[string]any {
 		}, "url_template"),
 		"RunLinkPreviewResult": obj("Preview render: unresolved placeholders reported, not failed", map[string]any{"data": obj("", map[string]any{
 			"testrun_id": str(""), "url": str("rendered URL"), "missing": arr(str("namespace.key placeholders that stayed empty")),
+		})}),
+		// tracker integrations (add-tracker-integrations)
+		"TrackerView": obj("One tracker definition (secrets collapsed to has-value flags)", map[string]any{
+			"name": str(""), "type": str("github | jira"), "enabled": boo("disabled trackers never file or sync"),
+			"base_url": str("API base (github default https://api.github.com; GHES: https://gh.example.com/api/v3)"),
+			"repo":     str("github owner/repo"), "project": str("jira project key"),
+			"projects":         arr(str("project allowlist; empty = every project")),
+			"issue_title":      str("{defect.*}/{testrun.*}/{var.*} template (shared engine)"),
+			"issue_body":       str("text-mode template; the defect marker is appended when absent"),
+			"comment_template": str("transition-comment template"), "labels": arr(str("labels applied on create")),
+			"create_on":  str("defect state that triggers issue creation (default known)"),
+			"close_map":  map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "defect state → issue state on transition (default fixed/verified/invalid → closed)"},
+			"state_map":  map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "issue state → defect state on webhook (default closed→fixed, reopened→known)"},
+			"timeout_ms": num("per-call timeout (default 10000, cap 120000)"), "rate_per_min": num("per-tracker call pacing (default 60, cap 600)"),
+			"has_token":          boo("API token configured (file/env only — value never returned)"),
+			"has_webhook_secret": boo("webhook secret configured (file/env only)"),
+			"locked":             boo("true = trackers.yaml-owned (deployment); API writes refuse"), "origin": str("file | api"),
+		}, "name", "type"),
+		"TrackerList": obj("", map[string]any{"data": obj("", map[string]any{"trackers": arr(ref("TrackerView"))})}),
+		"TrackerConfig": obj("", map[string]any{"data": obj("", map[string]any{
+			"trackers": arr(ref("TrackerView")), "namespaces": arr(str("defect | testrun | var")),
+			"filters":    arr(str("raw, first_line, first, lower, upper, strip, truncate:N, join:S, default:S")),
+			"file_error": str("present when trackers.yaml could not be parsed (visible, not fatal)"),
+		})}),
+		"TrackersSet": obj("Replace-the-API-layer body (full replace, all-or-nothing; trackers.yaml entries stay and win; secret fields refuse with 400)", map[string]any{
+			"trackers": arr(ref("TrackerView")),
+		}, "trackers"),
+		"TrackerPreview": obj("Preview body: a named tracker or an inline candidate def + the defect to render against", map[string]any{
+			"name": str("existing tracker definition"), "def": obj("candidate definition fields", nil),
+			"defect_id": str("defect whose context fills {defect.*}; its latest occurrence's run fills {testrun.*}"),
+		}, "defect_id"),
+		"TrackerPreviewResult": obj("", map[string]any{"data": obj("", map[string]any{
+			"defect_id": str(""), "title": str("rendered title (falls back to the defect title)"),
+			"body": str("rendered body with the defect marker"), "missing": arr(str("namespace.key placeholders that stayed empty")),
+		})}),
+		"TrackerIssueLink": obj("One defect↔issue mapping (link-back)", map[string]any{
+			"id": str(""), "projectId": str(""), "tracker": str("tracker definition name"), "defectId": str(""),
+			"issueKey": str("github number | jira QA-123"), "issueUrl": str("browsable URL"), "state": str("last-known issue state"),
+			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"),
+		}),
+		"TrackerIssueList": obj("", map[string]any{"data": obj("", map[string]any{"issues": arr(ref("TrackerIssueLink"))})}),
+		"DefectIssueCreate": obj("File-on-tracker body", map[string]any{
+			"tracker": str("tracker definition name"),
+		}, "tracker"),
+		"TrackerJob": obj("One queued tracker operation (visible status)", map[string]any{
+			"id": str(""), "projectId": str(""), "tracker": str(""), "defectId": str(""),
+			"op": str("create_issue | comment | close"), "payload": map[string]any{"type": "object", "description": "op payload (from/to defect states, target issue state)"},
+			"state": str("pending | running | done | failed"), "attempts": num(""), "lastError": str("last failure (bounded)"),
+			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"), "doneAt": num("epoch ms when done"),
+		}),
+		"TrackerJobList": obj("", map[string]any{"data": obj("", map[string]any{"jobs": arr(ref("TrackerJob"))})}),
+		"TrackerJobAccepted": obj("202: the queue owns the call", map[string]any{"data": obj("", map[string]any{
+			"job": str("job id"), "tracker": str(""), "defect": str(""), "status": str("pending"),
+		})}),
+		"TrackerWebhook": obj("Tracker webhook payload (GitHub issues/issue_comment or Jira issue_updated shape)", nil),
+		"TrackerWebhookResult": obj("", map[string]any{"data": obj("", map[string]any{
+			"applied": boo("an event applied to a defect"), "duplicate": boo("replay: acknowledged, nothing applied"),
 		})}),
 		"AuditList": obj("", map[string]any{"data": arr(obj("one audit row", map[string]any{
 			"id": str(""), "actor": str("admin | key:<id> | system"), "action": str("key.create, key.revoke, config.reload, settings.set, …"),

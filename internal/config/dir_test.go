@@ -48,7 +48,7 @@ baseline_branches: [main, release]
 		"filters.yaml":         "- name: flaky\n  filter: flaky==true\n",
 		"links.yaml":           "- name: issue\n  url: https://issues/$1\n",
 		"retention.yaml":       "days: 365\naudit_days: 180\n",
-		"plugins.yaml":         "sidecars: []\n",
+		"plugins.yaml":         "dir: /var/lib/testorama/plugins\n",
 		"watchers/shared.yaml": "dir: /shared\n",
 	})
 	dc, err := LoadDir(dir)

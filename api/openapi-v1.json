@@ -722,6 +722,19 @@
         },
         "type": "object"
       },
+      "DefectIssueCreate": {
+        "description": "File-on-tracker body",
+        "properties": {
+          "tracker": {
+            "description": "tracker definition name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tracker"
+        ],
+        "type": "object"
+      },
       "DefectList": {
         "description": "Paged defects",
         "properties": {
@@ -2936,6 +2949,421 @@
         },
         "type": "object"
       },
+      "TrackerConfig": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "file_error": {
+                "description": "present when trackers.yaml could not be parsed (visible, not fatal)",
+                "type": "string"
+              },
+              "filters": {
+                "items": {
+                  "description": "raw, first_line, first, lower, upper, strip, truncate:N, join:S, default:S",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "namespaces": {
+                "items": {
+                  "description": "defect | testrun | var",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "trackers": {
+                "items": {
+                  "$ref": "#/components/schemas/TrackerView"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "TrackerIssueLink": {
+        "description": "One defect↔issue mapping (link-back)",
+        "properties": {
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "defectId": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "issueKey": {
+            "description": "github number | jira QA-123",
+            "type": "string"
+          },
+          "issueUrl": {
+            "description": "browsable URL",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "state": {
+            "description": "last-known issue state",
+            "type": "string"
+          },
+          "tracker": {
+            "description": "tracker definition name",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TrackerIssueList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "issues": {
+                "items": {
+                  "$ref": "#/components/schemas/TrackerIssueLink"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "TrackerJob": {
+        "description": "One queued tracker operation (visible status)",
+        "properties": {
+          "attempts": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "defectId": {
+            "description": "",
+            "type": "string"
+          },
+          "doneAt": {
+            "description": "epoch ms when done",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "lastError": {
+            "description": "last failure (bounded)",
+            "type": "string"
+          },
+          "op": {
+            "description": "create_issue | comment | close",
+            "type": "string"
+          },
+          "payload": {
+            "description": "op payload (from/to defect states, target issue state)",
+            "type": "object"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "state": {
+            "description": "pending | running | done | failed",
+            "type": "string"
+          },
+          "tracker": {
+            "description": "",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TrackerJobAccepted": {
+        "description": "202: the queue owns the call",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "defect": {
+                "description": "",
+                "type": "string"
+              },
+              "job": {
+                "description": "job id",
+                "type": "string"
+              },
+              "status": {
+                "description": "pending",
+                "type": "string"
+              },
+              "tracker": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "TrackerJobList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "jobs": {
+                "items": {
+                  "$ref": "#/components/schemas/TrackerJob"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "TrackerList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "trackers": {
+                "items": {
+                  "$ref": "#/components/schemas/TrackerView"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "TrackerPreview": {
+        "description": "Preview body: a named tracker or an inline candidate def + the defect to render against",
+        "properties": {
+          "def": {
+            "description": "candidate definition fields",
+            "type": "object"
+          },
+          "defect_id": {
+            "description": "defect whose context fills {defect.*}; its latest occurrence's run fills {testrun.*}",
+            "type": "string"
+          },
+          "name": {
+            "description": "existing tracker definition",
+            "type": "string"
+          }
+        },
+        "required": [
+          "defect_id"
+        ],
+        "type": "object"
+      },
+      "TrackerPreviewResult": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "body": {
+                "description": "rendered body with the defect marker",
+                "type": "string"
+              },
+              "defect_id": {
+                "description": "",
+                "type": "string"
+              },
+              "missing": {
+                "items": {
+                  "description": "namespace.key placeholders that stayed empty",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "title": {
+                "description": "rendered title (falls back to the defect title)",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "TrackerView": {
+        "description": "One tracker definition (secrets collapsed to has-value flags)",
+        "properties": {
+          "base_url": {
+            "description": "API base (github default https://api.github.com; GHES: https://gh.example.com/api/v3)",
+            "type": "string"
+          },
+          "close_map": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "defect state → issue state on transition (default fixed/verified/invalid → closed)",
+            "type": "object"
+          },
+          "comment_template": {
+            "description": "transition-comment template",
+            "type": "string"
+          },
+          "create_on": {
+            "description": "defect state that triggers issue creation (default known)",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "disabled trackers never file or sync",
+            "type": "boolean"
+          },
+          "has_token": {
+            "description": "API token configured (file/env only — value never returned)",
+            "type": "boolean"
+          },
+          "has_webhook_secret": {
+            "description": "webhook secret configured (file/env only)",
+            "type": "boolean"
+          },
+          "issue_body": {
+            "description": "text-mode template; the defect marker is appended when absent",
+            "type": "string"
+          },
+          "issue_title": {
+            "description": "{defect.*}/{testrun.*}/{var.*} template (shared engine)",
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "description": "labels applied on create",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "locked": {
+            "description": "true = trackers.yaml-owned (deployment); API writes refuse",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "origin": {
+            "description": "file | api",
+            "type": "string"
+          },
+          "project": {
+            "description": "jira project key",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "description": "project allowlist; empty = every project",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rate_per_min": {
+            "description": "per-tracker call pacing (default 60, cap 600)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "repo": {
+            "description": "github owner/repo",
+            "type": "string"
+          },
+          "state_map": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "issue state → defect state on webhook (default closed→fixed, reopened→known)",
+            "type": "object"
+          },
+          "timeout_ms": {
+            "description": "per-call timeout (default 10000, cap 120000)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "description": "github | jira",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "TrackerWebhook": {
+        "description": "Tracker webhook payload (GitHub issues/issue_comment or Jira issue_updated shape)",
+        "type": "object"
+      },
+      "TrackerWebhookResult": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "applied": {
+                "description": "an event applied to a defect",
+                "type": "boolean"
+              },
+              "duplicate": {
+                "description": "replay: acknowledged, nothing applied",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "TrackersSet": {
+        "description": "Replace-the-API-layer body (full replace, all-or-nothing; trackers.yaml entries stay and win; secret fields refuse with 400)",
+        "properties": {
+          "trackers": {
+            "items": {
+              "$ref": "#/components/schemas/TrackerView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "trackers"
+        ],
+        "type": "object"
+      },
       "Transition": {
         "description": "Transition body",
         "properties": {
@@ -3496,6 +3924,154 @@
           }
         },
         "summary": "Delete one API-managed link template (links.yaml-owned names refuse with 409)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/config/trackers": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerConfig"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Tracker definitions: trackers.yaml entries locked, API rows editable, secrets collapsed to has-value flags",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackersSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Replace the API-managed tracker definitions (trackers.yaml entries win and refuse overwrites; secret fields refuse with 400)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/config/trackers/preview": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerPreviewResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Render a tracker's issue title/body templates against one defect (latest occurrence's test run fills {testrun.*})",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/config/trackers/{name}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Delete one API-managed tracker definition (trackers.yaml-owned names refuse with 409)",
         "tags": [
           "admin"
         ]
@@ -4081,6 +4657,130 @@
           }
         },
         "summary": "Defect detail with links, scopes, occurrences and mutes",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/defects/{id}/issues": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerIssueList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Link-back: tracker issues filed for the defect, with URLs and last-known state",
+        "tags": [
+          "triage"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefectIssueCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerJobAccepted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "File the defect on a tracker (async: 202 + job id; failures are visible job status, never failed triage)",
         "tags": [
           "triage"
         ]
@@ -7044,6 +7744,110 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/trackers": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Effective, enabled trackers serving this project (redacted views)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/trackers/{name}/jobs": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "pending | running | done | failed | all (default all)",
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerJobList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Tracker job queue for one tracker (visible status incl. failures and retries)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/triage/queue": {
       "get": {
         "parameters": [
@@ -7579,6 +8383,72 @@
         "summary": "Server status: version, supported API versions, plugin registry health, config snapshot age + drift",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/trackers/{name}/webhook": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "sha256=\u003chex HMAC of the raw body\u003e (required; refused 401 without/invalid)",
+            "in": "header",
+            "name": "X-Hub-Signature-256",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "GitHub delivery id (replay dedupe key; Jira events dedupe on a body hash)",
+            "in": "header",
+            "name": "X-GitHub-Delivery",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerWebhook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerWebhookResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Tracker webhook IN (GitHub/Jira): HMAC-SHA256 signature-verified, replay-deduped; comment → defect note, issue state → defect state via the tracker's state map",
+        "tags": [
+          "ingest"
         ]
       }
     },
