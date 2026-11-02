@@ -150,9 +150,9 @@ vet:
 # working tree has masked missed files twice — history must always build.
 [group('verify')]
 _check-committed:
-    @mkdir -p "$TMPDIR"
     #!/usr/bin/env bash
     set -euo pipefail
+    mkdir -p "$TMPDIR"
     d="$(mktemp -d "$TMPDIR/commitcheck.XXXXXX")"
     git archive HEAD | tar -x -C "$d"
     (cd "$d" && go build ./... && go vet ./internal/... ./cmd/...)
@@ -255,13 +255,12 @@ openapi:
     @mkdir -p "$TMPDIR"
     go run ./cmd/testorama openapi > api/openapi-v1.json
 
-# Regenerate schemas/config.v{major}.json + config.v{major.minor}.json +
-# config.latest.json — the committed JSON Schema artifacts for
-# testorama.toml, generated FROM the loader's mirror struct (openspec:
-# add-config-schema; single source of truth). The golden test
-# (internal/config/schema_test.go) fails CI on drift — same discipline
-# as `just openapi`. Exact per-release snapshots
-# (config.v{major.minor.patch}.json) are added by `just release`.
+# Regenerate schemas/config.v1.json + config.latest.json — the two
+# committed JSON Schema artifacts for testorama.toml (alpha policy: only
+# the major float and latest are published), generated FROM the loader's
+# mirror struct (openspec: add-config-schema; single source of truth).
+# The golden test (internal/config/schema_test.go) fails CI on drift —
+# same discipline as `just openapi`.
 [group('generate')]
 config-schema:
     @mkdir -p "$TMPDIR"
@@ -558,26 +557,13 @@ release *args:
         fi
     done
 
-    # Schema snapshot (openspec: add-config-schema): freeze the exact
-    # schema shipping in this tag as schemas/config.v{schema-version}.json
-    # BEFORE tagging — versioned filenames are the ranges: the
-    # config.v{major}.json / config.v{major.minor}.json floats (maintained
-    # by `just config-schema`, drift-golden-tested), this is the pin.
-    # Byte-identical to the floats while the schema is unchanged; git
-    # history keeps every schema state that ever shipped. release.yml's
-    # docs job serves it unchanged via `just docs build` → docs schemas.
+    # Schema freshness gate (openspec: add-config-schema; alpha policy:
+    # only config.v1.json + config.latest.json are published — no
+    # release-tag snapshots, git history keeps every shipped state).
     [ -f schemas/config.latest.json ] || { \
         echo "release: schemas/config.latest.json is missing — run just config-schema"; exit 1; }
-    # Freshness gate: the snapshot must be the CURRENT schema. A struct
-    # edit without `just config-schema` would otherwise bake a stale
-    # schema under a new versioned name — the drift golden fails first.
     go test ./internal/config -run TestSchemaGolden || { \
         echo "release: schemas/ is stale — run just config-schema"; exit 1; }
-    schema_v=$(python3 -c 'import json; print(json.load(open("schemas/config.latest.json"))["schema_version"])')
-    cp "schemas/config.latest.json" "schemas/config.v${schema_v}.json"
-    # Scope the add to the snapshot itself — `git add schemas/` would
-    # sweep stray files into the release commit.
-    git add "schemas/config.v${schema_v}.json"
 
     git add CHANGELOG.md
     [ -d changelogs ] && git add -A -- changelogs
