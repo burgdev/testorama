@@ -22,3 +22,11 @@
       TestE2EMCPMetricSeries, TestE2EMCPScopeEnforcement — real server, MCP
       subprocess, JSON-RPC over stdio]
 - [ ] 2.2 Dual review, fix, commit
+
+## Follow-ups (review, recorded)
+
+- [ ] offset exposure on list tools (server MaxLimit=1000 makes >1000-row
+      paging unreachable via tools today)
+- [ ] e2e: assert clean-exit-on-stdin-EOF (subprocess kill in cleanup only)
+- [ ] viewer key calling get_report_data (report mount guard via MCP)
+- [ ] concurrent tool calls on one server
