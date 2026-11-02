@@ -3,7 +3,8 @@
 - [ ] 1.1 Nav rename + order (Test cases first, Test runs, Defects, Reports,
       Settings; Dashboards placeholder); Live nav item REMOVED (live table covers
       it); launch->Test runs UI-label mapping (API untouched); glossary line in docs
-- [ ] 1.1b URL slugs: /testruns/, /testcases/; report NESTS:
+- [ ] 1.1b URL anatomy: /projects/{name} leads (replaces /p/{project}/);
+      /projects = the selection landing; report NESTS:
       /testruns/{id}/report + /testruns/{id}/results/{rid}/report (replaces
       /report-viewer/ — NO redirects, alpha); every internal link + docs updated;
       deep links (?r=, hash routes) preserved; metrics presence badge/filter on cases
