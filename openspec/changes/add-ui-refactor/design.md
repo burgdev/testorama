@@ -29,34 +29,33 @@ imported.
 
 ## Decisions
 
-**D0 — Two packages, three surfaces.** `@allurereport/web-awesome`
+**D0 — ONE wrapped viewer, used at the highest level.** `@allurereport/web-awesome`
 (published, Apache-2.0, 3.16.0 — the vendored version) is the full
-Awesome Report app: SolidJS + signal stores, own router with native
-single-test deep-linking, SCSS palette/vars/day/night theming. It is
-NOT component-interoperable with Vue. Therefore: (a) the FULL report
-in the dialog boots web-awesome in-app against our API-served datasets
-— spike task first; the proven `?embed=1` iframe is the fallback if
-the built app resists in-container booting; (b) the test-detail pane
-composes `@allurereport/web-components` (the design system web-awesome
-is built on — Vue-interop via thin mount adapters) plus TestOps glue
-(triage actions, links, metrics sparkline); (c) the standalone
-`/testruns/{id}/report/` URL stays server-vendored for shareable,
-JS-free contexts and the external-link button.
+Awesome Report app (built chunks under `dist/multi/`): tree, timeline,
+categories, quality gate, AND single-test detail — its router natively
+deep-links to one test result. We wrap the WHOLE app once as a Vue
+component (container boot: mount the built bundle, dispose boundary,
+data fed from our API-served synthesized datasets — the exact files
+the vendored mount serves) and use it at two zoom levels: the report
+DIALOG (fullscreen toggle + external link) and the PER-TEST pane
+(single-test route). We do NOT assemble our own detail pane from
+lower-level components — no component surgery, no parallel design
+system. Spike first (in-container boot against API data); fallback:
+the proven `?embed=1` iframe. The standalone `/testruns/{id}/report/`
+URL stays server-vendored (shareable, JS-free, external-link target).
 
-**D0.1 — Version pairing.** `web-components` (3.22.1) and `web-awesome`
-(3.16.0) drift; they are pinned as a PAIR and the palette-parity test
-(from add-web-brand) extends to pin both — upgrading either re-runs
-parity + visual gates.
+**D0.1 — Version pinning.** web-awesome is pinned (3.16.0);
+`@allurereport/web-components` remains a dep for icons/palette only.
+Upgrades re-run palette parity + visual gates.
 
-**D1 — Compose, don't duplicate (the pane).** The pane mounts
-`@allurereport/web-components` exports through thin Vue adapter
-components (imperative mount into a `ref` container + prop->render
-bridging — they are JS components, not custom elements). The barrel is
-enumerated at implementation start; every pane widget (test-result
-card, steps/tree, labels/properties, attachments, code viewer) that
-has a package counterpart is replaced by it; hand-built duplicates
-(`StepTree`, the property list, attachment handling) are deleted.
-Anything genuinely missing stays custom, recorded in design notes.
+**D0.2 — TestOps glue lives AROUND the viewer.** Triage actions,
+link-template buttons, and metrics entries compose at the CONTAINER
+level (header/toolbar chrome above/beside the wrapper), never inside
+the viewer. Where behavior must reach INTO the viewer, the proven
+augmentation hook applies (metric-s2's fetch+XHR pre-bundle hook:
+`createElement`/`textContent` DOM injection, no fork) — that mechanism
+is reused for the wrapped mount, giving "View series" cards and future
+extensions without touching web-awesome internals.
 
 **D2 — Brand through their variables.** The package themes via layer-2
 CSS custom properties; our `brand.css` already mirrors those blocks.
@@ -75,25 +74,22 @@ detail pane route-chunks like `MetricHistoryPanel` (echarts precedent:
 inline open retires; `Attachment` renders through the served
 attachment mount with correct content types.
 
-**D6 — Extensible detail surfaces (the pane's glue owns the data).**
-Two built-in extensions ship with the refactor, both on registries so
-future renderers/filters are additive:
+**D6 — Extensible surfaces, without forking.** With one high-level
+viewer, extensions attach at three sanctioned seams (never inside
+web-awesome internals):
 
-- **MIME/result-dispatched attachments**: `TorAttachment` consults a
-  renderer registry BEFORE the default web-components `Attachment` —
-  an attachment carrying metric refs (from the snapshot's `testorama`
-  metrics block; the `+metrics` MIME marker is dropped at serving, so
-  the block is the source of truth) renders an inline chart + raw-data
-  toggle (reuses the lazy echarts chunk); unknown types fall through to
-  the default renderer. Future: HAR, diff, structured-log viewers —
-  and plugin-registered renderers once the plugin system exposes a UI
-  hook (js-actions-ui synergy).
-- **Dimension-filtered history**: the pane's History tab gains filter
-  chips over the label/env/param vocabulary (platform, serial number,
-  environment) shared with the FilterBuilder and metrics group-by —
-  driving the existing results filter API, so filtering is
-  server-side, and rows stripe by the selected dimension. Same
-  vocabulary, one mental model across filters, metrics, and history.
+- **Augmentation hook** (proven in metric-s2): the pre-bundle fetch
+  hook injects DOM via createElement/textContent — "View series"
+  cards, and metric-attachment chart cards (keyed off the snapshot
+  metrics block; `+metrics` MIME marker is dropped at serving, so the
+  block is the source of truth) render from the lazy echarts chunk.
+- **Container chrome**: TestOps toolbar (triage actions, link buttons,
+  dimension filters) above/beside the wrapper.
+- **Server-side filtered synthesis**: dimension filters (platform,
+  serial, env — the label/env/param vocabulary shared with the Filter
+  Builder and metrics) pass a query param to the synthesis, producing
+  a filtered dataset for the viewer — filtering stays server-side and
+  the viewer stays untouched.
 
 **D7 — Tree grouping stays server-side.** Grouping (suite/behaviors/
 package/file/any-label) is an API concern (counts + verdict mix per

@@ -26,16 +26,19 @@ from the runs context.
 - **WHEN** a user opens a run's report and then closes the dialog
 - **THEN** the runs context (filters, selection, scroll) is unchanged
 
-### Requirement: Detail layout parity
+### Requirement: One wrapped viewer at both zoom levels
 
-Both the custom result pane and the embedded viewer MUST render test
-details in the order header/status, properties, error, steps/body, with
-properties formatted identically (key + chip values, count badges).
+Both the report dialog and the per-test detail view MUST be the wrapped
+web-awesome viewer (dialog = full report; pane = its native single-test
+route). A hand-built test-detail pane MUST NOT remain. Section order and
+formatting are the viewer's own — parity is by construction.
 
 #### Scenario: Same test, same layout
 
-- **WHEN** the same result opens in the pane and in the viewer
-- **THEN** section order and property formatting match
+- **WHEN** the same result opens in the pane and in the report dialog
+- **THEN** both render through the identical viewer — same order,
+  properties format, and attachment behavior, including inline
+  attachment opening
 
 ### Requirement: Viewer brand theming
 

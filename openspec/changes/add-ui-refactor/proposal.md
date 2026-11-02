@@ -24,13 +24,12 @@ Allure-style tree grouping on our own surfaces.
   external-link button (opens `…/report/` with `target=_blank`);
   per-result links in the pane do the same for `…/results/{id}/report/`.
   No navigation away from the runs context.
-- **Detail layout parity (both panes, reuse-first)**: order = header/status →
-  properties → error → steps/body; the pane is COMPOSED from
-  `@allurereport/web-components` (already a dependency — official Allure
-  design system) behind thin Vue adapters, replacing the hand-built
-  StepTree/property list/attachment widgets; custom Vue only where the
-  package has no counterpart. Properties render as the package renders
-  them (key + chip values, count badges).
+- **One viewer, highest level (reuse-first)**: the full web-awesome
+  report app wrapped ONCE as a Vue component and used at two zoom
+  levels — the report dialog (fullscreen toggle + external link) and
+  the per-test pane (its native single-test route). The hand-built
+  detail pane and its widgets retire; no component assembly from
+  lower-level pieces.
 - **Per-pane scroll, again**: the run-detail page still grows one global
   scrollbar alongside the pane's; the body `overflow` model is pinned by
   a layout regression test (Playwright smoke from add-dogfood-tests
