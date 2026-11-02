@@ -50,14 +50,16 @@ just build
     --testrun-ref "$(git rev-parse --short HEAD)" path/to/allure-results/
 ```
 
-No results handy? Run the bundled demo suite first — a pytest +
-allure-pytest suite exercising every status, retries, and attachment
-type (needs [uv](https://docs.astral.sh/uv/)):
+No results handy? Run the bundled demo suite straight through the
+uploader — `testo run` executes the command, watches the results land,
+uploads live, and propagates the exit code (needs
+[uv](https://docs.astral.sh/uv/); the demo suite fails a few tests on
+purpose — that's the palette you want to look at):
 
 ```bash
-cd examples/python && uv sync && uv run pytest
-cd .. && ./bin/testorama upload --url http://127.0.0.1:PORT \
-    --project demo --testrun-ref demo-1 examples/python/.allure-results/
+cd examples/python
+../../bin/testorama run -a http://127.0.0.1:PORT -p demo \
+    -d .allure-results -- uv run pytest
 ```
 
 Open the printed URL, click through to your project — done. Authentication,

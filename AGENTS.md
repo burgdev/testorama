@@ -13,15 +13,14 @@ no `.claude/` and no `CLAUDE.md` — never create them.
 ## Commands — always through just
 
 ```sh
+just help               # the grouped menu — start here
 just setup             # once per worktree: TMPDIR + toolchain checks
-just build             # -> bin/testorama
-just fast PKG          # cached tests on touched packages (~30-90s; inner loop)
-just test              # full race suite (TMPDIR baked into every recipe)
+just check [fast|full] # verify tiers: no arg = lane gate; fast = cached inner loop
+just check committed   # build + vet the COMMITTED tree (post-commit gate)
 just testf RUN PKG     # focused race suite: just testf TestE2ETus ./cmd/testorama
-just lint / just fmt / just vet
-just ci                # fmt + lint + full suite + build (pre-handoff gate)
-just ci-full           # ci + web + docs + committed-tree (catch-up/release)
-just check-committed   # build + vet the COMMITTED tree (post-commit gate)
+just build [dev|release]
+just web / just docs / just demo   # workspace dispatchers
+just ci / just ci-full # legacy aliases (check / check full)
 just docs-build        # Zensical strict docs build
 ```
 

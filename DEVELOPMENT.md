@@ -42,7 +42,7 @@ are CI triggers, orthogonal to every axis.
 ### Multiple type labels — priority, not duplication
 
 A PR with several type labels lands in **exactly one** group. The
-commit-parser order in `cliff*.toml` *is* the priority:
+commit-parser order in `.cliff/*.toml` *is* the priority:
 
 > `BREAKING` > feature > bug > deprecation > refactor > docs > deps >
 > tooling > others
@@ -277,8 +277,8 @@ labeled PR** merges, sanity-check the grouping before cutting v0.1.0:
 
 ```console
 $ export GITHUB_TOKEN="$(gh auth token)"
-$ git-cliff --config cliff.toml --unreleased        # type groups + chips
-$ git-cliff --config cliff-api.toml --unreleased    # domain filter
+$ git-cliff --config .cliff/cliff.toml --unreleased        # type groups + chips
+$ git-cliff --config .cliff/cliff-api.toml --unreleased    # domain filter
 ```
 
 [crazy-max/ghaction-github-labeler]: https://github.com/crazy-max/ghaction-github-labeler

@@ -33,7 +33,7 @@ jobs:
       # v1.2.3-weird also matches the v*.*.* trigger glob — accept only
       # the two release shapes HERE, before any job spends a minute:
       # strict stable vX.Y.Z and prerelease vX.Y.Z-(rc|beta|alpha).N
-      # (mirrored by the tag_pattern in cliff*.toml and just release).
+      # (mirrored by the tag_pattern in .cliff/*.toml and just release).
       - name: Guard — stable or prerelease tag shapes only
         id: tag
         run: |

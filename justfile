@@ -8,6 +8,7 @@ export TMPDIR := env_var_or_default("HOME", "/tmp") / ".tmp-ci"
 default: build
 
 # Lane/dev environment setup — run once per worktree (agents: FIRST)
+[group('setup')]
 setup:
     @mkdir -p "$TMPDIR"
     @go version
@@ -15,19 +16,106 @@ setup:
     @command -v pnpm >/dev/null && pnpm --version || echo "pnpm missing — web lanes need it (corepack enable)"
     @echo "TMPDIR=$TMPDIR"
 
-# Build the static binary into bin/
-build:
+
+# ── dispatchers ── subcommand UX (just help shows the grouped menu).
+# Every legacy recipe name stays invocable; dispatchers are sugar.
+
+# Verify tiers: just check [fast PKG|full|committed|fmt|lint|vet|test|e2e|web|docs]
+#   no arg  = the lane gate (fmt + lint + full race suite + build; = just ci)
+#   fast    = cached tests on touched packages (inner loop, ~30-90s)
+#   full    = ci + web + docs + committed-tree (catch-up reviews, releases)
+[group('verify')]
+check what="" *rest:
+    #!/usr/bin/env bash
+    case "{{what}}" in
+        "")        exec just ci ;;
+        fast)      exec just fast {{rest}} ;;
+        full)      exec just ci-full ;;
+        committed) exec just check-committed ;;
+        fmt)       exec just fmt ;;
+        lint)      exec just lint ;;
+        vet)       exec just vet ;;
+        test)      exec just test ;;
+        e2e)       exec just e2e ;;
+        web)       exec just web-test ;;
+        docs)      exec just docs-build ;;
+        *) echo "usage: just check [fast PKG|full|committed|fmt|lint|vet|test|e2e|web|docs]" >&2; exit 2 ;;
+    esac
+
+# Build flavors: just build [dev|release] (default dev — fast, same binary path)
+[group('build')]
+build what="":
+    #!/usr/bin/env bash
+    case "{{what}}" in
+        ""|dev)     exec just _build-dev ;;
+        release)    exec just _build-release ;;
+        *) echo "usage: just build [dev|release]" >&2; exit 2 ;;
+    esac
+
+# (internal) dev build — no strip flags, fastest iteration
+[group('build')]
+_build-dev:
+    go build -o bin/testorama ./cmd/testorama
+
+# Web workspace: just web [install|build|test|dev|seed] (default build)
+[group('web')]
+web what="" *rest:
+    #!/usr/bin/env bash
+    case "{{what}}" in
+        ""|build)  exec just web-build ;;
+        install)   exec just web-install ;;
+        test)      exec just web-test ;;
+        dev)       exec just web-dev ;;
+        seed)      exec just web-demo-seed ;;
+        *) echo "usage: just web [install|build|test|dev|seed]" >&2; exit 2 ;;
+    esac
+
+# Docs site: just docs [serve [port]|build|changelogs|schemas] (default serve)
+[group('docs')]
+docs what="" *rest:
+    #!/usr/bin/env bash
+    case "{{what}}" in
+        ""|serve)   exec just _docs-serve {{rest}} ;;
+        build)      exec just docs-build ;;
+        changelogs) exec just docs-changelogs ;;
+        schemas)    exec just docs-schemas ;;
+        *) echo "usage: just docs [serve [port]|build|changelogs|schemas]" >&2; exit 2 ;;
+    esac
+
+# Demo tour: just demo [serve|tests|live|all|clean] (default all)
+[group('demo')]
+demo what="":
+    #!/usr/bin/env bash
+    case "{{what}}" in
+        ""|all)   exec just demo-all ;;
+        serve)    exec just demo-serve ;;
+        tests)    exec just demo-tests ;;
+        live)     exec just demo-live ;;
+        clean)    exec just demo-clean ;;
+        *) echo "usage: just demo [serve|tests|live|all|clean]" >&2; exit 2 ;;
+    esac
+
+# The menu: every recipe, grouped. This is what a cold contributor reads.
+[group('setup')]
+help:
+    @just --list
+
+# (internal) release-flavor build — dispatcher: just build [dev|release]
+[group('build')]
+_build-release:
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
 
 # Run all tests (integration-first, race detector on — matches CI).
 # -timeout 20m: the server package's full integration suite under -race
 # runs 7-10 min on CI-class hardware — the 10m default flakes there.
+[group('verify')]
 test:
     @mkdir -p "$TMPDIR"
     go test ./... -race -count=1 -timeout 20m
 
 # Focused suite — the lane inner loop:
 #   just testf 'TestE2ETus' ./cmd/testorama
+[group('verify')]
 testf RUN PKG="./...":
     @mkdir -p "$TMPDIR"
     go test -race -count=1 -run '{{RUN}}' -timeout 20m {{PKG}}
@@ -35,23 +123,27 @@ testf RUN PKG="./...":
 # Fast iteration gate (lane inner loop): cached tests on what you
 # touched — no -count=1 (let the cache work), no forced race (use testf
 # for focused race runs). ~30-90s warm.
+[group('verify')]
 fast PKG="./...":
     @mkdir -p "$TMPDIR"
     go test {{PKG}}
 
 # Full gate — catch-up reviews, releases, nightly: everything + web +
 # docs + the committed-tree check.
+[group('verify')]
 ci-full: ci
     just web-test
     just web-build
     just docs-build
     just check-committed
 
+[group('verify')]
 vet:
     go vet ./...
 
 # Build + vet the COMMITTED tree (post-pathspec-commit gate): the
 # working tree has masked missed files twice — history must always build.
+[group('verify')]
 check-committed:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -61,35 +153,43 @@ check-committed:
     echo "committed tree OK"
 
 # Lint (golangci-lint if installed, otherwise go vet)
+[group('verify')]
 lint:
     @command -v golangci-lint >/dev/null && golangci-lint run ./... || go vet ./...
 
 # Format every Go file we own (root module + future plugin/sdk modules)
+[group('verify')]
 fmt:
     @find cmd internal sdk plugins -type f -name '*.go' -print0 2>/dev/null | xargs -0 -r gofmt -w
 
 # Run server locally (once implemented)
+[group('tools')]
 run *args: build
     ./bin/testorama {{args}}
 
 # Live watch CLI: watch a results dir and stream batches (the advanced Go
 # lane; scripts/ci-upload.sh is the zero-dependency default CI path)
+[group('tools')]
 watch *args: build
     ./bin/testorama watch {{args}}
 
 # Batch upload: zip a results dir, upload once, print counters, exit
+[group('tools')]
 upload *args: build
     ./bin/testorama upload {{args}}
 
 # Zero-dependency CI uploader (bash+curl+zip) — flags pass through
+[group('tools')]
 ci-upload *args:
     ./scripts/ci-upload.sh {{args}}
 
 # Agent/publish/CI-script integration tests only (spawn a real server)
+[group('verify')]
 e2e: build
     go test ./cmd/testorama -run '^TestE2E' -count=1 -v -timeout 5m
 
 # Build the container image
+[group('build')]
 docker tag="testorama:dev":
     docker build -t {{tag}} .
 
@@ -98,6 +198,7 @@ docker tag="testorama:dev":
 # regenerated by `just docs` / `just docs-build`; a domain without a
 # changelog yet gets a placeholder page — the include itself must never
 # point at a missing file (the strict build fails on missing includes).
+[group('docs')]
 docs-changelogs:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -117,6 +218,7 @@ docs-changelogs:
 # Zensical serves them as static files at /schemas/ (no nav entry;
 # openspec: add-config-schema). docs/schemas/ is gitignored, like
 # docs/changelog/: schemas/ at the repo root is the source of truth.
+[group('docs')]
 docs-schemas:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -124,20 +226,23 @@ docs-schemas:
     cp schemas/config.*.json docs/schemas/
     echo "docs-schemas: served at /schemas/ (config.v*.json + config.latest.json)"
 
-# Docs: preview the Zensical site (uv-managed dev dependency).
-# Optional port arg (just docs 8123); default picks a free port automatically.
-docs port="": docs-changelogs docs-schemas
+# (internal) Zensical preview server — dispatcher: just docs [serve [port]|build|changelogs|schemas]
+[group('docs')]
+_docs-serve port="": docs-changelogs docs-schemas
     @port="{{port}}";     if [ -z "$port" ]; then port=$(uv run python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); fi;     echo "docs: serving on http://127.0.0.1:$port";     uv run zensical serve -f docs/zensical.toml --dev-addr 127.0.0.1:$port
 
 # Docs: strict build (CI gate, add-documentation-site)
+[group('docs')]
 docs-build: docs-changelogs docs-schemas
     uv run zensical build -f docs/zensical.toml --strict
 
 # Everything CI runs
+[group('verify')]
 ci: fmt lint test build
 
 # Regenerate api/openapi-v1.json (the committed OpenAPI artifact, spec 10).
 # The golden test (internal/server/openapi_test.go) fails CI on drift.
+[group('generate')]
 openapi:
     go run ./cmd/testorama openapi > api/openapi-v1.json
 
@@ -148,6 +253,7 @@ openapi:
 # (internal/config/schema_test.go) fails CI on drift — same discipline
 # as `just openapi`. Exact per-release snapshots
 # (config.v{major.minor.patch}.json) are added by `just release`.
+[group('generate')]
 config-schema:
     go test ./internal/config -run TestSchemaGolden -update-golden
 
@@ -163,6 +269,7 @@ demo_base := "http://127.0.0.1:" + demo_port
 
 # Build + start the demo server in the background (sqlite + fs storage under
 # .demo/, auth-free loopback). Idempotent: re-runs reuse a live server.
+[group('demo')]
 demo-serve:
     @mkdir -p .demo
     @if [ -f .demo/serve.pid ] && kill -0 $(cat .demo/serve.pid) 2>/dev/null; then \
@@ -184,12 +291,14 @@ demo-serve:
 
 # Run the example suite once, local only (no server, no upload). Fails by
 # design: the suite ships a deterministic failure palette (docs/how-to/demo.md).
+[group('demo')]
 demo-tests:
     @cd examples/python && uv sync && uv run pytest
 
 # Live lane: agent watches the results dir while pytest runs (batches upload
 # as they land), then the agent flushes + finishes the test run. Leaves the
 # server running so the report viewer stays browsable.
+[group('demo')]
 demo-live: demo-serve
     @if [ -f .demo/agent.pid ] && kill -0 $(cat .demo/agent.pid) 2>/dev/null; then \
         echo "demo: stopping stale watcher (pid $(cat .demo/agent.pid)) from a previous run"; \
@@ -225,6 +334,7 @@ demo-live: demo-serve
 # seeded strike hits and a rerun passes; DEMO_SEED defaults to 3 in demo-live
 # so the default run is deterministic). pytest prints "3 failed" = these
 # failed+broken; allure-pytest separates the vocabularies.
+[group('demo')]
 demo-all: demo-live
     @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
         curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID \
@@ -234,6 +344,7 @@ demo-all: demo-live
     @echo "demo: done — browse the viewer URL above or stop everything with: just demo-clean"
 
 # Stop server/agent/SSE capture and wipe all demo state.
+[group('demo')]
 demo-clean:
     @for p in .demo/serve.pid .demo/agent.pid .demo/sse.pid; do \
         if [ -f $p ]; then kill $(cat $p) 2>/dev/null || true; fi; \
@@ -270,6 +381,7 @@ demo-clean:
 #      full flow (binaries + GitHub Release + ghcr vX.Y.Z/X.Y/latest +
 #      docs); prereleases get run-artifact binaries + the ghcr <tag>
 #      image ONLY — no GitHub Release object, no promotion, no docs.
+[group('release')]
 release *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -320,7 +432,7 @@ release *args:
 
     # Latest STRICT vX.Y.Z tag = bump base (v0.0.0 before the first
     # release). Prerelease tags are filtered out here on purpose: they
-    # never feed the version math (and the tag_pattern in cliff*.toml
+    # never feed the version math (and the tag_pattern in .cliff/*.toml
     # renders their sections only during their own lifecycle).
     cur=$(git tag --list | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } \
         | sort -V | tail -1)
@@ -380,7 +492,7 @@ release *args:
     fi
 
     echo "release: $cur → $next — regenerating CHANGELOG.md + changelogs/"
-    git-cliff --config cliff.toml --tag "$next" -o CHANGELOG.md
+    git-cliff --config .cliff/cliff.toml --tag "$next" -o CHANGELOG.md
 
     # Prerelease lifecycle: a prerelease cut KEEPS its section (with the
     # auto note) and folds any older prerelease tags that re-rendered;
@@ -404,7 +516,7 @@ release *args:
     trap 'rm -f "$tmp"' EXIT
     for pair in API:api CLI:cli PLUGIN:plugin WEB:web; do
         name=${pair%%:*}; dom=${pair##*:}
-        git-cliff --config "cliff-$dom.toml" --tag "$next" -o "$tmp"
+        git-cliff --config ".cliff/cliff-$dom.toml" --tag "$next" -o "$tmp"
         if grep -Eq '^[[:space:]]*## ' "$tmp"; then
             if [ -n "$pre" ]; then
                 python3 scripts/changelog-prerelease.py fold --file "$tmp" \
@@ -466,17 +578,20 @@ release *args:
 # answers / with a "UI not built" notice (web/web.go documents the contract).
 
 # Install web workspace dependencies (node_modules/, gitignored).
+[group('web')]
 web-install:
     cd web && npm install --no-fund --no-audit
 
 # Build the SPA (vue-tsc type-check + vite build), embed it, and rebuild
 # the binary so bin/testorama serves the dashboard at /.
+[group('web')]
 web-build:
     cd web && npm install --no-fund --no-audit && npm run build && bash scripts/gen-embed.sh
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
     @echo "web-build: UI embedded — serve it: ./bin/testorama serve (dashboard at /)"
 
 # Web workspace gates: type-check, unit tests (vitest), lint.
+[group('web')]
 web-test:
     cd web && npm run check && npm run test && npm run lint
 
@@ -484,12 +599,14 @@ web-test:
 # `just demo-serve` starts, reused if alive) + Vite HMR on :5173
 # proxying /api, /files and /testruns to the Go server.
 # DEMO_PORT= selects the backend port (default 8080).
+[group('web')]
 web-dev: demo-serve
     @echo "web-dev: SPA on http://127.0.0.1:5173 (HMR, proxies /api to {{demo_base}})"
-    cd web && TOR_API_TARGET={{demo_base}} npm run dev
+    cd web && TOR_API_TARGET={{demo_base}} pnpm run dev
 
 # Deterministic UI demo data: finished + live lanes through the public API
 # (idempotent; `bash web/scripts/demo-seed.sh reset` wipes .demo first —
 # openspec add-ui-shell). Live lanes are seeded seconds old, never finished.
+[group('web')]
 web-demo-seed:
     bash web/scripts/demo-seed.sh
