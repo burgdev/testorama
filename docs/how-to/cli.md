@@ -34,7 +34,54 @@ never sources virtualenvs or injects toolchain variables).
 
 ```console
 $ testo run -a http://testorama:8080 -p acme -R "ci#42" -d allure-results -- uv run pytest
+$ testo run -a http://testorama:8080 -- npm test    # zero-config: project + results dir discovered
 ```
+
+### Zero-config: project and results-dir autodiscovery
+
+Both mandatory-looking flags are optional now. **Project** resolution
+(run, watch and upload alike):
+
+```text
+-p  >  TESTORAMA_PROJECT  >  [cli] project (testorama.toml)  >  git repo name (slugified)  >  cwd name
+```
+
+The git fallback slugifies the repository's directory name
+(`Foo_Bar` → `foo-bar`) and the output always names the discovered
+project and where it came from; the server's auto-create-projects
+provisions it on first sight. `watch` resolves the same way; **`upload`
+refuses the git/cwd guess** — an accidental project id on a one-shot
+upload is worse than a required flag — and exits non-zero asking for
+`--project` unless `--project-` explicitly opts into the discovered id.
+
+**Results dir** (`run` only): without `-d`, the child starts
+immediately and `run` watches for a directory *receiving fresh result
+files* (`*-result.json`, `*-attachment.*`, mtime ≥ run start) at **any
+depth** below the discovery root — `[cli] discovery_root`, default the
+working directory. Hidden dot-dirs are NOT skipped (`.allure-results`
+is a first-class candidate); `.git`, `node_modules`, `vendor`, `target`
+and `.venv` are. The walk runs ~1/s for at most 60s, plus a short
+post-exit window for adapters that flush their results when the process
+exits:
+
+- **Stale directories never win** — yesterday's `allure-results` has no
+  fresh files, so a re-run in a dirty workspace latches the dir the new
+  run actually writes.
+- Ties resolve to the most fresh files, then the shallowest path; a
+  second dir appearing later prints a notice (use `-d` to pin).
+- Files that landed before the latch are picked up by the first scan —
+  nothing is lost.
+- Nothing discovered and no `-d` → non-zero exit **naming the stale
+  candidates** it saw (pass `-d DIR` to pin; `-d .` pins the working
+  directory itself).
+
+**`[cli]` settings** (`testorama.toml`, either spelling — see
+[the configuration how-to](configuration.md)) carry the team-shared
+baseline: `project`, `api_url`, `discovery_root` and `env_file`; flags
+always win. `env_file` points at a `KEY=VALUE` file whose entries ride
+the testrun as properties and expand `{KEY}` placeholders in
+`--testrun-ref` / `--title` (`ci-{VERSION}` → `ci-1.2.3`) — the same
+semantics as the volume watcher's env file.
 
 - Results upload **live** while the suite runs (`--live` is the default;
   `--live=false` batches everything at the end).

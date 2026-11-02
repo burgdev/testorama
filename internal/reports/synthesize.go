@@ -131,6 +131,12 @@ type Snapshot struct {
 	// series views that survive raw pruning. Read-only by convention
 	// (shared with derived per-result snapshots).
 	MetricRefs map[string][]MetricRef
+
+	// filtered marks a dims-derived view (Filtered, add-ui-refactor D6):
+	// status aggregates then derive from Latest, not the testRun's own
+	// counters (which describe the FULL run). Unfiltered snapshots keep
+	// reading Meta — the default path is byte-identical.
+	filtered bool
 }
 
 // Partial reports whether synthesis had to degrade (pruned blobs) — the
@@ -408,6 +414,14 @@ func StatusOf(snap *Snapshot) Status {
 			st.SynthesisOK = "n/a"
 		}
 	}
+	// Report-snapshot negotiation (add-ui-refactor D0): an UPLOADED
+	// pre-generated report (the report_snapshot artifact) wins at the
+	// viewer mount — the bytes are local, the most specific intent. The
+	// mount validates ownership before serving (ReportArtifact); this
+	// signals the mode from the link property alone.
+	if snap.Meta.Prop(ReportSnapshotProp) != "" {
+		st.Mode, st.Available, st.URL = "artifact", true, st.Viewer
+	}
 	return st
 }
 
@@ -519,6 +533,30 @@ func marshal(v any) (json.RawMessage, error) {
 // statistic is the counters object (omitzero statuses, like the CLI build).
 type statistic map[string]int64
 
+// statusCounts returns the status aggregates for the dataset this
+// snapshot serves: the testRun's own counters unfiltered, the filtered
+// Latest set on a dims view (the run counters would over-count).
+func (s *Snapshot) statusCounts() (failed, broken, passed, skipped, unknown int64) {
+	if !s.filtered {
+		return s.Meta.Failed, s.Meta.Broken, s.Meta.Passed, s.Meta.Skipped, s.Meta.Unknown
+	}
+	for i := range s.Latest {
+		switch s.Latest[i].Status {
+		case "failed":
+			failed++
+		case "broken":
+			broken++
+		case "passed":
+			passed++
+		case "skipped":
+			skipped++
+		default:
+			unknown++
+		}
+	}
+	return
+}
+
 func (s *Snapshot) statistic() statistic {
 	m := statistic{}
 	add := func(k string, v int64) {
@@ -530,11 +568,12 @@ func (s *Snapshot) statistic() statistic {
 	if n := s.retryCount(); n > 0 {
 		m["retries"] = n
 	}
-	add("failed", s.Meta.Failed)
-	add("broken", s.Meta.Broken)
-	add("passed", s.Meta.Passed)
-	add("skipped", s.Meta.Skipped)
-	add("unknown", s.Meta.Unknown)
+	failed, broken, passed, skipped, unknown := s.statusCounts()
+	add("failed", failed)
+	add("broken", broken)
+	add("passed", passed)
+	add("skipped", skipped)
+	add("unknown", unknown)
 	return m
 }
 
@@ -585,14 +624,15 @@ func (s *Snapshot) summary() map[string]any {
 }
 
 func (s *Snapshot) reportStatus() string {
+	failed, broken, _, skipped, unknown := s.statusCounts()
 	switch {
-	case s.Meta.Failed > 0:
+	case failed > 0:
 		return "failed"
-	case s.Meta.Broken > 0:
+	case broken > 0:
 		return "broken"
-	case s.Meta.Unknown > 0:
+	case unknown > 0:
 		return "unknown"
-	case s.Meta.Skipped > 0:
+	case skipped > 0:
 		return "skipped"
 	default:
 		return "passed"
@@ -1110,9 +1150,10 @@ type pieSlice struct {
 // SVG path data; the shape is part of the file's contract).
 func (s *Snapshot) pieChart() map[string]any {
 	order := []string{"failed", "broken", "passed", "skipped", "unknown"}
+	failed, broken, passed, skipped, unknown := s.statusCounts()
 	counts := map[string]int64{
-		"failed": s.Meta.Failed, "broken": s.Meta.Broken, "passed": s.Meta.Passed,
-		"skipped": s.Meta.Skipped, "unknown": s.Meta.Unknown,
+		"failed": failed, "broken": broken, "passed": passed,
+		"skipped": skipped, "unknown": unknown,
 	}
 	total := int64(0)
 	for _, v := range counts {

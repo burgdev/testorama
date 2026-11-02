@@ -52,6 +52,12 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Discovery warnings (add-config-ux): e.g. testorama.toml AND
+	// .testorama.toml in one directory — the canonical name won and the
+	// operator may be editing the ignored twin. Loud at boot, not fatal.
+	for _, w := range cfg.FileWarnings {
+		slog.Warn(w)
+	}
 	if *addr != "" {
 		cfg.Addr = *addr
 	}

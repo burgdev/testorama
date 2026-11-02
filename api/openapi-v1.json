@@ -1823,7 +1823,7 @@
             "type": "array"
           },
           "mode": {
-            "description": "link | embedded",
+            "description": "link | embedded | artifact",
             "type": "string"
           },
           "synthesis_ok": {
@@ -1831,7 +1831,7 @@
             "type": "string"
           },
           "url": {
-            "description": "link mode: the external report URL",
+            "description": "link mode: the external report URL; artifact mode: the snapshot download mount",
             "type": "string"
           },
           "vendored_version": {
@@ -1974,6 +1974,51 @@
           "uuid": {
             "description": "result uuid",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResultsTree": {
+        "description": "One level of the grouped results tree",
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/TreeNode"
+            },
+            "type": "array"
+          },
+          "groupBy": {
+            "description": "echoed grouping key",
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "description": "group key per depth (label names, or file)",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "node": {
+            "description": "echoed expansion path (\"\" = root)",
+            "type": "string"
+          },
+          "nodeName": {
+            "description": "last group value of the expanded node",
+            "type": "string"
+          },
+          "results": {
+            "description": "results under this node (post-filter)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalChildren": {
+            "description": "children at this node, pre-cap",
+            "format": "int64",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "children capped at limit — more exist",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -3379,6 +3424,76 @@
         "required": [
           "to"
         ],
+        "type": "object"
+      },
+      "TreeNode": {
+        "description": "One tree child: a group (aggregated counters, children via ?node=\u003cpath\u003e) or a result leaf",
+        "properties": {
+          "counters": {
+            "description": "TestRun counters",
+            "properties": {
+              "broken": {
+                "description": "broken results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "failed": {
+                "description": "failed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "flaky": {
+                "description": "cases whose retries disagreed within the testRun",
+                "format": "int64",
+                "type": "integer"
+              },
+              "passed": {
+                "description": "passed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "skipped": {
+                "description": "skipped results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "total results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "unknown": {
+                "description": "unknown results",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "expandable": {
+            "description": "group: children fetchable by expanding this node",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "raw group value (\"\" = Unknown)",
+            "type": "string"
+          },
+          "name": {
+            "description": "display name (Unknown suite/story/… for absent values)",
+            "type": "string"
+          },
+          "path": {
+            "description": "expansion token for ?node= (opaque; echo verbatim)",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ResultItem"
+          },
+          "type": {
+            "description": "group | result",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "VarView": {
@@ -7523,6 +7638,96 @@
         "summary": "Post one or many result JSONs to a live testRun (per-result lane)",
         "tags": [
           "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/results/tree": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "suite | behaviors | package | file | any label key (e.g. severity, owner)",
+            "in": "query",
+            "name": "group_by",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "path of the node to expand (echo a prior response's path; default root)",
+            "in": "query",
+            "name": "node",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter applied before grouping",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "max children per node (default 200, max 1000)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultsTree"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Grouped results tree: one lazy level per request (?node= expands a prior path), per-node counts + verdict mix",
+        "tags": [
+          "query"
         ]
       }
     },

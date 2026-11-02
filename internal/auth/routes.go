@@ -80,6 +80,7 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("uploads")),
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("results")),
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "tree")),                    // grouped results tree (add-ui-refactor)
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "{result}", "attachments")), // result attachment listing (add-ui-complete)
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("finish")),                           // agent finishes its CI testRun
 		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("close")),                           // management: finished → closed

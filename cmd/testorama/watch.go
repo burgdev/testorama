@@ -53,16 +53,19 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/spf13/pflag"
+
+	"github.com/burgdev/testorama/internal/config"
 )
 
 func agentCmd(args []string) error {
 	fs := pflag.NewFlagSet("watch", pflag.ContinueOnError)
-	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
-	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
+	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL, [cli] api_url)")
+	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"),
+		"project id (env TESTORAMA_PROJECT, [cli] project, else discovered: git repo name, cwd basename)")
 	testRunRef := fs.StringP("testrun-ref", "R", os.Getenv("TESTORAMA_TESTRUN_REF"),
-		"test run external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF)")
+		"test run external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF; {KEY} refs expand from [cli] env_file)")
 	resultsDir := fs.StringP("results-dir", "d", "allure-results", "directory to watch for result files")
-	title := fs.StringP("title", "t", "", "test run title (default: the ref)")
+	title := fs.StringP("title", "t", "", "test run title (default: the ref; {KEY} refs expand from [cli] env_file)")
 	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	once := fs.BoolP("once", "1", false, "upload one batch of everything present, finish, exit (no watching)")
@@ -86,8 +89,8 @@ func agentCmd(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
-	if *apiURL == "" || *project == "" || *testRunRef == "" || *resultsDir == "" {
-		return errors.New("watch: --api-url, --project and --testrun-ref are required")
+	if *testRunRef == "" || *resultsDir == "" {
+		return errors.New("watch: --testrun-ref and --results-dir are required (--api-url/--project resolve from env or [cli] settings)")
 	}
 	if *batchFiles < 1 || *debounce <= 0 || *settle <= 0 || *poll <= 0 {
 		return errors.New("watch: debounce/settle/poll must be positive and batch-files ≥ 1")
@@ -99,6 +102,41 @@ func agentCmd(args []string) error {
 	if err != nil {
 		return fmt.Errorf("watch: %w", err)
 	}
+
+	// Client settings + project/URL autodiscovery (add-run-autodiscovery):
+	// flag (defaults carry env) > [cli] > git repo name > cwd basename.
+	cs, err := config.LoadClientSettings()
+	if err != nil {
+		return fmt.Errorf("watch: %w", err)
+	}
+	for _, w := range cs.Warnings {
+		fmt.Fprintf(os.Stderr, "testorama: %s\n", w)
+	}
+	resolvedURL, err := resolveClientAPIURL(*apiURL, cs)
+	if err != nil {
+		return fmt.Errorf("watch: %w", err)
+	}
+	proj, projSource, err := resolveProjectID(*project, cs, true)
+	if err != nil {
+		return fmt.Errorf("watch: %w", err)
+	}
+	// [cli] env file: {KEY} refs in ref/title expand; the entries ride
+	// the testrun as environment.properties (volume-watcher parity).
+	envProps, _ := loadClientEnvProps(cs, func(format string, a ...any) {
+		fmt.Fprintf(os.Stderr, "testorama watch: "+format+"\n", a...)
+	})
+	expand := func(s string) string {
+		if s == "" || envProps == nil {
+			return s
+		}
+		out, missing := expandEnvTemplate(s, envProps)
+		for _, k := range missing {
+			fmt.Fprintf(os.Stderr, "testorama watch: env file %s has no value for {%s} — keeping the literal placeholder in %q\n", cs.EnvFile, k, s)
+		}
+		return out
+	}
+	resolvedRef, resolvedTitle := expand(*testRunRef), expand(*title)
+
 	root, err := filepath.Abs(*resultsDir)
 	if err != nil {
 		return err
@@ -107,14 +145,15 @@ func agentCmd(args []string) error {
 		return fmt.Errorf("watch: results dir %s is not a directory", root)
 	}
 	pg := &progress{format: *format, w: os.Stdout, prefix: "testorama watch"}
-	cl := newClient(*apiURL, *apiKey, *timeout)
+	pg.event("project", "project", proj, "source", projSource)
+	cl := newClient(resolvedURL, *apiKey, *timeout)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	a := &agent{
-		cl: cl, project: *project, ref: *testRunRef, root: root,
-		title: *title, once: *once, pg: pg,
+		cl: cl, project: proj, ref: resolvedRef, root: root,
+		title: firstNonEmpty(resolvedTitle, resolvedRef), once: *once, pg: pg,
 		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
 		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
 		tusThreshold: tusLimit,
@@ -125,6 +164,14 @@ func agentCmd(args []string) error {
 		return err
 	}
 	defer a.closeWatch()
+	a.startWatching()
+	// Env-file properties ride as environment.properties in the watched
+	// dir (the Allure-standard carrier — same lane the runner uses).
+	if len(envProps) > 0 {
+		if merr := mergeEnvProperties(root, envProps); merr != nil {
+			pg.event("warn", "message", "env file properties: "+merr.Error())
+		}
+	}
 	if a.once {
 		return a.onceMode(ctx)
 	}
@@ -279,44 +326,55 @@ func (a *agent) prepare(ctx context.Context) error {
 			tty: a.pg.format != "json" && cliTTY(os.Stdout),
 		}
 	}
+	return nil
+}
 
-	// fsnotify for immediacy; the poll ticker below is the fallback.
-	a.poke = make(chan struct{}, 1)
+// startWatching arms fsnotify over the agent's root (immediacy; the
+// loop's poll ticker is the fallback). Extracted from prepare so the
+// discovery runner (testo run without -d) can call it the moment a
+// results dir latches — prepare ran earlier, against an unknown root.
+func (a *agent) startWatching() {
+	if a.fw != nil {
+		return // already armed (idempotent)
+	}
+	if a.poke == nil {
+		a.poke = make(chan struct{}, 1)
+	}
 	nudge := func() {
 		select {
 		case a.poke <- struct{}{}:
 		default:
 		}
 	}
-	if w, err := fsnotify.NewWatcher(); err != nil {
-		a.pg.event("warn", "message", "fsnotify unavailable; polling only: "+err.Error())
-	} else {
-		a.fw = w
-		addDir := func(dir string) { _ = a.fw.Add(dir) }
-		addDir(a.root)
-		go func() {
-			for {
-				select {
-				case ev, ok := <-a.fw.Events:
-					if !ok {
-						return
-					}
-					if ev.Has(fsnotify.Create) {
-						if st, err := os.Lstat(ev.Name); err == nil && st.IsDir() {
-							addDir(ev.Name) // recursive watch on new subdirs
-						}
-					}
-					nudge()
-				case _, ok := <-a.fw.Errors:
-					if !ok {
-						return
-					}
-					nudge() // fall back to the next poll pass
-				}
-			}
-		}()
+	w, werr := fsnotify.NewWatcher()
+	if werr != nil {
+		a.pg.event("warn", "message", "fsnotify unavailable; polling only: "+werr.Error())
+		return
 	}
-	return nil
+	a.fw = w
+	addDir := func(dir string) { _ = a.fw.Add(dir) }
+	addDir(a.root)
+	go func() {
+		for {
+			select {
+			case ev, ok := <-a.fw.Events:
+				if !ok {
+					return
+				}
+				if ev.Has(fsnotify.Create) {
+					if st, err := os.Lstat(ev.Name); err == nil && st.IsDir() {
+						addDir(ev.Name) // recursive watch on new subdirs
+					}
+				}
+				nudge()
+			case _, ok := <-a.fw.Errors:
+				if !ok {
+					return
+				}
+				nudge() // fall back to the next poll pass
+			}
+		}
+	}()
 }
 
 // onceMode is the --once lane: scan, settle, flush everything, finish.

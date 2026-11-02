@@ -23,8 +23,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -70,30 +72,53 @@ func SetExplicitConfigFile(path string) {
 // perfectly valid env-only deployment). An explicit path that cannot be
 // stat'd fails loudly: the operator named it, a typo must not boot a
 // default-configured server.
-func discoverConfigFile() (path, origin string, err error) {
+//
+// Dotfile twins (add-config-ux): every location accepts both spellings —
+// the canonical name and its dot-twin (cwd: testorama.toml /
+// .testorama.toml; the XDG dir: config.toml / .config.toml; system:
+// testorama.toml / .testorama.toml). The canonical name wins within a
+// directory; when BOTH exist there, the duplicate is reported as a
+// warning so the operator deletes one instead of editing the ignored
+// twin for a week (loud, not silent).
+func discoverConfigFile() (path, origin string, warnings []string, err error) {
 	explicitConfigFile.Lock()
 	explicit := explicitConfigFile.path
 	explicitConfigFile.Unlock()
 	if explicit != "" {
 		if _, serr := os.Stat(explicit); serr != nil {
-			return "", "", fmt.Errorf("config: --config %s: %w", explicit, serr)
+			return "", "", nil, fmt.Errorf("config: --config %s: %w", explicit, serr)
 		}
-		return explicit, FileOriginExplicit, nil
+		return explicit, FileOriginExplicit, nil, nil
+	}
+	probe := func(dir, canonical, dotfile string) (string, []string, bool) {
+		hasC := fileExists(filepath.Join(dir, canonical))
+		hasD := fileExists(filepath.Join(dir, dotfile))
+		switch {
+		case hasC && hasD:
+			return filepath.Join(dir, canonical), []string{fmt.Sprintf(
+				"config: both %s and %s exist in %s — using %s; remove one (the dotfile is ignored)",
+				canonical, dotfile, dir, canonical)}, true
+		case hasC:
+			return filepath.Join(dir, canonical), nil, true
+		case hasD:
+			return filepath.Join(dir, dotfile), nil, true
+		}
+		return "", nil, false
 	}
 	if cwd, derr := os.Getwd(); derr == nil {
-		if cand := filepath.Join(cwd, "testorama.toml"); fileExists(cand) {
-			return cand, FileOriginCWD, nil
+		if cand, warns, ok := probe(cwd, "testorama.toml", ".testorama.toml"); ok {
+			return cand, FileOriginCWD, warns, nil
 		}
 	}
 	if xdg, xerr := os.UserConfigDir(); xerr == nil {
-		if cand := filepath.Join(xdg, "testorama", "config.toml"); fileExists(cand) {
-			return cand, FileOriginXDG, nil
+		if cand, warns, ok := probe(filepath.Join(xdg, "testorama"), "config.toml", ".config.toml"); ok {
+			return cand, FileOriginXDG, warns, nil
 		}
 	}
-	if fileExists(systemConfigFile) {
-		return systemConfigFile, FileOriginSystem, nil
+	if cand, warns, ok := probe(filepath.Dir(systemConfigFile), filepath.Base(systemConfigFile), ".testorama.toml"); ok {
+		return cand, FileOriginSystem, warns, nil
 	}
-	return "", "", nil
+	return "", "", nil, nil
 }
 
 func fileExists(path string) bool {
@@ -128,6 +153,35 @@ type fileRoot struct {
 	Jobs *fileJobs `toml:"jobs"`
 	// Upload body/file/part/zip hardening caps.
 	Limits *fileLimits `toml:"limits"`
+	// Client-side defaults for the CLI family (run/watch/upload).
+	// Server-ignored: these knobs steer the CLIENT commands a repo runs
+	// (project, api_url, discovery_root, env_file) — the team-shared
+	// baseline a repository can commit next to its tests. Read via
+	// LoadClientSettings (client.go); flags always win over it.
+	CLI *fileCLI `toml:"cli"`
+}
+
+// fileCLI is the [cli] section: client-side defaults for run, watch and
+// upload. Every key is optional; values are validated with the same
+// strictness as the server sections (non-empty, slug-shaped project,
+// http(s) api_url) so a typo fails at load with file context.
+type fileCLI struct {
+	// Project id the CLI family uploads to when -p / TESTORAMA_PROJECT
+	// are absent. Must be a project id slug (lowercase letters, digits,
+	// dashes). Flag and env always win over this value.
+	Project *string `toml:"project"`
+	// Server base URL for run/watch/upload when -a / TESTORAMA_API_URL
+	// are absent. Must be an http(s) URL.
+	APIURL *string `toml:"api_url"`
+	// Root of the results-dir autodiscovery walk (`testo run` without
+	// -d): the results directory may sit at any depth below it. Relative
+	// paths resolve against the working directory. Default: the working
+	// directory itself.
+	DiscoveryRoot *string `toml:"discovery_root"`
+	// KEY=VALUE properties file (one per line, # comments) whose entries
+	// ride the testrun as properties and expand {KEY} placeholders in
+	// --testrun-ref / --title templates (volume-watcher parity).
+	EnvFile *string `toml:"env_file"`
 }
 
 type fileServer struct {
@@ -281,6 +335,7 @@ var fileSchema = map[string][]string{
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
+	"cli":           {"project", "api_url", "discovery_root", "env_file"},
 }
 
 // nonSecretFileKeys are key-SHAPED names that are not secret VALUES:
@@ -499,8 +554,36 @@ func validateConfigFile(path string, raw []byte, root *fileRoot, md toml.MetaDat
 			}
 		}
 	}
+	if cli := root.CLI; cli != nil {
+		if err := nonEmpty("cli", "project", cli.Project); err != nil {
+			return err
+		}
+		if err := nonEmpty("cli", "api_url", cli.APIURL); err != nil {
+			return err
+		}
+		if err := nonEmpty("cli", "discovery_root", cli.DiscoveryRoot); err != nil {
+			return err
+		}
+		if err := nonEmpty("cli", "env_file", cli.EnvFile); err != nil {
+			return err
+		}
+		if cli.Project != nil && !projectSlugRe.MatchString(*cli.Project) {
+			return fmt.Errorf("config: %s: cli.project must be a project id slug (lowercase letters, digits, dashes — the same shape the git fallback slugifies to), got %q",
+				keyPos("cli", "project"), *cli.Project)
+		}
+		if cli.APIURL != nil {
+			if u, uerr := url.Parse(*cli.APIURL); uerr != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+				return fmt.Errorf("config: %s: cli.api_url must be an http(s) URL like \"http://testorama:8080\", got %q",
+					keyPos("cli", "api_url"), *cli.APIURL)
+			}
+		}
+	}
 	return nil
 }
+
+// projectSlugRe is the project-id shape the [cli] section and the CLI's
+// git/cwd fallback slugifier produce: lowercase letters, digits, dashes.
+var projectSlugRe = regexp.MustCompile(`^[a-z0-9-]+$`)
 
 // deref reads a pointer's value ("" for nil — pointer fields keep
 // present/absent distinguishable, validation wants the plain value).

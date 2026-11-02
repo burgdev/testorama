@@ -40,16 +40,19 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/burgdev/testorama/internal/cli"
+	"github.com/burgdev/testorama/internal/config"
 )
 
 func testoRunCmd(args []string) error {
 	fs := pflag.NewFlagSet("testo run", pflag.ContinueOnError)
-	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
-	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
+	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL, [cli] api_url)")
+	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"),
+		"project id (env TESTORAMA_PROJECT, [cli] project, else discovered: git repo name, cwd basename)")
 	testRunRef := fs.StringP("testrun-ref", "R", os.Getenv("TESTORAMA_TESTRUN_REF"),
-		"test run external ref (env TESTORAMA_TESTRUN_REF; default run-<timestamp>)")
-	resultsDir := fs.StringP("results-dir", "d", "allure-results", "directory the watcher uploads while the command runs")
-	title := fs.StringP("title", "t", "", "test run title (default: the ref)")
+		"test run external ref (env TESTORAMA_TESTRUN_REF; default run-<timestamp>; {KEY} refs expand from [cli] env_file)")
+	resultsDir := fs.StringP("results-dir", "d", "",
+		"directory the watcher uploads while the command runs (default: autodiscovery — the directory receiving fresh *-result.json / *-attachment.* files below the [cli] discovery_root, default cwd; -d . pins the cwd itself)")
+	title := fs.StringP("title", "t", "", "test run title (default: the ref; {KEY} refs expand from [cli] env_file)")
 	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	live := fs.Bool("live", true, "upload batches while the command runs (default on; off = one tail batch at the end)")
@@ -79,6 +82,7 @@ func testoRunCmd(args []string) error {
 	args = reorderPositionals(fs, args) // `testo run -- cmd` stays intact; flags may precede --
 	fs.Usage = subUsage(fs, "testorama run [--testrun-ref REF] [--results-dir DIR] [--title T] [flags] -- <command...>",
 		"testorama run --testrun-ref ci#42 -- uv run pytest",
+		"testorama run -a http://testorama:8080 -- npm test    # project + results dir discovered",
 		"testorama run --results-dir allure-results -- npm test",
 		"testorama run --testrun-ref nightly#7 --format json -- bash run-suite.sh")
 	if wantsHelp(args) {
@@ -91,9 +95,6 @@ func testoRunCmd(args []string) error {
 	cmdArgs := fs.Args()
 	if len(cmdArgs) == 0 {
 		return usageErr("testo run: no command after -- (e.g. testorama run -- pytest)")
-	}
-	if *apiURL == "" || *project == "" {
-		return usageErr("testo run: --api-url and --project are required")
 	}
 	if *format != "text" && *format != "json" {
 		return usageErr("testo run: unknown --format %q (text|json)", *format)
@@ -108,26 +109,84 @@ func testoRunCmd(args []string) error {
 	if terr != nil {
 		return usageErr("testo run: %v", terr)
 	}
-	ref := *testRunRef
+
+	// --- client settings, project + URL autodiscovery (add-run-autodiscovery)
+	//
+	// [cli] in the discovered testorama.toml (either spelling) is the
+	// team-shared baseline; flags (whose defaults already carry the env
+	// fallbacks) always win. The child never waits on any of this.
+	pg := &progress{format: *format, w: os.Stdout, prefix: "testorama run"}
+	warnf := func(format string, a ...any) {
+		fmt.Fprintf(os.Stderr, "testorama run: "+format+"\n", a...)
+	}
+	cs, err := config.LoadClientSettings()
+	if err != nil {
+		return fmt.Errorf("testo run: %w", err)
+	}
+	for _, w := range cs.Warnings {
+		fmt.Fprintf(os.Stderr, "testorama: %s\n", w)
+	}
+	resolvedURL, err := resolveClientAPIURL(*apiURL, cs)
+	if err != nil {
+		return usageErr("testo run: %v", err)
+	}
+	proj, projSource, err := resolveProjectID(*project, cs, true)
+	if err != nil {
+		return fmt.Errorf("testo run: %w", err)
+	}
+	// The [cli] env file (volume-watcher parity): KEY=VALUE lines ride the
+	// testrun as properties and expand {KEY} refs in the ref/title
+	// templates. A missing file warns and degrades (literal placeholders).
+	envProps, _ := loadClientEnvProps(cs, warnf)
+	if len(cs.Warnings) == 0 && cs.EnvFile != "" && envProps != nil {
+		pg.event("envfile", "file", cs.EnvFile, "keys", len(envProps))
+	}
+	expand := func(s string) string {
+		if s == "" || envProps == nil {
+			return s
+		}
+		out, missing := expandEnvTemplate(s, envProps)
+		for _, k := range missing {
+			warnf("env file %s has no value for {%s} — keeping the literal placeholder in %q", cs.EnvFile, k, s)
+		}
+		return out
+	}
+	ref := expand(*testRunRef)
 	if ref == "" {
 		ref = "run-" + time.Now().UTC().Format("20060102-150405")
 	}
+	resolvedTitle := expand(*title)
 
-	root, err := filepath.Abs(*resultsDir)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		return fmt.Errorf("testo run: results dir: %w", err)
+	// Results dir: pinned (-d, including -d .) or autodiscovery.
+	autodiscover := *resultsDir == ""
+	var root string
+	var discRoot string
+	if !autodiscover {
+		root, err = filepath.Abs(*resultsDir)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			return fmt.Errorf("testo run: results dir: %w", err)
+		}
+	} else {
+		discRoot, err = resolveDiscoveryRoot(cs)
+		if err != nil {
+			return err
+		}
 	}
 
-	pg := &progress{format: *format, w: os.Stdout, prefix: "testorama run"}
 	ui := cli.New(os.Stdout)
 	if *format == "text" {
 		ui.Header("testorama run", strings.Join(cmdArgs, " "))
-		ui.Meta("watching %s → %s (project %s, ref %s)", root, *apiURL, *project, ref)
+		if autodiscover {
+			ui.Meta("discovering results dir under %s → %s (project %s, ref %s)", discRoot, resolvedURL, proj, ref)
+		} else {
+			ui.Meta("watching %s → %s (project %s, ref %s)", root, resolvedURL, proj, ref)
+		}
 	}
-	cl := newClient(*apiURL, *apiKey, *timeout)
+	pg.event("project", "project", proj, "source", projSource)
+	cl := newClient(resolvedURL, *apiKey, *timeout)
 
 	// The runner owns signals: forward to the child, then flush + finish
 	// preserving the exit code (the embedded agent never finishes itself).
@@ -135,8 +194,8 @@ func testoRunCmd(args []string) error {
 	defer stopSignals()
 
 	a := &agent{
-		cl: cl, project: *project, ref: ref, root: root,
-		title: firstNonEmpty(*title, ref), pg: pg, embedded: true,
+		cl: cl, project: proj, ref: ref, root: root,
+		title: firstNonEmpty(resolvedTitle, ref), pg: pg, embedded: true,
 		debounce: *debounce, settle: *settle, batchFiles: *batchFiles,
 		batchWait: *batchWait, heartbeat: *heartbeat, poll: *poll,
 		tusThreshold: tusLimit,
@@ -160,12 +219,48 @@ func testoRunCmd(args []string) error {
 
 	watchCtx, stopWatch := context.WithCancel(context.Background())
 	watchErr := make(chan error, 1)
-	if *live {
-		go func() { watchErr <- a.loop(watchCtx) }()
+	watching := false
+	if !autodiscover {
+		// Pinned dir: the watcher knows its root up front. Env-file
+		// properties land now so the very first batch carries them.
+		if len(envProps) > 0 {
+			if merr := mergeEnvProperties(root, envProps); merr != nil {
+				pg.event("warn", "message", "env file properties: "+merr.Error())
+			}
+		}
+		a.startWatching()
+		if *live {
+			go func() { watchErr <- a.loop(watchCtx) }()
+			watching = true
+		}
 	}
 
 	// --- run the opaque command -------------------------------------------
 	started := time.Now()
+	var disc *resultsDiscovery
+	var latchCh <-chan string // nil (never ready) in pinned mode
+	if autodiscover {
+		disc = startResultsDiscovery(discRoot, started, pg)
+		latchCh = disc.latchCh
+	}
+	// latch wires the discovered dir into the agent: the dir becomes the
+	// watched root (the scanner covers files that landed pre-latch),
+	// env-file properties land, and the live loop starts when there is a
+	// run left to watch (a post-exit latch goes straight to the tail
+	// flush instead).
+	latch := func(dir string, live bool) {
+		a.root = dir
+		if len(envProps) > 0 {
+			if merr := mergeEnvProperties(dir, envProps); merr != nil {
+				pg.event("warn", "message", "env file properties: "+merr.Error())
+			}
+		}
+		a.startWatching()
+		if live {
+			go func() { watchErr <- a.loop(watchCtx) }()
+			watching = true
+		}
+	}
 	child := exec.Command(cmdArgs[0], cmdArgs[1:]...) //nolint:gosec // opaque by design: the user's own command line
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
 	child.Env = os.Environ() // never sourced, never rewritten
@@ -187,6 +282,10 @@ waitLoop:
 		select {
 		case waitErr = <-waitCh:
 			break waitLoop
+		case dir := <-latchCh:
+			// Discovery latched mid-run: wire the dir in and go live. A
+			// repeat delivery is impossible (the walker latches once).
+			latch(dir, *live)
 		case sig := <-sigCh:
 			// First signal: forward, start the grace clock. Second: kill.
 			pg.event("signal", "message", "forwarding "+sig.String()+" to the command; flushing on exit")
@@ -202,8 +301,34 @@ waitLoop:
 			}()
 		}
 	}
+	if disc != nil {
+		// Post-exit latching window: adapters that flush the whole results
+		// dir when the process exits (or scripts that copy results after
+		// the suite) still latch — bounded by the remaining walk budget
+		// and discoveryPostExit, whichever is smaller.
+		if a.root == "" {
+			window := discoveryPostExit
+			if remain := discoveryBudget - time.Since(started); remain < window {
+				window = remain
+			}
+			if window > 0 {
+				select {
+				case dir := <-latchCh:
+					latch(dir, false) // the child is gone: straight to the tail flush
+				case <-time.After(window):
+				}
+			}
+		}
+		disc.stop()
+		if a.root == "" {
+			// Nothing latched, no -d: fail naming the stale candidates — an
+			// actionable error, never a silent empty run.
+			stopWatch()
+			return disc.failureMessage()
+		}
+	}
 	stopWatch()
-	if *live {
+	if watching {
 		// the embedded loop returns WITHOUT finishing (embedded mode);
 		// waiting here also prevents any race between the loop's last
 		// flush cycle and drainAll on the runner goroutine.
@@ -218,11 +343,17 @@ waitLoop:
 	// Record exit_code + duration ON the testrun: environment.properties is
 	// the standard Allure mechanism and makes both keys filterable testrun
 	// properties (ci.exit_code==0); unknown finish-executor keys are not
-	// persisted server-side, so the file is the carrier.
-	if err := mergeEnvProperties(root, map[string]string{
-		"ci.exit_code":   strconv.Itoa(exitCode),
-		"ci.duration_ms": strconv.FormatInt(duration.Milliseconds(), 10),
-	}); err != nil {
+	// persisted server-side, so the file is the carrier. The [cli] env-file
+	// properties re-merge here too: an adapter that REWRITES
+	// environment.properties at exit (the dogfood adapter does) must not
+	// be able to drop them.
+	finalProps := map[string]string{}
+	for k, v := range envProps {
+		finalProps[k] = v
+	}
+	finalProps["ci.exit_code"] = strconv.Itoa(exitCode)
+	finalProps["ci.duration_ms"] = strconv.FormatInt(duration.Milliseconds(), 10)
+	if err := mergeEnvProperties(a.root, finalProps); err != nil {
 		pg.event("warn", "message", "recording exit code properties failed: "+err.Error())
 	}
 

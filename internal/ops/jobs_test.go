@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -491,4 +492,110 @@ func TestBootSlotsStagger(t *testing.T) {
 	if _, ok := slots["gc"]; ok {
 		t.Error("gc has no RunOnStart — it must get no boot slot")
 	}
+}
+
+// TestEnsureJobRunsAfterStart pins the hot-reload lane (add-volume-watcher):
+// a job ensured AFTER Start gets its own loop and runs on its interval;
+// RemoveJob stops the loop and unregisters the name.
+func TestEnsureJobRunsAfterStart(t *testing.T) {
+	d, _ := openOpsDB(t)
+	reg := registry(t, d, 500*time.Millisecond, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	reg.Start(ctx) // empty registry — nothing scheduled yet
+
+	var runs atomic.Int64
+	if err := reg.EnsureJob(ctx, Job{
+		Name: "dyn", Interval: 20 * time.Millisecond, RunOnStart: true,
+		Run: func(context.Context) (map[string]any, error) {
+			runs.Add(1)
+			return nil, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 2*time.Second, func() bool { return runs.Load() >= 2 })
+	base := runs.Load()
+
+	reg.RemoveJob("dyn")
+	waitFor(t, 2*time.Second, func() bool {
+		for _, j := range reg.Jobs() {
+			if j.Name == "dyn" {
+				return false
+			}
+		}
+		return true
+	})
+	time.Sleep(150 * time.Millisecond) // a few former ticks pass
+	if since := runs.Load() - base; since != 0 {
+		t.Fatalf("removed job kept running: +%d runs after RemoveJob", since)
+	}
+	if _, err := reg.RunOnce(context.Background(), "dyn"); err == nil {
+		t.Fatal("RunOnce on a removed job must report unknown")
+	}
+}
+
+// TestEnsureJobLeaseExclusive: the same job name ensured on two registries
+// (one DB — a replica set) runs on exactly one — whoever wins the initial
+// claim — and after the holder's job is removed (graceful release), the
+// other takes over.
+func TestEnsureJobLeaseExclusive(t *testing.T) {
+	d, _ := openOpsDB(t)
+	a := NewRegistry(d, RegistryOptions{InstanceID: "worker-a", LeaseTTL: 400 * time.Millisecond})
+	b := NewRegistry(d, RegistryOptions{InstanceID: "worker-b", LeaseTTL: 400 * time.Millisecond})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var aRuns, bRuns atomic.Int64
+	block := func(counter *atomic.Int64) func(context.Context) (map[string]any, error) {
+		return func(ctx context.Context) (map[string]any, error) {
+			counter.Add(1)
+			<-ctx.Done() // hold the lease like a long-running watcher
+			return nil, nil
+		}
+	}
+	if err := a.EnsureJob(ctx, Job{Name: "watch", Interval: 40 * time.Millisecond, Run: block(&aRuns)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.EnsureJob(ctx, Job{Name: "watch", Interval: 40 * time.Millisecond, Run: block(&bRuns)}); err != nil {
+		t.Fatal(err)
+	}
+	// Exactly one replica runs the job; the claim race has no favorite.
+	waitFor(t, 2*time.Second, func() bool { return aRuns.Load()+bRuns.Load() == 1 })
+	holder, challenger := "worker-a", "worker-b"
+	holderReg, challengerRuns := a, &bRuns
+	if bRuns.Load() == 1 {
+		holder, challenger = "worker-b", "worker-a"
+		holderReg, challengerRuns = b, &aRuns
+	}
+	time.Sleep(200 * time.Millisecond) // the loser keeps ticking against the held lease
+	if aRuns.Load()+bRuns.Load() != 1 {
+		t.Fatalf("lease not exclusive: a=%d b=%d", aRuns.Load(), bRuns.Load())
+	}
+	rows, err := d.ListJobs(context.Background())
+	if err != nil || len(rows) != 1 || rows[0].Owner != holder {
+		t.Fatalf("lease row must be held by %s, got %+v (err %v)", holder, rows, err)
+	}
+
+	holderReg.RemoveJob("watch") // graceful: aborts the run, releases the lease
+	waitFor(t, 2*time.Second, func() bool { return challengerRuns.Load() == 1 })
+	rows, err = d.ListJobs(context.Background())
+	if err != nil || len(rows) != 1 || rows[0].Owner != challenger {
+		t.Fatalf("lease row must move to %s after takeover, got %+v (err %v)", challenger, rows, err)
+	}
+}
+
+// waitFor polls cond until true or the deadline expires (fails the test).
+// 10 ms cadence — fast enough for lease/takeover timing, cheap enough to
+// run beside -race.
+func waitFor(t *testing.T, d time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("condition not met within %s", d)
 }

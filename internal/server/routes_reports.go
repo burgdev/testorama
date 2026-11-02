@@ -174,15 +174,92 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerGuard(w, r, project) {
 		return
 	}
+
+	// Report-snapshot negotiation (add-ui-refactor D0 / spec "Uploaded
+	// custom report takes over"): a testRun carrying an uploaded
+	// pre-generated report serves THAT artifact at this URL; otherwise the
+	// vendored synthesized mount answers (single seam — swapping in the
+	// wrapped-viewer SPA shell later is this one branch).
+	p := strings.TrimPrefix(r.URL.Path, "/testruns/"+testRun+"/report/")
+	if art, aerr := s.reports.ReportArtifact(r.Context(), testRun); aerr == nil {
+		s.serveReportArtifact(w, r, art, p)
+		return
+	} else if errors.Is(aerr, reports.ErrArtifactStale) {
+		reportUnavailable(w, http.StatusNotFound,
+			"the report_snapshot link is stale",
+			"the linked snapshot is not registered for this testRun or was pruned; re-import with --include-report or clear the property")
+		return
+	} else if !errors.Is(aerr, reports.ErrNoArtifact) {
+		s.writeErr(w, aerr)
+		return
+	}
+
 	snap, err := s.reports.SnapshotFor(r.Context(), "", testRun) // memoized: ~20 fetches per page view share one build (review F4)
 	if err != nil {
 		s.handleViewerBuildErr(w, err)
 		return
 	}
+	// Filtered synthesis (add-ui-refactor D6): ?dims= narrows the dataset
+	// the wrapped viewer consumes (label/env/param vocabulary). Absent
+	// dims keep the unfiltered snapshot — the default serving path is
+	// byte-identical.
+	dims, derr := reports.ParseDims(r.URL.Query()["dims"])
+	if derr != nil {
+		reportUnavailable(w, http.StatusBadRequest, derr.Error(),
+			"dims filters are key=value pairs, e.g. ?dims=platform=android&dims=serial=X")
+		return
+	}
+	s.serveViewerTree(w, r, snap.Filtered(dims), testRun, p)
+}
 
-	// r.URL.Path never carries the query string — no trim needed here.
-	p := strings.TrimPrefix(r.URL.Path, "/testruns/"+testRun+"/report/")
-	s.serveViewerTree(w, r, snap, testRun, p)
+// serveReportArtifact streams the report-snapshot artifact AS-IS (a zip
+// of the imported location) at the mount root.
+//
+// DECISION (design notes, add-ui-refactor): zip-download, never
+// extracted-and-served as a live static tree. A snapshot is arbitrary
+// uploaded content — an extracted serve would execute its HTML/JS on OUR
+// origin (stored XSS against viewer sessions; the spec-06 rule "user HTML
+// is never rendered inline from our origin" exists for exactly this
+// class), and a functional pre-generated report needs its scripts, so a
+// script-blocking CSP would serve a blank page anyway. The download is
+// the honest "as-is": byte-identical round-trip (the artifact spec's own
+// requirement), inert by construction (attachment disposition + nosniff +
+// default-src 'none').
+func (s *Server) serveReportArtifact(w http.ResponseWriter, r *http.Request, art *reports.ReportArtifact, p string) {
+	if p != "" && p != "index.html" {
+		reportUnavailable(w, http.StatusNotFound,
+			"the testRun's report is the uploaded snapshot (a zip download)",
+			"open /testruns/"+r.PathValue("testRun")+"/report/ — the snapshot is not expanded into sub-paths")
+		return
+	}
+	rc, err := s.reports.ArtifactStream(r.Context(), art)
+	if err != nil {
+		reportUnavailable(w, http.StatusNotFound,
+			"the report snapshot blob is pruned or missing from storage",
+			"re-import the testRun with --include-report")
+		return
+	}
+	defer func() { _ = rc.Close() }()
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+art.Name+`"`)
+	// Inert by construction: the zip never executes on this origin.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	if h := reports.ArtifactHash(art.Ref); h != "" {
+		// Content-addressed: the ETag provably matches the bytes.
+		etag := "snap-" + h
+		w.Header().Set("ETag", quoteETag(etag))
+		w.Header().Set("Cache-Control", "private, no-cache")
+		if etagMatch(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	if _, err := io.Copy(w, rc); err != nil {
+		s.log.Error("serve report snapshot", "ref", art.Ref, "err", err)
+	}
 }
 
 // handleResultViewer serves the per-result viewer: the identical shell /

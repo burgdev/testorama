@@ -154,6 +154,12 @@ type Config struct {
 	// ConfigOrigin names where ConfigFile came from: "explicit"
 	// (--config), "cwd", "xdg" or "system" (doctor reports it).
 	ConfigOrigin string
+	// FileWarnings carries the config-file discovery warnings (loud, not
+	// fatal — add-config-ux): e.g. testorama.toml and .testorama.toml
+	// both existing in the same directory (the canonical name won, the
+	// dotfile was ignored). Callers with a UI (serve, doctor) surface
+	// them at boot/report time.
+	FileWarnings []string
 	// FileSet names the environment variables whose value came from the
 	// config file — the precedence resolver labels these keys' source
 	// "file" (EnvSet marks the env layer; spec 09 + add-config-file).
@@ -241,7 +247,7 @@ func collectEnvSet() map[string]bool {
 // between file and env via the Manager. Env ALWAYS wins over the file
 // (CI-safe: env is injected into containers that also mount a file).
 func FromEnv() (*Config, error) {
-	path, origin, derr := discoverConfigFile()
+	path, origin, warnings, derr := discoverConfigFile()
 	if derr != nil {
 		return nil, derr
 	}
@@ -261,9 +267,15 @@ func FromEnv() (*Config, error) {
 	if err := applyEnv(c); err != nil {
 		return nil, err
 	}
-	c.ConfigFile, c.ConfigOrigin = path, origin
+	c.ConfigFile, c.ConfigOrigin, c.FileWarnings = path, origin, warnings
 	return c, nil
 }
+
+// Defaults returns a fresh copy of the built-in baseline (the same
+// single source of truth the JSON Schema cross-checks against). The
+// `testo init` starter file is rendered from it, so the generated file
+// can never drift from what the loader would boot with.
+func Defaults() *Config { return defaultConfig() }
 
 // defaultConfig is the built-in baseline every layer overlays
 // (spec 02 limits, spec 08 auth defaults, spec 05 timing windows).

@@ -22,6 +22,7 @@ func (s *Server) routesQuery(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns", s.handleTestRunsList)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}", s.handleTestRunDetail)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results", s.handleTestRunResults)
+	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results/tree", s.handleResultsTree)
 	m.HandleFunc("GET /api/v1/projects/{project}/testcases", s.handleCasesList)
 	m.HandleFunc("GET /api/v1/projects/{project}/testcases/{case}/results", s.handleCaseHistory)
 	m.HandleFunc("GET /api/v1/projects/{project}/properties", s.handleProperties)
@@ -247,6 +248,36 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+}
+
+// handleResultsTree serves the grouped results tree (add-ui-refactor
+// D5/D7): one level of children per request (lazy expansion via ?node=),
+// per-node counts + verdict mix, group_by = suite | behaviors | package |
+// file | any label key. The RSQL filter applies server-side before
+// grouping (filter chips drive node filters).
+func (s *Server) handleResultsTree(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit := query.DefaultTreeChildren
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-limit",
+				Message: fmt.Sprintf("invalid limit %q (want a positive integer)", v)})
+			return
+		}
+		if n > query.MaxTreeChildren {
+			n = query.MaxTreeChildren
+		}
+		limit = n
+	}
+	res, aerr := s.q.ResultsTree(r.Context(), r.PathValue("project"), r.PathValue("testRun"), query.TreeOpts{
+		GroupBy: q.Get("group_by"), Node: q.Get("node"), Filter: q.Get("filter"), Limit: limit,
+	})
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": res})
 }
 
 // --- cases ------------------------------------------------------------------------

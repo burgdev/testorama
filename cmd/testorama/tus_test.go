@@ -223,7 +223,7 @@ func TestZipSelectedStreamExecutorMerge(t *testing.T) {
 	}
 	// Consumed request: read the whole body, then finish(nil).
 	zs := zipSelectedStream(context.Background(), dir,
-		[]string{"executor.json", "r.json", "vanished.json"}, "https://new")
+		[]string{"executor.json", "r.json", "vanished.json"}, "https://new", nil)
 	data, rerr := io.ReadAll(zs)
 	zipped := zs.finish(rerr)
 	if rerr != nil || len(zipped) != 2 {
@@ -240,7 +240,7 @@ func TestZipSelectedStreamExecutorMerge(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "executor.json")); err != nil {
 		t.Fatal(err)
 	}
-	zs2 := zipSelectedStream(context.Background(), dir, []string{"r.json"}, "https://solo")
+	zs2 := zipSelectedStream(context.Background(), dir, []string{"r.json"}, "https://solo", nil)
 	data2, rerr2 := io.ReadAll(zs2)
 	zipped2 := zs2.finish(rerr2)
 	if rerr2 != nil || len(zipped2) != 1 {
@@ -252,7 +252,7 @@ func TestZipSelectedStreamExecutorMerge(t *testing.T) {
 	// Aborted request (body never consumed, e.g. connect refused): finish
 	// with the error must unblock the writer instead of hanging — the
 	// abort path of the streaming rewrite.
-	zs3 := zipSelectedStream(context.Background(), dir, []string{"r.json"}, "")
+	zs3 := zipSelectedStream(context.Background(), dir, []string{"r.json"}, "", nil)
 	zipped3 := zs3.finish(errors.New("connect refused"))
 	if len(zipped3) != 1 {
 		t.Fatalf("aborted stream zipped = %v; want the one readable file", zipped3)

@@ -31,16 +31,20 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/burgdev/testorama/internal/cli"
+	"github.com/burgdev/testorama/internal/config"
 )
 
 func publishCmd(args []string) error {
 	fs := pflag.NewFlagSet("upload", pflag.ContinueOnError)
-	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL)")
-	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"), "project id (env TESTORAMA_PROJECT)")
+	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"), "server base URL (env TESTORAMA_API_URL, [cli] api_url)")
+	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"),
+		"project id (env TESTORAMA_PROJECT, [cli] project) — required: upload refuses the git/cwd name guess")
+	projectDash := fs.Bool("project-", false,
+		"opt into project autodiscovery's git-repo/cwd name fallback (upload refuses the guess by default — an accidental project id is worse than a required flag)")
 	testRunRef := fs.StringP("testrun-ref", "R", os.Getenv("TESTORAMA_TESTRUN_REF"),
-		"test run external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF)")
+		"test run external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF; {KEY} refs expand from [cli] env_file)")
 	resultsDir := fs.StringP("results-dir", "d", "allure-results", "directory with result files")
-	title := fs.StringP("title", "t", "", "test run title (default: the ref)")
+	title := fs.StringP("title", "t", "", "test run title (default: the ref; {KEY} refs expand from [cli] env_file)")
 	reportURL := fs.String("report-url", "", "external report URL (link mode; stored as report.url)")
 	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
@@ -59,8 +63,8 @@ func publishCmd(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return usageError{err}
 	}
-	if *apiURL == "" || *project == "" || *testRunRef == "" {
-		return errors.New("upload: --api-url, --project and --testrun-ref are required")
+	if *testRunRef == "" {
+		return errors.New("upload: --testrun-ref is required (--api-url/--project resolve from env or [cli] settings)")
 	}
 	if *format != "text" && *format != "json" {
 		return fmt.Errorf("upload: unknown --format %q (text|json)", *format)
@@ -72,6 +76,45 @@ func publishCmd(args []string) error {
 	if terr != nil {
 		return fmt.Errorf("upload: %w", terr)
 	}
+
+	// Client settings + project/URL autodiscovery (add-run-autodiscovery).
+	// upload REFUSES the git/cwd name fallback: it uploads an existing
+	// dir — an accidental project id is worse than a required flag —
+	// unless --project- explicitly opts in.
+	cs, cerr := config.LoadClientSettings()
+	if cerr != nil {
+		return fmt.Errorf("upload: %w", cerr)
+	}
+	for _, w := range cs.Warnings {
+		fmt.Fprintf(os.Stderr, "testorama: %s\n", w)
+	}
+	resolvedURL, cerr := resolveClientAPIURL(*apiURL, cs)
+	if cerr != nil {
+		return fmt.Errorf("upload: %w", cerr)
+	}
+	proj, projSource, cerr := resolveProjectID(*project, cs, *projectDash)
+	if cerr != nil {
+		return fmt.Errorf("upload: %w", cerr)
+	}
+	fmt.Fprintf(os.Stderr, "testorama upload: project %s (from %s)\n", proj, projSource)
+
+	// [cli] env file: {KEY} refs in ref/title expand; the entries ride
+	// the upload as (merged) environment.properties (volume-watcher parity).
+	envProps, _ := loadClientEnvProps(cs, func(format string, a ...any) {
+		fmt.Fprintf(os.Stderr, "testorama upload: "+format+"\n", a...)
+	})
+	expand := func(s string) string {
+		if s == "" || envProps == nil {
+			return s
+		}
+		out, missing := expandEnvTemplate(s, envProps)
+		for _, k := range missing {
+			fmt.Fprintf(os.Stderr, "testorama upload: env file %s has no value for {%s} — keeping the literal placeholder in %q\n", cs.EnvFile, k, s)
+		}
+		return out
+	}
+	ref, uploadTitle := expand(*testRunRef), expand(*title)
+
 	root, err := filepath.Abs(*resultsDir)
 	if err != nil {
 		return err
@@ -91,17 +134,17 @@ func publishCmd(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	cl := newClient(*apiURL, *apiKey, *timeout)
+	cl := newClient(resolvedURL, *apiKey, *timeout)
 	if len(big) > 0 {
-		return publishTUS(ctx, cl, root, *project, *testRunRef, *title,
-			*reportURL, *format, *retries, big, small)
+		return publishTUS(ctx, cl, root, proj, ref, uploadTitle,
+			*reportURL, *format, *retries, big, small, envProps)
 	}
 
 	q := url.Values{}
-	if *title != "" {
-		q.Set("title", *title)
+	if uploadTitle != "" {
+		q.Set("title", uploadTitle)
 	}
-	path := "/api/v1/projects/" + url.PathEscape(*project) + "/uploads"
+	path := "/api/v1/projects/" + url.PathEscape(proj) + "/uploads"
 	if enc := q.Encode(); enc != "" {
 		path += "?" + enc
 	}
@@ -117,12 +160,12 @@ func publishCmd(args []string) error {
 
 	var res batchResult
 	err = retry(ctx, *retries, time.Second, func() error {
-		body, errBody := zipDirStream(ctx, root, *reportURL)
+		body, errBody := zipDirStream(ctx, root, *reportURL, envProps)
 		if errBody != nil {
 			return errBody
 		}
 		return cl.Call(ctx, "POST", path, "application/zip", body, &res,
-			map[string]string{"X-Testrun-Ref": *testRunRef})
+			map[string]string{"X-Testrun-Ref": ref})
 	})
 	if *format != "json" {
 		if err != nil {
@@ -162,8 +205,11 @@ func publishCmd(args []string) error {
 // zipDirStream zips root (recursively, entries sorted for determinism) into
 // a pipe reader consumed by the HTTP request. When reportURL is set, an
 // executor.json entry is synthesized or merged so the server stores it as
-// the testrun's report.url property.
-func zipDirStream(ctx context.Context, root, reportURL string) (io.Reader, error) {
+// the testrun's report.url property. When envProps carries [cli] env-file
+// entries, environment.properties is merged (env-file keys win per-key,
+// matching the runner's mergeEnvProperties) or synthesized — the entries
+// ride the testrun as properties.
+func zipDirStream(ctx context.Context, root, reportURL string, envProps map[string]string) (io.Reader, error) {
 	var files []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
@@ -185,6 +231,7 @@ func zipDirStream(ctx context.Context, root, reportURL string) (io.Reader, error
 	sort.Strings(files)
 
 	sawExecutor := false
+	sawEnvProps := false
 	pr, pw := io.Pipe()
 	go func() {
 		zw := zip.NewWriter(pw)
@@ -211,6 +258,14 @@ func zipDirStream(ctx context.Context, root, reportURL string) (io.Reader, error
 					if w, err := zw.Create(rel); err == nil {
 						_, _ = w.Write(data)
 					}
+				}
+				continue
+			}
+			if filepath.Base(rel) == "environment.properties" && len(envProps) > 0 {
+				sawEnvProps = true
+				body, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+				if w, cerr := zw.Create(rel); cerr == nil {
+					_, _ = w.Write(envPropsContent(body, envProps))
 				}
 				continue
 			}
@@ -254,6 +309,13 @@ func zipDirStream(ctx context.Context, root, reportURL string) (io.Reader, error
 				_, _ = w.Write(exec)
 			}
 		}
+		// Synthesize environment.properties when [cli] env_file is set but
+		// the results dir carries none (the merge case was handled above).
+		if len(envProps) > 0 && !sawEnvProps {
+			if w, cerr := zw.Create("environment.properties"); cerr == nil {
+				_, _ = w.Write(envPropsContent(nil, envProps))
+			}
+		}
 		if err := zw.Close(); err != nil {
 			_ = pw.CloseWithError(err)
 			return
@@ -261,6 +323,40 @@ func zipDirStream(ctx context.Context, root, reportURL string) (io.Reader, error
 		_ = pw.Close()
 	}()
 	return pr, nil
+}
+
+// envPropsContent merges an existing environment.properties body with the
+// [cli] env-file entries and renders the file body: existing KEY=VALUE
+// lines survive unless the env file carries the key (env-file wins
+// per-key — the same contract the runner's mergeEnvProperties applies
+// on disk), env-file keys append sorted, comments/blank lines drop only
+// when they collide with nothing (kept verbatim otherwise).
+func envPropsContent(existing []byte, props map[string]string) []byte {
+	keep := map[string]bool{}
+	var lines []string
+	for _, l := range strings.Split(string(existing), "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		key := l
+		if i := strings.Index(l, "="); i > 0 {
+			key = l[:i]
+		}
+		if _, ours := props[key]; ours {
+			continue // env-file key wins
+		}
+		if keep[key] {
+			continue // duplicate: first occurrence wins
+		}
+		keep[key] = true
+		lines = append(lines, l)
+	}
+	lines = append(lines, clientEnvPropsLine(props)...)
+	if len(lines) == 0 {
+		return nil
+	}
+	return []byte(strings.Join(lines, "\n") + "\n")
 }
 
 // partitionByThreshold splits a results dir's regular files by the tus
@@ -304,7 +400,7 @@ func partitionByThreshold(root string, threshold int64) (big, small []string, er
 // tus progress events precede it. Exit codes match the batch lane (1
 // upload/finish failure, 2 server-unreachable).
 func publishTUS(ctx context.Context, cl *client, root, project, ref, title, reportURL,
-	format string, retries int, big, small []string) error {
+	format string, retries int, big, small []string, envProps map[string]string) error {
 	ui := cli.New(os.Stdout)
 	pg := &progress{format: format, w: os.Stdout, prefix: "testorama upload"}
 	var spin *cli.Spinner
@@ -357,7 +453,7 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 			"/testruns/" + url.PathEscape(lv.ID) + "/uploads"
 		var zipped []string
 		perr := retry(ctx, retries, time.Second, func() error {
-			zs := zipSelectedStream(ctx, root, present, reportURL)
+			zs := zipSelectedStream(ctx, root, present, reportURL, envProps)
 			err := cl.Call(ctx, "POST", upPath, "application/zip", zs, &res, nil)
 			zipped = zs.finish(err)
 			return err
@@ -502,7 +598,7 @@ type zipStream struct {
 
 // zipSelectedStream starts the stream; the caller passes the *zipStream
 // itself as the request body (it implements io.Reader).
-func zipSelectedStream(ctx context.Context, root string, rels []string, reportURL string) *zipStream {
+func zipSelectedStream(ctx context.Context, root string, rels []string, reportURL string, envProps map[string]string) *zipStream {
 	sorted := append([]string(nil), rels...)
 	sort.Strings(sorted)
 	zs := &zipStream{done: make(chan struct{})}
@@ -515,6 +611,7 @@ func zipSelectedStream(ctx context.Context, root string, rels []string, reportUR
 			_ = zs.pw.CloseWithError(err)
 		}
 		sawExecutor := false
+		sawEnvProps := false
 		for _, rel := range sorted {
 			if ctx.Err() != nil {
 				writeErr(ctx.Err())
@@ -535,6 +632,15 @@ func zipSelectedStream(ctx context.Context, root string, rels []string, reportUR
 						_, _ = w.Write(raw)
 						zs.zipped = append(zs.zipped, rel)
 					}
+				}
+				continue
+			}
+			if filepath.Base(rel) == "environment.properties" && len(envProps) > 0 {
+				sawEnvProps = true
+				body, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+				if w, cerr := zw.Create(rel); cerr == nil {
+					_, _ = w.Write(envPropsContent(body, envProps))
+					zs.zipped = append(zs.zipped, rel)
 				}
 				continue
 			}
@@ -575,6 +681,13 @@ func zipSelectedStream(ctx context.Context, root string, rels []string, reportUR
 			exec, _ := json.Marshal(map[string]any{"type": "testorama-publish", "reportUrl": reportURL})
 			if w, cerr := zw.Create("executor.json"); cerr == nil {
 				_, _ = w.Write(exec)
+			}
+		}
+		// Synthesize environment.properties for [cli] env-file entries
+		// (same merge as the batch lane).
+		if len(envProps) > 0 && !sawEnvProps {
+			if w, cerr := zw.Create("environment.properties"); cerr == nil {
+				_, _ = w.Write(envPropsContent(nil, envProps))
 			}
 		}
 		if err := zw.Close(); err != nil {

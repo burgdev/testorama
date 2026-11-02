@@ -75,6 +75,8 @@ func main() {
 		err = mcpCmd(args[1:])
 	case "config":
 		err = configCmd(args[1:])
+	case "init":
+		err = initCmd(args[1:])
 	case "admin":
 		err = adminGroupCmd(args[1:])
 	case "version", "--version", "-v":
@@ -248,17 +250,21 @@ section set & admin
 
 section server & misc
   serve [--addr ADDR] [--insecure]       run the HTTP server (default loopback, random port;
-                                          the bound URL is logged at boot)
+                                           the bound URL is logged at boot)
+  init [--force] [--print]               write a commented starter testorama.toml (values from
+                                           the loader defaults; --print pipes to stdout)
   mcp                                   run the stdio MCP server for LLM agents (12 tools
-                                          + failure-analysis prompt; docs/how-to/mcp.md)
+                                           + failure-analysis prompt; docs/how-to/mcp.md)
   config export|import                   write / validate the effective configuration
   version                                print version
   help [<group>]                         this overview; <group> -h shows full flags + examples
 
-configuration: --config FILE picks testorama.toml; TESTORAMA_* env always wins
-  (TESTORAMA_DB, TESTORAMA_STORAGE, TESTORAMA_AUTH, TESTORAMA_CONFIG_DIR … —
-  see docs/how-to/configuration.md). Connection flags for the API commands:
-  --api-url/--project/--api-key with TESTORAMA_API_URL/PROJECT/KEY fallbacks.
+configuration: --config FILE picks testorama.toml (or .testorama.toml); TESTORAMA_* env
+  always wins (TESTORAMA_DB, TESTORAMA_STORAGE, TESTORAMA_AUTH, TESTORAMA_CONFIG_DIR … —
+  see docs/how-to/configuration.md; 'testo init' writes a starter file). Connection
+  flags for the API commands: --api-url/--project/--api-key with TESTORAMA_API_URL/
+  PROJECT/KEY fallbacks; run/watch/upload also read [cli] settings and discover the
+  project from the git repo name (see docs/how-to/cli.md).
 
 exit codes: 0 success · 1 runtime failure · 2 usage error; ` + "`testo run`" + ` instead
   exits with the wrapped command's exit code (128+signal when killed).

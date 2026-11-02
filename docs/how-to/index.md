@@ -15,6 +15,13 @@ against the current `main` binary. Start with the
 - [Inspect uploads and health](seed-and-inspect.md) — batch status, file
   download via `/files/{ref}`, the health endpoint, quarantine semantics
 
+## Read and navigate results
+
+- [Query the results tree and report URLs](results-tree.md) — the grouped
+  tree API (suite/behaviors/package/file/any-label, lazy expansion), what
+  `/testruns/{id}/report/` serves (uploaded snapshot vs embedded viewer),
+  and `?dims=` filtered report datasets
+
 ## Agent tooling
 
 - [Connect LLM agents (MCP)](mcp.md) — `testo mcp`: typed tools over the

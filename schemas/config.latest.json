@@ -43,6 +43,29 @@
       },
       "type": "object"
     },
+    "cli": {
+      "additionalProperties": false,
+      "description": "Client-side defaults for the CLI family (run/watch/upload). Server-ignored: these knobs steer the CLIENT commands a repo runs (project, api_url, discovery_root, env_file) — the team-shared baseline a repository can commit next to its tests. Read via LoadClientSettings (client.go); flags always win over it.",
+      "properties": {
+        "api_url": {
+          "description": "Server base URL for run/watch/upload when -a / TESTORAMA_API_URL are absent. Must be an http(s) URL.",
+          "type": "string"
+        },
+        "discovery_root": {
+          "description": "Root of the results-dir autodiscovery walk (`testo run` without -d): the results directory may sit at any depth below it. Relative paths resolve against the working directory. Default: the working directory itself.",
+          "type": "string"
+        },
+        "env_file": {
+          "description": "KEY=VALUE properties file (one per line, # comments) whose entries ride the testrun as properties and expand {KEY} placeholders in --testrun-ref / --title templates (volume-watcher parity).",
+          "type": "string"
+        },
+        "project": {
+          "description": "Project id the CLI family uploads to when -p / TESTORAMA_PROJECT are absent. Must be a project id slug (lowercase letters, digits, dashes). Flag and env always win over this value.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "db": {
       "additionalProperties": false,
       "description": "The database backing the API.",

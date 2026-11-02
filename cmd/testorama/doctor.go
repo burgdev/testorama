@@ -102,6 +102,12 @@ func doctorCmd(args []string) error {
 	} else {
 		report(true, "config file", "(none — env-only configuration)")
 	}
+	// Discovery warnings (add-config-ux): both testorama.toml and
+	// .testorama.toml in one directory — the operator is editing the
+	// ignored twin.
+	for _, w := range cfg.FileWarnings {
+		report(false, "config warning", w)
+	}
 
 	// 1. Loopback guard — auth mode none must bind loopback only (unless
 	// the deployment explicitly opted in via auth.insecure_bind /

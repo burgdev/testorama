@@ -203,13 +203,13 @@ func TestConfigFileDiscoveryOrder(t *testing.T) {
 	SetExplicitConfigFile(filepath.Join(cwdDir, name))
 	t.Cleanup(func() { SetExplicitConfigFile("") })
 
-	p, origin, err := discoverConfigFile()
+	p, origin, _, err := discoverConfigFile()
 	if err != nil || p != filepath.Join(cwdDir, name) || origin != FileOriginExplicit {
 		t.Fatalf("explicit should win: %q %q %v", p, origin, err)
 	}
 
 	SetExplicitConfigFile("")
-	p, origin, err = discoverConfigFile()
+	p, origin, _, err = discoverConfigFile()
 	if err != nil || p != filepath.Join(cwdDir, name) || origin != FileOriginCWD {
 		t.Fatalf("cwd should win next: %q %q %v", p, origin, err)
 	}
@@ -218,7 +218,7 @@ func TestConfigFileDiscoveryOrder(t *testing.T) {
 	if err := os.Rename(filepath.Join(cwdDir, name), filepath.Join(cwdDir, "gone.toml")); err != nil {
 		t.Fatal(err)
 	}
-	p, origin, err = discoverConfigFile()
+	p, origin, _, err = discoverConfigFile()
 	if err != nil || p != systemConfigFile || origin != FileOriginSystem {
 		t.Fatalf("system should win last: %q %q %v", p, origin, err)
 	}
@@ -231,7 +231,7 @@ func TestConfigFileDiscoveryOrder(t *testing.T) {
 	if err := os.WriteFile(xdgFile, []byte("[server]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	p, origin, err = discoverConfigFile()
+	p, origin, _, err = discoverConfigFile()
 	if err != nil || p != xdgFile || origin != FileOriginXDG {
 		t.Fatalf("xdg should beat system: %q %q %v", p, origin, err)
 	}
@@ -242,7 +242,7 @@ func TestConfigFileDiscoveryOrder(t *testing.T) {
 	}
 	oldSystem2 := systemConfigFile
 	systemConfigFile = filepath.Join(world, "missing.toml")
-	p, origin, err = discoverConfigFile()
+	p, origin, _, err = discoverConfigFile()
 	if err != nil || p != "" || origin != "" {
 		t.Fatalf("no file should be fine: %q %q %v", p, origin, err)
 	}
@@ -250,8 +250,60 @@ func TestConfigFileDiscoveryOrder(t *testing.T) {
 
 	// Explicit but missing: loud error (a typo must not boot defaults).
 	SetExplicitConfigFile(filepath.Join(world, "nope.toml"))
-	if _, _, derr := discoverConfigFile(); derr == nil || !strings.Contains(derr.Error(), "nope.toml") {
+	if _, _, _, derr := discoverConfigFile(); derr == nil || !strings.Contains(derr.Error(), "nope.toml") {
 		t.Fatalf("explicit-missing should fail loudly, got %v", derr)
+	}
+}
+
+// TestConfigFileDotfileDiscovery (add-config-ux): .testorama.toml is
+// discovered everywhere testorama.toml is; within ONE directory the
+// canonical name wins and the duplicate is a loud warning, never a
+// silent pick.
+func TestConfigFileDotfileDiscovery(t *testing.T) {
+	oldWD, _ := os.Getwd()
+	t.Cleanup(func() { _ = os.Chdir(oldWD) })
+	world := t.TempDir()
+	cwdDir := filepath.Join(world, "cwd")
+	if err := os.MkdirAll(cwdDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(cwdDir); err != nil {
+		t.Fatal(err)
+	}
+	oldSystem := systemConfigFile
+	systemConfigFile = filepath.Join(world, "missing.toml")
+	t.Cleanup(func() { systemConfigFile = oldSystem })
+
+	// Dotfile alone: discovered, origin cwd.
+	dot := filepath.Join(cwdDir, ".testorama.toml")
+	if err := os.WriteFile(dot, []byte("[server]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, origin, warns, err := discoverConfigFile()
+	if err != nil || p != dot || origin != FileOriginCWD || len(warns) != 0 {
+		t.Fatalf("dotfile should be discovered alone: %q %q %v %v", p, origin, warns, err)
+	}
+
+	// Both in the same dir: canonical wins + one loud warning naming both.
+	canon := filepath.Join(cwdDir, "testorama.toml")
+	if err := os.WriteFile(canon, []byte("[server]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, origin, warns, err = discoverConfigFile()
+	if err != nil || p != canon || origin != FileOriginCWD {
+		t.Fatalf("canonical should win over the dotfile: %q %q %v", p, origin, err)
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "testorama.toml") || !strings.Contains(warns[0], ".testorama.toml") {
+		t.Fatalf("duplicate should warn naming both files, got %v", warns)
+	}
+
+	// Canonical alone again: no warning.
+	if err := os.Remove(dot); err != nil {
+		t.Fatal(err)
+	}
+	p, origin, warns, err = discoverConfigFile()
+	if err != nil || p != canon || len(warns) != 0 {
+		t.Fatalf("canonical alone: %q %q %v %v", p, origin, warns, err)
 	}
 }
 

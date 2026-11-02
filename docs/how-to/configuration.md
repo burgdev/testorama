@@ -24,13 +24,23 @@ hold. A key in both places never mixes — env takes the whole knob.
 ## Where the file is found
 
 The first existing file wins; no file anywhere is fine (env-only, like
-before):
+before). Every location accepts **both spellings** — the canonical name
+and its dotfile twin (`.testorama.toml` next to `testorama.toml`):
 
 1. `--config PATH` — explicit; a missing path is a **startup error**,
    not a silent skip
-2. `./testorama.toml` — next to where you run the binary
-3. `$XDG_CONFIG_HOME/testorama/config.toml` (`~/.config/…` by default)
-4. `/etc/testorama/testorama.toml` — the self-hoster's system location
+2. `./testorama.toml` or `./.testorama.toml` — next to where you run
+   the binary
+3. `$XDG_CONFIG_HOME/testorama/config.toml` (or `.config.toml`)
+   (`~/.config/…` by default)
+4. `/etc/testorama/testorama.toml` (or `.testorama.toml`) — the
+   self-hoster's system location
+
+When **both spellings exist in the same directory**, the canonical name
+wins and the duplicate is reported as a loud warning at boot (and by
+`testo doctor`) — delete one instead of editing the ignored twin for a
+week. Starting from scratch? `testo init` (see *Start from scratch*
+below) writes a commented starter file.
 
 On macOS the third lookup usually resolves outside `~/.config`:
 `XDG_CONFIG_HOME` is typically unset, so Go's `os.UserConfigDir` falls
@@ -110,11 +120,64 @@ max_body_mb = 100              # TESTORAMA_MAX_BODY
 max_file_mb = 50               # TESTORAMA_MAX_FILE
 max_multipart_parts = 20000    # TESTORAMA_MAX_PARTS
 zip_bomb_factor = 10           # TESTORAMA_ZIP_FACTOR
+
+[cli]
+# Client-side defaults for `testo run` / `watch` / `upload` — the
+# team-shared baseline a repository can COMMIT next to its tests. The
+# server ignores this section; the CLI commands read it (flags and
+# TESTORAMA_* env always win). See docs/how-to/cli.md.
+project = "acme"               # default project id when -p is absent
+api_url = "http://testorama:8080"  # default server URL when -a is absent
+discovery_root = "."            # where `testo run` (no -d) hunts for the results dir
+env_file = ".testo.env"         # KEY=VALUE lines → testrun properties + {KEY} refs in ref/title
 ```
 
 Durations are Go duration strings (`"15m"`, `"300ms"`). Everything is
 optional — a five-line file with just `[db]` and `[auth]` is a valid
 configuration; the rest keeps defaults.
+
+### The `[cli]` section (client-side baseline)
+
+The `[cli]` keys never touch the server — they pre-fill the connection
+and discovery knobs of the CLI family, so a repository can commit its
+baseline and CI collapses to `testo run -- <cmd>`:
+
+- **`project`** — the project id used when `-p` / `TESTORAMA_PROJECT`
+  are absent (must be a slug: lowercase letters, digits, dashes).
+  Without it, `run`/`watch` fall back to the git repo name
+  (slugified), then the directory name; `upload` refuses the guess.
+- **`api_url`** — the server URL when `-a` / `TESTORAMA_API_URL` are
+  absent (must be http(s)).
+- **`discovery_root`** — where `testo run` without `-d` walks for the
+  results directory (any depth below it; default `.` — the working
+  directory). The root may not exist yet when the run starts: the
+  wrapped command may create it (the canonical case IS
+  `discovery_root = "build"` on a fresh checkout).
+- **`env_file`** — a `KEY=VALUE` file (one pair per line, `#` comments)
+  whose entries ride the testrun as properties and expand `{KEY}`
+  placeholders in `--testrun-ref` / `--title` (e.g. `ci-{VERSION}`).
+  Same semantics as the volume watcher's env file: a present-but-empty
+  value counts as missing, missing keys stay literal (with a warning).
+
+## Start from scratch: `testo init`
+
+`testo init` writes a commented `testorama.toml` into the working
+directory — generated from the loader's own defaults (the same source
+the JSON Schema is built from), with the safe first-run defaults active
+(loopback bind, SQLite, `fs://` storage, `auth = "none"`) and the
+alternatives (Postgres, S3, keys auth, TLS) as commented examples:
+
+```console
+$ testo init
+$ testo init --print > /etc/testorama/testorama.toml   # pipe instead of write
+```
+
+- Refuses to overwrite an existing `testorama.toml` / `.testorama.toml`
+  (the error names the file); `--force` overwrites.
+- `--print` writes the file bytes to stdout only — script-friendly,
+  pipeable into an editor, no banner.
+- After writing, prints the next step: `testorama serve` (which prints
+  its bound URL at boot) and where the docs live.
 
 ### TLS and proxies
 
