@@ -285,3 +285,49 @@ slice-2b zone. Nothing plugin-side is missing: the dispatcher's per-plugin lanes
 and global in-flight budget are exactly the machinery the async lane reuses.
 Recorded in tasks.md; the IT suite pins the synchronous semantics that ship
 (fail-open/closed through the full server, including the hung-plugin 409).
+
+**D-S2b.7 — Slice-2b review fixes (fail-closed totality, pepper convergence,
+audit bridge lifecycle).** From the slice-2b dual review:
+
+1. *The off state is total, never half-on.* A pepper failure at boot left
+   `tokens == nil` with the `plugins.off` alarm — correct — but an accepted
+   reload then called `startPluginRuntime` on `next.Enabled` alone: subprocesses
+   spawned and transforms attached while every admin route 503'd with an EMPTY
+   offReason (cleared on attach). Fix is layered: `rebuildPlugins` re-resolves
+   the pepper via `ensurePluginTokens` whenever the plane is token-less (succeed
+   → fully on, off alarm superseded by a `plugins.on` event; fail → fully off,
+   alarm re-fired per failed attempt, the rejected-reload pattern);
+   `startPluginRuntime` additionally REFUSES to run without a token store
+   (defense in depth — the spawn path itself cannot produce the half state);
+   and `pluginsActive` synthesizes a reason so a 503 can never be empty
+   (`TestPluginsPepperFailClosedReloadCycle` pins all three, and was verified to
+   fail against the pre-fix code). A rebuild swap that leaves a transient
+   nil-runtime window now reports "restarting after a config reload", not a
+   shutdown claim.
+2. *Concurrent first boots converge on one pepper.* The generated row is
+   written INSERT-if-absent (`ON CONFLICT DO NOTHING`) and re-read; the loser
+   of the race adopts the winner's value (source: settings). Last-write-wins
+   would have silently invalidated every token the loser minted — the same
+   restart footgun the persist requirement exists to close. Raw hand SQL on the
+   settings table follows the resolveUploadProject precedent (the settings
+   service has no insert-if-absent API; adding one was outside the zone). The
+   audit row mirrors `Settings.Set`'s shape (`settings.set`, `<secret>`).
+   `TestPluginsPepperConcurrentFirstBoot` pins cross-process verification.
+3. *Verify stamps `last_used_at` by digest, not id* (recorded choice): an
+   id-keyed stamp could misland on the successor token when a rotate
+   interleaves the digest lookup and the write; the UNIQUE digest makes the
+   stamp precise at identical cost.
+4. *The audit bridge settles on teardown, and drops are surfaced.* The drainer
+   now stops on final teardown (last generation reaped, or the lifecycle
+   context died on a never-ran plane) and performs a bounded drain (each write
+   on its own deadline) before exiting — teardown rows never race the test DB
+   close; `Server.WaitPluginTeardown()` makes the settle awaitable (production
+   never cancels the context, so it is test-lifecycle only). The audit channel
+   is NEVER closed — a late emitter at process death can at worst leave a row
+   unwritten, never panic. The DROP behavior itself stays (a stuck audit
+   writer must never stall plugin execution — recorded) but the counter is now
+   surfaced as `audit.dropped` in `GET /api/v1/plugins`.
+5. *Registration requires `id` up front* (recorded choice over adopting the
+   manifest id): the id is the binding the token mints against; a dir-only
+   body is rejected 400 before the dir gate validates anything, eliminating
+   the validated-then-rejected flow.

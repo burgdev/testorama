@@ -379,6 +379,12 @@ func (p *pluginState) supervise() {
 			return
 		default:
 		}
+		if p.curState() == StateDisabled {
+			// An operator disable landed while this loop slept in backoff
+			// (admin API, slice 2b): stop supervising — DisablePlugin already
+			// audited the transition and cleared any attached process.
+			return
+		}
 		pr, err := p.spawnAndHandshake()
 		if err != nil {
 			p.noteCrashFailure(err)
@@ -403,12 +409,20 @@ func (p *pluginState) supervise() {
 			crashed = true // the next spawn is a retry, not a first start
 			continue
 		}
-		// Up: reset the backoff ladder; audit start/restart.
+		// Up: reset the backoff ladder; audit start/restart. An operator
+		// disable can also land mid-spawn (admin API, slice 2b): the atomic
+		// check-then-set below refuses the Running transition in that case —
+		// kill the fresh process and leave the state exactly where the API
+		// put it (the audit trail carries the API row, not a restart row).
 		backoff = h.opts.Backoff
 		if crashed {
 			p.noteRestart()
 		}
-		p.setState(StateRunning, "")
+		if !p.setRunningIfNotDisabled() {
+			pr.kill(fmt.Errorf("disabled while starting"))
+			p.detach()
+			return
+		}
 		if crashed {
 			h.audit(AuditRestarted, p.manifest.ID, string(StateRestarting), string(StateRunning),
 				fmt.Sprintf("restart #%d after %s", p.restartCount(), pr.deathDetail()))
@@ -785,6 +799,9 @@ type PluginStatus struct {
 	Restarts  int
 	LastError string
 	Formats   []ImportFormat
+	// DigestPin is the plugins.yaml entrypoint pin ("sha256:<hex>"; " =
+	// unpinned) — the supply-chain admin surface (spec 07).
+	DigestPin string
 	// Pending/Dropped: transform-dispatcher dead-letter accounting
 	// (slice 2a). Pending counts admitted-not-completed jobs; Dropped
 	// counts jobs dead-lettered at admission (queue full / stopped).
@@ -807,7 +824,7 @@ func (h *Host) Statuses() []PluginStatus {
 			ID: p.manifest.ID, Name: p.manifest.Name, Version: p.manifest.Version,
 			API: p.manifest.API, State: p.state, Enabled: p.enabledByConfig(),
 			Caps: p.manifest.Capabilities, Restarts: p.restarts, LastError: p.lastErr,
-			Formats: p.formats,
+			Formats: p.formats, DigestPin: p.opts.Digest,
 			Pending: p.pending, Dropped: p.dropped,
 			LastHealth: p.lastHealth, LastHealthAt: p.lastHealthAt,
 		})

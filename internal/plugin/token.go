@@ -175,23 +175,33 @@ func NewTokenRegistry(pepper []byte) *TokenRegistry {
 	}
 }
 
+// validateRegistration is the shared mint gate: manifest-shaped id,
+// plugin-grammar scopes, no duplicates. Both the in-memory registry and
+// the DB-backed store call it so the two can never drift.
+func validateRegistration(id string, scopes []string) error {
+	if !idPattern.MatchString(id) {
+		return fmt.Errorf("plugin: register: id %q must match the manifest id grammar %s", id, idPattern.String())
+	}
+	seen := map[string]bool{}
+	for _, s := range scopes {
+		if !ValidPluginScope(s) {
+			return fmt.Errorf("plugin: register %s: scope %q must be resource:action, read:* or *", id, s)
+		}
+		if seen[s] {
+			return fmt.Errorf("plugin: register %s: scope %q declared twice", id, s)
+		}
+		seen[s] = true
+	}
+	return nil
+}
+
 // Mint registers (or re-registers) a plugin and returns its NEW token
 // exactly once. Re-registering ROTATES: the previous token stops
 // verifying immediately. The id must be manifest-shaped (same grammar as
 // plugin.yaml ids); every scope must follow the resource:action grammar.
 func (r *TokenRegistry) Mint(id string, scopes []string) (string, error) {
-	if !idPattern.MatchString(id) {
-		return "", fmt.Errorf("plugin: register: id %q must match the manifest id grammar %s", id, idPattern.String())
-	}
-	seen := map[string]bool{}
-	for _, s := range scopes {
-		if !ValidPluginScope(s) {
-			return "", fmt.Errorf("plugin: register %s: scope %q must be resource:action, read:* or *", id, s)
-		}
-		if seen[s] {
-			return "", fmt.Errorf("plugin: register %s: scope %q declared twice", id, s)
-		}
-		seen[s] = true
+	if err := validateRegistration(id, scopes); err != nil {
+		return "", err
 	}
 	tok, err := NewPluginToken()
 	if err != nil {
@@ -256,9 +266,13 @@ func (r *TokenRegistry) Registered() []string {
 }
 
 // digest derives the at-rest form: sha256(pepper || token), hex.
-func (r *TokenRegistry) digest(token string) string {
+func (r *TokenRegistry) digest(token string) string { return digestWith(r.pepper, token) }
+
+// digestWith is the shared at-rest form for both token stores
+// (in-memory registry and DB-backed store): sha256(pepper||token), hex.
+func digestWith(pepper []byte, token string) string {
 	h := sha256.New()
-	h.Write(r.pepper)
+	h.Write(pepper)
 	h.Write([]byte(token))
 	return hex.EncodeToString(h.Sum(nil))
 }

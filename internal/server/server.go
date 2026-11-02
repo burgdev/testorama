@@ -106,6 +106,11 @@ type Server struct {
 	// job state + the per-import jobs-registry lane.
 	imports *importsPlane
 
+	// Plugin plane (add-plugin-system slice 2b) — constructed and mounted
+	// in initPlugins (routes_plugin.go); nil only in hand-built tests that
+	// bypass NewWithOptions. [FLAGGED shared-wiring mount: 1 field + 1 call]
+	plugins *pluginPlane
+
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
 }
@@ -207,6 +212,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.initTus()
 	s.initSnapshot()
 	s.imports = &importsPlane{jobs: map[string]*importState{}}
+	s.initPlugins() // add-plugin-system 2b: plane + routes (routes_plugin.go) [FLAGGED mount line]
 	s.routes()
 	// Job registry (spec 09): worker-role processes own the recurring
 	// maintenance behind DB leases (jobs.go). Tests control the loop's
@@ -379,6 +385,7 @@ func (s *Server) routes() {
 	s.routesTus(m)
 	s.routesSnapshot(m)
 	s.routesRemoteImport(m)
+	s.routesPlugin(m) // add-plugin-system 2b [FLAGGED mount line]
 }
 
 // storageScheme extracts the backend name for metric labels

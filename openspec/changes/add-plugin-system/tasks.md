@@ -49,7 +49,11 @@ Still open (slice 2b — server wiring):
       status-only visibility of the plugins.yaml pin — pin MANAGEMENT (API writes)
       needs the config surface and stays with the config lane. Reload: generation
       rebuild on effective-plugins change (design D-S2b.4). Audit sink: async bridge
-      (design D-S2b.5 — the SQLite write-tx constraint).
+      (design D-S2b.5 — the SQLite write-tx constraint). Review-fix round (design
+      D-S2b.7): off-state totality (pepper retried on reload, `plugins.on`
+      supersession, never-empty 503), pepper insert-if-absent convergence,
+      digest-keyed `last_used_at`, audit bridge teardown drain + `audit.dropped`
+      surfacing + `WaitPluginTeardown`, registration `id` required up front.
 - [ ] 1.2 Event dispatcher (outbox consumer → webhooks, retries, DLQ) + redelivery
       admin API
 - [ ] 1.3 Transform activation, remainder: budget-shared inline calls + async worker

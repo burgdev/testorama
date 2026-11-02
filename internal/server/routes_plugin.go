@@ -1,0 +1,1081 @@
+// Plugin plane (openspec: add-plugin-system, slice 2b): the server wiring
+// the slice-2a primitives were built for — the registration/token API, the
+// host + transform-dispatcher lifecycle on server start/stop, the periodic
+// health heartbeat, and the config-reload rebuild. Mounted from
+// Server.initPlugins (one call in NewWithOptions); everything the plane
+// owns lives in this file.
+//
+// Surface (all admin-global; plugins is an ADMIN resource in the auth
+// suite's role table — read:* never unlocks it, registration mints
+// credentials):
+//
+//	POST   /api/v1/plugins                register / rotate (token shown ONCE)
+//	GET    /api/v1/plugins                merged status: host + registrations
+//	POST   /api/v1/plugins/verify         resolve a token (admin utility)
+//	GET    /api/v1/plugins/{id}           one plugin's status
+//	GET    /api/v1/plugins/{id}/health    live health.check probe
+//	POST   /api/v1/plugins/{id}/disable   stop the process (fail policy still owns in-flight work)
+//	POST   /api/v1/plugins/{id}/enable    re-arm a disabled plugin
+//	POST   /api/v1/plugins/{id}/token     rotate the token (scopes kept when omitted)
+//	DELETE /api/v1/plugins/{id}/token     revoke the token
+//	DELETE /api/v1/plugins/{id}           unregister: revoke + disable
+//
+// Zero overhead when off: no plugins.yaml (or enabled: false) mounts the
+// plane but constructs NOTHING — no host, no dispatcher, no pepper lookup;
+// every route answers 503 with the reason (the keysAvailable pattern).
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/live"
+	"github.com/burgdev/testorama/internal/plugin"
+)
+
+// Pepper / heartbeat configuration (the config conventions: env wins,
+// settings DB second, generated-once as the bootstrap fallback).
+const (
+	// pluginPepperEnvVar locks the token pepper like TESTORAMA_ADMIN_TOKEN
+	// locks the admin token (env always wins, spec 09 precedence).
+	pluginPepperEnvVar = "TESTORAMA_PLUGIN_PEPPER"
+	// pluginPepperSettingName holds the generated pepper (secret-shaped
+	// name: the settings surface forces write-only storage and never
+	// renders it).
+	pluginPepperSettingName = "plugins.token_pepper"
+	// pluginHeartbeatEnvVar / pluginHeartbeatSettingName configure the
+	// periodic health.check fan-out (D-S2a.4: OFF unless set — the key
+	// lands with this slice). Values are Go durations ("30s") or plain
+	// seconds ("30").
+	pluginHeartbeatEnvVar      = "TESTORAMA_PLUGIN_HEARTBEAT"
+	pluginHeartbeatSettingName = "plugins.heartbeat_interval"
+)
+
+// pluginPlane is the server-owned plugin subsystem state. The zero plane
+// (subsystem off) still answers HTTP — with 503 + reason.
+type pluginPlane struct {
+	mu        sync.Mutex // guards runtime/offReason swap
+	runtime   *pluginRuntime
+	tokens    *plugin.TokenStore // plane-stable: rebuilds never re-pepper
+	offReason string             // "" while a runtime is attached
+
+	// runCtx is the server lifecycle context (Options.JobsCtx, or
+	// Background); everRan records whether a generation ever attached —
+	// together they let the audit drainer settle on teardown.
+	runCtx  context.Context
+	everRan bool
+
+	// auditCh carries lifecycle audit rows to the drainer goroutine (see
+	// pluginAuditSink for why the emitting path must never write). Drops
+	// are counted in auditDropped (surfaced in the plugin list view).
+	auditCh      chan auth.AuditEntry
+	auditDropped int64
+
+	// auditStop is closed when the plane's final teardown has begun —
+	// the last generation fully reaped, or the lifecycle context died on
+	// a plane that never ran one. The drainer then performs a BOUNDED
+	// drain of whatever is still buffered (each write on its own
+	// deadline) and exits, closing auditDone. The channel itself is
+	// NEVER closed: a late emitter at process death can at worst leave a
+	// row unwritten, never panic on a send to a closed channel.
+	auditStop     chan struct{}
+	auditDone     chan struct{}
+	auditStopOnce sync.Once
+
+	// rebuildMu serializes config-reload rebuilds (stop → start) so two
+	// reloads can never interleave two host generations.
+	rebuildMu sync.Mutex
+}
+
+// pluginRuntime is one generation of host + dispatcher + heartbeat.
+type pluginRuntime struct {
+	host     *plugin.Host
+	disp     *plugin.TransformDispatcher
+	settings *config.PluginsSettings // the settings this generation built from
+	dir      string                  // configured plugin root (registration dir validation)
+	cancel   context.CancelFunc      // cancels heartbeat + the watcher
+	done     chan struct{}           // closed when the watcher finished teardown
+}
+
+// initPlugins constructs the plane: settings → pepper → host → dispatcher
+// → heartbeat → lifecycle watcher. Called once from NewWithOptions.
+func (s *Server) initPlugins() {
+	runCtx := s.opt.JobsCtx
+	if runCtx == nil {
+		runCtx = context.Background()
+	}
+	p := &pluginPlane{
+		auditCh:   make(chan auth.AuditEntry, 256),
+		auditStop: make(chan struct{}),
+		auditDone: make(chan struct{}),
+		runCtx:    runCtx,
+	}
+	s.plugins = p
+	// Lifecycle-audit drainer: rows are handed off through the buffered
+	// channel and written from THIS goroutine — never from the emitting
+	// path (pluginAuditSink explains the SQLite constraint). On final
+	// teardown it drains what is still buffered and exits, so teardown
+	// rows never race the test DB close (WaitPluginTeardown awaits it).
+	go func() {
+		defer close(p.auditDone)
+		for {
+			select {
+			case e := <-p.auditCh:
+				s.audit.Record(context.Background(), e)
+			case <-p.auditStop:
+				// Bounded drain: everything still buffered is written, each
+				// on its own deadline (a stuck writer cannot hang teardown
+				// forever), then the drainer exits.
+				for {
+					select {
+					case e := <-p.auditCh:
+						wctx, wcancel := context.WithTimeout(context.Background(), 5*time.Second)
+						s.audit.Record(wctx, e)
+						wcancel()
+					default:
+						return
+					}
+				}
+			}
+		}
+	}()
+	// A plane that never attaches a generation still settles: no emitter
+	// exists (lifecycle rows are runtime-bound; admin rows write
+	// synchronously), so once the lifecycle context dies the drainer owes
+	// nothing. A reload racing the shutdown could still attach a late
+	// generation — its rows would go unwritten at process death, never a
+	// panic; production (Background context) never cancels, so this path
+	// is test-lifecycle only.
+	go func() {
+		<-p.runCtx.Done()
+		p.mu.Lock()
+		idle := p.runtime == nil && !p.everRan
+		p.mu.Unlock()
+		if idle {
+			p.stopAuditDrainer()
+		}
+	}()
+	if s.cfgMgr != nil {
+		// Rebuild-on-change (reload integration): the hook compares the
+		// effective plugins.yaml and swaps generations when it changed.
+		s.cfgMgr.OnReload(s.onPluginsReload)
+	}
+	ps := s.pluginsSettings()
+	if ps == nil || !ps.Enabled {
+		p.offReason = "plugins are not enabled (no plugins.yaml in the config dir, or enabled: false)"
+		return
+	}
+	pepper, source, err := s.resolvePluginPepper(context.Background())
+	if err != nil {
+		// Fail-safe, loud, visible: never mint tokens under a pepper that
+		// cannot persist — they would all die on the next restart (the
+		// exact footgun the 2a review flagged for per-boot randoms).
+		s.log.Error("plugins: token pepper unavailable; plugin subsystem stays off", "err", err.Error())
+		p.offReason = "token pepper unavailable: " + err.Error()
+		s.pluginsOffAlarm(p.offReason)
+		return
+	}
+	p.tokens = plugin.NewTokenStore(s.db, pepper)
+	if source == pluginPepperSrcGenerated {
+		// Not the VALUE — the value never reaches a log (it is a hashing
+		// key, not a credential anyone presents anywhere; printing it would
+		// only mint secret material into logs). One line, once, ever.
+		s.log.Info("plugins: token pepper generated and stored as settings row " +
+			pluginPepperSettingName + " (secret; tokens survive restarts; the value is never printed)")
+	}
+	if err := s.startPluginRuntime(ps); err != nil {
+		s.log.Error("plugins: host load failed; plugin subsystem stays off", "err", err.Error())
+		p.offReason = "host load failed: " + err.Error()
+		s.pluginsOffAlarm(p.offReason)
+	}
+}
+
+// pluginsOffAlarm surfaces a subsystem-off transition on the event
+// stream (the rejected-reload pattern: the audit log alone is invisible
+// at 3am). Best-effort by EmitAlarm's contract; the off reason is always
+// also in offReason, where the 503s carry it.
+func (s *Server) pluginsOffAlarm(reason string) {
+	actx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	live.EmitAlarm(actx, s.db, s.log, "plugins.off", map[string]any{
+		"reason": reason, "kept": "subsystem off"})
+}
+
+// stopAuditDrainer begins the audit drainer's final drain (idempotent).
+func (p *pluginPlane) stopAuditDrainer() {
+	p.auditStopOnce.Do(func() { close(p.auditStop) })
+}
+
+// WaitPluginTeardown returns a channel closed once the plugin plane has
+// fully settled after the server lifecycle context (Options.JobsCtx) is
+// cancelled: the last generation torn down (dispatcher drained, host
+// stopped, processes reaped) and every buffered lifecycle audit row
+// written. Tests use it to close the DB without racing the drainer;
+// production (Background context) never cancels, so the channel never
+// closes — teardown there happens at process exit. A nil plane (servers
+// built outside NewWithOptions) reports an already-settled channel.
+func (s *Server) WaitPluginTeardown() <-chan struct{} {
+	if s.plugins == nil {
+		done := make(chan struct{})
+		close(done)
+		return done
+	}
+	return s.plugins.auditDone
+}
+
+// startPluginRuntime builds one generation and attaches it to the ingest
+// seam. Host start is ASYNC: plugins settle in the background (a broken
+// plugin would otherwise hold server boot hostage for its full breaker
+// ladder), and a late plugin simply joins on the next batch (D-S2a.2).
+// It REFUSES to run without a resolved token store: a generation whose
+// admin surface would 503 while processes spawn and transforms attach is
+// the half-on state — rebuildPlugins re-resolves the pepper before it
+// gets here, so this guard is defense in depth, not the fix.
+func (s *Server) startPluginRuntime(ps *config.PluginsSettings) error {
+	p := s.plugins
+	p.mu.Lock()
+	tokens := p.tokens
+	p.mu.Unlock()
+	if tokens == nil {
+		return errors.New("token store unresolved (pepper): refusing to start a half-on generation")
+	}
+	host := plugin.NewHost(config.OptionsFromSettings(ps), s.log, s.pluginAuditSink())
+	if err := host.Load(context.Background()); err != nil {
+		return err // broken manifest: load-fatal (D-S1.8)
+	}
+	go func() {
+		// Per-plugin terminal refusals surface in the statuses (disabled),
+		// not in server boot; the settle wait is bounded by the host's own
+		// derived budget (worst breaker path), not a hard-coded window.
+		if err := host.Start(context.Background()); err != nil {
+			s.log.Error("plugins: host start reported plugin failures (kept disabled individually; see /api/v1/plugins)",
+				"err", err.Error())
+		}
+	}()
+	disp := plugin.NewTransformDispatcher(host, plugin.TransformDispatcherOptions{}, s.log)
+	s.svc.AttachPluginTransforms(disp) // activation on; zero overhead was while nothing is running
+	rt := &pluginRuntime{host: host, disp: disp, settings: ps, dir: ps.Dir}
+
+	// Lifecycle: the plane rides the server's background-loops context
+	// (JobsCtx — the same test-lifecycle role TriageCtx plays for the
+	// triage consumer). Production (nil) = Background: teardown happens at
+	// process exit — plugin subprocesses exit on stdin EOF when the host
+	// dies, and the process-group kill covers deaf ones.
+	hbCtx, hbCancel := context.WithCancel(p.runCtx)
+	watchCtx, watchCancel := context.WithCancel(p.runCtx)
+	rt.cancel = watchCancel
+	rt.done = make(chan struct{})
+	if iv := s.pluginHeartbeatInterval(); iv > 0 {
+		host.StartHeartbeats(hbCtx, iv)
+	} else {
+		hbCancel()
+	}
+	p.mu.Lock()
+	p.runtime = rt
+	p.everRan = true
+	p.offReason = ""
+	p.mu.Unlock()
+	go func() {
+		defer close(rt.done)
+		defer hbCancel()
+		<-watchCtx.Done()
+		s.detachRuntime(rt)
+		if p.runCtx.Err() != nil {
+			// The server lifecycle (not a rebuild swap) ended this
+			// generation: it was the final one, so settle the audit drainer
+			// only AFTER the teardown rows stopRuntime just emitted — they
+			// are still in the buffer and must be written before anything
+			// closes the database under us.
+			p.stopAuditDrainer()
+		}
+	}()
+	return nil
+}
+
+// detachRuntime removes ONE generation from the plane (idempotent — a
+// generation already swapped out by a rebuild is left alone) and tears
+// its components down. The 503 the handlers then serve is correct: the
+// lifecycle context cancelled, the host is stopped, nothing may ride it.
+func (s *Server) detachRuntime(rt *pluginRuntime) {
+	p := s.plugins
+	p.mu.Lock()
+	if p.runtime == rt {
+		p.runtime = nil
+		if p.runCtx.Err() != nil {
+			p.offReason = "plugins stopped (server lifecycle context cancelled)"
+		} else {
+			// Rebuild swap: the previous generation is being reaped to make
+			// room for the next — a request landing in this window gets a
+			// truthful transient reason, not a shutdown claim.
+			p.offReason = "plugins are restarting after a config reload"
+		}
+	}
+	p.mu.Unlock()
+	s.stopRuntime(rt)
+}
+
+// stopRuntime tears one generation down in the safe order: detach the
+// ingest source first (no new batch resolves plugin hooks), drain the
+// dispatcher (admitted jobs settle on their per-call budgets), then stop
+// the host (graceful shutdown → grace → kill).
+func (s *Server) stopRuntime(rt *pluginRuntime) {
+	if rt == nil {
+		return
+	}
+	s.svc.AttachPluginTransforms(nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := rt.disp.Stop(ctx); err != nil {
+		s.log.Warn("plugins: dispatcher drain timed out; deferred reaper finishing teardown", "err", err.Error())
+	}
+	rt.host.Stop(ctx)
+}
+
+// rebuildPlugins swaps generations on a config reload that CHANGED the
+// effective plugins.yaml (unchanged reloads are no-ops). Tokens and the
+// pepper are reload-stable by design: the pepper is deployment identity
+// (env > settings > generated-once) and changing it requires a restart.
+func (s *Server) rebuildPlugins(next *config.PluginsSettings) {
+	s.plugins.rebuildMu.Lock()
+	defer s.plugins.rebuildMu.Unlock()
+	p := s.plugins
+	p.mu.Lock()
+	rt := p.runtime
+	p.mu.Unlock()
+	if reflect.DeepEqual(currentPluginSettings(rt), next) {
+		return
+	}
+	if rt != nil {
+		rt.cancel()
+		<-rt.done // previous generation fully reaped before the next spawns
+	}
+	if next == nil || !next.Enabled {
+		p.mu.Lock()
+		p.runtime = nil
+		p.offReason = "plugins are not enabled (no plugins.yaml in the config dir, or enabled: false)"
+		p.mu.Unlock()
+		s.log.Info("plugins: subsystem off after config reload")
+		return
+	}
+	// Fresh generation over the fresh settings: new host (new plugin
+	// states), new dispatcher (lanes pin hooks — D-S2a.1's stale-hook trap
+	// is closed by rebuilding both, never reusing lanes across hosts).
+	// The pepper is RETRIED here when boot left the plane token-less
+	// (unpersistable pepper at boot, or a plane that booted disabled and
+	// was enabled by this reload): succeed → fully on (the boot-time
+	// plugins.off alarm is superseded by plugins.on); fail → fully off
+	// with the alarm. A generation attaching while tokens are nil —
+	// processes spawning, transforms live, every admin route 503ing — is
+	// the half-on state, and must be impossible.
+	if err := s.ensurePluginTokens(); err != nil {
+		p.mu.Lock()
+		p.runtime = nil
+		p.offReason = "token pepper unavailable: " + err.Error()
+		p.mu.Unlock()
+		s.log.Error("plugins: pepper still unavailable after reload; subsystem stays off", "err", err.Error())
+		s.pluginsOffAlarm(p.offReason)
+		return
+	}
+	if err := s.startPluginRuntime(next); err != nil {
+		p.mu.Lock()
+		p.runtime = nil
+		p.offReason = "host load failed: " + err.Error()
+		p.mu.Unlock()
+		s.log.Error("plugins: rebuild failed after reload; subsystem off", "err", err.Error())
+		return
+	}
+	s.log.Info("plugins: subsystem rebuilt after config reload")
+}
+
+// ensurePluginTokens guarantees the plane carries a token store before
+// any generation attaches. A nil store means boot never resolved the
+// pepper; the reload path re-resolves it (env → settings → generate and
+// persist-once). On success the boot-time off state is superseded: the
+// plugins.off alarm gets its plugins.on counterpart and the plane is
+// fully on. Tokens, once set, are plane-stable — later reloads skip this.
+func (s *Server) ensurePluginTokens() error {
+	p := s.plugins
+	p.mu.Lock()
+	tokens := p.tokens
+	p.mu.Unlock()
+	if tokens != nil {
+		return nil
+	}
+	pepper, source, err := s.resolvePluginPepper(context.Background())
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	if p.tokens == nil {
+		p.tokens = plugin.NewTokenStore(s.db, pepper)
+	}
+	p.mu.Unlock()
+	actx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	live.EmitAlarm(actx, s.db, s.log, "plugins.on", map[string]any{
+		"pepper_source": string(source), "kept": "subsystem on"})
+	s.log.Info("plugins: token pepper resolved after reload; token plane up", "source", string(source))
+	return nil
+}
+
+// currentPluginSettings returns the settings a runtime was built from.
+func currentPluginSettings(rt *pluginRuntime) *config.PluginsSettings {
+	if rt == nil {
+		return nil
+	}
+	return rt.settings
+}
+
+// pluginsSettings resolves the effective plugins.yaml through the config
+// manager (nil = no manager/no dir/no file).
+func (s *Server) pluginsSettings() *config.PluginsSettings {
+	if s.cfgMgr == nil {
+		return nil
+	}
+	snap := s.cfgMgr.Current()
+	if snap == nil || snap.Dir == nil {
+		return nil
+	}
+	return snap.Dir.Plugins
+}
+
+// onPluginsReload is the manager hook: rebuild only when the effective
+// plugins settings changed (the manager already kept the last-good
+// snapshot on a rejected reload — fresh.Err != nil — so only the accepted
+// path rebuilds).
+func (s *Server) onPluginsReload(old, fresh *config.Snapshot) {
+	if fresh.Err != nil {
+		return // rejected: last-good runtime keeps serving
+	}
+	var next *config.PluginsSettings
+	if fresh.Dir != nil {
+		next = fresh.Dir.Plugins
+	}
+	s.rebuildPlugins(next)
+}
+
+// pluginPepperSource names where the pepper came from (log/audit detail).
+type pluginPepperSource string
+
+const (
+	pluginPepperSrcEnv       pluginPepperSource = "env"
+	pluginPepperSrcSetting   pluginPepperSource = "settings"
+	pluginPepperSrcGenerated pluginPepperSource = "generated"
+)
+
+// resolvePluginPepper follows the suite's config conventions: locked env
+// wins (TESTORAMA_PLUGIN_PEPPER), then the settings row (secret-typed,
+// write-only), else generate once and PERSIST — a per-boot random pepper
+// would invalidate every plugin token on restart (the 2a-review footgun;
+// this deliberately deviates from the older auth.KeyPepper ephemeral
+// fallback, which warns precisely because keys die that way).
+func (s *Server) resolvePluginPepper(ctx context.Context) ([]byte, pluginPepperSource, error) {
+	if v := strings.TrimSpace(os.Getenv(pluginPepperEnvVar)); v != "" {
+		return []byte(v), pluginPepperSrcEnv, nil
+	}
+	// Raw settings read (the Settings service never renders secret values;
+	// hand SQL on core tables is the resolveUploadProject precedent).
+	var val string
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT value FROM settings WHERE name = ?`), pluginPepperSettingName).Scan(&val)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, "", fmt.Errorf("read %s: %w", pluginPepperSettingName, err)
+	}
+	if val != "" {
+		return []byte(val), pluginPepperSrcSetting, nil
+	}
+	// Generate + persist-if-absent (raw hand SQL, the resolveUploadProject
+	// precedent for touching core tables outside the settings service).
+	// INSERT … ON CONFLICT DO NOTHING + re-read: two server processes
+	// racing the FIRST boot must CONVERGE on one pepper — a blind upsert
+	// would be last-write-wins and silently invalidate every token the
+	// loser already minted (the same restart-invalidation footgun the
+	// persist requirement exists to close). Failure remains fatal for the
+	// subsystem: minting under an unpersistable pepper guarantees restart
+	// invalidation.
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return nil, "", fmt.Errorf("pepper entropy: %w", err)
+	}
+	gen := base64.StdEncoding.EncodeToString(buf)
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO settings (name, value, secret, updated_at, updated_by)
+		VALUES (?, ?, 1, ?, 'system')
+		ON CONFLICT (name) DO NOTHING`),
+		pluginPepperSettingName, gen, time.Now().UTC().UnixMilli()); err != nil {
+		return nil, "", fmt.Errorf("persist %s: %w", pluginPepperSettingName, err)
+	}
+	// Re-read: the row that ACTUALLY won — ours, or a concurrent
+	// process's that was there first.
+	var stored string
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT value FROM settings WHERE name = ?`), pluginPepperSettingName).Scan(&stored); err != nil {
+		return nil, "", fmt.Errorf("read back %s: %w", pluginPepperSettingName, err)
+	}
+	if stored != gen {
+		// Lost the first-boot race: the winner's pepper governs this
+		// process too — tokens minted under it (by the other process)
+		// keep verifying everywhere; our generated value never minted
+		// anything and is discarded.
+		return []byte(stored), pluginPepperSrcSetting, nil
+	}
+	// Audited as a secret through the same shape Settings.Set would have
+	// written (we won the insert; the value never appears anywhere).
+	s.audit.Record(ctx, auth.AuditEntry{
+		Actor: "system", Action: "settings.set", Target: pluginPepperSettingName,
+		After: "<secret>",
+	})
+	return []byte(gen), pluginPepperSrcGenerated, nil
+}
+
+// pluginHeartbeatInterval resolves the heartbeat cadence (D-S2a.4: OFF
+// unless configured). Env wins over the settings row; values are Go
+// durations or plain seconds; invalid values keep the heartbeat off with
+// one loud line. The clamp to MinHeartbeatInterval mirrors the host's.
+func (s *Server) pluginHeartbeatInterval() time.Duration {
+	raw, source := strings.TrimSpace(os.Getenv(pluginHeartbeatEnvVar)), "env"
+	if raw == "" {
+		var val string
+		err := s.db.Read.QueryRowContext(context.Background(), s.db.Rebind(
+			`SELECT value FROM settings WHERE name = ?`), pluginHeartbeatSettingName).Scan(&val)
+		if err != nil || strings.TrimSpace(val) == "" {
+			return 0
+		}
+		raw, source = strings.TrimSpace(val), "settings"
+	}
+	d, err := parseHeartbeatInterval(raw)
+	if err != nil || d <= 0 {
+		s.log.Warn("plugins: heartbeat interval invalid; heartbeat stays off",
+			"value", raw, "source", source, "err", fmt.Sprint(err))
+		return 0
+	}
+	if d < plugin.MinHeartbeatInterval {
+		d = plugin.MinHeartbeatInterval
+	}
+	return d
+}
+
+func parseHeartbeatInterval(raw string) (time.Duration, error) {
+	if d, err := time.ParseDuration(raw); err == nil {
+		return d, nil
+	}
+	if secs, err := strconv.Atoi(raw); err == nil {
+		return time.Duration(secs) * time.Second, nil
+	}
+	return 0, fmt.Errorf("want a duration like 30s or plain seconds")
+}
+
+// pluginAuditSink bridges host lifecycle events into the server audit
+// writer (D-S1.9's slice-2 wiring): one audit row per lifecycle
+// transition, action strings already carry the plugin. namespace.
+//
+// ASYNC BY NECESSITY: transform hooks run INSIDE the ingest write
+// transaction (ingest commitBatch begins the tx, then applies the chain),
+// and lifecycle rows like plugin.timed_out fire from those very call
+// paths — a synchronous DB write there deadlocks SQLite's single writer
+// (the tx waits for the transform, the transform's audit waits for the
+// writer). The sink therefore hands rows to a buffered channel drained by
+// a dedicated goroutine; a lagging drainer drops (and counts) rows —
+// lifecycle audit is observability, never correctness, and a stuck
+// writer is already a loud incident.
+func (s *Server) pluginAuditSink() plugin.AuditFunc {
+	return func(ev plugin.AuditEvent) {
+		entry := auth.AuditEntry{
+			Actor:  "system",
+			Action: ev.Action,
+			Target: "plugin:" + ev.PluginID,
+			Before: map[string]any{"state": ev.From},
+			After:  map[string]any{"state": ev.To, "detail": ev.Detail},
+		}
+		select {
+		case s.plugins.auditCh <- entry:
+		default:
+			// Buffer full (writer stuck): drop rather than block a plugin
+			// worker — counted (auditDropped, surfaced as audit.dropped in
+			// the plugin list view), and one warn per drop event window.
+			// Recorded decision (review finding 4): the drop stays — a
+			// stuck audit writer must never stall plugin execution; the
+			// counter makes it visible.
+			n := atomic.AddInt64(&s.plugins.auditDropped, 1)
+			if n%100 == 1 {
+				s.log.Warn("plugins: lifecycle audit rows dropped (audit writer lagging)", "dropped", n)
+			}
+		}
+	}
+}
+
+// --- route handlers ---------------------------------------------------------------
+
+func (s *Server) routesPlugin(m *http.ServeMux) {
+	m.HandleFunc("POST /api/v1/plugins", s.handlePluginRegister)
+	m.HandleFunc("GET /api/v1/plugins", s.handlePluginList)
+	m.HandleFunc("POST /api/v1/plugins/verify", s.handlePluginTokenVerify)
+	m.HandleFunc("GET /api/v1/plugins/{id}", s.handlePluginGet)
+	m.HandleFunc("GET /api/v1/plugins/{id}/health", s.handlePluginHealth)
+	m.HandleFunc("POST /api/v1/plugins/{id}/disable", s.handlePluginDisable)
+	m.HandleFunc("POST /api/v1/plugins/{id}/enable", s.handlePluginEnable)
+	m.HandleFunc("POST /api/v1/plugins/{id}/token", s.handlePluginTokenRotate)
+	m.HandleFunc("DELETE /api/v1/plugins/{id}/token", s.handlePluginTokenRevoke)
+	m.HandleFunc("DELETE /api/v1/plugins/{id}", s.handlePluginUnregister)
+}
+
+// pluginsActive guards the surface (the keysAvailable pattern): the plane
+// exists but its runtime may be off (disabled config, pepper failure,
+// failed load) — every route then answers 503 + reason.
+func (s *Server) pluginsActive(w http.ResponseWriter) (*pluginRuntime, *plugin.TokenStore, bool) {
+	p := s.plugins
+	if p == nil { // hand-built servers that bypass NewWithOptions
+		s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{
+			Status: 503, Code: "plugins-unavailable",
+			Message:  "the plugin subsystem is not wired on this server",
+			Guidance: "plugins require a server built through NewWithOptions",
+		})
+		return nil, nil, false
+	}
+	p.mu.Lock()
+	rt, off, tokens := p.runtime, p.offReason, p.tokens
+	p.mu.Unlock()
+	if rt == nil || tokens == nil {
+		// A 503 must always carry a reason: rt != nil with tokens == nil
+		// (or an empty offReason) is the half-on state the start guard
+		// makes impossible — if it is ever observed anyway, say THAT
+		// instead of an empty string.
+		if off == "" {
+			off = "no reason recorded — the plane never completed setup (an empty off-state is a bug; see the server log)"
+		}
+		s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{
+			Status: 503, Code: "plugins-unavailable",
+			Message:  "the plugin subsystem is off: " + off,
+			Guidance: "set enabled: true in plugins.yaml (config dir) and restart; check the server log for boot errors",
+		})
+		return nil, nil, false
+	}
+	return rt, tokens, true
+}
+
+type pluginRegisterBody struct {
+	ID     string   `json:"id"`
+	Scopes []string `json:"scopes"`
+	Dir    string   `json:"dir"` // optional manifest dir (validated: under the plugin root)
+}
+
+// handlePluginRegister mints (or rotates) a registration token: the raw
+// token is shown EXACTLY ONCE, here. Re-registering rotates — the old
+// token stops verifying immediately (D-S2a.3).
+func (s *Server) handlePluginRegister(w http.ResponseWriter, r *http.Request) {
+	rt, tokens, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	var body pluginRegisterBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	body.ID = strings.TrimSpace(body.ID)
+	if body.ID == "" {
+		// The id IS the registration — the token binds it. Requiring it up
+		// front keeps a dir-only body from validating a manifest and only
+		// then dying at the mint gate (validated-then-rejected).
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-registration",
+			Message: "id is required (the manifest id this token binds; with dir set it must match the manifest)"})
+		return
+	}
+	if body.Dir != "" {
+		if err := s.validatePluginDir(rt, body.ID, body.Dir); err != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-plugin-dir", Message: err.Error()})
+			return
+		}
+	}
+	tok, rec, rotated, err := tokens.Mint(r.Context(), body.ID, body.Scopes, p.Actor())
+	if err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-registration", Message: err.Error()})
+		return
+	}
+	action := "plugin.register"
+	if rotated {
+		action = "plugin.rotate"
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: action, Target: "plugin:" + rec.ID,
+		After: map[string]any{"scopes": rec.Scopes, "rotated": rotated,
+			"dir_validated": body.Dir != ""}, SourceIP: s.clientIP(r),
+	})
+	// The token exists exactly once: here, never again.
+	s.writeJSON(w, http.StatusCreated, map[string]any{"data": map[string]any{
+		"id": rec.ID, "scopes": rec.Scopes, "rotated": rotated,
+		"issued_at": rec.IssuedAt.UTC().Format(time.RFC3339), "token": tok,
+	}})
+}
+
+// validatePluginDir constrains API registrations to the operator-owned
+// plugin directory (D-S1.6's supply-chain posture): absolute, INSIDE the
+// configured root, manifest loads + version-negotiates, entrypoint passes
+// the symlink/digest gate. The API must never aim the host at arbitrary
+// executables. Starting the process still belongs to boot/reload — a
+// registered dir that is not yet loaded reports "unloaded" until then.
+func (s *Server) validatePluginDir(rt *pluginRuntime, id, dir string) error {
+	if !filepath.IsAbs(dir) {
+		return fmt.Errorf("dir must be an absolute path (got %q)", dir)
+	}
+	root := rt.dir
+	if root == "" {
+		return fmt.Errorf("no plugin root configured (plugins.yaml dir)")
+	}
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("dir %q must live under the configured plugin root %s", dir, root)
+	}
+	m, err := plugin.LoadManifest(dir)
+	if err != nil {
+		return fmt.Errorf("manifest: %v", err)
+	}
+	if id != "" && m.ID != id {
+		return fmt.Errorf("manifest id %q does not match the registered id %q", m.ID, id)
+	}
+	pin := ""
+	if e, ok := rt.settings.PluginByID(m.ID); ok {
+		pin = e.Digest
+	}
+	if _, err := plugin.ValidateRegistrationDir(dir, pin); err != nil {
+		return err
+	}
+	return nil
+}
+
+// pluginStatusView is the merged admin view of one plugin: host state +
+// registration token binding. Raw tokens and digests never appear.
+type pluginStatusView struct {
+	ID           string     `json:"id"`
+	Name         string     `json:"name,omitempty"`
+	Version      string     `json:"version,omitempty"`
+	API          string     `json:"api,omitempty"`
+	State        string     `json:"state"` // host lifecycle state, or "unloaded"
+	Enabled      bool       `json:"enabled"`
+	Capabilities []string   `json:"capabilities,omitempty"`
+	Restarts     int        `json:"restarts"`
+	LastError    string     `json:"last_error,omitempty"`
+	DigestPin    string     `json:"digest_pin,omitempty"`
+	Dispatch     *dispatch  `json:"dispatch,omitempty"`
+	Health       *health    `json:"health,omitempty"`
+	Token        *tokenView `json:"token,omitempty"`
+}
+
+type dispatch struct {
+	Pending int `json:"pending"`
+	Dropped int `json:"dropped"`
+}
+
+type health struct {
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
+	At     string `json:"at"`
+}
+
+type tokenView struct {
+	Scopes     []string `json:"scopes"`
+	IssuedAt   string   `json:"issued_at"`
+	IssuedBy   string   `json:"issued_by,omitempty"`
+	LastUsedAt string   `json:"last_used_at,omitempty"` // "" = never verified
+}
+
+func (s *Server) buildPluginViews(rt *pluginRuntime, tokens *plugin.TokenStore) ([]pluginStatusView, error) {
+	byID := map[string]*pluginStatusView{}
+	order := []string{}
+	for _, st := range rt.host.Statuses() {
+		v := &pluginStatusView{
+			ID: st.ID, Name: st.Name, Version: st.Version, API: st.API,
+			State: string(st.State), Enabled: st.Enabled, Capabilities: st.Caps,
+			Restarts: st.Restarts, LastError: st.LastError, DigestPin: st.DigestPin,
+			Dispatch: &dispatch{Pending: st.Pending, Dropped: st.Dropped},
+		}
+		if !st.LastHealthAt.IsZero() {
+			v.Health = &health{Status: st.LastHealth.Status, Detail: st.LastHealth.Detail,
+				At: st.LastHealthAt.UTC().Format(time.RFC3339)}
+		}
+		byID[st.ID] = v
+		order = append(order, st.ID)
+	}
+	recs, err := tokens.List(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	for _, rec := range recs {
+		v, ok := byID[rec.ID]
+		if !ok {
+			// Registered but not loaded (host off for it, subdir appeared
+			// post-boot, or waiting for a reload): the registration is the
+			// only known state.
+			v = &pluginStatusView{ID: rec.ID, State: "unloaded", Enabled: true}
+			byID[rec.ID] = v
+			order = append(order, rec.ID)
+		}
+		v.Token = &tokenView{Scopes: rec.Scopes, IssuedBy: rec.IssuedBy,
+			IssuedAt: rec.IssuedAt.UTC().Format(time.RFC3339)}
+		if !rec.LastUsedAt.IsZero() {
+			v.Token.LastUsedAt = rec.LastUsedAt.UTC().Format(time.RFC3339)
+		}
+	}
+	out := make([]pluginStatusView, 0, len(order))
+	for _, id := range order {
+		out = append(out, *byID[id])
+	}
+	return out, nil
+}
+
+func (s *Server) handlePluginList(w http.ResponseWriter, r *http.Request) {
+	rt, tokens, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	views, err := s.buildPluginViews(rt, tokens)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	// Plane-level audit health: lifecycle rows the async bridge dropped
+	// because the drainer lagged (observability, never correctness — but
+	// an operator must be able to SEE the counter climbing).
+	s.writeJSON(w, http.StatusOK, map[string]any{
+		"data":  views,
+		"audit": map[string]any{"dropped": atomic.LoadInt64(&s.plugins.auditDropped)},
+	})
+}
+
+func (s *Server) handlePluginGet(w http.ResponseWriter, r *http.Request) {
+	rt, tokens, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	views, err := s.buildPluginViews(rt, tokens)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	for _, v := range views {
+		if v.ID == id {
+			s.writeJSON(w, http.StatusOK, map[string]any{"data": v})
+			return
+		}
+	}
+	s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "plugin-not-found", Message: "no such plugin"})
+}
+
+// handlePluginHealth runs a live health.check probe (the same wire path
+// the heartbeat fan-out uses) and returns the observed result.
+func (s *Server) handlePluginHealth(w http.ResponseWriter, r *http.Request) {
+	rt, _, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	res, err := rt.host.Health(ctx, id)
+	switch {
+	case errors.Is(err, plugin.ErrNotFound):
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "plugin-not-found", Message: "no such plugin"})
+		return
+	case err != nil:
+		// Not running / call failure: the state IS the answer.
+		s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "health-unavailable",
+			Message: err.Error(), Guidance: "the plugin must be running to probe it (see GET /api/v1/plugins/" + id + ")"})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": res})
+}
+
+func (s *Server) handlePluginDisable(w http.ResponseWriter, r *http.Request) {
+	rt, _, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	p := auth.PrincipalFromContext(r.Context())
+	if err := rt.host.DisablePlugin(id, "disabled via API by "+p.Actor()); err != nil {
+		s.writePluginHostErr(w, id, err)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{Actor: p.Actor(), Action: "plugin.disable",
+		Target: "plugin:" + id, After: map[string]any{"state": "disabled"}, SourceIP: s.clientIP(r)})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"id": id, "state": "disabled"}})
+}
+
+func (s *Server) handlePluginEnable(w http.ResponseWriter, r *http.Request) {
+	rt, _, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	p := auth.PrincipalFromContext(r.Context())
+	if err := rt.host.EnablePlugin(id); err != nil {
+		s.writePluginHostErr(w, id, err)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{Actor: p.Actor(), Action: "plugin.enable",
+		Target: "plugin:" + id, After: map[string]any{"state": "re-armed"}, SourceIP: s.clientIP(r)})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"id": id, "state": "starting"}})
+}
+
+// writePluginHostErr maps host admin refusals onto HTTP shapes.
+func (s *Server) writePluginHostErr(w http.ResponseWriter, id string, err error) {
+	if errors.Is(err, plugin.ErrNotFound) {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "plugin-not-found", Message: "no such plugin"})
+		return
+	}
+	s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "plugin-state-conflict",
+		Message: err.Error()})
+}
+
+type pluginRotateBody struct {
+	Scopes []string `json:"scopes"` // omitted → keep the current grant
+}
+
+// handlePluginTokenRotate re-mints (rotates) one plugin's token; the raw
+// token is shown exactly once. Omitted scopes keep the current grant —
+// rotation does not silently widen or narrow it.
+func (s *Server) handlePluginTokenRotate(w http.ResponseWriter, r *http.Request) {
+	_, tokens, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	var body pluginRotateBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	scopes := body.Scopes
+	if scopes == nil {
+		// Keep the current grant — but only when one exists. The existence
+		// check runs BEFORE any mint: minting a token this response then
+		// refuses to show would orphan a live token nobody has seen.
+		rec, found, err := tokens.Get(r.Context(), id)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		if !found {
+			s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "token-not-found",
+				Message: "no live token for this plugin (register first)"})
+			return
+		}
+		scopes = rec.Scopes
+	}
+	tok, rec, _, err := tokens.Mint(r.Context(), id, scopes, p.Actor())
+	if err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-registration", Message: err.Error()})
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{Actor: p.Actor(), Action: "plugin.token.rotate",
+		Target: "plugin:" + id, After: map[string]any{"scopes": rec.Scopes}, SourceIP: s.clientIP(r)})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"id": id, "scopes": rec.Scopes, "token": tok,
+	}})
+}
+
+func (s *Server) handlePluginTokenRevoke(w http.ResponseWriter, r *http.Request) {
+	_, tokens, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	revoked, err := tokens.Revoke(r.Context(), id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if !revoked {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "token-not-found",
+			Message: "no live token for this plugin"})
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{Actor: p.Actor(), Action: "plugin.token.revoke",
+		Target: "plugin:" + id, After: map[string]any{"revoked": true}, SourceIP: s.clientIP(r)})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"id": id, "revoked": true}})
+}
+
+// handlePluginUnregister removes a registration entirely: the token is
+// revoked and a loaded plugin is disabled (its process stops; the manifest
+// stays discovered — a re-register or enable brings it back).
+func (s *Server) handlePluginUnregister(w http.ResponseWriter, r *http.Request) {
+	rt, tokens, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	revoked, err := tokens.Revoke(r.Context(), id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	// Disable whenever the host knows the plugin (not only when a token
+	// existed): unregister means "no identity, no process".
+	disabled := false
+	if derr := rt.host.DisablePlugin(id, "unregistered via API"); derr == nil {
+		disabled = true
+	} else if !errors.Is(derr, plugin.ErrNotFound) {
+		s.log.Warn("plugins: unregister could not disable the process", "plugin", id, "err", derr.Error())
+	}
+	if !revoked && !disabled {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "plugin-not-found",
+			Message: "no registration or loaded plugin under this id"})
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{Actor: p.Actor(), Action: "plugin.unregister",
+		Target: "plugin:" + id, After: map[string]any{"revoked": revoked, "disabled": disabled},
+		SourceIP: s.clientIP(r)})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"id": id, "revoked": revoked, "disabled": disabled}})
+}
+
+type pluginVerifyBody struct {
+	Token string `json:"token"`
+}
+
+// handlePluginTokenVerify resolves a presented token to its identity —
+// the admin-facing wrapper over the same verification path a future
+// plugin→server callback lane will use (shape gate → peppered digest
+// lookup → identity + scopes).
+func (s *Server) handlePluginTokenVerify(w http.ResponseWriter, r *http.Request) {
+	_, tokens, ok := s.pluginsActive(w)
+	if !ok {
+		return
+	}
+	var body pluginVerifyBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	id, err := tokens.Verify(r.Context(), strings.TrimSpace(body.Token))
+	if err != nil {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "invalid-token",
+			Message: "unknown, rotated or revoked token", Guidance: "register or rotate to mint a fresh one"})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"id": id.ID, "scopes": id.Scopes, "issued_at": id.IssuedAt.UTC().Format(time.RFC3339),
+	}})
+}

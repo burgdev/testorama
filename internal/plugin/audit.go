@@ -17,6 +17,8 @@ const (
 	AuditCircuitOpened = "plugin.circuit_open" // auto-disabled after N consecutive failures
 	AuditStopped       = "plugin.stopped"      // host unload (graceful or forced)
 	AuditHeartbeat     = "plugin.heartbeat"    // periodic health.check fan-out (slice 2a)
+	AuditAPIDisabled   = "plugin.api_disabled" // operator stop via the admin API (slice 2b)
+	AuditAPIEnabled    = "plugin.api_enabled"  // operator re-arm via the admin API (slice 2b)
 )
 
 // AuditEvent is one lifecycle audit row.

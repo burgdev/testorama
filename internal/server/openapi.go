@@ -255,6 +255,32 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/snapshot/import", Summary: "Import a state snapshot: schema_version check (future version = 409), v1→vN transformer chain, idempotent upserts by stable ids; secrets are never snapshotted and never restored",
 			Tags: admin, BodyRef: "StateSnapshot", RespRef: "SnapshotImport"},
 
+		// plugin registration/admin surface (add-plugin-system slice 2b): one
+		// live token per plugin id (re-register rotates), peppered digests at
+		// rest, raw tokens shown exactly once. The status list merges host
+		// lifecycle (state, dispatch dead-letter counters, last heartbeat)
+		// with the registration binding. Admin resource: plugins:read/write.
+		{Method: "POST", Path: "/api/v1/plugins", Summary: "Register a plugin and mint its token (shown ONCE; re-registering rotates — the previous token stops verifying immediately); optional dir is validated against the operator-owned plugin root but never starts a process",
+			Tags: []string{"plugins"}, BodyRef: "PluginRegister", RespRef: "PluginRegistered", Status: 201},
+		{Method: "GET", Path: "/api/v1/plugins", Summary: "Plugin list/status: host lifecycle state, health (last heartbeat), transform-dispatch pending/dropped counters, digest pin, and the registration token binding (never the token)",
+			Tags: []string{"plugins"}, RespRef: "PluginList"},
+		{Method: "POST", Path: "/api/v1/plugins/verify", Summary: "Resolve a presented plugin token (torp_…) to its identity: id, scopes, issued-at — the same verification path plugin callbacks will ride",
+			Tags: []string{"plugins"}, BodyRef: "PluginTokenVerify", RespRef: "PluginVerified"},
+		{Method: "GET", Path: "/api/v1/plugins/{id}", Summary: "One plugin's status (host state + registration binding)",
+			Tags: []string{"plugins"}, RespRef: "PluginStatus"},
+		{Method: "GET", Path: "/api/v1/plugins/{id}/health", Summary: "Live health.check probe (same wire path the heartbeat fan-out uses); 409 when the plugin is not running",
+			Tags: []string{"plugins"}, RespRef: "PluginHealth"},
+		{Method: "POST", Path: "/api/v1/plugins/{id}/disable", Summary: "Stop a plugin's process (operator disable; in-flight transform calls settle per the plugin's fail policy, new batches carry a shorter chain)",
+			Tags: []string{"plugins"}, RespRef: "PluginMutated"},
+		{Method: "POST", Path: "/api/v1/plugins/{id}/enable", Summary: "Re-arm a disabled plugin (streaks reset, fresh supervision); refused for plugins disabled by config",
+			Tags: []string{"plugins"}, RespRef: "PluginMutated"},
+		{Method: "POST", Path: "/api/v1/plugins/{id}/token", Summary: "Rotate the plugin's token (new token shown ONCE, old stops verifying; omitted scopes keep the current grant)",
+			Tags: []string{"plugins"}, BodyRef: "PluginTokenRotate", RespRef: "PluginRotated"},
+		{Method: "DELETE", Path: "/api/v1/plugins/{id}/token", Summary: "Revoke the plugin's live token (verification fails from now on; the registration row is removed)",
+			Tags: []string{"plugins"}, RespRef: "PluginMutated"},
+		{Method: "DELETE", Path: "/api/v1/plugins/{id}", Summary: "Unregister: revoke the token and disable a loaded plugin (the manifest stays discovered; re-register or enable brings it back)",
+			Tags: []string{"plugins"}, RespRef: "PluginUnregistered"},
+
 		// observability (spec 11): admin status detail; /metrics, /healthz and
 		// /readyz live outside /api/v1 (Prometheus/kube conventions) and are
 		// therefore not part of this versioned table.
@@ -487,6 +513,58 @@ func buildSchemas() map[string]any {
 			"message": str("human-readable message"), "guidance": str("how to fix it (when known)"),
 			"batchId": str("quarantine batch on 409 testrun-closed"),
 		}, "status", "error", "message"),
+		"PluginRegister": obj("Register/rotate a plugin (the token binds id + scopes; at most one live token per id)", map[string]any{
+			"id":     str("plugin id (manifest grammar, e.g. testorama.hello)"),
+			"scopes": arr(str("granted scope: resource:action, read:* or * (god-scope wildcards rejected at mint)")),
+			"dir":    str("optional manifest dir — absolute, INSIDE the configured plugin root; validated, never started by this call"),
+		}, "id", "scopes"),
+		"PluginRegistered": obj("Registration result — the raw token exists exactly once, in THIS response", map[string]any{
+			"id": str("plugin id"), "scopes": arr(str("granted scopes")),
+			"rotated":   boo("true when a previous token existed and was invalidated"),
+			"issued_at": str("RFC3339"), "token": str("torp_… — store it now; it is never shown or stored again"),
+		}, "id", "token"),
+		"PluginList": obj("Plugin list/status (host lifecycle merged with registrations)", map[string]any{
+			"data": arr(ref("PluginStatus")),
+		}),
+		"PluginStatus": obj("One plugin's admin status (raw tokens and digests never appear)", map[string]any{
+			"id": str("plugin id"), "name": str("manifest name"), "version": str("plugin semver"),
+			"api": str("manifest api range"), "state": str("loaded | starting | running | restarting | disabled | stopped | unloaded (registered, no process)"),
+			"enabled": boo("enabled by plugins.yaml"), "capabilities": arr(str("declared capability")),
+			"restarts": num("crash recoveries since host start"), "last_error": str("most recent failure detail"),
+			"digest_pin": str("plugins.yaml entrypoint pin (sha256:<hex>; absent = unpinned)"),
+			"dispatch": obj("transform-dispatcher dead-letter accounting", map[string]any{
+				"pending": num("admitted, not yet completed jobs"), "dropped": num("jobs dead-lettered at admission"),
+			}),
+			"health": obj("last health.check view (heartbeat fan-out or explicit probe)", map[string]any{
+				"status": str("ok | degraded | unreachable"), "detail": str("plugin-provided detail"), "at": str("RFC3339"),
+			}),
+			"token": obj("registration binding", map[string]any{
+				"scopes": arr(str("granted scopes")), "issued_at": str("RFC3339"),
+				"issued_by": str("admin principal that minted"), "last_used_at": str("RFC3339; absent = never verified"),
+			}),
+		}),
+		"PluginHealth": obj("Live health.check result", map[string]any{
+			"status": str("plugin-reported status, e.g. ok"), "detail": str("plugin-reported detail"),
+		}),
+		"PluginMutated": obj("Admin mutation result", map[string]any{
+			"id": str("plugin id"), "state": str("resulting state (disabled | starting)"),
+			"revoked": boo("token revoked (token routes)"),
+		}),
+		"PluginRotated": obj("Rotation result — the raw token exists exactly once, in THIS response", map[string]any{
+			"id": str("plugin id"), "scopes": arr(str("granted scopes")), "token": str("torp_… — store it now; it is never shown or stored again"),
+		}, "id", "token"),
+		"PluginUnregistered": obj("Unregister result", map[string]any{
+			"id": str("plugin id"), "revoked": boo("token revoked"), "disabled": boo("process stopped"),
+		}),
+		"PluginTokenRotate": obj("Rotate body (omitted scopes keep the current grant)", map[string]any{
+			"scopes": arr(str("new scope set; omit to keep the current grant")),
+		}),
+		"PluginTokenVerify": obj("Verify body", map[string]any{
+			"token": str("torp_… to resolve"),
+		}, "token"),
+		"PluginVerified": obj("Verification result", map[string]any{
+			"id": str("bound plugin id"), "scopes": arr(str("granted scopes")), "issued_at": str("RFC3339"),
+		}),
 		"TestRun": obj("TestRun view", testRunProps),
 		"TestRunDetail": obj("TestRun + public properties + report ref", map[string]any{
 			"properties": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},

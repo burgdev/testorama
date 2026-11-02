@@ -210,6 +210,22 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"tracker", "read"}, KindProject, proj("trackers", "{name}", "jobs")),
 		sp(http.MethodPost, Scope{}, KindPublic, "api", "v1", "trackers", "{name}", "webhook"),
 
+		// plugin registration/admin surface (add-plugin-system slice 2b):
+		// plugins is an ADMIN resource in the role table — read:* never
+		// unlocks it (registration MINTS credentials; the viewer wildcard
+		// must not reach token lifecycle any more than it reaches keys).
+		// Writes carry plugins:write, reads an explicit plugins:read key.
+		sp(http.MethodPost, Scope{"plugins", "write"}, KindGlobal, "api", "v1", "plugins"),
+		sp(http.MethodGet, Scope{"plugins", "read"}, KindGlobal, "api", "v1", "plugins"),
+		sp(http.MethodPost, Scope{"plugins", "write"}, KindGlobal, "api", "v1", "plugins", "verify"),
+		sp(http.MethodGet, Scope{"plugins", "read"}, KindGlobal, "api", "v1", "plugins", pID),
+		sp(http.MethodGet, Scope{"plugins", "read"}, KindGlobal, "api", "v1", "plugins", pID, "health"),
+		sp(http.MethodPost, Scope{"plugins", "write"}, KindGlobal, "api", "v1", "plugins", pID, "disable"),
+		sp(http.MethodPost, Scope{"plugins", "write"}, KindGlobal, "api", "v1", "plugins", pID, "enable"),
+		sp(http.MethodPost, Scope{"plugins", "write"}, KindGlobal, "api", "v1", "plugins", pID, "token"),
+		sp(http.MethodDelete, Scope{"plugins", "write"}, KindGlobal, "api", "v1", "plugins", pID, "token"),
+		sp(http.MethodDelete, Scope{"plugins", "write"}, KindGlobal, "api", "v1", "plugins", pID),
+
 		// observability surface (spec 11) — admin detail; /metrics and the
 		// health probes live OUTSIDE /api/v1 and auth there is scrape-token
 		// or admin-token only (never a project-scoped key).
