@@ -25,6 +25,13 @@ against the current `main` binary. Start with the
 
 - [Configure the server](configure-server.md) — every `TESTORAMA_*` env knob:
   name, default, effect (DB, storage, upload limits, disk cap)
+- [Configure link templates](link-templates.md) — `{namespace.key}`
+  placeholders over run properties, template variables, and prefill
+  links for trackers; locked `links.yaml` layer + API rows
+- [Connect issue trackers](trackers.md) — GitHub Issues and Jira:
+- [Dogfooding Testorama](dogfood.md) — run our own tests through the product, and the real-format drift guard
+  defect → issue creation, two-way sync, signature-verified webhooks,
+  async queue with visible failures
 - [Back up and restore](backup-restore.md) — state snapshots
   (`meta/{project}/state-v{n}.json`), the debounced snapshot job, and the
   full disaster-recovery path: fresh DB → migrate → re-ingest raw →

@@ -77,3 +77,24 @@ collapsible tree view driven by it, with flat mode as a toggle.
 - **WHEN** an attachment is opened from the pane's Attachments tab
 - **THEN** it renders through the served attachment mount with the
   correct content type
+
+### Requirement: Extensible detail surfaces
+
+The pane's attachment rendering MUST dispatch through a registry:
+attachments carrying metric refs (per the snapshot metrics block) MUST
+render an inline chart with a raw-data toggle; unknown types fall
+through to the default renderer. The History tab MUST offer
+label/env/param dimension filters (shared vocabulary with the filter
+builder and metrics) driving server-side result filtering.
+
+#### Scenario: Metric attachment renders as a chart
+
+- **WHEN** a `text/csv` attachment carries metric refs on its result
+- **THEN** the Attachments tab renders it as an inline chart with a
+  raw-data toggle, not raw text
+
+#### Scenario: History filtered by platform
+
+- **WHEN** the History tab filters `platform=android`
+- **THEN** only results with that label are listed, filtered
+  server-side

@@ -24,20 +24,22 @@ Allure-style tree grouping on our own surfaces.
   external-link button (opens `…/report/` with `target=_blank`);
   per-result links in the pane do the same for `…/results/{id}/report/`.
   No navigation away from the runs context.
-- **Detail layout parity (both panes)**: order = header/status →
-  properties → error → steps/body; properties rendered as the viewer
-  renders them (key + chip-styled values, count badges, two-column
-  grid, long values truncated with tooltip) — our stacked
-  uppercase-label list retires.
+- **Detail layout parity (both panes, reuse-first)**: order = header/status →
+  properties → error → steps/body; the pane is COMPOSED from
+  `@allurereport/web-components` (already a dependency — official Allure
+  design system) behind thin Vue adapters, replacing the hand-built
+  StepTree/property list/attachment widgets; custom Vue only where the
+  package has no counterpart. Properties render as the package renders
+  them (key + chip values, count badges).
 - **Per-pane scroll, again**: the run-detail page still grows one global
   scrollbar alongside the pane's; the body `overflow` model is pinned by
   a layout regression test (Playwright smoke from add-dogfood-tests
   slice B asserts no document-level scroll on run detail).
-- **Viewer brand theming**: the vendored Allure viewer mount gets
-  Testorama brand CSS variables (teal accent for selection/active
-  states, elevation canvas tokens, IBM Plex) injected via the existing
-  nonce'd shell — the viewer stops shipping Allure indigo. Failure-red
-  semantics stay Allure-true.
+- **Viewer brand theming**: both the pane and the vendored Allure
+  viewer mount get Testorama brand tokens by overriding the package's
+  own layer-2 CSS variables (brand.css already mirrors those blocks) —
+  the viewer stops shipping Allure indigo. Failure-red semantics stay
+  Allure-true.
 - **Attachment open fixed** in the custom pane's Attachments tab
   (currently broken for inline viewing) — attachment links route
   through the served attachment mount with correct content types.

@@ -46,3 +46,4 @@ examples/python/.ruff_cache/
 # stray runtime artifacts
 /health.json
 /testorama
+/.dogfood/
