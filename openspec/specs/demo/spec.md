@@ -8,10 +8,10 @@ The repo SHALL contain `examples/python` (uv + pytest + allure-pytest) producing
 statuses (passed/failed/broken/skipped/flaky-with-retries), parameterized tests, and text,
 JSON, CSV, and PNG attachments, plus `just demo-*` targets that start the server, run the
 suite with live upload, finish the test run, and verify it is queryable — one command
-(`just demo-all`) from clean clone to finished testrun.
+(`just demo all`) from clean clone to finished testrun.
 
 #### Scenario: One-command demo
-- **WHEN** a user runs `just demo-all` on a fresh clone with uv installed
+- **WHEN** a user runs `just demo all` on a fresh clone with uv installed
 - **THEN** a local server starts, the suite runs with live upload via the agent, the test run
   finishes, and the printed counters match the pytest summary (pass+fail+skip counts)
 

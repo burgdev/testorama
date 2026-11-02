@@ -23,7 +23,7 @@ mutes, issue links) on infrastructure you own.
 
 - **[Run the demo suite](how-to/demo.md)**
 
-    One command — `just demo-all` — takes you from clean clone to a
+    One command — `just demo all` — takes you from clean clone to a
     finished, queryable test run using the bundled pytest example suite.
 
 </div>

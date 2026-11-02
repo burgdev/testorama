@@ -25,7 +25,7 @@ per docs/specs/09 tiers (single job is enough at this size).
 
 #### Scenario: PR triggers CI
 - **WHEN** a PR is opened
-- **THEN** CI runs `just ci` and blocks merge on failure
+- **THEN** CI runs `just check` and blocks merge on failure
 
 ### Requirement: Docs skeleton
 A Zensical site SHALL exist under `docs/` with Diátaxis top-level nav (tutorials, how-to,

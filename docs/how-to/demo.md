@@ -109,7 +109,7 @@ server is up (the `demo-serve` step leaves it running):
 $ curl -X PUT http://127.0.0.1:8080/api/v1/projects/demo/metrics/settings \
     -H 'Content-Type: application/json' \
     -d '{"mode": "auto", "dims": [{"key": "device", "class": "identity"}]}'
-$ just demo-live        # or demo-all for the full tour
+$ just demo live        # or demo-all for the full tour
 ```
 
 Then query the trend and the per-run summaries:
@@ -132,7 +132,7 @@ The flaky test draws from a session RNG (`random.random() < 0.3`). Set
 sequence — which makes the demo snapshot-stable:
 
 ```console
-$ DEMO_SEED=3 just demo-all      # strike on attempt 1, pass on the rerun
+$ DEMO_SEED=3 just demo all      # strike on attempt 1, pass on the rerun
 ```
 
 Any integer works; a non-integer fails the run with a clear message. With

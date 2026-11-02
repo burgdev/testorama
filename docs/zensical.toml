@@ -1,5 +1,5 @@
 # Testorama docs — native Zensical config
-# Build:   just docs-build  (uv run zensical build -f docs/zensical.toml --strict)
+# Build:   just docs build  (uv run zensical build -f docs/zensical.toml --strict)
 # Preview: just docs       (uv run zensical serve -f docs/zensical.toml)
 # Reference configs: maplibre/martin, mkdocstrings, beartype (zensical.toml on GitHub)
 
