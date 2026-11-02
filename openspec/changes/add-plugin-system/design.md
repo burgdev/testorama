@@ -110,3 +110,97 @@ docs and is exercised by the host test-suite to keep docs honest. Misbehaving te
 doubles live in `internal/plugin/testplugin` (modes: ok/wrongapi/crash/hang/garbage/
 exit/envdump). The old `internal/plugins` placeholder package (doc.go) is removed —
 superseded by `internal/plugin`.
+
+**Slice 2a decisions (plugin-host internals + ingest activation — recorded where the
+change's material defers).** In-package only: `internal/plugin` grew the dispatcher,
+heartbeat plumbing and registration-token primitives; `internal/ingest` grew the
+activation seam. NO server wiring (registration API, routes, 202 worker, audit sink,
+reload) — that stays slice 2b.
+
+**D-S2a.1 — Transform dispatcher: bounded admission at the SEAM, drop-not-block.**
+Spec 07's "inline under a shared per-batch budget; exceeding it moves the batch to the
+async worker" needs the 202 path (server wiring). Slice 2a ships the half that keeps
+slow plugins from ever wedging ingest: `plugin.TransformDispatcher` wraps the host's
+transform hooks in per-plugin lanes — ONE worker each (the subprocess wire serializes
+anyway), bounded waiting queue (default 8), and a global in-flight budget (default 32,
+memory guard: a job pins a full batch). Admission (global slot + queue slot) is bounded
+by EnqueueTimeout (250 ms default); a failed admission is a typed `ErrDropped` the
+EXISTING ingest fail policy decides — fail-open logs + transform_skipped, fail-closed
+409s the batch — the dispatcher itself stays policy-free. Once admitted, Apply waits
+for the job unconditionally: the worker mutates `results` in place, so returning on ctx
+cancellation would race the pipeline reading the same slice; the wait is bounded by the
+per-call budget the hook applies itself. Dead-letter accounting is counters per plugin
+(Pending/Dropped on PluginStatus) — drops are logged per occurrence but stay OUT of the
+audit trail (a stuck plugin drops continuously; the lifecycle trail must not flood).
+Stop closes admission, drains admitted jobs (bounded by DrainTimeout), then reaps
+workers. The persistent event DLQ (task 1.2) is unrelated and still open.
+
+Amendment (2a review): admission waits (up to 2× EnqueueTimeout) hold NO lock — queue
+sends are fenced against the lane-close by a dedicated RWMutex (read side per admit,
+write side at close), so one hot full lane never serializes other lanes' admits or the
+TransformHooks snapshot behind its waits (d.mu → h.mu order preserved). A Stop whose
+drain times out returns the deadline error and leaves a deferred reaper: jobs settle
+on their own per-call budgets, then the reaper closes the lanes, reaps the workers and
+marks teardown done — repeated Stops converge on that point instead of leaking blocked
+workers (the `for range` loops only exit on channel close). Also recorded: lanes PIN
+their worker hook at first sight — freshness comes from the hook's *pluginState
+indirection, and a 2b reload that recreates plugin states must rebuild lanes or it
+serves stale hooks.
+
+**D-S2a.2 — Ingest activation: live hook source per batch, zero overhead when off.**
+`ingest.PluginHooks` is a one-method interface (`TransformHooks()`, satisfied by both
+`*plugin.Host` and `*plugin.TransformDispatcher`); `Service.AttachPluginTransforms`
+gates activation, and `batchChain()` resolves the declared chain + adapted plugin hooks
+ONCE per batch — so the recorded transform_chain (testruns row) is exactly the chain
+that ran, and a plugin that came up late joins on the next batch. A disabled plugin
+exposes no hooks (spec 07), so post-breaker batches simply carry a shorter chain — no
+skip flag, no hang. Config gating is by construction: the (2b) server attaches a source
+only when plugins.enabled, and the source itself returns only running transform
+capability plugins; nil source = one nil-check of overhead. Plugin fail-policy strings
+are the same vocabulary as ingest.Policy (fail-open/fail-closed) — the adapter is a
+plain type conversion, applyChain stays the single policy decision point. Metric
+extraction already rides its own post-store lane (5b) and is untouched.
+
+**D-S2a.3 — Registration tokens: `torp_` prefix, peppered digests, rotation = re-mint.**
+In-package primitives for 2b's API: `torp_<43 base62>` (≈256 bits, unbiased sampling —
+same entropy class as user keys, distinct prefix so the namespaces never mix at a
+verification boundary), stored as sha256(pepper||token) only, shown once. `Mint` for an
+existing id ROTATES (old token stops verifying — "tokens rotated on re-register"); at
+most one live token per id; `Verify` binds token→(id, scopes, issued-at) with
+shape-checked constant-shape lookups; `Revoke` per id. Scope grammar validated at
+mint: `resource:action`, `read:*`, `*` (mirrors the suite grammar; manifest `scopes:`
+stays shape-only per D-S1.5 — the registration binds, the manifest declares). The
+registry is storage-free (2b maps it onto the DB-backed store).
+
+Amendment (2a review): the plugin scope grammar is deliberately NARROWER than the
+user-key grammar — wildcards are mint-rejected god-scopes. `*` is valid only as a
+whole scope (the admin wildcard), and an action `*` only in the documented `read:*`
+form: `*:*`, `*:write` and `results:*` never mint. Rationale: `internal/auth`'s
+grammar admits wildcard parts because a user key is a per-project principal a human
+audits; a minted plugin token is an autonomous actor, so the cheap gate (mint, not
+verify) refuses anything wider than the three documented forms. ValidPluginTokenFormat
+also indexes bytes, not runes (no multibyte low-byte truncation).
+
+**D-S2a.4 — Heartbeat: opt-in fan-out, ≥1 s cadence, rides the normal call path.**
+`Host.StartHeartbeats(ctx, interval)` (default 30 s, clamped ≥1 s) probes every RUNNING
+plugin per tick (once at start too), records LastHealth/LastHealthAt on PluginStatus
+(same surface explicit `Health` calls feed now) and writes one `plugin.heartbeat` audit
+row per probe — bounded frequency by construction. OFF BY DEFAULT: nothing starts it;
+2b's server owns the config key. Probe failures ride callHook (their timeouts feed the
+hang streak — a plugin that only hangs on health checks still reaches the breaker) and
+audit as `health.check failed: …`. The loop joins the host WaitGroup and exits on ctx
+cancel or host Stop; a second StartHeartbeats is refused with a warning. The loop's
+WaitGroup entry is added under the same mutex section that observes !stopped (a
+concurrent Stop's Wait can never race a late Add, so no heartbeat goroutine outlives
+the host to audit into it), and a plugin that goes non-running between a tick's
+snapshot and its probe is re-checked before the failure row is audited (no spurious
+"not running" rows). `noteHealth` records the view only — no separate health-streak
+gate: probe failures already feed the hang streak through callHook, a second softer
+streak would duplicate the breaker with weaker signal (2a review: the dead bool param
+was removed).
+
+**D-S2a.5 — Breaker disable now detaches the process.** `pluginState.disable()` clears
+the attached proc: the kill is already in flight when the breaker opens, and a caller in
+that window must see the state-based `ErrCircuitOpen` refusal, not a proc-based
+`ErrPluginDead` race. (Found by the dispatcher tests; semantically "disabled" has
+always meant "no further calls on this process".)

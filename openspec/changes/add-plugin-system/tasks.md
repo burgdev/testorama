@@ -14,12 +14,36 @@ Slice 1 (plugin core — done, no server wiring):
 
 Slice 2 (server wiring — open):
 
+Slice 2a (plugin-host internals + ingest activation — done, in-package only;
+server wiring stays open below):
+
+- [x] 1.3a Transform dispatcher: per-plugin bounded queues, global in-flight
+      budget, fail-policy honored at the existing ingest seam (drop = typed
+      ErrDropped → fail-open skip / fail-closed 409), dead-letter accounting
+      (Pending/Dropped on Statuses), graceful drain — `internal/plugin/dispatch.go`
+- [x] 1.3b Ingest activation: `ingest.PluginHooks` source + adapter, chain
+      resolved once per batch (recorded chain = executed chain), zero overhead
+      when no source attached; e2e: hello plugin labels fixture batches,
+      hung-plugin batches never block (fail-open marks / fail-closed 409) —
+      `internal/ingest/pluginhooks.go`, tests incl. examples/plugins/hello
+- [x] 1.1a Registration token primitives: torp_ mint/verify/rotate/revoke,
+      peppered digests, identity+scope binding — `internal/plugin/token.go`
+      (routes/admin API stay in 1.1)
+- [x] 1.1b Heartbeat plumbing: `Host.StartHeartbeats` fan-out (opt-in, ≥1 s
+      cadence) feeding LastHealth on Statuses + `plugin.heartbeat` audit rows,
+      breaker-fed probe failures — `internal/plugin/heartbeat.go` (config key
+      + server start stay in 1.1)
+
+Still open (slice 2b — server wiring):
+
 - [ ] 1.1 Registration API + tokens (rotate on re-register) + digests admin + periodic
       health heartbeat; wire audit sink to the server audit writer; reload integration
+      (consumes 1.1a/1.1b primitives)
 - [ ] 1.2 Event dispatcher (outbox consumer → webhooks, retries, DLQ) + redelivery
       admin API
-- [ ] 1.3 Transform activation in ingest: budget, async worker (202 path), fail
-      policies, chain record (adapt plugin.Transform → ingest.Transform)
+- [ ] 1.3 Transform activation, remainder: budget-shared inline calls + async worker
+      (202 path), chain record for the async lane (the bounded dispatcher half and the
+      inline seam shipped in 1.3a/1.3b)
 - [ ] 1.4 Schedules runner; render hooks (sidecar locus; CI-fetch contract
       documented); WASM/in-proc lane interface stubs (reserved)
 

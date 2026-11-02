@@ -123,3 +123,54 @@ pathspec commit; 142/142 web):
       scrollLaw.spec updated, useTheme.spec new. Visual: dark + light
       + narrow-modal verified against the demo server (screenshots in
       _work/pane-*.png).
+
+## Report styles (D0.4, this lane)
+
+- [x] 3.1 Style routing (routes_reports.go): /report/testorama/ (SPA
+      shell at the style root + data files below it), /report/awesome/
+      (the pre-namespace mount relocated — data files + augmentation
+      hook unchanged), base /report/ = artifact takeover else the
+      testorama style SERVED DIRECTLY (no redirect), /report/compare/
+      (SPA shell), unknown style 404 naming the namespace; traversal
+      guard hoisted before style dispatch; takeover sub-paths still 404
+      naming the snapshot
+- [x] 3.2 Style e2e (it_report_styles_test.go): routing matrix (testorama
+      vs awesome vs base-direct vs compare vs unknown), SPA-shell CSP
+      contract identical to GET /, data files byte-identical under both
+      styles, guard covers the namespace; it_reports_test.go +
+      it_report_negotiation_test.go relocated onto /report/awesome/ with
+      takeover-precedence additions
+- [x] 3.3 Stage groups in the data: staged steps carrier in the stored
+      raw steps JSON ({testStage, beforeStages, afterStages}) — synthesis
+      splits it into steps/setup/teardown (classic arrays byte-identical,
+      pinned); summary widget carries the testorama project block (the
+      style view's boot resolution — deep-route mounts have no :project
+      param); unit tests (synthesize_stages_test.go)
+- [x] 3.4 Demo suite produces stages: conftest folds allure-pytest
+      containers into each child result (staged carrier + stage
+      attachment refs at result level); dashboard_session fixture on
+      test_cart_export_csv = the stage-rich demo result
+- [x] 3.5 ReportStyleView: tree sidebar (group_by picker
+      suite/behaviors/package/custom label, lazy nodes, verdict mix) +
+      results list + composed detail; hash semantics (no hash / #rid
+      fetch-by-id / ?layout=single#rid); embedded dialog mode (props
+      override URL semantics, no location writes); routes +
+      reportStyles.ts single source of truth
+- [x] 3.6 ComposedResultDetail tabs: Overview (all three stage groups as
+      first-class sections) / History (case history API server-side +
+      status filter chips + D6 dimension chips as context) / Retries /
+      Metrics (MetricPlot per ref + case-metrics link) / Attachments
+      (result + stage/step-nested, deduped, inline open)
+- [x] 3.7 One implementation, three mounts: ReportDialog body =
+      ReportStyleView (full layout for run-level open, single layout +
+      preselected result for pane expand); pane/dialog/standalone share
+      the composed components; the dialog iframe retires (ReportViewer
+      survives on the compare page)
+- [x] 3.8 Compare page: /report/compare/ two frames on one #rid (dev
+      parity tool, not in product nav)
+- [x] 3.9 Web specs: reportStyleView.spec (hash semantics, layouts,
+      embedded mode, compare frames, URL lib) 8/8; composedResultDetail
+      extended (stage groups, tabs, history server-side + chips,
+      metrics tab, attachments dedupe) 16/16; reportDialog/resultViewerPane/
+      scrollLaw updated to the new contracts — 154/154 web
+- [x] 3.10 Docs: report-styles how-to + nav + index entry
