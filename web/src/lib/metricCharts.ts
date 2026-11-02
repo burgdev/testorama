@@ -8,9 +8,11 @@
  * metric names, dim values and group keys are user input, and ECharts
  * renders tooltips as HTML by default. The sanitize pass therefore:
  *
- *   1. forces tooltip.renderMode 'richText' — the ONLY HTML sink in an
- *      ECharts option tree (functions cannot arrive via JSON, canvas text
- *      is inert), so user-controlled strings can never execute;
+ *   1. forces tooltip.renderMode 'richText' — on EVERY tooltip in the
+ *      option tree (top-level, per-series, axisPointer), the ONLY HTML
+ *      sink in an ECharts option tree (functions cannot arrive via JSON,
+ *      canvas text is inert), so user-controlled strings can never
+ *      execute;
  *   2. strips angle brackets from every string WE inject from API data
  *      (series names, group keys, category values) — defense in depth for
  *      any future html-mode sink;
@@ -82,19 +84,46 @@ function walk(v: unknown, path: string[]): JsonSafe {
 }
 
 /**
- * The HTML-sink closure: tooltips render as richText (canvas), never as
- * HTML — with functions impossible via JSON there is no remaining path
- * for user strings to execute at render time. Also confines tooltips to
- * the chart box (embed iframes are small).
+ * The HTML-sink closure — DEEP (metric-s2 review F1): richText+confine is
+ * forced on EVERY tooltip object the walk finds, not just the top-level
+ * one. ECharts allows a per-series `tooltip` (and one nested under an
+ * `axisPointer` block); resting on the two environment facts — (a) only
+ * the registered feature subset can reach an HTML-mode sink, (b) our own
+ * templates always emit richText — is no longer load-bearing: any stored
+ * pref or future re-vendor that reintroduces a nested HTML tooltip is
+ * hardened here anyway. Tooltips render as richText (canvas), never HTML,
+ * and are confined to the chart box (embed iframes are small).
+ *
+ * Returns a rebuilt tree (input is not mutated); JSON-safe trees only —
+ * sanitizeOption's walk guarantees that for stored prefs.
  */
 export function hardenTooltip(option: Record<string, unknown>): Record<string, unknown> {
-  const tooltip =
-    typeof option.tooltip === 'object' && option.tooltip !== null
-      ? { ...(option.tooltip as Record<string, unknown>) }
-      : {}
-  tooltip.renderMode = 'richText'
-  tooltip.confine = true
-  return { ...option, tooltip }
+  // SAFETY: hardenAll round-trips the tree shape it is given — a JSON
+  // object in yields a JSON object out, so the double assertion only
+  // re-frames the same value between the public API and JsonSafe types.
+  const out = hardenAll(option as unknown as JsonSafe) as unknown as Record<string, unknown>
+  if (!out.tooltip) out.tooltip = { renderMode: 'richText', confine: true }
+  return out
+}
+
+/** every object under a `tooltip` key — at ANY depth — comes back with
+ *  renderMode/confine forced; non-object tooltip values are replaced. */
+function hardenAll(node: JsonSafe): JsonSafe {
+  if (Array.isArray(node)) return node.map(hardenAll)
+  if (typeof node !== 'object' || node === null) return node
+  const out: Record<string, JsonSafe> = {}
+  for (const [k, v] of Object.entries(node)) {
+    out[k] = k === 'tooltip' ? hardenedTooltip(v) : hardenAll(v)
+  }
+  return out
+}
+
+function hardenedTooltip(v: JsonSafe): Record<string, JsonSafe> {
+  const t: Record<string, JsonSafe> =
+    typeof v === 'object' && v !== null && !Array.isArray(v) ? { ...v } : {}
+  t.renderMode = 'richText'
+  t.confine = true
+  return t
 }
 
 /** strips HTML-significant chars from strings injected from API data */

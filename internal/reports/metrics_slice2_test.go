@@ -182,6 +182,23 @@ func TestShellMetricsAugmentation(t *testing.T) {
 			t.Errorf("augmentation script missing %q", want)
 		}
 	}
+
+	// Bounds & staleness (metric-s2 review F5): the known-result registry
+	// is size-capped with FIFO eviction, and the data-tor-metrics marker
+	// is re-checked against the CURRENT rid (an in-place viewer patch for a
+	// different result tears the stale panel down instead of bailing).
+	for _, want := range []string{
+		"KNOWN_CAP",                                 // registry bound
+		"order.shift()",                             // FIFO eviction under the cap
+		"marked === rid",                            // marker re-checked vs current rid
+		"removeAttribute('data-tor-metrics')",       // stale marker cleared
+		"querySelector('[data-tor-metrics-panel]')", // stale panel removed
+		"ASSUMPTION: document.querySelector('h1')",  // h1 first-match documented
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("augmentation script missing F5 marker %q", want)
+		}
+	}
 	shimAt := strings.Index(page, "window.allure = window.allure || {};")
 	augAt := strings.Index(page, "__testoramaMetrics")
 	endAt := strings.Index(page, "</script>\n  <script src=")

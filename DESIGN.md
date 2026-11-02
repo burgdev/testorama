@@ -84,7 +84,7 @@ Same names as Allure's `semantic.scss`; v2 values (both themes bound in `brand.c
 | `--color-bg-primary` (panes, tables) | `#f6f8f8` | `#141b1b` |
 | `--color-bg-raised` (headers, lifted cards) | `#fcfdfd` | `#1b2424` |
 | `--color-bg-overlay` (menus, dialogs) | `#ffffff` | `#212c2c` |
-| `--color-text-primary` / `-secondary` / `-muted` | `#15201f` / `#46514f` / `#6b7675` | `#e8eeed` / `#aab4b3` / `#7c8887` |
+| `--color-text-primary` / `-secondary` / `-muted` | `#15201f` / `#46514f` / `#5f6b6a` | `#e8eeed` / `#aab4b3` / `#7c8887` |
 | `--color-border-subtle` / `-default` / `-strong` | `#e3e8e8` / `#cdd5d5` / `#aab5b5` | `#253030` / `#324040` / `#475858` |
 | `--color-link-text` (hover/active) | teal-600 (teal-700) | spring-500 (spring-400) |
 | `--color-focus-ring` | teal-600 | spring-500 |
@@ -136,7 +136,7 @@ brings real dev-tool character and excellent tabular figures
 
 ## Web components & the embedded viewer
 
-* `npm add @allurereport/web-components` in `web/`; `import "…/index.css"` for the var
+* `pnpm add @allurereport/web-components` in `web/` (pnpm workspace — see web/justfile); `import "…/index.css"` for the var
   system; register its custom elements for Vue (`compilerOptions.isCustomElement`).
   Prefer their status/chart components where they fit (visual continuity with reports).
 * **Embedded viewer branding**: the vendored Awesome shell gets a serve-time injected
@@ -163,6 +163,25 @@ Status vocabulary per spec 01: result `status`, test run `verdict` (derived), `l
 defect `state`. Status colors only ever mean status — never decorative; brand greens
 never mean status. `live` may use `spring` (brand moment, not a status). Charts use the
 categorical ramp for non-status series, status hues only for status series.
+
+### Shared status dialect (deliberate) + the four measured deviations
+
+The status palette is the **shared dialect of Allure reports** — we keep it Allure-true
+1:1 so a result means the same color here, in the embedded viewer, and in any local
+Allure report. Our own identity rides on teal (chrome/interaction) and type, never on
+status hue. Measured exceptions, all lightness-only (hue never moves):
+
+* `broken` → reddish salmon (lightness-distinct from failed — the decided v2 override).
+* Light `text-muted` `#5f6b6a` and light `skipped` text `#55647a`: AA 4.5 nudges (the
+  package values measured 4.40/3.97 and 4.46/4.03 on primary/canvas).
+* **Selection is neutral on dark** (`--tor-row-selected`): a spring-tinted selected row
+  on a failed result read "passed-ish" — selection is a UI state, not a verdict. Light
+  keeps the teal subtle tint.
+* **Dark chart-fills damp to ~75% alpha** (`--tor-seg-failed`/`-broken`): stacked red
+  segments on failing rows otherwise form a chroma wall; data recedes, never alarms.
+
+The teal-emphasis pass (add-ui-nav): nav active + empty-state verb links carry the
+accent; empty states stay muted copy over the mono watermark with ONE teal action.
 
 ## Iconography
 

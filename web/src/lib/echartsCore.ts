@@ -11,6 +11,12 @@
  *
  * Views import VChart from HERE, never from 'vue-echarts' directly — a
  * second import path would silently bypass the registration.
+ *
+ * REGISTERED (below) is the FROZEN registration set, exported for the
+ * pin test (tests/echartsCore.spec.ts, metric-s2 review F1): the render
+ * hardening in metricCharts.ts must not rest on "only what we register
+ * can render" — the set is asserted explicitly, and SVGRenderer must
+ * never join it (it would re-open the HTML/foreignObject surface).
  */
 import { use } from 'echarts/core'
 import { CustomChart, GaugeChart, LineChart } from 'echarts/charts'
@@ -24,7 +30,7 @@ import {
 import { CanvasRenderer } from 'echarts/renderers'
 import VChart from 'vue-echarts'
 
-use([
+const REGISTRATION = [
   LineChart,
   GaugeChart,
   CustomChart,
@@ -34,6 +40,12 @@ use([
   DataZoomComponent,
   DatasetComponent,
   CanvasRenderer,
-])
+]
+
+/** the exact feature set handed to use() — frozen so a stray mutation
+ *  cannot silently desync it from what the views render with. */
+export const REGISTERED: readonly unknown[] = Object.freeze([...REGISTRATION])
+
+use(REGISTRATION)
 
 export { VChart }

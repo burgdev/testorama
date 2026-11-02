@@ -145,7 +145,7 @@ describe('MetricHistoryPanel', () => {
     expect(strip.findAll('.strip-dot').length).toBe(2)
   })
 
-  it('deep links: name/from/dims/group_by from the URL drive the series query', async () => {
+  it('deep links: name/from/dims/group_by from the URL drive the series query, foreign keys survive the writes', async () => {
     apiMock.mockImplementation(async (path: string) => {
       if (path.endsWith('/metrics')) return { data: registry }
       if (path.includes('/metrics/series')) {
@@ -154,13 +154,25 @@ describe('MetricHistoryPanel', () => {
       if (path.includes('/chart')) return chartView
       throw new Error('unexpected fetch ' + path)
     })
-    const { router } = await mountPanel({ name: 'battery_v', from: '7d', group_by: 'label.env' }, { caseId: 'case-1' })
+    // metric-s2 F4: the case view mounts this panel under ?tab=metrics —
+    // the panel's router.replace writes must carry foreign query keys
+    // along (wiping `tab` would bounce the view back to Overview).
+    const { router } = await mountPanel(
+      { name: 'battery_v', from: '7d', group_by: 'label.env', tab: 'metrics', anchor: 'row-7' },
+      { caseId: 'case-1' },
+    )
     await flushPromises()
     const seriesCall = apiMock.mock.calls.find((c) => String(c[0]).includes('/metrics/series'))!
     const url = String(seriesCall[0])
     expect(url).toContain('name=battery_v')
     expect(url).toContain('group_by=label.env')
-    expect(router.currentRoute.value.query).toEqual({ name: 'battery_v', from: '7d', group_by: 'label.env' })
+    expect(router.currentRoute.value.query).toEqual({
+      name: 'battery_v',
+      from: '7d',
+      group_by: 'label.env',
+      tab: 'metrics', // foreign key survives the panel's URL writes
+      anchor: 'row-7', // so does any other non-metric key
+    })
   })
 
   it('dims multi-select options come from the observed series points', async () => {

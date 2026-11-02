@@ -10,5 +10,10 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['tests/**/*.spec.ts'],
+    // 5s defaults flake on loaded machines and CI-class runners (the
+    // view mounts pull naive-ui + the router; the Go side carries the
+    // same fix as -timeout 20m — see the root justfile's test recipe).
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
   },
 })

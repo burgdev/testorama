@@ -63,7 +63,14 @@ interface MetricHistory {
 }
 const metricHistory = ref<MetricHistory[]>([])
 
+// Seq guard mirroring the detail-load one (metric-s2 review F2): the
+// series fetches are fire-and-forget Promise.alls — without a sequence
+// check, a slow fetch for result A would land after the pane switched to
+// result B and overwrite B's sparklines with A's history.
+let mseq = 0
+
 async function loadMetrics(tor: ResultDetail['testorama']) {
+  const mySeq = ++mseq
   if (!tor?.metrics?.length) {
     metricHistory.value = []
     return
@@ -89,6 +96,7 @@ async function loadMetrics(tor: ResultDetail['testorama']) {
       }
     }),
   )
+  if (mySeq !== mseq) return // superseded by a newer result's metrics
   metricHistory.value = results
 }
 
@@ -144,6 +152,7 @@ watch(
 )
 onBeforeUnmount(() => {
   dseq++
+  mseq++
 })
 
 function retry() {

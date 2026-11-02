@@ -103,6 +103,68 @@ describe('ResultReportPane metrics', () => {
     expect(link.attributes('href')).toContain('/projects/demo/testcases/case-9/metrics')
   })
 
+  it('a slow metrics fetch for result A must not overwrite result B (seq guard, metric-s2 F2)', async () => {
+    let releaseA: (() => void) = () => {}
+    const gateA = new Promise<void>((resolve) => {
+      releaseA = resolve
+    })
+    const detailFor = (caseId: string, rid: string) => ({
+      ...detail(),
+      id: rid,
+      testorama: { project: 'demo', caseId, metrics: [{ name: 'boot_ms', unit: 'ms', type: 'number' }] },
+    })
+    const seriesFor = (v: number, rid: string) => ({
+      data: {
+        metric: { name: 'boot_ms', type: 'number', points: 1 },
+        series: [{ group: '', points: [{ capturedAt: 10, value: v, unit: 'ms', caseId: 'c', testrunId: 'r', resultId: rid }] }],
+        runs: null,
+        total: 1,
+      },
+    })
+    apiMock.mockImplementation(async (...args: unknown[]) => {
+      const path = String(args[0] ?? 'NO-PATH')
+      if (args[0] === undefined) return { data: [] }
+      if (path.includes('test-results/res-1')) return detailFor('case-A', 'res-1')
+      if (path.includes('test-results/res-2')) return detailFor('case-B', 'res-2')
+      if (path.includes('/attachments')) return { data: [] }
+      if (path.includes('/metrics/series')) {
+        if (path.includes('case=case-A')) {
+          await gateA // result A's series fetch stalls (slow network)
+          return seriesFor(1111, 'res-1')
+        }
+        return seriesFor(222, 'res-2') // result B's fetch is fast
+      }
+      throw new Error('unexpected fetch ' + path)
+    })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(ResultReportPane, {
+      props: { project: 'demo', testrunId: 'run-1', result, reportMode: 'embedded' },
+      global: { plugins: [pinia, testRouter()] },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="metric-spark-boot_ms"]').exists()).toBe(false) // A still stalled
+
+    // switch to result B: its detail + fast series land while A's fetch stalls.
+    // SAFETY: cast is types-only — @vue/test-utils' setProps signature types
+    // against raw VNode props and misses script-setup component props
+    // (known upstream gap); at runtime the key reaches props.result.
+    const resultB = { ...result, id: 'res-2' }
+    await wrapper.setProps({ result: resultB } as never)
+    await flushPromises()
+    const spark = wrapper.find('[data-testid="metric-spark-boot_ms"]')
+    expect(spark.exists()).toBe(true)
+    expect(spark.text()).toContain('222') // B's series rendered
+
+    // A's stalled fetch finally resolves — it must NOT overwrite B
+    releaseA()
+    await flushPromises()
+    await flushPromises()
+    const sparkAfter = wrapper.find('[data-testid="metric-spark-boot_ms"]')
+    expect(sparkAfter.text()).toContain('222')
+    expect(sparkAfter.text()).not.toContain('1,111')
+  })
+
   it('no testorama block → no metrics section (ordinary results stay lean)', async () => {
     apiMock.mockImplementation(async (...args: unknown[]) => {
       const path = String(args[0] ?? 'NO-PATH')

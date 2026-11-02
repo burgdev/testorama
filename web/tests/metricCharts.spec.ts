@@ -36,6 +36,31 @@ describe('sanitizeOption (function-safe subset at load)', () => {
     expect((out.tooltip as Record<string, unknown>).confine).toBe(true)
   })
 
+  it('forces richText + confine on EVERY tooltip in the tree — per-series and axisPointer (metric-s2 F1)', () => {
+    const stored = {
+      tooltip: { trigger: 'axis', renderMode: 'html' },
+      axisPointer: { tooltip: { renderMode: 'html', confine: false } },
+      series: [
+        { type: 'line', tooltip: { renderMode: 'html', confine: false, extra: 1 } },
+        { type: 'line', tooltip: 'bogus-string' },
+      ],
+    }
+    const out = sanitizeOption(stored)
+    expect((out.tooltip as Record<string, unknown>).renderMode).toBe('richText')
+    const ap = (out.axisPointer as Record<string, unknown>).tooltip as Record<string, unknown>
+    expect(ap.renderMode).toBe('richText')
+    expect(ap.confine).toBe(true)
+    const series = out.series as Record<string, unknown>[]
+    const s0 = series[0].tooltip as Record<string, unknown>
+    expect(s0.renderMode).toBe('richText')
+    expect(s0.confine).toBe(true)
+    expect(s0.extra).toBe(1) // sibling keys preserved, not just replaced
+    // a non-object tooltip value is replaced wholesale by the hardened one
+    expect(series[1].tooltip).toEqual({ renderMode: 'richText', confine: true })
+    // the stored input is not mutated (hardenTooltip returns a rebuilt tree)
+    expect(((stored.series as Record<string, unknown>[])[0].tooltip as Record<string, unknown>).renderMode).toBe('html')
+  })
+
   it('hardenTooltip works on an option without a tooltip block', () => {
     const out = hardenTooltip({ series: [] })
     expect((out.tooltip as Record<string, unknown>).renderMode).toBe('richText')
@@ -110,6 +135,28 @@ describe('composeOption', () => {
     const series = out.series as Record<string, unknown>[]
     expect(series[0].type).toBe('gauge')
     expect(series[0].data).toEqual([{ value: 1234, name: 'boot_ms' }])
+  })
+
+  it('gauge axis scales to the observed magnitude when no max is stored (metric-s2 F3)', () => {
+    const out = composeOption({
+      base: { series: [{ type: 'gauge', name: 'boot_ms' }] },
+      metric: { name: 'boot_ms', type: 'number', scalar: true, unit: 'ms' },
+      groups: pts([[1000, 900], [2000, 1234]]),
+    })
+    // 1234 observed → ceil(1234 * 1.2 / 1000) * 1000 = 2000: the dial spans
+    // the value instead of pinning it against a default 0-100 scale
+    const series = out.series as Record<string, unknown>[]
+    expect(series[0].max).toBe(2000)
+    expect(series[0].min).toBeUndefined() // magnitude scaling adds no stored min
+  })
+
+  it('gauge with a stored max keeps the user domain (override wins)', () => {
+    const out = composeOption({
+      base: { series: [{ type: 'gauge', name: 'boot_ms', max: 5000 }] },
+      metric: { name: 'boot_ms', type: 'number', scalar: true },
+      groups: pts([[1000, 1234]]),
+    })
+    expect((out.series as Record<string, unknown>[])[0].max).toBe(5000)
   })
 
   it('state → custom timeline lanes with runtime renderItem', () => {

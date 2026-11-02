@@ -30,3 +30,34 @@ jobs:
         working-directory: sdk/go
       - name: build
         run: go build -o bin/testorama ./cmd/testorama
+
+  # Web workspace gates (npm -> pnpm migration): runs the same recipes
+  # developers run — `just web install` + `just web test` (pnpm pinned by
+  # web/package.json "packageManager"; web/pnpm-lock.yaml, frozen installs).
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+        with:
+          version: 10.28.2
+          run_install: false
+      # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install just (dispatcher entry)
+        run: >-
+          curl -fsSL
+          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          | sudo tar xz -C /usr/local/bin just
+      - name: web install (frozen lockfile)
+        run: just web install
+      - name: web gates (type-check, vitest, eslint)
+        run: just web test

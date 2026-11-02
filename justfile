@@ -37,7 +37,7 @@ check what="" *rest:
         vet)       exec just vet ;;
         test)      exec just test ;;
         e2e)       exec just e2e ;;
-        web)       exec just web-test ;;
+        web)       exec just _web-test ;;
         docs)      exec just _docs-build ;;
         *) echo "usage: just check [fast PKG|full|committed|fmt|lint|vet|test|e2e|web|docs]" >&2; exit 2 ;;
     esac
@@ -62,11 +62,11 @@ _build-dev:
 web what="" *rest:
     #!/usr/bin/env bash
     case "{{what}}" in
-        ""|build)  exec just web-build ;;
-        install)   exec just web-install ;;
-        test)      exec just web-test ;;
-        dev)       exec just web-dev ;;
-        seed)      exec just web-demo-seed ;;
+        ""|build)  exec just _web-build ;;
+        install)   exec just _web-install ;;
+        test)      exec just _web-test ;;
+        dev)       exec just _web-dev ;;
+        seed)      exec just _web-demo-seed ;;
         *) echo "usage: just web [install|build|test|dev|seed]" >&2; exit 2 ;;
     esac
 
@@ -132,8 +132,8 @@ _fast PKG="./...":
 # docs + the committed-tree check.
 [group('verify')]
 _ci-full: _ci
-    just web-test
-    just web-build
+    just _web-test
+    just _web-build
     just _docs-build
     just _check-committed
 
@@ -581,20 +581,20 @@ release *args:
 # pnpm (pinned via web/package.json "packageManager" — corepack resolves
 # it); frozen lockfile, same discipline as go.mod/go.sum.
 [group('web')]
-web-install:
+_web-install:
     cd web && pnpm install --frozen-lockfile
 
 # Build the SPA (vue-tsc type-check + vite build), embed it, and rebuild
 # the binary so bin/testorama serves the dashboard at /.
 [group('web')]
-web-build:
+_web-build:
     cd web && pnpm install --frozen-lockfile && pnpm run build && bash scripts/gen-embed.sh
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
     @echo "web-build: UI embedded — serve it: ./bin/testorama serve (dashboard at /)"
 
 # Web workspace gates: type-check, unit tests (vitest), lint.
 [group('web')]
-web-test:
+_web-test:
     cd web && pnpm run check && pnpm run test && pnpm run lint
 
 # Dev loop: demo server (auth=none loopback, .demo state — same one
@@ -602,7 +602,7 @@ web-test:
 # proxying /api, /files and /testruns to the Go server.
 # DEMO_PORT= selects the backend port (default 8080).
 [group('web')]
-web-dev: _demo-serve
+_web-dev: _demo-serve
     @echo "web-dev: SPA on http://127.0.0.1:5173 (HMR, proxies /api to {{demo_base}})"
     cd web && TOR_API_TARGET={{demo_base}} pnpm run dev
 
@@ -610,7 +610,7 @@ web-dev: _demo-serve
 # (idempotent; `bash web/scripts/demo-seed.sh reset` wipes .demo first —
 # openspec add-ui-shell). Live lanes are seeded seconds old, never finished.
 [group('web')]
-web-demo-seed:
+_web-demo-seed:
     bash web/scripts/demo-seed.sh
 
 ### dogfood ### — Testorama tests itself with real allure-go output

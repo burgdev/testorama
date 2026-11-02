@@ -1,0 +1,43 @@
+# testorama web workspace — pnpm recipes (npm -> pnpm migration).
+# The pnpm version is PINNED by the packageManager field in package.json
+# (pnpm@10.28.2): corepack resolves it (`corepack enable` once per
+# machine) or install pnpm 10.x directly. Lockfile discipline matches the
+# Go modules one: installs are --frozen-lockfile — CI and clean checkouts
+# never re-resolve; bump deps by editing package.json and running a bare
+# `pnpm install` to refresh pnpm-lock.yaml.
+# Invoked from the repo root as `just -d web <recipe>` (the root justfile's
+# web-* recipes wrap these) or directly inside web/.
+
+default: check
+
+# Install dependencies (node_modules/, gitignored). Frozen: fails loudly
+# when pnpm-lock.yaml is out of sync with package.json — never mutates it.
+install:
+    pnpm install --frozen-lockfile
+
+# Dev server: Vite HMR on :5173 proxying /api,/files,/testruns to the
+# Go backend (set TOR_API_TARGET — the root `just web-dev` wires the
+# demo server).
+dev:
+    pnpm run dev
+
+# Production build: vue-tsc type-check + vite build -> dist/ (embedded
+# into the binary by the root `just web-build`).
+build:
+    pnpm run build
+
+# Type-check only (vue-tsc -b).
+check:
+    pnpm run check
+
+# Unit tests (vitest, jsdom — one shot).
+test:
+    pnpm run test
+
+# Unit tests in watch mode.
+test-watch:
+    pnpm run test:watch
+
+# ESLint (flat config, eslint.config.js).
+lint:
+    pnpm run lint

@@ -100,12 +100,22 @@ func ShellHTML(o ShellOptions) []byte {
 // inject under the result header. DOM anchoring uses the result view's
 // H1 (stable across re-vendors; the CSS-module class hashes are not) and
 // re-injects after viewer re-renders (idempotent, MutationObserver-driven).
+//
+// Bounds & staleness (metric-s2 review F5): the known-result registry is
+// SIZE-CAPPED (FIFO eviction — a long viewer session must not pin every
+// fetched detail forever), the data-tor-metrics marker is re-checked
+// against the CURRENT rid on every inject pass (an in-place viewer patch
+// that reuses the same host node for a different result swaps the panel,
+// never leaves result A's series under result B), and the h1 anchoring
+// assumption is documented at the querySelector call.
 const metricsAugmentJS = `window.allure = window.allure || {};
 (function () {
   'use strict';
   if (window.__testoramaMetrics) return;
   window.__testoramaMetrics = true;
   var known = {}; // result id -> testorama block {project, caseId, metrics[]}
+  var order = []; // insertion order of the known keys (FIFO eviction)
+  var KNOWN_CAP = 24; // bound: a session browses handfuls of results, not all
   var lastRid = null;
 
   function record(rid, text) {
@@ -113,6 +123,10 @@ const metricsAugmentJS = `window.allure = window.allure || {};
       var d = JSON.parse(text);
       var tor = d && d.testorama;
       if (!tor || !tor.project || !tor.caseId || !tor.metrics || !tor.metrics.length) return;
+      if (!Object.prototype.hasOwnProperty.call(known, rid)) {
+        order.push(rid);
+        if (order.length > KNOWN_CAP) delete known[order.shift()];
+      }
       known[rid] = tor;
       lastRid = rid;
       schedule();
@@ -166,10 +180,27 @@ const metricsAugmentJS = `window.allure = window.allure || {};
   function inject() {
     var rid = activeRid();
     if (!rid) return;
+    // ASSUMPTION: document.querySelector('h1') takes the FIRST h1 in the
+    // document — in the vendored result view that is the result-name
+    // header (the single-result mount renders exactly one; the choice is
+    // stable across re-vendors, unlike CSS-module class hashes). If a
+    // future viewer renders a different first h1, this fails safe: a
+    // wrong or missing anchor means no injection (the observer retries),
+    // never a metrics panel on the wrong result.
     var h1 = document.querySelector('h1');
     if (!h1) return; // result view not mounted — observer retries
     var host = h1.parentElement && h1.parentElement.parentElement;
-    if (!host || host.getAttribute('data-tor-metrics')) return;
+    if (!host) return;
+    var marked = host.getAttribute('data-tor-metrics');
+    if (marked === rid) return; // already injected for THIS result
+    if (marked) {
+      // stale panel: the viewer patched the SAME host node in place for a
+      // different result — tear the old one down before re-injecting, or
+      // result A's series would sit under result B's header.
+      var stale = host.querySelector('[data-tor-metrics-panel]');
+      if (stale) stale.remove();
+      host.removeAttribute('data-tor-metrics');
+    }
     var tor = known[rid];
     var base = '/projects/' + encodeURIComponent(tor.project) +
       '/testcases/' + encodeURIComponent(tor.caseId) + '/metrics';
