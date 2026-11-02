@@ -47,19 +47,25 @@ from the runs context.
 - **WHEN** a user opens a run's report and then closes the dialog
 - **THEN** the runs context (filters, selection, scroll) is unchanged
 
-### Requirement: One wrapped viewer at both zoom levels
+### Requirement: Hybrid report surfaces
 
-Both the report dialog and the per-test detail view MUST be the wrapped
-web-awesome viewer (dialog = full report; pane = its native single-test
-route). A hand-built test-detail pane MUST NOT remain. Section order and
-formatting are the viewer's own — parity is by construction.
+The report dialog MUST be the wrapped web-awesome viewer and MUST open
+in split view (docked beside the runs context) with a fullscreen
+toggle. The test-detail pane MUST be a custom view composed from
+`@allurereport/web-components` (no full-report boot per selection),
+rendering status header, properties, error, steps, and attachments via
+the package's components. The standalone `/report/` URL MUST carry the
+brand tokens in its served shell (no indigo without the SPA).
 
-#### Scenario: Same test, same layout
+#### Scenario: Pane is instant
 
-- **WHEN** the same result opens in the pane and in the report dialog
-- **THEN** both render through the identical viewer — same order,
-  properties format, and attachment behavior, including inline
-  attachment opening
+- **WHEN** a result row is selected
+- **THEN** the detail renders from one API fetch — no report boot
+
+#### Scenario: External viewer follows our colors
+
+- **WHEN** `/testruns/{id}/report/` is opened outside the SPA
+- **THEN** accents use the brand teal via the served shell's token block
 
 ### Requirement: Viewer brand theming
 

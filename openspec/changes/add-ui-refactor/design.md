@@ -29,27 +29,32 @@ imported.
 
 ## Decisions
 
-**D0 — ONE wrapped viewer, used at the highest level.** `@allurereport/web-awesome`
-(published, Apache-2.0, 3.16.0 — the vendored version) is the full
-Awesome Report app (built chunks under `dist/multi/`): tree, timeline,
-categories, quality gate, AND single-test detail — its router natively
-deep-links to one test result. We wrap the WHOLE app once as a Vue
-component (container boot: mount the built bundle, dispose boundary,
-data fed from our API-served synthesized datasets — the exact files
-the vendored mount serves) and use it at two zoom levels: the report
-DIALOG (fullscreen toggle + external link) and the PER-TEST pane
-(single-test route). We do NOT assemble our own detail pane from
-lower-level components — no component surgery, no parallel design
-system. Spike first (in-container boot against API data); fallback:
-the proven `?embed=1` iframe. **The standalone `/testruns/{id}/report/` URL
-joins the one-render model**: the server negotiates — if the testrun
-carries an uploaded pre-generated report (the `report_snapshot`
-artifact from add-remote-import `--include-report`, or any future
-custom-report upload), THAT static report is served as-is; otherwise
-the route serves the SPA shell, which mounts the same wrapped viewer
-fed by the synthesized datasets. One render everywhere; the
-server-vendored mount retires once the wrapper spike proves in-container
-boot (it remains the spike's fallback only).
+**D0 — Hybrid surfaces (user direction, round 2 — post-spike).** The
+spike proved in-container boot unshippable for both zoom levels (one
+`#app` + one `window.allureReportOptions` per document; dialog and pane
+are CONCURRENT — see Implementation notes). The mix:
+
+- **Full report = the wrapped viewer** (same-origin iframe of the
+  server-vendored mount, behind `ReportViewer.vue`). The report DIALOG
+  starts in SPLIT view — docked side-by-side with the runs context
+  (~50%) — with fullscreen as the toggle; external link unchanged.
+- **Test-detail pane = custom, composed from
+  `@allurereport/web-components`** (the design system web-awesome is
+  built on): no full-report boot per row — one API fetch renders the
+  detail (status header, properties, error, steps, attachments via the
+  package's own components; `Attachment` fixes inline opening; metric
+  sparkline keeps its slot). Same design system = viewer-consistent
+  look without being the same app.
+- **Standalone `/testruns/{id}/report/`** keeps the viewer — and the
+  SERVED SHELL carries the brand tokens itself (a style block with the
+  same computed values the wrapper injects inline), so the external
+  viewer follows our colors with nobody owning the frame. Negotiation
+  (uploaded `report_snapshot` artifact takes over) unchanged.
+- In-container remains possible future work ONLY behind an upstream
+  mount API (`mount(target, options)`); the catch list for any attempt
+  is recorded here: pushState/replaceState, popstate/hashchange,
+  fetch/XHR remap, title writes, scroll locks, CSS bleed, localStorage
+  keys, listener teardown — and single-instance stays the hard wall.
 
 **D0.1 — Version pinning.** web-awesome is pinned (3.16.0);
 `@allurereport/web-components` remains a dep for icons/palette only.
