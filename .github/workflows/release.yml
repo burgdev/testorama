@@ -137,17 +137,20 @@ jobs:
       - name: goreleaser build (5 targets)
         run: goreleaser build --clean
       - name: Stage binaries + checksums
+        # Both binaries per target (fat testorama + thin testo-client).
         run: |
           mkdir -p dist-cli
-          find dist -type f \( -name testorama -o -name testorama.exe \) \
-            | while read -r bin; do
-                dir=$(dirname "$bin")
-                os=$(basename "$dir" | cut -d_ -f2)
-                arch=$(basename "$dir" | cut -d_ -f3 | sed 's/_v1//')
-                name="testorama_${os}_${arch}"
-                case "$os" in windows) name="$name.exe" ;; esac
-                cp "$bin" "dist-cli/$name"
-              done
+          for name in testorama testo-client; do
+            find dist -type f \( -name "$name" -o -name "$name.exe" \) \
+              | while read -r bin; do
+                  dir=$(dirname "$bin")
+                  os=$(basename "$dir" | cut -d_ -f2)
+                  arch=$(basename "$dir" | cut -d_ -f3 | sed 's/_v1//')
+                  out="${name}_${os}_${arch}"
+                  case "$os" in windows) out="$out.exe" ;; esac
+                  cp "$bin" "dist-cli/$out"
+                done
+          done
           cd dist-cli && sha256sum -- * > checksums.txt && cd ..
           ls -l dist-cli
       # v7.0.2 — 14 days like the BUILD:cli PR builds; the ghcr image is

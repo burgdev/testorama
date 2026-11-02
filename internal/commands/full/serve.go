@@ -1,0 +1,367 @@
+// Serve: boot order follows spec 09 — env resolve → config dir (fail-loud
+// at startup) → DB open + migrations → settings/overrides → loopback bind
+// guard → server with the auth middleware and the config manager (hot
+// reload + audit) → watch.
+package full
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/pflag"
+
+	"github.com/burgdev/testorama/internal/auth"
+	testcase "github.com/burgdev/testorama/internal/case"
+	"github.com/burgdev/testorama/internal/cli"
+	"github.com/burgdev/testorama/internal/commands"
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/db"
+	dbqueries "github.com/burgdev/testorama/internal/db/queries"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/obs"
+	"github.com/burgdev/testorama/internal/ops"
+	"github.com/burgdev/testorama/internal/server"
+	"github.com/burgdev/testorama/internal/storage"
+)
+
+func Serve(args []string) error {
+	fs := pflag.NewFlagSet("Serve", pflag.ContinueOnError)
+	addr := fs.String("addr", "", "listen address (overrides TESTORAMA_ADDR)")
+	insecure := fs.Bool("insecure", false,
+		"allow auth=none on non-loopback binds (intranet/proxy-fronted; you own the consequences)")
+	fs.Usage = commands.SubUsage(fs, "testorama Serve [--addr ADDR] [--insecure] [flags]",
+		"testorama Serve --addr 0.0.0.0:8080 --insecure")
+	if commands.WantsHelp(args) {
+		fs.Usage()
+		return nil
+	}
+	if err := fs.Parse(args); err != nil {
+		return commands.UsageError{Err: err}
+	}
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+	// Discovery warnings (add-config-ux): e.g. testorama.toml AND
+	// .testorama.toml in one directory — the canonical name won and the
+	// operator may be editing the ignored twin. Loud at boot, not fatal.
+	for _, w := range cfg.FileWarnings {
+		slog.Warn(w)
+	}
+	if *addr != "" {
+		cfg.Addr = *addr
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Config dir: validated at boot — an invalid dir is a startup error
+	// (last-good retention is a RELOAD behavior, not a boot pass-through).
+	mgr, err := config.NewManager(cfg, cfg.ConfigDir, nil)
+	if err != nil {
+		return err
+	}
+	eff := mgr.Effective()
+
+	d, err := db.Open(ctx, eff.DBURL)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if err := d.Migrate(ctx); err != nil {
+		return err
+	}
+
+	// DB runtime overrides complete the precedence chain (defaults < dir <
+	// env < DB) once the settings table exists.
+	if err := mgr.SetOverrides(config.NewSettings(d, nil)); err != nil {
+		return err
+	}
+	eff = mgr.Effective()
+
+	// Storage-ops env (add-storage-ops): retention ladder + gc cadence
+	// typos fail boot loudly, like every other env knob.
+	if _, err := ops.RetentionFromEnv(os.Getenv); err != nil {
+		return err
+	}
+	if _, err := ops.GCIntervalFromEnv(nil); err != nil {
+		return err
+	}
+
+	// Loopback guard (spec 08): auth mode none never binds non-loopback
+	// by accident. --insecure is the CLI spelling of the auth.insecure_bind
+	// opt-in (auth.insecure_bind / TESTORAMA_AUTH_INSECURE_BIND are the
+	// env/TOML spellings) — applied on the effective snapshot so the
+	// explicit flag beats env/TOML/dir, exactly like the decision requires.
+	if *insecure {
+		eff.InsecureBind = true
+	}
+	if err := config.ValidateLoopbackBind(eff.AuthMode, eff.Addr, eff.InsecureBind); err != nil {
+		return err
+	}
+	if eff.AuthMode == config.AuthNone && eff.InsecureBind && !config.IsLoopbackBind(eff.Addr) {
+		slog.Warn("auth=none on non-loopback bind — ensure this network is trusted or a proxy provides auth",
+			"addr", eff.Addr)
+	}
+
+	st, err := storage.Open(eff.StorageURL)
+	if err != nil {
+		return err
+	}
+
+	var checker *ops.Checker
+	if fsys := storage.AsFS(st); fsys != nil {
+		checker = ops.NewChecker(fsys.Root())
+	} // s3 backend: no local volume to cap-check; alarm stays off
+
+	svc := ingest.NewService(d, st, ingest.Options{
+		AutoCreateProjects: eff.AutoCreateProjects,
+		Transforms:         nil, // M0: empty chain — the hook interface ships, no transforms yet
+		Disk:               checker,
+		DiskCapRatio:       eff.DiskCapRatio,
+	})
+
+	srv := server.NewWithOptions(eff, d, st, svc, checker, server.Options{Manager: mgr})
+
+	// Self plane (spec 11): the OTel SDK boots only when TESTORAMA_OTEL
+	// points at a collector — off by default, no connection attempted.
+	// Bounded queues + drop-on-failure: observability never hurts uptime.
+	if obs.OTelEnabled(eff.OTelEndpoint) {
+		shutdown, oerr := obs.InitOTel(ctx, eff.OTelEndpoint, srv.Metrics(), nil)
+		if oerr != nil {
+			return oerr
+		}
+		defer func() { _ = shutdown(context.Background()) }()
+		slog.Info("otel: traces + metrics → collector", "endpoint", eff.OTelEndpoint)
+	}
+
+	// Reload audit: every hot-reload attempt (applied or rejected) lands in
+	// the audit log with a bounded diff summary (spec 09).
+	audit := dbqueries.NewRebind(d.Write, d.Rebind)
+	auditWriter := auth.NewAuditWriter(audit)
+	mgr.OnReload(func(old, fresh *config.Snapshot) {
+		action := auth.AuditConfigReload
+		if fresh.Err != nil {
+			action = auth.AuditConfigReloadReject
+		}
+		entry := auth.AuditEntry{Actor: "system", Action: action, Target: eff.ConfigDir,
+			After: map[string]any{"pending_boot": fresh.PendingBoot}}
+		if fresh.Err != nil {
+			entry.After = map[string]any{"error": fresh.Err.Error(), "kept": "last-good"}
+			// The rejected-reload ops alarm (event_outbox) is emitted by the
+			// hook the server wires onto the manager in NewWithOptions — one
+			// emission point covers watcher- and API-triggered reloads.
+		} else if old != nil {
+			entry.Before = map[string]any{"diff": config.DiffSummary(old, fresh)}
+		}
+		auditWriter.Record(ctx, entry)
+	})
+	// Audit retention moved into the job registry (spec 09 unified model):
+	// the audit-prune job (1h cadence, boot pass) runs whenever this process's
+	// role includes worker — TESTORAMA_ROLES=api delegates it to the worker.
+
+	// Nightly case reconcile (add-case-layer spec 03 drift guard): the
+	// report-only loop behind TESTORAMA_RECONCILE_INTERVAL (default 24h;
+	// "0" disables). Drift warnings land in the log and the run table —
+	// the sanctioned fix stays an explicit `reconcile --repair`.
+	reconcileInterval, err := testcase.IntervalFromEnv()
+	if err != nil {
+		return err
+	}
+	if reconcileInterval > 0 {
+		maintainer := testcase.NewMaintainer(d, slog.Default())
+		go func() {
+			slog.Info("case reconcile loop started", "interval", reconcileInterval.String())
+			defer slog.Info("case reconcile loop stopped")
+			if lerr := maintainer.RunLoop(ctx, reconcileInterval, testcase.DefaultEpsilon); lerr != nil {
+				slog.Error("case reconcile loop failed", "err", lerr.Error())
+			}
+		}()
+	} else {
+		slog.Info("case reconcile loop disabled (TESTORAMA_RECONCILE_INTERVAL=0)")
+	}
+
+	mgr.StartWatching(30 * time.Second)
+	defer mgr.Stop()
+
+	// Worker-only role (spec 09 T2): jobs only, no HTTP listener — the api
+	// replicas own the surface; exactly one of them would otherwise win the
+	// port bind.
+	if !config.ServesHTTP(eff.Roles) {
+		slog.Info("worker-only role: HTTP listener disabled (TESTORAMA_ROLES=" + eff.Roles + ")")
+		<-ctx.Done()
+		return nil
+	}
+
+	httpSrv := &http.Server{
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	// Built-in TLS (add-tls, server.tls.cert_file/key_file): static
+	// certs, stdlib listener, no ACME — the proxy-less / airgapped
+	// option. A reverse proxy stays the recommended TLS story (see
+	// docs/how-to/tls-reverse-proxy.md).
+	useTLS := eff.TLSCertFile != "" && eff.TLSKeyFile != ""
+	var ln net.Listener
+	var lerr error
+	if useTLS {
+		ln, lerr = newTLSListener(eff.Addr, eff.TLSCertFile, eff.TLSKeyFile)
+	} else {
+		// Bind explicitly so the banner can print the REAL address: the
+		// default addr is 127.0.0.1:0 (loopback, kernel-picked port), so the
+		// port only exists once the socket is bound.
+		ln, lerr = net.Listen("tcp", eff.Addr)
+	}
+	if lerr != nil {
+		return lerr
+	}
+	scheme := "http"
+	if useTLS {
+		scheme = "https"
+	}
+
+	errCh := make(chan error, 2)
+
+	// Optional plain :80 → https redirect (server.tls.redirect_http,
+	// default false — OFF for proxied deployments: the proxy owns port 80).
+	var redirSrv *http.Server
+	if useTLS && eff.TLSRedirectHTTP {
+		redirSrv = &http.Server{
+			Handler:           redirectHandler(listenerPort(ln)),
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		redirLn, rerr := net.Listen("tcp", httpRedirectAddr)
+		if rerr != nil {
+			return fmt.Errorf("http→https redirect listener %s: %w (tls.redirect_http is on; unset server.tls.redirect_http when a reverse proxy terminates TLS and owns port 80)", httpRedirectAddr, rerr)
+		}
+		slog.Info("http → https redirect active", "listen", httpRedirectAddr, "target", scheme)
+		go func() { errCh <- redirSrv.Serve(redirLn) }()
+	}
+
+	go func() {
+		// Boot banner (task 1.x polish): the FULL bound URL on one line —
+		// UI, API and docs hints all live under it. Styled on a terminal,
+		// the exact same greppable line when piped (collectors keep
+		// parsing it). TLS boots show the https:// scheme.
+		ui := cli.New(os.Stderr)
+		url := listenerURL(ln, scheme)
+		if ui.Styled() {
+			fmt.Fprintf(os.Stderr, "testorama: %s %s %s\n",
+				ui.Bold("serving on"), ui.Accent(url),
+				ui.Dim(fmt.Sprintf("(db=%s storage=%s auth=%s)",
+					dbScheme(eff.DBURL), dbScheme(eff.StorageURL), eff.AuthMode)))
+		} else {
+			fmt.Fprintf(os.Stderr, "testorama: serving on %s (db=%s storage=%s auth=%s)\n",
+				url, dbScheme(eff.DBURL), dbScheme(eff.StorageURL), eff.AuthMode)
+		}
+		errCh <- httpSrv.Serve(ln)
+	}()
+
+	select {
+	case err := <-errCh:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if redirSrv != nil {
+			_ = redirSrv.Shutdown(shutdownCtx)
+		}
+		return httpSrv.Shutdown(shutdownCtx)
+	}
+	return nil
+}
+
+// httpRedirectAddr is the plain listener behind tls.redirect_http. Fixed
+// to :80 — the knob exists for bare-metal proxy-less serving; anything
+// fancier (custom port, per-host routing) belongs to the reverse proxy.
+const httpRedirectAddr = ":80"
+
+// newTLSListener binds addr and wraps it in a stdlib TLS listener with
+// the static cert/key pair (load failures are boot errors — a server
+// that believes TLS is on must not come up plain).
+func newTLSListener(addr, certFile, keyFile string) (net.Listener, error) {
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("tls: load cert/key (%s, %s): %w", certFile, keyFile, err)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	return tls.NewListener(ln, &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	}), nil
+}
+
+// redirectHandler answers every plain request with a 308 to the same
+// URL on https (method and body are preserved). tlsPort is the TLS
+// listener's bound port: port 443 drops the port from the target, any
+// other port is forced onto the request host.
+func redirectHandler(tlsPort string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		target := "https://" + redirectHost(r.Host, tlsPort) + r.RequestURI
+		http.Redirect(w, r, target, http.StatusPermanentRedirect)
+	})
+}
+
+// redirectHost swaps the request host's port for the TLS port (bare
+// host when TLS is on 443 — https://example.com, not https://example.com:443).
+// Bracketed IPv6 hosts keep well-formed brackets: a Host without a port
+// ("[2001:db8::1]") is de-bracketed first so JoinHostPort does not
+// double-wrap it.
+func redirectHost(reqHost, tlsPort string) string {
+	host := reqHost
+	if h, _, err := net.SplitHostPort(reqHost); err == nil {
+		host = h
+	} else {
+		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]") // "[v6]" without port
+	}
+	if tlsPort == "443" {
+		// Default port: drop it — but an IPv6 host keeps its brackets,
+		// or "https://2001:db8::1/…" stops parsing as a URL (the first
+		// colon would read as a port separator).
+		if strings.Contains(host, ":") {
+			return "[" + host + "]"
+		}
+		return host
+	}
+	return net.JoinHostPort(host, tlsPort)
+}
+
+// listenerPort reads the bound TCP port of ln ("" when unparseable).
+func listenerPort(ln net.Listener) string {
+	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
+		return strconv.Itoa(tcp.Port)
+	}
+	return ""
+}
+
+// listenerURL renders the bound listener address as the URL to open.
+// Unspecified hosts (":8080", "0.0.0.0:x", "[::]:x") display as
+// 127.0.0.1 — the loopback address the same machine can always reach.
+// scheme is "http" or "https" (server.tls boots show https://).
+func listenerURL(ln net.Listener, scheme string) string {
+	host, port := "127.0.0.1", ""
+	if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
+		port = strconv.Itoa(tcp.Port)
+		if !tcp.IP.IsUnspecified() && tcp.IP.String() != "" {
+			host = tcp.IP.String()
+		}
+	}
+	return scheme + "://" + net.JoinHostPort(host, port)
+}

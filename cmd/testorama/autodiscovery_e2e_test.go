@@ -20,6 +20,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/commands"
 )
 
 // repoRoot resolves the worktree root (the e2e runs inside it — a real
@@ -46,7 +48,7 @@ func TestE2ERunAutodiscovery(t *testing.T) {
 	base := startE2EServer(t)
 	bin := testoramaBin(t)
 	root := repoRoot(t)
-	expectedProject := slugify(filepath.Base(root))
+	expectedProject := commands.Slugify(filepath.Base(root))
 	wantDir := filepath.Join(root, "build", "e2e-autodiscovery", ".allure-results")
 
 	// [cli] settings the repo commits: discovery rooted at build/, env
@@ -288,4 +290,36 @@ func TestE2EInitRoundTrip(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Fatalf("serve never became healthy on the starter config; logs:\n%s", logs.String())
+}
+
+// gitDirRepo mirrors commands' discovery-test helper: a scratch git
+// repo named name, with the test process chdir-ed INTO it (the git
+// fallback discovery resolves from cwd).
+func gitDirRepo(t *testing.T, name string) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	parent := t.TempDir()
+	repo := filepath.Join(parent, name)
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"git", "init", "-q"},
+		{"git", "config", "user.email", "t@example.com"},
+		{"git", "config", "user.name", "t"},
+	} {
+		cmd := exec.Command(args[0], args[1:]...)
+		cmd.Dir = repo
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %v: %s", args, err, out)
+		}
+	}
+	oldWD, _ := os.Getwd()
+	t.Cleanup(func() { _ = os.Chdir(oldWD) })
+	if err := os.Chdir(repo); err != nil {
+		t.Fatal(err)
+	}
+	return repo
 }

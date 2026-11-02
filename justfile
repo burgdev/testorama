@@ -42,14 +42,16 @@ check what="" *rest:
         *) echo "usage: just check [fast PKG|full|committed|fmt|lint|vet|test|e2e|web|docs]" >&2; exit 2 ;;
     esac
 
-# Build flavors: just build [dev|release] (default dev — fast, same binary path)
+# Build flavors: just build [dev|release|thin] (default dev — fast, same
+# binary path). thin = the CI client, release flags + nostyle tag.
 [group('build')]
 build what="":
     #!/usr/bin/env bash
     case "{{what}}" in
         ""|dev)     exec just _build-dev ;;
         release)    exec just _build-release ;;
-        *) echo "usage: just build [dev|release]" >&2; exit 2 ;;
+        thin)       exec just _build-thin ;;
+        *) echo "usage: just build [dev|release|thin]" >&2; exit 2 ;;
     esac
 
 # (internal) dev build — no strip flags, fastest iteration
@@ -108,6 +110,32 @@ help:
 _build-release:
     @mkdir -p "$TMPDIR"
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
+
+# (internal) thin client — release flags + the nostyle build tag
+# (openspec: add-thin-client). Prints the measured size + dependency
+# count: the gate is <10MB (target ~5MB) and zero charm/server/db
+# packages in the closure. The fat testorama stays the default binary
+# everywhere; testo-client is the CI artifact (run/watch/upload only).
+[group('build')]
+_build-thin:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR" bin
+    CGO_ENABLED=0 go build -trimpath -tags nostyle -ldflags="-s -w" \
+        -o bin/testo-client ./cmd/testo-client
+    size=$(stat -c%s bin/testo-client)
+    deps=$(go list -deps -tags nostyle ./cmd/testo-client | wc -l)
+    heavy=$(go list -deps -tags nostyle ./cmd/testo-client | grep -cE 'charmbracelet|bubbletea|lipgloss|modernc.org/sqlite|internal/server|internal/db|internal/mcp|internal/importfmt|internal/commands/full|aws-sdk|prometheus|tusd' || true)
+    printf 'thin: testo-client %.2f MB / %d packages (charm/server/db hits: %s)\n' \
+        "$(echo "scale=2; $size/1048576" | bc)" "$deps" "${heavy:-0}"
+    if [ "$size" -ge 10485760 ]; then
+        echo "thin: SIZE GATE FAILED (>= 10MB) — inspect with: go tool nm / bloaty" >&2
+        exit 1
+    fi
+    if [ "${heavy:-0}" != "0" ]; then
+        echo "thin: DEP GATE FAILED — charm/server/db packages in the closure" >&2
+        exit 1
+    fi
 
 # Run all tests (integration-first, race detector on — matches CI).
 # -timeout 20m: the server package's full integration suite under -race
@@ -246,7 +274,7 @@ _docs-build: _docs-changelogs _docs-schemas
 
 # Everything CI runs
 [group('verify')]
-_ci: fmt lint test build
+_ci: fmt lint test build _build-thin
 
 # Regenerate api/openapi-v1.json (the committed OpenAPI artifact, spec 10).
 # The golden test (internal/server/openapi_test.go) fails CI on drift.

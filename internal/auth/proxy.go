@@ -5,6 +5,8 @@ import (
 	"net"
 	"strings"
 	"sync/atomic"
+
+	"github.com/burgdev/testorama/internal/config/cfgfile"
 )
 
 // ProxyTrust resolves real client IPs behind trusted reverse proxies
@@ -45,29 +47,12 @@ func NewProxyTrust(cidrs []string) (*ProxyTrust, error) {
 
 // parseProxyCIDRs is the shared validator behind NewProxyTrust and
 // Replace (boot and reload parse identically — a list that boots must
-// also reload, and vice versa).
+// also reload, and vice versa). The parse itself lives in the
+// config/cfgfile leaf package (add-thin-client: file validation needs
+// it without importing this package's service layer); this is the
+// same-function delegation, error messages included.
 func parseProxyCIDRs(cidrs []string) ([]*net.IPNet, error) {
-	parsed := make([]*net.IPNet, 0, len(cidrs))
-	for _, raw := range cidrs {
-		entry := strings.TrimSpace(raw)
-		if entry == "" {
-			return nil, fmt.Errorf("auth: trusted proxy entry is empty (got %q)", raw)
-		}
-		if _, ipnet, err := net.ParseCIDR(entry); err == nil {
-			parsed = append(parsed, ipnet)
-			continue
-		}
-		if ip := net.ParseIP(entry); ip != nil {
-			bits := 32
-			if ip.To4() == nil {
-				bits = 128
-			}
-			parsed = append(parsed, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
-			continue
-		}
-		return nil, fmt.Errorf("auth: trusted proxy %q is not a CIDR or IP", raw)
-	}
-	return parsed, nil
+	return cfgfile.ParseProxyCIDRs(cidrs)
 }
 
 // Replace hot-swaps the trusted list (config reload): the new list is

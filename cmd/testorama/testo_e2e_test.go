@@ -24,6 +24,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/commands/full"
 )
 
 const fixtureDir = "../../internal/ingest/testdata/allure2"
@@ -174,7 +176,7 @@ func TestE2ETestoQueryFamily(t *testing.T) {
 	}
 
 	// testruns [--json]: schema {data:[testrun], page:{…}} + seeded verdict
-	var testruns testRunList
+	var testruns full.TestRunList
 	if err := json.Unmarshal([]byte(run("test", "runs", "--api-url", base, "--project", "e2e-q", "--json")), &testruns); err != nil {
 		t.Fatalf("testruns --json schema: %v", err)
 	}
@@ -195,7 +197,7 @@ func TestE2ETestoQueryFamily(t *testing.T) {
 	// document through verbatim (the envelope shape: {"data": …})
 	detail := run("test", "runs", "--api-url", base, "--project", "e2e-q", seeded.ID, "--json")
 	var one struct {
-		Data testRunFull `json:"data"`
+		Data full.TestRunFull `json:"data"`
 	}
 	if err := json.Unmarshal([]byte(detail), &one); err != nil {
 		t.Fatalf("testrun --json schema: %v: %s", err, detail)
@@ -205,7 +207,7 @@ func TestE2ETestoQueryFamily(t *testing.T) {
 	}
 	var comp struct {
 		TestRun json.RawMessage `json:"testrun"`
-		Results resultList      `json:"results"`
+		Results full.ResultList `json:"results"`
 	}
 	if err := json.Unmarshal([]byte(run("test", "runs", "--api-url", base, "--project", "e2e-q",
 		seeded.ID, "--results", "--failed-only", "--json")), &comp); err != nil {
@@ -216,14 +218,14 @@ func TestE2ETestoQueryFamily(t *testing.T) {
 	}
 
 	// cases [--filter] [--flaky] [--muted]
-	var cases caseList
+	var cases full.CaseList
 	if err := json.Unmarshal([]byte(run("test", "cases", "--api-url", base, "--project", "e2e-q", "--json")), &cases); err != nil {
 		t.Fatalf("cases --json schema: %v", err)
 	}
 	if len(cases.Data) != 2 || cases.Page.Total != 2 {
 		t.Fatalf("cases: %+v", cases.Data)
 	}
-	var flaky caseList
+	var flaky full.CaseList
 	if err := json.Unmarshal([]byte(run("test", "cases", "--api-url", base, "--project", "e2e-q", "--flaky", "--json")), &flaky); err != nil {
 		t.Fatalf("cases --flaky --json: %v", err)
 	}
@@ -233,7 +235,7 @@ func TestE2ETestoQueryFamily(t *testing.T) {
 
 	// case <name> [--history] — resolve by NAME, verify retry-chain history
 	name := flaky.Data[0].Name
-	var hist resultList
+	var hist full.ResultList
 	histJSON := run("test", "cases", "--api-url", base, "--project", "e2e-q", name, "--history", "--window", "1d", "--json")
 	if err := json.Unmarshal([]byte(histJSON), &hist); err != nil {
 		t.Fatalf("case --history --json schema: %v: %s", err, histJSON)
@@ -243,13 +245,13 @@ func TestE2ETestoQueryFamily(t *testing.T) {
 	}
 
 	// defects (empty but schema-stable)
-	var defects defectList
+	var defects full.DefectList
 	if err := json.Unmarshal([]byte(run("defect", "--api-url", base, "--project", "e2e-q", "--json")), &defects); err != nil {
 		t.Fatalf("defects --json schema: %v", err)
 	}
 
 	// properties [--keys]: the run recorded ci.exit_code as a property
-	var props propertyList
+	var props full.PropertyList
 	if err := json.Unmarshal([]byte(run("test", "properties", "--api-url", base, "--project", "e2e-q", "--json")), &props); err != nil {
 		t.Fatalf("properties --json schema: %v", err)
 	}
@@ -267,7 +269,7 @@ func TestE2ETestoQueryFamily(t *testing.T) {
 	}
 
 	// filter passthrough (RSQL) on testruns
-	var onlyFailed testRunList
+	var onlyFailed full.TestRunList
 	if err := json.Unmarshal([]byte(run("test", "runs", "--api-url", base, "--project", "e2e-q",
 		"--filter", "verdict==failed", "--json")), &onlyFailed); err != nil {
 		t.Fatalf("testruns --filter --json: %v", err)
@@ -321,7 +323,7 @@ func TestE2ETestoMuteAndTriage(t *testing.T) {
 	}
 
 	// --- mute / unmute --------------------------------------------------
-	var cases caseList
+	var cases full.CaseList
 	apiGet("/api/v1/projects/e2e-mute/testcases", &cases)
 	if len(cases.Data) != 1 {
 		t.Fatalf("mute project cases: %+v", cases.Data)
@@ -330,7 +332,7 @@ func TestE2ETestoMuteAndTriage(t *testing.T) {
 
 	run("triage", "mute", "--api-url", base, "--project", "e2e-mute", target.Name,
 		"--reason", "flaky infra widget", "--until", "7d")
-	var mutes muteList
+	var mutes full.MuteList
 	apiGet("/api/v1/projects/e2e-mute/mutes?case="+target.ID, &mutes)
 	if len(mutes.Data) != 1 || mutes.Data[0].Reason != "flaky infra widget" {
 		t.Fatalf("mute side effect: %+v", mutes.Data)
@@ -339,7 +341,7 @@ func TestE2ETestoMuteAndTriage(t *testing.T) {
 		t.Fatalf("--until 7d not honored: %d", until)
 	}
 	// cases --muted sees it
-	var muted caseList
+	var muted full.CaseList
 	if err := json.Unmarshal([]byte(run("test", "cases", "--api-url", base, "--project", "e2e-mute",
 		"--muted", "--json")), &muted); err != nil {
 		t.Fatalf("cases --muted --json: %v", err)
@@ -358,7 +360,7 @@ func TestE2ETestoMuteAndTriage(t *testing.T) {
 	// Suggestions appear asynchronously (the server's event-outbox
 	// consumer drains result.ingested on its own loop) — poll like the
 	// server's own it-suite does.
-	var queue suggestionList
+	var queue full.SuggestList
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		if err := json.Unmarshal([]byte(run("triage", "queue", "--api-url", base, "--project", "e2e-tri1", "--json")), &queue); err != nil {
@@ -376,14 +378,14 @@ func TestE2ETestoMuteAndTriage(t *testing.T) {
 		t.Fatalf("expected fingerprint suggestion, got %+v", queue.Data[0])
 	}
 	run("triage", "dismiss", queue.Data[0].ID, "--api-url", base, "--project", "e2e-tri1")
-	var dismissed suggestionList
+	var dismissed full.SuggestList
 	apiGet("/api/v1/projects/e2e-tri1/triage/queue?state=dismissed", &dismissed)
 	if len(dismissed.Data) != 1 || dismissed.Data[0].ID != queue.Data[0].ID {
 		t.Fatalf("dismiss side effect: %+v", dismissed.Data)
 	}
 
 	// --- triage: confirm (project 2) → defect known + policy mute -------
-	var queue2 suggestionList
+	var queue2 full.SuggestList
 	deadline2 := time.Now().Add(15 * time.Second)
 	for {
 		if err := json.Unmarshal([]byte(run("triage", "queue", "--api-url", base, "--project", "e2e-tri2", "--json")), &queue2); err != nil {
@@ -398,7 +400,7 @@ func TestE2ETestoMuteAndTriage(t *testing.T) {
 		t.Fatal("confirm-project queue empty")
 	}
 	run("triage", "confirm", queue2.Data[0].ID, "--note", "e2e confirm", "--api-url", base, "--project", "e2e-tri2")
-	var defects defectList
+	var defects full.DefectList
 	apiGet("/api/v1/projects/e2e-tri2/defects?state=known", &defects)
 	if len(defects.Data) == 0 {
 		t.Fatal("confirm created no known defect")
@@ -886,7 +888,7 @@ func TestE2EHiddenAliasMatrix(t *testing.T) {
 	mustEq("--filter/--json/--limit vs -f/-j/-l", long, short)
 
 	// --open on a run prints the report-view URL when piped (no browser).
-	var runs testRunList
+	var runs full.TestRunList
 	if err := json.Unmarshal([]byte(newForm), &runs); err != nil || len(runs.Data) == 0 {
 		t.Fatalf("seed decode: %v (%s)", err, newForm)
 	}
@@ -935,7 +937,7 @@ func TestE2ETestResultsAndDefectDetail(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	var l testRunList
+	var l full.TestRunList
 	if err := json.Unmarshal(body, &l); err != nil || len(l.Data) != 1 {
 		t.Fatalf("testruns: %v %s", err, body)
 	}
@@ -946,7 +948,7 @@ func TestE2ETestResultsAndDefectDetail(t *testing.T) {
 	}
 	body, _ = io.ReadAll(resp.Body)
 	resp.Body.Close()
-	var rl resultList
+	var rl full.ResultList
 	if err := json.Unmarshal(body, &rl); err != nil || len(rl.Data) == 0 {
 		t.Fatalf("results: %v %s", err, body)
 	}
@@ -969,7 +971,7 @@ func TestE2ETestResultsAndDefectDetail(t *testing.T) {
 
 	// defect detail + set defect state: confirm a suggestion to create a
 	// known defect first (poll like the triage suite).
-	var queue suggestionList
+	var queue full.SuggestList
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		q := run(append([]string{"triage", "queue", "--json"}, conn...)...)
@@ -987,7 +989,7 @@ func TestE2ETestResultsAndDefectDetail(t *testing.T) {
 	run(append([]string{"triage", "confirm", queue.Data[0].ID, "--note", "e2e"}, conn...)...)
 
 	dl := run(append([]string{"defect", "list", "--json"}, conn...)...)
-	var defects defectList
+	var defects full.DefectList
 	if err := json.Unmarshal([]byte(dl), &defects); err != nil || len(defects.Data) == 0 {
 		t.Fatalf("defect list: %v %s", err, dl)
 	}

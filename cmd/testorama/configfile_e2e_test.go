@@ -7,6 +7,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/burgdev/testorama/internal/commands"
 	"io"
 	"net/http"
 	"os"
@@ -35,19 +36,19 @@ func TestSplitConfigFlag(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rest, path, err := splitConfigFlag(strings.Fields(tc.in))
+			rest, path, err := commands.SplitConfigFlag(strings.Fields(tc.in))
 			if err != nil {
-				t.Fatalf("splitConfigFlag: %v", err)
+				t.Fatalf("commands.SplitConfigFlag: %v", err)
 			}
 			if path != tc.wantPath || strings.Join(rest, " ") != strings.Join(tc.wantRest, " ") {
 				t.Fatalf("got rest=%v path=%q, want rest=%v path=%q", rest, path, tc.wantRest, tc.wantPath)
 			}
 		})
 	}
-	if _, _, err := splitConfigFlag([]string{"--config"}); err == nil {
+	if _, _, err := commands.SplitConfigFlag([]string{"--config"}); err == nil {
 		t.Fatal("dangling --config accepted")
 	}
-	if _, _, err := splitConfigFlag([]string{"--config="}); err == nil {
+	if _, _, err := commands.SplitConfigFlag([]string{"--config="}); err == nil {
 		t.Fatal("empty --config= accepted")
 	}
 }

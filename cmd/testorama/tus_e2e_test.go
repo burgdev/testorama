@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/burgdev/testorama/internal/commands"
 	"io"
 	"math/rand"
 	"net"
@@ -288,7 +289,7 @@ func (b *slowBody) Close() error { return b.rc.Close() }
 // routes through tus (progress events, via:tus, done with sha256), the
 // small batch lands first, the blob + attachment row appear (SSE
 // attachment.stored), and the testrun finishes with the batch-lane output
-// shape (last JSON line = batchResult, post-finish lifecycle).
+// shape (last JSON line = commands.BatchResult, post-finish lifecycle).
 func TestE2ETusUploadRouting(t *testing.T) {
 	base := startE2EServer(t)
 	bin := testoramaBin(t)
@@ -314,11 +315,11 @@ func TestE2ETusUploadRouting(t *testing.T) {
 			t.Errorf("output missing %q\nstdout:\n%s", want, got)
 		}
 	}
-	// The last JSON line is the batchResult-shaped object, post-finish.
+	// The last JSON line is the commands.BatchResult-shaped object, post-finish.
 	lines := strings.Split(strings.TrimSpace(got), "\n")
-	var res batchResult
+	var res commands.BatchResult
 	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &res); err != nil {
-		t.Fatalf("last line not a batchResult: %v\n%s", err, lines[len(lines)-1])
+		t.Fatalf("last line not a commands.BatchResult: %v\n%s", err, lines[len(lines)-1])
 	}
 	if res.Lifecycle != "finished" || res.TestRunID == "" || res.BatchID == "" {
 		t.Errorf("final object = %+v; want finished testrun with a batch id", res)

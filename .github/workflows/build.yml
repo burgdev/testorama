@@ -67,17 +67,22 @@ jobs:
       - name: goreleaser build --snapshot (5 targets)
         run: goreleaser build --clean --snapshot
       - name: Stage binaries + checksums
+        # Both binaries per target: testorama (fat, default) +
+        # testo-client (thin CI client, add-thin-client). goreleaser's
+        # dist tree carries them side by side per target.
         run: |
           mkdir -p cli
-          find dist -type f \( -name testorama -o -name testorama.exe \) \
-            | while read -r bin; do
-                dir=$(dirname "$bin")
-                os=$(basename "$dir" | cut -d_ -f2)
-                arch=$(basename "$dir" | cut -d_ -f3 | sed 's/_v1//')
-                name="testorama_${os}_${arch}"
-                case "$os" in windows) name="$name.exe" ;; esac
-                cp "$bin" "cli/$name"
-              done
+          for name in testorama testo-client; do
+            find dist -type f \( -name "$name" -o -name "$name.exe" \) \
+              | while read -r bin; do
+                  dir=$(dirname "$bin")
+                  os=$(basename "$dir" | cut -d_ -f2)
+                  arch=$(basename "$dir" | cut -d_ -f3 | sed 's/_v1//')
+                  out="${name}_${os}_${arch}"
+                  case "$os" in windows) out="$out.exe" ;; esac
+                  cp "$bin" "cli/$out"
+                done
+          done
           cd cli && sha256sum -- * > checksums.txt && cd ..
           ls -l cli
       # v7.0.2 — named per commit so the PR comment can point at it;
@@ -146,7 +151,12 @@ jobs:
               ['linux/arm64', 'testorama_linux_arm64'],
               ['darwin/amd64', 'testorama_darwin_amd64'],
               ['darwin/arm64', 'testorama_darwin_arm64'],
-              ['windows/amd64', 'testorama_windows_amd64.exe']
+              ['windows/amd64', 'testorama_windows_amd64.exe'],
+              ['linux/amd64 (thin)', 'testo-client_linux_amd64'],
+              ['linux/arm64 (thin)', 'testo-client_linux_arm64'],
+              ['darwin/amd64 (thin)', 'testo-client_darwin_amd64'],
+              ['darwin/arm64 (thin)', 'testo-client_darwin_arm64'],
+              ['windows/amd64 (thin)', 'testo-client_windows_amd64.exe']
             ];
             const table = [
               '| Target | Binary |',

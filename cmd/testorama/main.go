@@ -1,25 +1,25 @@
 // Command testorama is the self-hosted, Allure-native test-results platform
-// server: one static binary, many entrypoints (architecture §3.3). This
-// change ships serve/migrate; watch, publish and rebuild land with their own
-// changes.
+// server: one static binary, many entrypoints (architecture §3.3).
+//
+// add-thin-client: this file is the WIRING SHELL only — every command
+// implementation lives in internal/commands (the CI family run/watch/
+// upload, shared with the thin testo-client binary) and
+// internal/commands/full (the server-side and query surfaces). The
+// switch below registers everything; the command surface is identical
+// to the pre-restructure package-main layout.
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
 	"os"
-	"regexp"
-	"strings"
-	"time"
 
-	"github.com/burgdev/testorama/internal/cli"
-	"github.com/burgdev/testorama/internal/config"
-	"github.com/burgdev/testorama/internal/db"
-	"github.com/burgdev/testorama/internal/version"
 	"github.com/spf13/pflag"
+
+	"github.com/burgdev/testorama/internal/commands"
+	"github.com/burgdev/testorama/internal/commands/full"
+	"github.com/burgdev/testorama/internal/config/cfgfile"
+	"github.com/burgdev/testorama/internal/version"
 )
 
 func main() {
@@ -31,12 +31,16 @@ func main() {
 	// long-lived serve — logs through one slog setup (json|pretty knob,
 	// level knob, TTY auto-detect). Called before ANY dispatch so serve's
 	// slog.Info and the CLI lanes share the handler.
-	setupLogging(os.Stderr)
+	commands.SetupLogging(os.Stderr)
+	// Fat-only capabilities injected into the shared command package
+	// before dispatch: the remote-import URL source (importfmt registry)
+	// lives here so the thin binary never links it.
+	commands.FetchURLSource = full.FetchURLSource
 	// Persistent --config: recognized anywhere before/among the args and
 	// stripped before dispatch, so every subcommand (serve, doctor,
 	// migrate, job, config…) resolves through the same file without each
 	// parser needing the flag (add-config-file).
-	args, cfgPath, err := splitConfigFlag(os.Args[1:])
+	args, cfgPath, err := commands.SplitConfigFlag(os.Args[1:])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "testorama: %v\n", err)
 		os.Exit(1)
@@ -46,7 +50,7 @@ func main() {
 		os.Exit(2)
 	}
 	if cfgPath != "" {
-		config.SetExplicitConfigFile(cfgPath)
+		cfgfile.SetExplicitConfigFile(cfgPath)
 	}
 	// Top level (13 visible commands; add-cli-restructure + add-mcp-server): the ci family
 	// stays flat (run/watch/upload — grouping would kill `testo run`
@@ -56,35 +60,35 @@ func main() {
 	// stays clean.
 	switch args[0] {
 	case "run":
-		err = testoRunCmd(args[1:])
+		err = commands.Run(args[1:])
 	case "watch":
-		err = agentCmd(args[1:])
+		err = commands.Watch(args[1:])
 	case "upload":
-		err = publishCmd(args[1:])
+		err = commands.Upload(args[1:])
 	case "test":
-		err = testGroupCmd(args[1:])
+		err = full.TestGroup(args[1:])
 	case "defect":
-		err = defectGroupCmd(args[1:])
+		err = full.DefectGroup(args[1:])
 	case "triage":
-		err = triageGroupCmd(args[1:])
+		err = full.TriageGroup(args[1:])
 	case "set":
-		err = setGroupCmd(args[1:])
+		err = full.SetGroup(args[1:])
 	case "serve":
-		err = serve(args[1:])
+		err = full.Serve(args[1:])
 	case "mcp":
-		err = mcpCmd(args[1:])
+		err = full.MCP(args[1:])
 	case "config":
-		err = configCmd(args[1:])
+		err = full.Config(args[1:])
 	case "init":
-		err = initCmd(args[1:])
+		err = full.Init(args[1:])
 	case "admin":
-		err = adminGroupCmd(args[1:])
+		err = full.AdminGroup(args[1:])
 	case "version", "--version", "-v":
 		fmt.Println(version.String())
 	case "help", "-h", "--help":
 		if len(args) > 1 {
-			if g, ok := allGroups[args[1]]; ok {
-				writeGroupHelp(os.Stdout, g)
+			if g, ok := full.AllGroups[args[1]]; ok {
+				full.WriteGroupHelp(os.Stdout, g)
 			} else {
 				fmt.Fprintf(os.Stderr, "testorama: unknown group %q (test | defect | triage | set | admin)\n\n", args[1])
 				usage()
@@ -96,33 +100,33 @@ func main() {
 
 	// --- hidden aliases: every pre-restructure spelling, identical dispatch ---
 	case "testo": // the old group path: testo testruns / testo run / …
-		err = testoCmd(args[1:])
+		err = full.Testo(args[1:])
 	case "testruns":
-		err = testGroupCmd(prepend(args[1:], "runs", "list"))
+		err = full.TestGroup(commands.Prepend(args[1:], "runs", "list"))
 	case "testrun":
-		err = testGroupCmd(prepend(args[1:], "runs", "detail"))
+		err = full.TestGroup(commands.Prepend(args[1:], "runs", "detail"))
 	case "testcases":
-		err = testGroupCmd(prepend(args[1:], "cases", "list"))
+		err = full.TestGroup(commands.Prepend(args[1:], "cases", "list"))
 	case "case", "testcase":
-		err = testGroupCmd(prepend(args[1:], "cases", "detail"))
+		err = full.TestGroup(commands.Prepend(args[1:], "cases", "detail"))
 	case "properties":
-		err = testGroupCmd(prepend(args[1:], "properties"))
+		err = full.TestGroup(commands.Prepend(args[1:], "properties"))
 	case "defects":
-		err = defectGroupCmd(prepend(args[1:], "list"))
+		err = full.DefectGroup(commands.Prepend(args[1:], "list"))
 	case "mute":
-		err = triageGroupCmd(prepend(args[1:], "mute"))
+		err = full.TriageGroup(commands.Prepend(args[1:], "mute"))
 	case "unmute":
-		err = triageGroupCmd(prepend(args[1:], "unmute"))
+		err = full.TriageGroup(commands.Prepend(args[1:], "unmute"))
 	case "migrate":
-		err = adminGroupCmd(prepend(args[1:], "migrate"))
+		err = full.AdminGroup(commands.Prepend(args[1:], "migrate"))
 	case "doctor":
-		err = adminGroupCmd(prepend(args[1:], "doctor"))
+		err = full.AdminGroup(commands.Prepend(args[1:], "doctor"))
 	case "reconcile":
-		err = adminGroupCmd(prepend(args[1:], "reconcile"))
+		err = full.AdminGroup(commands.Prepend(args[1:], "reconcile"))
 	case "openapi":
-		err = adminGroupCmd(prepend(args[1:], "openapi"))
+		err = full.AdminGroup(commands.Prepend(args[1:], "openapi"))
 	case "job":
-		err = adminGroupCmd(prepend(args[1:], "job"))
+		err = full.AdminGroup(commands.Prepend(args[1:], "job"))
 	default:
 		fmt.Fprintf(os.Stderr, "testorama: unknown subcommand %q\n\n", args[0])
 		usage()
@@ -135,84 +139,36 @@ func main() {
 		if errors.Is(err, pflag.ErrHelp) {
 			os.Exit(0)
 		}
-		var gue groupUsageError
+		var gue commands.GroupUsageError
 		if errors.As(err, &gue) {
 			// unknown subcommand INSIDE a group: print that group's help
 			// (the relevant surface), exit 2.
 			fmt.Fprintf(os.Stderr, "testorama: %v\n\n", err)
-			if g, ok := allGroups[gue.group]; ok {
-				writeGroupHelp(os.Stderr, g)
+			if g, ok := full.AllGroups[gue.Group]; ok {
+				full.WriteGroupHelp(os.Stderr, g)
 			} else {
 				usage()
 			}
 			os.Exit(2)
 		}
-		var ue usageError
+		var ue commands.UsageError
 		if errors.As(err, &ue) {
 			fmt.Fprintf(os.Stderr, "testorama: %v\n", err)
 			os.Exit(2)
 		}
 		// Error presentation (task 1.x polish): red+bold on a terminal,
 		// the same plain "testorama: …" line everywhere else.
-		cli.New(os.Stderr).ErrorLine("testorama", err.Error())
+		commands.RenderError(os.Stderr, "testorama", err)
 		os.Exit(1)
 	}
 }
 
-// prepend builds argv prefixes for the hidden aliases: prepend(rest, "runs",
-// "detail") turns `testrun l7f --json` into the group argv [runs detail
-// l7f --json].
-func prepend(rest []string, head ...string) []string {
-	out := make([]string, 0, len(head)+len(rest))
-	out = append(out, head...)
-	return append(out, rest...)
+func usage() {
+	commands.RenderUsage(os.Stderr, usageText(),
+		"usage:",
+		"configuration: --config FILE picks testorama.toml; TESTORAMA_* env always wins",
+		"exit codes: 0 success · 1 runtime failure · 2 usage error; `testo run` instead")
 }
-
-// usageError marks usage problems (bad flags, missing required args): the
-// process exits 2 instead of 1 so CI can tell "wrong invocation" from
-// "command failed" (documented in the help footer).
-type usageError struct{ err error }
-
-func (u usageError) Error() string { return u.err.Error() }
-func (u usageError) Unwrap() error { return u.err }
-
-func usageErr(format string, a ...any) error {
-	return usageError{fmt.Errorf(format, a...)}
-}
-
-// splitConfigFlag extracts the persistent --config flag (either
-// "--config=path" or "--config path") from anywhere in the argument
-// vector BEFORE the `--` terminator and returns the remaining args in
-// order. A --config without a value is an error. Everything from a `--`
-// terminator on is verbatim subcommand argv — a wrapped command's own
-// `--config` flag is never ours to strip (`run -- myapp --config
-// prod.toml` must hand the child its flag).
-func splitConfigFlag(args []string) (rest []string, path string, err error) {
-	for i := 0; i < len(args); i++ {
-		if args[i] == "--" {
-			rest = append(rest, args[i:]...)
-			break
-		}
-		switch {
-		case args[i] == "--config":
-			if i+1 >= len(args) {
-				return nil, "", fmt.Errorf("--config needs a file path")
-			}
-			i++
-			path = args[i]
-		case strings.HasPrefix(args[i], "--config="):
-			path = strings.TrimPrefix(args[i], "--config=")
-			if path == "" {
-				return nil, "", fmt.Errorf("--config needs a file path")
-			}
-		default:
-			rest = append(rest, args[i])
-		}
-	}
-	return rest, path, nil
-}
-
-func usage() { writeUsage(os.Stderr) }
 
 // usageText is the plain help — the OVERVIEW (add-cli-restructure): five
 // sections, one line per command; full flags + examples live one level
@@ -269,183 +225,4 @@ configuration: --config FILE picks testorama.toml (or .testorama.toml); TESTORAM
 exit codes: 0 success · 1 runtime failure · 2 usage error; ` + "`testo run`" + ` instead
   exits with the wrapped command's exit code (128+signal when killed).
 `
-}
-
-// writeUsage renders usageText plain, or with bold section headers and
-// accented command phrases on a color-capable TTY (NO_COLOR/TERM=dumb/pipe
-// degrade to the identical plain bytes — the parity law).
-func writeUsage(w io.Writer) {
-	u := cli.New(w)
-	text := usageText()
-	if !u.Styled() {
-		io.WriteString(w, text)
-		return
-	}
-	headers := map[string]bool{
-		"usage:": true,
-		"configuration: --config FILE picks testorama.toml; TESTORAMA_* env always wins": true,
-		"exit codes: 0 success · 1 runtime failure · 2 usage error; `testo run` instead": true,
-	}
-	sectionRe := regexp.MustCompile(`^section ([a-z& ]+)$`)
-	cmdRe := regexp.MustCompile(`^(  )([^ ].*?)(\s{2,}|$)`)
-	for _, line := range strings.Split(text, "\n") {
-		if headers[strings.TrimSpace(line)] || sectionRe.MatchString(line) {
-			line = u.Bold(line)
-		} else if m := cmdRe.FindStringSubmatch(line); m != nil {
-			line = m[1] + u.Accent(m[2]) + strings.TrimPrefix(line, m[1]+m[2])
-		}
-		fmt.Fprintln(w, line)
-	}
-}
-
-func migrateCmd(args []string) error {
-	if wantsHelp(args) { // `admin migrate -h`: help is success, not "takes no arguments"
-		return groupHelpCmd(adminGroupSpec)
-	}
-	if len(args) > 0 {
-		return usageErr("migrate takes no arguments")
-	}
-	cfg, err := config.FromEnv()
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	d, err := db.Open(ctx, cfg.DBURL)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
-		return err
-	}
-	// One greppable status line (task 1.x polish); silent no more, still
-	// script-safe: nothing parses migrate output today.
-	cli.New(os.Stdout).Meta("migrate: migrations applied (db=%s)", dbScheme(cfg.DBURL))
-	return nil
-}
-
-func dbScheme(raw string) string {
-	for i := 0; i < len(raw); i++ {
-		if raw[i] == ':' && i+2 < len(raw) && raw[i+1] == '/' && raw[i+2] == '/' {
-			return raw[:i]
-		}
-	}
-	return raw
-}
-
-// Central slog setup (change add-cli-logging, task 1.1): one knob pair
-// for every subcommand —
-//
-//	TESTORAMA_LOG_FORMAT  auto | pretty | json   (default auto)
-//	TESTORAMA_LOG_LEVEL   debug | info | warn | error (default info)
-//
-// auto = pretty on a TTY (colored levels via the shared cli palette),
-// json everywhere else — collectors get structured lines by default,
-// humans in a terminal get color. NO_COLOR and TERM=dumb degrade pretty
-// to plain text through the same gate the cli package uses (byte-identical
-// output discipline). Lives in main.go next to its caller (main) so the
-// setup and the dispatch it precedes read as one unit.
-
-// setupLogging installs slog.Default from the environment and returns the
-// effective handler name ("pretty" | "json") for tests and startup lines.
-func setupLogging(w io.Writer) string {
-	format := strings.ToLower(os.Getenv("TESTORAMA_LOG_FORMAT"))
-	if format == "" {
-		format = "auto"
-	}
-	level := parseLogLevel(os.Getenv("TESTORAMA_LOG_LEVEL"))
-
-	ui := cli.New(w)
-	switch format {
-	case "json":
-	case "pretty":
-	case "auto":
-		if ui.Styled() {
-			format = "pretty"
-		} else {
-			format = "json"
-		}
-	default:
-		fmt.Fprintf(os.Stderr, "testorama: unknown TESTORAMA_LOG_FORMAT %q (auto|pretty|json)\n", format)
-		if ui.Styled() {
-			format = "pretty"
-		} else {
-			format = "json"
-		}
-	}
-
-	var h slog.Handler
-	if format == "json" {
-		h = slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})
-	} else {
-		h = prettyHandler(w, level, ui)
-	}
-	slog.SetDefault(slog.New(h))
-	return format
-}
-
-// parseLogLevel maps the env knob to slog levels (default info).
-func parseLogLevel(s string) slog.Level {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "debug":
-		return slog.LevelDebug
-	case "warn", "warning":
-		return slog.LevelWarn
-	case "error":
-		return slog.LevelError
-	default:
-		return slog.LevelInfo
-	}
-}
-
-// prettyHandler is a TextHandler with colored levels (and dimmed keys) on
-// styled output; plain text otherwise — same fields, same order, so a
-// forced-pretty run in CI still parses like the default.
-func prettyHandler(w io.Writer, level slog.Level, ui *cli.UI) slog.Handler {
-	return slog.NewTextHandler(w, &slog.HandlerOptions{
-		Level: level,
-		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			if len(groups) > 0 {
-				return a
-			}
-			switch a.Key {
-			case slog.TimeKey:
-				if t, ok := a.Value.Any().(time.Time); ok {
-					return slog.String(slog.TimeKey, t.Format("15:04:05.000"))
-				}
-			case slog.LevelKey:
-				if lv, ok := a.Value.Any().(slog.Level); ok {
-					return slog.String(slog.LevelKey, colorLevel(ui, lv))
-				}
-			case slog.MessageKey:
-				if s, ok := a.Value.Any().(string); ok {
-					return slog.String(slog.MessageKey, ui.Bold(s))
-				}
-			}
-			return a
-		},
-	})
-}
-
-// colorLevel renders the level word in the status palette (info=brand,
-// warn=amber, error=red); plain when colors are off. The word itself
-// stays the literal slog token (ERROR/WARN/INFO/DEBUG) in BOTH modes —
-// `grep ERROR` must find error lines, styled or not; only the color
-// changes.
-func colorLevel(ui *cli.UI, lv slog.Level) string {
-	s := lv.String()
-	if !ui.Styled() {
-		return s
-	}
-	switch {
-	case lv >= slog.LevelError:
-		return ui.Fail(s)
-	case lv >= slog.LevelWarn:
-		return ui.Warn(s)
-	case lv >= slog.LevelInfo:
-		return ui.Accent(s)
-	default:
-		return ui.Dim(s)
-	}
 }

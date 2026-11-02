@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/burgdev/testorama/internal/commands"
 	"io"
 	"net"
 	"net/http"
@@ -120,12 +121,12 @@ func startE2EServer(t *testing.T) string {
 
 // e2eTestRunItem mirrors one item of the testruns list response.
 type e2eTestRunItem struct {
-	ID          string `json:"id"`
-	ExternalRef string `json:"externalRef"`
-	Title       string `json:"title"`
-	Lifecycle   string `json:"lifecycle"`
-	Verdict     string `json:"verdict"`
-	Counts      counts `json:"counters"`
+	ID          string          `json:"id"`
+	ExternalRef string          `json:"externalRef"`
+	Title       string          `json:"title"`
+	Lifecycle   string          `json:"lifecycle"`
+	Verdict     string          `json:"verdict"`
+	Counts      commands.Counts `json:"counters"`
 }
 
 // e2eTestRunByRef finds the testrun with this external ref (fails when absent).
@@ -412,7 +413,7 @@ func TestE2EWatchLive(t *testing.T) {
 	}
 }
 
-// journalPath mirrors openJournal's on-disk path for ref (assertions).
+// journalPath mirrors commands.OpenJournal's on-disk path for ref (assertions).
 func journalPath(ref string) string {
 	key := ref
 	if len(key) > 64 {
@@ -533,7 +534,7 @@ func TestE2EUpload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("upload: %v\nstderr:\n%s", err, stderr)
 	}
-	var res batchResult
+	var res commands.BatchResult
 	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &res); err != nil {
 		t.Fatalf("publish stdout is not one JSON object: %v\n%s", err, stdout)
 	}

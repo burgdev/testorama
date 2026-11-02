@@ -1,18 +1,15 @@
-// Spinner: the Bubbles spinner behind long CLI operations (uploads,
-// testRun creation). Styled TTYs get an animated line that resolves into a
-// final message; non-TTY callers get a silent no-op — CI logs never
-// receive carriage-return animation. The spinner's frames are advanced
-// manually (no Bubble Tea runtime: this is a plain CLI, and the full
-// runtime stays reserved for the TUI dashboard change).
+// Spinner: the animated label behind long CLI operations (uploads,
+// testrun creation). Styled TTYs get an animated line (the Bubbles
+// spinner, driven by the styled backend — styled.go) that resolves into
+// a final message; non-TTY callers get a silent no-op — CI logs never
+// receive carriage-return animation. The `nostyle` build has no styled
+// backend at all, so the thin client is a no-op Spinner by construction.
 package cli
 
 import (
 	"fmt"
 	"sync"
 	"time"
-
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/lipgloss"
 )
 
 // Spinner drives one animated label. Stop replaces it with a final line.
@@ -29,33 +26,9 @@ type Spinner struct {
 // returns the no-op (Stop still prints final).
 func (u *UI) Spinner(label string) *Spinner {
 	s := &Spinner{ui: u, done: make(chan struct{})}
-	if !u.styled {
-		return s
+	if u.styled {
+		go u.sb.spinnerLoop(u.w, label, s.done, &s.stopMu)
 	}
-	sp := spinner.New()
-	sp.Spinner = spinner.Dot
-	sp.Style = u.rend.NewStyle().Foreground(lipgloss.Color(colAccent))
-	fps := 100 * time.Millisecond
-	if sp.Spinner.FPS > 0 {
-		fps = sp.Spinner.FPS
-	}
-	go func() {
-		// Advance frames on our own ticker: TickMsg with zero ID/tag
-		// passes the model's guards, so no Bubble Tea runtime is needed.
-		fmt.Fprintf(u.w, "\r%s %s", sp.View(), label)
-		for {
-			time.Sleep(fps)
-			select {
-			case <-s.done:
-				return
-			default:
-			}
-			sp, _ = sp.Update(spinner.TickMsg{Time: time.Now()})
-			s.stopMu.Lock()
-			fmt.Fprintf(u.w, "\r%s %s", sp.View(), label)
-			s.stopMu.Unlock()
-		}
-	}()
 	return s
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	otelbridge "go.opentelemetry.io/contrib/bridges/prometheus"
@@ -18,14 +17,18 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 
+	"github.com/burgdev/testorama/internal/config/cfgfile"
 	"github.com/burgdev/testorama/internal/version"
 )
 
 // OTel endpoint knob values: TESTORAMA_OTEL=off (default — the SDK is
 // never initialized, no collector connection attempted) or
-// TESTORAMA_OTEL=otel://collector:4317 (OTLP gRPC).
+// TESTORAMA_OTEL=otel://collector:4317 (OTLP gRPC). The token lives in
+// config/cfgfile (add-thin-client: file validation needs it without
+// importing this package's OTLP SDK); aliased here for the callers
+// that spell it obs.OTelOff.
 const (
-	OTelOff = "off"
+	OTelOff = cfgfile.OTelOff
 )
 
 // OTelEnabled reports whether an endpoint string activates the SDK.
@@ -34,21 +37,12 @@ func OTelEnabled(endpoint string) bool {
 }
 
 // NormalizeOTelEndpoint validates and resolves the env value:
-// "off"/"" → "", "otel://host:port" → "host:port".
+// "off"/"" → "", "otel://host:port" → "host:port". The check lives in
+// config/cfgfile (one code path for env, file and config-dir
+// validation — see OTelOff above); this is the same-function
+// delegation.
 func NormalizeOTelEndpoint(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == OTelOff {
-		return "", nil
-	}
-	const scheme = "otel://"
-	if !strings.HasPrefix(raw, scheme) {
-		return "", fmt.Errorf("TESTORAMA_OTEL must be %q or otel://host:port, got %q", OTelOff, raw)
-	}
-	host := strings.TrimPrefix(raw, scheme)
-	if host == "" || !strings.Contains(host, ":") {
-		return "", fmt.Errorf("TESTORAMA_OTEL endpoint needs host:port, got %q", raw)
-	}
-	return host, nil
+	return cfgfile.NormalizeOTelEndpoint(raw)
 }
 
 // InitOTel wires the self plane (spec 11): OTLP gRPC trace + metric
