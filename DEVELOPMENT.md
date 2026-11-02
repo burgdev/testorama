@@ -283,3 +283,13 @@ $ git-cliff --config .cliff/cliff-api.toml --unreleased    # domain filter
 
 [crazy-max/ghaction-github-labeler]: https://github.com/crazy-max/ghaction-github-labeler
 [git-cliff]: https://git-cliff.org
+
+## Alpha policy (until first stable)
+
+- **No schema versioning ceremony**: the published surface is exactly
+  `schemas/config.v1.json` + `config.latest.json`; breaking changes
+  regenerate them in place. No minor snapshots accumulate, no version
+  bumps, no compat promises. (`just release`-time exact snapshots may
+  return post-1.0.)
+- Demo port is 8670 (`DEMO_PORT` overrides); tailscale-style binds need
+  `DEMO_ADDR=0.0.0.0:…` + `TESTORAMA_AUTH_INSECURE_BIND=1`.
