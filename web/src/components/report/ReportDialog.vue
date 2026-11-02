@@ -34,6 +34,29 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     e.stopPropagation()
     emit('close')
+    return
+  }
+  // Focus trap (review finding 1): aria-modal must mean Tab cannot escape
+  // into the background app — cycle within the card. Runs from both the
+  // card-level binding and the window capture listener (target resolution
+  // via closest). Note: keys pressed INSIDE the iframe never reach the
+  // parent document (finding 2 — Esc relay via shell postMessage, ledgered).
+  if (e.key === 'Tab') {
+    const card = (e.target instanceof HTMLElement ? e.target : null)?.closest('.rd-card')
+    if (!card) return
+    const focusables = Array.from(
+      card.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])'))
+    if (focusables.length === 0) return
+    const first = focusables[0]!
+    const last = focusables[focusables.length - 1]!
+    const active = document.activeElement
+    if (e.shiftKey && (active === first || active === card || active === document.body)) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && (active === last || active === document.body)) {
+      e.preventDefault()
+      first.focus()
+    }
   }
 }
 
@@ -65,6 +88,7 @@ function onBackdrop(e: MouseEvent) {
         role="dialog"
         aria-modal="true"
         :aria-label="props.title"
+        @keydown="onKeydown"
       >
         <header class="rd-bar">
           <span class="rd-title">{{ props.title }}</span>

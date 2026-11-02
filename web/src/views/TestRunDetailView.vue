@@ -11,6 +11,7 @@ import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
 import type { TestRunDetail, ListEnvelope, ReportStatus, ResultItem } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
+import { canonicalReportUrl } from '@/lib/reportUrls'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
@@ -199,7 +200,7 @@ function openReportDialog() {
   reportDialog.value = {
     src: reportHref.value,
     title,
-    externalHref: `/testruns/${testrunId.value}/report/`,
+    externalHref: canonicalReportUrl(testrunId.value),
   }
 }
 

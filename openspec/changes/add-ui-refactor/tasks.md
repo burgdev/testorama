@@ -40,3 +40,13 @@
 - [x] 2.5 Results pane tree view driven by the tree API, flat mode
   toggle, filter chips → server-side node filters
 - [x] 2.6 Per-pane scroll regression test (no document-level scrollbar)
+
+## Follow-ups (web-slice review, recorded)
+
+- [ ] Esc relay: keydown inside the iframe never reaches the parent —
+      serve-side shell hook posts an Escape message; wrapper closes on it
+      (needs shell.go — server-slice zone)
+- [ ] Per-row viewer reboot: ?r= swaps the iframe src (new document) vs
+      one API fetch; future = run-level mount + in-frame hash navigation
+- [ ] Theme flash: frame paints shell-indigo until load-event applies
+      inline tokens (cosmetic)
