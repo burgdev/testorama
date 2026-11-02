@@ -65,3 +65,4 @@ Queue additions (approved):
 - add-ui-nav (SPECCED — TestOps-informed nav/project flow/chip filters/defects depth) — after ui-complete + cli-restructure
 - add-link-templates (SPECCED — PoC port: template engine, {var}/{env} settings, link templates) — before add-tracker-integrations (it consumes the engine)
 - add-api-vocabulary (SPECCED, PRIORITY — before ui-nav/cli-restructure so all lanes build on final names) — testrun/testcase rename across API/scopes/events/consumers
+- add-fs-sharding (SPECCED — tiny; after api-vocabulary frees internal/storage) — 2-hex fanout for fs blobs, S3 stays flat
