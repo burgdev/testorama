@@ -50,6 +50,7 @@ nav = [
     { "Manage plugins" = "how-to/plugins.md" },
     { "Publish from CI" = "how-to/ci-upload.md" },
     { "Use the CLI" = "how-to/cli.md" },
+    { "Run the terminal dashboard" = "how-to/tui-dashboard.md" },
     { "Connect LLM agents (MCP)" = "how-to/mcp.md" },
     { "Configure the server" = "how-to/configure-server.md" },
     { "Configure with testorama.toml" = "how-to/configuration.md" },

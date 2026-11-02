@@ -73,6 +73,8 @@ func main() {
 		err = full.TriageGroup(args[1:])
 	case "set":
 		err = full.SetGroup(args[1:])
+	case "tui":
+		err = full.TUI(args[1:])
 	case "serve":
 		err = full.Serve(args[1:])
 	case "mcp":

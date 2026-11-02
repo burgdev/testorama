@@ -1,0 +1,173 @@
+// api.go — the TUI's read layer: thin typed fetches over the shared
+// apiclient transport (one client, zero duplicated wire logic — the same
+// client every CLI lane uses). Every fetch goes through the public v1
+// API; the TUI never touches the database.
+package tui
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"time"
+
+	"github.com/burgdev/testorama/internal/apiclient"
+)
+
+// fetcher reads one project's dashboard documents.
+type fetcher struct {
+	cl      *apiclient.Client
+	project string
+	limit   int
+}
+
+func newFetcher(cl *apiclient.Client, project string, limit int) *fetcher {
+	if limit < 1 {
+		limit = 50
+	}
+	return &fetcher{cl: cl, project: project, limit: limit}
+}
+
+// path builds /api/v1/projects/{project}/<suffix> with query params.
+func (f *fetcher) path(suffix string, q url.Values) string {
+	p := "/api/v1/projects/" + url.PathEscape(f.project) + suffix
+	if enc := q.Encode(); enc != "" {
+		p += "?" + enc
+	}
+	return p
+}
+
+// listRuns fetches the most recent testruns (newest first).
+func (f *fetcher) listRuns(ctx context.Context) ([]RunRow, int64, error) {
+	q := url.Values{}
+	q.Set("limit", fmt.Sprintf("%d", f.limit))
+	q.Set("order", "created:desc")
+	var doc runListDoc
+	if err := f.cl.Call(ctx, "GET", f.path("/testruns", q), "", nil, &doc, nil); err != nil {
+		return nil, 0, err
+	}
+	return doc.Data, doc.Page.Total, nil
+}
+
+// runDetail fetches one testrun's detail document (row + properties +
+// executor provenance + reportRef).
+func (f *fetcher) runDetail(ctx context.Context, id string) (RunDetail, error) {
+	var doc detailDoc
+	if err := f.cl.Call(ctx, "GET", f.path("/testruns/"+url.PathEscape(id), nil), "", nil, &doc, nil); err != nil {
+		return RunDetail{}, err
+	}
+	return doc.Data, nil
+}
+
+// runFailures fetches a run's failing results (failed or broken — the
+// verdict's fail set) newest-first by insertion; a pass-rate dashboard's
+// drill-down starts at what broke.
+func (f *fetcher) runFailures(ctx context.Context, id string) ([]ResultRow, int64, error) {
+	q := url.Values{}
+	q.Set("filter", "status==failed,status==broken")
+	q.Set("limit", "200")
+	var doc resultListDoc
+	if err := f.cl.Call(ctx, "GET", f.path("/testruns/"+url.PathEscape(id)+"/results", q), "", nil, &doc, nil); err != nil {
+		return nil, 0, err
+	}
+	return doc.Data, doc.Page.Total, nil
+}
+
+// --- small human formatting helpers (local twins of the CLI's
+// unexported helpers in internal/commands/full) -------------------------
+
+// fmtAgo renders epoch-ms timestamps as short relative ages.
+func fmtAgo(ms int64) string {
+	if ms <= 0 {
+		return "—"
+	}
+	d := time.Since(time.UnixMilli(ms))
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	}
+}
+
+// fmtClock renders an epoch-ms timestamp as HH:MM:SS (feed lines).
+func fmtClock(ms int64) string {
+	if ms <= 0 {
+		return "--:--:--"
+	}
+	return time.UnixMilli(ms).Format("15:04:05")
+}
+
+// fmtDur renders milliseconds for humans (1.2s, 3m05s).
+func fmtDur(ms int64) string {
+	if ms <= 0 {
+		return "—"
+	}
+	if ms < 1000 {
+		return fmt.Sprintf("%dms", ms)
+	}
+	d := time.Duration(ms) * time.Millisecond
+	if d < time.Minute {
+		return fmt.Sprintf("%.1fs", d.Seconds())
+	}
+	return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
+}
+
+// runDuration derives one run's wall duration: ended−started when the
+// run recorded both, falling back through finished, and a live tick for
+// in-progress runs (the dashboard's live runs age visibly).
+func runDuration(r RunRow, now time.Time) int64 {
+	end := r.EndedAt
+	if end <= 0 {
+		end = r.FinishedAt
+	}
+	start := r.StartedAt
+	if start <= 0 {
+		start = r.CreatedAt
+	}
+	if end > 0 && start > 0 {
+		return end - start
+	}
+	if start > 0 && r.Lifecycle == "live" {
+		return now.UnixMilli() - start
+	}
+	return 0
+}
+
+// truncateRunes shortens s to at most n cells (rune-safe), appending an
+// ellipsis when it cut. Width n counts the ellipsis.
+func truncateRunes(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	if n == 1 {
+		return "…"
+	}
+	return string(r[:n-1]) + "…"
+}
+
+// padRunes pads s with spaces to exactly n cells (truncating longer
+// strings) so table cells never shift their columns.
+func padRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		r = []rune(truncateRunes(s, n))
+	}
+	for len(r) < n {
+		r = append(r, ' ')
+	}
+	return string(r)
+}
+
+// countsCell renders counters as one compact cell (passed/failed/broken/
+// skipped/total — the CLI's table shape).
+func countsCell(c Counts) string {
+	return fmt.Sprintf("%d/%d/%d/%d/%d", c.Passed, c.Failed, c.Broken, c.Skipped, c.Total)
+}
