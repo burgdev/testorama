@@ -82,9 +82,12 @@ describe('per-pane scroll law — DOM structure', () => {
       props: { src: '/testruns/l/report/', title: 'R', externalHref: '/testruns/l/report/' },
       attachTo: document.body,
     })
-    const backdrop = document.body.querySelector(':scope > [data-testid="report-dialog"]')
-    expect(backdrop).not.toBeNull() // direct child of body, outside #app
-    expect(backdrop?.querySelector('iframe')).not.toBeNull()
+    // body-level in BOTH modes: split dock (default) and fullscreen
+    // overlay — the testid depends on the mode
+    const bodyLevel = document.body.querySelector(
+      ':scope > [data-testid="report-dialog-split"], :scope > [data-testid="report-dialog"]')
+    expect(bodyLevel).not.toBeNull() // direct child of body, outside #app
+    expect(bodyLevel?.querySelector('iframe')).not.toBeNull()
     w.unmount()
     document.body.innerHTML = ''
   })

@@ -41,7 +41,9 @@ function onKeydown(e: KeyboardEvent) {
   // card-level binding and the window capture listener (target resolution
   // via closest). Note: keys pressed INSIDE the iframe never reach the
   // parent document (finding 2 — Esc relay via shell postMessage, ledgered).
-  if (e.key === 'Tab') {
+  // Focus trap runs ONLY in fullscreen (modal); split view is
+  // deliberately NON-modal — focus may move to the runs context.
+  if (e.key === 'Tab' && fullscreen.value) {
     const card = (e.target instanceof HTMLElement ? e.target : null)?.closest('.rd-card')
     if (!card) return
     const focusables = Array.from(
@@ -77,7 +79,77 @@ function onBackdrop(e: MouseEvent) {
 
 <template>
   <Teleport to="body">
+    <!-- SPLIT (default): docked right panel, NO backdrop — the runs
+         context beside it stays visible + interactive (that is the
+         point of split view); non-modal: Esc closes, no focus trap.
+         FULLSCREEN: the near-full overlay with modal semantics
+         (backdrop, aria-modal, focus trap). -->
     <div
+      v-if="!fullscreen"
+      class="rd-docked"
+      data-testid="report-dialog-split"
+    >
+      <div
+        class="rd-card rd-docked-card"
+        role="dialog"
+        :aria-label="props.title"
+      >
+        <header class="rd-bar">
+          <span class="rd-title">{{ props.title }}</span>
+          <div class="rd-actions">
+            <button
+              class="rd-btn"
+              type="button"
+              title="Fullscreen"
+              data-testid="report-dialog-fullscreen"
+              @click="fullscreen = true"
+            >
+              <TorIcon
+                name="fullscreen"
+                :size="14"
+              />
+              <span class="tor-sr">Fullscreen report</span>
+            </button>
+            <a
+              class="rd-btn"
+              :href="props.externalHref"
+              target="_blank"
+              rel="noopener"
+              title="Open the standalone report in a new tab"
+              data-testid="report-dialog-external"
+            >
+              <TorIcon
+                name="external"
+                :size="14"
+              />
+              <span>Open standalone</span>
+            </a>
+            <button
+              ref="closeBtn"
+              class="rd-btn"
+              type="button"
+              title="Close (Esc)"
+              data-testid="report-dialog-close"
+              @click="emit('close')"
+            >
+              <TorIcon
+                name="x"
+                :size="14"
+              />
+              <span class="tor-sr">Close report dialog</span>
+            </button>
+          </div>
+        </header>
+        <div class="rd-body">
+          <ReportViewer
+            :src="props.src"
+            :title="props.title"
+          />
+        </div>
+      </div>
+    </div>
+    <div
+      v-else
       class="rd-backdrop"
       data-testid="report-dialog"
       @mousedown="onBackdrop"
@@ -149,6 +221,25 @@ function onBackdrop(e: MouseEvent) {
 </template>
 
 <style scoped>
+
+/* SPLIT default (D0 round 2): docked right panel — the runs context
+ * stays visible and interactive beside it (non-modal). */
+.rd-docked {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(720px, 50vw);
+  z-index: 80;
+  pointer-events: none;
+  display: flex;
+}
+.rd-docked-card {
+  pointer-events: auto;
+  width: 100%;
+  height: 100dvh;
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+}
+
 /* body-level fixed overlay: out of the shell's flow entirely — it cannot
  * grow any document- or pane-level scrollbar (per-pane scroll law) */
 .rd-backdrop {

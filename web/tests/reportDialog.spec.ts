@@ -47,21 +47,30 @@ afterEach(() => {
 })
 
 describe('ReportDialog', () => {
-  it('renders the wrapped viewer near-full-viewport, above the app (body-level)', () => {
+  it('opens in SPLIT view (docked, non-modal, runs context stays live)', () => {
     const w = mountDialog()
-    const backdrop = q('[data-testid="report-dialog"]')
-    expect(backdrop).not.toBeNull()
-    expect(backdrop?.querySelector('iframe')?.getAttribute('src')).toBe('/testruns/l1/report/')
+    const split = q('[data-testid="report-dialog-split"]')
+    expect(split).not.toBeNull()
+    expect(split?.querySelector('iframe')?.getAttribute('src')).toBe('/testruns/l1/report/')
     expect(q('.rd-card')).not.toBeNull()
+    // non-modal by design: no backdrop, no aria-modal
+    expect(q('[data-testid="report-dialog"]')).toBeNull()
+    expect(q('.rd-card')?.getAttribute('aria-modal')).toBeNull()
     w.unmount()
   })
 
-  it('is a dialog: role, aria-modal, labelled by the report title', () => {
+  it('is a dialog: role + label always; aria-modal only when fullscreen', async () => {
     const w = mountDialog({ title: 'nightly #42' })
-    const card = q('.rd-card')
+    let card = q('.rd-card')
     expect(card?.getAttribute('role')).toBe('dialog')
-    expect(card?.getAttribute('aria-modal')).toBe('true')
     expect(card?.getAttribute('aria-label')).toBe('nightly #42')
+    expect(card?.getAttribute('aria-modal')).toBeNull() // split = non-modal
+    ;(q('[data-testid="report-dialog-fullscreen"]') as HTMLButtonElement).click()
+    await vi.waitFor(() => {
+      card = q('.rd-backdrop .rd-card')
+      expect(card).not.toBeNull()
+    })
+    expect(card?.getAttribute('aria-modal')).toBe('true')
     w.unmount()
   })
 
@@ -74,15 +83,17 @@ describe('ReportDialog', () => {
     w.unmount()
   })
 
-  it('fullscreen toggle expands the card to the whole viewport', async () => {
+  it('fullscreen toggle: split -> overlay modal -> back to split', async () => {
     const w = mountDialog()
     const btn = q('[data-testid="report-dialog-fullscreen"]') as HTMLButtonElement
-    expect(q('.rd-card')?.classList.contains('fullscreen')).toBe(false)
+    expect(q('[data-testid="report-dialog-split"]')).not.toBeNull()
     btn.click()
-    await vi.waitFor(() => expect(q('.rd-card')?.classList.contains('fullscreen')).toBe(true))
-    expect(btn.getAttribute('aria-pressed')).toBe('true')
-    btn.click()
-    await vi.waitFor(() => expect(q('.rd-card')?.classList.contains('fullscreen')).toBe(false))
+    await vi.waitFor(() => expect(q('[data-testid="report-dialog"]')).not.toBeNull())
+    expect(q('.rd-card')?.classList.contains('fullscreen')).toBe(true)
+    // exit returns to the docked split panel
+    const exit = q('[data-testid="report-dialog-fullscreen"]') as HTMLButtonElement
+    exit.click()
+    await vi.waitFor(() => expect(q('[data-testid="report-dialog-split"]')).not.toBeNull())
     w.unmount()
   })
 
@@ -105,7 +116,10 @@ describe('ReportDialog', () => {
     expect(w2.emitted('close')).toHaveLength(1)
     w2.unmount()
 
+    // backdrop-close only exists in FULLSCREEN (split has no backdrop)
     const w3 = mountDialog()
+    ;(q('[data-testid="report-dialog-fullscreen"]') as HTMLButtonElement).click()
+    await vi.waitFor(() => expect(q('[data-testid="report-dialog"]')).not.toBeNull())
     ;(q('[data-testid="report-dialog"]') as HTMLElement).dispatchEvent(
       new MouseEvent('mousedown', { bubbles: true }),
     )
