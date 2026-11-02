@@ -18,8 +18,17 @@ Alpha: rename in place, no compat, no redirects, one vocabulary everywhere.
   path/scope/event references updated (mechanical sweep).
 - Consumers updated: web API layer, CLI client (testo/watch/upload/run), 
   ci-upload.sh, demo-seed, examples, docs snippets, MCP-server spec refs.
-- NOT renamed: DB tables/columns (launches, test_results), Go symbols — pure
-  internals, documented alias (launch == test run) in spec 01 glossary.
+- **ALSO renamed (user decision: no 'launch' anywhere)**: DB table `launches` →
+  `testruns` (+ `launch_id` columns → `testrun_id`; migrations edited IN PLACE —
+  alpha, dev DBs regenerate); Go symbols (LaunchRow→TestRunRow, CreateLaunch→
+  CreateTestRun, …; short forms `Run`/`runID`/`runRef` allowed where context is
+  clear); wire protocol (`X-Launch-Ref`→`X-Testrun-Ref`, body fields
+  `launch_ref`→`testrun_ref`, SSE payload `launchId`→`testrunId`, filter
+  selectors `launch.*`→`testrun.*`); web components/stores/types; every doc/spec
+  prose mention. `test_results` table + `/results` paths STAY (clear
+  test-context). Hard gate: repo-wide `grep -ri launch` (minus archive/_work/
+  node_modules/_site/vendor) returns ZERO. External Allure-format files that say
+  'launch' are mapped at ingest — spec 01 notes the lineage.
 
 ## Capabilities
 
