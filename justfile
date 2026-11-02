@@ -5,7 +5,7 @@
 # Lanes NEVER set or override this per-command (AGENTS.md).
 export TMPDIR := env_var_or_default("HOME", "/tmp") / ".tmp-ci"
 
-default: build
+default: help
 
 # Lane/dev environment setup — run once per worktree (agents: FIRST)
 [group('setup')]
