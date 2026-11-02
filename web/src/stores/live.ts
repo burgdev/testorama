@@ -24,6 +24,7 @@
  */
 import { defineStore } from 'pinia'
 import type { LiveEvent } from '@/api/types'
+import { apiBase } from '@/lib/runtimeEnv'
 
 export type ConnState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'polling'
 
@@ -305,7 +306,11 @@ export const useLiveStore = defineStore('live', {
       if (!this._running) return
       const ac = new AbortController()
       this._stop = () => ac.abort()
-      const url = `/api/v1/events?topics=${encodeURIComponent(this._topics.join(','))}`
+      // apiBase() (add-static-ui): '' = same-origin, the embedded
+      // default; split deployments stream from the API origin too —
+      // a relative URL here would hit the static host and kill live
+      // updates in exactly the deployments that watch them.
+      const url = `${apiBase()}/api/v1/events?topics=${encodeURIComponent(this._topics.join(','))}`
       const headers: Record<string, string> = { Accept: 'text/event-stream' }
       if (this.lastEventId) headers['Last-Event-ID'] = this.lastEventId
       const key = this._apiKey?.()

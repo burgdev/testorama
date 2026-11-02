@@ -1,0 +1,39 @@
+# Testorama with a separate UI container in PROXY mode (openspec:
+# add-static-ui). ONE origin serves everything: `ui` serves the SPA and
+# reverse-proxies /api, /testruns (report mounts) and /files to the
+# server. Same-origin = the SPA's embedded default — no env.js values,
+# no CORS, nothing to configure beyond the upstream.
+#
+#   docker compose up --build
+#   UI  → http://localhost:8090
+services:
+  testorama:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment:
+      # non-loopback bind refuses auth=none at boot — set a real mode
+      TESTORAMA_AUTH: single-admin
+      TESTORAMA_ADMIN_TOKEN: change-me-before-anything-real
+      TESTORAMA_DB: sqlite:///data/testorama.db
+      TESTORAMA_STORAGE: fs:///data
+      TESTORAMA_BASE_URL: http://localhost:8090
+      # the ui container is a trusted reverse proxy (real client IPs)
+      TESTORAMA_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
+    volumes:
+      - testorama-data:/data
+
+  ui:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.ui
+    depends_on:
+      - testorama
+    environment:
+      TESTORAMA_UI_MODE: proxy
+      TESTORAMA_UI_UPSTREAM: http://testorama:8080
+    ports:
+      - "8090:80"
+
+volumes:
+  testorama-data:

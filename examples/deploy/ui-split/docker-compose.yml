@@ -1,0 +1,54 @@
+# Split deployment: the SPA on its own origin, the API behind an
+# API-edge nginx that adds the CORS headers the cross-origin UI needs
+# (the Testorama server itself emits no CORS headers — the posture and
+# the reasoning are in docs/how-to/static-ui.md).
+#
+#   docker compose up --build
+#   UI  → http://localhost:8090   (static host; env.js rewritten at start)
+#   API → http://localhost:8081   (edge proxy; forwards to the server)
+#
+# The UI origin http://localhost:8090 is allowlisted in api-edge.conf —
+# replace it with your real UI origin when you deploy this for real.
+services:
+  testorama:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment:
+      TESTORAMA_AUTH: single-admin
+      TESTORAMA_ADMIN_TOKEN: change-me-before-anything-real
+      TESTORAMA_DB: sqlite:///data/testorama.db
+      TESTORAMA_STORAGE: fs:///data
+      # the externally visible API origin (links, webhooks)
+      TESTORAMA_BASE_URL: http://localhost:8081
+      # the api-edge container is a trusted reverse proxy
+      TESTORAMA_TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
+    volumes:
+      - testorama-data:/data
+
+  api-edge:
+    image: nginx:1.28-alpine
+    depends_on:
+      - testorama
+    volumes:
+      - ./api-edge.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "8081:80"
+
+  ui:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.ui
+    depends_on:
+      - testorama
+    environment:
+      TESTORAMA_UI_MODE: static
+      TESTORAMA_API_URL: http://localhost:8081
+      # TESTORAMA_REPORT_URL defaults to TESTORAMA_API_URL (the report
+      # mounts live on the API server) — set it only for a dedicated
+      # report origin.
+    ports:
+      - "8090:80"
+
+volumes:
+  testorama-data:

@@ -47,6 +47,7 @@ nav = [
     { "Ingest from mounted volumes" = "how-to/volume-mount.md" },
     { "Configure link templates" = "how-to/link-templates.md" },
     { "Connect issue trackers" = "how-to/trackers.md" },
+    { "Manage plugins" = "how-to/plugins.md" },
     { "Publish from CI" = "how-to/ci-upload.md" },
     { "Use the CLI" = "how-to/cli.md" },
     { "Connect LLM agents (MCP)" = "how-to/mcp.md" },
@@ -54,6 +55,7 @@ nav = [
     { "Configure with testorama.toml" = "how-to/configuration.md" },
     { "Back up and restore" = "how-to/backup-restore.md" },
     { "TLS and reverse proxies" = "how-to/tls-reverse-proxy.md" },
+    { "Serve the web UI separately" = "how-to/static-ui.md" },
     { "Inspect uploads and health" = "how-to/seed-and-inspect.md" },
   ] },
   { "Reference" = [

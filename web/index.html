@@ -6,6 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>Testorama</title>
+    <!-- Runtime environment (add-static-ui): served verbatim from
+         web/public/env.js, never build-processed. A classic script in
+         head runs synchronously, so the global is set before the
+         (deferred) module bundle reads it. Unrewritten placeholder
+         values degrade to same-origin — see src/lib/runtimeEnv.ts. -->
+    <script src="/env.js"></script>
   </head>
   <body>
     <div id="app"></div>

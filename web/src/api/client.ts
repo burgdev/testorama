@@ -10,6 +10,7 @@
  *   routing to Settings for key entry (once, not per request).
  */
 import type { ApiErrorBody } from './types'
+import { apiBase } from '@/lib/runtimeEnv'
 
 export class ApiError extends Error {
   readonly status: number
@@ -59,7 +60,10 @@ export interface ApiOptions {
 }
 
 async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
-  const url = new URL(path, window.location.origin)
+  // Base comes from runtime env (add-static-ui): '' = same-origin
+  // (the embedded default); a rewritten /env.js points split
+  // deployments at the API origin without a rebuild.
+  const url = new URL(apiBase() + path, window.location.origin)
   if (opts.params) {
     for (const [k, v] of Object.entries(opts.params)) {
       if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
