@@ -11,7 +11,7 @@ import { mount } from '@vue/test-utils'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
-  return { useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
 const ReportDialog = (await import('@/components/report/ReportDialog.vue')).default

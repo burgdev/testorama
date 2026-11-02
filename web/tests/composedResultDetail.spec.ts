@@ -1,0 +1,313 @@
+/**
+ * ComposedResultDetail spec (openspec add-ui-refactor, web slice 2):
+ * the composed single-test view — fixture render of every section from
+ * the design system (verdict pill, property chips, CodeViewer error
+ * blocks, recursive steps with per-step islands, inline attachment
+ * open), the ONE-fetch-per-selection contract, and the metric sparkline
+ * slot reading the doc's testorama block.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+vi.mock('@/api/client', async () => {
+  return {
+    api: vi.fn(),
+    apiBlob: vi.fn(),
+    storedKey: () => '',
+    storeKey: () => {},
+    downloadUrl: vi.fn(),
+    ApiError: class extends Error {},
+  }
+})
+vi.spyOn(console, 'error').mockImplementation(() => {})
+
+import { resultDocUrl } from '@/components/report/resultDoc'
+const ComposedResultDetail = (await import('@/components/report/ComposedResultDetail.vue')).default
+import MetricSparkline from '@/components/MetricSparkline.vue'
+import type { ResultDetail, ResultItem } from '@/api/types'
+
+const apiMock = vi.mocked((await import('@/api/client')).api)
+const apiBlobMock = vi.mocked((await import('@/api/client')).apiBlob)
+
+const result: ResultItem = {
+  id: 'r2a1072eb744ab', caseId: 'case-9', stableKey: 'sk', status: 'failed',
+  duration: 5, startMs: 100, stopMs: 105, retryOf: '', isLatest: true,
+  flaky: false, flakyHint: false, seq: 1, createdAt: 100, name: 'test_checkout_total',
+}
+
+const doc: ResultDetail = {
+  id: result.id,
+  name: 'test_checkout_total',
+  fullName: 'test_demo#test_checkout_total',
+  status: 'failed',
+  start: 100, stop: 105, duration: 5,
+  historyId: 'h1',
+  flaky: true, muted: false, known: false, isRetry: false, retry: false, retriesCount: 1,
+  labels: [
+    { name: 'epic', value: 'Demo' },
+    { name: 'severity', value: 'critical' },
+    { name: 'suite', value: 'test_demo' },
+  ],
+  groupedLabels: { epic: ['Demo'], severity: ['critical'], suite: ['test_demo'] },
+  parameters: [{ name: 'browser', value: 'chromium' }],
+  links: [
+    { name: 'issue', url: 'https://issues.example.org/1', type: 'issue' },
+    { name: 'sneaky', url: 'javascript:alert(1)', type: 'custom' },
+  ],
+  steps: [
+    {
+      stepId: 's0', name: 'open cart', status: 'passed', type: 'step', parameters: [],
+      steps: [],
+    },
+    {
+      stepId: 's1', name: 'assert total', status: 'failed', type: 'step',
+      parameters: [{ name: 'expected', value: 6797 }],
+      steps: [
+        {
+          stepId: 's1-1', name: 'read summary', status: 'failed', type: 'step', parameters: [],
+          steps: [
+            { type: 'attachment', name: 'checkout-debug.log', link: { id: 'hash-log', name: 'checkout-debug.log', contentType: 'text/plain', contentLength: 207 } },
+          ],
+        },
+      ],
+    },
+  ],
+  error: { message: 'AssertionError: 5898 != 6797', trace: 'E   assert 5898 == 6797\ntest_demo.py:42: AssertionError' },
+  testCase: { id: 'case-9', name: 'test_checkout_total' },
+  history: [
+    { id: 'lprior', name: 'lprior', status: 'passed', timestamp: 1793590000000, duration: 3 },
+  ],
+  retries: [
+    { id: 'rretry1', name: 'test_checkout_total', status: 'broken', start: 90, duration: 4 },
+  ],
+  breadcrumbs: [['test_demo']],
+  attachments: [
+    { used: true, link: { id: 'hash-png', name: 'shot.png', contentType: 'image/png', contentLength: 4096 } },
+    { used: true, link: { id: 'hash-zip', name: 'trace.zip', contentType: 'application/zip', contentLength: 9000 } },
+    { used: true, link: { id: 'hash-gone', name: 'gone.png', contentType: 'image/png', contentLength: 10, missed: true } },
+  ],
+  testorama: {
+    project: 'demo', caseId: 'case-9',
+    metrics: [{ name: 'p95', unit: 'ms', type: 'gauge' }],
+  },
+}
+
+/** metric series answer (sparkline slot input) */
+const seriesEnv = {
+  data: {
+    series: [{
+      name: 'p95',
+      points: [
+        { capturedAt: 1, value: 10, resultId: 'rprev' },
+        { capturedAt: 100, value: 42, resultId: result.id },
+      ],
+    }],
+  },
+}
+
+async function mountDetail(props: Record<string, unknown> = {}) {
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const { routes } = await import('@/router/routes')
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push('/projects/demo/testruns/l1')
+  const w = mount(ComposedResultDetail, {
+    props: { project: 'demo', testrunId: 'l1', result, ...props },
+    global: { plugins: [router] },
+  })
+  await flushPromises()
+  return w
+}
+
+beforeEach(() => {
+  apiMock.mockReset()
+  apiBlobMock.mockReset()
+  apiMock.mockImplementation(async (url: string | URL) => {
+    const u = typeof url === 'string' ? url : url.toString()
+    if (u.includes('/data/test-results/')) return doc
+    if (u.includes('/metrics/series')) return seriesEnv
+    return { data: {} }
+  })
+  apiBlobMock.mockResolvedValue({
+    text: () => Promise.resolve('log line 1\nlog line 2'),
+  } as unknown as Blob)
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('ComposedResultDetail — the one-fetch contract', () => {
+  it('fetches the synthesized per-result doc exactly once per selection', async () => {
+    const w = await mountDetail()
+    const docCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/data/test-results/'))
+    expect(docCalls).toHaveLength(1)
+    expect(String(docCalls[0][0])).toBe(resultDocUrl('l1', result.id))
+    w.unmount()
+  })
+
+  it('a new selection refetches (seq-guarded, exactly once again)', async () => {
+    const w = await mountDetail()
+    await w.setProps({ result: { ...result, id: 'rNEXT' } } as never)
+    await flushPromises()
+    const calls = apiMock.mock.calls.filter(([u]) => String(u).includes('/data/test-results/'))
+    expect(calls).toHaveLength(2)
+    expect(String(calls[1][0])).toBe(resultDocUrl('l1', 'rNEXT'))
+    w.unmount()
+  })
+})
+
+describe('ComposedResultDetail — composed sections', () => {
+  it('verdict header: the package StatusLabel pill renders the doc status', async () => {
+    const w = await mountDetail()
+    const verdict = w.find('[data-testid="composed-verdict"]')
+    expect(verdict.exists()).toBe(true)
+    // the island rendered real design-system DOM (status-label class is
+    // the package's own CSS module class)
+    expect(verdict.html()).toContain('status-label')
+    expect(verdict.text()).toContain('failed')
+    // flaky rides as a Tag island
+    expect(verdict.text()).toContain('flaky')
+    w.unmount()
+  })
+
+  it('properties: one Tag chip per label and parameter (children render, name: value format)', async () => {
+    const w = await mountDetail()
+    const props = w.find('[data-testid="composed-properties"]')
+    expect(props.exists()).toBe(true)
+    const text = props.text()
+    expect(text).toContain('epic: Demo')
+    expect(text).toContain('severity: critical')
+    expect(text).toContain('suite: test_demo')
+    expect(text).toContain('browser: chromium')
+    // chips are the design system's Tag (CSS module class)
+    expect(props.html()).toContain('styles_tag')
+    w.unmount()
+  })
+
+  it('links: http(s) become anchors, javascript: stays inert text', async () => {
+    const w = await mountDetail()
+    const anchors = w.findAll('a').filter((a) => a.attributes('href')?.startsWith('https://'))
+    expect(anchors.map((a) => a.attributes('href'))).toContain('https://issues.example.org/1')
+    expect(w.html()).not.toContain('href="javascript:')
+    // the non-http link stays readable as INERT text (its name), never an anchor
+    expect(w.text()).toContain('sneaky')
+    expect(w.findAll('a').some((a) => (a.attributes('href') ?? '').startsWith('javascript'))).toBe(false)
+    w.unmount()
+  })
+
+  it('error: message + trace render through CodeViewer islands', async () => {
+    const w = await mountDetail()
+    const blocks = w.findAll('[data-testid="code-block"]')
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0].text()).toContain('AssertionError: 5898 != 6797')
+    expect(blocks[1].text()).toContain('test_demo.py:42')
+    // CodeViewer's pre is the design system's own markup
+    expect(w.html()).toContain('<pre')
+    w.unmount()
+  })
+
+  it('steps: Vue-recursive rows with StatusLabel + Tag islands; attachment children ride along', async () => {
+    const w = await mountDetail()
+    const steps = w.find('[data-testid="composed-steps"]')
+    expect(steps.exists()).toBe(true)
+    // nested recursion: the failed branch renders its child step row
+    expect(steps.text()).toContain('assert total')
+    expect(steps.text()).toContain('read summary')
+    expect(steps.text()).toContain('expected: 6797') // step parameter chip
+    // the nested attachment child renders as a chip
+    expect(steps.text()).toContain('checkout-debug.log')
+    // per-step islands render real design-system DOM
+    expect(steps.findAll('[data-testid="step-branch"]').length).toBeGreaterThan(0)
+    expect(steps.findAll('[data-testid="step-leaf"]').length).toBeGreaterThan(0)
+    w.unmount()
+  })
+
+  it('attachments: inline open by content type (image element, zip download, missed inert)', async () => {
+    const w = await mountDetail()
+    const atts = w.find('[data-testid="composed-attachments"]')
+    expect(atts.exists()).toBe(true)
+    expect(atts.find('[data-att-kind="download"]').exists()).toBe(true)
+    expect(atts.find('[data-att-kind="missed"]').exists()).toBe(true)
+
+    // inline open: click the image chip → the AUTHENTICATED fetch
+    // (apiBlob — element srcs carry no Bearer, review F2) resolves to an
+    // object URL the <img> points at
+    apiBlobMock.mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }))
+    const imgChip = atts.find('[data-testid="att-chip-image"]')
+    expect(imgChip.exists()).toBe(true)
+    await imgChip.trigger('click')
+    await flushPromises()
+    const preview = atts.find('[data-testid="att-preview-image"] img')
+    expect(preview.exists()).toBe(true)
+    expect(preview.attributes('src')).toMatch(/^blob:/)
+    expect(String(apiBlobMock.mock.calls.at(-1)?.[0])).toContain('hash-png')
+    w.unmount()
+  })
+
+  it('step attachment: text preview fetches the blob and renders through CodeViewer', async () => {
+    const w = await mountDetail()
+    const steps = w.find('[data-testid="composed-steps"]')
+    const textChip = steps.find('[data-testid="att-chip-text"]')
+    expect(textChip.exists()).toBe(true)
+    await textChip.trigger('click')
+    await flushPromises()
+    const preview = steps.find('[data-testid="att-preview-text"]')
+    expect(preview.exists()).toBe(true)
+    expect(apiBlobMock).toHaveBeenCalledTimes(1)
+    expect(String(apiBlobMock.mock.calls[0][0])).toContain('/data/attachments/hash-log')
+    expect(preview.text()).toContain('log line 1')
+    w.unmount()
+  })
+
+  it('metrics: the testorama block drives the sparkline slot + series link', async () => {
+    const w = await mountDetail()
+    const metrics = w.find('[data-testid="composed-metrics"]')
+    expect(metrics.exists()).toBe(true)
+    // series fetched once for the named metric, case-scoped
+    const seriesCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/metrics/series'))
+    expect(seriesCalls).toHaveLength(1)
+    const u = new URL(String(seriesCalls[0][0]), 'http://x')
+    expect(u.searchParams.get('name')).toBe('p95')
+    expect(u.searchParams.get('case')).toBe('case-9')
+    // the sparkline component mounts with the series point
+    const spark = w.findComponent(MetricSparkline)
+    expect(spark.exists()).toBe(true)
+    const sparkProps = spark.props() as unknown as Record<string, unknown>
+    expect(sparkProps.name).toBe('p95')
+    expect(sparkProps.points).toHaveLength(2)
+    // full series link goes to the case-metrics route
+    const link = metrics.find('a, .metrics-open')
+    expect(link.text()).toContain('View full series')
+    w.unmount()
+  })
+
+  it('retries and history rows render with per-row status pills', async () => {
+    const w = await mountDetail()
+    const retries = w.find('[data-testid="composed-retries"]')
+    expect(retries.text()).toContain('broken')
+    const history = w.find('[data-testid="composed-history"]')
+    expect(history.text()).toContain('passed')
+    // history rows deep-link the prior testrun via the SPA route
+    const link = history.find('a')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('href')).toBe('/projects/demo/testruns/lprior')
+    w.unmount()
+  })
+
+  it('a passed doc renders no error block', async () => {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) {
+        return { ...doc, status: 'passed', error: {} }
+      }
+      return { data: { series: [] } }
+    })
+    const w = await mountDetail()
+    expect(w.find('[data-testid="composed-error-block"]').exists()).toBe(false)
+    w.unmount()
+  })
+})

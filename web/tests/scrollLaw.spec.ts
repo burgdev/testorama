@@ -18,7 +18,19 @@ import { fileURLToPath } from 'node:url'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
-  return { useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+// the composed pane body fetches its doc through the api client — stub
+// it (scroll law only pins structure; resultViewerPane.spec pins data)
+vi.mock('@/api/client', async () => {
+  return {
+    api: vi.fn().mockResolvedValue({ data: { series: [] } }),
+    apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
+    storedKey: () => '',
+    storeKey: () => {},
+    ApiError: class extends Error {},
+  }
 })
 
 /** source text of a workspace file (vitest stubs CSS and `?raw` returns
@@ -32,6 +44,7 @@ const appVue = src('../src/App.vue')
 const detailVue = src('../src/views/TestRunDetailView.vue')
 const dialogVue = src('../src/components/report/ReportDialog.vue')
 const viewerVue = src('../src/components/report/ReportViewer.vue')
+const paneVue = src('../src/components/report/ResultViewerPane.vue')
 
 /** true when a CSS rule `selector { … decl … }` exists in source (the
  *  selector must start a rule — plain indexOf would match prose in
@@ -60,6 +73,14 @@ describe('per-pane scroll law — the document never scrolls', () => {
     // ever scroll, never the document
     expect(ruleHas(detailVue, '.result-pane', 'height: calc(100dvh - 88px)')).toBe(true)
     expect(ruleHas(detailVue, '.result-pane', 'overflow: hidden')).toBe(true)
+  })
+
+  it('the composed pane body is the pane\'s OWN scrolling surface (no frame needed)', () => {
+    // web slice 2 (D0.3): the single-test pane is composed, not an
+    // iframe — .pane stays overflow:hidden; the BODY carries the scroll
+    expect(ruleHas(paneVue, '.pane', 'overflow: hidden')).toBe(true)
+    expect(ruleHas(paneVue, '.pane-body', 'overflow-y: auto')).toBe(true)
+    expect(ruleHas(paneVue, '.pane-body', 'min-height: 0')).toBe(true)
   })
 
   it('the wrapped viewer: the frame scrolls INSIDE itself, the pane box does not', () => {
@@ -92,7 +113,7 @@ describe('per-pane scroll law — DOM structure', () => {
     document.body.innerHTML = ''
   })
 
-  it('the pane renders the viewer as its scrolling body (a frame, not a scrolling div)', async () => {
+  it('the pane renders its scrolling body: the composed detail inside .pane-body', async () => {
     const ResultViewerPane = (await import('@/components/report/ResultViewerPane.vue')).default
     const result = {
       id: 'r1', caseId: 'c', stableKey: 'sk', status: 'passed' as const, duration: 1,
@@ -102,7 +123,10 @@ describe('per-pane scroll law — DOM structure', () => {
     const w = mount(ResultViewerPane, {
       props: { project: 'p', testrunId: 'l', result, reportMode: 'embedded' },
     })
-    expect(w.find('.pane > [data-testid="report-viewer"] iframe').exists()).toBe(true)
+    expect(w.find('.pane > .pane-body').exists()).toBe(true)
+    expect(w.find('.pane-body > [data-testid="composed-result-detail"]').exists()).toBe(true)
+    // no iframe anymore: the pane is composed, not wrapped
+    expect(w.find('iframe').exists()).toBe(false)
     w.unmount()
   })
 })

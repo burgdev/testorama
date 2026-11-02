@@ -11,7 +11,7 @@ import { mount } from '@vue/test-utils'
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
   const resolved = ref<'light' | 'dark'>('light')
-  return { useTheme: () => ({ mode: ref('system'), resolved, set: vi.fn(), cycle: vi.fn() }) }
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved, set: vi.fn(), cycle: vi.fn() }) }
 })
 
 const { applyViewerTheme, applyViewerBrand } = await import('@/components/report/viewerTheme')

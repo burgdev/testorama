@@ -60,13 +60,9 @@ export const PreactIsland = defineComponent({
   },
 })
 
-/** Vue's reactive proxies can confuse preact's shallow prop handling —
- *  hand over plain values (functions pass through so callback props
- *  keep working). */
+/** Shallow-copy the props object so the island never holds a Vue
+ *  reactive proxy (functions and all — copying entries verbatim is the
+ *  whole point; values stay live because paint() re-runs on changes). */
 function islandPropsClean(props: IslandProps): IslandProps {
-  const out: IslandProps = {}
-  for (const [key, value] of Object.entries(props)) {
-    out[key] = typeof value === 'function' ? value : (value as unknown)
-  }
-  return out
+  return { ...props }
 }

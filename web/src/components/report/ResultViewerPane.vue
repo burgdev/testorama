@@ -1,54 +1,50 @@
 <script setup lang="ts">
 /**
- * ResultViewerPane (openspec add-ui-refactor): the single-test surface IS
- * the wrapped viewer on its native single-test route (D0 — one viewer at
- * both zoom levels). The hand-built pane (tabs, step tree, facts grid)
- * retires: section order, formatting, retries, history and inline
- * attachment opening are the viewer's own — parity is by construction,
- * and the reported attachment-open bug comes free with the viewer's own
- * attachment handling (served mount, correct content types).
+ * ResultViewerPane (openspec add-ui-refactor, web slice 2 / D0.3): the
+ * single-test surface IS the composed detail — ComposedResultDetail
+ * renders the synthesized per-result doc from @allurereport/web-components
+ * atoms (one API fetch per selection, no viewer boot per row, attachment
+ * inline open fixed by construction: our URLs are the served mount's).
  *
- * TestOps glue stays at the CONTAINER level (D0.2): the toolbar above the
- * viewer carries status + identity + the expand (report dialog),
- * standalone and close affordances. Link-mode testruns never embed a
- * viewer (spec 06): the external link card renders instead.
+ * Container contract UNCHANGED (mounted twice in TestRunDetailView —
+ * right pane and narrow dialog): same props/emits. The TestOps chrome
+ * stays at the CONTAINER level (D0.2): toolbar = identity + expand
+ * (report dialog on the full-report single-test deep-link) + standalone
+ * + close. Link-mode testruns never embed anything (spec 06): the
+ * external link card renders instead.
  */
 import { computed } from 'vue'
 import type { ResultItem } from '@/api/types'
 import { absTime, humanDuration } from '@/lib/format'
+import { canonicalReportUrl, resultReportUrl } from '@/lib/reportUrls'
 import StatusChip from '@/components/StatusChip.vue'
 import TorIcon from '@/components/TorIcon.vue'
-import ReportViewer from './ReportViewer.vue'
+import ComposedResultDetail from './ComposedResultDetail.vue'
 
 const props = defineProps<{
   project: string
   testrunId: string
   result: ResultItem
-  /** report mode: 'embedded' renders the viewer, 'link' the link card */
+  /** report mode: 'embedded' renders the composed detail, 'link' the link card */
   reportMode: 'embedded' | 'link' | 'unknown'
   externalUrl?: string
 }>()
 
 const emit = defineEmits<{ close: []; expand: [target: { src: string; title: string; externalHref: string }] }>()
 
-const viewerBase = computed(
-  () => `/testruns/${props.testrunId}/results/${props.result.id}/report/`,
-)
-
-/** the viewer's NATIVE single-test route: its hash router deep-links one
- *  result (#<resultId>) — the pane boots straight into the test detail,
- * the exact render the standalone per-result URL shows after a click. */
-const viewerSrc = computed(() => `${viewerBase.value}#${props.result.id}`)
-
 const resultTitle = computed(
   () => props.result.name || props.result.fullName || props.result.stableKey,
 )
 
+/** 'open in full report' (single source of truth: reportUrls.ts) — the
+ *  canonical report mount deep-linked to this result's native route */
+const fullReportHref = computed(() => resultReportUrl(props.testrunId, props.result.id))
+
 function expand() {
   emit('expand', {
-    src: viewerSrc.value,
+    src: fullReportHref.value,
     title: resultTitle.value,
-    externalHref: viewerBase.value,
+    externalHref: canonicalReportUrl(props.testrunId),
   })
 }
 </script>
@@ -58,7 +54,7 @@ function expand() {
     class="pane"
     data-testid="result-viewer-pane"
   >
-    <!-- container-level toolbar (D0.2): identity + chrome around the viewer -->
+    <!-- container-level toolbar (D0.2): identity + chrome around the detail -->
     <header class="pane-head">
       <StatusChip :status="result.status" />
       <div class="pane-title">
@@ -86,16 +82,16 @@ function expand() {
       </button>
       <a
         class="pane-btn"
-        :href="viewerBase"
+        :href="fullReportHref"
         target="_blank"
         rel="noopener"
-        title="Open the single-test report standalone"
+        title="Open this test in the full report"
       >
         <TorIcon
           name="external"
           :size="13"
         />
-        <span class="tor-sr">Open standalone report</span>
+        <span class="tor-sr">Open in full report</span>
       </a>
       <button
         class="pane-btn"
@@ -139,19 +135,25 @@ function expand() {
       </div>
     </div>
 
-    <!-- the wrapped viewer, single-test route -->
-    <ReportViewer
+    <!-- the composed detail: one fetch per selection, atoms per section -->
+    <div
       v-else
-      :src="viewerSrc"
-      :title="`Report — ${resultTitle}`"
-    />
+      class="pane-body"
+    >
+      <ComposedResultDetail
+        :project="project"
+        :testrun-id="testrunId"
+        :result="result"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
-/* the pane is a FIXED-HEIGHT flex column (per-pane scroll law): the
- * toolbar is flex:none, the viewer fills the rest and scrolls INSIDE its
- * own document — this pane itself never scrolls. The parent (aside /
+/* The pane is a FIXED-HEIGHT flex column (per-pane scroll law, pinned by
+ * tests/scrollLaw.spec.ts): the toolbar is flex:none, the pane BODY is
+ * the one scrolling surface (overflow-y:auto) — the composed detail
+ * scrolls inside the pane, never the document. The parent (aside /
  * modal) gives the definite height. */
 .pane {
   display: flex;
@@ -211,6 +213,16 @@ function expand() {
 .pane-btn:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
+}
+
+/* the composed body: the pane's own scrolling surface (scroll law) */
+.pane-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-bg-primary);
 }
 
 /* link-mode card */

@@ -62,30 +62,64 @@ DONE and committed:
       Esc both modes; backdrop-close fullscreen-only) — specs pinned,
       125/125 web
 
-REMAINING — the composed test-detail pane (replace ResultViewerPane's
-iframe internals; keep its container contract: same props/emits/slots,
-mounted twice in TestRunDetailView):
-1. Read the synthesized per-result doc shape FIRST: internal/reports/
-   synthesize_result.go + a real doc from the demo server
-   (/testruns/{id}/report/data/test-results/{rid}.json) — status,
-   name, parameters, labels, error fields, testStage steps w/ nested
-   steps + per-step attachment refs, retries, the `testorama` metrics
-   block (sparkline slot keeps working).
-2. Compose from @allurereport/web-components via PreactIsland per
-   SECTION: StatusLabel (verdict pill), Tag (property chips — remember:
-   Tag renders CHILDREN, not name), CodeViewer (error message + trace),
-   Text/Counter where they fit. Steps: Vue-recursive rows using Tag/
-   StatusLabel islands per step (Tree-family props are undocumented in
-   the .d.ts shims — do NOT guess; islands per atom achieve the
-   viewer-consistent look).
-3. Attachments: inline open via the served attachment mount (the
-   original bug) — plain preview first cut (img/video/text by content
-   type); swapping to the package's Attachment component needs
-   AttachmentTestStepResult/AttachmentData shapes verified against
-   @allurereport/core-api + web-commons — ledgered refinement.
-4. ONE fetch per selection (the doc), keep ?r= deep-links + selection
-   follows; 'open in full report' = reportUrls.resultReportUrl; TestOps
-   toolbar (existing container chrome) unchanged.
-5. Specs: fixture render, properties format (chip style), error blocks,
-   steps recursion, attachment inline open, one-fetch assertion,
-   scroll law still green; lazy chunk per D3.
+DONE this session (composed test-detail pane — uncommitted, ready for
+pathspec commit; 142/142 web):
+- [x] The composed pane body: ComposedResultDetail composes per SECTION
+      via PreactIsland — StatusLabel verdict pill (renders children as
+      the label text), Tag property chips (CHILDREN — the brief's
+      gotcha; one chip per label `name: value` + per parameter),
+      Heading for the name, CodeViewer for error message + trace
+      (prism "Plain text" toolbar chip is the package's own look).
+      Imports go through the package's /core + /CodeViewer export
+      subpaths — no chart chunks. Retries + history rows render with
+      per-row StatusLabel islands (history rows deep-link prior
+      testruns in-app).
+- [x] Steps: StepRows.vue — Vue recursion (SFC self-reference), one
+      island per atom (StatusLabel + Tag per param), attachment children
+      ride the same steps array (type:'attachment'); first-failure-open
+      collapse heuristic carried from the retired hand-built pane.
+      Tree-family components NOT used on purpose (undocumented .d.ts
+      props — the brief's do-not-guess rule).
+- [x] Attachments: AttachmentChip.vue inline open via the served
+      per-result mount (bare-hash URLs — the viewer-open bug is fixed
+      by construction). Plain typed preview per the SERVER's serving
+      classification: img for inline-allowed image mimes, video for
+      mp4/webm, text via apiBlob→CodeViewer, zip/binary = download
+      anchor, missed = inert "pruned" chip. Nothing renders HTML/SVG
+      as markup. REFINEMENT LEDGER: swapping to the package's own
+      Attachment component needs AttachmentTestStepResult/
+      AttachmentData shapes verified against @allurereport/core-api +
+      web-commons — next pass.
+- [x] ONE fetch per selection: resultDoc.ts — doc URL is the PER-RESULT
+      mount (/testruns/{l}/results/{r}/report/data/test-results/
+      {rid}.json), NOT the run mount the brief named: the run mount is
+      negotiated (D8 artifact takeover 404s its data paths); the
+      per-result mount always synthesizes (verified live, same bytes).
+      Metric sparkline slot + ?r= deep-links + TestOps toolbar kept;
+      'open in full report' = reportUrls.resultReportUrl (expand emit
+      src + standalone anchor; externalHref = canonicalReportUrl).
+      Container contract unchanged (same props/emits, both mounts in
+      TestRunDetailView untouched).
+- [x] Scroll law: .pane stays overflow:hidden; new .pane-body is the
+      pane's own scrolling surface (overflow-y:auto) — scrollLaw.spec
+      pins the new model; live-verified no document scrollbar.
+- [x] FINDING (live visual, dark mode): importing the design system
+      runs its theme module at load — it WRITES data-theme on <html>
+      from its own localStorage key (default light), stomping the app's
+      theme (dark-stored app rendered light once the pane chunk
+      loaded). Fixed single-writer: useTheme mirrors resolved into the
+      package's 'theme' key (pinned 3.22.1; re-verify on upgrades) and
+      exports reapplyTheme(); the pane calls it after its imports.
+      Pinned by tests/useTheme.spec.ts.
+- [x] Lazy chunk per D3: ResultViewerPane chunk 327.9 kB gzip 107 kB
+      (design system enters here); main chunk unchanged 445 kB;
+      echarts still 609 kB lazy.
+- [x] Specs: composedResultDetail.spec (fixture render, chips format,
+      error blocks, steps recursion + attachment child, inline open by
+      kind incl. text blob fetch, one-fetch + refetch assertions,
+      sparkline slot + series call, retries/history, no error block on
+      passed), resultViewerPane.spec rewritten (composed contract,
+      expand/standalone URLs, link card, honest error state),
+      scrollLaw.spec updated, useTheme.spec new. Visual: dark + light
+      + narrow-modal verified against the demo server (screenshots in
+      _work/pane-*.png).

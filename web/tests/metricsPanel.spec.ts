@@ -20,6 +20,7 @@ vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 // media query at MODULE scope (the component is stubbed, but the import
 // chain still loads it — the mock must be hoisted above the imports).
 vi.mock('@/composables/useTheme', () => ({
+  reapplyTheme: vi.fn(),
   useTheme: () => ({
     mode: { value: 'system' as const },
     resolved: { value: 'light' as const },
