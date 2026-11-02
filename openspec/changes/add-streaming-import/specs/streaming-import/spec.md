@@ -2,13 +2,18 @@
 
 ## ADDED Requirements
 
-### Requirement: Preflight sizing
+### Requirement: Preflight sizing (best-effort, transport-aware)
 
 After classification and BEFORE fetching any body, the import MUST
-enumerate the source cheaply (listing sizes, zip central directory, or
-index counts), report the projected file count and total size against
-the caps, and refuse with an actionable error when over — unless the
-operator's explicit --max-* overrides accommodate it.
+report what the transport can know: zip archives (one HEAD for total
+bytes — the bytes cap decided instantly; file count via a Range-fetched
+central directory when the server supports ranges), Apache-style
+listings (exact count and size sum), nginx-style bare listings (exact
+count, sizes unknown), static reports (approximate count from the
+report's own index, marked ~), tar.gz (total from HEAD; count only by
+streaming). Estimates MUST be marked; the mid-stream caps always remain
+as the backstop; refusal when over MUST carry the projected numbers —
+unless the operator's explicit --max-* overrides accommodate them.
 
 #### Scenario: Oversized source fails before download
 
