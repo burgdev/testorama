@@ -19,3 +19,19 @@
 ## 2. Verify + ship
 
 - [ ] 2.1 web-test + live browser both themes + screenshots; review, fix, commit
+
+## 4. Brand polish round (from the web-brand review — SHIP verdict, 10 findings)
+
+- [ ] 4.1 ResultReportPane tabs: roving tabindex + arrow keys + aria-controls
+      (match FilterBar's keyboard bar)
+- [ ] 4.2 Dark row selection: neutral (not spring accent-bg-subtle) — green on
+      a failed row reads passed-ish (design.md tension: note the deviation)
+- [ ] 4.3 Topbar per direction doc §3: breadcrumb + in-box global filter chips
+      (PoC FilterInput pattern) + user chip (this lane's scope — brand lane cut it)
+- [ ] 4.4 @media print escape from body overflow:hidden (stack traces print)
+- [ ] 4.5 Light contrast: text-muted + skipped nudge over AA 4.5 (fix
+      design.md values too); delete the dead --tor-control-radius alias
+- [ ] 4.6 Red chroma wall (dark failing rows): alpha-damp chart-fill ~75%;
+      dark rail separation: stronger rail border
+- [ ] 4.7 Component tests for the new primitives: CounterBar order, StatusLabel
+      fallback, ProjectsView redirect, nav collapse
