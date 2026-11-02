@@ -9,8 +9,8 @@ upload is done".
 
 - Volume mappings in the config dir (volumes.yaml): entries map a host dir to
   {project, testrun_ref template}; settle/debounce reuse the client watcher's
-  proven timing (500ms settle, 2s batch windows) but server-side against the
-  ingest pipeline directly (no HTTP hop).
+  proven timing (300 ms settle, 500 ms debounce, 2 s batch windows) but server-side
+  against the ingest pipeline directly (no HTTP hop).
 - Finish detection reuses the live manager's heartbeat/finisher (spec 05): a
   quiet volume maps to the same staleness rules as a silent watcher
   (heartbeat = recent file activity; stale → auto-finish like a dead client).

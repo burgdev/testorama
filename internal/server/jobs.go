@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/live"
 	"github.com/burgdev/testorama/internal/ops"
 )
 
@@ -58,6 +59,32 @@ func (s *Server) startJobs(ctx context.Context) *ops.Registry {
 		}
 	}
 	slog.Info("job registry started", "scheduled", names)
+
+	// Shared-volume watcher (spec 05 / add-volume-watcher): volumes.yaml
+	// mappings run server-side on the worker role — one watcher per mapping
+	// behind a registry lease, ingesting straight into the pipeline and
+	// heartbeating the live manager on file activity (a quiet volume goes
+	// stale and the finisher auto-finishes it, reason=timeout). No config
+	// dir → no mappings → nothing to watch.
+	if s.cfgMgr != nil {
+		sup := live.NewVolumeSupervisor(live.VolumeDeps{
+			Registry: reg,
+			Ingest:   s.svc,
+			Heartbeat: func(ctx context.Context, projectID, testRunID string) error {
+				_, err := s.lv.Heartbeat(ctx, projectID, testRunID)
+				return err
+			},
+			Mappings: func() []config.VolumeMapping {
+				snap := s.cfgMgr.Current()
+				if snap == nil || snap.Dir == nil {
+					return nil
+				}
+				return snap.Dir.Volumes
+			},
+			Metrics: s.metrics,
+		})
+		sup.Start(ctx)
+	}
 	return reg
 }
 

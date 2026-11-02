@@ -115,6 +115,15 @@ type BatchRequest struct {
 	Title       string
 	Live        bool // ?live=1 (project-level batches auto-finish otherwise)
 	Files       []FileInput
+	// Source names the transport provenance on quarantine events (spec 02:
+	// quarantined files name their source). The shared-volume watcher sets
+	// "volume:<mapping>" (spec 05); the HTTP transports leave it empty —
+	// the request itself is the provenance there.
+	Source string
+	// AutoCreateProject is a per-caller opt-in independent of the
+	// service-wide AutoCreateProjects flag: the volume mapping's own
+	// decision (spec 02 failure table — "dir mapping config decides").
+	AutoCreateProject bool
 }
 
 // FileOutcome statuses.
@@ -283,7 +292,7 @@ func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (res *Batch
 		return nil, s.internalErr(err)
 	}
 	if !exists {
-		if !s.opt.AutoCreateProjects {
+		if !s.opt.AutoCreateProjects && !req.AutoCreateProject {
 			return nil, apiErr(404, "project-not-found",
 				fmt.Sprintf("project %q does not exist", req.Project),
 				"create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS")
@@ -439,7 +448,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 
 	// A closed testRun rejects and quarantines (spec 01 failure table: 409).
 	if p.testRun.Lifecycle == string(model.LifecycleClosed) {
-		outcomes := s.quarantineAll(ctx, p.projectID, p.testRun.ID, p.req.Files, "testRun closed")
+		outcomes := s.quarantineAll(ctx, p.projectID, p.testRun.ID, p.req.Files, "testRun closed", p.req.Source)
 		s.countQuarantined(p.projectID, outcomes)
 		batchID := s.recordQuarantineBatch(ctx, p.projectID, p.testRun.ID, p.req.Files, outcomes, now)
 		e := apiErr(409, "testrun-closed",
@@ -472,6 +481,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		projectID: p.projectID, projectNew: p.projectNew,
 		testRun: p.testRun, testRunNew: p.testRunNew, autoFinish: p.autoFinish,
 		batchID: batchID, files: p.req.Files, parsed: parsed, now: now,
+		source: p.req.Source,
 	})
 	// Quarantine events queue during the transaction (the standalone outbox
 	// write would deadlock on the single SQLite writer): emit them now,
@@ -634,6 +644,9 @@ type commitParams struct {
 	files      []FileInput
 	parsed     []parsedFile // parallel to files
 	now        int64
+	// source is the transport provenance (BatchRequest.Source) — the
+	// quarantine events inside this commit name it (spec 02).
+	source string
 }
 
 // batchCommit carries the commit's outputs back to process: per-file
@@ -758,7 +771,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 		st := out.staged[i]
 		if e := s.quarantineStore(ctx, p.projectID, p.testRun.ID,
-			st.input.Name, st.input.Content, "parse error"); e != nil {
+			st.input.Name, st.input.Content, "parse error", p.source); e != nil {
 			out.quarantineEvents = append(out.quarantineEvents, *e)
 		}
 	}
@@ -1066,7 +1079,7 @@ func (s *Service) ensureCase(ctx context.Context, tx *sql.Tx, emit func(events.E
 		}
 		return "", fmt.Errorf("insert case: %w", err)
 	}
-	if err := emit(events.New(events.CaseFirstSeen, projectID, testRunID,
+	if err := emit(events.New(events.TestCaseFirstSeen, projectID, testRunID,
 		map[string]any{"caseId": id, "stableKey": key, "keyKind": kind})); err != nil {
 		return "", err
 	}
@@ -1443,8 +1456,9 @@ func (s *Service) alarmDiskFull(ctx context.Context, usage DiskUsage) {
 
 // quarantineFile stores an unparsable file under the testRun quarantine
 // prefix and emits ingest.quarantine (retried next batch — spec 02).
-func (s *Service) quarantineFile(ctx context.Context, projectID, testRunID, name string, content []byte, reason string) {
-	if e := s.quarantineStore(ctx, projectID, testRunID, name, content, reason); e != nil {
+// source names the transport ("volume:<mapping>") on the event.
+func (s *Service) quarantineFile(ctx context.Context, projectID, testRunID, name string, content []byte, reason, source string) {
+	if e := s.quarantineStore(ctx, projectID, testRunID, name, content, reason, source); e != nil {
 		s.emitStandalone(ctx, *e)
 	}
 }
@@ -1453,23 +1467,26 @@ func (s *Service) quarantineFile(ctx context.Context, projectID, testRunID, name
 // and returns the ingest.quarantine event for the caller to emit. Called
 // from inside the batch transaction: the standalone outbox write would wait
 // on the single SQLite writer mid-transaction, so emission is deferred.
-func (s *Service) quarantineStore(ctx context.Context, projectID, testRunID, name string, content []byte, reason string) *events.Event {
+func (s *Service) quarantineStore(ctx context.Context, projectID, testRunID, name string, content []byte, reason, source string) *events.Event {
 	key := quarantineKey(projectID, testRunID, name)
 	if _, err := s.st.Put(ctx, key, strings.NewReader(string(content))); err != nil {
 		return nil
 	}
-	e := events.New(events.IngestQuarantine, projectID, testRunID,
-		map[string]any{"filename": name, "reason": reason, "quarantineKey": key})
+	payload := map[string]any{"filename": name, "reason": reason, "quarantineKey": key}
+	if source != "" {
+		payload["source"] = source
+	}
+	e := events.New(events.IngestQuarantine, projectID, testRunID, payload)
 	return &e
 }
 
 // quarantineAll quarantines every file of a rejected batch (closed testRun).
-func (s *Service) quarantineAll(ctx context.Context, projectID, testRunID string, files []FileInput, reason string) []FileOutcome {
+func (s *Service) quarantineAll(ctx context.Context, projectID, testRunID string, files []FileInput, reason, source string) []FileOutcome {
 	outcomes := make([]FileOutcome, 0, len(files))
 	for _, f := range files {
 		sum := sha256.Sum256(f.Content)
 		hash := hex.EncodeToString(sum[:])
-		s.quarantineFile(ctx, projectID, testRunID, f.Name, f.Content, reason)
+		s.quarantineFile(ctx, projectID, testRunID, f.Name, f.Content, reason, source)
 		outcomes = append(outcomes, FileOutcome{Filename: f.Name, Status: OutcomeQuarantined, Hash: hash, Detail: reason})
 	}
 	return outcomes

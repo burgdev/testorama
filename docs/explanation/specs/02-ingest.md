@@ -18,6 +18,15 @@ idempotency, the transform pipeline, attachments, size limits, agent protocol.
 
 All modes end in the same pipeline; all are idempotent.
 
+The three upload paths in one line: **batch POST** (end-of-run zip/multipart), **watcher
+client** (`testorama watch` / agent), and **volume mount** — the shared-volume watcher runs
+server-side: directories mapped in the config dir's `volumes.yaml`
+(`{dir, project, testrun_ref, options}`) are watched by the worker role and ingested
+directly into the pipeline (no HTTP hop), one watcher per mapping behind a jobs-registry
+lease, with file activity as the heartbeat — a quiet volume auto-finishes by the shared
+staleness rules (05). See the how-to: *Ingest from mounted volumes*
+(docs/how-to/volume-mount.md).
+
 ## Idempotency (PoC-proven)
 
 Upsert keyed by `(testrun_id, filename)` + content hash. Identical re-upload → 200, no-op.

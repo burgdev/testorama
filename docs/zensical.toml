@@ -39,6 +39,7 @@ nav = [
     { "Run the demo suite" = "how-to/demo.md" },
     { "Collect metric history" = "how-to/metrics.md" },
     { "Upload results" = "how-to/upload-results.md" },
+    { "Ingest from mounted volumes" = "how-to/volume-mount.md" },
     { "Publish from CI" = "how-to/ci-upload.md" },
     { "Use the CLI" = "how-to/cli.md" },
     { "Configure the server" = "how-to/configure-server.md" },

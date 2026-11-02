@@ -111,6 +111,9 @@ type Registry struct {
 
 	mu   sync.Mutex
 	jobs map[string]Job
+	// dyn tracks per-job cancels for jobs started through EnsureJob
+	// (the hot-reload lane): RemoveJob cancels the loop and unregisters.
+	dyn map[string]func()
 }
 
 // RegistryOptions tunes lease mechanics (tests inject short TTLs / clocks).
@@ -145,6 +148,7 @@ func NewRegistry(d *db.DB, opts RegistryOptions) *Registry {
 		metrics:  opts.Metrics,
 		now:      opts.Now,
 		jobs:     map[string]Job{},
+		dyn:      map[string]func(){},
 	}
 }
 
@@ -153,18 +157,26 @@ func (r *Registry) Register(js ...Job) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, j := range js {
-		if j.Name == "" || j.Run == nil {
-			return fmt.Errorf("ops: job %+v needs a name and a Run", j.Name)
-		}
-		if j.Anchor != "" {
-			if _, _, err := parseClock(j.Anchor); err != nil {
-				return fmt.Errorf("ops: job %q: %w", j.Name, err)
-			}
+		if err := validateJob(j); err != nil {
+			return err
 		}
 		if _, dup := r.jobs[j.Name]; dup {
 			return fmt.Errorf("ops: job %q already registered", j.Name)
 		}
 		r.jobs[j.Name] = j
+	}
+	return nil
+}
+
+// validateJob applies the per-job registration rules.
+func validateJob(j Job) error {
+	if j.Name == "" || j.Run == nil {
+		return fmt.Errorf("ops: job %+v needs a name and a Run", j.Name)
+	}
+	if j.Anchor != "" {
+		if _, _, err := parseClock(j.Anchor); err != nil {
+			return fmt.Errorf("ops: job %q: %w", j.Name, err)
+		}
 	}
 	return nil
 }
@@ -192,12 +204,59 @@ func (r *Registry) Start(ctx context.Context) {
 	jobs := make([]Job, 0, len(r.jobs))
 	for _, j := range r.jobs {
 		if j.Interval > 0 {
-			jobs = append(jobs, j)
+			if _, dynamic := r.dyn[j.Name]; !dynamic {
+				jobs = append(jobs, j) // EnsureJob already runs its own loop
+			}
 		}
 	}
 	r.mu.Unlock()
 	for _, j := range jobs {
 		go r.loop(ctx, j, bootSlots(jobs)[j.Name])
+	}
+}
+
+// EnsureJob registers j and starts its loop immediately — the hot-reload
+// lane for jobs discovered after Start (volume mappings, spec 05).
+// Idempotent: a job already registered (statically or ensured) is left
+// untouched — its running loop keeps owning it. Interval must be positive
+// (dynamically discovered jobs are always scheduled; CLI-only jobs go
+// through Register before Start). The loop runs on a child context so
+// RemoveJob can stop this job alone.
+func (r *Registry) EnsureJob(ctx context.Context, j Job) error {
+	if err := validateJob(j); err != nil {
+		return err
+	}
+	if j.Interval <= 0 {
+		return fmt.Errorf("ops: EnsureJob %q needs a positive interval (dynamically discovered jobs are scheduled)", j.Name)
+	}
+	r.mu.Lock()
+	if _, dup := r.jobs[j.Name]; dup {
+		r.mu.Unlock()
+		return nil
+	}
+	jctx, cancel := context.WithCancel(ctx)
+	r.jobs[j.Name] = j
+	r.dyn[j.Name] = cancel
+	r.mu.Unlock()
+	go r.loop(jctx, j, 0)
+	return nil
+}
+
+// RemoveJob stops a dynamically ensured job: its loop context is
+// cancelled (aborting an in-flight run — the DB lease expires or is
+// released by RunOnce) and the job leaves the registry, so later RunOnce
+// calls report it unknown. Unknown names and statically registered jobs
+// (pre-Start Register) are a no-op — statics have no per-job cancel.
+func (r *Registry) RemoveJob(name string) {
+	r.mu.Lock()
+	cancel, ok := r.dyn[name]
+	if ok {
+		delete(r.dyn, name)
+		delete(r.jobs, name)
+	}
+	r.mu.Unlock()
+	if ok {
+		cancel()
 	}
 }
 
@@ -253,6 +312,12 @@ func (r *Registry) loop(ctx context.Context, j Job, bootDelay time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
+			// A tick racing the cancel (select picks randomly among ready
+			// cases) must not fire a RunOnce into an already-dead context —
+			// RemoveJob / shutdown owns the exit.
+			if ctx.Err() != nil {
+				return
+			}
 			if _, err := r.RunOnce(ctx, j.Name); err != nil {
 				r.log.Error("job failed", "job", j.Name, "err", err.Error())
 			}

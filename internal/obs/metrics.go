@@ -56,11 +56,17 @@ type Metrics struct {
 	AuditActions *CappedCounterVec // testorama_audit_actions_total{action}
 
 	// job events (spec 09 job registry): one counter + one proper duration
-	// histogram — the histogram owns duration, the counter stays a plain
-	// total (the original duration_seconds_bucket counter label was a
-	// histogram-in-disguise; fixed with add-storage-ops).
+	// histogram per (job, outcome) — the audit row and outbox event are the
+	// verbose record, these are the alertable aggregates.
 	JobFinished *CappedCounterVec   // testorama_job_finished_total{job, outcome}
 	JobDuration *CappedHistogramVec // testorama_job_finished_duration_seconds{job, outcome}
+
+	// volume watcher (spec 05 shared-volume mode, add-volume-watcher): per
+	// mapping files and batches — file outcomes mirror the registry statuses
+	// (stored | noop | quarantined), batch outcomes are ok | rejected. The
+	// mapping label is the volumes.yaml entry name (default: the dir).
+	VolumeFiles   *CappedCounterVec // testorama_volume_files_total{mapping, outcome}
+	VolumeBatches *CappedCounterVec // testorama_volume_batches_total{mapping, outcome}
 
 	// the capped-series warning (never capped itself)
 	seriesCapped *prometheus.CounterVec // testorama_metric_series_capped_total{metric}
@@ -152,6 +158,13 @@ func NewMetrics(d *db.DB, maxSeries int) *Metrics {
 	m.JobDuration = hist("testorama_job_finished_duration_seconds",
 		"Background job wall time, by job name and outcome",
 		[]string{"job", "outcome"})
+
+	m.VolumeFiles = cap("testorama_volume_files_total",
+		"Watched-volume files by mapping and outcome (stored | noop | quarantined | held | oversize)",
+		[]string{"mapping", "outcome"})
+	m.VolumeBatches = cap("testorama_volume_batches_total",
+		"Watched-volume ingest batches, by mapping and outcome (ok | rejected)",
+		[]string{"mapping", "outcome"})
 
 	if d != nil {
 		m.testRuns = newTestRunCollector(d, m.lim, m.seriesCapped)
@@ -257,4 +270,24 @@ func (m *Metrics) JobFinishedEvent(job, outcome string, durationSeconds float64)
 	}
 	m.JobFinished.Inc(job, outcome)
 	m.JobDuration.Observe(durationSeconds, job, outcome)
+}
+
+// VolumeFile counts one watched file's outcome on the capped registry
+// (spec 05 shared-volume mode): stored | noop | quarantined | held
+// (testrun_ref keys unresolved — held until the env file provides them) |
+// oversize (over the read cap, skipped until it changes). Nil-safe.
+func (m *Metrics) VolumeFile(mapping, outcome string) {
+	if m == nil {
+		return
+	}
+	m.VolumeFiles.Inc(mapping, outcome)
+}
+
+// VolumeBatch counts one watched-volume ingest batch (ok | rejected) on
+// the capped registry. Nil-safe.
+func (m *Metrics) VolumeBatch(mapping, outcome string) {
+	if m == nil {
+		return
+	}
+	m.VolumeBatches.Inc(mapping, outcome)
 }

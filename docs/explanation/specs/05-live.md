@@ -33,9 +33,12 @@ Headers: Accept: text/event-stream, Last-Event-ID: <id>  (resume after drop)
 ## Event stream — canonical registry = spec 01; this spec defines wire framing only
 
 SSE events use the **canonical names** from 01: `testrun.started`, `result.ingested`,
-`case.first_seen`, `case.status_changed` (kind order per 01: regression|new_failure|recovered|flaky),
+`testcase.first_seen`, `testcase.status_changed` (kind order per 01: regression|new_failure|recovered|flaky),
 `testrun.finished` {reason: explicit|implicit-batch|heartbeat|timeout}, `defect.*`,
-`ingest.quarantine` (02). Two **view-only** additions exist solely on the SSE wire and are
+`ingest.quarantine` (02). (Breaking rename on the v1 line: the case events were
+`case.first_seen`/`case.status_changed` before the testcase rename — SSE consumers
+subscribing by name must use the `testcase.*` names.) Two **view-only** additions exist
+solely on the SSE wire and are
 never webhook-delivered (07): `testrun.progress` {counters} (coalesced ≤ 1/s per test run) and
 `project.activity` {test run summary} (feed badge).
 

@@ -8,8 +8,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
 	"go.yaml.in/yaml/v3"
@@ -24,6 +26,9 @@ import (
 //	  filters.yaml       saved filters
 //	  links.yaml         link templates (PoC format carried over)
 //	  retention.yaml     global retention defaults
+//	  volumes.yaml       shared-volume watcher mappings (specs 05/02: dir →
+//	                      {project, testrun_ref template}) — server-side ingest
+//	                      of mounted results dirs, no CI-side tooling
 //	  actions/*.js, plugins.yaml, watchers/*.yaml  ← owned by specs 07/02/05;
 //	                                                  validated as opaque YAML
 //	                                                  placeholders for now.
@@ -161,14 +166,19 @@ type ProjectRetentionFile struct {
 
 // DirConfig is the parsed, validated config dir.
 type DirConfig struct {
-	Base         *BaseFile
-	Telemetry    *TelemetryFile
-	Storage      *StorageFile
-	Projects     map[string]ProjectFile
-	Properties   []map[string]any // property_config entries (opaque in M0)
-	Filters      []map[string]any // saved-filter seeds (opaque in M0)
-	Links        []map[string]any // link templates (opaque in M0)
-	Retention    *RetentionFile
+	Base       *BaseFile
+	Telemetry  *TelemetryFile
+	Storage    *StorageFile
+	Projects   map[string]ProjectFile
+	Properties []map[string]any // property_config entries (opaque in M0)
+	Filters    []map[string]any // saved-filter seeds (opaque in M0)
+	Links      []map[string]any // link templates (opaque in M0)
+	Retention  *RetentionFile
+	// Volumes is volumes.yaml (add-volume-watcher, specs 05/02): resolved
+	// shared-volume watcher mappings — validated, defaults applied, entries
+	// in file order. Empty when the dir carries no volumes.yaml.
+	Volumes []VolumeMapping
+	// Placeholders holds not-yet-realized surfaces as raw bytes.
 	Placeholders map[string][]byte // actions/*.js, plugins.yaml, watchers/*.yaml — specs 07/02/05
 }
 
@@ -241,6 +251,19 @@ func LoadDir(dir string) (*DirConfig, error) {
 		}
 		dc.Retention = ret
 	}
+	if raw, ok, err := readIfExists(filepath.Join(dir, "volumes.yaml")); err != nil {
+		return nil, err
+	} else if ok {
+		var vf volumesFile
+		if err := strictUnmarshal(raw, &vf, "volumes.yaml"); err != nil {
+			return nil, err
+		}
+		vols, err := resolveVolumes(vf.Volumes)
+		if err != nil {
+			return nil, err
+		}
+		dc.Volumes = vols
+	}
 	for name, field := range map[string]*[]map[string]any{
 		"properties.yaml": &dc.Properties,
 		"filters.yaml":    &dc.Filters,
@@ -309,6 +332,170 @@ func LoadDir(dir string) (*DirConfig, error) {
 		dc.Placeholders["plugins.yaml"] = raw
 	}
 	return dc, nil
+}
+
+// Shared-volume watcher mappings (volumes.yaml, specs 05/02 —
+// add-volume-watcher). Timings reuse the client watcher's proven values
+// (spec 05 watcher mechanics): per-file settle, debounce quiet window,
+// bounded batch age/size, polling fallback for network mounts.
+const (
+	DefaultVolumePoll       = 2 * time.Second
+	DefaultVolumeSettle     = 300 * time.Millisecond
+	DefaultVolumeDebounce   = 500 * time.Millisecond
+	DefaultVolumeBatchWait  = 2 * time.Second
+	DefaultVolumeBatchFiles = 50
+	// DefaultVolumeEnvFile is the allure env file a testrun_ref template
+	// reads its {KEY} placeholders from (spec 05: "ref from env file in dir").
+	DefaultVolumeEnvFile = "environment.properties"
+)
+
+// volumesFile is the raw volumes.yaml document (durations arrive as
+// strings — "2s", "300ms" — parsed during validation).
+type volumesFile struct {
+	Volumes []volumeEntryFile `yaml:"volumes"`
+}
+
+// volumeEntryFile is one raw mapping entry.
+type volumeEntryFile struct {
+	Name              string `yaml:"name"`
+	Dir               string `yaml:"dir"`
+	Project           string `yaml:"project"`
+	TestrunRef        string `yaml:"testrun_ref"`
+	EnvFile           string `yaml:"env_file"`
+	AutoCreateProject *bool  `yaml:"auto_create_project"`
+	Poll              string `yaml:"poll"`
+	Settle            string `yaml:"settle"`
+	Debounce          string `yaml:"debounce"`
+	BatchWait         string `yaml:"batch_wait"`
+	BatchFiles        int    `yaml:"batch_files"`
+}
+
+// VolumeMapping is one resolved volumes.yaml entry: validated, defaults
+// applied. Name (the dir by default) keys the jobs-registry lease, the
+// metrics labels and the quarantine source naming.
+type VolumeMapping struct {
+	Name       string
+	Dir        string
+	Project    string
+	TestrunRef string
+	EnvFile    string
+	// AutoCreateProject lets this mapping create its project on first
+	// sight even when the service-wide flag is off (spec 02 failure
+	// table: the dir mapping decides). Default true — a mapping names its
+	// project, so a missing row is provisioning, not an error.
+	AutoCreateProject bool
+	Poll              time.Duration // polling fallback (network mounts)
+	Settle            time.Duration // per-file (size, mtime) stability window
+	Debounce          time.Duration // quiet window before a batch flushes
+	BatchWait         time.Duration // max age of the oldest pending file
+	BatchFiles        int           // max files per ingest batch
+}
+
+// resolveVolumes validates raw entries and applies defaults. Errors name
+// volumes.yaml and the entry (by name or index) — a rejected reload keeps
+// the last-good mapping set.
+func resolveVolumes(entries []volumeEntryFile) ([]VolumeMapping, error) {
+	out := make([]VolumeMapping, 0, len(entries))
+	names := map[string]bool{}
+	dirs := map[string]bool{}
+	for i, e := range entries {
+		where := fmt.Sprintf("volumes.yaml: entry %d", i)
+		if e.Name != "" {
+			where = "volumes.yaml: " + e.Name
+		}
+		if e.Dir == "" {
+			return nil, fmt.Errorf("config: %s: dir is required", where)
+		}
+		if !filepath.IsAbs(e.Dir) {
+			return nil, fmt.Errorf("config: %s: dir %q must be an absolute path (the mount point inside the server container)", where, e.Dir)
+		}
+		if e.Project == "" {
+			return nil, fmt.Errorf("config: %s: project is required", where)
+		}
+		if e.TestrunRef == "" {
+			return nil, fmt.Errorf("config: %s: testrun_ref is required (a static ref or a template like %q with keys from the env file in the dir)", where, "nightly#{BUILD}")
+		}
+		if err := validateRefTemplate(e.TestrunRef); err != nil {
+			return nil, fmt.Errorf("config: %s: %w", where, err)
+		}
+		m := VolumeMapping{
+			Name:       e.Name,
+			Dir:        e.Dir,
+			Project:    e.Project,
+			TestrunRef: e.TestrunRef,
+			EnvFile:    e.EnvFile,
+			Poll:       DefaultVolumePoll,
+			Settle:     DefaultVolumeSettle,
+			Debounce:   DefaultVolumeDebounce,
+			BatchWait:  DefaultVolumeBatchWait,
+			BatchFiles: DefaultVolumeBatchFiles,
+		}
+		if m.Name == "" {
+			m.Name = e.Dir
+		}
+		if m.EnvFile == "" {
+			m.EnvFile = DefaultVolumeEnvFile
+		}
+		if path.Base(m.EnvFile) != m.EnvFile || strings.Contains(m.EnvFile, "..") {
+			return nil, fmt.Errorf("config: %s: env_file %q must be a plain file name inside the watched dir", where, m.EnvFile)
+		}
+		m.AutoCreateProject = true
+		if e.AutoCreateProject != nil {
+			m.AutoCreateProject = *e.AutoCreateProject
+		}
+		dur := func(field, raw string, dst *time.Duration) error {
+			if raw == "" {
+				return nil
+			}
+			d, err := time.ParseDuration(raw)
+			if err != nil || d <= 0 {
+				return fmt.Errorf("config: %s: %s must be a positive duration like \"2s\"/\"300ms\", got %q", where, field, raw)
+			}
+			*dst = d
+			return nil
+		}
+		if err := dur("poll", e.Poll, &m.Poll); err != nil {
+			return nil, err
+		}
+		if err := dur("settle", e.Settle, &m.Settle); err != nil {
+			return nil, err
+		}
+		if err := dur("debounce", e.Debounce, &m.Debounce); err != nil {
+			return nil, err
+		}
+		if err := dur("batch_wait", e.BatchWait, &m.BatchWait); err != nil {
+			return nil, err
+		}
+		if e.BatchFiles != 0 && e.BatchFiles < 1 {
+			return nil, fmt.Errorf("config: %s: batch_files must be ≥ 1, got %d", where, e.BatchFiles)
+		}
+		if e.BatchFiles >= 1 {
+			m.BatchFiles = e.BatchFiles
+		}
+		if names[m.Name] {
+			return nil, fmt.Errorf("config: volumes.yaml: duplicate mapping name %q", m.Name)
+		}
+		if dirs[m.Dir] {
+			return nil, fmt.Errorf("config: volumes.yaml: dir %q is mapped twice (one watcher per dir)", m.Dir)
+		}
+		names[m.Name] = true
+		dirs[m.Dir] = true
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// refTemplateKey matches one {KEY} placeholder in a testrun_ref template.
+var refTemplateKey = regexp.MustCompile(`\{[A-Za-z_][A-Za-z0-9_]*\}`)
+
+// validateRefTemplate rejects malformed placeholder syntax up front
+// (fail-loud on load): every braced token must be an identifier-shaped key.
+func validateRefTemplate(ref string) error {
+	stripped := refTemplateKey.ReplaceAllString(ref, "")
+	if strings.ContainsAny(stripped, "{}") {
+		return fmt.Errorf("testrun_ref %q has malformed {{placeholders}} — keys are identifier-shaped, e.g. nightly#{{BUILD}}", ref)
+	}
+	return nil
 }
 
 func validateBase(b *BaseFile) error {
