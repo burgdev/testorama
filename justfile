@@ -93,7 +93,9 @@ demo what="":
         tests)    exec just _demo-tests ;;
         live)     exec just _demo-live ;;
         clean)    exec just _demo-clean ;;
-        *) echo "usage: just demo [serve|tests|live|all|clean]" >&2; exit 2 ;;
+        stop)     exec just _demo-stop ;;
+        restart)  exec just _demo-restart ;;
+        *) echo "usage: just demo [serve|tests|live|all|stop|restart|clean]" >&2; exit 2 ;;
     esac
 
 # The menu: every recipe, grouped. This is what a cold contributor reads.
@@ -350,6 +352,21 @@ _demo-all: _demo-live
     @kill $(cat .demo/sse.pid) 2>/dev/null || true
     @echo "demo: SSE sample (first frames, .demo/sse.log):"; head -6 .demo/sse.log 2>/dev/null || echo "  (no frames captured — see docs/how-to/demo.md > troubleshooting)"
     @echo "demo: done — browse the viewer URL above or stop everything with: just demo clean"
+
+# Stop the demo server (keeps .demo data — `just demo clean` wipes it).
+_demo-stop:
+    @if [ -f .demo/serve.pid ]; then \
+        kill $(cat .demo/serve.pid) 2>/dev/null || true; \
+        echo "demo: stopped server (pid $(cat .demo/serve.pid)) — data kept (.demo/)"; \
+        rm -f .demo/serve.pid; \
+    else \
+        echo "demo: no server running"; \
+    fi
+
+# Restart the demo server (stop + serve; data kept). DEMO_ADDR /
+# TESTORAMA_AUTH_INSECURE_BIND pass through for a tailscale-style bind.
+_demo-restart: _demo-stop
+    @just _demo-serve
 
 # Stop server/agent/SSE capture and wipe all demo state.
 [group('demo')]
