@@ -2126,6 +2126,10 @@
             "description": "job id for the status route",
             "type": "string"
           },
+          "ref": {
+            "description": "the explicit ref when one was given (project-scoped route)",
+            "type": "string"
+          },
           "status": {
             "description": "queued",
             "type": "string"
@@ -2164,6 +2168,10 @@
             "description": "attachment gate: oversized attachments skip + record, never fatal; may lower the deployment cap, never raise it (0/absent = deployment default)",
             "format": "int64",
             "type": "integer"
+          },
+          "ref": {
+            "description": "explicit testRun identity override (resolve-or-create, like --testrun-ref); omitted on the project-scoped route the job derives it from the report's executor or assigns UP-\u003c8hex\u003e from the URL",
+            "type": "string"
           },
           "url": {
             "description": "required: the published location — a zip/tar.gz archive, an HTTP directory listing, or an Allure 2 report root",
@@ -2246,6 +2254,10 @@
           },
           "project": {
             "description": "",
+            "type": "string"
+          },
+          "ref": {
+            "description": "resolved-or-assigned external_ref — explicit, executor-derived job#buildOrder, or server-assigned UP-\u003c8hex\u003e (the returned-ref contract)",
             "type": "string"
           },
           "report": {
@@ -7180,6 +7192,114 @@
         "summary": "Distinct testRun-property keys with value samples and run counts",
         "tags": [
           "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/remote-import": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteImportAccepted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Enqueue a server-side import with NO run named: the ref resolves by tier (explicit body ref, resolve-or-create \u003e executor-derived job#buildOrder \u003e server-assigned UP-\u003c8hex\u003e = sha256(normalized-url)[:8]); late run binding — the first batch resolves-or-creates it; the job status and the done frame carry the resolved ref",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/remote-import/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteImportStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Project-scoped remote-import job status (project-bound ownership): live state with the resolved-or-assigned ref, or the durable jobs-table/audit fallback after a restart",
+        "tags": [
+          "imports"
         ]
       }
     },

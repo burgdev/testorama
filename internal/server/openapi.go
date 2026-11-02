@@ -78,6 +78,14 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"imports"}, RespRef: "RemoteImportStatus"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/remote-import/snapshot", Summary: "Client-side --include-report lane: upload the zipped location as the testRun's report-snapshot artifact (staging write → content-addressed blob → ownership registry row → report_snapshot property link)",
 			Tags: []string{"imports"}, Binary: true, RespRef: "SnapshotAccepted", Status: 201},
+		// Project-scoped identity lane (add-remote-import-identity): no run
+		// named — the ref resolves by tier during the import (explicit body
+		// ref > executor-derived > server-assigned UP-<8hex>); the status
+		// route is project-bound, the run binds on the first batch.
+		{Method: "POST", Path: "/api/v1/projects/{project}/remote-import", Summary: "Enqueue a server-side import with NO run named: the ref resolves by tier (explicit body ref, resolve-or-create > executor-derived job#buildOrder > server-assigned UP-<8hex> = sha256(normalized-url)[:8]); late run binding — the first batch resolves-or-creates it; the job status and the done frame carry the resolved ref",
+			Tags: []string{"imports"}, BodyRef: "RemoteImportBody", RespRef: "RemoteImportAccepted", Status: 202},
+		{Method: "GET", Path: "/api/v1/projects/{project}/remote-import/{id}", Summary: "Project-scoped remote-import job status (project-bound ownership): live state with the resolved-or-assigned ref, or the durable jobs-table/audit fallback after a restart",
+			Tags: []string{"imports"}, RespRef: "RemoteImportStatus"},
 		{Method: "GET", Path: "/api/v1/health", Summary: "Liveness: DB reachability + disk alarm state", Tags: []string{"ops"}, RespRef: "Health"},
 
 		{Method: "GET", Path: "/api/v1/projects", Summary: "List projects", Tags: query, RespRef: "ProjectList",
@@ -617,17 +625,20 @@ func buildSchemas() map[string]any {
 		"RemoteImportBody": obj("Remote-import enqueue body (credentials are referenced by NAME — raw secret values are refused)", map[string]any{
 			"url":                  str("required: the published location — a zip/tar.gz archive, an HTTP directory listing, or an Allure 2 report root"),
 			"format":               str("force a format (bypasses sniffing): allure-results | allure2-report"),
+			"ref":                  str("explicit testRun identity override (resolve-or-create, like --testrun-ref); omitted on the project-scoped route the job derives it from the report's executor or assigns UP-<8hex> from the URL"),
 			"include_report":       boo("also snapshot the location as the testRun's report-snapshot artifact (zip → blob storage)"),
 			"max_attachment_bytes": num("attachment gate: oversized attachments skip + record, never fatal; may lower the deployment cap, never raise it (0/absent = deployment default)"),
 			"credential":           str("name of a server-held credential (imports.yaml in the config dir) — never a raw value"),
 		}, "url"),
 		"RemoteImportAccepted": obj("Import job accepted (202)", map[string]any{
 			"jobId": str("job id for the status route"), "status": str("queued"), "url": str("the imported URL"),
-			"testrunId": str("target testRun"), "statusUrl": str("GET path for job status"),
-			"events": str("SSE: import.progress frames on topics project.<id> / testRun.<id>"),
+			"testrunId": str("target testRun"), "ref": str("the explicit ref when one was given (project-scoped route)"),
+			"statusUrl": str("GET path for job status"),
+			"events":    str("SSE: import.progress frames on topics project.<id> / testRun.<id>"),
 		}),
 		"RemoteImportStatus": obj("Import job status (live in-memory state, or the durable jobs-table/audit fallback after a restart)", map[string]any{
 			"id": str("job id"), "url": str(""), "project": str(""), "format": str(""),
+			"ref":    str("resolved-or-assigned external_ref — explicit, executor-derived job#buildOrder, or server-assigned UP-<8hex> (the returned-ref contract)"),
 			"status": str("queued | running | done | error | interrupted"), "phase": str("fetch | classify | import | ingest | snapshot | done | failed"),
 			"testrunId": str(""), "batchId": str(""), "snapshot": str("report-snapshot storage key when include_report landed"),
 			"createdAt": num("epoch ms"), "startedAt": num("epoch ms"), "endedAt": num("epoch ms"),

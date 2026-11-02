@@ -98,6 +98,11 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"imports", "write"}, KindProject, testRun("remote-import")),
 		spSegs(http.MethodGet, Scope{"imports", "write"}, KindProject, testRun("remote-import", pID)),
 		spSegs(http.MethodPost, Scope{"imports", "write"}, KindProject, testRun("remote-import", "snapshot")),
+		// Project-scoped identity lane (openspec add-remote-import-identity):
+		// the caller names no run — the ref resolves by tier during the
+		// import, so ownership binds by project only. Same CI-plane scope.
+		spSegs(http.MethodPost, Scope{"imports", "write"}, KindProject, proj("remote-import")),
+		spSegs(http.MethodGet, Scope{"imports", "write"}, KindProject, proj("remote-import", pID)),
 
 		// tus resumable-upload plane (add-tus-uploads): the whole protocol
 		// mount — creation, per-upload HEAD/PATCH/DELETE, OPTIONS discovery

@@ -46,7 +46,7 @@ func Upload(args []string) error {
 	projectDash := fs.Bool("project-", false,
 		"opt into project autodiscovery's git-repo/cwd name fallback (upload refuses the guess by default — an accidental project id is worse than a required flag)")
 	testRunRef := fs.StringP("testrun-ref", "R", os.Getenv("TESTORAMA_TESTRUN_REF"),
-		"test run external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF; {KEY} refs expand from [cli] env_file)")
+		"test run external ref, e.g. ci-tests#42 (env TESTORAMA_TESTRUN_REF; {KEY} refs expand from [cli] env_file). Optional for URL sources — omitted, the server derives it from the report's executor or assigns UP-<8hex> from the URL and prints it back; required for --results-dir")
 	resultsDir := fs.StringP("results-dir", "d", "allure-results", "directory with result files")
 	title := fs.StringP("title", "t", "", "test run title (default: the ref; {KEY} refs expand from [cli] env_file)")
 	reportURL := fs.String("report-url", "", "external report URL (link mode; stored as report.url)")
@@ -83,18 +83,29 @@ func Upload(args []string) error {
 		"with a URL source: bytes per streaming batch in human units (b/kb/mb/gb; bare number = MB)")
 	resumeFlag := fs.Bool("resume", true,
 		"with a URL source: keep the per-source resume journal in the spool dir (default true; --resume=false re-imports everything — server idempotency makes re-uploads harmless)")
-	fs.Usage = SubUsage(fs, "testo upload --api-url URL --project P --testrun-ref REF [--results-dir DIR | SOURCE-URL] [flags]",
+	// Ref-less server lane (add-remote-import-identity): overall bound on
+	// waiting for one server-side job — a stuck "running" lease must not
+	// hang the CLI forever; past the bound it exits with the job id and
+	// how to re-check (the server job keeps running).
+	jobTimeout := fs.Duration("job-timeout", serverImportJobTimeoutDefault,
+		"with a URL source and no --testrun-ref: overall wait for the server-side import job (0 = no bound; env TESTORAMA_IMPORT_JOB_TIMEOUT)")
+	if v := os.Getenv("TESTORAMA_IMPORT_JOB_TIMEOUT"); v != "" {
+		if d, perr := time.ParseDuration(v); perr == nil {
+			*jobTimeout = d
+		} else {
+			return UsageError{fmt.Errorf("upload: TESTORAMA_IMPORT_JOB_TIMEOUT: %v", perr)}
+		}
+	}
+	fs.Usage = SubUsage(fs, "testo upload --api-url URL --project P [SOURCE-URL | --testrun-ref REF --results-dir DIR] [flags]",
 		"testorama upload --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
-		"testo upload --api-url http://testorama:8080 --project acme --testrun-ref ci#42 https://ci.example.test/artifacts/42/allure-report --include-report")
+		"testo upload --api-url http://testorama:8080 --project acme --testrun-ref ci#42 https://ci.example.test/artifacts/42/allure-report --include-report",
+		"testo upload --api-url http://testorama:8080 --project acme https://ci.example.test/artifacts/42/allure-report  # no ref: the server derives/assigns it")
 	if WantsHelp(args) {
 		fs.Usage()
 		return nil
 	}
 	if err := fs.Parse(args); err != nil {
 		return UsageError{err}
-	}
-	if *testRunRef == "" {
-		return errors.New("upload: --testrun-ref is required (--api-url/--project resolve from env or [cli] settings)")
 	}
 	if *format != "text" && *format != "json" {
 		return fmt.Errorf("upload: unknown --format %q (text|json)", *format)
@@ -116,6 +127,14 @@ func Upload(args []string) error {
 			return UsageError{fmt.Errorf("upload: positional source %q is not an http(s) URL (use --results-dir for a local directory)", fs.Arg(0))}
 		}
 		srcURL = fs.Arg(0)
+	}
+	// The ref contract (add-remote-import-identity): a URL source may
+	// omit --testrun-ref — the server derives it from the report's
+	// executor context or assigns UP-<8hex> from the URL (the completion
+	// line prints it back). A local results dir has no report to derive
+	// from: the ref stays REQUIRED there.
+	if *testRunRef == "" && srcURL == "" {
+		return errors.New("upload: --testrun-ref is required for --results-dir uploads (URL sources derive or get assigned a ref server-side)")
 	}
 	var gate int64
 	if *maxAttachment != "" {
@@ -190,8 +209,10 @@ func Upload(args []string) error {
 
 	// URL imports render ONE in-place progress line (elapsed · ↓ fetched
 	// · ↑ uploaded — progress.go); local-dir uploads keep plain output.
+	// The ref-less server lane has no client-side fetch/upload to meter —
+	// it prints the enqueue line and polls (publishServerImport).
 	var pl *progressLine
-	if srcURL != "" {
+	if srcURL != "" && ref != "" {
 		pl = newProgressLine(os.Stderr)
 		defer pl.end()
 	}
@@ -204,6 +225,25 @@ func Upload(args []string) error {
 			// closure into the binary — exactly what testo-client
 			// sheds). Usage error: wrong tool, wrong invocation shape.
 			return UsageErr("upload: URL sources need the full testorama binary (this is testo-client) — install testorama or pass --results-dir")
+		}
+		if ref == "" {
+			// Client-held request headers cannot ride this lane: the
+			// SERVER fetches, and secrets never cross the API (the same
+			// rule as the remote-import body). Refuse the combination
+			// instead of silently dropping auth material — both sources of
+			// client-held headers (the flag and the env form) merge before
+			// this check, so neither can slip through unnamed.
+			if len(reqHeaders) > 0 {
+				return UsageErr("upload: --header / TESTORAMA_IMPORT_HEADER_<NAME> values are client-held and cannot ride the ref-less server lane — pass --testrun-ref to keep the client-side streaming lane, or define a named credential in imports.yaml and reference it from the API job ({\"credential\": \"<name>\"})")
+			}
+			if uploadTitle != "" {
+				fmt.Fprintf(os.Stderr, "testorama upload: --title applies to --testrun-ref runs; ignored on the ref-less server lane (the derived run titles itself with its ref)\n")
+			}
+			return publishServerImport(ctx, cl, serverImportArgs{
+				srcURL: srcURL, project: proj, formatID: *importFormat, gate: gate,
+				includeReport: *includeReport, retries: *retries, format: *format,
+				timeout: *jobTimeout,
+			})
 		}
 		return publishURLStream(ctx, cl, pl, urlStreamArgs{
 			srcURL: srcURL, project: proj, ref: ref, title: uploadTitle,
@@ -539,6 +579,200 @@ func tildeMark(exact bool) string {
 		return ""
 	}
 	return "~"
+}
+
+// --- server-assigned URL lane (add-remote-import-identity) ------------------
+//
+// `testo upload <URL>` with NO --testrun-ref: the CLI enqueues the
+// project-scoped server job (the SERVER fetches — this lane is plain
+// HTTP+JSON and therefore thin-client-safe by construction; the refusal
+// above stays because the ref-carrying streaming lane owns the importfmt
+// registry) and polls the job to its terminal state. The ref resolves
+// server-side by tier — explicit (n/a here) > executor-derived >
+// server-assigned UP-<8hex> — and the completion line prints it back
+// (the returned-ref contract).
+
+// serverImportArgs bundles what the ref-less server lane needs.
+type serverImportArgs struct {
+	srcURL        string
+	project       string
+	formatID      string
+	gate          int64
+	includeReport bool
+	retries       int
+	format        string
+	timeout       time.Duration // overall job wait (0 = no bound)
+}
+
+// serverImportOutcome is the lane's --format json stdout object: the
+// job id, the resolved-or-assigned ref, and the run's terminal view.
+type serverImportOutcome struct {
+	JobID     string         `json:"jobId"`
+	Ref       string         `json:"externalRef"`
+	TestRunID string         `json:"testrunId"`
+	Lifecycle string         `json:"lifecycle"`
+	Verdict   string         `json:"verdict"`
+	Counts    map[string]int `json:"counts"` // imported / deduped / quarantined
+}
+
+// serverImportPollInterval is the job-status poll cadence (the FIRST
+// interval; each further poll backs off gently to the cap below — a
+// long import should not ping at a fixed 500ms forever). The job does
+// the fetching; the CLI just watches (SSE would carry the frames, but a
+// poll needs no long-lived connection and survives CI proxy hostility).
+const (
+	serverImportPollInterval    = 500 * time.Millisecond
+	serverImportPollMaxInterval = 2 * time.Second
+)
+
+// serverImportJobTimeoutDefault bounds the ref-less lane's overall wait
+// on one server job (env/flag overridable): a stuck "running" lease must
+// not hang the CLI forever — past the bound the CLI exits with the job
+// id and how to re-check, while the server job keeps running.
+const serverImportJobTimeoutDefault = 30 * time.Minute
+
+// publishServerImport enqueues the project-scoped remote-import job and
+// polls it to done/error, then prints the outcome and the completion
+// line with the resolved-or-assigned ref.
+func publishServerImport(ctx context.Context, cl *client, a serverImportArgs) error {
+	body := map[string]any{"url": a.srcURL}
+	if a.formatID != "" {
+		body["format"] = a.formatID
+	}
+	if a.includeReport {
+		body["include_report"] = true
+	}
+	if a.gate > 0 {
+		body["max_attachment_bytes"] = a.gate
+	}
+	raw, _ := json.Marshal(body)
+	var acc struct {
+		Data struct {
+			JobID string `json:"jobId"`
+			Ref   string `json:"ref"`
+		} `json:"data"`
+	}
+	if err := Retry(ctx, a.retries, time.Second, func() error {
+		return cl.CallBytes(ctx, "POST",
+			"/api/v1/projects/"+url.PathEscape(a.project)+"/remote-import",
+			"application/json", raw, &acc, nil)
+	}); err != nil {
+		return uploadLaneFail("remote import", err)
+	}
+	jobID := acc.Data.JobID
+	if jobID == "" {
+		return fmt.Errorf("upload: remote import accepted without a job id")
+	}
+	if acc.Data.Ref != "" {
+		fmt.Fprintf(os.Stderr, "testorama upload: remote import enqueued as job %s (ref %s) — the server fetches %s\n",
+			jobID, acc.Data.Ref, a.srcURL)
+	} else {
+		fmt.Fprintf(os.Stderr, "testorama upload: remote import enqueued as job %s — the server fetches %s (ref resolves during the import)\n",
+			jobID, a.srcURL)
+	}
+
+	statusPath := "/api/v1/projects/" + url.PathEscape(a.project) + "/remote-import/" + url.PathEscape(jobID)
+	var deadline time.Time // no bound when timeout is zero
+	if a.timeout > 0 {
+		deadline = time.Now().Add(a.timeout)
+	}
+	interval := serverImportPollInterval
+	for {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("upload: remote import interrupted (the server job %s continues; re-running the same command converges on the same run): %w", jobID, err)
+		}
+		if !deadline.IsZero() && time.Now().After(deadline) {
+			// The job may still complete server-side — say how to re-check,
+			// never imply the import died.
+			return fmt.Errorf("upload: remote import job %s still running after %s — the server job continues; re-check GET /api/v1/projects/%s/remote-import/%s or re-run the same command (it converges on the same run)",
+				jobID, a.timeout, url.PathEscape(a.project), url.PathEscape(jobID))
+		}
+		var st struct {
+			Data struct {
+				Status    string         `json:"status"`
+				Phase     string         `json:"phase"`
+				Ref       string         `json:"ref"`
+				TestRunID string         `json:"testrunId"`
+				Finished  bool           `json:"finished"`
+				Counts    map[string]int `json:"counts"`
+				Error     *struct {
+					Code    string `json:"code"`
+					Message string `json:"message"`
+				} `json:"error"`
+			} `json:"data"`
+		}
+		// A single failed poll never aborts a healthy import (a proxy
+		// hiccup mid-job): retry the READ a few times before giving up.
+		perr := Retry(ctx, 3, time.Second, func() error {
+			return cl.CallBytes(ctx, "GET", statusPath, "", nil, &st, nil)
+		})
+		if perr != nil {
+			return uploadLaneFail("job status", perr)
+		}
+		switch st.Data.Status {
+		case "done":
+			return printServerImportOutcome(ctx, cl, a, jobID, st.Data.Ref, st.Data.TestRunID,
+				st.Data.Finished, st.Data.Counts)
+		case "error":
+			if e := st.Data.Error; e != nil {
+				return fmt.Errorf("upload: remote import failed: %s (code %s)", e.Message, e.Code)
+			}
+			return fmt.Errorf("upload: remote import failed")
+		case "interrupted":
+			return fmt.Errorf("upload: remote import was interrupted server-side — re-run the command; the idempotent pipeline dedupes already-landed files")
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("upload: remote import interrupted (the server job %s continues; re-running the same command converges on the same run): %w", jobID, ctx.Err())
+		case <-time.After(interval):
+			interval = min(interval*2, serverImportPollMaxInterval) // gentle backoff, capped
+		}
+	}
+}
+
+// printServerImportOutcome renders the terminal state: the run's view
+// (one detail GET fills lifecycle/verdict), the counters line, and the
+// returned-ref completion line.
+func printServerImportOutcome(ctx context.Context, cl *client, a serverImportArgs, jobID, ref, runID string,
+	finished bool, counts map[string]int) error {
+	out := serverImportOutcome{JobID: jobID, Ref: ref, TestRunID: runID, Counts: counts,
+		Lifecycle: map[bool]string{true: "finished", false: "live"}[finished]}
+	if runID != "" {
+		var view struct {
+			Data testRunView `json:"data"`
+		}
+		if verr := cl.CallBytes(ctx, "GET",
+			"/api/v1/projects/"+url.PathEscape(a.project)+"/testruns/"+url.PathEscape(runID),
+			"", nil, &view, nil); verr == nil {
+			out.Lifecycle, out.Verdict = view.Data.Lifecycle, view.Data.Verdict
+			if ref == "" {
+				out.Ref = view.Data.ExternalRef // belt and braces: the view carries the landed ref
+			}
+		}
+	}
+	if a.format == "json" {
+		_ = json.NewEncoder(os.Stdout).Encode(out)
+		return nil
+	}
+	ui := cli.New(os.Stdout)
+	lifecycle, verdict := out.Lifecycle, FirstNonEmpty(out.Verdict, "unknown")
+	countLine := fmt.Sprintf("imported %d, deduped %d, quarantined %d",
+		out.Counts["imported"], out.Counts["deduped"], out.Counts["quarantined"])
+	if ui.Styled() {
+		fmt.Printf("testrun %s (%s) %s/%s — %s\n", ui.Dim(out.TestRunID), out.Ref,
+			ui.Status(lifecycle), ui.Status(verdict), countLine)
+	} else {
+		fmt.Printf("testrun %s (%s) %s/%s — %s\n", out.TestRunID, out.Ref, lifecycle, verdict, countLine)
+	}
+	if out.Ref != "" {
+		// The returned-ref contract: tell the caller the identity the
+		// import converged on and how to reuse it.
+		fmt.Printf("Imported as ref %s — reuse --testrun-ref %s to add further imports to the same testrun.\n",
+			out.Ref, out.Ref)
+	} else {
+		fmt.Printf("Imported as testrun %s — pass --testrun-ref with its external ref to add further imports to the same testrun.\n", out.TestRunID)
+	}
+	return nil
 }
 
 // --- URL source (add-remote-import + add-streaming-import) -------------

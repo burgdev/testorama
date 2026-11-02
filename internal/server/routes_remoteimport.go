@@ -47,6 +47,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -115,8 +116,9 @@ type importState struct {
 	URL       string `json:"url"`
 	Project   string `json:"project"`
 	Format    string `json:"format,omitempty"`
-	Status    string `json:"status"` // queued | running | done | error
-	Phase     string `json:"phase"`  // fetch | classify | import | ingest | finish | snapshot | done | failed
+	Ref       string `json:"ref,omitempty"` // resolved-or-assigned external_ref (all tiers; late lane fills during the import)
+	Status    string `json:"status"`        // queued | running | done | error
+	Phase     string `json:"phase"`         // fetch | classify | import | ingest | finish | snapshot | done | failed
 	TestRunID string `json:"testrunId,omitempty"`
 	BatchID   string `json:"batchId,omitempty"`
 	Snapshot  string `json:"snapshot,omitempty"`
@@ -263,6 +265,14 @@ func (s *Server) routesRemoteImport(m *http.ServeMux) {
 	m.HandleFunc("POST "+p+"/remote-import", s.handleRemoteImport)
 	m.HandleFunc("GET "+p+"/remote-import/{id}", s.handleRemoteImportStatus)
 	m.HandleFunc("POST "+p+"/remote-import/snapshot", s.handleRemoteImportSnapshot)
+	// Project-scoped lane (openspec add-remote-import-identity): the
+	// caller names no run — the ref resolves by tier during the import
+	// (explicit body ref > executor-derived > server-assigned UP-<8hex>)
+	// and the run binds late. The status route is project-bound (the
+	// run id is not knowable before the first batch resolves it).
+	pp := "/api/v1/projects/{project}/remote-import"
+	m.HandleFunc("POST "+pp, s.handleProjectImport)
+	m.HandleFunc("GET "+pp+"/{id}", s.handleProjectImportStatus)
 }
 
 // remoteImportBody is the enqueue request. Credential is a NAME reference
@@ -271,37 +281,49 @@ func (s *Server) routesRemoteImport(m *http.ServeMux) {
 // than silently dropped. Finish defaults to TRUE: a URL import is a
 // complete snapshot of the source, so the job finishes the target run
 // (reason implicit-batch, like a project-level batch upload) unless the
-// body explicitly opts out with finish:false.
+// body explicitly opts out with finish:false. Ref is the identity tier-1
+// override (project-scoped lane only): resolve-or-create semantics, the
+// same as the CLI's --testrun-ref — omitted, the job derives the ref from
+// the report's executor context or assigns UP-<8hex> from the URL.
 type remoteImportBody struct {
 	URL                string `json:"url"`
 	Format             string `json:"format,omitempty"`
+	Ref                string `json:"ref,omitempty"`
 	IncludeReport      bool   `json:"include_report,omitempty"`
 	MaxAttachmentBytes int64  `json:"max_attachment_bytes,omitempty"`
 	Credential         string `json:"credential,omitempty"`
 	Finish             *bool  `json:"finish,omitempty"`
 }
 
-// handleRemoteImport validates, resolves the target run by external ref,
-// pre-checks the destination (cheap guard.CheckHost — no connection) and
-// enqueues the import as a jobs-registry job. Answers 202 with the job id
-// and the SSE topics the progress events ride on.
-func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
+// importMaxRefLen bounds an explicit body ref (tier-1 override): refs
+// are opaque strings, but a project-scoped enqueue mints a run with the
+// ref as its identity and path segment — an unbounded value would live
+// in URLs forever. Generous over any CI job#buildOrder shape.
+const importMaxRefLen = 200
+
+// acceptRemoteImport is the shared enqueue validation (both lanes):
+// availability, project, body shape (secret-scan + strict decode), URL
+// shape (absolute http(s), no user info), named credential, attachment
+// gate, and the cheap destination pre-check. On failure the response is
+// already written and ok is false.
+func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (project string, body remoteImportBody,
+	view config.Imports, creds map[string]config.ImportCredential, gate int64, u *url.URL, ok bool) {
 	if s.imports == nil || s.jobs == nil {
 		s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{
 			Status: 503, Code: "imports-unavailable",
 			Message: "the remote-import plane is not running on this process " +
 				"(worker role required — TESTORAMA_ROLES=api serves HTTP only)"})
-		return
+		return "", body, view, creds, 0, nil, false
 	}
-	project := r.PathValue("project")
+	project = r.PathValue("project")
 	if aerr := s.requireProject(r, project); aerr != nil {
 		s.writeErr(w, aerr)
-		return
+		return "", body, view, creds, 0, nil, false
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, remoteImportBodyCap))
 	if err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-body", Message: err.Error()})
-		return
+		return "", body, view, creds, 0, nil, false
 	}
 	// Raw secret values in the body: pointed refusal (spec scenario). The
 	// scan runs FIRST and recurses to any depth — a secret nested under
@@ -312,28 +334,27 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 			Status: 400, Code: "credential-values-refused",
 			Message:  "field " + bad + " carries raw credential material — secrets never cross the API",
 			Guidance: "define the credential in imports.yaml (config dir) and reference it by name: {\"credential\": \"<name>\"}"})
-		return
+		return "", body, view, creds, 0, nil, false
 	}
 	// Strict decode: unknown fields are a pointed bad-body (typo guard;
 	// also keeps smuggling-by-unknown-field off the lane) — never a
 	// silent drop. json.Unmarshal would eat them.
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	var body remoteImportBody
 	if derr := dec.Decode(&body); derr != nil {
 		s.writeErr(w, s.importBodyError(raw, derr))
-		return
+		return "", body, view, creds, 0, nil, false
 	}
 	if dec.More() { // trailing data after the object: refused like Unmarshal did
 		s.writeErr(w, &ingest.APIError{Status: 400, Code: "bad-body",
 			Message: "request body must hold exactly one remote-import JSON object"})
-		return
+		return "", body, view, creds, 0, nil, false
 	}
 	u, uerr := url.Parse(body.URL)
 	if uerr != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-url",
 			Message: "url must be an absolute http(s) URL", Guidance: "e.g. https://ci.example.test/artifacts/42/"})
-		return
+		return "", body, view, creds, 0, nil, false
 	}
 	// Credentials smuggled in the URL itself (user:pass@host): Go's HTTP
 	// client auto-sends URL user info as a Basic auth header on every
@@ -347,34 +368,54 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 				"would send it as Basic auth on every fetch, and the URL is persisted with the job",
 			Guidance: "remove the user info from the URL; private artifact hosts use named credentials: " +
 				"define them in imports.yaml (config dir) and pass {\"credential\": \"<name>\"}"})
-		return
+		return "", body, view, creds, 0, nil, false
 	}
-	view, creds := s.importsView()
+	view, creds = s.importsView()
 	if body.Credential != "" {
 		if _, ok := creds[body.Credential]; !ok {
 			s.writeJSON(w, 400, &ingest.APIError{
 				Status: 400, Code: "unknown-credential",
 				Message:  "credential " + body.Credential + " is not defined",
 				Guidance: "add it to imports.yaml in the config dir (credentials.<name>.bearer or .headers)"})
-			return
+			return "", body, view, creds, 0, nil, false
 		}
 	}
 	// Attachment gate: a request may LOWER the gate, never raise it above
 	// the deployment ceiling (D4: the server owns the caps).
-	gate := view.MaxAttachmentBytes
+	gate = view.MaxAttachmentBytes
 	if body.MaxAttachmentBytes < 0 {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-max-attachment",
 			Message: fmt.Sprintf("max_attachment_bytes must be a positive byte count, got %d", body.MaxAttachmentBytes)})
-		return
+		return "", body, view, creds, 0, nil, false
 	}
 	if body.MaxAttachmentBytes > 0 {
 		if gate > 0 && body.MaxAttachmentBytes > gate {
 			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "cap-exceeded",
 				Message: fmt.Sprintf("max_attachment_bytes %s exceeds the deployment cap %s",
 					units.Format(body.MaxAttachmentBytes), units.Format(gate))})
-			return
+			return "", body, view, creds, 0, nil, false
 		}
 		gate = body.MaxAttachmentBytes
+	}
+	// Cheap destination pre-check (DNS/shape only — no connection): a
+	// default-denied private destination fails HERE, visible, before any
+	// job machinery runs (the dial-time guard re-checks anyway).
+	guard := netguard.New(netguard.Options{AllowPrivate: view.AllowPrivateHosts})
+	if gerr := guard.CheckHost(r.Context(), u.Host); gerr != nil {
+		s.writeErr(w, s.ssrfEnvelope(gerr))
+		return "", body, view, creds, 0, nil, false
+	}
+	return project, body, view, creds, gate, u, true
+}
+
+// handleRemoteImport validates, resolves the target run by external ref,
+// pre-checks the destination (cheap guard.CheckHost — no connection) and
+// enqueues the import as a jobs-registry job. Answers 202 with the job id
+// and the SSE topics the progress events ride on.
+func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
+	project, body, view, creds, gate, _, ok := s.acceptRemoteImport(w, r)
+	if !ok {
+		return
 	}
 	// Resolve the target run by external ref (import targets an existing
 	// run; a typo'd ref must not provision a stray run).
@@ -388,34 +429,84 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 			Message: "testrun " + r.PathValue("testRun") + " is closed; imports quarantine against closed runs"})
 		return
 	}
-	// Cheap destination pre-check (DNS/shape only — no connection): a
-	// default-denied private destination fails HERE, visible, before any
-	// job machinery runs (the dial-time guard re-checks anyway).
-	guard := netguard.New(netguard.Options{AllowPrivate: view.AllowPrivateHosts})
-	if gerr := guard.CheckHost(r.Context(), u.Host); gerr != nil {
-		s.writeErr(w, s.ssrfEnvelope(gerr))
+
+	id := ids.New()
+	now := time.Now().UnixMilli()
+	st := &importState{ID: id, URL: body.URL, Project: project, Status: "queued", Phase: "fetch",
+		TestRunID: testRunID, Ref: r.PathValue("testRun"), CreatedAt: now}
+	jobAfter := map[string]any{"url": body.URL, "testrun": testRunID, "project": project,
+		"ref": r.PathValue("testRun"), "include_report": body.IncludeReport, "format": body.Format}
+	if !s.enqueueImportJob(w, r, st, body, view, gate, creds[body.Credential], jobAfter) {
+		return
+	}
+	s.writeJSON(w, http.StatusAccepted, map[string]any{"data": map[string]any{
+		"jobId": id, "status": "queued", "url": body.URL, "testrunId": testRunID,
+		"ref": r.PathValue("testRun"),
+		"statusUrl": "/api/v1/projects/" + url.PathEscape(project) +
+			"/testruns/" + url.PathEscape(r.PathValue("testRun")) + "/remote-import/" + id,
+		"events": "import.progress on topics project." + project + " / testRun." + testRunID,
+	}})
+}
+
+// handleProjectImport is the project-scoped enqueue (openspec
+// add-remote-import-identity): the caller names no run. The explicit body
+// ref (tier 1) binds resolve-or-create — exactly the CLI --testrun-ref
+// semantics on the batch lane; without one the job derives the ref from
+// the report's executor context (tier 2) or assigns UP-<8hex> from the
+// normalized URL (tier 3). The run binds LATE: the first ingest batch
+// resolves-or-creates it, so TestRunID stays empty here.
+func (s *Server) handleProjectImport(w http.ResponseWriter, r *http.Request) {
+	project, body, view, creds, gate, _, ok := s.acceptRemoteImport(w, r)
+	if !ok {
+		return
+	}
+	ref := strings.TrimSpace(body.Ref)
+	if len(ref) > importMaxRefLen {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-ref",
+			Message:  fmt.Sprintf("ref must be at most %d characters, got %d", importMaxRefLen, len(ref)),
+			Guidance: "refs are opaque CI identities (e.g. ci-tests#42) — keep them short"})
 		return
 	}
 
 	id := ids.New()
 	now := time.Now().UnixMilli()
 	st := &importState{ID: id, URL: body.URL, Project: project, Status: "queued", Phase: "fetch",
-		TestRunID: testRunID, CreatedAt: now}
+		Ref: ref, CreatedAt: now}
+	jobAfter := map[string]any{"url": body.URL, "project": project,
+		"ref": ref, "include_report": body.IncludeReport, "format": body.Format}
+	if !s.enqueueImportJob(w, r, st, body, view, gate, creds[body.Credential], jobAfter) {
+		return
+	}
+	resp := map[string]any{"jobId": id, "status": "queued", "url": body.URL,
+		"statusUrl": "/api/v1/projects/" + url.PathEscape(project) + "/remote-import/" + id,
+		"events":    "import.progress on topic project." + project + " (testRun." + " topic once the import resolves its run)",
+	}
+	if ref != "" {
+		resp["ref"] = ref // tier 1: known at enqueue; tiers 2/3 resolve during the job
+	}
+	s.writeJSON(w, http.StatusAccepted, map[string]any{"data": resp})
+}
+
+// enqueueImportJob registers one import job (shared tail of both enqueue
+// routes): in-memory state, the durable ownership audit row, and the
+// off-request RunOnce goroutine. Returns false when the response was
+// already written (enqueue failure).
+func (s *Server) enqueueImportJob(w http.ResponseWriter, r *http.Request, st *importState, body remoteImportBody,
+	view config.Imports, gate int64, cred config.ImportCredential, auditAfter map[string]any) bool {
 	s.imports.put(st)
-	job := importJobName(id)
+	job := importJobName(st.ID)
 	s.pruneImportJobRows(r.Context())
 	if eerr := s.jobs.EnsureJob(s.imports.ctx, ops.Job{
 		Name:     job,
 		Interval: time.Hour, // the enqueue goroutine's RunOnce executes; the loop only re-claims after a crash
-		Run:      s.runRemoteImport(st, body, view, gate, creds[body.Credential]),
+		Run:      s.runRemoteImport(st, body, view, gate, cred),
 	}); eerr != nil {
 		s.writeJSON(w, 500, &ingest.APIError{Status: 500, Code: "import-enqueue-failed", Message: eerr.Error()})
-		return
+		return false
 	}
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: actorOf(r), Action: auditImportAccepted, Target: "job:" + job,
-		After: map[string]any{"url": body.URL, "testrun": testRunID, "project": project,
-			"include_report": body.IncludeReport, "format": body.Format},
+		After: auditAfter,
 	})
 	// Execute once off the request path; the registry lease + heartbeat
 	// own the run, and the terminal state lands in memory + DB rows. (The
@@ -428,12 +519,7 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.jobs.RunOnce(ctx, job)
 		s.jobs.RemoveJob(job)
 	}()
-	s.writeJSON(w, http.StatusAccepted, map[string]any{"data": map[string]any{
-		"jobId": id, "status": "queued", "url": body.URL, "testrunId": testRunID,
-		"statusUrl": "/api/v1/projects/" + url.PathEscape(project) +
-			"/testruns/" + url.PathEscape(r.PathValue("testRun")) + "/remote-import/" + id,
-		"events": "import.progress on topics project." + project + " / testRun." + testRunID,
-	}})
+	return true
 }
 
 // importBodySecretKey scans the raw body for credential-shaped keys —
@@ -502,7 +588,7 @@ func (s *Server) importBodyError(raw []byte, derr error) error {
 	msg := derr.Error()
 	if strings.Contains(msg, "unknown field") {
 		return &ingest.APIError{Status: 400, Code: "bad-body",
-			Message:  msg + " (known: url, format, include_report, max_attachment_bytes, credential, finish)",
+			Message:  msg + " (known: url, format, ref, include_report, max_attachment_bytes, credential, finish)",
 			Guidance: "credentials are referenced by NAME only — define values in imports.yaml"}
 	}
 	return &ingest.APIError{Status: 400, Code: "bad-body", Message: "request body must be a remote-import JSON object: " + msg}
@@ -632,6 +718,38 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		s.imports.mutate(st, func(x *importState) { x.Format = format.ID() })
 		s.importEvent(ctx, st, map[string]any{"phase": "classify", "format": format.ID()})
 
+		// Ref resolution tiers (openspec add-remote-import-identity), in
+		// priority order — only the late-binding lane (no run bound at
+		// enqueue) resolves here: 1) explicit body ref, bound at enqueue;
+		// 2) executor-derived job#buildOrder, probed from the classified
+		// source BEFORE the stream (the synthesized executor.json rides a
+		// LATE batch in every report family, so a per-batch peek would
+		// miss it and an over-one-batch report would fall through to the
+		// assigned ref before its executor ever lands); 3) server-assigned
+		// UP-<8hex> from the normalized URL. The resolved ref rides every
+		// ingest batch (resolve-or-create) and the returned-ref contract:
+		// job status GET + the final done frame.
+		var probeUnavailable []string
+		if st.TestRunID == "" && st.Ref == "" {
+			execRef, unavail := probeExecutorRef(ctx, format, loc, opts)
+			probeUnavailable = unavail
+			ref, tier := execRef, "executor"
+			if ref == "" {
+				ref, tier = assignedImportRef(st.URL), "assigned"
+			}
+			s.imports.mutate(st, func(x *importState) { x.Ref = ref })
+			// Record the identity decision: the tier that won and — the
+			// case an operator must be able to see — any executor source
+			// that stayed UNREADABLE after the bounded retry (a transient
+			// hiccup demoting tier 2 to the assigned ref means a healthy
+			// re-import derives job#buildOrder and lands a second run).
+			probe := map[string]any{"phase": "ref", "ref": ref, "tier": tier}
+			if len(unavail) > 0 {
+				probe["unavailable"] = unavail
+			}
+			s.importEvent(ctx, st, probe)
+		}
+
 		// Streaming import (add-streaming-import): the location walks ONCE
 		// and lands in bounded batches through the SAME idempotent ingest
 		// path as every other transport — memory bounded at one batch, the
@@ -643,14 +761,34 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		var ingestErr *ingest.APIError // a failed batch's envelope (surfaced verbatim)
 		sink := func(bctx context.Context, b *importfmt.StreamBatch) error {
 			res, aerr := s.svc.IngestBatch(bctx, ingest.BatchRequest{
-				Project:   st.Project,
-				TestRunID: st.TestRunID,
-				Source:    importJobName(st.ID),
-				Files:     b.Files,
+				Project: st.Project,
+				// Late binding (project-scoped lane): TestRunID stays empty
+				// until the FIRST batch resolves-or-creates the run; every
+				// later batch binds by the resolved id. ExternalRef carries
+				// the tier-resolved ref (all lanes — the run-scoped lane's
+				// TestRunID wins the resolution order inside ingest anyway).
+				// Live keeps the finish with THIS job (finish:false must be
+				// able to leave the run live; a mid-stream implicit finish
+				// would strand later batches against a finished run).
+				TestRunID:   st.TestRunID,
+				ExternalRef: st.Ref,
+				Live:        true,
+				Source:      importJobName(st.ID),
+				Files:       b.Files,
 			})
 			if aerr != nil {
 				ingestErr = aerr
 				return errors.New(aerr.Message)
+			}
+			if st.TestRunID == "" && res.TestRunID != "" {
+				// First-batch resolution is authoritative: the run id and
+				// (for the assigned tier) the landed external_ref.
+				s.imports.mutate(st, func(x *importState) {
+					x.TestRunID = res.TestRunID
+					if x.Ref == "" {
+						x.Ref = res.ExternalRef
+					}
+				})
 			}
 			for _, f := range res.Files {
 				switch f.Status {
@@ -723,7 +861,7 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		final := st.finalPayload()
 		s.importEvent(ctx, st, final)
 		summary := map[string]any{
-			"url": st.URL, "format": st.Format, "testrun": st.TestRunID,
+			"url": st.URL, "format": st.Format, "testrun": st.TestRunID, "ref": st.Ref,
 			"batchId": lastBatchID, "counts": totals,
 			"results": out.Report.Results, "files": out.Report.Files,
 			"skipped_attachments": len(out.Report.SkippedAttachments),
@@ -731,15 +869,20 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			"snapshot":            st.Snapshot,
 			"finished":            st.Finished,
 		}
+		if len(probeUnavailable) > 0 {
+			summary["probe_unavailable"] = probeUnavailable
+		}
 		return summary, nil
 	}
 }
 
 // finalPayload is the phase=done SSE frame body (the ImportReport plus
-// the ingest counts — spec: imported/deduped/skipped/warnings).
+// the ingest counts — spec: imported/deduped/skipped/warnings — and the
+// resolved-or-assigned ref, the returned-ref contract).
 func (st *importState) finalPayload() map[string]any {
 	payload := map[string]any{
 		"phase": "done", "job": st.ID, "url": st.URL, "format": st.Format,
+		"ref":       st.Ref,
 		"testrunId": st.TestRunID, "batchId": st.BatchID, "counts": st.Counts,
 	}
 	if st.Finished {
@@ -804,7 +947,45 @@ func (s *Server) handleRemoteImportStatus(w http.ResponseWriter, r *http.Request
 		s.importJobUnknown(w, id)
 		return
 	}
-	// Restart fallback: the jobs-table lease row for this import.
+	s.writeImportJobDurable(w, r, id)
+}
+
+// handleProjectImportStatus is the project-scoped status route (the
+// late-binding lane): the run id is not knowable before the first batch
+// resolves it, so ownership binds by PROJECT only — the same 404
+// anti-oracle envelope on mismatch, the same durable fallbacks. While
+// THIS process owns the job in memory, the run-scoped route serves it
+// too once the run resolves; after a restart only this route answers —
+// the durable ownership record is the enqueue audit row, whose testrun
+// stays empty on this lane (written before the run exists), so the
+// run-scoped route's binding check 404s there.
+func (s *Server) handleProjectImportStatus(w http.ResponseWriter, r *http.Request) {
+	project := r.PathValue("project")
+	if aerr := s.requireProject(r, project); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	id := r.PathValue("id")
+	if st, ok := s.imports.get(id); ok {
+		if st.Project != project {
+			s.importJobUnknown(w, id)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, map[string]any{"data": st})
+		return
+	}
+	if !s.importJobBoundToProject(r.Context(), id, project) {
+		s.importJobUnknown(w, id)
+		return
+	}
+	s.writeImportJobDurable(w, r, id)
+}
+
+// writeImportJobDurable answers a job id that is no longer in memory
+// from the durable rows: the jobs-table lease row (running /
+// interrupted) and, once that row is pruned, the job.run audit record
+// (done / error — a failed import must keep answering failed).
+func (s *Server) writeImportJobDurable(w http.ResponseWriter, r *http.Request, id string) {
 	var (
 		leaseUntil  int64
 		lastOutcome string
@@ -873,23 +1054,232 @@ func (s *Server) importJobUnknown(w http.ResponseWriter, id string) {
 // remote-import.accepted audit row written at enqueue time carries the
 // (project, testrun) the job was created for. No row, no match → false.
 func (s *Server) importJobBound(ctx context.Context, id, project, testRunID string) bool {
+	after := s.importJobAfter(ctx, id)
+	if after == nil {
+		return false
+	}
+	return after.Project == project && after.TestRun == testRunID
+}
+
+// importJobBoundToProject is the project-only binding (the
+// late-binding lane: the audit row is written before the run exists, so
+// its testrun stays empty — the project route must still own the job).
+func (s *Server) importJobBoundToProject(ctx context.Context, id, project string) bool {
+	after := s.importJobAfter(ctx, id)
+	if after == nil {
+		return false
+	}
+	return after.Project == project
+}
+
+// importJobAfter reads the enqueue audit row's ownership record, nil
+// when absent or unparseable.
+func (s *Server) importJobAfter(ctx context.Context, id string) *struct {
+	Project string `json:"project"`
+	TestRun string `json:"testrun"`
+} {
 	var after string
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT new_value FROM audit_log WHERE action = ? AND target = ?
 			 ORDER BY created_at DESC LIMIT 1`),
 		auditImportAccepted, "job:"+importJobName(id)).Scan(&after)
 	if err != nil {
-		return false
+		return nil
 	}
 	var bind struct {
 		Project string `json:"project"`
 		TestRun string `json:"testrun"`
 	}
 	if json.Unmarshal([]byte(after), &bind) != nil {
-		return false
+		return nil
 	}
-	return bind.Project == project && bind.TestRun == testRunID
+	return &bind
 }
+
+// normalizeImportURL canonicalizes a source URL for identity hashing
+// (the recorded decision, openspec add-remote-import-identity):
+//
+//   - scheme + host lowercased (hosts are case-insensitive);
+//   - default ports dropped (:80 for http, :443 for https — explicit
+//     defaults are the same destination);
+//   - non-default ports KEPT;
+//   - path as-is, case-sensitive, no trailing-slash folding (/42/ and
+//     /42 are different artifacts — a report dir and a report file);
+//   - query re-encoded with sorted keys AND sorted values (parameter
+//     order is not identity; a mirror serving the same artifact with
+//     reordered params converges);
+//   - fragment dropped (never sent on the wire);
+//   - user info already refused at validation.
+//
+// The output feeds sha256; it is never persisted as-is.
+func normalizeImportURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL // unreachable here (validated absolute http(s) at enqueue)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	if port := u.Port(); port != "" &&
+		!((scheme == "http" && port == "80") || (scheme == "https" && port == "443")) {
+		host = net.JoinHostPort(host, port)
+	}
+	u.Scheme, u.Host, u.User, u.Fragment = scheme, host, nil, ""
+	if u.RawQuery != "" {
+		q := u.Query()
+		for k := range q {
+			sort.Strings(q[k])
+		}
+		u.RawQuery = q.Encode() // Encode orders the keys
+	}
+	return u.String()
+}
+
+// assignedImportRef mints the tier-3 identity: UP-<8hex>, the first 8
+// hex of sha256 over the normalized URL — deterministic, so re-imports
+// of the same URL converge on one run with no caller action, and short
+// enough to carry in CI output. The UP- prefix marks server-assigned
+// provenance; it is a convention, not a reserved namespace (refs stay
+// opaque strings — a CI may legitimately mint its own UP-… ref).
+func assignedImportRef(rawURL string) string {
+	sum := sha256.Sum256([]byte(normalizeImportURL(rawURL)))
+	return "UP-" + hex.EncodeToString(sum[:4])
+}
+
+// probeExecutorRef reads the executor context the classified format
+// synthesizes into executor.json — BEFORE the stream starts (tier-2
+// identity, job#buildOrder, the ingest default). It mirrors the
+// synthesis sites (internal/importfmt results.go / report.go /
+// allure3.go):
+//
+//   - allure-results: the results dir's own executor.json (root);
+//   - allure2-report: widgets/executor.json, or widgets/executors.json
+//     (the array form — latest buildOrder wins);
+//   - allure3-report: the index.html options block's executor member
+//     (parsed by importfmt's own shell parser — a REAL shell carries
+//     template HTML after the options object, so only the stream's
+//     decoder-style one-value parse is correct);
+//   - junit: no executor context — absent by construction.
+//
+// The probe matters because those synthesized files ride a LATE batch
+// in every report family (allure2 emits widgets after every case file)
+// — a report over one batch would otherwise resolve against a later
+// executor it never saw. Best-effort by contract: missing, unreadable
+// or parsable-but-refless (no buildName+buildOrder) sources read as
+// absent ("" → tier 3); the import's own warnings cover genuinely
+// unavailable sources, and both sides read the same paths under the
+// same MaxFileBytes cap, so a gated-oversize executor reads absent on
+// both paths alike.
+//
+// A MISSING source (a definitive 404) is absent at once — but a merely
+// UNAVAILABLE one (5xx, timeout, reset) gets ONE bounded retry, and
+// paths that stay unavailable are reported back: a transient hiccup
+// must not silently demote an executor-bearing source to the assigned
+// tier, because a healthy re-import would then derive job#buildOrder
+// and converge on a DIFFERENT run — two runs for one source. The
+// caller records the demotion when it happens (the stream warns on the
+// same missing/unavailable distinction — this mirrors it).
+func probeExecutorRef(ctx context.Context, format importfmt.Format, loc *importfmt.Location,
+	opts importfmt.Options) (ref string, unavailable []string) {
+	read := func(p string) (data []byte, unavail bool) {
+		data, err := loc.ReadFile(ctx, p, opts.MaxFileBytes)
+		if err == nil {
+			return data, false
+		}
+		if probeFileMissing(err) {
+			return nil, false // genuinely absent: not a hiccup, no retry
+		}
+		// Unavailable: one bounded retry, then report the path unreadable.
+		if ctx.Err() == nil {
+			select {
+			case <-ctx.Done():
+			case <-time.After(probeRetryPause):
+				if data, err = loc.ReadFile(ctx, p, opts.MaxFileBytes); err == nil {
+					return data, false
+				}
+				if probeFileMissing(err) {
+					// e.g. 404 after a 500: absent after all (a re-published
+					// location that dropped the file between attempts).
+					return nil, false
+				}
+			}
+		}
+		return nil, true
+	}
+	refOf := func(data []byte) string {
+		if len(data) == 0 {
+			return ""
+		}
+		_, ref, _ := ingest.ParseExecutor(data)
+		return ref
+	}
+	switch format.ID() {
+	case importfmt.IDAllureResults:
+		data, unavail := read("executor.json")
+		if unavail {
+			return "", []string{"executor.json"}
+		}
+		return refOf(data), nil
+	case importfmt.IDAllure2Report:
+		data, unavail := read("widgets/executor.json")
+		if unavail {
+			unavailable = append(unavailable, "widgets/executor.json")
+		} else if ref := refOf(data); ref != "" {
+			return ref, unavailable
+		}
+		raw, unavail2 := read("widgets/executors.json")
+		if unavail2 {
+			unavailable = append(unavailable, "widgets/executors.json")
+		}
+		var list []json.RawMessage
+		if len(raw) == 0 || json.Unmarshal(raw, &list) != nil {
+			return "", unavailable
+		}
+		best, order := -1, int64(-1)
+		for i, e := range list {
+			var ex struct {
+				BuildOrder int64 `json:"buildOrder"`
+			}
+			if json.Unmarshal(e, &ex) == nil && ex.BuildOrder > order {
+				best, order = i, ex.BuildOrder
+			}
+		}
+		if best < 0 {
+			return "", unavailable
+		}
+		return refOf(list[best]), unavailable
+	case importfmt.IDAllure3Report:
+		html, unavail := read("index.html")
+		if unavail {
+			return "", []string{"index.html"}
+		}
+		// The stream's own parser, exported for exactly this use: real
+		// shells carry trailing template HTML, so the decode is one JSON
+		// VALUE from the opening brace — never the whole tail.
+		execRaw, ok := importfmt.ParseA3ShellExecutor(html)
+		if !ok {
+			return "", nil
+		}
+		if exec := strings.TrimSpace(string(execRaw)); len(exec) <= 2 || exec == "null" {
+			return "", nil // absent / empty object / null carries nothing
+		}
+		return refOf(execRaw), nil
+	default:
+		return "", nil
+	}
+}
+
+// probeFileMissing mirrors importfmt's missing/unavailable distinction
+// (its isMissing): a FetchError marked NotFound is a definitive absence;
+// any other failure — transport errors, 5xx — reads unavailable.
+func probeFileMissing(err error) bool {
+	var fe *importfmt.FetchError
+	return errors.As(err, &fe) && fe.NotFound
+}
+
+// probeRetryPause is the pause before a probe's single retry of an
+// UNAVAILABLE (not missing) executor source — long enough for a
+// transient 5xx blip to clear, short enough not to matter at job start.
+const probeRetryPause = 500 * time.Millisecond
 
 // handleRemoteImportSnapshot is the client-side --include-report lane:
 // the CLI fetched the location itself (no server-side fetch) and streams

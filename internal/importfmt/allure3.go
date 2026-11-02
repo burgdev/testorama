@@ -601,6 +601,23 @@ func parseA3ShellOptions(html []byte) (a3ShellOptions, bool) {
 	return opts, true
 }
 
+// ParseA3ShellExecutor extracts the executor member of the shell's
+// allureReportOptions block for the remote-import identity probe
+// (internal/server): it MUST parse exactly like the stream's own
+// importA3Shell — a real shell carries template HTML after the options
+// object (`= {…};\n</script>…`), so whole-tail json.Unmarshal fails and
+// only the decoder-style one-value parse is correct. A drifted copy of
+// this parse in the probe is exactly the bug this export exists to
+// prevent; `ok` false means no parsable options block (executor
+// genuinely absent is a later caller decision — nil/empty executor).
+func ParseA3ShellExecutor(html []byte) (json.RawMessage, bool) {
+	opts, ok := parseA3ShellOptions(html)
+	if !ok {
+		return nil, false
+	}
+	return opts.Executor, true
+}
+
 // importA3Environment converts widgets/allure_environment.json (the
 // [{name, values[]}] widget — what the CLI wrote from the source results
 // dir's environment.properties) back into environment.properties.

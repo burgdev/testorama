@@ -68,7 +68,35 @@ testo upload --api-url http://testorama:8080 --project acme \
   --include-report            # also snapshot the report as a run artifact
 ```
 
-The client classifies and transforms the location **locally** (same
+**`--testrun-ref` is optional for URL sources** (add-remote-import-identity).
+Omit it and the CLI takes the **server-assigned lane**: it enqueues the
+project-scoped job (below) — the *server* fetches — and polls the job to
+done, printing the resolved ref back:
+
+```sh
+testo upload --api-url http://testorama:8080 --project acme \
+  https://ci.example.test/artifacts/42/allure-report
+# … testrun l8f3… (shape-job#7) finished/failed — imported 4, deduped 0, quarantined 0
+# Imported as ref shape-job#7 — reuse --testrun-ref shape-job#7 to add further imports to the same testrun.
+```
+
+(`--format json` answers one object: `jobId`, `externalRef`, `testrunId`,
+`lifecycle`, `verdict`, `counts`.) The CLI polls the job with a gentle
+backoff (500 ms → 2 s) and bounds the overall wait at `--job-timeout`
+(default 30 m, `0` = no bound; env `TESTORAMA_IMPORT_JOB_TIMEOUT`) —
+past the bound it exits naming the job id and how to re-check, while
+the server job keeps running (re-running the same command converges on
+the same run; Ctrl-C is the same: the job continues server-side).
+Two constraints on the ref-less lane:
+`--header` and `TESTORAMA_IMPORT_HEADER_<NAME>` are client-held and
+cannot ride it (secrets never cross the
+API — pass `--testrun-ref` to keep the client-side streaming lane, or
+use a named credential on the API job), and `--title` applies only to
+`--testrun-ref` runs (the derived run titles itself with its ref). For
+`--results-dir` uploads the ref stays **required** — a directory has no
+report context to derive an identity from.
+
+With a ref, the client classifies and transforms the location **locally** (same
 format registry as the server), then **streams the results in bounded
 batches** through the normal batch upload lane — `?live=1` on every
 batch but the last, whose POST carries the implicit finish — so a
@@ -138,7 +166,8 @@ grows live in the UI during the import) → `import` (totals) → `finish` →
 `snapshot` (when requested) → `done`. Failures surface as `phase:
 failed` with the full error envelope.
 
-Body fields: `url`, `format`, `include_report`, `max_attachment_bytes`,
+Body fields: `url`, `format`, `ref` (explicit identity override,
+project-scoped route), `include_report`, `max_attachment_bytes`,
 `credential`, `finish`. Unknown fields are a pointed 400 — never a
 silent drop — and secret-shaped keys (`headers`, `token`,
 `authorization`, `x-api-key`, …) are refused at **any** nesting depth.
@@ -155,6 +184,75 @@ explicitly at CI step end (`POST …/testruns/{id}/finish`).
 
 Scope: `imports:write` (mint a key for it — viewer keys cannot trigger
 server-side fetches).
+
+### Project-scoped identity (no run named)
+
+The run-scoped route above requires an existing run. The
+**project-scoped** route (add-remote-import-identity) needs neither —
+`POST /api/v1/projects/{p}/remote-import` with the same body plus an
+optional `ref` — and resolves the run identity **in tiers**, in order:
+
+1. **Explicit `ref`** — resolve-or-create, exactly `--testrun-ref`
+   semantics on the batch lane (a fresh ref provisions its run; a known
+   ref converges on it).
+2. **Executor-derived** — the report's executor context
+   (`buildName`+`buildOrder` → `job#buildOrder`), read from the
+   classified source *before* the stream starts: a results dir's
+   `executor.json`, an Allure 2 report's `widgets/executor.json` |
+   `widgets/executors.json`, an Allure 3 report's `index.html` options
+   block. (The probe exists because those files ride a *late* batch in
+   every report family — a report bigger than one batch would otherwise
+   fall through to tier 3 before its executor ever lands.)
+3. **Server-assigned** — `UP-<8hex>`, the first 8 hex of
+   `sha256(normalized-url)`: same URL → same ref → same run, no caller
+   action. `UP-` marks server-assigned provenance; it is a convention,
+   not a reserved namespace (refs stay opaque strings).
+
+**URL normalization** (the recorded decision, the hash input): scheme +
+host lowercased; default ports (`:80`/`:443`) dropped, non-default kept;
+path as-is (case-sensitive, never slash-folded — `/42/` and `/42` are
+different artifacts); query re-encoded with sorted keys and values
+(parameter order is not identity); fragment dropped.
+
+**Probe cost, honestly.** The tier-2 probe makes its own one-to-three
+bounded reads of the classified source (a results `executor.json`, the
+`widgets/executor*.json` pair, or the allure3 shell `index.html`) before
+the stream starts. Those fetches bypass the client lane's resume journal
+and the preflight budget — the files are tiny, the re-fetch during the
+import itself is cheap, and a source re-published between probe and
+stream is harmless under idempotency (the landed executor merely rides
+its batch). A merely *unavailable* executor source (5xx/timeout — not a
+clean 404, which is genuine absence) gets one bounded retry; if it stays
+unreadable the probe demotes to the assigned ref and **records the
+demotion**: an `import.progress` frame with `"phase":"ref"`, the tier
+that won and the unreadable paths, plus `probe_unavailable` in the job's
+audit summary. That record matters because a healthy re-import would
+then derive `job#buildOrder` and land a *second* run for the same source
+— visible, debuggable, never silent.
+
+```sh
+curl -X POST http://testorama:8080/api/v1/projects/acme/remote-import \
+  -H "Authorization: Bearer $KEY" \
+  -d '{"url": "https://ci.example.test/artifacts/42/allure-report"}'
+# 202 → {"jobId": "…", "statusUrl": "/api/v1/projects/acme/remote-import/<id>"}
+#      ("ref" rides the 202 when given explicitly; otherwise it resolves during the job)
+```
+
+**The returned-ref contract**: the job status GET
+(`GET /api/v1/projects/{p}/remote-import/{id}` — project-bound; the
+run id is not knowable before the first batch resolves it) and the
+final SSE `import.progress` done frame both carry `ref` explicitly,
+resolved-or-assigned, alongside `testrunId`. While the serving process
+owns the job in memory, the run-scoped status route serves it too once
+the run resolved; after a restart only the project-scoped route answers
+(the durable ownership record predates the run), and the run-scoped
+route 404s. Re-importing the same URL (with or without a ref) converges
+on one run — the ingest pipeline is idempotent — and the import finishes
+the run (`implicit-batch`) unless `"finish": false`.
+
+The assigned tier makes `testo upload <URL> --project P` work with zero
+CI-side state: the first run prints the ref, later steps reuse it via
+`--testrun-ref` (or just re-run the same URL — it converges).
 
 ### SSRF posture (default: deny)
 

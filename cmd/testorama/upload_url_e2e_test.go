@@ -16,8 +16,12 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -162,6 +166,182 @@ func TestE2EUploadURLHeaderEnv(t *testing.T) {
 	}
 	if resH.Counts.Total != 4 {
 		t.Fatalf("header-authed import landed wrong counts: %s", stdout)
+	}
+}
+
+// seedRun bootstraps a project with one empty run (projects are
+// implicit — the create-run lane materializes both; idempotent).
+func seedRun(t *testing.T, base, project, ref string) {
+	t.Helper()
+	body := strings.NewReader(`{"external_ref":"` + ref + `"}`)
+	req, err := http.NewRequest(http.MethodPost,
+		base+"/api/v1/projects/"+url.PathEscape(project)+"/testruns", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req) //nolint:noctx — one-shot seed
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		t.Fatalf("seed run: %d %s", resp.StatusCode, raw)
+	}
+}
+
+// startE2EServerWithImports boots the real server with a config dir
+// whose imports.yaml allows private hosts (the server-side fetch lane
+// needs it for loopback fixtures).
+func startE2EServerWithImports(t *testing.T) string {
+	t.Helper()
+	cfgDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(cfgDir, "imports.yaml"),
+		[]byte("allow_private_hosts: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := testoramaBin(t)
+	tmp := t.TempDir()
+	port := freePort(t)
+	base := "http://127.0.0.1:" + strconv.Itoa(port)
+	cmd := exec.Command(bin, "serve", "--addr", "127.0.0.1:"+strconv.Itoa(port))
+	cmd.Env = append(os.Environ(),
+		"TESTORAMA_AUTH=none",
+		"TESTORAMA_CONFIG_DIR="+cfgDir,
+		"TESTORAMA_DB=sqlite://"+filepath.Join(tmp, "db.sqlite"),
+		"TESTORAMA_STORAGE=fs://"+filepath.Join(tmp, "store"),
+		"TESTORAMA_DISK_CAP=1",
+	)
+	var logs bytes.Buffer
+	cmd.Stdout = &logs
+	cmd.Stderr = &logs
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start server: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		_ = cmd.Wait()
+	})
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		resp, err := http.Get(base + "/api/v1/health") //nolint:noctx — probe loop
+		if err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return base
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("server never became healthy; logs:\n%s", logs.String())
+	return ""
+}
+
+// TestE2EUploadURLNoRefServerAssigned pins add-remote-import-identity
+// end to end: `testo upload <URL>` with NO --testrun-ref enqueues the
+// project-scoped server job (the SERVER fetches — the config dir's
+// imports.yaml opts into the loopback fixture), the executor-derived
+// ref (the fixture report's shape-job#7) comes back in the CLI's
+// completion line, and the run exists under exactly that ref. A second
+// ref-less run of the same URL converges on the SAME run (dedupe).
+func TestE2EUploadURLNoRefServerAssigned(t *testing.T) {
+	base := startE2EServerWithImports(t)
+	bin := testoramaBin(t)
+	src := serveReportFixture(t)
+	// The project exists once anything ingests into it (projects are
+	// implicit; the create-run lane is the cheapest bootstrap — same as
+	// the CI flow that precedes a remote import).
+	seedRun(t, base, "e2e-noref", "seed#0")
+
+	stdout, stderr, err := e2eRun(t, bin, "upload",
+		"--api-url", base, "--project", "e2e-noref", "--format", "json", src)
+	if err != nil {
+		t.Fatalf("ref-less upload: %v\nstdout:%s\nstderr:\n%s", err, stdout, stderr)
+	}
+	var out struct {
+		JobID     string `json:"jobId"`
+		Ref       string `json:"externalRef"`
+		TestRunID string `json:"testrunId"`
+		Lifecycle string `json:"lifecycle"`
+	}
+	if jerr := json.Unmarshal([]byte(strings.TrimSpace(stdout)), &out); jerr != nil {
+		t.Fatalf("stdout not one JSON object: %v\nstdout:%s\nstderr:%s", jerr, stdout, stderr)
+	}
+	if out.Ref == "" || out.TestRunID == "" || out.JobID == "" {
+		t.Fatalf("json missing job/ref/testrun: %s", stdout)
+	}
+	// The fixture's widgets/executors.json carries buildName shape-job,
+	// buildOrder 7 — the executor tier must have won over UP- assignment.
+	if out.Ref != "shape-job#7" {
+		t.Fatalf("ref = %s, want executor-derived shape-job#7 (stderr: %s)", out.Ref, stderr)
+	}
+	if out.Lifecycle != "finished" {
+		t.Fatalf("lifecycle = %s (stderr: %s)", out.Lifecycle, stderr)
+	}
+	l := e2eWaitTestRun(t, base, "e2e-noref", "shape-job#7",
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	if l.ID != out.TestRunID {
+		t.Fatalf("run id %s != reported testrunId %s", l.ID, out.TestRunID)
+	}
+
+	// Same URL again, still no ref: converges on the same run, deduped.
+	stdout2, stderr2, err := e2eRun(t, bin, "upload",
+		"--api-url", base, "--project", "e2e-noref", "--format", "json", src)
+	if err != nil {
+		t.Fatalf("re-run: %v\nstdout:%s\nstderr:\n%s", err, stdout2, stderr2)
+	}
+	var out2 struct {
+		Ref       string `json:"externalRef"`
+		TestRunID string `json:"testrunId"`
+	}
+	if jerr := json.Unmarshal([]byte(strings.TrimSpace(stdout2)), &out2); jerr != nil {
+		t.Fatalf("re-run stdout not one JSON object: %v\n%s\nstderr:%s", jerr, stdout2, stderr2)
+	}
+	if out2.Ref != "shape-job#7" || out2.TestRunID != out.TestRunID {
+		t.Fatalf("re-run diverged: %s/%s vs %s/%s", out2.TestRunID, out2.Ref, out.TestRunID, out.Ref)
+	}
+}
+
+// TestE2EUploadURLNoRefUPAssigned pins tier 3 end to end: an
+// executor-less source (a plain results listing) with no ref gets the
+// server-assigned UP-<8hex> identity, printed in the completion line.
+func TestE2EUploadURLNoRefUPAssigned(t *testing.T) {
+	base := startE2EServerWithImports(t)
+	bin := testoramaBin(t)
+	seedRun(t, base, "e2e-noref", "seed#1")
+
+	// A minimal allure-results listing (no executor.json anywhere).
+	dir := t.TempDir()
+	for i := 0; i < 2; i++ {
+		body := fmt.Sprintf(`{"uuid":"u%d","name":"case %d","status":"passed","start":1700000000000,"stop":1700000001000}`, i, i)
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("u%d-result.json", i)), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fs := http.FileServer(http.Dir(dir))
+	srv := httptest.NewServer(fs)
+	t.Cleanup(srv.Close)
+
+	stdout, stderr, err := e2eRun(t, bin, "upload",
+		"--api-url", base, "--project", "e2e-noref", "--format", "text", srv.URL+"/")
+	if err != nil {
+		t.Fatalf("ref-less upload: %v\nstdout:%s\nstderr:\n%s", err, stdout, stderr)
+	}
+	// The completion line with the assigned UP- ref and the reuse hint.
+	re := regexp.MustCompile(`Imported as ref (UP-[0-9a-f]{8}) — reuse --testrun-ref (UP-[0-9a-f]{8}) to add further imports to the same testrun\.`)
+	m := re.FindStringSubmatch(stdout)
+	if m == nil {
+		t.Fatalf("stdout missing the completion line:\n%s\nstderr:\n%s", stdout, stderr)
+	}
+	if m[1] != m[2] {
+		t.Fatalf("completion line refs disagree: %s vs %s", m[1], m[2])
+	}
+	l := e2eWaitTestRun(t, base, "e2e-noref", m[1],
+		func(l e2eTestRunItem) bool { return l.Lifecycle == "finished" }, 10*time.Second)
+	if l.ExternalRef != m[1] {
+		t.Fatalf("run externalRef = %s, want %s", l.ExternalRef, m[1])
 	}
 }
 
