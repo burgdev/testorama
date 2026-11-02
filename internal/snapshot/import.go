@@ -46,7 +46,8 @@ func (e *ErrMissingTransformer) Error() string {
 
 // Importer restores a snapshot into the database: schema-version check,
 // transformer chain, then idempotent upserts by stable ids (defect ids,
-// filter ids, mute ids, setting names). Re-running an import is a no-op;
+// filter ids, mute ids, setting names, template var names, link template
+// names). Re-running an import is a no-op;
 // rows whose referents are missing (links/mutes for cases that have not
 // been re-ingested yet) are SKIPPED and counted, so import works both
 // before and after the re-ingest step of the documented restore path.
@@ -198,7 +199,13 @@ func (im *Importer) importSections(ctx context.Context, tx *sql.Tx, project stri
 	if err := im.importFilters(ctx, tx, project, snap, sum); err != nil {
 		return err
 	}
-	return im.importPluginState(ctx, tx, snap, sum)
+	if err := im.importPluginState(ctx, tx, snap, sum); err != nil {
+		return err
+	}
+	if err := im.importTemplateVars(ctx, tx, snap, sum); err != nil {
+		return err
+	}
+	return im.importLinkTemplates(ctx, tx, snap, sum)
 }
 
 // importSettings upserts non-secret rows and NEVER touches a row that is
@@ -344,11 +351,59 @@ func (im *Importer) importPluginState(ctx context.Context, tx *sql.Tx, snap *Sna
 			INSERT INTO plugin_state (plugin, key, value, updated_at)
 			VALUES (?, ?, ?, ?)
 			ON CONFLICT (plugin, key) DO UPDATE SET
-				value = excluded.value, updated_at = excluded.updated_at`),
+			value = excluded.value, updated_at = excluded.updated_at`),
 			p.Plugin, p.Key, p.Value, p.UpdatedAt); err != nil {
 			return fmt.Errorf("snapshot: import plugin_state %s/%s: %w", p.Plugin, p.Key, err)
 		}
 		sum.Counts["plugin_state"]++
+	}
+	return nil
+}
+
+// importTemplateVars restores the editable {var.*} rows by name. A name
+// the deployment pins through env/file stays locked — the import upserts
+// the DB row anyway (harmless: locked wins at render time), which is the
+// deployment-owns semantics, not a restore failure.
+func (im *Importer) importTemplateVars(ctx context.Context, tx *sql.Tx, snap *Snapshot, sum *ImportSummary) error {
+	sum.Sections["template_vars"] = len(snap.Sections.TemplateVars.Vars)
+	for _, v := range snap.Sections.TemplateVars.Vars {
+		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
+			INSERT INTO template_vars (name, value, description, updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (name) DO UPDATE SET
+				value = excluded.value, description = excluded.description,
+				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+			v.Name, v.Value, v.Description, v.UpdatedAt, v.UpdatedBy); err != nil {
+			return fmt.Errorf("snapshot: import template_var %s: %w", v.Name, err)
+		}
+		sum.Counts["template_vars"]++
+	}
+	return nil
+}
+
+// importLinkTemplates restores the API-managed run link rows by name
+// (rows were validated at save time; the links.yaml layer keeps winning
+// over same-named restored rows — it is config-dir state, not DB state).
+func (im *Importer) importLinkTemplates(ctx context.Context, tx *sql.Tx, snap *Snapshot, sum *ImportSummary) error {
+	sum.Sections["link_templates"] = len(snap.Sections.LinkTemplates.Links)
+	for _, l := range snap.Sections.LinkTemplates.Links {
+		enabled := 0
+		if l.Enabled {
+			enabled = 1
+		}
+		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
+			INSERT INTO link_templates (name, scope, label, icon, url_template, condition, description, sort_order, enabled)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (name) DO UPDATE SET
+				scope = excluded.scope, label = excluded.label, icon = excluded.icon,
+				url_template = excluded.url_template, condition = excluded.condition,
+				description = excluded.description, sort_order = excluded.sort_order,
+				enabled = excluded.enabled`),
+			l.Name, l.Scope, l.Label, l.Icon, l.URLTemplate, l.Condition, l.Description,
+			l.SortOrder, enabled); err != nil {
+			return fmt.Errorf("snapshot: import link_template %s: %w", l.Name, err)
+		}
+		sum.Counts["link_templates"]++
 	}
 	return nil
 }

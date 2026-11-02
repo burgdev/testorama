@@ -1,7 +1,8 @@
 // Package snapshot implements versioned state snapshots (openspec
 // add-state-snapshots): the human-entered half of the database — settings,
 // pattern rules, case windows, defects + links, mutes, saved filters,
-// plugin state — serialized to JSON and stored in the same blob store as
+// plugin state, template variables, API-managed run link templates —
+// serialized to JSON and stored in the same blob store as
 // results, so the DB is recreatable from storage alone.
 //
 // Layout (the meta/ namespace is owned by this package; GC only sweeps
@@ -56,7 +57,9 @@ type Snapshot struct {
 }
 
 // Sections is the section inventory. Order is the serialization order —
-// keep stable across versions for diffable snapshots.
+// keep stable across versions for diffable snapshots (new sections
+// append at the end; absent sections deserialize as empty and import as
+// a no-op, so older snapshots keep working unchanged).
 type Sections struct {
 	Settings    SettingsSection    `json:"settings"`
 	Patterns    PatternsSection    `json:"patterns"`
@@ -65,6 +68,10 @@ type Sections struct {
 	Mutes       MutesSection       `json:"mutes"`
 	Filters     FiltersSection     `json:"filters"`
 	PluginState PluginStateSection `json:"plugin_state"`
+	// Config-plane additions (add-link-templates): global, config-sized
+	// tables — no cap needed (see MaxFilters/MaxDefects for the sized ones).
+	TemplateVars  TemplateVarsSection  `json:"template_vars"`
+	LinkTemplates LinkTemplatesSection `json:"link_templates"`
 }
 
 // SettingsSection carries non-secret runtime settings rows (secret rows
@@ -193,6 +200,47 @@ type PluginStateRow struct {
 	Key       string `json:"key"`
 	Value     string `json:"value"`
 	UpdatedAt int64  `json:"updated_at"`
+}
+
+// TemplateVarsSection carries the EDITABLE {var.*} rows. The locked half
+// is deployment-owned config (TESTORAMA_VARS_FILE / TESTORAMA_VAR_*) and
+// never lives in the DB, so it is never snapshotted — restoring into a
+// deployment that pins a name leaves the pinned value winning, which is
+// exactly the deployment-owns semantics. Global table, config-sized —
+// no cap.
+type TemplateVarsSection struct {
+	Vars []TemplateVarRow `json:"vars"`
+}
+
+// TemplateVarRow mirrors one template_vars row.
+type TemplateVarRow struct {
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	Description string `json:"description,omitempty"`
+	UpdatedAt   int64  `json:"updated_at"`
+	UpdatedBy   string `json:"updated_by"`
+}
+
+// LinkTemplatesSection carries the API-managed run link templates. The
+// links.yaml layer deploys with the config dir (a deployment artifact,
+// backed up with the files — see the DR how-to) and is not DB state; it
+// keeps winning over same-named restored rows. Global table,
+// config-sized — no cap.
+type LinkTemplatesSection struct {
+	Links []LinkTemplateRow `json:"links"`
+}
+
+// LinkTemplateRow mirrors one link_templates row.
+type LinkTemplateRow struct {
+	Name        string `json:"name"`
+	Scope       string `json:"scope"`
+	Label       string `json:"label,omitempty"`
+	Icon        string `json:"icon,omitempty"`
+	URLTemplate string `json:"url_template"`
+	Condition   string `json:"condition,omitempty"`
+	Description string `json:"description,omitempty"`
+	SortOrder   int    `json:"sort_order"`
+	Enabled     bool   `json:"enabled"`
 }
 
 // ContentHash is the stable content identity of a snapshot's sections

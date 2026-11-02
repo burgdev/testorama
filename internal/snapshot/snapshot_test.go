@@ -80,6 +80,14 @@ func populate(t *testing.T, d *db.DB, project string) {
 	exec(t, d, `INSERT INTO saved_filters (id, project_id, name, filter, description, favorite, created_at, updated_at)
 		VALUES ('f-1', ?, 'red', 'status=failed', 'failing', 1, 500, 501)`, project)
 	exec(t, d, `INSERT INTO plugin_state (plugin, key, value, updated_at) VALUES ('jira', 'board', 'X', 600)`)
+	exec(t, d, `INSERT INTO template_vars (name, value, description, updated_at, updated_by)
+		VALUES ('gitlab_host', 'https://git.example', 'self-hosted', 700, 'admin')`)
+	exec(t, d, `INSERT INTO template_vars (name, value, description, updated_at, updated_by)
+		VALUES ('max_depth', '3', '', 701, 'ci-bot')`)
+	exec(t, d, `INSERT INTO link_templates (name, scope, label, icon, url_template, condition, description, sort_order, enabled)
+		VALUES ('commit', 'run', 'Commit', 'git', 'https://git.example/-/commit/{props.git_hash?}', 'group==p1', '', 10, 1)`)
+	exec(t, d, `INSERT INTO link_templates (name, scope, label, icon, url_template, condition, description, sort_order, enabled)
+		VALUES ('off', 'run', NULL, NULL, 'https://x.example/disabled', NULL, 'switched off', 20, 0)`)
 }
 
 func serialize(t *testing.T, ser *snapshot.Serializer, project string) *snapshot.Snapshot {
@@ -171,6 +179,7 @@ func TestRoundTripFreshDB(t *testing.T) {
 	}
 	if sum.Counts["settings"] != 1 || sum.Counts["defects"] != 2 ||
 		sum.Counts["filters"] != 1 || sum.Counts["plugin_state"] != 1 ||
+		sum.Counts["template_vars"] != 2 || sum.Counts["link_templates"] != 2 ||
 		sum.Counts["windows"] != 1 {
 		t.Fatalf("import counts wrong: %+v", sum.Counts)
 	}
@@ -198,6 +207,64 @@ func TestRoundTripFreshDB(t *testing.T) {
 	}
 	if snapshot.ContentHash(snap.Sections) != snapshot.ContentHash(again.Sections) {
 		t.Fatal("content hash differs after round-trip")
+	}
+}
+
+// TestConfigSectionsRoundTrip pins the two config-plane sections
+// (template vars + API-managed link templates) specifically, including
+// the disabled link row and a same-count link edit moving the cheap
+// fingerprint (link_templates has no updated_at — its fingerprint is a
+// content hash, not a count).
+func TestConfigSectionsRoundTrip(t *testing.T) {
+	d := openDB(t)
+	populate(t, d, "p1")
+	ser := snapshot.NewSerializer(d, snapshot.SerializerOptions{})
+	snap := serialize(t, ser, "p1")
+
+	vars := snap.Sections.TemplateVars.Vars
+	if len(vars) != 2 || vars[0].Name != "gitlab_host" || vars[0].Value != "https://git.example" ||
+		vars[0].Description != "self-hosted" || vars[0].UpdatedBy != "admin" {
+		t.Fatalf("template_vars section = %+v", vars)
+	}
+	links := snap.Sections.LinkTemplates.Links
+	if len(links) != 2 || links[0].Name != "commit" || links[0].Enabled != true ||
+		links[0].Condition != "group==p1" || links[0].SortOrder != 10 {
+		t.Fatalf("link_templates section = %+v", links)
+	}
+	if links[1].Name != "off" || links[1].Enabled != false || links[1].Label != "" ||
+		links[1].Description != "switched off" {
+		t.Fatalf("disabled link must round-trip its shape: %+v", links[1])
+	}
+
+	body, err := json.Marshal(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh := openDB(t)
+	im := snapshot.NewImporter(fresh, snapshot.ImporterOptions{AllowProjectCreate: true})
+	if _, err := im.Import(context.Background(), "p1", body); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	again := serialize(t, snapshot.NewSerializer(fresh, snapshot.SerializerOptions{}), "p1")
+	if !reflect.DeepEqual(snap.Sections.TemplateVars, again.Sections.TemplateVars) ||
+		!reflect.DeepEqual(snap.Sections.LinkTemplates, again.Sections.LinkTemplates) {
+		t.Fatalf("config sections differ after round-trip:\n%+v\n%+v",
+			snap.Sections.TemplateVars, again.Sections.TemplateVars)
+	}
+
+	// A same-count link edit (url change) must still move the fingerprint.
+	fp0, err := ser.CheapFingerprint(context.Background(), "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, `UPDATE link_templates SET url_template = 'https://git.example/other' WHERE name = 'commit'`)
+	exec(t, d, `UPDATE template_vars SET value = '4' WHERE name = 'max_depth'`)
+	fp1, err := ser.CheapFingerprint(context.Background(), "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fp0 == fp1 {
+		t.Fatal("same-count config edits must move the cheap fingerprint")
 	}
 }
 

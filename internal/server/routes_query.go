@@ -207,9 +207,18 @@ func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
+	// Rendered link templates (add-link-templates): read-side render, so
+	// new templates apply to existing runs without re-ingest.
+	d.Links = s.renderRunLinks(r.Context(), &d.TestRunItem, d.Properties)
 	if etag != "" {
 		w.Header().Set("ETag", quoteETag(etag))
-		if etagMatch(since, etag) {
+		// The etag tracks ingest events; rendered links are read-side
+		// config that changes with NO new event — answering 304 here
+		// would hide fresh link edits from a conditional client until the
+		// next ingest. With links on the run, always answer 200 (the
+		// cheapest honest rule); with none, the event etag is a complete
+		// invalidation and 304 stays correct.
+		if len(d.Links) == 0 && etagMatch(since, etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}

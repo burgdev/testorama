@@ -4,14 +4,16 @@ Testorama's disaster-recovery contract: **the database must be fully
 recreatable from the blob store.** Raw results and attachments already
 live in storage, and machine-derived data (cases, aggregates, history)
 rebuilds from them — but the human-entered half (mutes, defect
-classifications, issue links, saved filters, project settings, plugin
-state) exists only in the DB. State snapshots close that gap.
+classifications, issue links, saved filters, project settings, template
+variables, API-managed link templates, plugin state) exists only in the
+DB. State snapshots close that gap.
 
 - **What's snapshotted** (`meta/{project}/state-v{n}.json` in the same
   blob store as results): non-secret runtime `settings`, resolved
   attachment `patterns`, the case-layer `windows` override, `defects`
-  with their case links and scopes, `mutes`, saved `filters`, and
-  `plugin_state`.
+  with their case links and scopes, `mutes`, saved `filters`,
+  `plugin_state`, the editable `template_vars`, and the API-managed run
+  `link_templates` (both config-sized — no size cap applies to them).
 - **What's never snapshotted**: API keys (hashed secrets), users,
   sessions, identities, the audit log, the event outbox, and every
   results/aggregate table (rebuilt by re-ingest + reconcile).
@@ -112,10 +114,14 @@ curl -H "Authorization: Bearer $TOKEN" \
   direction.
 - **Users and sessions** — re-provision logins.
 - **Config dir** (`testorama.toml`, `projects/*.yaml` including
-  attachment pattern rules, `links.yaml`) — a deployment artifact; back
-  it up with your normal file backup. The snapshot records the resolved
+  attachment pattern rules, the locked half of template variables and
+  the `links.yaml` layer of run links) — a deployment artifact; back it
+  up with your normal file backup. The snapshot records the resolved
   pattern rules for auditing, but they deploy with the config dir, not
-  through import.
+  through import. (The API-managed halves — editable template variables
+  and API link templates — DO restore through the snapshot; a name the
+  deployment pins or ships in `links.yaml` keeps winning after restore,
+  which is the deployment-owns rule.)
 - **Secret settings** — secrets are write-only and never leave the DB;
   re-set them from your secret manager.
 

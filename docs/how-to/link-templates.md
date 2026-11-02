@@ -61,7 +61,10 @@ Two sources, one rule: **locked wins**.
 - **Locked** — the deployment pins values via `TESTORAMA_VARS_FILE` (a JSON or YAML
   mapping, optionally wrapped in a `vars:` key) and `TESTORAMA_VAR_<NAME>`
   environment variables (names are lowercased). The API reports these
-  `locked: true` and refuses writes with `409`.
+  `locked: true` and refuses writes with `409`. The locked layer is resolved once at
+  **server startup** (deliberate deployment-owns semantics): changing a
+  `TESTORAMA_VAR_*` variable or the vars file needs a **restart** before the API
+  and renders pick it up — editable variables, by contrast, apply immediately.
 - **Editable** — the `PUT /api/v1/config/vars` API, stored in the settings DB
   with an optional description.
 
@@ -174,7 +177,11 @@ link-out routing.
 ## Notes
 
 - Rendering is read-side: templates apply to existing testruns instantly, and a
-  deleted template disappears from old runs on the next read.
+  deleted template disappears from old runs on the next read. Because of that, a
+  conditional GET on the testrun detail (`If-None-Match` / `?since=`) answers `200`
+  — never `304` — whenever the run has rendered links: the ETag tracks ingest
+  events, and link edits happen without one. Runs without links keep the cheap
+  `304` path.
 - The `config:read` / `config:write` API-key scopes govern these endpoints (the
   admin surface); viewers never see the CRUD, only the rendered links.
 - Prefill templates (scope `test`/`defect`) still use their own substitution

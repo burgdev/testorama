@@ -12,4 +12,5 @@
 - [ ] 2.1 Settings section (vars CRUD, lock badges); link-template editor w/ completion
 - [x] 2.2 Integration: template render matrix (contexts, filters, missing, locked, env
       refusal); links on seeded demo test runs
-- [ ] 2.3 Review, fix, commit
+- [ ] 2.3 Review, fix, commit (review + fix rounds done: 304-vs-links, triage coexistence,
+      truncate digits, vars tx, snapshot DR sections, restart docs; commit pending)

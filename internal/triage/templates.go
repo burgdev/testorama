@@ -54,11 +54,15 @@ func LoadLinksFile(path string) ([]LinkTemplate, error) {
 // validation-on-load posture). Entries with scope "run" belong to the
 // run-link-templates surface (add-link-templates) and are skipped — one
 // links.yaml can carry both kinds (run links carry their own keys:
-// label, icon, condition, …).
+// label, icon, condition, …). A scope-LESS entry carrying any run-only
+// key is skipped too: the run surface treats absent scope as run (the
+// PoC default), so such an entry is a run link — without this skip its
+// run-only keys would fail the whole prefill layer with unknown-key
+// errors (parseRunLinks mirrors: case "", "run").
 func ParseTemplates(raw []map[string]any) ([]LinkTemplate, error) {
 	var out []LinkTemplate
 	for i, m := range raw {
-		if sc, _ := m["scope"].(string); sc == "run" {
+		if isRunEntry(m) {
 			continue // run link templates (add-link-templates) — not prefills
 		}
 		t := LinkTemplate{}
@@ -91,6 +95,32 @@ func ParseTemplates(raw []map[string]any) ([]LinkTemplate, error) {
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// runOnlyKeys are links.yaml keys only a run-link entry can carry (the
+// run surface's vocabulary minus the shared name/url/url_template/scope).
+// Every one of them is an unknown key to the prefill surface, so an
+// entry skipped for carrying one could never have parsed as a prefill
+// anyway — the skip can only add coexistence, never mask a real prefill.
+var runOnlyKeys = []string{"label", "icon", "condition", "description", "sort_order", "enabled"}
+
+// isRunEntry reports whether a links.yaml entry belongs to the run-link
+// surface: explicit scope "run", or no scope at all while carrying any
+// run-only key (the run surface's default-is-run rule).
+func isRunEntry(m map[string]any) bool {
+	sc, _ := m["scope"].(string)
+	if sc == "run" {
+		return true
+	}
+	if sc != "" {
+		return false
+	}
+	for _, k := range runOnlyKeys {
+		if _, ok := m[k]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // RenderNS carries the substitution namespaces.

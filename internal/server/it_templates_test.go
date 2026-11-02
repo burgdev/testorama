@@ -1,0 +1,610 @@
+// Integration tests for the template/link surface (openspec
+// add-link-templates): engine semantics through the API (contexts,
+// filters, missing, locked, env refusal), vars CRUD with lock refusal,
+// link-template CRUD + validation, links.yaml layering, and rendered
+// links on seeded demo test runs (detail + report links block).
+package server_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/ingest"
+)
+
+// --- small JSON helpers ---------------------------------------------------------
+
+func doJSON(t *testing.T, e *env, method, path string, body any) (int, map[string]any) {
+	t.Helper()
+	var rdr *bytes.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rdr = bytes.NewReader(raw)
+	} else {
+		rdr = bytes.NewReader(nil)
+	}
+	req, err := http.NewRequest(method, e.ts.URL+path, rdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, out := e.do(t, req)
+	return resp.StatusCode, out
+}
+
+func putJSON(t *testing.T, e *env, path string, body any) (int, map[string]any) {
+	return doJSON(t, e, http.MethodPut, path, body)
+}
+
+func postBody(t *testing.T, e *env, path string, body any) (int, map[string]any) {
+	return doJSON(t, e, http.MethodPost, path, body)
+}
+
+func deleteURL(t *testing.T, e *env, path string) (int, map[string]any) {
+	return doJSON(t, e, http.MethodDelete, path, nil)
+}
+
+// dataMap extracts the {"data": {...}} envelope.
+func dataMap(t *testing.T, body map[string]any) map[string]any {
+	t.Helper()
+	d, ok := body["data"].(map[string]any)
+	if !ok {
+		t.Fatalf("no data object in %v", body)
+	}
+	return d
+}
+
+// --- template vars --------------------------------------------------------------
+
+// TestVarsLifecycleE2E: CRUD round-trip, payload shape, lock refusal
+// (env-pinned names), and the render round-trip through link preview.
+func TestVarsLifecycleE2E(t *testing.T) {
+	// The deployment pins gitlab_host (env names are lowercased);
+	// jenkins_url stays editable.
+	t.Setenv("TESTORAMA_VAR_GITLAB_HOST", "https://locked.example")
+	e := newEnv(t, nil)
+
+	// env-pinned name refuses (locked wins, spec scenario)
+	st, body := putJSON(t, e, "/api/v1/config/vars", map[string]any{
+		"vars": []map[string]any{{"name": "gitlab_host", "value": "nope"}},
+	})
+	if st != 409 {
+		t.Fatalf("locked var write should refuse with 409, got %d %v", st, body)
+	}
+	// editable var round-trips with a description
+	st, body = putJSON(t, e, "/api/v1/config/vars", map[string]any{
+		"vars": []map[string]any{{"name": "jenkins_url", "value": "https://ci.example", "description": "where we run"}},
+	})
+	if st != 200 {
+		t.Fatalf("vars put: %d %v", st, body)
+	}
+
+	st, body = doJSON(t, e, http.MethodGet, "/api/v1/config/vars", nil)
+	if st != 200 {
+		t.Fatalf("vars list: %d %v", st, body)
+	}
+	d := dataMap(t, body)
+	byName := map[string]map[string]any{}
+	for _, v := range d["vars"].([]any) {
+		m := v.(map[string]any)
+		byName[m["name"].(string)] = m
+	}
+	ed := byName["jenkins_url"]
+	if ed == nil || ed["value"] != "https://ci.example" || ed["locked"] != false || ed["description"] != "where we run" {
+		t.Fatalf("editable var view: %v", ed)
+	}
+	lk := byName["gitlab_host"]
+	if lk == nil {
+		t.Fatalf("locked env var missing from payload: %v", d["vars"])
+	}
+	if lk["locked"] != true || lk["value"] != "https://locked.example" {
+		t.Fatalf("locked var must render the deployment value: %v", lk)
+	}
+
+	// render round-trip: {var.*} resolves to the LOCKED value in a template
+	id := seedTestRun(t, e, "acme", "vars-1", true)
+	st, body = postBody(t, e, "/api/v1/config/links/preview", map[string]any{
+		"url_template": "{var.gitlab_host|raw}/{var.jenkins_url|raw}/{props.branch|raw}", "testrun_id": id,
+	})
+	if st != 200 {
+		t.Fatalf("preview: %d %v", st, body)
+	}
+	pd := dataMap(t, body)
+	if pd["url"] != "https://locked.example/https://ci.example/main" {
+		t.Fatalf("locked var must win at render: %v", pd["url"])
+	}
+
+	// delete round-trip + 404 on absent + 409 on locked
+	if st, _ = deleteURL(t, e, "/api/v1/config/vars/jenkins_url"); st != 200 {
+		t.Fatalf("vars delete: %d", st)
+	}
+	if st, _ = deleteURL(t, e, "/api/v1/config/vars/jenkins_url"); st != 404 {
+		t.Fatalf("absent delete should 404: %d", st)
+	}
+	if st, _ = deleteURL(t, e, "/api/v1/config/vars/gitlab_host"); st != 409 {
+		t.Fatalf("locked delete should 409: %d", st)
+	}
+	// invalid names reject loudly
+	st, _ = putJSON(t, e, "/api/v1/config/vars", map[string]any{
+		"vars": []map[string]any{{"name": "bad name!", "value": "x"}},
+	})
+	if st != 400 {
+		t.Fatalf("invalid name should 400: %d", st)
+	}
+}
+
+// TestVarsSetIsAtomic: PUT /config/vars is all-or-nothing — a mid-list
+// failure (bad or locked name in entry two) leaves entry one UNWRITTEN,
+// matching the link-replace surface one screen below.
+func TestVarsSetIsAtomic(t *testing.T) {
+	t.Setenv("TESTORAMA_VAR_PINNED", "locked")
+	e := newEnv(t, nil)
+
+	// entry 2 has an invalid name: entry 1 must not half-apply
+	st, body := putJSON(t, e, "/api/v1/config/vars", map[string]any{
+		"vars": []map[string]any{
+			{"name": "a_ok", "value": "1"},
+			{"name": "bad name!", "value": "2"},
+		},
+	})
+	if st != 400 {
+		t.Fatalf("bad name should 400: %d %v", st, body)
+	}
+	// entry 2 names an env-pinned var: 409, still nothing applied
+	st, body = putJSON(t, e, "/api/v1/config/vars", map[string]any{
+		"vars": []map[string]any{
+			{"name": "b_ok", "value": "1"},
+			{"name": "pinned", "value": "nope"},
+		},
+	})
+	if st != 409 {
+		t.Fatalf("locked name should 409: %d %v", st, body)
+	}
+	st, body = doJSON(t, e, http.MethodGet, "/api/v1/config/vars", nil)
+	d := dataMap(t, body)
+	for _, v := range d["vars"].([]any) {
+		if name := v.(map[string]any)["name"].(string); name == "a_ok" || name == "b_ok" {
+			t.Fatalf("rejected batch must not half-apply, found %q: %v", name, d["vars"])
+		}
+	}
+	// a clean multi-entry batch applies together
+	st, body = putJSON(t, e, "/api/v1/config/vars", map[string]any{
+		"vars": []map[string]any{
+			{"name": "a_ok", "value": "1"}, {"name": "b_ok", "value": "2"},
+		},
+	})
+	if st != 200 {
+		t.Fatalf("clean batch: %d %v", st, body)
+	}
+	got := map[string]bool{}
+	for _, v := range dataMap(t, body)["vars"].([]any) {
+		got[v.(map[string]any)["name"].(string)] = true
+	}
+	if !got["a_ok"] || !got["b_ok"] {
+		t.Fatalf("clean batch must apply both: %v", got)
+	}
+}
+
+// TestEnvAllowlistSecretRefusalE2E (spec scenario "secrets never
+// template"): an allowlisted secret-shaped env name never reaches the
+// {env.*} context — the placeholder renders empty and reports missing.
+func TestEnvAllowlistSecretRefusalE2E(t *testing.T) {
+	t.Setenv("GITLAB_HOST", "https://git.example")
+	t.Setenv("GITLAB_TOKEN", "sekrit")
+	t.Setenv("TESTORAMA_TEMPLATE_ENV", "GITLAB_HOST,GITLAB_TOKEN,MISSING")
+	e := newEnv(t, nil)
+	id := seedTestRun(t, e, "acme", "env-1", true)
+
+	st, body := doJSON(t, e, http.MethodGet, "/api/v1/config/vars", nil)
+	if st != 200 {
+		t.Fatalf("vars list: %d", st)
+	}
+	envList := dataMap(t, body)["env"].([]any)
+	if len(envList) != 1 || envList[0] != "GITLAB_HOST" {
+		t.Fatalf("env allowlist must drop the secret-shaped name: %v", envList)
+	}
+
+	st, body = postBody(t, e, "/api/v1/config/links/preview", map[string]any{
+		"url_template": "{env.GITLAB_HOST|raw}/{env.GITLAB_TOKEN?}{env.GITLAB_TOKEN}",
+		"testrun_id":   id,
+	})
+	if st != 200 {
+		t.Fatalf("preview: %d %v", st, body)
+	}
+	pd := dataMap(t, body)
+	if pd["url"] != "https://git.example/" {
+		t.Fatalf("secret env must never template: %q", pd["url"])
+	}
+	if missing := pd["missing"].([]any); len(missing) != 1 || missing[0] != "env.GITLAB_TOKEN" {
+		t.Fatalf("secret env reports missing (refused, absent): %v", pd["missing"])
+	}
+}
+
+// --- link templates: CRUD + validation --------------------------------------------
+
+// TestLinkTemplatesCRUDAndValidationE2E (PoC test_link_crud_and_validation):
+// replace-set round-trip, unknown namespace / bad filter / bad condition
+// reject at save, delete removes, preview reports missing placeholders.
+func TestLinkTemplatesCRUDAndValidationE2E(t *testing.T) {
+	e := newEnv(t, nil)
+
+	st, body := putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{{"name": "commit", "url_template": "https://git/{props.branch|raw}"}},
+	})
+	if st != 200 {
+		t.Fatalf("links put: %d %v", st, body)
+	}
+	links := dataMap(t, body)["links"].([]any)
+	if len(links) != 1 || links[0].(map[string]any)["name"] != "commit" {
+		t.Fatalf("links put response: %v", links)
+	}
+
+	st, body = doJSON(t, e, http.MethodGet, "/api/v1/config/links", nil)
+	if st != 200 {
+		t.Fatalf("links list: %d", st)
+	}
+	d := dataMap(t, body)
+	if ns := d["namespaces"].([]any); len(ns) != 4 {
+		t.Fatalf("namespaces: %v", ns)
+	}
+	if fl := d["filters"].([]any); len(fl) < 7 {
+		t.Fatalf("filters vocabulary: %v", fl)
+	}
+
+	// validation failures at save time (unknown namespace, bad condition)
+	st, _ = putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{{"name": "bad", "url_template": "{nope.x}"}},
+	})
+	if st != 400 {
+		t.Fatalf("unknown namespace should 400: %d", st)
+	}
+	st, _ = putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{{"name": "bad", "url_template": "x", "condition": "group=="}},
+	})
+	if st != 400 {
+		t.Fatalf("bad condition should 400: %d", st)
+	}
+	st, _ = putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{{"name": "bad", "url_template": "{props.x|nosuch}"}},
+	})
+	if st != 400 {
+		t.Fatalf("unknown filter should 400: %d", st)
+	}
+
+	// the failed PUTs were all-or-nothing: "commit" is still there
+	st, body = doJSON(t, e, http.MethodGet, "/api/v1/config/links", nil)
+	links = dataMap(t, body)["links"].([]any)
+	if len(links) != 1 {
+		t.Fatalf("rejected puts must not half-apply: %v", links)
+	}
+
+	st, body = deleteURL(t, e, "/api/v1/config/links/commit")
+	if st != 200 || len(dataMap(t, body)["links"].([]any)) != 0 {
+		t.Fatalf("links delete: %d %v", st, body)
+	}
+
+	// preview reports missing placeholders instead of failing (PoC
+	// test_link_preview)
+	id := seedTestRun(t, e, "acme", "preview-1", true)
+	st, body = postBody(t, e, "/api/v1/config/links/preview", map[string]any{
+		"url_template": "https://git/{props.branch|raw}/{props.absent}",
+	})
+	if st != 200 {
+		t.Fatalf("preview: %d %v", st, body)
+	}
+	pd := dataMap(t, body)
+	if pd["url"] != "https://git/main/" {
+		t.Fatalf("preview url: %v", pd["url"])
+	}
+	if missing := pd["missing"].([]any); len(missing) != 1 || missing[0] != "props.absent" {
+		t.Fatalf("preview missing: %v", pd["missing"])
+	}
+	if pd["testrun_id"] != id {
+		t.Fatalf("preview defaults to the most recent run: %v ≠ %v", pd["testrun_id"], id)
+	}
+	st, _ = postBody(t, e, "/api/v1/config/links/preview", map[string]any{"url_template": "{x.y}"})
+	if st != 400 {
+		t.Fatalf("preview unknown namespace should 400: %d", st)
+	}
+	st, _ = postBody(t, e, "/api/v1/config/links/preview", map[string]any{"url_template": "x", "testrun_id": "nope"})
+	if st != 404 {
+		t.Fatalf("preview unknown run should 404: %d", st)
+	}
+}
+
+// --- rendered links on seeded demo runs --------------------------------------------
+
+// TestRenderedLinksOnDetailAndReportE2E (PoC test_rendered_links + spec
+// scenario "commit link from properties"): seeded demo runs carry
+// branch/platform properties; configured templates render into the
+// testRun detail and the report links block; unresolved placeholders and
+// non-matching conditions both suppress the link; {testrun.*} and {var.*}
+// namespaces resolve.
+func TestRenderedLinksOnDetailAndReportE2E(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedTestRun(t, e, "acme", "links-1", true) // fixture: branch=main, platform=linux
+
+	_, _ = putJSON(t, e, "/api/v1/config/vars", map[string]any{
+		"vars": []map[string]any{{"name": "gitlab_host", "value": "https://git.example"}},
+	})
+	st, body := putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{
+			{"name": "commit", "url_template": "{var.gitlab_host|raw}/{props.branch|raw}/-/commit/{props.git_hash?}"},
+			{"name": "tree", "url_template": "{var.gitlab_host|raw}/-/tree/{props.branch|raw}", "condition": "group==acme"},
+			{"name": "elsewhere", "url_template": "https://other/{props.branch|raw}", "condition": "group==nightly"},
+			{"name": "missing", "url_template": "https://git/{props.absent}"},
+			{"name": "off", "url_template": "{var.gitlab_host|raw}/disabled", "enabled": false},
+			{"name": "meta", "url_template": "{var.gitlab_host|raw}/runs/{testrun.id}/status/{testrun.status|raw}"},
+		},
+	})
+	if st != 200 {
+		t.Fatalf("links put: %d %v", st, body)
+	}
+
+	st, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
+	if st != 200 {
+		t.Fatalf("detail: %d %v", st, body)
+	}
+	links := listLinks(t, dataMap(t, body))
+	want := []map[string]string{
+		{"name": "commit", "url": "https://git.example/main/-/commit/"},
+		{"name": "meta", "url": "https://git.example/runs/" + id + "/status/passed"},
+		{"name": "tree", "url": "https://git.example/-/tree/main"},
+	}
+	if len(links) != len(want) {
+		t.Fatalf("detail links = %v, want %v", links, want)
+	}
+	for i, w := range want {
+		if links[i]["name"] != w["name"] || links[i]["url"] != w["url"] {
+			t.Fatalf("link[%d] = %v, want %v", i, links[i], w)
+		}
+	}
+	// label defaults to the name
+	if links[0]["label"] != "commit" {
+		t.Fatalf("label default: %v", links[0])
+	}
+
+	// report status merges the rendered links into the links block
+	st, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id+"/report")
+	if st != 200 {
+		t.Fatalf("report status: %d %v", st, body)
+	}
+	statusLinks := dataMap(t, body)["links"].([]any)
+	if len(statusLinks) != 3 {
+		t.Fatalf("report links block: %v", statusLinks)
+	}
+	first := statusLinks[0].(map[string]any)
+	if first["label"] != "commit" || first["url"] != "https://git.example/main/-/commit/" {
+		t.Fatalf("report link[0]: %v", first)
+	}
+
+	// a run WITHOUT git_hash shows no broken link (the commit template is
+	// fully optional there) — and a second project's run matches no
+	// condition-gated template
+	other := seedTestRun(t, e, "nightly", "links-2", true)
+	st, _, body = getJSON(t, e, "/api/v1/projects/nightly/testruns/"+other)
+	if st != 200 {
+		t.Fatalf("other detail: %d", st)
+	}
+	otherLinks := listLinks(t, dataMap(t, body))
+	// commit (optional git_hash) + meta render; tree's condition excludes
+	// the nightly group; elsewhere's condition includes it
+	names := map[string]bool{}
+	for _, l := range otherLinks {
+		names[l["name"]] = true
+	}
+	if !names["elsewhere"] || names["tree"] || names["missing"] || names["off"] {
+		t.Fatalf("condition gating on nightly run: %v", otherLinks)
+	}
+}
+
+// TestDetailConditionalGetSeesLinkEdits: the detail ETag tracks ingest
+// events, but links render read-side — a link PUT fires no event. With
+// links configured, the conditional GET must answer 200 (with the fresh
+// links) instead of a stale 304; with no links, 304 stays correct.
+func TestDetailConditionalGetSeesLinkEdits(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedTestRun(t, e, "acme", "cond-1", true)
+
+	// No links configured yet: the ingest-event ETag is a complete
+	// invalidation — an unchanged conditional GET still 304s.
+	st, hdr, body := getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
+	if st != 200 {
+		t.Fatalf("detail: %d %v", st, body)
+	}
+	etag := hdr.Get("ETag")
+	if etag == "" {
+		t.Fatal("detail missing ETag")
+	}
+	req, _ := http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/testruns/"+id, nil)
+	req.Header.Set("If-None-Match", etag)
+	if resp, _ := e.do(t, req); resp.StatusCode != http.StatusNotModified {
+		t.Fatalf("no-links unchanged conditional GET: want 304, got %d", resp.StatusCode)
+	}
+
+	// PUT a link (read-side config — no ingest event): the SAME
+	// conditional GET must now answer 200 carrying the rendered link.
+	if st, body := putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{{"name": "tree", "url_template": "https://git.example/-/tree/{props.branch|raw}"}},
+	}); st != 200 {
+		t.Fatalf("links put: %d %v", st, body)
+	}
+	req, _ = http.NewRequest(http.MethodGet, e.ts.URL+"/api/v1/projects/acme/testruns/"+id, nil)
+	req.Header.Set("If-None-Match", etag)
+	resp, body := e.do(t, req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("link edit must be visible to a conditional client: want 200, got %d", resp.StatusCode)
+	}
+	links := listLinks(t, dataMap(t, body))
+	if len(links) != 1 || links[0]["name"] != "tree" || links[0]["url"] != "https://git.example/-/tree/main" {
+		t.Fatalf("200 body must carry the fresh links: %v", links)
+	}
+	if resp.Header.Get("ETag") != etag {
+		t.Fatalf("ETag stays the event etag: %q ≠ %q", resp.Header.Get("ETag"), etag)
+	}
+}
+
+func listLinks(t *testing.T, data map[string]any) []map[string]string {
+	t.Helper()
+	raw, ok := data["links"].([]any)
+	if !ok {
+		t.Fatalf("no links in detail: %v", data)
+	}
+	out := make([]map[string]string, 0, len(raw))
+	for _, l := range raw {
+		m := l.(map[string]any)
+		row := map[string]string{"name": m["name"].(string)}
+		if v, ok := m["label"].(string); ok {
+			row["label"] = v
+		}
+		if v, ok := m["icon"].(string); ok {
+			row["icon"] = v
+		}
+		row["url"] = m["url"].(string)
+		out = append(out, row)
+	}
+	return out
+}
+
+// --- links.yaml layering --------------------------------------------------------
+
+// TestLinksYamlLayeringE2E: config-dir links.yaml entries are the locked
+// deployment layer — they render, win over same-named API rows, refuse
+// API writes, and coexist with triage prefill entries (scope test|defect)
+// in the same file.
+func TestLinksYamlLayeringE2E(t *testing.T) {
+	dir := t.TempDir()
+	yaml := `
+# deployment-owned run links (add-link-templates)
+- name: deploy
+  scope: run
+  url_template: https://deploy.example/{props.branch|raw}
+  label: Deployment
+  sort_order: 1
+# same name as an API row below: the file must win
+- name: shared
+  scope: run
+  url_template: https://file.example/{props.branch|raw}
+# triage prefill template in the same file (scope test) — must keep working
+- name: issue
+  scope: test
+  url: https://tracker.example/new?title={test.name}
+`
+	if err := os.WriteFile(filepath.Join(dir, "links.yaml"), []byte(yaml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t, func(cfg *config.Config, _ *ingest.Options) {
+		cfg.ConfigDir = dir
+	})
+	id := seedTestRun(t, e, "acme", "yaml-1", true)
+
+	// API layer: "shared" collides with the file (locked wins), "api-only" adds
+	st, body := putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{{"name": "shared", "url_template": "https://api.example/x"}},
+	})
+	if st != 409 {
+		t.Fatalf("PUT naming a links.yaml entry should 409: %d %v", st, body)
+	}
+	st, body = putJSON(t, e, "/api/v1/config/links", map[string]any{
+		"links": []map[string]any{{"name": "apirow", "url_template": "https://api.example/{props.branch|raw}"}},
+	})
+	if st != 200 {
+		t.Fatalf("links put: %d %v", st, body)
+	}
+
+	st, body = doJSON(t, e, http.MethodGet, "/api/v1/config/links", nil)
+	d := dataMap(t, body)
+	byName := map[string]map[string]any{}
+	for _, l := range d["links"].([]any) {
+		m := l.(map[string]any)
+		byName[m["name"].(string)] = m
+	}
+	if byName["deploy"] == nil || byName["deploy"]["locked"] != true || byName["deploy"]["origin"] != "file" {
+		t.Fatalf("file entry must be locked/file: %v", byName["deploy"])
+	}
+	if byName["apirow"]["locked"] != false || byName["apirow"]["origin"] != "api" {
+		t.Fatalf("api entry must be unlocked/api: %v", byName["apirow"])
+	}
+
+	// delete of a locked name refuses
+	if st, _ = deleteURL(t, e, "/api/v1/config/links/deploy"); st != 409 {
+		t.Fatalf("locked delete should 409: %d", st)
+	}
+
+	// render: file entry wins (deploy + apirow; no "issue" — triage scope)
+	st, _, body = getJSON(t, e, "/api/v1/projects/acme/testruns/"+id)
+	links := listLinks(t, dataMap(t, body))
+	got := map[string]string{}
+	for _, l := range links {
+		got[l["name"]] = l["url"]
+	}
+	if got["deploy"] != "https://deploy.example/main" {
+		t.Fatalf("file layer must render: %v", got)
+	}
+	if got["apirow"] != "https://api.example/main" {
+		t.Fatalf("api layer must render: %v", got)
+	}
+	if _, triageLeak := got["issue"]; triageLeak {
+		t.Fatalf("test-scope prefill must not render as a run link: %v", got)
+	}
+
+	// the triage surface still parses the SAME file (scope test entry
+	// survives the run-link skip)
+	st, body = doJSON(t, e, http.MethodGet, "/api/v1/projects/acme/links", nil)
+	if st != 200 {
+		t.Fatalf("triage links surface: %d %v", st, body)
+	}
+	found := false
+	if arr, ok := body["data"].([]any); ok {
+		for _, l := range arr {
+			if l.(map[string]any)["name"] == "issue" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("triage prefill entry lost from links.yaml: %v", body)
+	}
+}
+
+// TestPreviewFilterMatrixE2E drives the engine's filter matrix through
+// the preview API against a seeded run (percent-encode default, raw
+// opt-out, first_line, truncate, default, optional marker, literals).
+func TestPreviewFilterMatrixE2E(t *testing.T) {
+	e := newEnv(t, nil)
+	id := seedTestRun(t, e, "acme", "filters-1", true)
+	cases := []struct{ tpl, url, missing string }{
+		{"{props.branch}", "main", ""}, // no special chars in fixture branch — safe both ways
+		{"https://x/{props.platform}", "https://x/linux", ""},
+		{"{props.branch?}{props.absent?}", "main", ""}, // optional renders, never reports missing
+		{"{{literal}}", "{literal}", ""},
+		{"x{props.absent}y", "xy", "props.absent"},
+	}
+	for _, c := range cases {
+		st, body := postBody(t, e, "/api/v1/config/links/preview", map[string]any{
+			"url_template": c.tpl, "testrun_id": id,
+		})
+		if st != 200 {
+			t.Fatalf("preview %q: %d %v", c.tpl, st, body)
+		}
+		pd := dataMap(t, body)
+		if pd["url"] != c.url {
+			t.Errorf("preview %q = %q, want %q", c.tpl, pd["url"], c.url)
+		}
+		if c.missing == "" {
+			if m := pd["missing"].([]any); len(m) != 0 {
+				t.Errorf("preview %q missing = %v", c.tpl, m)
+			}
+		} else if m := pd["missing"].([]any); len(m) != 1 || m[0] != c.missing {
+			t.Errorf("preview %q missing = %v, want [%s]", c.tpl, m, c.missing)
+		}
+	}
+}

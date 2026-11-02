@@ -502,7 +502,15 @@ func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"data": reports.StatusOf(snap)})
+	st := reports.StatusOf(snap)
+	// Rendered link templates (add-link-templates) merge into the report
+	// links block AFTER the run's own declared links: configured links
+	// (commit → GitLab, ticket, log bucket) augment what the executor
+	// reported. Read-side render — the synthesizer stays engine-free.
+	if d, _, aerr := s.q.GetTestRunDetail(r.Context(), r.PathValue("project"), r.PathValue("testRun")); aerr == nil {
+		st.Links = append(st.Links, s.renderStatusLinks(r.Context(), &d.TestRunItem, d.Properties)...)
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": st})
 }
 
 // handleResultAttachments lists one result's attachments (add-ui-complete

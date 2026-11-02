@@ -72,6 +72,12 @@ func (s *Serializer) Serialize(ctx context.Context, project string) (*Snapshot, 
 	if sec.PluginState, err = s.readPluginState(ctx); err != nil {
 		return nil, err
 	}
+	if sec.TemplateVars, err = s.readTemplateVars(ctx); err != nil {
+		return nil, err
+	}
+	if sec.LinkTemplates, err = s.readLinkTemplates(ctx); err != nil {
+		return nil, err
+	}
 	if n := len(sec.Filters.Filters); n > s.maxFilt {
 		return nil, &ErrTooLarge{Section: "filters", Count: n, Cap: s.maxFilt}
 	}
@@ -272,6 +278,56 @@ func (s *Serializer) readPluginState(ctx context.Context) (PluginStateSection, e
 	return out, rows.Err()
 }
 
+// readTemplateVars reads the editable {var.*} rows (global config table,
+// shared by every project snapshot — the locked layer is env/file config
+// and never in the DB).
+func (s *Serializer) readTemplateVars(ctx context.Context) (TemplateVarsSection, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT name, value, COALESCE(description, ''), updated_at, COALESCE(updated_by, '')
+		 FROM template_vars ORDER BY name`))
+	if err != nil {
+		return TemplateVarsSection{}, fmt.Errorf("snapshot: read template_vars: %w", err)
+	}
+	defer rows.Close()
+	out := TemplateVarsSection{Vars: []TemplateVarRow{}}
+	for rows.Next() {
+		var v TemplateVarRow
+		if err := rows.Scan(&v.Name, &v.Value, &v.Description, &v.UpdatedAt, &v.UpdatedBy); err != nil {
+			return TemplateVarsSection{}, fmt.Errorf("snapshot: scan template_vars: %w", err)
+		}
+		out.Vars = append(out.Vars, v)
+	}
+	return out, rows.Err()
+}
+
+// readLinkTemplates reads the API-managed run link templates (global
+// config table, shared by every project snapshot — the links.yaml layer
+// deploys with the config dir and is not DB state).
+func (s *Serializer) readLinkTemplates(ctx context.Context) (LinkTemplatesSection, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT name, scope, COALESCE(label, ''), COALESCE(icon, ''), url_template,
+		        COALESCE(condition, ''), COALESCE(description, ''), sort_order, enabled
+		 FROM link_templates ORDER BY name`))
+	if err != nil {
+		return LinkTemplatesSection{}, fmt.Errorf("snapshot: read link_templates: %w", err)
+	}
+	defer rows.Close()
+	out := LinkTemplatesSection{Links: []LinkTemplateRow{}}
+	for rows.Next() {
+		var (
+			l       LinkTemplateRow
+			enabled int
+		)
+		if err := rows.Scan(&l.Name, &l.Scope, &l.Label, &l.Icon, &l.URLTemplate,
+			&l.Condition, &l.Description, &l.SortOrder, &enabled); err != nil {
+			return LinkTemplatesSection{}, fmt.Errorf("snapshot: scan link_templates: %w", err)
+		}
+		l.Enabled = enabled != 0
+		out.Links = append(out.Links, l)
+	}
+	return out, rows.Err()
+}
+
 // --- dirty fingerprint ---------------------------------------------------------
 
 // CheapFingerprint is the debounced job's poll signal: a hash over cheap
@@ -313,6 +369,7 @@ func (s *Serializer) CheapFingerprint(ctx context.Context, project string) (stri
 		{"mutes", `SELECT COUNT(*) || ':' || COALESCE(MAX(created_at), 0) FROM mutes WHERE project_id = ?`, []any{project}},
 		{"filters", `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), 0) FROM saved_filters WHERE project_id = ?`, []any{project}},
 		{"plugin_state", `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), 0) FROM plugin_state`, nil},
+		{"template_vars", `SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), 0) FROM template_vars`, nil},
 	}
 	for _, st := range steps {
 		if err := add(st.label, st.query, st.args...); err != nil {
@@ -328,6 +385,18 @@ func (s *Serializer) CheapFingerprint(ctx context.Context, project string) (stri
 		}
 		parts = append(parts, "patterns="+b.String())
 	}
+	// link_templates has no mutation timestamp — hash the whole (config-
+	// sized) section so a same-count edit still moves the fingerprint.
+	links, err := s.readLinkTemplates(ctx)
+	if err != nil {
+		return "", fmt.Errorf("snapshot: fingerprint link_templates: %w", err)
+	}
+	var lb strings.Builder
+	for _, l := range links.Links {
+		fmt.Fprintf(&lb, "%s|%s|%s|%s|%s|%s|%s|%d|%t;", l.Name, l.Scope, l.Label, l.Icon,
+			l.URLTemplate, l.Condition, l.Description, l.SortOrder, l.Enabled)
+	}
+	parts = append(parts, "link_templates="+lb.String())
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
 	return hex.EncodeToString(sum[:]), nil
 }
