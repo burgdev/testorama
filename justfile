@@ -97,7 +97,8 @@ demo what="":
         clean)    exec just _demo-clean ;;
         stop)     exec just _demo-stop ;;
         restart)  exec just _demo-restart ;;
-        *) echo "usage: just demo [serve|tests|live|all|stop|restart|clean]" >&2; exit 2 ;;
+        rebuild)  exec just _demo-rebuild ;;
+        *) echo "usage: just demo [serve|tests|live|all|stop|restart|rebuild|clean]" >&2; exit 2 ;;
     esac
 
 # The menu: every recipe, grouped. This is what a cold contributor reads.
@@ -389,6 +390,12 @@ _demo-stop:
     else \
         echo "demo: no server running"; \
     fi
+
+# Rebuild EVERYTHING the demo serves (web dist first, then the embedding
+# binary) and restart. `restart` alone re-embeds the CURRENT dist — after
+# web/ changes use rebuild (the stale-bundle lesson).
+[group('demo')]
+_demo-rebuild: _web-build _demo-restart
 
 # Restart the demo server (stop + serve; data kept). DEMO_ADDR /
 # TESTORAMA_AUTH_INSECURE_BIND pass through for a tailscale-style bind.
