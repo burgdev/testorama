@@ -384,13 +384,29 @@ _demo-all: _demo-live
 
 # Stop the demo server (keeps .demo data — `just demo clean` wipes it).
 _demo-stop:
-    @if [ -f .demo/serve.pid ]; then \
-        kill $(cat .demo/serve.pid) 2>/dev/null || true; \
-        echo "demo: stopped server (pid $(cat .demo/serve.pid)) — data kept (.demo/)"; \
-        rm -f .demo/serve.pid; \
-    else \
-        echo "demo: no server running"; \
+    #!/usr/bin/env bash
+    # Stop by PID FILE first, then by PORT: if the port is still held and
+    # the holder is OUR demo server (cmdline matches .demo/testorama),
+    # kill it — a stale pidfile must not leave a zombie serving the demo.
+    # A foreign process on the port is NEVER killed (honest error, exit 1).
+    pid=""; [ -f .demo/serve.pid ] && pid=$(cat .demo/serve.pid)
+    if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
+    sleep 0.3
+    holder=$(ss -tlnp 2>/dev/null | grep ':{{demo_port}} ' | grep -oP 'pid=\K[0-9]+' | head -1)
+    if [ -n "$holder" ]; then
+        if tr '\0' ' ' < "/proc/$holder/cmdline" 2>/dev/null | grep -q '.demo/testorama'; then
+            kill "$holder" 2>/dev/null || true; sleep 0.3
+            echo "demo: stopped stale server (pid $holder held port {{demo_port}}; pidfile was stale)"
+        else
+            echo "demo: port {{demo_port}} is held by pid $holder — NOT our demo process; leaving it alone" >&2
+            exit 1
+        fi
+    elif [ -n "$pid" ]; then
+        echo "demo: stopped server (pid $pid) — data kept (.demo/)"
+    else
+        echo "demo: no server running"
     fi
+    rm -f .demo/serve.pid
 
 # Rebuild EVERYTHING the demo serves (web dist first, then the embedding
 # binary) and restart. `restart` alone re-embeds the CURRENT dist — after
