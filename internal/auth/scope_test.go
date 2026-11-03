@@ -103,7 +103,7 @@ func TestRoleScopeSets(t *testing.T) {
 	cases := map[string][]string{
 		RoleViewer:  {"read:*"},
 		RoleTriager: {"read:*", "defects:write", "triage:write", "mutes:write"},
-		RoleEditor:  {"read:*", "defects:write", "triage:write", "mutes:write", "testruns:write", "filters:write", "reruns:write"},
+		RoleEditor:  {"read:*", "defects:write", "triage:write", "mutes:write", "testruns:write", "filters:write", "reruns:write", "dashboards:write"},
 		RoleAdmin:   {"*"},
 	}
 	for role, want := range cases {
