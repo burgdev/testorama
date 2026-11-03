@@ -207,6 +207,27 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},enable=${{ env.PROMOTE }}
             type=raw,value=latest,enable=${{ env.PROMOTE }}
       # v7.4.0
+
+      # UI image (ghcr.io/<repo>-ui) — same tag policy as the server
+      # image: raw tag always; X.Y + latest only on stable cuts.
+      - id: meta-ui
+        uses: >-
+          docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-ui
+          tags: |
+            type=raw,value=${{ github.ref_name }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ env.PROMOTE }}
+            type=raw,value=latest,enable=${{ env.PROMOTE }}
+      - uses: >-
+          docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: docker/Dockerfile.ui
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-ui.outputs.tags }}
+          labels: ${{ steps.meta-ui.outputs.labels }}
       - uses: >-
           docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:

@@ -18,6 +18,7 @@ Two variants, pick one:
 
 ```sh
 docker build -f docker/Dockerfile.ui -t testorama-ui .
+# or use the published image: ghcr.io/burgdev/testorama-ui (edge / vX.Y.Z / latest)
 ```
 
 Multi-stage: `pnpm build` of `web/`, then the dist on `nginx:alpine`.
