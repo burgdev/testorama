@@ -10,7 +10,7 @@
 
 - [x] 2.1 Integration: file+env precedence table, discovery order, typo suggestion,
       secret rejection, export round-trip feeds a clean boot
-- [ ] 2.2 Review, fix, test-verify, commit
+- [x] 2.2 Review, fix, test-verify, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
       (review-fix round 2026-11-01 applied: empty-string boot-value rejection
       with file:line, anonymous_read source attribution, REDACTED-DSN export
       UX + base_url redaction, yaml in --format usage, five-layer chain pin,

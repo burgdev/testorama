@@ -49,4 +49,4 @@
       ref-less uploads against the real binary+server (convergence re-run)
 - [x] 3.3 Docs: how-to page (tiers, normalization decision, returned-ref
       contract, CLI usage); openapi rows for both new routes; auth scope rows
-- [ ] 3.4 Review, fix, commit (orchestrator)
+- [x] 3.4 Review, fix, commit (orchestrator)  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

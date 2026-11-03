@@ -5,4 +5,4 @@
       keyed on hash, not path)
 - [x] 1.2 storage.go layout doc + docs backup guidance; quota usage queries
       unaffected (they read the ledger/DB, not the tree)
-- [ ] 1.3 Review, fix, commit
+- [x] 1.3 Review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

@@ -35,11 +35,11 @@ Backend slice 1 landed in this lane; the web builder slice is queued.
 
 ## 2. Web builder + runtime (slice 2) — QUEUED
 
-- [ ] 2.1 Grid builder (vue-grid-layout, 12-col, drag/drop + resize)
+- [ ] 2.1 Grid builder (vue-grid-layout, 12-col, drag/drop + resize)  <!-- deferred: web UI wave M5 -->
       serializing into the dashboard JSON doc; guided config + raw
       ECharts JSON tab
-- [ ] 2.2 Top menu: project dashboards + personal + default templates
+- [ ] 2.2 Top menu: project dashboards + personal + default templates  <!-- deferred: web UI wave M5 -->
       (view without saving; save-as creates a personal copy)
-- [ ] 2.3 Runtime: read-only render for viewers, edit mode for
+- [ ] 2.3 Runtime: read-only render for viewers, edit mode for  <!-- deferred: web UI wave M5 -->
       owners/maintainers, ECharts treeshaken rendering, SSE-driven
       refresh

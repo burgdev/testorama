@@ -14,4 +14,4 @@
 
 - [x] 3.1 Integration: aggregate correctness on a scripted scenario (incl. retries,
       late results), reconcile drift detection, event kinds end-to-end
-- [ ] 3.2 Dual review, fix, commit
+- [x] 3.2 Dual review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

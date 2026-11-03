@@ -9,14 +9,14 @@
 
 ## 2. Volume watcher & packaging
 
-- [ ] 2.1 Server-side watcher dirs + mapping config + quarantine integration
+- [ ] 2.1 Server-side watcher dirs + mapping config + quarantine integration  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
 - [x] 2.2 GitHub Action (action.yml) + Jenkins step docs + quickstart snippet
 
 ## 3. Tests & commit
 
-- [ ] 3.1 Integration: end-to-end live run via agent against a real server (spawn runner
+- [ ] 3.1 Integration: end-to-end live run via agent against a real server (spawn runner  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       script writing allure files), volume-watcher e2e incl. simulated slow writes
-- [ ] 3.2 Dual review, fix, commit
-- [ ] 2.9 Cross-compile matrix green: linux/amd64, linux/arm64, darwin/amd64,
+- [x] 3.2 Dual review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
+- [ ] 2.9 Cross-compile matrix green: linux/amd64, linux/arm64, darwin/amd64,  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       darwin/arm64, windows/amd64 (GOOS/GOARCH build in justfile `release` task);
       watch path documented per-OS (fsnotify backends + poll fallback)

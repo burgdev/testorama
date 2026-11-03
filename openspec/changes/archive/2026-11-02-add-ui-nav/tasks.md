@@ -20,7 +20,7 @@
 
 ## 2. Verify + ship
 
-- [ ] 2.1 web-test + live browser both themes + screenshots; review, fix, commit
+- [x] 2.1 web-test + live browser both themes + screenshots; review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
       (web-test green 55/55; both-themes browser pass + screenshots under
       .demo/shots/; commit left to the orchestrator — parallel lanes share the tree)
 

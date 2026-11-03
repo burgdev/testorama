@@ -9,8 +9,8 @@
 
 ## 2. UI + tests + commit
 
-- [ ] 2.1 Settings section (vars CRUD, lock badges); link-template editor w/ completion
+- [ ] 2.1 Settings section (vars CRUD, lock badges); link-template editor w/ completion  <!-- deferred: web UI wave M1 -->
 - [x] 2.2 Integration: template render matrix (contexts, filters, missing, locked, env
       refusal); links on seeded demo test runs
-- [ ] 2.3 Review, fix, commit (review + fix rounds done: 304-vs-links, triage coexistence,
+- [x] 2.3 Review, fix, commit (review + fix rounds done: 304-vs-links, triage coexistence,  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
       truncate digits, vars tx, snapshot DR sections, restart docs; commit pending)

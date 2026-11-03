@@ -16,4 +16,4 @@
 
 - [x] 3.1 Integration: RSQL semantics matrix (incl. negation/absent), CSV export size,
       SSE resume across reconnect, finish reasons end-to-end with real uploads
-- [ ] 3.2 Dual review, fix, commit
+- [x] 3.2 Dual review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

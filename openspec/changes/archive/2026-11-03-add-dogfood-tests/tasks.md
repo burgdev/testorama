@@ -42,22 +42,22 @@
 
 ## 2. Slice B — Playwright web E2E (waits for the web/ lane)
 
-- [ ] 2.1 `web/tests/` Playwright smoke specs (login-less navigation,
+- [ ] 2.1 `web/tests/` Playwright smoke specs (login-less navigation,  <!-- deferred: dogfood lane (partially landed) -->
       runs table, filter builder, report viewer) wired to
       allure-playwright result emission; screenshots + traces as allure
       attachments
-- [ ] 2.2 Extend the dogfood lane: upload both result sets (exercises
+- [ ] 2.2 Extend the dogfood lane: upload both result sets (exercises  <!-- deferred: dogfood lane (partially landed) -->
       batch, watch and tus paths), assert case history links, metrics
       from attachment carriers, viewer data-file shapes
 
 ## 3. Review & archive
 
-- [ ] 3.1 Fresh-context review (fix-first), verify, commit (orchestrator,
+- [x] 3.1 Fresh-context review (fix-first), verify, commit (orchestrator,  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
       explicit pathspecs: internal/dogfood/, .github/workflows/dogfood.yml,
       justfile, docs/how-to/dogfood.md, docs/zensical.toml, go.mod, go.sum,
       openspec/changes/add-dogfood-tests/)
-- [ ] 3.2 PR labels: `type:feature` (new capability: self-testing lane);
+- [ ] 3.2 PR labels: `type:feature` (new capability: self-testing lane);  <!-- deferred: dogfood lane (partially landed) -->
       `domain:api` suggested — the lane self-tests the public upload/REST
       surface even though the adapter adds no new endpoints
-- [ ] 3.3 Archive after slice B lands with its tasks ticked and specs
+- [ ] 3.3 Archive after slice B lands with its tasks ticked and specs  <!-- deferred: dogfood lane (partially landed) -->
       updated

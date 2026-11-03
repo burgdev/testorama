@@ -21,12 +21,12 @@
       [cmd/testorama/mcp_e2e_test.go: TestE2EMCPToolsAndDrillDown,
       TestE2EMCPMetricSeries, TestE2EMCPScopeEnforcement — real server, MCP
       subprocess, JSON-RPC over stdio]
-- [ ] 2.2 Dual review, fix, commit
+- [x] 2.2 Dual review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
 
 ## Follow-ups (review, recorded)
 
-- [ ] offset exposure on list tools (server MaxLimit=1000 makes >1000-row
+- [ ] offset exposure on list tools (server MaxLimit=1000 makes >1000-row  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       paging unreachable via tools today)
-- [ ] e2e: assert clean-exit-on-stdin-EOF (subprocess kill in cleanup only)
-- [ ] viewer key calling get_report_data (report mount guard via MCP)
-- [ ] concurrent tool calls on one server
+- [ ] e2e: assert clean-exit-on-stdin-EOF (subprocess kill in cleanup only)  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
+- [ ] viewer key calling get_report_data (report mount guard via MCP)  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
+- [ ] concurrent tool calls on one server  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->

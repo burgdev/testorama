@@ -9,4 +9,4 @@
       release, minor on patches within it; `just release` snapshots
       config.v{major.minor.patch}.json at tag time; .taplo.toml
       association; export directive line; configuration.md Editor support
-- [ ] 1.3 Review, fix, commit
+- [x] 1.3 Review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

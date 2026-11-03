@@ -30,7 +30,7 @@
        TestObsOTelOffByDefault, TestObsStatusEndpointShape, TestObsAuditActionsMetric;
        internal/obs/obs_test.go: cap unit tests incl. 20k default, metered store,
        readiness reason codes, migrations-behind-binary, OTel knob table)
-- [ ] 3.2 Dual review, fix, commit (commit intentionally NOT done — instructed;
+- [x] 3.2 Dual review, fix, commit (commit intentionally NOT done — instructed;  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
       `just ci` fully green 08:5x incl. -race; cross-lane fixes applied en route:
       routes_reports.go mux-pattern panic + auth-table entry for its report route,
       openapi golden regenerated — flagged to the reports lane)

@@ -79,11 +79,11 @@ allurereport.org/docs/performance-metrics.
       in internal/importfmt (fresh rows scope='run', registry case count
       honest). stop_at stays defaulted (0 = no stop concept) — the column
       default carries it.
-- [ ] 5.3 Server/CLI surfacing of `RunMetrics` (testRun surface rows /
+- [ ] 5.3 Server/CLI surfacing of `RunMetrics` (testRun surface rows /  <!-- deferred: add-quality-gates (in flight) -->
       `test runs --json` additive fields) + openapi entry — additive,
       rides the query-route family when that lane frees.
 
 ## 6. Slice 2 (later, one feature for BOTH scopes)
 
-- [ ] 6.1 Quality gates: metricMax + metricMaxDeltaPercent rules per
+- [ ] 6.1 Quality gates: metricMax + metricMaxDeltaPercent rules per  <!-- deferred: add-quality-gates (in flight) -->
       key, `better` decides "worse"; finish carries a gate outcome.

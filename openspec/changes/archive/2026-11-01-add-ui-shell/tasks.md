@@ -13,7 +13,7 @@
 
 - [x] 2.1 Design pass (impeccable principles): spacing/type/color/status palette, dark mode,
       a11y basics (focus, contrast, semantic table markup)
-- [ ] 2.2 Visual QA: screenshot review by vision-capable reviewer (launch list, detail, live)
+- [ ] 2.2 Visual QA: screenshot review by vision-capable reviewer (launch list, detail, live)  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
 
 ## 3. Tests & commit
 
@@ -22,4 +22,4 @@
       (Go contract test in internal/server/it_ui_test.go: shell/assets/fallback/planes,
       graceful skip without node; browser smoke: mounts, list/detail/live render,
       SSE connects — see change notes; vitest units for filter builder + SSE store)
-- [ ] 3.2 Dual review, fix, commit
+- [x] 3.2 Dual review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

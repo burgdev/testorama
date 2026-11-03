@@ -28,7 +28,7 @@
 
 - [x] 3.1 Integration: log format knob (json in pipe, pretty forced), NO_COLOR strips
       ANSI, doctor --json stable schema, exit codes (0/1/2) per scenario
-- [ ] 3.2 Dual review, fix, commit
+- [x] 3.2 Dual review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
 
 ## 2c. `testo run` — thin process wrapper (no env sourcing)
 

@@ -13,4 +13,4 @@
 
 - [x] 3.1 Integration: failure→defect→mute→fix→unmute→verified end-to-end; suggestion flow
       (no silent auto-actions); prefill links carry markers; queue bulk ops
-- [ ] 3.2 Dual review, fix, commit
+- [x] 3.2 Dual review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

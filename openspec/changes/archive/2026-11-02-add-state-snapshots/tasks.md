@@ -13,19 +13,19 @@
 
 ## 2. Tests & commit
 
-- [ ] 2.1 Integration: round-trip (populate → export → wipe DB → migrate+import →
+- [ ] 2.1 Integration: round-trip (populate → export → wipe DB → migrate+import →  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       state equal), cross-version import (craft v1 fixture → v2 transformer),
       debounce coalescing, secret exclusion, size-cap errors
-- [ ] 2.2 Review, fix, test-verify, commit
+- [x] 2.2 Review, fix, test-verify, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
 
 ## Follow-ups (catch-up review, recorded)
 
-- [ ] Cross-replica `?store=1` write race — two replicas storing the same
+- [ ] Cross-replica `?store=1` write race — two replicas storing the same  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       version concurrently (benign last-writer-wins today; a lock or
       version-guard makes it explicit)
-- [ ] Steady-state churn — a long-lived instance with unchanging state
+- [ ] Steady-state churn — a long-lived instance with unchanging state  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       still re-stores on job cadence; skip-store when the fingerprint is
       unchanged is the cheap fix
-- [ ] Refcount: supersede-path hard-deletes test_results without
+- [ ] Refcount: supersede-path hard-deletes test_results without  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       blobs.refcount-- (retention path does decrement) — bounded ≤1h
       over-count until ReconcileLedger; same ledger entry as tus 3.1

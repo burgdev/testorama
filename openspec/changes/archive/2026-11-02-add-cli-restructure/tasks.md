@@ -16,6 +16,6 @@
 
 ## 2. Verify
 
-- [ ] 2.1 Full e2e green (race, TMPDIR); styled-help TTY check; plain parity
+- [ ] 2.1 Full e2e green (race, TMPDIR); styled-help TTY check; plain parity  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       byte-identical; alias matrix test
-- [ ] 2.2 Review, fix, commit
+- [x] 2.2 Review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

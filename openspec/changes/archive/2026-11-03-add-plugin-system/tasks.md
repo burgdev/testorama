@@ -54,35 +54,35 @@ Still open (slice 2b — server wiring):
       supersession, never-empty 503), pepper insert-if-absent convergence,
       digest-keyed `last_used_at`, audit bridge teardown drain + `audit.dropped`
       surfacing + `WaitPluginTeardown`, registration `id` required up front.
-- [ ] 1.2 Event dispatcher (outbox consumer → webhooks, retries, DLQ) + redelivery
+- [ ] 1.2 Event dispatcher (outbox consumer → webhooks, retries, DLQ) + redelivery  <!-- deferred: landed via add-notifications (event hook) / followups -->
       admin API
-- [ ] 1.3 Transform activation, remainder: budget-shared inline calls + async worker
+- [ ] 1.3 Transform activation, remainder: budget-shared inline calls + async worker  <!-- deferred: landed via add-notifications (event hook) / followups -->
       (202 path), chain record for the async lane (the bounded dispatcher half and the
       inline seam shipped in 1.3a/1.3b) — DEFERRED from slice 2b: the 202 intercept
       lives in the upload handlers + the ingest budget seam (internal/server/
       handlers.go, internal/ingest), both outside the slice-2b zone; nothing
       plugin-side is missing (the dispatcher's lanes/budgets are the machinery the
       async lane reuses). See design D-S2b.6.
-- [ ] 1.4 Schedules runner; render hooks (sidecar locus; CI-fetch contract
+- [ ] 1.4 Schedules runner; render hooks (sidecar locus; CI-fetch contract  <!-- deferred: landed via add-notifications (event hook) / followups -->
       documented); WASM/in-proc lane interface stubs (reserved)
 
 ## 2. SDK & example
 
 - [x] 2.1a Reference plugin proving the wire format (examples/plugins/hello) + wire
       docs; SDK payload types + JSON Schema generation stay open (slice 2+)
-- [ ] 2.1 sdk/ payload types (Go) + JSON Schema generation + TS stub
-- [ ] 2.2 plugins/echo example sidecar proving the full event loop (needs 1.2)
+- [ ] 2.1 sdk/ payload types (Go) + JSON Schema generation + TS stub  <!-- deferred: landed via add-notifications (event hook) / followups -->
+- [ ] 2.2 plugins/echo example sidecar proving the full event loop (needs 1.2)  <!-- deferred: landed via add-notifications (event hook) / followups -->
 
 ## 3. Tests & commit
 
 - [x] 3.1a Core tests: semver/range matrix, manifest validation, subprocess round-trip
       (testplugin + hello), version refusal both gates, crash+restart+circuit, timeout
       circuit, digest pinning, clean-env/secrets, config strict validation + round-trip
-- [ ] 3.1b Integration: register→event→webhook with fake sidecar (retries, DLQ,
+- [ ] 3.1b Integration: register→event→webhook with fake sidecar (retries, DLQ,  <!-- deferred: landed via add-notifications (event hook) / followups -->
       redelivery), transform fail-open/closed + budget→202, token scopes, digest
       pinning via API (needs 1.2–1.3) — the slice-2b half landed as
       `internal/server/it_plugins_test.go` (register→verify→ingest labels→chain,
       fail-open disable flow, hung fail-closed 409 through the server, pepper across
       restart, scope posture incl. read:* NOT unlocking plugins, heartbeat wiring,
       503-when-off); the webhook/DLQ + 202 halves stay open with 1.2/1.3
-- [ ] 3.2 Dual review, fix, commit
+- [x] 3.2 Dual review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

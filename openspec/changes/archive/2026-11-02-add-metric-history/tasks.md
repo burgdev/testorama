@@ -33,17 +33,17 @@
       tooltip/formatter HTML — stored prefs are function-safe (JSON-safe
       subset), NOT HTML-safe; metric names/dim values are user input
       (see the rendering note in docs/how-to/metrics.md)
-- [ ] 2.2 Shell augmentation script: detect metric attachments (nonce-injected, vendored
+- [ ] 2.2 Shell augmentation script: detect metric attachments (nonce-injected, vendored  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       viewer untouched), same-origin mini-plot iframe (CSP frame-src 'self') +
       open-series link; headless test asserting viewer bytes unchanged + augmentation
       present; goldens extended
 
 ## 3. Tests & commit
 
-- [ ] 3.1 Integration: three carriers round-trip, wide fan-out, drift quarantine,
+- [ ] 3.1 Integration: three carriers round-trip, wide fan-out, drift quarantine,  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       allowlist gating, breakdown vs identity, cardinality cap, rebuild preservation,
       API filters, chart default/override/fallback
-- [ ] 3.2 Review, fix, test-verify, commit (slice-1 commit; slice-2 with ui-shell)
+- [x] 3.2 Review, fix, test-verify, commit (slice-1 commit; slice-2 with ui-shell)  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
 
 ## 4. Review follow-ups (recorded — not slice-1 blockers)
 

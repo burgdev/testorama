@@ -15,4 +15,4 @@
 
 - [x] 3.1 Integration: full key lifecycle incl. revocation, cross-project isolation,
       invalid-config reload keeps last-good, export excludes secrets, loopback guard
-- [ ] 3.2 Dual review, fix, commit
+- [x] 3.2 Dual review, fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

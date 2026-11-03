@@ -110,19 +110,19 @@ e2e suite + cmd package green.
 
 ## 3. Follow-ups (recorded in review — out of scope for this fix round)
 
-- [ ] 3.1 Aggregate staging quota: tus-staging bytes are invisible to
+- [ ] 3.1 Aggregate staging quota: tus-staging bytes are invisible to  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       disk-quota accounting by design (sibling of blobs/, GC-blind) — a
       client can stage many partials up to MaxSize each without ever
       promoting, so staging alone can fill the disk while the quota sees
       nothing. Follow-up: count staged bytes in the quota reconcile
       (aggregate over the staging dir; needs the quota path owned by the
       storage-quotas surface).
-- [ ] 3.2 api-only-role sweep gap: the tus-expire janitor only registers
+- [ ] 3.2 api-only-role sweep gap: the tus-expire janitor only registers  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       when the process owns the worker role (config.RunsJobs). In a split
       deployment where no process also runs jobs, staged uploads are never
       swept and outlive their TTL forever. Follow-up: sweep on api-role
       processes too (boot-time pass or a role-independent lease).
-- [ ] 3.3 Server lifecycle re-check during ACTIVE transfers (client fix
+- [ ] 3.3 Server lifecycle re-check during ACTIVE transfers (client fix  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       round, finding 1 — server side is another lane): the staleness
       finisher counts batches + heartbeats as activity, but an in-flight
       tus transfer writes neither (PATCH bytes are not activity, and a
@@ -131,7 +131,7 @@ e2e suite + cmd package green.
       but the server should also count staged-upload PATCH activity — or
       an explicit per-upload liveness signal — toward testrun freshness
       as the belt behind non-Testorama clients.
-- [ ] 3.4 Big result JSONs via tus are structurally lossy (client fix
+- [ ] 3.4 Big result JSONs via tus are structurally lossy (client fix  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       round, finding 4 — accepted client-side, needs this server net):
       the tus completion consumer only writes ATTACHMENT rows; a
       >threshold *.json that is itself a RESULT never becomes a

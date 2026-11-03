@@ -1,0 +1,15 @@
+# Follow-ups ledger
+
+Small follow-ups surfaced from archived changes with no active owner.
+Consulted when opening new lanes; items leave this file when a change adopts them.
+
+- tus uploads (client-lane): staging quota visibility; api-only-role janitor registration; mid-transfer server-lifecycle re-check; big-JSON structural lossiness (add-tus-uploads 3.1-3.4)
+- MCP stdio server: offset exposure on list tools (>1000 rows); clean-exit-on-EOF e2e; viewer-key get_report_data guard (add-mcp-server)
+- report iframe: Esc relay from iframe to parent; per-row viewer reboot via ?r=; theme flash on load (add-ui-refactor)
+- API versioning: webhook registration version pins + admin pins-per-key view (add-api-versioning 1.3)
+- state snapshots: cross-replica ?store=1 write race; steady-state churn scenario (add-state-snapshots)
+- metric history: shell augmentation script for metric attachments (add-metric-history 2.2)
+- agent publishing: server-side watcher dirs + mapping config (add-agent-publishing 2.1)
+- demo: swap demo-serve env spray -> --config testorama.toml (add-demo-examples 4.1)
+- JS actions UI: goja engine + iframe slots bridge (add-js-actions-ui) — large; needs its own proposal review before scheduling
+- core data plane: mark-and-sweep GC + disk cap alarm if unlanded (verify first) (add-core-data-plane 3.2)

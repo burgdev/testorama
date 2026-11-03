@@ -80,8 +80,8 @@
 
 ## 3. Plugin hook (deferred until add-plugin-system lands)
 
-- [ ] 3.1 Register the ImportFormat extension point in the plugin
+- [ ] 3.1 Register the ImportFormat extension point in the plugin  <!-- deferred: landed via add-import-formats (allure3-report proven) / followups -->
   registry (same pattern as the transform hook); example plugin doc for
   an internal report style
-- [ ] 3.2 Allure 3 published-report format: verify the shipped shape,
+- [ ] 3.2 Allure 3 published-report format: verify the shipped shape,  <!-- deferred: landed via add-import-formats (allure3-report proven) / followups -->
   add `allure3-report` to the registry if it differs from allure2

@@ -32,10 +32,10 @@
 
 ## 2. Slice 2 — login (open)
 
-- [ ] 2.1 Built-in authorize endpoint (bcrypt login backing OAuth 2.1
+- [ ] 2.1 Built-in authorize endpoint (bcrypt login backing OAuth 2.1  <!-- deferred: slice 2 (OAuth/OIDC) — queued -->
       authorize; PKCE), token issuance for MCP clients
-- [ ] 2.2 External OIDC issuer support (issuer URL / client id / JWKS
+- [ ] 2.2 External OIDC issuer support (issuer URL / client id / JWKS  <!-- deferred: slice 2 (OAuth/OIDC) — queued -->
       config; claims → users → per-project roles → scopes)
-- [ ] 2.3 WWW-Authenticate resource-metadata advertising on 401 (per MCP
+- [ ] 2.3 WWW-Authenticate resource-metadata advertising on 401 (per MCP  <!-- deferred: slice 2 (OAuth/OIDC) — queued -->
       auth spec), composing with slice 1's mirrored 401 shape
-- [ ] 2.4 Docs: login flow chapter (Zitadel/Keycloak configuration guide)
+- [ ] 2.4 Docs: login flow chapter (Zitadel/Keycloak configuration guide)  <!-- deferred: slice 2 (OAuth/OIDC) — queued -->

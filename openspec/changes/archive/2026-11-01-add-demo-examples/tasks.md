@@ -25,5 +25,5 @@
 
 ## 4. Config switch (blocked on add-config-file)
 
-- [ ] 4.1 Swap demo-serve env spray → --config testorama.toml (file lives in examples/),
+- [ ] 4.1 Swap demo-serve env spray → --config testorama.toml (file lives in examples/),  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       remove env vars from justfile

@@ -14,7 +14,7 @@
 - [x] 1.3 Live mode: SSE subscription, arrival feed, reconnect handling
       (sse.go: topic subscribe, Last-Event-ID resume, resume:reset ⇒ refetch,
       backoff capped 4s; feed pane in render.go)
-- [ ] 1.4 Triage queue view (read-only v1) + keyboard action fast-follow
+- [ ] 1.4 Triage queue view (read-only v1) + keyboard action fast-follow  <!-- deferred: TUI fast-follow panes -->
       — DEFERRED with the case history view (see decisions): the mission brief
       scoped this lane to list/detail/live/nav/theme; both land as one follow-up
       pane under the same navigation model.
@@ -33,7 +33,7 @@
       resume, resume:reset, 401 stop) + synthetic-key Update tests + structural
       view assertions incl. the plain-parity law. No teatest/golden-screen module
       added — see decisions.
-- [ ] 3.2 Dual review, fix, commit (orchestrator)
+- [x] 3.2 Dual review, fix, commit (orchestrator)  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->
 
 ## Decisions recorded during implementation (flagged for review)
 

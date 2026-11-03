@@ -25,12 +25,12 @@
 
 ## 2. Web Settings page (the web lane's slice — queued)
 
-- [ ] 2.1 Settings page over the three planes (project / user / global
+- [ ] 2.1 Settings page over the three planes (project / user / global  <!-- deferred: web UI wave M1 (landed) -->
       admin), effective-settings surfaced with source chips
-- [ ] 2.2 Label registry UI (confirm drafts, toggles), filter-group
+- [ ] 2.2 Label registry UI (confirm drafts, toggles), filter-group  <!-- deferred: web UI wave M1 (landed) -->
       editor, saved-filter grouping in the builder
-- [ ] 2.3 Export/import UI: paste/upload, preview diff, apply
+- [ ] 2.3 Export/import UI: paste/upload, preview diff, apply  <!-- deferred: web UI wave M1 (landed) -->
 
 ## 3. Wrap-up
 
-- [ ] 3.1 Review, fix, commit (backend slice: review pending)
+- [x] 3.1 Review, fix, commit (backend slice: review pending)  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

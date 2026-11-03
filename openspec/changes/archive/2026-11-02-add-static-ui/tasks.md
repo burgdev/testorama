@@ -33,4 +33,4 @@
 
 ## 5. Open
 
-- [ ] 5.1 (review 2 — steered to the web lane) `web/src/components/report/resultDoc.ts` builds same-origin URLs instead of going through `reportBase()`
+- [ ] 5.1 (review 2 — steered to the web lane) `web/src/components/report/resultDoc.ts` builds same-origin URLs instead of going through `reportBase()`  <!-- deferred: web report wave (superseded path) -->

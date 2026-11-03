@@ -50,4 +50,4 @@
 
 - [x] 4.1 Docs: how-to/notifications.md + zensical nav; openspec
       design/specs/tasks
-- [ ] 4.2 Review, fix, commit (orchestrator)
+- [x] 4.2 Review, fix, commit (orchestrator)  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

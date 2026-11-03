@@ -14,7 +14,7 @@
 - [x] 2.2 History synthesis policies (branch / baseline) from aggregates
       (launch props `report.history` / `report.history.baselines`; trend feeds the
       dynamics chart — TestHistoryPolicies)
-      - [ ] merged-shard (`all` scoped to the matrix shards of one logical run,
+      - [ ] merged-shard (`all` scoped to the matrix shards of one logical run,  <!-- deferred: web report wave (no-iframe integration landed) -->
             `parent_launch_id`): NOT delivered — no migrations in this change, and
             the column does not exist yet (introduced by add-ui-shell's launch
             grouping). Today `report.history=all` spans every project launch
@@ -24,7 +24,7 @@
 
 ## 3. UI + tests & commit
 
-- [ ] 3.1 SPA mount: launch Report tab (iframe), link-mode rendering incl. named
+- [ ] 3.1 SPA mount: launch Report tab (iframe), link-mode rendering incl. named  <!-- deferred: web report wave (no-iframe integration landed) -->
       multi-links (label + URL, user-supplied, any format, noopener, never iframed)
       — BLOCKED on add-ui-shell (no SPA in the tree yet); backend surface delivered:
       GET …/launches/{l}/report answers {mode, url, links, viewer} for the tab to

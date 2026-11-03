@@ -62,9 +62,9 @@ per-project pattern config; DB+API first).
 
 ## 6. Later slices (out of scope here)
 
-- [ ] 6.1 GUI (web lane)
-- [ ] 6.2 Tracker-sync import tier (slice 2)
-- [ ] 6.3 Requirement hierarchies
-- [ ] 6.4 Retroactive reconciliation backfill on config change
+- [ ] 6.1 GUI (web lane)  <!-- deferred: M4 web wave / slice-2 tracker sync — queued -->
+- [ ] 6.2 Tracker-sync import tier (slice 2)  <!-- deferred: M4 web wave / slice-2 tracker sync — queued -->
+- [ ] 6.3 Requirement hierarchies  <!-- deferred: M4 web wave / slice-2 tracker sync — queued -->
+- [ ] 6.4 Retroactive reconciliation backfill on config change  <!-- deferred: M4 web wave / slice-2 tracker sync — queued -->
       (a `reconcile --repair`-style CLI pass; today a config change
       applies at the next ingest touching each case)

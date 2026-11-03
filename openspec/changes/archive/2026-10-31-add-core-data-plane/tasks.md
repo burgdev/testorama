@@ -21,12 +21,12 @@
 
 ## 3. Ops paths
 
-- [ ] 3.1 state snapshots (nightly + manual), rebuild command with rebuild.report
+- [ ] 3.1 state snapshots (nightly + manual), rebuild command with rebuild.report  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       — deferred to add-storage-ops per this change's storage delta ("full
       GC/rebuild/snapshots land in add-storage-ops"); ids are already
       deterministic (launch/case/result derive from content) so rebuild parity
       will hold when it lands
-- [ ] 3.2 mark-and-sweep GC + disk cap alarm + manual delete
+- [ ] 3.2 mark-and-sweep GC + disk cap alarm + manual delete  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       — disk-cap alarm (507 + storage.disk_alarm event + /health state) and
       manual per-launch storage delete SHIPPED here; mark-and-sweep GC is
       normatively deferred to add-storage-ops (spec delta "Disk hygiene floor")
@@ -38,4 +38,4 @@
       first-sighting race), rebuild golden test (deferred with 3.1 to add-storage-ops);
       S3 backend conformance via MinIO testcontainer (skips with a clear note where the
       image is not pullable — compile-time interface conformance always runs)
-- [ ] 4.2 Dual review (opus + second fresh reviewer), fix, commit
+- [x] 4.2 Dual review (opus + second fresh reviewer), fix, commit  <!-- post-hoc: review+fix+commit landed (orchestrator; git history) -->

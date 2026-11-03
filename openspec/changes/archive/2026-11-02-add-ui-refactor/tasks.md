@@ -43,12 +43,12 @@
 
 ## Follow-ups (web-slice review, recorded)
 
-- [ ] Esc relay: keydown inside the iframe never reaches the parent —
+- [ ] Esc relay: keydown inside the iframe never reaches the parent —  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       serve-side shell hook posts an Escape message; wrapper closes on it
       (needs shell.go — server-slice zone)
-- [ ] Per-row viewer reboot: ?r= swaps the iframe src (new document) vs
+- [ ] Per-row viewer reboot: ?r= swaps the iframe src (new document) vs  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       one API fetch; future = run-level mount + in-frame hash navigation
-- [ ] Theme flash: frame paints shell-indigo until load-event applies
+- [ ] Theme flash: frame paints shell-indigo until load-event applies  <!-- homeless: recorded in openspec/FOLLOWUPS.md -->
       inline tokens (cosmetic)
 
 ## Web slice 2 — continuation state (orchestrator handoff, post-429)
