@@ -2409,6 +2409,341 @@
         },
         "type": "object"
       },
+      "RequirementConfig": {
+        "description": "Per-project extraction config (absent row = defaults: label+link type 'requirement')",
+        "properties": {
+          "key_pattern": {
+            "description": "regex; group 1 when it has capture groups, else whole match; non-matching values are ignored + recorded",
+            "type": "string"
+          },
+          "label_name": {
+            "description": "which result label kind is a requirement ('' = off)",
+            "type": "string"
+          },
+          "link_type": {
+            "description": "which result link type is a requirement ('' = off)",
+            "type": "string"
+          },
+          "url_template": {
+            "description": "renders external_url for code stubs; {g0} = whole match, {g1..} = capture groups, {var.*} allowed",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RequirementCreate": {
+        "description": "Create-requirement body",
+        "properties": {
+          "description": {
+            "description": "markdown",
+            "type": "string"
+          },
+          "external_url": {
+            "description": "absolute http(s) URL, optional",
+            "type": "string"
+          },
+          "key": {
+            "description": "free-form, unique per project",
+            "type": "string"
+          },
+          "status": {
+            "description": "draft (default) | active | deprecated",
+            "type": "string"
+          },
+          "title": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "RequirementDetail": {
+        "description": "Requirement detail: entity + linked cases",
+        "properties": {
+          "cases": {
+            "items": {
+              "description": "one linked case",
+              "properties": {
+                "caseId": {
+                  "description": "",
+                  "type": "string"
+                },
+                "currentStatus": {
+                  "description": "case-plane latest verdict",
+                  "type": "string"
+                },
+                "fullName": {
+                  "description": "",
+                  "type": "string"
+                },
+                "lastSeen": {
+                  "description": "epoch ms",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "sources": {
+                  "items": {
+                    "description": "claim sources on this pair: code | manual | import",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "stableKey": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RequirementLinkBody": {
+        "description": "Link cases to a requirement",
+        "properties": {
+          "caseId": {
+            "description": "single-case sugar",
+            "type": "string"
+          },
+          "caseIds": {
+            "items": {
+              "description": "case ids",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source": {
+            "description": "manual (default) | import — code links are managed by result reconciliation",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RequirementLinkResult": {
+        "description": "Link outcome",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "linked": {
+                "items": {
+                  "description": "newly linked case ids (existing pairs kept silently)",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "RequirementList": {
+        "description": "Paged requirements",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementView"
+            },
+            "type": "array"
+          },
+          "page": {
+            "description": "paging envelope",
+            "properties": {
+              "limit": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "offset": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "RequirementMatrix": {
+        "description": "Traceability matrix: requirement × testRun grid",
+        "properties": {
+          "cells": {
+            "description": "requirement id → run id → cell",
+            "properties": {
+              "additionalProperties": {
+                "description": "run id → cell",
+                "properties": {
+                  "additionalProperties": {
+                    "description": "cell",
+                    "properties": {
+                      "description": "linked cases that ran in this run; how many of their in-run latest results passed",
+                      "properties": {
+                        "cases": {
+                          "type": "integer"
+                        },
+                        "passed": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementView"
+            },
+            "type": "array"
+          },
+          "runs": {
+            "items": {
+              "description": "one column: a testRun with results among linked cases",
+              "properties": {
+                "createdAt": {
+                  "description": "epoch ms",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "externalRef": {
+                  "description": "",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "",
+                  "type": "string"
+                },
+                "verdict": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RequirementUpdate": {
+        "description": "Patch body (absent fields keep their value)",
+        "properties": {
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "external_url": {
+            "description": "",
+            "type": "string"
+          },
+          "status": {
+            "description": "draft | active | deprecated",
+            "type": "string"
+          },
+          "title": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RequirementView": {
+        "description": "One requirement with its coverage rollup",
+        "properties": {
+          "cases": {
+            "description": "distinct linked cases (any source)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "coveragePct": {
+            "description": "passed/cases*100; null when no cases (never-run)",
+            "properties": {
+              "nullable": true,
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "description": "markdown",
+            "type": "string"
+          },
+          "externalUrl": {
+            "description": "optional; code stubs fill it via the url template",
+            "type": "string"
+          },
+          "id": {
+            "description": "requirement id",
+            "type": "string"
+          },
+          "key": {
+            "description": "free-form key, e.g. REQ-42 / S001",
+            "type": "string"
+          },
+          "passed": {
+            "description": "linked cases whose latest verdict passed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "projectId": {
+            "description": "owning project",
+            "type": "string"
+          },
+          "source": {
+            "description": "manual | code | import (who minted it)",
+            "type": "string"
+          },
+          "status": {
+            "description": "draft | active | deprecated",
+            "type": "string"
+          },
+          "title": {
+            "description": "",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedBy": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ResultItem": {
         "description": "One test result row",
         "properties": {
@@ -2787,6 +3122,48 @@
             "description": "",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ScanNoteList": {
+        "description": "Ignored extraction values",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "one ignored value",
+              "properties": {
+                "caseId": {
+                  "description": "",
+                  "type": "string"
+                },
+                "firstSeenAt": {
+                  "description": "epoch ms",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "lastSeenAt": {
+                  "description": "epoch ms",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "occurrences": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "source": {
+                  "description": "label | link",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "the raw value",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -7300,6 +7677,631 @@
         "summary": "Project-scoped remote-import job status (project-bound ownership): live state with the resolved-or-assigned ref, or the durable jobs-table/audit fallback after a restart",
         "tags": [
           "imports"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "field:dir (key, status, coverage, cases, …)",
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page offset",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Requirement list with coverage rollup (RSQL: status==active;untested==true, coverage=lt=50, …; URL-encode the ; as %3B)",
+        "tags": [
+          "requirements"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a requirement manually (source=manual; code stubs are auto-provisioned at ingest)",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/config": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementConfig"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Per-project extraction config (absent row = defaults: label+link type 'requirement', whole value = key)",
+        "tags": [
+          "requirements"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementConfig"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Set the extraction config (independent label/link toggles; key_pattern regex with g1 keys; url_template with {gN} group vars)",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/matrix": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RSQL filter over requirement fields",
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "csv streams the matrix",
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementMatrix"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV body (text/csv; async jobs answer 202 with a status object when over the streaming cap)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Traceability matrix: requirement × testRun grid (in-run latest verdicts)",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/scan-notes": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanNoteList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Extraction values ignored by the key pattern (recorded, never fatal)",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a requirement (links cascade)",
+        "tags": [
+          "requirements"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Requirement detail (id or key) with linked cases, claim sources and verdicts",
+        "tags": [
+          "requirements"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Patch title/description/status/external_url (manual edits to code stubs survive re-provisioning)",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/{id}/links": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementLinkBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementLinkResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Link cases (source manual or import; code links are ingest-owned)",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/{id}/links/{case}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "manual | import (default manual)",
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Remove a manual/import link (source='code' is refused — remove the label from the test code)",
+        "tags": [
+          "requirements"
         ]
       }
     },

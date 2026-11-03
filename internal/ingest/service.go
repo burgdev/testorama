@@ -542,6 +542,9 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// feed the testRun-duration histogram (every finish path feeds it once).
 	if p.autoFinish && view.Lifecycle == string(model.LifecycleFinished) {
 		s.observeFinish(ctx, p.projectID, p.testRun.ID)
+		// Coverage % into metrics history (add-requirements-traceability):
+		// one snapshot per finished testRun, best-effort post-commit.
+		s.SnapshotRequirementCoverage(ctx, p.projectID, p.testRun.ID)
 	}
 	return &BatchResult{
 		BatchID: batchID, ProjectID: p.projectID, TestRunID: p.testRun.ID,
@@ -1071,6 +1074,19 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	}
 	if err := s.cases.Maintain(ctx, tx, p.projectID, p.testRun.ID, affected, p.now,
 		testcase.ReasonIngest, emit); err != nil {
+		return out, err
+	}
+
+	// Requirements reconciliation (add-requirements-traceability): per
+	// affected case, align the source='code' case↔requirement links with
+	// the case's LATEST result per the project's extraction config — same
+	// transaction, same outbox sequencer, idempotent by diff (a re-ingest
+	// of unchanged content writes nothing).
+	reqX, rerr := s.loadReqExtractor(ctx, tx, p.projectID)
+	if rerr != nil {
+		return out, rerr
+	}
+	if err := s.reconcileRequirements(ctx, tx, p.projectID, p.testRun.ID, affected, reqX, p.now, emit); err != nil {
 		return out, err
 	}
 
@@ -1755,6 +1771,9 @@ func (s *Service) FinishTestRun(ctx context.Context, projectID, testRunID, finis
 		s.maintainTestRunCases(ctx, projectID, testRunID, now, testcase.ReasonFinish)
 		// TestRun-duration histogram (spec 11): every finish path feeds it.
 		s.observeFinish(ctx, projectID, testRunID)
+		// Coverage % into metrics history (add-requirements-traceability):
+		// best-effort post-commit snapshot, same as the implicit path.
+		s.SnapshotRequirementCoverage(ctx, projectID, testRunID)
 	}
 	if len(props) > 0 {
 		s.storeExecutorProps(ctx, testRunID, props)

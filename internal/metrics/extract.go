@@ -318,13 +318,22 @@ func (x *Extractor) resultFor(ctx context.Context, testRunID, file string) (resu
 // forever-lived summaries — dense rows may already have pruned) and marks
 // which of the batch's NEW series are admitted under the cap. Returns the
 // DROPPED series set.
+//
+// Carve-out: requirement coverage snapshots (name
+// requirement_coverage_pct, empty case_id — written by ingest's
+// SnapshotRequirementCoverage straight into metric_rows) are EXCLUDED
+// from the count. They bypass admission by design: they are bounded by
+// the requirements table, not by user data, and must never crowd real
+// performance series out of the cap. The name+empty-case predicate keeps
+// a user series that happens to share the name counted normally.
 func (x *Extractor) admitSeries(ctx context.Context, projectID string, incoming map[seriesKey]bool) map[seriesKey]bool {
+	const notSnapshot = ` AND NOT (name = 'requirement_coverage_pct' AND case_id = '')`
 	var existing int
 	err := x.db.Read.QueryRowContext(ctx, x.db.Rebind(`
 		SELECT COUNT(*) FROM (
-			SELECT DISTINCT case_id, name, identity_json FROM metric_rows WHERE project_id = ?
+			SELECT DISTINCT case_id, name, identity_json FROM metric_rows WHERE project_id = ?`+notSnapshot+`
 			UNION
-			SELECT DISTINCT case_id, name, identity_json FROM metric_run_summaries WHERE project_id = ?
+			SELECT DISTINCT case_id, name, identity_json FROM metric_run_summaries WHERE project_id = ?`+notSnapshot+`
 		) t`), projectID, projectID).Scan(&existing)
 	if err != nil {
 		x.log.Error("metrics: series count", "err", err.Error())

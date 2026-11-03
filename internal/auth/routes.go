@@ -158,6 +158,22 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"mutes", "read"}, KindProject, proj("mutes")),
 		spSegs(http.MethodPost, Scope{"mutes", "write"}, KindProject, proj("mutes")),
 		spSegs(http.MethodDelete, Scope{"mutes", "write"}, KindProject, proj("mutes", "{id}")),
+
+		// requirements & traceability (add-requirements-traceability):
+		// reads ride read:* (viewer); writes need requirements:write (mint
+		// explicitly — same posture as tracker/snapshots scopes; no default
+		// role carries them yet).
+		spSegs(http.MethodGet, Scope{"requirements", "read"}, KindProject, proj("requirements")),
+		spSegs(http.MethodPost, Scope{"requirements", "write"}, KindProject, proj("requirements")),
+		spSegs(http.MethodGet, Scope{"requirements", "read"}, KindProject, proj("requirements", "config")),
+		spSegs(http.MethodPut, Scope{"requirements", "write"}, KindProject, proj("requirements", "config")),
+		spSegs(http.MethodGet, Scope{"requirements", "read"}, KindProject, proj("requirements", "matrix")),
+		spSegs(http.MethodGet, Scope{"requirements", "read"}, KindProject, proj("requirements", "scan-notes")),
+		spSegs(http.MethodGet, Scope{"requirements", "read"}, KindProject, proj("requirements", "{id}")),
+		spSegs(http.MethodPatch, Scope{"requirements", "write"}, KindProject, proj("requirements", "{id}")),
+		spSegs(http.MethodDelete, Scope{"requirements", "write"}, KindProject, proj("requirements", "{id}")),
+		spSegs(http.MethodPost, Scope{"requirements", "write"}, KindProject, proj("requirements", "{id}", "links")),
+		spSegs(http.MethodDelete, Scope{"requirements", "write"}, KindProject, proj("requirements", "{id}", "links", "{case}")),
 		spSegs(http.MethodGet, Scope{"links", "read"}, KindProject, proj("links")),
 		spSegs(http.MethodGet, Scope{"links", "read"}, KindProject, proj("testcases", "{case}", "prefill")),
 

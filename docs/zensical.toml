@@ -46,6 +46,7 @@ nav = [
     { "Import from a URL" = "how-to/remote-import.md" },
     { "Ingest from mounted volumes" = "how-to/volume-mount.md" },
     { "Configure link templates" = "how-to/link-templates.md" },
+    { "Track requirements and coverage" = "how-to/requirements.md" },
     { "Connect issue trackers" = "how-to/trackers.md" },
     { "Manage plugins" = "how-to/plugins.md" },
     { "Publish from CI" = "how-to/ci-upload.md" },

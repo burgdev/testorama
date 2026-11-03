@@ -287,3 +287,48 @@ func TestRenderIsOrderInsensitiveToContext(t *testing.T) {
 		t.Fatalf("nil context: %q %v", r.Text, r.Missing)
 	}
 }
+
+// TestGroupVars: the {gN} capture-group shorthand (add-requirements-
+// traceability) — {g1} is sugar for {g.1}, {g0} the whole match; filters,
+// optional markers and Placeholders/Validate all see through it. Plain
+// templates without group vars are unchanged (the shorthand was a stray
+// brace error before — no regression possible).
+func TestGroupVars(t *testing.T) {
+	ctx := Context{"g": {"0": "REQ-42", "1": "42"}}
+	r, err := Render("https://req.test/browse/REQ-{g1}", ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Text != "https://req.test/browse/REQ-42" || len(r.Missing) != 0 {
+		t.Fatalf("group var render: %q %v", r.Text, r.Missing)
+	}
+	// Missing group → reported like any missing placeholder.
+	r, _ = Render("x/{g2}", ctx)
+	if r.Text != "x/" || len(r.Missing) != 1 || r.Missing[0] != "g.2" {
+		t.Fatalf("missing group: %q %v", r.Text, r.Missing)
+	}
+	// Optional marker + filters work through the shorthand.
+	r, _ = Render("{g3?}/{g1|upper}", ctx)
+	if r.Text != "/42" || len(r.Missing) != 0 {
+		t.Fatalf("optional+filter: %q %v", r.Text, r.Missing)
+	}
+	// Placeholders reports the normalized names.
+	if got := Placeholders("{g0}-{g1}"); !reflect.DeepEqual(got, []string{"g.0", "g.1"}) {
+		t.Fatalf("placeholders: %v", got)
+	}
+	// Validate accepts the g namespace (and rejects unknown ones).
+	if err := Validate("https://x/{g0}/{g1}", "g", "var"); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	if err := Validate("https://x/{g0}", "var"); err == nil {
+		t.Fatal("unknown namespace must still fail")
+	}
+	if err := Validate("https://x/{g0", "g"); err == nil {
+		t.Fatal("stray brace must still fail")
+	}
+	// Explicit {g.N} form keeps working (pre-existing behavior).
+	r, _ = Render("{g.1}", ctx)
+	if r.Text != "42" {
+		t.Fatalf("explicit form: %q", r.Text)
+	}
+}

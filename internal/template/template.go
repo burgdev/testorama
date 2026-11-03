@@ -55,6 +55,24 @@ func errf(format string, args ...any) *TemplateError {
 // Group indexes: 1 literal, 2 ns, 3 key, 4 optional, 5 filters.
 var tokenRe = regexp.MustCompile(`(\{\{|\}\})|\{([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z0-9_][A-Za-z0-9_.\-]*)(\?)?((?:\|[^|{}]*)*)\}`)
 
+// groupVarRe matches the group-var shorthand `{gN…}` (add-requirements-
+// traceability): capture-group placeholders written without the dot —
+// `{g1}` is sugar for `{g.1}`. g0 is the whole match (Go submatch
+// indexing). Normalized before tokenizing, so Render, Placeholders and
+// Validate all accept the shorthand with zero parser changes; plain
+// `{g.<key>}` namespace lookups keep working exactly as before.
+var groupVarRe = regexp.MustCompile(`\{g(\d+)(\?)?((?:\|[^|{}]*)*)\}`)
+
+// normalizeGroupVars rewrites `{gN[?][|filters…]}` to `{g.N[?][|filters…]}`
+// so the standard tokenizer resolves it as namespace "g", key N.
+func normalizeGroupVars(tpl string) string {
+	return groupVarRe.ReplaceAllString(tpl, "{g.$1$2$3}")
+}
+
+// GroupNamespace is the namespace group-var placeholders resolve against
+// ("g": {"0": whole match, "1": capture group 1, …}).
+const GroupNamespace = "g"
+
 // Filters is the closed filter vocabulary (validation surface for the UI).
 var Filters = []string{"raw", "first_line", "first", "lower", "upper", "strip",
 	"truncate", "join", "default"}
@@ -215,6 +233,7 @@ func Render(tpl string, ctx Context) (Rendered, error) {
 // RenderOpts is Render with the percent-encoding default overridden
 // (encode=false renders a text body, not a URL).
 func RenderOpts(tpl string, ctx Context, encode bool) (Rendered, error) {
+	tpl = normalizeGroupVars(tpl)
 	var missing []string
 	var b strings.Builder
 	last := 0
@@ -275,6 +294,7 @@ func pctEncode(s string) string {
 // Placeholders lists every `namespace.key` referenced by the template, in
 // order of appearance, deduplicated.
 func Placeholders(tpl string) []string {
+	tpl = normalizeGroupVars(tpl)
 	var found []string
 	seen := map[string]bool{}
 	for _, m := range tokenRe.FindAllStringSubmatchIndex(tpl, -1) {
@@ -294,6 +314,7 @@ func Placeholders(tpl string) []string {
 // brace (the save-time check — unknown KEY placeholders are fine, they are
 // reported at render time and can be completed later).
 func Validate(tpl string, namespaces ...string) error {
+	tpl = normalizeGroupVars(tpl)
 	known := make(map[string]bool, len(namespaces))
 	for _, ns := range namespaces {
 		known[ns] = true

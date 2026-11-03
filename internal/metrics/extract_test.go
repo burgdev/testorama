@@ -360,6 +360,45 @@ func TestExtractCardinalityCap(t *testing.T) {
 	}
 }
 
+// TestExtractCardinalityCapExcludesRequirementSnapshots: requirement
+// coverage snapshot rows (written straight to metric_rows by ingest's
+// SnapshotRequirementCoverage, bypassing admission) must NOT consume the
+// cardinality budget — a project with many requirements must still admit
+// real metric series (snapshots are bounded by the requirements table,
+// not by user data). The cap itself stays enforced for real series.
+func TestExtractCardinalityCapExcludesRequirementSnapshots(t *testing.T) {
+	d := testDB(t)
+	setMode(t, d, ModeAuto, DimRule{Key: "idx", Class: DimIdentity})
+	x := NewExtractor(d, nil)
+	x.cap = 2
+	// Snapshot rows exactly as SnapshotRequirementCoverage writes them:
+	// empty case_id, name requirement_coverage_pct (five > cap).
+	for _, id := range []string{"reqcov:l1:r0", "reqcov:l1:r1", "reqcov:l1:r2", "reqcov:l1:r3", "reqcov:l1:r4"} {
+		if _, err := d.Write.ExecContext(context.Background(), d.Rebind(`
+			INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+				name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at)
+			VALUES (?, 'p1', 'l1', '', '', '', 'requirement_coverage_pct', '%', 'number', 100, '', 1, '{}', '{}', 0, 0, 1)`),
+			id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk := func(i int) Attachment {
+		return Attachment{ResultFile: "res-0.json", Name: "m", Source: fmt.Sprintf("att-%d.csv", i),
+			Mime:    "text/csv",
+			Content: []byte(fmt.Sprintf("metric,value,idx\nm,%d,v%d\n", i, i))}
+	}
+	// Snapshots at 5 > cap 2: real series still admit beside them.
+	x.Extract(context.Background(), "p1", "l1", []Attachment{mk(1), mk(2)})
+	if n := countRows(t, d, "metric_rows", "name = 'm'"); n != 2 {
+		t.Fatalf("real series must be admitted beside snapshot rows, got %d", n)
+	}
+	// A genuinely new real series still drops at the cap.
+	x.Extract(context.Background(), "p1", "l1", []Attachment{mk(3)})
+	if n := countRows(t, d, "metric_rows", "identity_json LIKE '%v3%'"); n != 0 {
+		t.Fatalf("cap must still bind real series, got %d", n)
+	}
+}
+
 // TestExtractIdempotent: re-running the same attachment converges (no
 // duplicate rows, same ids, same summaries).
 func TestExtractIdempotent(t *testing.T) {

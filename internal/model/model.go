@@ -250,6 +250,105 @@ func (r *Result) StableKey() (key, kind string) {
 	return "fn:" + hex.EncodeToString(sum[:16]), KeyFullNameHash
 }
 
+// Requirement statuses (add-requirements-traceability): the entity's
+// lifecycle. draft|active|deprecated — only active requirements count in
+// the untested list; coverage itself is computed over every status.
+const (
+	RequirementDraft      = "draft"
+	RequirementActive     = "active"
+	RequirementDeprecated = "deprecated"
+)
+
+// ValidRequirementStatus reports whether s is in the normative set.
+func ValidRequirementStatus(s string) bool {
+	return s == RequirementDraft || s == RequirementActive || s == RequirementDeprecated
+}
+
+// Requirement sources: the provenance of the ENTITY (who first minted
+// it). Distinct from the link source below — a code-provisioned stub can
+// be enriched manually forever (edits are preserved on re-provision).
+const (
+	RequirementSourceManual = "manual"
+	RequirementSourceCode   = "code"
+	RequirementSourceImport = "import"
+)
+
+// Requirement link sources: who CLAIMS the case↔requirement coverage.
+// code links are owned by ingest reconciliation (created and removed to
+// mirror the case's latest result); manual and import links are never
+// touched by reconciliation.
+const (
+	ReqLinkCode   = "code"
+	ReqLinkManual = "manual"
+	ReqLinkImport = "import"
+)
+
+// ValidRequirementLinkSource reports whether s is in the normative set.
+func ValidRequirementLinkSource(s string) bool {
+	return s == ReqLinkCode || s == ReqLinkManual || s == ReqLinkImport
+}
+
+// Requirement is one requirement entity of one project.
+type Requirement struct {
+	ID          string `json:"id"`
+	ProjectID   string `json:"projectId"`
+	Key         string `json:"key"` // free-form: REQ-42 / S001 / PROJ-123
+	Title       string `json:"title"`
+	Description string `json:"description"` // markdown
+	Status      string `json:"status"`      // draft | active | deprecated
+	Source      string `json:"source"`      // manual | code | import
+	ExternalURL string `json:"externalUrl"`
+	CreatedAt   int64  `json:"createdAt"` // unix ms
+	UpdatedAt   int64  `json:"updatedAt"`
+	UpdatedBy   string `json:"updatedBy"`
+}
+
+// RequirementLink is one case↔requirement coverage claim.
+type RequirementLink struct {
+	RequirementID string `json:"requirementId"`
+	CaseID        string `json:"caseId"`
+	ProjectID     string `json:"projectId"`
+	Source        string `json:"source"` // code | manual | import
+	CreatedAt     int64  `json:"createdAt"`
+	CreatedBy     string `json:"createdBy"`
+}
+
+// Requirement event types — names come from the canonical registry
+// naming style (spec 01 "Events emitted": requirement.created|updated|
+// deleted|linked|unlinked). Defined here, not in internal/events, to keep
+// this change zero-touch on the shared registry file (same discipline as
+// internal/triage's defect events).
+const (
+	EventRequirementCreated  = "requirement.created"
+	EventRequirementUpdated  = "requirement.updated"
+	EventRequirementDeleted  = "requirement.deleted"
+	EventRequirementLinked   = "requirement.linked"
+	EventRequirementUnlinked = "requirement.unlinked"
+)
+
+// RequirementExtractionConfig is the per-project extraction config
+// (settings plane; absent row = the defaults). LabelName and LinkType
+// are INDEPENDENT toggles: an empty value disables that source, and both
+// may be on, off, or mixed. KeyPattern is a regex — with capture groups
+// group 1 is the key, otherwise the whole match; values that do not
+// match are ignored and recorded (never fatal). URLTemplate renders
+// external_url for code-provisioned stubs; {g1}..{gN} map the capture
+// groups (the link-template engine's group vars).
+type RequirementExtractionConfig struct {
+	LabelName   string `json:"label_name"`  // which result label kind is a requirement ("" = off)
+	LinkType    string `json:"link_type"`   // which result link type is a requirement ("" = off)
+	KeyPattern  string `json:"key_pattern"` // regex; g1 if groups else whole match ("" = whole value)
+	URLTemplate string `json:"url_template"`
+}
+
+// DefaultRequirementExtractionConfig is the zero-config surface: the
+// label kind and link type named "requirement" extract as requirements
+// (the @allure.label("requirement", …) / @allure.link(…, type=
+// "requirement") convention), whole value = key, no url template.
+func DefaultRequirementExtractionConfig() RequirementExtractionConfig {
+	return RequirementExtractionConfig{LabelName: "requirement", LinkType: "requirement"}
+}
+
 // Property is a key/value on a testRun with its provenance.
 type Property struct {
 	Key    string `json:"key"`

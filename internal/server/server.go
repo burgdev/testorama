@@ -377,6 +377,7 @@ func (s *Server) routes() {
 	s.routesAdmin(m)
 	s.routesTemplates(m)
 	s.routesTriage(m)
+	s.routesRequirements(m) // add-requirements-traceability [FLAGGED shared-wiring mount: 1 line]
 	s.routesTracker(m)
 	s.routesObs(m)
 	s.routesReports(m)

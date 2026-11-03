@@ -3,61 +3,72 @@
 ## Why
 
 Test teams must answer "is every requirement tested, and did it pass?" —
-Allure TestOps ships it natively (requirement entities + case links +
-coverage), the Jira family via issue links + matrices, and regulated
-domains mandate bidirectional traceability. Testorama has the pieces
-(labels, the case plane, defect links, link templates, trackers) but no
-requirement entity. (User request; research 2026-11 — see proposal
-sources in the archive of this change.)
+Allure TestOps ships it natively, the Jira family via issue links +
+matrices, and regulated domains mandate bidirectional traceability.
+Testorama has the pieces (labels, result links, the case plane, defect
+links, link templates, trackers) but no requirement entity. (User
+decisions 2026-11, this round: BOTH labels and in-code links are
+sources; links anchor at the test CASE; code removal removes the link;
+per-project pattern config; DB+API first, GUI later.)
 
-## What changes (slice 1 — entities + links + coverage)
+## What changes (slice 1 — entities + links + coverage; DB + API)
 
 ### Requirement entities
 
-- Per project: `key` (free-form, e.g. REQ-42 / SRS001 / PROJ-123),
-  title, description (markdown), status (draft|active|deprecated),
-  source (manual|label|import), external_url (optional; rendered
-  through link templates when it matches one).
-- API: CRUD + list/detail + RSQL (`status==active`, `key==REQ-42`).
-  Audit rows on every mutation (the triage-plane pattern).
+- Per project: `key` (free-form, e.g. REQ-42 / S001 / PROJ-123), title,
+  description (markdown), status (draft|active|deprecated), source
+  (manual|code|import), external_url (optional).
+- CRUD + list/detail + RSQL; audit rows on every mutation (triage-plane
+  pattern).
 
-### Links: case-level, three ingestion tiers (like run refs)
+### Per-project requirement extraction config (settings plane, DB+API)
 
-1. **Source-code (automatic)**: results carrying a `requirement` label
-   (`@allure.label("requirement", "REQ-42")` — any adapter that emits
-   labels works, zero new client code) auto-create/refresh the
-   case↔requirement link at ingest (idempotent; the defect-occurrence
-   pattern — a label is an assertion "this case covers REQ-42").
-   Requirements themselves are auto-provisioned stubs (key + source
-   =label) on first sighting, enrichable later.
-2. **Manual**: UI (case detail + requirement detail) + API.
-3. **External**: plugin/script via the API (and later: tracker-sync
-   import lane on the existing GitHub/Jira plane — a Jira filter can
-   provision requirements).
+```json
+{
+  "label_name": "requirement",        // which result label kind is a req
+  "link_type":  "requirement",        // which result link type is a req
+  "key_pattern": "S(\\d+)",           // capture-group regex; whole match or g1 = key
+  "url_template": "https://req.example.test/{g1}"  // builds external_url
+}
+```
 
-### Properties vs labels — decided: LABELS
+- `label_name` and `link_type` are INDEPENDENT toggles — support either
+  or both (`@allure.label("requirement","S001")` and/or
+  `@allure.link("S001", url=..., type="requirement")`; pytest reference:
+  allurereport.org/docs/pytest-reference/#link).
+- `key_pattern` validates/normalizes matched values (values that don't
+  match are ignored + recorded, never fatal). If the pattern has capture
+  groups, g1 is the key; else the whole match.
+- `url_template` reuses the link-template engine's renderer; `{g1}`
+  syntax maps capture groups (engine extension: group vars — small,
+  additive).
 
-Labels are the Allure-native, already-flowing path (kind+value on
-results; multi-valued — one test can cover many requirements).
-Properties stay what they are (metadata k/v). No property parsing.
+### Links: case-level, three ingestion tiers
+
+1. **Source-code (automatic, the source of truth for its own links)**:
+   at ingest, per case, the LATEST result's matching labels + links
+   reconcile the case↔requirement links with `source=code`:
+   - present in code → upsert link (+ auto-provision the requirement
+     stub: key, source=code, external_url from the template);
+   - **removed from code → the source=code link is removed from the
+     case** (the label/link absent in the case's latest result means the
+     code no longer claims coverage). Manual/import links are NEVER
+     touched by reconciliation.
+2. **Manual**: API (UI later).
+3. **External**: plugin/script via API; tracker-sync import = slice 2.
 
 ### Coverage & traceability outputs
 
-- Per-requirement view: linked cases, their LATEST verdicts, % passed,
-  never-run count; run-context coverage (requirement rows on a testrun
-  detail: covered-by-this-run + verdict per requirement).
-- Untested-requirements list (active, zero cases) — the compliance gap.
-- Traceability matrix: requirement × testrun grid (verdict cell), CSV
-  export (the auditor artifact).
-- Metrics history: coverage % over time per project (rides the metric
-  slices' infrastructure).
+- Per-requirement: linked cases, latest verdicts, % passed, never-run;
+  run-context coverage (requirement rows on a testrun).
+- Untested-requirements list (active, zero cases).
+- Traceability matrix: requirement × testrun grid, CSV export.
+- Metrics history: coverage % over time (rides the existing infra).
 
 ## Impact
 
-- Backend: requirement store + link table (migration 00014), ingest
-  label promotion, query/RSQL surface, coverage aggregations, matrix
-  CSV, SSE/events on mutations, OpenAPI.
-- UI: Requirements nav entry + detail + case-link affordances + run
-  coverage block (rides the web lane when spec'd there).
-- Out of scope slice 1: tracker auto-sync import (slice 2), requirement
-  hierarchies/parent-child (later, demand-driven).
+- Migration 00014 (requirements + requirement_links w/ source), ingest
+  reconciliation (label/link scan at case-commit, is_latest semantics),
+  query/RSQL, coverage aggregations, matrix CSV, SSE on mutations,
+  OpenAPI + settings surface; docs. UI = later slice (steered to the
+  web lane). Out of scope: tracker auto-sync (slice 2), hierarchies.

@@ -48,6 +48,7 @@ func apiRoutes() []apiRoute {
 	live := []string{"live"}
 	admin := []string{"admin"}
 	triage := []string{"triage"}
+	reqtags := []string{"requirements"}
 	return []apiRoute{
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns", Summary: "Create a testRun (external_ref required; idempotent re-create answers 200)",
 			Tags: ingest, BodyRef: "TestRunCreate", RespRef: "TestRun", Status: 201},
@@ -164,6 +165,31 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/mutes", Summary: "Mute one or many cases (reason required; optional expiry)", Tags: triage, BodyRef: "MuteBody", RespRef: "MuteCreated", Status: 201},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/mutes/{id}", Summary: "Lift a mute (defect-driven mutes also lift automatically on defect fixed/invalid)", Tags: triage, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/links", Summary: "Prefill-link templates from links.yaml (test/defect scopes)", Tags: triage, RespRef: "LinkList"},
+
+		// requirements & traceability (add-requirements-traceability, slice 1)
+		{Method: "GET", Path: "/api/v1/projects/{project}/requirements", Summary: "Requirement list with coverage rollup (RSQL: status==active;untested==true, coverage=lt=50, …; URL-encode the ; as %3B)",
+			Tags: reqtags, RespRef: "RequirementList",
+			Query: []apiParam{{"filter", "RSQL filter"}, {"order", "field:dir (key, status, coverage, cases, …)"}, {"limit", "page size"}, {"offset", "page offset"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/requirements", Summary: "Create a requirement manually (source=manual; code stubs are auto-provisioned at ingest)",
+			Tags: reqtags, BodyRef: "RequirementCreate", RespRef: "RequirementView", Status: 201},
+		{Method: "GET", Path: "/api/v1/projects/{project}/requirements/config", Summary: "Per-project extraction config (absent row = defaults: label+link type 'requirement', whole value = key)",
+			Tags: reqtags, RespRef: "RequirementConfig"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/requirements/config", Summary: "Set the extraction config (independent label/link toggles; key_pattern regex with g1 keys; url_template with {gN} group vars)",
+			Tags: reqtags, BodyRef: "RequirementConfig", RespRef: "RequirementConfig"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/requirements/matrix", Summary: "Traceability matrix: requirement × testRun grid (in-run latest verdicts)",
+			Tags: reqtags, RespRef: "RequirementMatrix", CSV: true,
+			Query: []apiParam{{"filter", "RSQL filter over requirement fields"}, {"format", "csv streams the matrix"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/requirements/scan-notes", Summary: "Extraction values ignored by the key pattern (recorded, never fatal)",
+			Tags: reqtags, RespRef: "ScanNoteList", Query: []apiParam{{"limit", "page size"}}},
+		{Method: "GET", Path: "/api/v1/projects/{project}/requirements/{id}", Summary: "Requirement detail (id or key) with linked cases, claim sources and verdicts",
+			Tags: reqtags, RespRef: "RequirementDetail"},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/requirements/{id}", Summary: "Patch title/description/status/external_url (manual edits to code stubs survive re-provisioning)",
+			Tags: reqtags, BodyRef: "RequirementUpdate", RespRef: "RequirementView"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/requirements/{id}", Summary: "Delete a requirement (links cascade)", Tags: reqtags, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/requirements/{id}/links", Summary: "Link cases (source manual or import; code links are ingest-owned)",
+			Tags: reqtags, BodyRef: "RequirementLinkBody", RespRef: "RequirementLinkResult"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/requirements/{id}/links/{case}", Summary: "Remove a manual/import link (source='code' is refused — remove the label from the test code)",
+			Tags: reqtags, NoBody: true, Status: 204, Query: []apiParam{{"source", "manual | import (default manual)"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/prefill", Summary: "Render a prefill link (title/body/url with test/defect/testrun/props namespaces; marker injected for defects)",
 			Tags: triage, RespRef: "Prefill",
 			Query: []apiParam{{"template", "links.yaml entry name (required)"}, {"defect", "defect id when the template has defect scope"}, {"testrun", "test run id (default: the case's latest)"}}},
@@ -991,6 +1017,70 @@ func buildSchemas() map[string]any {
 			"name": str(""), "scope": str("test | defect"), "title": str("title template"), "body": str("body template"), "url": str("url template"),
 		}),
 		"LinkList": obj("", map[string]any{"data": arr(ref("LinkTemplateView"))}),
+
+		// requirements & traceability (add-requirements-traceability, slice 1)
+		"RequirementView": obj("One requirement with its coverage rollup", map[string]any{
+			"id": str("requirement id"), "projectId": str("owning project"), "key": str("free-form key, e.g. REQ-42 / S001"),
+			"title": str(""), "description": str("markdown"),
+			"status": str("draft | active | deprecated"), "source": str("manual | code | import (who minted it)"),
+			"externalUrl": str("optional; code stubs fill it via the url template"),
+			"createdAt":   num("epoch ms"), "updatedAt": num("epoch ms"), "updatedBy": str(""),
+			"cases": num("distinct linked cases (any source)"), "passed": num("linked cases whose latest verdict passed"),
+			"coveragePct": obj("passed/cases*100; null when no cases (never-run)", map[string]any{"type": "number", "nullable": true}),
+		}),
+		"RequirementList": obj("Paged requirements", map[string]any{
+			"data": arr(ref("RequirementView")),
+			"page": obj("paging envelope", map[string]any{"limit": num(""), "offset": num(""), "total": num("")}),
+		}),
+		"RequirementDetail": obj("Requirement detail: entity + linked cases", map[string]any{
+			"cases": arr(obj("one linked case", map[string]any{
+				"caseId": str(""), "stableKey": str(""), "name": str(""), "fullName": str(""),
+				"currentStatus": str("case-plane latest verdict"),
+				"sources":       arr(str("claim sources on this pair: code | manual | import")),
+				"lastSeen":      num("epoch ms"),
+			})),
+		}),
+		"RequirementCreate": obj("Create-requirement body", map[string]any{
+			"key": str("free-form, unique per project"), "title": str(""), "description": str("markdown"),
+			"status": str("draft (default) | active | deprecated"), "external_url": str("absolute http(s) URL, optional"),
+		}, "key"),
+		"RequirementUpdate": obj("Patch body (absent fields keep their value)", map[string]any{
+			"title": str(""), "description": str(""), "status": str("draft | active | deprecated"), "external_url": str(""),
+		}),
+		"RequirementConfig": obj("Per-project extraction config (absent row = defaults: label+link type 'requirement')", map[string]any{
+			"label_name":   str("which result label kind is a requirement ('' = off)"),
+			"link_type":    str("which result link type is a requirement ('' = off)"),
+			"key_pattern":  str("regex; group 1 when it has capture groups, else whole match; non-matching values are ignored + recorded"),
+			"url_template": str("renders external_url for code stubs; {g0} = whole match, {g1..} = capture groups, {var.*} allowed"),
+		}),
+		"RequirementMatrix": obj("Traceability matrix: requirement × testRun grid", map[string]any{
+			"runs": arr(obj("one column: a testRun with results among linked cases", map[string]any{
+				"id": str(""), "externalRef": str(""), "title": str(""), "createdAt": num("epoch ms"), "verdict": str(""),
+			})),
+			"requirements": arr(ref("RequirementView")),
+			"cells": obj("requirement id → run id → cell", map[string]any{
+				"type": "object", "additionalProperties": obj("run id → cell", map[string]any{
+					"type": "object", "additionalProperties": obj("cell", map[string]any{
+						"type": "object", "properties": map[string]any{
+							"cases": map[string]any{"type": "integer"}, "passed": map[string]any{"type": "integer"},
+						}, "description": "linked cases that ran in this run; how many of their in-run latest results passed",
+					}),
+				}),
+			}),
+		}),
+		"RequirementLinkBody": obj("Link cases to a requirement", map[string]any{
+			"caseIds": arr(str("case ids")), "caseId": str("single-case sugar"),
+			"source": str("manual (default) | import — code links are managed by result reconciliation"),
+		}),
+		"RequirementLinkResult": obj("Link outcome", map[string]any{
+			"data": obj("", map[string]any{"linked": arr(str("newly linked case ids (existing pairs kept silently)"))}),
+		}),
+		"ScanNoteList": obj("Ignored extraction values", map[string]any{
+			"data": arr(obj("one ignored value", map[string]any{
+				"source": str("label | link"), "value": str("the raw value"), "occurrences": num(""),
+				"firstSeenAt": num("epoch ms"), "lastSeenAt": num("epoch ms"), "caseId": str(""),
+			})),
+		}),
 		"Prefill": obj("Rendered prefill link", map[string]any{"data": obj("", map[string]any{
 			"name": str(""), "url": str("tracker new-issue URL with prefilled query"),
 			"title": str("rendered title"), "body": str("rendered body incl. marker when a defect is in scope"),
