@@ -122,6 +122,12 @@ type Server struct {
 	// (registerNotifyJob). [FLAGGED shared-wiring mount: 1 field + 2 calls]
 	notify *notifyPlane
 
+	// Schedule plane (add-scheduling) — constructed and mounted in
+	// routesSchedules (routes_schedules.go); the tick rides the jobs
+	// registry (registerScheduleJob). [FLAGGED shared-wiring mount:
+	// 1 field + 2 calls]
+	schedules *schedulePlane
+
 	// Hosted MCP endpoint (add-mcp-remote) — constructed and mounted in
 	// routesMCP (routes_mcp.go): the streamable-http transport over the
 	// shared tool assembly, gated by the auth-middleware probe at the
@@ -257,6 +263,9 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		// Notification router + daily digest flush (add-notifications): same
 		// EnsureJob lane; the lease keeps the outbox tail single-writer.
 		s.registerNotifyJob(jobsCtx) // add-notifications [FLAGGED shared-wiring: jobs lane]
+		// Scheduler tick (add-scheduling): same EnsureJob lane — the DB
+		// lease keeps firing single-writer across worker processes.
+		s.registerScheduleJob(jobsCtx) // add-scheduling [FLAGGED shared-wiring: jobs lane]
 		// Remote imports (add-remote-import): the plane's registry parent
 		// context (per-import jobs are ensured at request time).
 		s.imports.ctx = jobsCtx
@@ -408,6 +417,7 @@ func (s *Server) routes() {
 	s.routesSettings(m)       // add-project-properties [FLAGGED shared-wiring mount: 1 line]
 	s.routesReportSettings(m) // add-report-settings [FLAGGED shared-wiring mount: 1 line]
 	s.routesNotify(m)         // add-notifications [FLAGGED shared-wiring mount: 1 line]
+	s.routesSchedules(m)      // add-scheduling [FLAGGED shared-wiring mount: 1 line]
 	s.routesTracker(m)
 	s.routesObs(m)
 	s.routesReports(m)

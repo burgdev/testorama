@@ -18,6 +18,10 @@ var SubscribableEvents = []string{
 	"defect.created",
 	"defect.updated",
 	"defect.state_changed",
+	// schedule.failed joins with add-scheduling: a scheduled action whose
+	// consecutive-failure streak reached the alert threshold (payload
+	// carries the schedule, the action and the streak).
+	"schedule.failed",
 }
 
 // WildcardEvent in a subscription's EventType matches every subscribable type.

@@ -60,6 +60,7 @@ var SubscribableEvents = map[string]bool{
 	"defect.created":       true,
 	"defect.updated":       true,
 	"defect.state_changed": true, // payload from/to — "resolved" is a state change
+	"schedule.failed":      true, // add-scheduling: consecutive-failure alert (schedule, action, streak)
 }
 
 // FailPolicy mirrors ingest.Policy (spec 02/07): what a transform failure
