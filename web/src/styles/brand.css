@@ -91,8 +91,12 @@
   --color-bg-primary: #141b1b;
   --color-bg-raised: #1b2424;
   --color-bg-overlay: #212c2c;
-  --color-border-subtle: #253030;
-  --color-border-default: #324040;
+  /* hairlines that vanish on dark (opus round 5 A3): subtle/default sat
+   * below visibility on bg-primary — lifted a step so tab underlines,
+   * meta separators and grid dividers read faint-but-present like the
+   * reference (strong keeps its own step above) */
+  --color-border-subtle: #2b3a3a;
+  --color-border-default: #3a4c4c;
   --color-border-strong: #475858;
   --color-text-primary: #e8eeed;
   --color-text-secondary: #aab4b3;
@@ -138,4 +142,33 @@
   /* rail separation: canvas and pane sit one step apart on dark — the
    * default border vanished; the rail earns the strong step (review 4.6) */
   --tor-rail-border: var(--color-border-strong);
+}
+
+/* --- design-system seam fixes (never modify the package — override) ---
+ *
+ * The package's prism theme (3.22.1) hardcodes a LIGHT slab on
+ * `pre[class*=language-]` with no dark variant, so code blocks (error
+ * traces, text attachments rendered through CodeViewer) stay white in
+ * dark mode while their token colors flip — near-white on near-white.
+ * Route them through the same themed vars its sibling rule uses; our
+ * stylesheet imports after the package CSS, so the cascade wins. */
+:root[data-theme='dark'] pre[class*='language-'],
+:root[data-theme='dark'] pre[class*='language-'] code,
+:root[data-theme='dark'] :not(pre) > code[class*='language-'] {
+  /* OUR surface ramp, not the package's blue-slate bg-secondary — the
+   * slate read off-hue inside the teal-dark theme, especially on the
+   * red error tint (opus round 6 nit #1); raised = one step up from the
+   * canvas slab so the inset still reads. The `pre > code` case is the
+   * round-8 BLACK-TEXT bug: prism's own default pins code{color:#000}
+   * and only elements the earlier override covered escaped it */
+  background: var(--color-bg-raised);
+  color: var(--color-text-primary);
+}
+
+/* prism's auto toolbar injects a language label ("Plain text" / "JSON")
+ * on every code block — stacked under our own section headers it reads
+ * as redundant noise (opus round 3, fix 2); WE display the mime type on
+ * the attachment row itself, so the toolbar label goes everywhere */
+.code-toolbar > .toolbar {
+  display: none;
 }

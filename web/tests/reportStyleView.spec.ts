@@ -4,9 +4,10 @@
  * nothing selected; #rid → full report with that test selected;
  * ?layout=single#rid → detail-only), the style URL helpers (single
  * source of truth for the namespace), truncated-level caps + load-more
- * (both surfaces), the grouper-switch/debounce contract, and the compare
- * page's frame contract (two frames; sync via postMessage — a frame's
- * hashchange never reaches the parent).
+ * (both surfaces), the grouper-switch/debounce contract, and the style
+ * view's frame→parent selection post (its only consumer, the compare
+ * page, now renders the detail inline — the message stays for any frame
+ * embed; the parity harness itself is pinned in reportCompareView.spec).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
@@ -322,47 +323,5 @@ describe('ReportStyleView — frame sync (compare page embed)', () => {
       if (ownParent) Object.defineProperty(window, 'parent', ownParent)
       replace.mockRestore()
     }
-  })
-})
-
-describe('ReportCompareView — the dev parity page', () => {
-  it('renders both styles side-by-side with the same hash', async () => {
-    window.location.hash = '#r9f1'
-    const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push(`/testruns/${TESTRUN}/report/compare-awesome-testorama/`)
-    const Compare = (await import('@/views/ReportCompareView.vue')).default
-    const w = mount(Compare, { global: { plugins: [router] } })
-    await flushPromises()
-    const awesome = w.findAll('iframe').find((f) => f.attributes('src')?.includes('/report/awesome/'))
-    const tor = w.find('[data-testid="compare-frame-testorama"]')
-    expect(awesome?.attributes('src')).toBe(`/testruns/${TESTRUN}/report/awesome/#r9f1`)
-    expect(tor.attributes('src')).toBe(`/testruns/${TESTRUN}/report/testorama/#r9f1`)
-    w.unmount()
-  })
-
-  it('a selection message from the testorama frame re-syncs the awesome frame (replaceState never crosses frames)', async () => {
-    window.location.hash = '#r9f1'
-    const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push(`/testruns/${TESTRUN}/report/compare-awesome-testorama/`)
-    const Compare = (await import('@/views/ReportCompareView.vue')).default
-    const w = mount(Compare, { global: { plugins: [router] } })
-    await flushPromises()
-    const tor = w.find('[data-testid="compare-frame-testorama"]')
-    const torBefore = tor.attributes('src')
-    // our style view posts its selection to the parent (the only real
-    // frame→parent channel: replaceState/hashchange inside the iframe
-    // never fires the parent's hashchange)
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        origin: window.location.origin,
-        data: { type: 'testorama-report-selection', rid: 'r2' },
-      }),
-    )
-    await flushPromises()
-    const awesome = w.findAll('iframe').find((f) => f.attributes('src')?.includes('/report/awesome/'))
-    expect(awesome?.attributes('src')).toBe(`/testruns/${TESTRUN}/report/awesome/#r2`)
-    // the frame that ORIGINATED the selection is not rebooted by it
-    expect(tor.attributes('src')).toBe(torBefore)
-    w.unmount()
   })
 })

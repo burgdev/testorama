@@ -41,8 +41,10 @@ const filterable = computed(() => route.meta.filterable === true)
 
 /** embed mode (add-metric-history slice 2): ?embed=1 renders bare content
  *  — the tier-2 viewer augmentation iframes the metrics page same-origin
- *  and the app chrome (sidenav/topbar) would eat the small frame. */
-const embedMode = computed(() => route.query.embed === '1')
+ *  and the app chrome (sidenav/topbar) would eat the small frame.
+ *  BARE routes (route meta.bare — the dev compare harness) render the
+ *  same shell: a fullscreen surface that owns its own chrome. */
+const embedMode = computed(() => route.query.embed === '1' || route.meta.bare === true)
 const filter = computed(() => (route.query.filter as string) ?? '')
 
 /** one navigation per filter change; a manual edit clears the saved pill

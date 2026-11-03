@@ -482,8 +482,15 @@ func (s *Server) serveViewerTree(w http.ResponseWriter, r *http.Request, snap *r
 		return
 	}
 
-	// Attachment content: streamed from storage by blob hash.
+	// Attachment content: streamed from storage by blob hash. The vendored
+	// build requests "{hash}{ext}?attachment" (mime-derived extension
+	// appended client-side); our blob ids are the bare hash — strip ONE
+	// trailing extension before the lookup so the vendored viewer's
+	// attachment opens work (the composed viewer always asks bare-hash).
 	if rest, ok := strings.CutPrefix(p, "data/attachments/"); ok && rest != "" && !strings.Contains(rest, "/") {
+		if dot := strings.LastIndexByte(rest, '.'); dot > 0 {
+			rest = rest[:dot]
+		}
 		s.serveAttachment(w, r, testRun, rest)
 		return
 	}

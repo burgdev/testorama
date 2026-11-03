@@ -1,35 +1,37 @@
 <script setup lang="ts">
 /**
- * ComposedResultDetail (openspec add-ui-refactor, web slice 2 / D0.3 +
- * D0.4): the single-test detail rendered BY US from the design system —
- * @allurereport/web-components atoms mounted per SECTION through
- * PreactIsland (StatusLabel verdict pill, Tag property chips, CodeViewer
- * error/trace), Vue recursion for the step rows, inline attachment
- * previews off the served per-result mount. One API fetch per selection:
- * the synthesized per-result doc (resultDoc.ts). No viewer boot per row.
+ * ComposedResultDetail (milestone 2, Awesome parity rework): the
+ * single-test detail composed to MATCH web-awesome's TestResult layout
+ * (source: packages/web-awesome/src/components/TestResult — read before
+ * this rework), using the design system's own atoms everywhere they
+ * exist, our Vue wrappers where they don't:
  *
- * D0.4 tabs — Overview / History / Retries / Metrics / Attachments:
- *   Overview   verdict → properties → links → error → ALL THREE stage
- *              groups (SETUP = beforeStages, the run steps, TEARDOWN =
- *              afterStages — first-class sections, one steps recursion +
- *              attachment chips each) + the metric sparkline slot.
- *   History    OURS: the case's attempts across testruns (the case
- *              history API, filtered SERVER-SIDE through the results
- *              filter vocabulary) + the D6 dimension chips (the result's
- *              labels/params/env as context; the filterable subset is the
- *              supported filter vocabulary — status + testRun props —
- *              label-key filters land with the query-lane work, ledgered).
- *   Retries    the same-testrun attempt chain (doc.retries).
- *   Metrics    the case's series per metric ref (metrics API + the shared
- *              echarts wrapper — THIS result's points highlighted).
- *   Attachments every attachment of the result in one list: result-level
- *              + stage/step-nested, deduped by blob id, inline open via
- *              AttachmentChip.
+ *   TrInfo parity   name as its own h1 Heading island; a meta row of
+ *                   icon+text status (TreeItemIcon — the exact atom
+ *                   Awesome's TrStatus uses; replaces the old StatusLabel
+ *                   pill whose failed skin rendered a flag "ribbon"),
+ *                   severity + flaky Tag islands, bold duration with the
+ *                   full-date tooltip, left-border separators.
+ *   TrTabs parity   tab labels carry Counter islands (History/Retries/
+ *                   Metrics/Attachments) — counts on every tab.
+ *   TrOverview      top error block FIRST (status-tinted bg + 2px left
+ *   parity          accent bar — TrError's exact treatment), then
+ *                   Parameters and Labels as collapsible key-value
+ *                   MetadataSections (NOT chips — the sonnet critique's
+ *                   #2: solid info-blue pills dominated the panel), then
+ *                   links, then the three stage groups as collapsible
+ *                   section headers over Awesome-style step rows.
  *
- * One implementation, three mounts (D0.4): the results pane, the report
- * dialog, and the testorama report style all render THIS component.
+ * D0.4 tabs stay ours: Overview / History / Retries / Metrics /
+ * Attachments (History = case attempts across testruns with the D6
+ * dimension chips; Metrics = the case's series per metric ref, echarts
+ * through the shared wrapper — THIS result highlighted). One
+ * implementation, three mounts (D0.4): the results pane, the report
+ * dialog, and the testorama report style render THIS component; the
+ * compare page renders it inline as the embeddable surface.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { h as ph } from 'preact'
 import { api } from '@/api/client'
 import type {
   HistoryItem,
@@ -41,17 +43,18 @@ import type {
   ViewerAttachmentLink,
   ViewerStep,
 } from '@/api/types'
-import { absTime, humanDuration, relTime } from '@/lib/format'
+import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Heading, StatusLabel, Tag } from '@allurereport/web-components/core'
+import { Counter, Heading, IconButton, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
-import MetricSparkline from '@/components/MetricSparkline.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import { fetchResultDoc } from './resultDoc'
 import AttachmentChip from './AttachmentChip.vue'
+import LangIcon from './LangIcon.vue'
+import MetadataSection from './MetadataSection.vue'
 import StepRows from './StepRows.vue'
 
 // The /core import above evaluates the design system's theme module,
@@ -61,11 +64,18 @@ import StepRows from './StepRows.vue'
 // the import side effect, so this wins the one-shot stomp.
 reapplyTheme()
 
-const props = defineProps<{
-  project: string
-  testrunId: string
-  result: ResultItem
-}>()
+const props = withDefaults(
+  defineProps<{
+    project: string
+    testrunId: string
+    result: ResultItem
+    /** breadcrumb pager context (the vendored pane's header row — S1):
+     *  supplied by list-aware hosts (the compare harness, the style view);
+     *  absent in bare embeds */
+    neighbors?: { prev?: ResultItem; next?: ResultItem; index: number; total: number }
+  }>(),
+  { neighbors: undefined },
+)
 
 // --- the ONE doc fetch per selection ----------------------------------------
 
@@ -103,7 +113,7 @@ onBeforeUnmount(() => {
   hseq++
 })
 
-// --- tabs (D0.4) --------------------------------------------------------------
+// --- tabs (D0.4) — Counter badges on every tab (TrTabs parity) ----------------
 
 type Tab = 'overview' | 'history' | 'retries' | 'metrics' | 'attachments'
 const TABS: { key: Tab; label: string }[] = [
@@ -115,15 +125,19 @@ const TABS: { key: Tab; label: string }[] = [
 ]
 const activeTab = ref<Tab>('overview')
 
-/** tab presence: empty tabs never render (honest counts in the labels) */
+const historyCount = computed(() => doc.value?.history?.length ?? 0)
 const retriesCount = computed(() => doc.value?.retries?.length ?? 0)
 const attachmentsCount = computed(() => allAttachments.value.length)
 const metricsCount = computed(() => doc.value?.testorama?.metrics?.length ?? 0)
 
-function tabLabel(t: { key: Tab; label: string }): string {
-  const n =
-    t.key === 'retries' ? retriesCount.value : t.key === 'attachments' ? attachmentsCount.value : t.key === 'metrics' ? metricsCount.value : -1
-  return n > 0 ? `${t.label} ${n}` : t.label
+function tabCount(key: Tab): number {
+  switch (key) {
+    case 'history': return historyCount.value
+    case 'retries': return retriesCount.value
+    case 'metrics': return metricsCount.value
+    case 'attachments': return attachmentsCount.value
+    default: return 0
+  }
 }
 
 // --- the metric slot (testorama block → case-scoped sparklines) --------------
@@ -170,49 +184,227 @@ async function loadMetrics(tor: ResultDetail['testorama']) {
   metricHistory.value = results
 }
 
-// --- derived sections ---------------------------------------------------------
+// --- derived: the TrInfo meta row + metadata sections --------------------------
 
 const failed = computed(() => doc.value?.status === 'failed' || doc.value?.status === 'broken')
 
-/** property chips: one Tag per label value (`name: value`) + parameters */
-const propertyChips = computed(() => {
-  const d = doc.value
-  if (!d) return [] as { text: string; kind: 'label' | 'param'; key: string }[]
-  const out: { text: string; kind: 'label' | 'param'; key: string }[] = []
-  for (const l of d.labels ?? []) {
-    out.push({ text: `${l.name}: ${l.value}`, kind: 'label', key: `${l.name}=${l.value}` })
-  }
-  for (const p of d.parameters ?? []) {
-    out.push({ text: `${p.name}: ${String(p.value ?? '')}`, kind: 'param', key: `p:${p.name}` })
-  }
-  return out
+const heading = computed(() => doc.value?.name || props.result.name || props.result.stableKey)
+
+/** the FULLNAME breadcrumb (S1): suite#test — their header row carries it
+ * with a one-click copy */
+const fullName = computed(() => doc.value?.fullName || '')
+
+/** the breadcrumb trail (round 14): Report › …crumbs — from the doc's
+ *  breadcrumbs (falls back to the fullname's suite#test split) */
+const breadcrumbTrail = computed(() => {
+  const crumbs = (doc.value?.breadcrumbs ?? []).flat().filter(Boolean)
+  if (crumbs.length) return ['Report', ...crumbs]
+  if (fullName.value.includes('#')) return ['Report', ...fullName.value.split('#')]
+  return fullName.value ? ['Report', fullName.value] : []
 })
-
-// --- the three stage groups (D0.4: first-class sections) ----------------------
-
-const setupSteps = computed(() => (doc.value?.setup ?? []).filter((s) => s.type !== 'attachment'))
-const testSteps = computed(() => (doc.value?.steps ?? []).filter((s) => s.type !== 'attachment'))
-const teardownSteps = computed(() => (doc.value?.teardown ?? []).filter((s) => s.type !== 'attachment'))
-
-function stepCount(steps: ViewerStep[]): number {
-  return steps.reduce((n, s) => n + 1 + stepCount(s.steps ?? []), 0)
+async function copyFullName() {
+  try {
+    if (fullName.value) await navigator.clipboard.writeText(fullName.value)
+  } catch {
+    /* clipboard unavailable — silent */
+  }
 }
 
-/** the doc's timing line (start/stop come from the attempt itself) */
+const emit = defineEmits<{ navigate: [resultId: string] }>()
+
+/** TrStatus parity: icon + capitalized text, status-tinted */
+const statusLabel = computed(() => {
+  const s = doc.value?.status ?? 'unknown'
+  return s.charAt(0).toUpperCase() + s.slice(1)
+})
+
+/** severity from the labels (Awesome: labels.find(severity) ?? 'normal') */
+const severity = computed(() => doc.value?.groupedLabels?.severity?.[0] ?? '')
+
+/** TrSeverity parity: glyph + bold capitalized text — no box (the old
+ * neutral-light Tag read as a debug marker; sonnet+opus critiques) */
+const SEVERITY_ICONS: Record<string, string> = {
+  blocker: 'line-arrows-chevron-up-double',
+  critical: 'line-arrows-chevron-up',
+  normal: 'line-general-equal',
+  minor: 'line-arrows-chevron-down',
+  trivial: 'line-arrows-chevron-down-double',
+}
+const severityIcon = computed(
+  () => SEVERITY_ICONS[severity.value.toLowerCase()] ?? 'line-general-x-close',
+)
+const severityLabel = computed(() => severity.value.charAt(0).toUpperCase() + severity.value.slice(1))
+
+/** prev-status DOTS (Awesome's TrPrevStatuses): the case's recent
+ *  outcomes, oldest → newest, rightmost = latest. Rendered at the END of
+ *  the meta row (user call — Awesome places them right after the status
+ *  pill; ours read better as a trailing trend). */
+/** stage durations: summed step timings WHEN the doc carries them (the
+ *  current synthesis drops step start/stop — server pickup; renders
+ *  nothing until then, exactly like Awesome's honest "unknown") */
+function stageDuration(steps: ViewerStep[]): number {
+  let total = 0
+  for (const s of steps ?? []) {
+    const st = (s as ViewerStep & { start?: number; stop?: number }).start
+    const sp = (s as ViewerStep & { start?: number; stop?: number }).stop
+    if (typeof st === 'number' && typeof sp === 'number' && sp > st) total += sp - st
+    total += stageDuration(s.steps ?? [])
+  }
+  return total
+}
+const setupDuration = computed(() => {
+  const ms = stageDuration(setupSteps.value)
+  return ms > 0 ? humanDuration(ms) : ''
+})
+const teardownDuration = computed(() => {
+  const ms = stageDuration(teardownSteps.value)
+  return ms > 0 ? humanDuration(ms) : ''
+})
+
+const HISTORY_DOTS = 6
+const historyDots = computed(() => {
+  const h = [...(doc.value?.history ?? [])].sort((a, b) => a.timestamp - b.timestamp)
+  return h.slice(-HISTORY_DOTS).map((x) => ({ id: x.id, status: x.status }))
+})
+
+/** a selection change resets the tab (opus #6: the tab used to persist
+ * across results — a failed test could open on its empty Attachments
+ * tab while its error block sat invisible on Overview) */
+watch(
+  () => props.result.id,
+  () => {
+    activeTab.value = 'overview'
+  },
+)
+
 const timing = computed(() => {
   const d = doc.value
   if (!d) return ''
-  const bits = [humanDuration(d.duration), absTime(d.start)]
+  return humanDuration(d.duration)
+})
+const fullDate = computed(() => {
+  const d = doc.value
+  if (!d) return ''
+  const bits = [absTime(d.start)]
   if (d.stop && d.stop !== d.start) bits.push(`→ ${absTime(d.stop)}`)
-  return bits.join(' · ')
+  return bits.join(' ')
 })
 
-const heading = computed(() => doc.value?.name || props.result.name || props.result.stableKey)
+/** TrError parity note: Awesome ANSI-COLORS traces (ansiToHTML); prism
+ *  has no traceback grammar and neither do we — we STRIP the escapes so
+ *  ANSI-rich traces read clean instead of rendering escape garbage. */
+const errorMessage = computed(() => stripAnsi(doc.value?.error?.message ?? ''))
+const errorTrace = computed(() => stripAnsi(doc.value?.error?.trace ?? ''))
+
+/** ...and one step BETTER than Awesome (user call): when the trace's
+ *  language is recognizable AND it carries no markup, prism-highlight it
+ *  with its devicon glyph — a python traceback reads as python, a JS
+ *  stack as javascript. Structural markers first, then file-extension
+ *  frames (LangIcon carries the matching 18-glyph set). */
+const traceOpen = ref(false)
+/** syntax switch for the trace (user round 7: source button only where a
+ * rendered view exists — for traces the toggle is highlight on/off) */
+const traceHighlight = ref(true)
+const traceModal = ref(false)
+function openTraceModal() {
+  traceOpen.value = true
+  traceModal.value = true
+}
+async function copyTrace() {
+  try {
+    await navigator.clipboard.writeText(errorTrace.value)
+  } catch {
+    /* clipboard unavailable — silent */
+  }
+}
+function onTraceModalKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && traceModal.value) traceModal.value = false
+}
+onMounted(() => window.addEventListener('keydown', onTraceModalKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onTraceModalKey))
+const TRACE_STRUCTURAL: [re: RegExp, lang: string][] = [
+  [/^\s*Traceback \(most recent call last\):/m, 'python'],
+  [/^\s+File "[^"]+", line \d+/m, 'python'],
+  [/^E\s+\S/m, 'python'], // pytest E-prefixed assertion lines
+  [/^goroutine \d+ \[running\]:/m, 'go'],
+  [/^thread '[^']+' panicked at/m, 'rust'],
+  [/^\s*Caused by: /m, 'java'],
+  [/^\s*Exception in thread/m, 'java'],
+  [/^Unhandled exception\. .*\.cs:\d+/m, 'csharp'],
+  [/^\s+at .* in .*:line \d+/m, 'csharp'],
+]
+const TRACE_BY_EXT: [re: RegExp, lang: string][] = [
+  [/\.tsx?:\d+(?::\d+)?/m, 'typescript'],
+  [/\.jsx?:\d+(?::\d+)?/m, 'javascript'],
+  [/\.kt\b[^\n]*:\d+/m, 'kotlin'],
+  [/\.swift:\d+:\d+/m, 'swift'],
+  [/\.scala:\d+/m, 'scala'],
+  [/\.rb:\d+:in /m, 'ruby'],
+  [/\.php\(?\d+\)?:/m, 'php'],
+  [/\.cs:line \d+/m, 'csharp'],
+  [/\.go:\d+/m, 'go'],
+  [/\.rs:\d+/m, 'rust'],
+  [/\.py:\d+/m, 'python'],
+  [/\.java:\d+/m, 'java'],
+  [/\.(?:c|cc|cpp|h|hpp):\d+/m, 'cplusplus'],
+  [/\.exs?:\d+/m, 'elixir'],
+  [/\.pl line \d+/m, 'perl'],
+  [/\.[rR]:\d+/m, 'r'],
+  [/\.dart:\d+/m, 'dart'],
+  [/^\s+at [\w$.<>]+\s+\([^)]+:\d+:\d+\)/m, 'javascript'],
+  [/^\s+at [\w$]+\.[\w$.]+\([^)]*\.\w+:\d+\)/m, 'java'],
+]
+const traceLang = computed(() => {
+  const t = errorTrace.value
+  if (!t || /<[a-z!/]/i.test(t)) return '' // markup-ish: plain text only
+  for (const [re, lang] of [...TRACE_STRUCTURAL, ...TRACE_BY_EXT]) if (re.test(t)) return lang
+  return ''
+})
+const traceIslandProps = computed(() => ({
+  children: ph(
+    'code',
+    { class: traceHighlight.value && traceLang.value ? `language-${traceLang.value}` : 'language-text' },
+    errorTrace.value,
+  ),
+}))
+
+async function copyError() {
+  try {
+    await navigator.clipboard.writeText(errorTrace.value || errorMessage.value)
+  } catch {
+    /* clipboard unavailable (insecure context) — silent */
+  }
+}
+
+/** TrMetadata parity: grouped labels as key → values rows */
+const labelRows = computed(() => {
+  const g = doc.value?.groupedLabels ?? {}
+  return Object.entries(g).map(([name, values]) => ({ name, values }))
+})
+
+/** TrParameters parity: parameters as key → value rows */
+const paramRows = computed(() =>
+  (doc.value?.parameters ?? []).map((p) => ({ name: p.name, values: [String(p.value ?? '')] })),
+)
 
 /** only http(s) links become anchors (ingested link urls are user
  *  input — review F6: startsWith would admit httpx: schemes) */
 function isHttpUrl(u: string): boolean {
   return /^https?:\/\//.test(u)
+}
+
+// --- the three stage groups (D0.4: first-class, collapsible sections) ----------
+
+const setupOpen = ref(false)
+const testOpen = ref(false)
+const teardownOpen = ref(false)
+
+const setupSteps = computed(() => doc.value?.setup ?? [])
+const testSteps = computed(() => doc.value?.steps ?? [])
+const teardownSteps = computed(() => doc.value?.teardown ?? [])
+
+function stepCount(steps: ViewerStep[]): number {
+  return steps.reduce((n, s) => n + 1 + stepCount(s.steps ?? []), 0)
 }
 
 // --- the attachments tab: EVERY attachment of the result, one list ------------
@@ -392,89 +584,367 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
     </p>
 
     <template v-else>
-      <!-- verdict header: the design-system StatusLabel pill -->
+      <!-- TrInfo parity: the name gets its own h1; the meta row beneath -->
       <header
-        class="verdict"
+        class="info"
         data-testid="composed-verdict"
       >
+        <!-- S1: the fullname breadcrumb + prev/next pager (the vendored
+             pane's header row — hosts without list context omit the pager) -->
+        <div
+          v-if="fullName || neighbors"
+          class="info-toprow"
+        >
+          <span
+            v-if="fullName"
+            class="info-fullname"
+            :title="fullName"
+          >
+            <PreactIsland
+              class="info-crumb-home"
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineGeneralHomeLine, size: 's' }"
+            />
+            <template
+              v-for="(crumb, ci) in breadcrumbTrail"
+              :key="ci"
+            >
+              <span
+                v-if="ci > 0"
+                class="info-crumb-sep"
+                aria-hidden="true"
+              >/</span>
+              <span
+                class="info-crumb"
+                :title="crumb"
+              >{{ crumb }}</span>
+            </template>
+            <button
+              type="button"
+              class="info-copy"
+              title="Copy full name"
+              aria-label="Copy full name"
+              data-testid="fullname-copy"
+              @click="copyFullName"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineGeneralCopy3, size: 'xs' }"
+              />
+            </button>
+          </span>
+          <span
+            v-if="neighbors"
+            class="info-pager tor-nums"
+          >
+            <button
+              type="button"
+              class="info-pager-btn"
+              :disabled="!neighbors.prev"
+              title="Previous test"
+              aria-label="Previous test"
+              @click="neighbors.prev && emit('navigate', neighbors.prev.id)"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsChevronUp, size: 'xs' }"
+              />
+            </button>
+            <span class="info-pager-pos">{{ neighbors.index }} / {{ neighbors.total }}</span>
+            <button
+              type="button"
+              class="info-pager-btn"
+              :disabled="!neighbors.next"
+              title="Next test"
+              aria-label="Next test"
+              @click="neighbors.next && emit('navigate', neighbors.next.id)"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+              />
+            </button>
+          </span>
+        </div>
         <PreactIsland
-          :comp="StatusLabel"
-          :island-props="{ status: doc.status, children: doc.status }"
-        />
-        <PreactIsland
-          class="verdict-name"
+          class="info-name"
           :comp="Heading"
-          :island-props="{ size: 's', children: heading }"
+          :island-props="{ tag: 'h1', size: 's', children: heading }"
         />
-        <span class="verdict-badges">
+        <div class="info-data">
+          <span
+            class="info-status"
+            :data-testid="`info-status-${doc.status}`"
+          >
+            <PreactIsland
+              :comp="StatusLabel"
+              :island-props="{ status: doc.status, children: statusLabel }"
+            />
+          </span>
+          <!-- history DIRECTLY after the status (user layout round 12):
+               status | history | severity | durations -->
+          <span
+            v-if="historyDots.length"
+            class="info-history"
+            title="Recent outcomes (oldest → newest)"
+          >
+            <span
+              v-for="(d, i) in historyDots"
+              :key="d.id"
+              class="info-history-item"
+              :class="{ current: i === historyDots.length - 1 }"
+              :title="d.status"
+              role="link"
+              tabindex="0"
+              @click="d.id !== result.id && $router.push({ name: 'testrun-detail', params: { project: project, testrunId: testrunId }, query: { result: d.id } })"
+            >
+              <span
+                class="info-history-dot"
+                :class="`hist-status-${d.status}`"
+                aria-hidden="true"
+              />
+            </span>
+          </span>
+          <span
+            v-if="severity"
+            class="info-severity"
+            :title="`Severity: ${severity}`"
+          >
+            <PreactIsland
+              :comp="SvgIcon"
+              :island-props="{ id: severityIcon, size: 's' }"
+            />
+            <span class="info-severity-text">{{ severityLabel }}</span>
+          </span>
           <PreactIsland
             v-if="doc.flaky"
             :comp="Tag"
-            :island-props="{ skin: 'warning', children: 'flaky' }"
+            :island-props="{ skin: 'warning-light', children: 'flaky' }"
           />
-          <PreactIsland
-            v-if="doc.retry"
-            :comp="Tag"
-            :island-props="{ skin: 'neutral', children: 'retry' }"
-          />
-        </span>
-        <span class="verdict-meta tor-nums">{{ timing }}</span>
+          <span
+            class="info-duration tor-nums"
+            :title="fullDate"
+          >{{ timing }}</span>
+          <!-- stage durations (user layout): icon + dimmed time; rendered
+               the moment the doc carries stage timings (server pickup —
+               allure2 container stages have start/stop, the synthesized
+               doc does not carry them yet) -->
+          <span
+            v-if="setupDuration"
+            class="info-stage tor-nums"
+            title="Set up duration"
+          >
+            <PreactIsland
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineTimeClockStopwatch, size: 's' }"
+            />{{ setupDuration }}
+          </span>
+          <span
+            v-if="teardownDuration"
+            class="info-stage tor-nums"
+            title="Tear down duration"
+          >
+            <PreactIsland
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineHelpersFlag, size: 's' }"
+            />{{ teardownDuration }}
+          </span>
+        </div>
+
+        <!-- tab bar (D0.4) with Counter badges (TrTabs parity) -->
+        <div
+          class="tabs"
+          role="tablist"
+          aria-label="Test detail sections"
+        >
+          <button
+            v-for="t in TABS"
+            :key="t.key"
+            class="tab"
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === t.key"
+            :data-testid="`detail-tab-${t.key}`"
+            @click="activeTab = t.key"
+          >
+            <span class="tab-label">{{ t.label }}</span>
+            <PreactIsland
+              v-if="tabCount(t.key) > 0"
+              :comp="Counter"
+              :island-props="{ count: tabCount(t.key), size: 's' }"
+            />
+          </button>
+        </div>
       </header>
 
-      <!-- tab bar (D0.4) -->
-      <div
-        class="tabs"
-        role="tablist"
-        aria-label="Test detail sections"
-      >
-        <button
-          v-for="t in TABS"
-          :key="t.key"
-          class="tab"
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === t.key"
-          :data-testid="`detail-tab-${t.key}`"
-          @click="activeTab = t.key"
-        >
-          {{ tabLabel(t) }}
-        </button>
-      </div>
-
-      <!-- OVERVIEW: properties, links, error, all three stage groups -->
+      <!-- OVERVIEW: error → parameters → labels → links → stage groups → metrics -->
       <div
         v-if="activeTab === 'overview'"
         class="tabpanel"
         role="tabpanel"
         data-testid="detail-panel-overview"
       >
+        <!-- the top error block FIRST (TrOverview order) with TrError's
+             interaction: header (bold status-colored title + copy), the
+             MESSAGE is the toggle, the TRACE renders only once opened (or
+             when there is no message) — prism-highlighted when its
+             language is recognizable (one better than Awesome) -->
         <section
-          v-if="propertyChips.length"
-          class="sec"
-          aria-label="Properties"
-          data-testid="composed-properties"
+          v-if="failed && (errorMessage || errorTrace)"
+          class="err"
+          :class="`err-${doc.status}`"
+          aria-label="Error"
+          data-testid="composed-error-block"
         >
-          <h3 class="sec-title">
-            Properties <span class="tor-nums sec-n">{{ propertyChips.length }}</span>
-          </h3>
-          <div class="chips">
+          <div class="err-head">
+            <span
+              class="err-title"
+              :class="`err-title-${doc.status}`"
+            >Error</span>
+            <span class="err-head-actions">
+              <span
+                v-if="errorTrace"
+                title="Copy error"
+              >
+                <PreactIsland
+                  :comp="IconButton"
+                  :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', onClick: copyError }"
+                />
+              </span>
+              <span
+                v-if="errorTrace"
+                title="Open error fullscreen (message + trace)"
+              >
+                <PreactIsland
+                  :comp="IconButton"
+                  :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', onClick: openTraceModal }"
+                />
+              </span>
+            </span>
+          </div>
+          <button
+            v-if="errorMessage"
+            type="button"
+            class="err-message"
+            :aria-expanded="traceOpen"
+            data-testid="err-message-toggle"
+            @click="traceOpen = !traceOpen"
+          >
             <PreactIsland
-              v-for="chip in propertyChips"
-              :key="chip.key"
-              :comp="Tag"
-              :island-props="{ skin: chip.kind === 'label' ? 'neutral' : 'secondary', children: chip.text }"
+              :comp="CodeViewer"
+              :island-props="{ code: errorMessage }"
+            />
+            <span
+              class="err-message-hint"
+              aria-hidden="true"
+            >{{ traceOpen ? '▾ hide trace' : '▸ show trace' }}</span>
+          </button>
+          <!-- the trace: flat on the tint (NO inner box — user round 7:
+               one background only), separated by the compact LANGUAGE
+               header strip carrying the glyph + copy + expand -->
+          <div
+            v-if="errorTrace && (traceOpen || !errorMessage)"
+            class="err-trace"
+            data-testid="code-block"
+          >
+            <div class="err-trace-head">
+              <LangIcon
+                v-if="traceLang"
+                :lang="traceLang"
+                :size="12"
+              />
+              <span class="err-trace-label">Stack trace<template v-if="traceLang">
+                · {{ traceLang }}
+              </template></span>
+              <span
+                class="err-trace-actions"
+              >
+                <span
+                  v-if="traceLang"
+                  :title="traceHighlight ? 'Syntax highlight on — click for plain text' : 'Plain text — click for syntax highlight'"
+                >
+                  <PreactIsland
+                    :comp="IconButton"
+                    :island-props="{ icon: allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', isActive: traceHighlight, onClick: () => (traceHighlight = !traceHighlight) }"
+                  />
+                </span>
+              </span>
+            </div>
+            <PreactIsland
+              :comp="CodeViewer"
+              :island-props="traceIslandProps"
             />
           </div>
         </section>
 
+        <!-- trace fullscreen (same overlay pattern as attachments) -->
+        <Teleport to="body">
+          <div
+            v-if="traceModal"
+            class="att-modal"
+            data-testid="trace-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Stack trace"
+            @click.self="traceModal = false"
+          >
+            <div class="att-modal-panel">
+              <header class="att-modal-head">
+                <LangIcon
+                  v-if="traceLang"
+                  :lang="traceLang"
+                  :size="14"
+                />
+                <span class="att-modal-name">Stack trace · {{ heading }}</span>
+                <span
+                  v-if="traceLang"
+                  class="att-mime"
+                >{{ traceLang }}</span>
+                <span class="att-modal-actions">
+                  <span title="Copy stack trace">
+                    <PreactIsland
+                      :comp="IconButton"
+                      :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', onClick: copyTrace }"
+                    />
+                  </span>
+                  <span title="Close (Esc)">
+                    <PreactIsland
+                      :comp="IconButton"
+                      :island-props="{ icon: allureIcons.lineGeneralXClose, style: 'ghost', size: 's', iconSize: 's', onClick: () => (traceModal = false) }"
+                    />
+                  </span>
+                </span>
+              </header>
+              <div class="att-modal-body">
+                <PreactIsland
+                  class="att-modal-code"
+                  :comp="CodeViewer"
+                  :island-props="traceIslandProps"
+                />
+              </div>
+            </div>
+          </div>
+        </Teleport>
+
+        <!-- parameters + labels: collapsible key-value sections -->
+        <MetadataSection
+          v-if="paramRows.length"
+          title="Parameters"
+          :rows="paramRows"
+          data-testid="composed-parameters"
+        />
+        <MetadataSection
+          v-if="labelRows.length"
+          title="Labels"
+          :rows="labelRows"
+          data-testid="composed-properties"
+        />
+
         <section
           v-if="doc.links?.length"
-          class="sec"
+          class="sec links-sec"
           aria-label="Links"
         >
-          <h3 class="sec-title">
-            Links <span class="tor-nums sec-n">{{ doc.links.length }}</span>
-          </h3>
           <div class="chips">
             <template
               v-for="l in doc.links"
@@ -496,128 +966,221 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           </div>
         </section>
 
-        <section
-          v-if="failed && (doc.error?.message || doc.error?.trace)"
-          class="sec"
-          aria-label="Error"
-          data-testid="composed-error-block"
-        >
-          <h3 class="sec-title err-title">
-            <TorIcon
-              name="alert"
-              :size="13"
-            /> Error
-          </h3>
-          <div
-            v-if="doc.error?.message"
-            class="code-block"
-            data-testid="code-block"
-          >
-            <p class="code-label">
-              Error message
-            </p>
-            <PreactIsland
-              :comp="CodeViewer"
-              :island-props="{ code: doc.error.message }"
-            />
-          </div>
-          <div
-            v-if="doc.error?.trace"
-            class="code-block"
-            data-testid="code-block"
-          >
-            <p class="code-label">
-              Stack trace
-            </p>
-            <PreactIsland
-              :comp="CodeViewer"
-              :island-props="{ code: doc.error.trace }"
-            />
-          </div>
-        </section>
-
-        <!-- SETUP: beforeStages as a first-class section -->
+        <!-- the three stage groups: collapsible section headers over
+             Awesome-style step rows (attachments render inline) -->
         <section
           v-if="setupSteps.length"
-          class="sec"
+          class="sec steps-sec"
           aria-label="Set up"
           data-testid="composed-setup"
         >
-          <h3 class="sec-title">
-            Set up <span class="tor-nums sec-n">{{ stepCount(setupSteps) }}</span>
-          </h3>
-          <StepRows
-            :steps="setupSteps"
-            :testrun-id="testrunId"
-            :result-id="result.id"
-          />
+          <button
+            type="button"
+            class="steps-head"
+            :aria-expanded="setupOpen"
+            @click="setupOpen = !setupOpen"
+          >
+            <span
+              class="steps-caret"
+              aria-hidden="true"
+              :class="{ closed: !setupOpen }"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+              />
+            </span>
+            <PreactIsland
+              class="steps-head-icon"
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineTimeClockStopwatch, size: 's' }"
+            />
+            <span class="steps-title">Set up</span>
+            <span
+              class="steps-head-arrow"
+              aria-hidden="true"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+              />
+            </span>
+            <PreactIsland
+              :comp="Counter"
+              :island-props="{ count: stepCount(setupSteps), size: 's' }"
+            />
+          </button>
+          <div
+            v-if="setupOpen"
+            class="steps-body"
+          >
+            <StepRows
+              :steps="setupSteps"
+              :testrun-id="testrunId"
+              :result-id="result.id"
+            />
+          </div>
         </section>
 
-        <!-- the test body: recursive step rows -->
+        <!-- Test body: the "Test body" header appears only when there IS a
+             body — real steps, OR a failed test whose error stands in AS the
+             body (user round 9). When fixtures carry the run the section is
+             hidden; when the whole result is empty a centered empty state
+             stands alone BELOW, with no section header (Awesome's
+             TestStepsEmpty). -->
         <section
-          class="sec"
+          v-if="testSteps.length || (failed && (errorMessage || errorTrace))"
+          class="sec steps-sec"
           aria-label="Test steps"
           data-testid="composed-steps"
         >
-          <h3 class="sec-title">
-            Test body <span class="tor-nums sec-n">{{ stepCount(testSteps) }}</span>
-          </h3>
-          <StepRows
-            v-if="testSteps.length"
-            :steps="testSteps"
-            :testrun-id="testrunId"
-            :result-id="result.id"
-          />
-          <p
-            v-else
-            class="empty-note"
+          <button
+            type="button"
+            class="steps-head"
+            :aria-expanded="testOpen"
+            @click="testOpen = !testOpen"
           >
-            No test steps information available.
-          </p>
+            <span
+              class="steps-caret"
+              aria-hidden="true"
+              :class="{ closed: !testOpen }"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+              />
+            </span>
+            <PreactIsland
+              class="steps-head-icon"
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineHelpersPlayCircle, size: 's' }"
+            />
+            <span class="steps-title">Test body</span>
+            <span
+              class="steps-head-arrow"
+              aria-hidden="true"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+              />
+            </span>
+            <PreactIsland
+              v-if="testSteps.length"
+              :comp="Counter"
+              :island-props="{ count: stepCount(testSteps), size: 's' }"
+            />
+          </button>
+          <div
+            v-if="testOpen"
+            class="steps-body"
+          >
+            <StepRows
+              v-if="testSteps.length"
+              :steps="testSteps"
+              :testrun-id="testrunId"
+              :result-id="result.id"
+            />
+            <!-- Awesome's TestLevelErrorItem (user round 9: a failed test
+                 with no steps still shows Test body 1 — the error AS the
+                 body, amber-left block) -->
+            <div
+              v-else
+              class="body-error"
+              :class="`err-${doc.status}`"
+              data-testid="body-error"
+            >
+              <div class="body-error-head">
+                <PreactIsland
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: doc.status }"
+                />
+                <span class="body-error-name">{{ errorMessage || 'Error' }}</span>
+              </div>
+              <PreactIsland
+                v-if="errorTrace"
+                :comp="CodeViewer"
+                :island-props="traceIslandProps"
+              />
+            </div>
+          </div>
         </section>
 
-        <!-- TEARDOWN: afterStages as a first-class section -->
+        <!-- truly empty result (no steps anywhere, no error to stand in as
+             the body): Awesome's TestStepsEmpty — a big, centered message
+             with NO "Test body" section header above it -->
+        <div
+          v-else-if="!setupSteps.length && !teardownSteps.length"
+          class="steps-empty"
+          data-testid="composed-steps-empty"
+        >
+          <div class="steps-empty-wrapper">
+            <PreactIsland
+              class="steps-empty-icon"
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineDevCodeSquare, size: 'xl' }"
+            />
+            <span class="steps-empty-text">No test steps to display</span>
+          </div>
+        </div>
+
         <section
           v-if="teardownSteps.length"
-          class="sec"
+          class="sec steps-sec"
           aria-label="Tear down"
           data-testid="composed-teardown"
         >
-          <h3 class="sec-title">
-            Tear down <span class="tor-nums sec-n">{{ stepCount(teardownSteps) }}</span>
-          </h3>
-          <StepRows
-            :steps="teardownSteps"
-            :testrun-id="testrunId"
-            :result-id="result.id"
-          />
-        </section>
-
-        <!-- metrics sparkline slot (survives blob pruning) -->
-        <section
-          v-if="metricHistory.length"
-          class="sec"
-          aria-label="Metric history"
-          data-testid="composed-metrics"
-        >
-          <h3 class="sec-title">
-            Metrics <span class="tor-nums sec-n">{{ metricHistory.length }}</span>
-          </h3>
-          <div class="metrics-row">
-            <MetricSparkline
-              v-for="mh in metricHistory"
-              :key="mh.ref.name"
-              :name="mh.ref.name"
-              :unit="mh.ref.unit"
-              :points="mh.points"
-              :highlight-at="mh.highlightAt"
+          <button
+            type="button"
+            class="steps-head"
+            :aria-expanded="teardownOpen"
+            @click="teardownOpen = !teardownOpen"
+          >
+            <span
+              class="steps-caret"
+              aria-hidden="true"
+              :class="{ closed: !teardownOpen }"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+              />
+            </span>
+            <PreactIsland
+              class="steps-head-icon"
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineHelpersFlag, size: 's' }"
+            />
+            <span class="steps-title">Tear down</span>
+            <span
+              class="steps-head-arrow"
+              aria-hidden="true"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+              />
+            </span>
+            <PreactIsland
+              :comp="Counter"
+              :island-props="{ count: stepCount(teardownSteps), size: 's' }"
+            />
+          </button>
+          <div
+            v-if="teardownOpen"
+            class="steps-body"
+          >
+            <StepRows
+              :steps="teardownSteps"
+              :testrun-id="testrunId"
+              :result-id="result.id"
             />
           </div>
-          <router-link
-            class="metrics-open"
-            :to="{ name: 'case-metrics', params: { project: project, caseId: doc.testorama?.caseId ?? result.caseId } }"
-          >View full series →</router-link>
         </section>
+
+        <!-- NOTE (user call): NO metrics section on the Overview — the
+             Metrics TAB is the surface (attachment-driven custom metric
+             cards land later); the tab badge carries the count -->
       </div>
 
       <!-- HISTORY: the case's attempts across testruns (OURS) -->
@@ -682,10 +1245,16 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             class="row"
             :class="{ current: h.id === result.id }"
           >
-            <PreactIsland
-              :comp="StatusLabel"
-              :island-props="{ status: h.status, children: h.status }"
-            />
+            <span
+              class="row-icon"
+              :title="h.status"
+              :aria-label="h.status"
+            >
+              <PreactIsland
+                :comp="TreeItemIcon"
+                :island-props="{ status: h.status }"
+              />
+            </span>
             <span class="row-main">
               <router-link
                 v-if="h.testrun?.id && h.id !== result.id"
@@ -725,10 +1294,16 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :key="r.id"
             class="row"
           >
-            <PreactIsland
-              :comp="StatusLabel"
-              :island-props="{ status: r.status, children: r.status }"
-            />
+            <span
+              class="row-icon"
+              :title="r.status"
+              :aria-label="r.status"
+            >
+              <PreactIsland
+                :comp="TreeItemIcon"
+                :island-props="{ status: r.status }"
+              />
+            </span>
             <span class="row-main">{{ r.name || 'attempt' }}</span>
             <span class="row-meta tor-nums">{{ humanDuration(r.duration) }} · {{ relTime(r.start) }}</span>
           </li>
@@ -790,19 +1365,14 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           class="atts"
           data-testid="composed-attachments"
         >
-          <div
-            v-for="a in allAttachments"
+          <AttachmentChip
+            v-for="(a, i) in allAttachments"
             :key="a.link.id"
-            class="att-row"
-          >
-            <span class="att-origin">{{ a.origin }}</span>
-            <AttachmentChip
-              class="att-chip"
-              :testrun-id="testrunId"
-              :result-id="result.id"
-              :link="a.link"
-            />
-          </div>
+            :testrun-id="testrunId"
+            :result-id="result.id"
+            :link="a.link"
+            :index="i + 1"
+          />
         </div>
         <p
           v-else
@@ -816,11 +1386,12 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 </template>
 
 <style scoped>
+/* TrInfo parity: the info block sits above the tabs, the body flows
+ * beneath — sections separated by hairlines, generous padding like
+ * Awesome's 20px 24px. */
 .detail {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-4);
-  padding: var(--tor-space-4);
   min-width: 0;
 }
 .state {
@@ -849,51 +1420,290 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   color: var(--color-text-primary);
 }
 
-/* verdict header */
-.verdict {
+/* --- TrInfo: name, meta row, tabs -------------------------------------- */
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 20px 24px 0;
+  position: sticky;
+  top: 0;
+  background: var(--color-bg-primary);
+  z-index: 1;
+}
+.info-name {
+  min-width: 0;
+}
+/* S1: the fullname + pager row (measured: 32px, sans, gap 4, copy on
+ * hover like their fullname-copy) */
+.info-toprow {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--tor-space-3);
-  flex-wrap: wrap;
+  min-height: 32px;
   min-width: 0;
 }
-.verdict-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.verdict-badges {
+.info-fullname {
   display: inline-flex;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
 }
-.verdict-meta {
+.info-crumb-home {
+  flex: none;
+  display: inline-flex;
   color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-  margin-left: auto;
+}
+.info-crumb-home :deep(.preact-island),
+.info-crumb-home :deep(svg) {
+  display: inline-flex;
+}
+.info-crumb {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 500;
+}
+.info-crumb-sep {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.info-copy {
+  display: inline-flex;
+  border: 0;
+  background: none;
+  padding: 2px;
+  border-radius: 3px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+}
+.info-fullname:hover .info-copy {
+  opacity: 1;
+}
+.info-copy:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--color-focus-ring);
+}
+.info-copy :deep(.preact-island),
+.info-copy :deep(svg) {
+  display: inline-flex;
+}
+.info-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+.info-pager-btn {
+  border: 0;
+  background: none;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 16px;
+}
+.info-pager-btn:hover:not(:disabled) {
+  background: var(--color-row-bg-hover);
+  color: var(--color-text-primary);
+}
+.info-pager-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.info-pager-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+}
+.info-name :deep(h1),
+.info-name :deep(.preact-island) {
+  margin: 0;
+  /* user round 15: title ONE LINE — truncate with ellipsis like Awesome */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Awesome's .test-result-info-data: flex row, 12px gaps, left-border
+ * separators between items */
+/* measured against the Awesome pane (per-section sweep S2): row gap 12px,
+ * separators = border-left 1px + 12px LEFT pad on non-first items, no
+ * right padding — their exact rhythm */
+.info-data {
+  /* round 14 (dual-verifier): ONE compact line — their row never wraps */
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  min-width: 0;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+.info-data > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  min-width: 0;
+}
+.info-data > *:not(:first-child) {
+  border-left: 1px solid var(--color-border-default);
+  padding-left: 12px;
+}
+.info-duration {
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  font-size: var(--tor-text-sm);
+  cursor: default;
+}
+/* stage durations (user layout): dimmed, icon-led */
+.info-stage {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+/* TrSeverity parity: glyph + bold capitalized text, no box */
+.info-severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.info-severity-text {
+  font-weight: 600;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+/* prev-status dots — Awesome's TrPrevStatuses layout (flex items, 8px/2px
+ * connector in the padding gap), but CSS-circle dots instead of the
+ * lineShapesDotCircle icon: the icon's stroked circle sat radius-3 in a
+ * 24-unit viewBox, so the connector never reached it. Status-colored via
+ * currentColor; our one addition is the thicker ring on the current dot. */
+.info-history {
+  display: flex;
+  align-items: center;
+  /* CRITICAL: the parent .info-data > * rule applies gap: 6px — this
+   * adds 6px BETWEEN our dot items on top of the 8px padding, making
+   * the dot-to-dot distance 14px while the connector is only 8px.
+   * gap: 0 restores the connector to span the full gap. */
+  gap: 0;
+}
+.info-history-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.info-history-item:not(:first-child) {
+  padding-left: 8px;
+}
+/* the connector fills the padding gap exactly and TOUCHES both dots with
+ * zero gap: a plain border-radius dot fills its own box (unlike the
+ * lineShapesDotCircle icon, whose stroked circle sat radius-3 inside a
+ * 24-unit viewBox — ~6px of built-in padding each side that the line
+ * could never reach) */
+.info-history-item:not(:first-child):before {
+  content: '';
+  width: 8px;
+  position: absolute;
+  height: 2px;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  margin: auto;
+  background: var(--color-border-medium, var(--color-border-strong));
+}
+/* the dot: Awesome's lineShapesDotCircle look — an outer RING with a
+ * filled INNER DOT (radio-button), tinted by status via currentColor on
+ * the hist-status-* classes. A CSS circle has zero internal padding (the
+ * icon's stroked circle sat radius-3 in a 24-unit viewBox), so border-box
+ * makes the ring's outer edge exactly its box edge and the connector line
+ * meets it flush — no gap. */
+.info-history-dot {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* the inner filled dot */
+.info-history-dot::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* status colors via currentColor — the ring border inherits */
+.hist-status-passed {
+  color: var(--color-status-passed-chart, var(--color-status-passed-chart-fill));
+}
+.hist-status-failed {
+  color: var(--color-status-failed-chart, var(--color-status-failed-chart-fill));
+}
+.hist-status-broken {
+  color: var(--color-status-broken-chart, var(--color-status-broken-chart-fill));
+}
+.hist-status-skipped {
+  color: var(--color-status-skipped-chart, var(--color-status-skipped-chart-fill, var(--color-status-skipped-border)));
+}
+.hist-status-unknown {
+  color: var(--color-status-unknown-chart, var(--color-text-muted));
+}
+/* OUR addition: the current (latest) dot draws a THICKER ring (user call:
+ * "not active circle, just larger outer circle border width") */
+.info-history-item.current .info-history-dot {
+  border-width: 3px;
 }
 
 /* tab bar */
+/* tab bar — the overflow affordance must never grow a visible scrollbar
+   (user round 7: a small scrollbar appeared on the right) */
 .tabs {
   display: flex;
   gap: 2px;
-  border-bottom: 1px solid var(--color-border-subtle);
+  border-bottom: 1px solid var(--color-border-default);
   overflow-x: auto;
+  scrollbar-width: none;
   flex: none;
+  margin: 0 -24px;
+  padding: 0 24px;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: 0;
   background: none;
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-sm);
-  padding: 6px 12px;
+  padding: 8px 12px;
   cursor: pointer;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
+  margin-bottom: -1px;
 }
 .tab:hover {
   color: var(--color-text-primary);
-  background: var(--tor-chip-bg);
 }
 .tab[aria-selected='true'] {
   color: var(--color-intent-primary-text);
@@ -903,11 +1713,15 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
+.tab-label {
+  min-width: 0;
+}
 .tabpanel {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-4);
+  gap: 12px;
   min-width: 0;
+  padding: 12px 24px 24px;
 }
 
 /* sections */
@@ -924,50 +1738,196 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.err-title {
-  color: var(--color-status-failed-text);
-}
-.sec-n {
-  font-weight: 400;
 }
 .empty-note {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
+  padding: 12px 0;
 }
-
+/* Awesome's TestStepsEmpty: a tall, centered empty state — big muted icon
+ * over a single line, NO section header. Stands in when a result carries
+ * no steps or error at all. */
+.steps-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+}
+.steps-empty-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.steps-empty-icon {
+  display: inline-flex;
+  color: var(--color-text-muted);
+}
+.steps-empty-icon :deep(.preact-island),
+.steps-empty-icon :deep(svg) {
+  display: inline-flex;
+}
+.steps-empty-text {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
+}
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-/* code blocks (error message / trace / text attachments) */
-.code-block {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-canvas);
+/* the top error block (user round 7 redesign): ONE background — the
+ * status tint; message and trace render FLAT on it (Awesome's TrError
+ * has no inner boxes), compact paddings, the trace separated by its
+ * language header strip and capped near the fold */
+.err {
+  position: relative;
+  border-radius: 8px;
+  padding: 8px 8px 12px 16px; /* measured from the Awesome pane (S5) */
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
 }
-.code-label {
-  margin: 0;
-  padding: 4px var(--tor-space-3);
-  border-bottom: 1px solid var(--color-border-subtle);
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
+.err:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: 3px;
 }
-.code-block :deep(.preact-island pre) {
+.err-failed {
+  background: var(--color-status-failed-bg-subtle);
+}
+.err-failed:before {
+  background: var(--color-status-failed-chart-fill);
+}
+.err-broken {
+  background: var(--color-status-broken-bg-subtle);
+}
+.err-broken:before {
+  background: var(--color-status-broken-chart-fill);
+}
+.err :deep(.preact-island pre) {
   margin: 0;
-  padding: var(--tor-space-2) var(--tor-space-3);
-  max-height: 320px;
+  padding: 0;
+  max-height: 200px;
   overflow: auto;
   font-family: var(--tor-font-mono);
-  font-size: 12px;
+  font-size: 12px; /* measured: their message/trace is 12px mono */
+  /* ONE background: the tint (user round 7) — the prism pre's own slab
+   * goes transparent so message/trace render flat like Awesome */
+  background: transparent;
+}
+.err :deep(pre[class*='language-']),
+.err :deep(pre[class*='language-'] code) {
+  background: transparent;
+  color: var(--color-text-primary);
+}
+/* the header row: bold status-colored title + actions (TrError) */
+.err-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-2);
+  min-width: 0;
+}
+.err-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.err-head-actions :deep(.preact-island) {
+  display: inline-flex;
+}
+.err-title {
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  padding-left: 8px; /* measured: their header sits 8px off the accent bar */
+}
+.err-title-failed {
+  color: var(--color-status-failed-text);
+}
+.err-title-broken {
+  color: var(--color-status-broken-text);
+}
+/* the message IS the toggle (TrError): whole block clickable, no button
+ * chrome — it reads as the error text until you notice the cursor */
+.err-message {
+  display: block;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  min-width: 0;
+  border-radius: 4px;
+}
+.err-message:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.err-message {
+  position: relative;
+}
+.err-message:hover {
+  background: color-mix(in oklab, var(--color-bg-primary) 50%, transparent);
+}
+.err-message-hint {
+  position: absolute;
+  right: 8px;
+  top: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+  pointer-events: none;
+}
+.err-message:hover .err-message-hint {
+  opacity: 1;
+}
+.info-pager-btn :deep(.preact-island),
+.info-pager-btn :deep(svg) {
+  display: inline-flex;
+}
+/* the trace's language header strip: the separator (user round 7) —
+ * glyph + label + highlight/copy/expand actions, quiet, one line */
+.err-trace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.err-trace-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+}
+.err-trace-label {
+  font-size: var(--tor-text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.err-trace-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.err-trace-actions :deep(.preact-island) {
+  display: inline-flex;
 }
 .link-chip {
   padding: 2px 8px;
@@ -988,6 +1948,144 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 .link-chip.inert {
   color: var(--color-text-muted);
   cursor: default;
+}
+
+/* the stage-group section headers (TrSetup/TrTeardown dropdown parity) */
+.steps-sec {
+  gap: 4px;
+}
+.steps-head {
+  /* full-width hover/click + the hover arrow on the right (user round 12:
+   * same affordance as step rows) */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  padding: 6px 8px;
+  border-radius: var(--tor-radius-control);
+  font: inherit;
+  cursor: pointer;
+  width: 100%;
+  max-width: 100%;
+}
+.steps-head:hover {
+  background: var(--tor-chip-bg);
+}
+.steps-head:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.steps-caret {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-text-muted);
+}
+.steps-caret :deep(.preact-island),
+.steps-caret :deep(svg) {
+  display: inline-flex;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.steps-caret.closed :deep(svg) {
+  transform: rotate(-90deg);
+}
+/* the stage glyph (Awesome: stopwatch / play / flag) */
+.steps-head-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-text-muted);
+}
+.steps-head-icon :deep(.preact-island),
+.steps-head-icon :deep(svg) {
+  display: inline-flex;
+}
+.steps-head-arrow {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+}
+.steps-head:hover .steps-head-arrow,
+.steps-head:focus-visible .steps-head-arrow {
+  opacity: 1;
+}
+.steps-head-arrow :deep(.preact-island),
+.steps-head-arrow :deep(svg) {
+  display: inline-flex;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.steps-head[aria-expanded='false'] .steps-head-arrow :deep(svg) {
+  transform: rotate(-90deg);
+}
+
+.steps-title {
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+.steps-body {
+  min-width: 0;
+}
+/* the synthetic body-error step: Awesome's test-level error item — flat
+ * status-tinted block, left accent bar, icon + message head, trace below */
+.body-error {
+  position: relative;
+  border-radius: 6px;
+  padding: 6px 8px 8px 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.body-error:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: 3px;
+}
+.body-error.err-failed {
+  background: var(--color-status-failed-bg-subtle);
+}
+.body-error.err-failed:before {
+  background: var(--color-status-failed-chart-fill);
+}
+.body-error.err-broken {
+  background: var(--color-status-broken-bg-subtle);
+}
+.body-error.err-broken:before {
+  background: var(--color-status-broken-chart-fill);
+}
+.body-error-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.body-error-name {
+  font-family: var(--tor-font-mono);
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+.body-error :deep(.preact-island pre) {
+  margin: 0;
+  padding: 2px 6px;
+  max-height: 260px;
+  overflow: auto;
+  font-family: var(--tor-font-mono);
+  font-size: 13px;
+  background: transparent;
+}
+.body-error :deep(pre[class*='language-']),
+.body-error :deep(pre[class*='language-'] code) {
+  background: transparent;
+  color: var(--color-text-primary);
 }
 
 /* history chip bar (filter + dims context) */
@@ -1028,34 +2126,12 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 .atts {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-2);
-}
-.att-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--tor-space-2);
   min-width: 0;
 }
-.att-origin {
-  flex: none;
-  width: 58px;
-  margin-top: 3px;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-text-muted);
-  text-align: right;
-}
-.att-chip {
-  flex: 1;
-  min-width: 0;
+.atts > :deep(*) + :deep(*) {
+  border-top: 1px solid var(--color-border-subtle);
 }
 
-.metrics-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--tor-space-3);
-}
 .metrics-open {
   align-self: flex-start;
   font-size: var(--tor-text-xs);

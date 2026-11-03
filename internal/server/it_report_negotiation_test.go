@@ -84,8 +84,12 @@ func TestReportSnapshotNegotiation(t *testing.T) {
 	if status != 200 || !strings.Contains(string(body), "window.allureReportOptions") {
 		t.Fatalf("vendored shell: status=%d", status)
 	}
-	if !strings.Contains(string(body), "__testoramaMetrics") {
-		t.Error("metric-s2 augmentation hook missing from the vendored shell")
+	// The metric-s2 augmentation hook was RETIRED (user call, web parity
+	// round): the vendored pane renders its own report, no injected
+	// metric cards — the per-result `testorama` annotation still ships
+	// in the data files for the composed pane.
+	if strings.Contains(string(body), "__testoramaMetrics") {
+		t.Error("retired metric augmentation hook still present in the vendored shell")
 	}
 	if !strings.Contains(hdr.Get("Content-Security-Policy"), "nonce-") {
 		t.Error("shell CSP nonce missing")

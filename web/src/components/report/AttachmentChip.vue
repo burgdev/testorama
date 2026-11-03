@@ -18,26 +18,30 @@
  * against @allurereport/core-api + web-commons — first cut is the plain
  * typed preview (decision recorded in tasks.md).
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { h as ph } from 'preact'
 import { apiBlob } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Tag } from '@allurereport/web-components/core'
+import { allureIcons, IconButton, SvgIcon } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
-import TorIcon from '@/components/TorIcon.vue'
-import { compact } from '@/lib/format'
-
-const props = defineProps<{
-  testrunId: string
-  resultId: string
-  link: ViewerAttachmentLink
-}>()
+import { humanBytes } from '@/lib/format'
+const props = withDefaults(
+  defineProps<{
+    testrunId: string
+    resultId: string
+    link: ViewerAttachmentLink
+    /** 1-based row index (the vendored pane numbers every attachment) */
+    index?: number
+  }>(),
+  { index: undefined },
+)
 
 const href = computed(() => attachmentUrl(props.testrunId, props.resultId, props.link.id))
 const name = computed(() => props.link.name || props.link.originalFileName || 'attachment')
 
-type Kind = 'image' | 'video' | 'text' | 'download' | 'missed'
+type Kind = 'image' | 'video' | 'csv' | 'html' | 'text' | 'download' | 'missed'
 const MIME_RE = /^([a-z0-9.+-]+)\/([a-z0-9.+-]+)$/i
 
 function classify(ct: string, fileName: string): Kind {
@@ -46,15 +50,22 @@ function classify(ct: string, fileName: string): Kind {
     return 'image'
   }
   if (m === 'video/mp4' || m === 'video/webm') return 'video'
-  // the server normalizes HTML/SVG/XHTML to text/plain — they are TEXT
-  // here by construction, never markup.
+  // rendered-view kinds (user round 7): CSV gets a TABLE, HTML a sandboxed
+  // preview — both with a source(code) switch; everything text-ish stays
+  // code-only.
+  if (m === 'text/csv') return 'csv'
+  if (m === 'text/html') return 'html'
+  // the server normalizes SVG/XHTML to text/plain — they are TEXT here
+  // by construction, never markup.
   if (m.startsWith('text/') || m === 'application/json' || m.endsWith('+json') ||
       m.endsWith('+xml') || m.endsWith('+yaml') || m === 'application/yaml') return 'text'
   // unknown declaration: fall back to the NAME like the server does, but
   // only into the text bucket (extensions the server itself would serve
   // as text); anything ambiguous downloads — inert beats clever.
   if (!m || !MIME_RE.test(m)) {
-    if (/\.(txt|log|json|xml|yaml|yml|csv|md|env|ini|cfg|conf)$/i.test(fileName)) return 'text'
+    if (/\.(csv|tsv)$/i.test(fileName)) return 'csv'
+    if (/\.x?html?$/i.test(fileName)) return 'html'
+    if (/\.(txt|log|json|xml|yaml|yml|md|env|ini|cfg|conf)$/i.test(fileName)) return 'text'
     return 'download'
   }
   return 'download'
@@ -66,6 +77,54 @@ const open = ref(false)
 const text = ref('')
 const textError = ref('')
 let seq = 0
+
+/** rendered-view vs source for the kinds that HAVE a rendered view
+ * (user round 7: the source button only exists when there's a source —
+ * csv table / html preview / md render); default = the rendered view */
+const RENDERED_KINDS = new Set(['csv', 'html'])
+const sourceMode = ref(false)
+
+/** CSV → rows for the table view (RFC-4180-ish: quotes, doubled quotes;
+ * capped — a huge CSV stays download-only like text) */
+const CSV_ROW_CAP = 500
+const csvRows = computed<string[][]>(() => {
+  if (kind.value !== 'csv' || !text.value) return []
+  const rows: string[][] = []
+  let row: string[] = []
+  let field = ''
+  let inQuotes = false
+  const src = text.value
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!
+    if (inQuotes) {
+      if (c === '"') {
+        if (src[i + 1] === '"') {
+          field += '"'
+          i++
+        } else inQuotes = false
+      } else field += c
+      continue
+    }
+    if (c === '"' && field === '') inQuotes = true
+    else if (c === ',') {
+      row.push(field)
+      field = ''
+    } else if (c === '\n' || (c === '\r' && src[i + 1] === '\n')) {
+      if (c === '\r') i++
+      row.push(field)
+      rows.push(row)
+      row = []
+      field = ''
+      if (rows.length > CSV_ROW_CAP) break
+    } else field += c
+  }
+  if (field || row.length) {
+    row.push(field)
+    rows.push(row)
+  }
+  return rows.filter((r) => !(r.length === 1 && r[0] === ''))
+})
+const csvTruncated = computed(() => kind.value === 'csv' && csvRows.value.length >= CSV_ROW_CAP)
 
 /** review F1: cap inline text previews — a huge log must not be fully
  *  downloaded into a CodeViewer; past the cap the chip is download-only. */
@@ -129,34 +188,189 @@ async function loadText() {
 
 function toggle() {
   open.value = !open.value
-  if (open.value && kind.value === 'text' && !tooBigForInline.value && !text.value && !textError.value) void loadText()
+  if (open.value && ['text', 'csv', 'html'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
   if (open.value && (kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) {
     void loadObjectUrl()
   }
 }
+
+/** does this kind have a rendered (non-code) view? drives the source
+ * toggle's existence (user round 7) */
+const hasRenderedView = computed(() => RENDERED_KINDS.has(kind.value))
+
+/** syntax toggle visibility (user round 18): ONLY when prism detected
+ * a language AND the kind benefits. Plain .txt → never. json → always.
+ * csv/html → only in source mode. */
+const showSyntaxToggle = computed(() => {
+  if (!prismLang.value || tooBigForInline.value) return false
+  if (kind.value === 'text') return true // json, python, etc
+  if (kind.value === 'html' && sourceMode.value) return true // markup
+  if (kind.value === 'csv' && sourceMode.value) return true // csv source
+  return false
+})
+
+/** fullscreen preview (Awesome's expandAttachment → modal): opens the
+ *  body-level overlay; materializes the same preview the inline toggle
+ *  uses (text fetch / object URL) at full size */
+const fullscreen = ref(false)
+const expandBtn = ref<HTMLSpanElement | null>(null)
+function openFullscreen() {
+  fullscreen.value = true
+  if (kind.value === 'text' && !tooBigForInline.value && !text.value && !textError.value) void loadText()
+  if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) void loadObjectUrl()
+}
+function closeFullscreen() {
+  fullscreen.value = false
+  expandBtn.value?.querySelector('button')?.focus()
+}
+function onFullscreenKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && fullscreen.value) closeFullscreen()
+}
+onMounted(() => window.addEventListener('keydown', onFullscreenKey))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onFullscreenKey)
+  revokeObjectUrl()
+})
+
+/** syntax-highlight switch (Awesome's highlightCode toggle): text kinds
+ *  render prism-highlighted by default; off = plain source text */
+const highlight = ref(true)
+
 watch(href, () => {
   open.value = false
+  fullscreen.value = false
   text.value = ''
   textError.value = ''
   revokeObjectUrl()
 })
-onBeforeUnmount(revokeObjectUrl)
 
 const icon = computed(() => {
   switch (kind.value) {
-    case 'image': return 'image'
-    case 'video': return 'play'
-    case 'text': return 'file'
-    case 'missed': return 'bell-off'
-    default: return 'download'
+    case 'image': return allureIcons.lineImagesImage
+    case 'video': return allureIcons.lineHelpersPlayCircle
+    case 'text': return allureIcons.lineFilesFile2
+    case 'missed': return allureIcons.lineGeneralXCircle
+    default: return allureIcons.lineGeneralDownloadCloud
   }
 })
 
-/** compact byte count (KiB-scale fits a chip; format.ts has no bytes helper) */
-const sizeText = computed(() => {
-  const n = props.link.contentLength ?? 0
-  return n > 0 ? `${compact(n)}B` : ''
+// --- syntax highlighting (web-awesome's AttachmentCode language map,
+// mirrored — the package does not export it; prism-global (loaded by the
+// CodeViewer chunk) registers exactly these languages) ---
+const LANG_BY_EXT: Record<string, string> = {
+  json: 'json', csv: 'csv', md: 'markdown', xml: 'markup', html: 'markup',
+  htm: 'markup', js: 'javascript', mjs: 'javascript', ts: 'typescript',
+  py: 'python', yml: 'yaml', yaml: 'yaml', css: 'css', java: 'java',
+}
+const LANG_BY_MIME: Record<string, string> = {
+  'application/json': 'json', 'text/json': 'json',
+  'text/csv': 'csv', 'text/markdown': 'markdown',
+  'text/html': 'markup', 'application/xml': 'markup', 'text/xml': 'markup',
+  'text/css': 'css',
+  'text/javascript': 'javascript', 'application/javascript': 'javascript',
+  'text/typescript': 'typescript', 'application/typescript': 'typescript',
+  'text/python': 'python', 'text/x-python': 'python',
+}
+
+/** the prism language for this attachment ('' → plain text). CodeViewer
+ *  hardcodes language-text on its <pre>, but prism's getLanguage checks
+ *  the <code> element's OWN class first — a vnode child carrying
+ *  language-<lang> wins the highlight. */
+const prismLang = computed(() => {
+  // text AND html-in-source-mode get language detection (user round 19:
+  // html raw mode should highlight as markup)
+  if (kind.value !== 'text' && !(kind.value === 'html' && sourceMode.value)) return ''
+  if (kind.value === 'html') return 'markup'
+  const name = props.link.name || props.link.originalFileName || ''
+  const ext = (props.link.ext || '').replace('.', '').toLowerCase()
+  const byName = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
+  const mime = (props.link.contentType || '').toLowerCase()
+  if (byName && LANG_BY_EXT[byName]) return LANG_BY_EXT[byName]!
+  if (ext && LANG_BY_EXT[ext]) return LANG_BY_EXT[ext]!
+  if (mime.endsWith('+json')) return 'json'
+  if (LANG_BY_MIME[mime]) return LANG_BY_MIME[mime]!
+  return ''
 })
+
+/** CodeViewer island props: the code vnode carries the language class so
+ *  prism (highlightAll on the component's mount) highlights it; the
+ *  highlight switch falls back to plain text (Awesome's highlightCode). */
+const codeIslandProps = computed(() => ({
+  children: ph(
+    'code',
+    { class: highlight.value && prismLang.value ? `language-${prismLang.value}` : 'language-text' },
+    text.value,
+  ),
+}))
+
+/** the source-view island props, VIEW-AWARE: text kinds highlight their
+ * detected language on the raw bytes; html SOURCE renders prettyfied
+ * markup (raw when the highlight switch is off); csv source highlights
+ * the raw csv */
+const sourceIslandProps = computed(() => {
+  if (kind.value === 'html') {
+    const body = highlight.value ? prettyHtml(text.value) : text.value
+    const lang = highlight.value ? 'markup' : 'text'
+    return { children: ph('code', { class: `language-${lang}` }, body) }
+  }
+  return codeIslandProps.value
+})
+
+/** the mime type badge (Awesome shows it beside every attachment) */
+const mime = computed(() => (props.link.contentType || '').trim())
+
+/** human-readable size — binary units like Awesome's filesize(base:2) */
+const sizeText = computed(() =>
+  kind.value === 'missed' ? '-' : humanBytes(props.link.contentLength ?? 0),
+)
+
+/** themed srcdoc: unstyled HTML gets base typography in OUR theme — a
+ * raw white default reads wrong in dark (user round 9). Colors are
+ * literals: a sandboxed srcdoc iframe cannot see the parent's CSS vars,
+ * so the palette is picked per the CURRENT theme at build time. */
+const htmlSrcDoc = computed(() => {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark'
+  const palette = dark
+    ? 'body{background:#141b1b;color:#e8eeed}a{color:#27ca85}'
+    : 'body{background:#ffffff;color:#1f2a33}a{color:#046c73}'
+  const base =
+    "body{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:13px;line-height:1.5;padding:10px 12px;margin:0}" +
+    'h1,h2,h3,h4{margin:.4em 0 .3em;line-height:1.25}' +
+    'h1{font-size:1.5em}h2{font-size:1.3em}h3{font-size:1.15em}h4{font-size:1em}' +
+    "code,pre{font-family:'JetBrains Mono',monospace;font-size:12px}" +
+    'table{border-collapse:collapse}td,th{border:1px solid currentColor;padding:2px 8px}'
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${palette}${base}</style></head><body>${text.value}</body></html>`
+})
+
+/** pretty-printed HTML source (user round 9: raw AND prettyfied): a
+ * conservative re-indenter — tokenize tags/comments/text, track depth;
+ * any structural surprise (unclosed guess) returns the original bytes. */
+function prettyHtml(src: string): string {
+  const tokens = src.match(/<!--[\s\S]*?-->|<[^>]+>|[^<]+/g)
+  if (!tokens) return src
+  const out: string[] = []
+  let depth = 0
+  for (const t of tokens) {
+    if (/^<!--/.test(t)) {
+      out.push('  '.repeat(depth) + t.trim())
+      continue
+    }
+    if (/^<\/\w/.test(t)) {
+      depth = Math.max(0, depth - 1)
+      out.push('  '.repeat(depth) + t.trim())
+      continue
+    }
+    if (/^<\w/.test(t)) {
+      out.push('  '.repeat(depth) + t.trim())
+      if (!/\/>$/.test(t) && !/^<(?:br|img|input|hr|meta|link)\b/i.test(t)) depth++
+      continue
+    }
+    const txt = t.trim()
+    if (txt) out.push('  '.repeat(depth) + txt)
+  }
+  const pretty = out.join('\n')
+  return pretty.length > src.length * 3 ? src : pretty
+}
 </script>
 
 <template>
@@ -165,71 +379,144 @@ const sizeText = computed(() => {
     :class="kind"
     :data-att-kind="kind"
   >
-    <!-- download-kind: authenticated fetch -> objectURL (review F2: bare
-         hrefs carry no Bearer and 401 in keyed mode) -->
-    <button
-      v-if="kind === 'download'"
-      class="att-chip"
-      type="button"
-      :title="`Download ${name} (${sizeText || 'size unknown'})`"
-      data-testid="att-download"
-      @click="download"
+    <!-- the row: [main button: icon+name] [mime] [size] [actions]. The
+         actions are SIBLINGS of the main button — never nested buttons.
+         download-kind: the main button downloads (authenticated fetch →
+         objectURL — review F2: bare hrefs carry no Bearer in keyed mode);
+         preview kinds: it toggles the inline preview. -->
+    <div
+      class="att-row"
+      :class="{ missed: kind === 'missed' }"
     >
-      <TorIcon
-        :name="icon"
-        :size="12"
-      />
-      <PreactIsland
-        :comp="Tag"
-        :island-props="{ skin: 'secondary', children: name }"
-      />
-    </button>
+      <button
+        v-if="kind === 'download'"
+        class="att-main"
+        type="button"
+        :title="`Download ${name} (${sizeText})`"
+        data-testid="att-download"
+        @click="download"
+      >
+        <span
+          v-if="index"
+          class="att-index tor-nums"
+        >{{ index }}</span>
+        <PreactIsland
+          class="att-icon"
+          :comp="SvgIcon"
+          :island-props="{ id: icon, size: 's' }"
+        />
+        <span class="att-name">{{ name }}</span>
+      </button>
 
-    <!-- missed: inert chip — the blob is pruned, never fabricated -->
-    <span
-      v-else-if="kind === 'missed'"
-      class="att-chip missed"
-      :title="`Attachment pruned from storage (${name})`"
-    >
-      <TorIcon
-        :name="icon"
-        :size="12"
-      />
-      <PreactIsland
-        :comp="Tag"
-        :island-props="{ skin: 'neutral', children: name }"
-      />
-      <span class="att-flag">pruned</span>
-    </span>
-
-    <!-- preview kinds: toggle the inline preview -->
-    <button
-      v-else
-      class="att-chip"
-      type="button"
-      :aria-expanded="open"
-      :data-testid="`att-chip-${kind}`"
-      @click="toggle"
-    >
-      <TorIcon
-        :name="icon"
-        :size="12"
-      />
-      <PreactIsland
-        :comp="Tag"
-        :island-props="{ skin: kind === 'text' ? 'neutral' : 'secondary', children: name }"
-      />
       <span
-        v-if="sizeText"
+        v-else-if="kind === 'missed'"
+        class="att-main missed"
+        :title="`Attachment pruned from storage (${name})`"
+      >
+        <PreactIsland
+          class="att-icon"
+          :comp="SvgIcon"
+          :island-props="{ id: icon, size: 's' }"
+        />
+        <span class="att-name">{{ name }}</span>
+        <span class="att-flag">pruned</span>
+      </span>
+
+      <button
+        v-else
+        class="att-main"
+        type="button"
+        :aria-expanded="open"
+        :data-testid="`att-chip-${kind}`"
+        @click="toggle"
+      >
+        <span
+          v-if="index"
+          class="att-index tor-nums"
+        >{{ index }}</span>
+        <!-- the expand caret: the SAME chevron the step rows use (user
+             round 12) -->
+        <span
+          class="att-caret"
+          aria-hidden="true"
+          :class="{ open }"
+        >
+          <PreactIsland
+            :comp="SvgIcon"
+            :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
+          />
+        </span>
+        <PreactIsland
+          class="att-icon"
+          :comp="SvgIcon"
+          :island-props="{ id: icon, size: 's' }"
+        />
+        <span class="att-name">{{ name }}</span>
+      </button>
+
+      <!-- the info column: mime + human size (Awesome's TrAttachmentInfo) -->
+      <span
+        v-if="mime"
+        class="att-mime"
+        data-testid="att-mime"
+      >{{ mime }}</span>
+      <span
         class="att-size tor-nums"
+        data-testid="att-size"
       >{{ sizeText }}</span>
-      <TorIcon
-        :name="'chevron-right'"
-        :size="11"
-        class="att-caret"
-        :class="{ open }"
-      />
-    </button>
+
+      <!-- the actions (Awesome's item-buttons): syntax switch, fullscreen,
+           download -->
+      <span
+        v-if="kind !== 'missed'"
+        class="att-actions"
+      >
+        <!-- preview/source toggle (user round 15): eye icon for the
+             rendered view (default), code symbol for raw — same slot,
+             they swap. ONLY for kinds WITH a rendered view (csv table,
+             html preview). text/json/image show nothing here. -->
+        <span
+          v-if="hasRenderedView && !tooBigForInline"
+          :title="sourceMode ? 'Rendered view' : 'Source code'"
+        >
+          <PreactIsland
+            :comp="IconButton"
+            :island-props="{ icon: sourceMode ? allureIcons.lineGeneralEye : allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
+          />
+        </span>
+        <!-- syntax on/off (user round 18): ONLY when a language was
+             detected (json, python, etc). Plain .txt → nothing. csv/html
+             → only in source mode. -->
+        <span
+          v-if="showSyntaxToggle"
+          :title="highlight ? `${prismLang} highlighted — click for plain text` : 'Plain text — click for syntax highlighting'"
+        >
+          <PreactIsland
+            :comp="IconButton"
+            :island-props="{ icon: highlight ? allureIcons.lineDevCodeSquare : allureIcons.lineGeneralEqual, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
+          />
+        </span>
+        <span
+          v-if="kind !== 'download'"
+          ref="expandBtn"
+          :title="`Open ${name} fullscreen`"
+        >
+          <PreactIsland
+            :comp="IconButton"
+            :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', onClick: openFullscreen }"
+          />
+        </span>
+        <span
+          v-if="kind !== 'download'"
+          :title="`Download ${name} (${sizeText})`"
+        >
+          <PreactIsland
+            :comp="IconButton"
+            :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', onClick: download }"
+          />
+        </span>
+      </span>
+    </div>
 
     <!-- the inline preview (the original bug: this now works) -->
     <div
@@ -278,7 +565,79 @@ const sizeText = computed(() => {
       />
     </div>
     <div
-      v-else-if="open && kind === 'text'"
+      v-else-if="open && kind === 'csv' && !sourceMode"
+      class="att-preview att-preview-table"
+      data-testid="att-preview-csv"
+    >
+      <p
+        v-if="textError"
+        class="att-text-err"
+        role="alert"
+      >
+        Failed to load attachment: {{ textError }}
+      </p>
+      <p
+        v-else-if="tooBigForInline"
+        class="att-text-err"
+      >
+        {{ sizeText }} is too large for inline preview — use the download button.
+      </p>
+      <table
+        v-else-if="csvRows.length"
+        class="att-table"
+      >
+        <tbody>
+          <tr
+            v-for="(r, ri) in csvRows"
+            :key="ri"
+            :class="{ head: ri === 0 }"
+          >
+            <td
+              v-for="(cell, ci) in r"
+              :key="ci"
+            >
+              {{ cell }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p
+        v-if="csvTruncated"
+        class="att-table-cap tor-nums"
+      >
+        showing the first {{ CSV_ROW_CAP }} rows — download for the full file
+      </p>
+    </div>
+    <div
+      v-else-if="open && kind === 'html' && !sourceMode"
+      class="att-preview att-preview-html"
+      data-testid="att-preview-html"
+    >
+      <p
+        v-if="textError"
+        class="att-text-err"
+        role="alert"
+      >
+        Failed to load attachment: {{ textError }}
+      </p>
+      <p
+        v-else-if="tooBigForInline"
+        class="att-text-err"
+      >
+        {{ sizeText }} is too large for inline preview — use the download button.
+      </p>
+      <!-- sandbox with NO allow-* flags: no scripts, no same-origin, no
+           navigation — inert by construction while still rendering -->
+      <iframe
+        v-else-if="text"
+        :srcdoc="htmlSrcDoc"
+        sandbox=""
+        :title="name"
+        class="att-html-frame"
+      />
+    </div>
+    <div
+      v-else-if="open && (kind === 'text' || sourceMode)"
       class="att-preview"
       data-testid="att-preview-text"
     >
@@ -300,10 +659,143 @@ const sizeText = computed(() => {
       </p>
       <PreactIsland
         v-else-if="text"
+        :key="`code-${highlight}-${sourceMode}`"
         :comp="CodeViewer"
-        :island-props="{ code: text }"
+        :island-props="sourceIslandProps"
       />
     </div>
+
+    <!-- the fullscreen preview (Awesome's expandAttachment → modal):
+         body-level overlay, Esc/backdrop/✕ close, focus returns to the
+         expand button -->
+    <Teleport to="body">
+      <div
+        v-if="fullscreen"
+        class="att-modal"
+        data-testid="att-modal"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="name"
+        @click.self="closeFullscreen"
+      >
+        <div class="att-modal-panel">
+          <header class="att-modal-head">
+            <PreactIsland
+              class="att-icon"
+              :comp="SvgIcon"
+              :island-props="{ id: icon, size: 's' }"
+            />
+            <span class="att-modal-name">{{ name }}</span>
+            <span
+              v-if="mime"
+              class="att-mime"
+            >{{ mime }}</span>
+            <span class="att-size tor-nums">{{ sizeText }}</span>
+            <span class="att-modal-actions">
+              <span
+                v-if="hasRenderedView && !tooBigForInline"
+                :title="sourceMode ? 'Rendered view' : 'Source code'"
+              >
+                <PreactIsland
+                  :comp="IconButton"
+                  :island-props="{ icon: sourceMode ? allureIcons.lineGeneralEye : allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', onClick: () => (sourceMode = !sourceMode) }"
+                />
+              </span>
+              <span
+                v-if="showSyntaxToggle"
+                :title="highlight ? `${prismLang} highlighted — click for plain text` : 'Plain text — click for syntax highlighting'"
+              >
+                <PreactIsland
+                  :comp="IconButton"
+                  :island-props="{ icon: highlight ? allureIcons.lineDevCodeSquare : allureIcons.lineGeneralEqual, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
+                />
+              </span>
+              <span :title="`Download ${name}`">
+                <PreactIsland
+                  :comp="IconButton"
+                  :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', onClick: download }"
+                />
+              </span>
+              <span title="Close (Esc)">
+                <PreactIsland
+                  :comp="IconButton"
+                  :island-props="{ icon: allureIcons.lineGeneralXClose, style: 'ghost', size: 's', iconSize: 's', onClick: closeFullscreen }"
+                />
+              </span>
+            </span>
+          </header>
+          <div class="att-modal-body">
+            <p
+              v-if="textError"
+              class="att-text-err"
+              role="alert"
+            >
+              Failed to load attachment: {{ textError }}
+            </p>
+            <img
+              v-else-if="kind === 'image' && objectUrl"
+              :src="objectUrl"
+              :alt="name"
+            >
+            <video
+              v-else-if="kind === 'video' && objectUrl"
+              :src="objectUrl"
+              controls
+              preload="metadata"
+            />
+            <p
+              v-else-if="tooBigForInline"
+              class="att-text-err"
+            >
+              {{ sizeText }} is too large for preview — use the download button.
+            </p>
+            <!-- csv: the TABLE in the dialog too (unless source mode) -->
+            <table
+              v-else-if="kind === 'csv' && !sourceMode && csvRows.length"
+              class="att-table att-modal-table"
+            >
+              <tbody>
+                <tr
+                  v-for="(r, ri) in csvRows"
+                  :key="ri"
+                  :class="{ head: ri === 0 }"
+                >
+                  <td
+                    v-for="(cell, ci) in r"
+                    :key="ci"
+                  >
+                    {{ cell }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <!-- html: the sandboxed RENDER in the dialog too -->
+            <iframe
+              v-else-if="kind === 'html' && !sourceMode && text"
+              :srcdoc="htmlSrcDoc"
+              sandbox=""
+              :title="name"
+              class="att-html-frame att-modal-html"
+            />
+            <div
+              v-else-if="text"
+              class="att-modal-code-wrap"
+            >
+              <PreactIsland
+                :key="`modal-code-${highlight}-${sourceMode}`"
+                class="att-modal-code"
+                :comp="CodeViewer"
+                :island-props="sourceIslandProps"
+              />
+            </div>
+            <span
+              v-else
+              class="att-loading"
+            >loading…</span>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -311,65 +803,147 @@ const sizeText = computed(() => {
 .att {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   min-width: 0;
 }
-.att-chip {
-  display: inline-flex;
+/* Awesome's TrAttachment row: full-width, icon + name + right meta,
+ * hairline-separated, 32px tall, hover bg */
+.att-row {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  max-width: 100%;
-  padding: 2px 4px;
-  border: 1px solid transparent;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 2px 8px 2px 6px;
   border-radius: var(--tor-radius-control);
+  font-size: var(--tor-text-xs);
+}
+.att-row:hover {
+  background: var(--color-row-bg-hover);
+}
+.att-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  border: 0;
   background: none;
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: var(--tor-text-xs);
   cursor: pointer;
-  text-decoration: none;
+  text-align: left;
+  padding: 2px 0;
 }
-a.att-chip:hover,
-button.att-chip:hover {
-  border-color: var(--color-border-default);
-  background: var(--tor-chip-bg);
-}
-button.att-chip:focus-visible,
-a.att-chip:focus-visible {
+.att-main:focus-visible {
   outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
-.att-chip .preact-island {
-  min-width: 0;
-  max-width: 100%;
+.att-main.missed {
+  cursor: default;
+  color: var(--color-text-muted);
+}
+.att-mime {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 12px; /* measured */
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 18ch;
 }
-.att-size {
+.att-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  /* common right edge for 2- and 3-icon clusters (opus #6) */
+  margin-left: auto;
+}
+.att-actions :deep(.preact-island) {
+  display: inline-flex;
+}
+.att-row:focus-within {
+  outline: none;
+}
+.att-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  width: 18px;
+  height: 18px;
   color: var(--color-text-muted);
+  overflow: visible;
+}
+.att-icon :deep(.preact-island),
+.att-icon :deep(svg) {
+  display: inline-flex;
+}
+.att-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--tor-text-sm); /* measured: 14px sans, not mono */
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
+.att-size {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 12px; /* measured */
+  white-space: nowrap;
+}
+/* the 1-based index prefix (measured: 12px, ~60% opacity) */
+.att-index {
+  flex: none;
+  width: 16px;
+  text-align: right;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
 .att-flag {
+  flex: none;
   color: var(--color-text-muted);
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 .att-caret {
-  transition: transform 120ms ease;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--color-text-muted);
 }
-.att-caret.open {
-  transform: rotate(90deg);
+.att-caret :deep(.preact-island),
+.att-caret :deep(svg) {
+  display: inline-flex;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }
+.att-caret:not(.open) :deep(svg) {
+  transform: rotate(-90deg);
+}
+/* the inline preview: flush with the row's content edge, full pane width
+ * (opus #3: the inset floating block read as disconnected) */
 .att-preview {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-canvas);
-  padding: var(--tor-space-2);
+  /* user round 12: content starts below the title (no indent), lighter
+   * bg, tighter margin — Awesome's attachment content box */
+  border-top: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+  padding: 2px 4px;
   overflow-x: auto;
   max-width: 100%;
+}
+/* ONE background (user round 9: the raised slab read as a thick border):
+ * the pre renders transparent ON the preview strip */
+
+.att-preview :deep(pre[class*='language-']),
+.att-preview :deep(pre[class*='language-'] code) {
+  background: transparent;
+  color: var(--color-text-primary);
 }
 .att-preview img,
 .att-preview video {
@@ -387,5 +961,146 @@ a.att-chip:focus-visible {
   margin: 0;
   color: var(--color-status-failed-text);
   font-size: var(--tor-text-xs);
+}
+
+/* the fullscreen overlay: body-level fixed (Teleported), outside every
+ * scrolling pane — the dialog pattern ReportDialog established */
+.att-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--tor-space-6);
+  background: color-mix(in oklab, var(--color-bg-canvas) 72%, transparent);
+  backdrop-filter: blur(2px);
+}
+.att-modal-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 94vw);
+  max-height: 92dvh;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+  box-shadow: var(--tor-shadow-overlay, 0 12px 40px rgb(0 0 0 / 0.24));
+  overflow: hidden;
+}
+.att-modal-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+  min-width: 0;
+}
+.att-modal-name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--tor-font-mono);
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.att-modal-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.att-modal-actions :deep(.preact-island) {
+  display: inline-flex;
+}
+.att-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--tor-space-3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.att-modal-body img,
+.att-modal-body video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.att-modal-table {
+  align-self: stretch;
+}
+.att-modal-html {
+  flex: 1;
+  min-height: 60vh;
+}
+.att-modal-code-wrap {
+  align-self: stretch;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.att-modal-code {
+  align-self: stretch;
+  min-width: 0;
+}
+.att-modal-code :deep(pre) {
+  margin: 0;
+  max-height: none;
+}
+.att-loading {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+/* CSV table view (Awesome's AttachmentTable look): sticky head row,
+ * zebra-free, hairline grid, mono cells */
+.att-preview-table {
+  padding: var(--tor-space-2);
+}
+.att-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--tor-font-mono);
+  font-size: 12px;
+}
+.att-table td {
+  border: 1px solid var(--color-border-subtle);
+  padding: 3px 8px;
+  color: var(--color-text-primary);
+  text-align: left;
+  white-space: nowrap;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.att-table tr.head td {
+  background: var(--color-bg-raised);
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+}
+.att-table-cap {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+/* HTML preview: a fixed-height sandboxed frame */
+.att-preview-html {
+  padding: var(--tor-space-2);
+}
+.att-html-frame {
+  width: 100%;
+  min-height: 240px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 4px;
+  background: #fff;
+  display: block;
 }
 </style>

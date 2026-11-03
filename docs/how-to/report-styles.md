@@ -22,8 +22,10 @@ Both styles share one synthesized dataset: data files
 (`widgets/*.json`, `data/test-results/*.json`, `data/attachments/*`)
 answer identically — bytes and ETag — under either style prefix, and the
 awesome style keeps the `?dims=` filtered synthesis
-([results-tree how-to](results-tree.md)) and the metric
-augmentation hook unchanged.
+([results-tree how-to](results-tree.md)). The metric augmentation hook
+was RETIRED (user call, web parity round): the vendored pane renders
+its own report, no injected metric cards — the per-result `testorama`
+annotation still ships in the data files for the composed pane.
 
 Unknown styles 404 rather than falling back onto a default: a typo'd
 style should be discoverable, and future styles (`table`, `agent`, …)
@@ -106,18 +108,27 @@ demo result.
 
 ## The compare page (dev-only)
 
-`/testruns/{id}/report/compare-awesome-testorama/` renders the two
-styles side-by-side on one shared `#rid` — functional parity, not pixel
-parity. It is a development tool (not part of product navigation):
-trivially removable, two frames and a header.
+`/testruns/{id}/report/compare-awesome-testorama/` is the fullscreen
+parity harness — a BARE page (no app nav spine or topbar; it carries its
+own header with a theme toggle) in three columns:
 
-Hash sharing, honestly: a frame's `replaceState`/`hashchange` never
-fires the parent's `hashchange`, so the two real channels are the
-address bar (a parent hash change re-boots both frames on the new
-`#rid`) and our composed view, which posts its selection to the parent
-(re-booting the awesome frame onto it, without rebooting itself). The
-vendored awesome app cannot post back — clicks inside it do not sync
-out, by design (never forked).
+- **NAV** — a testrun selector, the results tree (group_by picker), and
+  the selected group's results list; picking a test here drives BOTH
+  panes (tree result leaves are clickable too).
+- **TESTORAMA** — the composed test detail rendered INLINE
+  (`ComposedResultDetail`, no iframe, no chrome): the embeddable surface
+  proof — the same Vue component drops into any view without a frame.
+- **AWESOME** — the vendored web-awesome app (same-origin iframe) booted
+  on the same `#rid`.
+
+It is a development tool (not part of product navigation): trivially
+removable.
+
+Sync, honestly: nav clicks and address-bar hash changes re-sync both
+panes (the awesome frame re-boots onto the new `#rid`), and a run switch
+is one route navigation that resets selection. The vendored awesome app
+cannot post back (never forked) — clicks inside it do not sync out, by
+design.
 
 ## Serving contract notes
 

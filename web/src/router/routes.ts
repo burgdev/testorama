@@ -80,6 +80,10 @@ export const routes: RouteRecordRaw[] = [
     path: '/testruns/:testrunId/report/compare-awesome-testorama',
     name: 'report-compare',
     component: () => import('@/views/ReportCompareView.vue'),
+    // bare: the dev parity harness renders WITHOUT the app chrome (no
+    // sidenav, no topbar — App.vue serves the embed shell; the compare
+    // view carries its own header + theme toggle)
+    meta: { bare: true },
   },
   {
     path: '/projects/:project/defects',

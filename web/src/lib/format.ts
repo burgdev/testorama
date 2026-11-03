@@ -54,3 +54,26 @@ export function compact(n: number): string {
   if (n < 10_000) return `${(n / 1000).toFixed(1)}k`
   return `${Math.round(n / 1000)}k`
 }
+
+/** human-readable byte size, binary units (KiB/MiB…), one decimal —
+ * mirrors the filesize({base: 2, round: 1}) look web-awesome renders
+ * next to every attachment */
+export function humanBytes(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '-'
+  const units = ['B', 'KiB', 'MiB', 'GiB']
+  let v = n
+  let u = 0
+  while (v >= 1024 && u < units.length - 1) {
+    v /= 1024
+    u++
+  }
+  return u === 0 ? `${Math.round(v)} B` : `${v.toFixed(1)} ${units[u]!}`
+}
+
+/** strip ANSI escape sequences (colors) from ingested text — error
+ * traces/messages may carry them; Awesome ANSI-colors, we render clean
+ * plain text (the codes themselves are unreadable garbage in a <pre>) */
+const ANSI_RE = /\u001b\[[0-9;?]*[ -/]*[@-~]/g // eslint-disable-line no-control-regex -- stripping terminal escapes is the job
+export function stripAnsi(s: string): string {
+  return s.replace(ANSI_RE, '')
+}

@@ -70,8 +70,23 @@ def _fake_total_cents(cart: list[dict]) -> int:
 @allure.feature("Authentication")
 @allure.story("Password login")
 @allure.severity(allure.severity_level.BLOCKER)
-@allure.tag("metrics")
+@allure.tag(  # MANY tags (web-lane ask): exercises the metadata value chips
+    "metrics",  # kept first — existing grouping/tests key on it
+    "smoke",
+    "critical-path",
+    "auth",
+    "regression",
+    "nightly",
+    "beta",
+    "canary",
+    "prod",
+    "telemetry",
+)
 @allure.label("env", "staging")  # per-test env label — group_by=label.env demo
+@allure.description(
+    "Verifies the password login path: fake auth for the demo, a real PNG "
+    "screenshot attachment, and the boot_ms metric with a device dim."
+)
 def test_login_succeeds(tmp_path, rng):
     session = _fake_login("alice", "hunter2-demo")
     assert session["ok"] is True
@@ -96,9 +111,9 @@ def test_login_succeeds(tmp_path, rng):
 @allure.feature("Catalog")
 @allure.story("Search")
 @allure.severity(allure.severity_level.CRITICAL)
-@allure.tag("metrics")
+@allure.tag("metrics", "search", "read-path", "p3")
 @allure.label("env", "staging")
-def test_search_returns_results(rng):
+def test_search_returns_results(tmp_path, rng):
     hits = _fake_search("coffee")
     assert len(hits) == 2  # grinder + filters; espresso cups does not match
 
@@ -122,6 +137,14 @@ def test_search_returns_results(rng):
         json.dumps({"query": "coffee", "results": hits}, indent=2),
         name="search-response.json",
         attachment_type=allure.attachment_type.JSON,
+    )
+
+    # Second demo image (web-lane ask): a search-results "screenshot" — a
+    # real PNG in a different color so viewers can tell them apart.
+    shot = tmp_path / "search-results.png"
+    shot.write_bytes(solid_png(96, 24, (231, 111, 81)))  # salmon
+    allure.attach.file(
+        str(shot), name="search-results.png", attachment_type=allure.attachment_type.PNG
     )
 
 
@@ -161,6 +184,13 @@ def dashboard_session(rng):
 @allure.severity(allure.severity_level.MINOR)
 @allure.tag("metrics")
 @allure.label("env", "lab-rack-1")  # second env bucket for grouped charts
+@allure.description_html(
+    "<h3>Cart export</h3>"
+    "<p>Exports the current cart as <b>CSV</b> and verifies every row "
+    "against the in-memory cart.</p>"
+    "<ul><li>header must match the fieldnames exactly</li>"
+    "<li>one row per cart item, sku-ordered</li></ul>"
+)
 def test_cart_export_csv(dashboard_session):
     cart = _fake_cart()
     buf = io.StringIO()
@@ -168,8 +198,34 @@ def test_cart_export_csv(dashboard_session):
     writer.writeheader()
     writer.writerows(cart)
 
+    # A real test BODY with a nested step tree (web-lane ask: many steps,
+    # deep substeps) — the fixture carries setup/teardown, this is the run.
+    with allure.step("open the cart export dialog"):
+        with allure.step("navigate to the cart page"):  # noqa: SIM117 — step trees are intentionally nested contexts
+            allure.attach("GET /cart — 200 OK (12ms)", name="nav-log.txt", attachment_type="text/plain")
+        with allure.step("click 'Export CSV'"):  # noqa: SIM117 — step trees are intentionally nested contexts
+            with allure.step("wait for the download to start"):  # noqa: SIM117 — step trees are intentionally nested contexts
+                pass
+    with allure.step("verify the export"):
+        with allure.step("read the downloaded file"):  # noqa: SIM117 — step trees are intentionally nested contexts
+            pass
+        with allure.step("parse the rows"):  # noqa: SIM117 — step trees are intentionally nested contexts
+            with allure.step("match sku column against the cart"):  # noqa: SIM117 — step trees are intentionally nested contexts
+                pass
+            with allure.step("check the header line"):  # noqa: SIM117 — step trees are intentionally nested contexts
+                pass
+
     allure.attach(
         buf.getvalue(), name="cart-export.csv", attachment_type=allure.attachment_type.CSV
+    )
+    # HTML attachment (web-lane ask): a small self-contained report page —
+    # the viewer previews it sandboxed.
+    allure.attach(
+        "<h3>Cart export</h3><p>Exported <b>2</b> items to "
+        "<code>cart-export.csv</code>.</p><table border=1><tr><th>sku</th><th>qty</th></tr>"
+        "<tr><td>SKU-0</td><td>1</td></tr><tr><td>SKU-1</td><td>2</td></tr></table>",
+        name="export-report.html",
+        attachment_type=allure.attachment_type.HTML,
     )
     # Third carrier (add-metric-history): a JSON envelope declared with
     # the +metrics MIME marker — typed state value with dims.

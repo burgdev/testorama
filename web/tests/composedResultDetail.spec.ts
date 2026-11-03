@@ -28,7 +28,9 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import { resultDocUrl } from '@/components/report/resultDoc'
 const ComposedResultDetail = (await import('@/components/report/ComposedResultDetail.vue')).default
-import MetricSparkline from '@/components/MetricSparkline.vue'
+import MetricPlot from '@/components/MetricPlot.vue'
+void MetricPlot
+
 import type { ResultDetail, ResultItem } from '@/api/types'
 
 const apiMock = vi.mocked((await import('@/api/client')).api)
@@ -53,7 +55,7 @@ const doc: ResultDetail = {
     { name: 'severity', value: 'critical' },
     { name: 'suite', value: 'test_demo' },
   ],
-  groupedLabels: { epic: ['Demo'], severity: ['critical'], suite: ['test_demo'] },
+  groupedLabels: { epic: ['Demo'], severity: ['critical'], suite: ['test_demo'], tag: ['smoke', 'regression', 'nightly'] },
   parameters: [{ name: 'browser', value: 'chromium' }],
   links: [
     { name: 'issue', url: 'https://issues.example.org/1', type: 'issue' },
@@ -135,7 +137,10 @@ const historyEnv = {
   ],
 }
 
-async function mountDetail(props: Record<string, unknown> = {}, stubs: Record<string, boolean> = {}) {
+async function mountDetail(
+  props: Record<string, unknown> = {},
+  stubs: Record<string, boolean | { template: string }> = {},
+) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const { routes } = await import('@/router/routes')
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -187,30 +192,36 @@ describe('ComposedResultDetail — the one-fetch contract', () => {
 })
 
 describe('ComposedResultDetail — composed sections', () => {
-  it('verdict header: the package StatusLabel pill renders the doc status', async () => {
+  it('info header: TrStatus parity — TreeItemIcon + capitalized status, severity/flaky tags, h1 name', async () => {
     const w = await mountDetail()
     const verdict = w.find('[data-testid="composed-verdict"]')
     expect(verdict.exists()).toBe(true)
-    // the island rendered real design-system DOM (status-label class is
-    // the package's own CSS module class)
-    expect(verdict.html()).toContain('status-label')
-    expect(verdict.text()).toContain('failed')
-    // flaky rides as a Tag island
+    // the design system's own status icon renders (Awesome's TrStatus atom)
+    expect(verdict.find('[data-testid="info-status-failed"]').exists()).toBe(true)
+    expect(verdict.text()).toContain('Failed') // capitalized, icon + text
+    // flaky rides as a Tag island in the meta row
     expect(verdict.text()).toContain('flaky')
+    // the name is its own h1 heading island
+    expect(verdict.find('h1').exists()).toBe(true)
     w.unmount()
   })
 
-  it('properties: one Tag chip per label and parameter (children render, name: value format)', async () => {
+  it('labels + parameters: collapsible key-value sections (TrMetadata parity), not chips', async () => {
     const w = await mountDetail()
     const props = w.find('[data-testid="composed-properties"]')
     expect(props.exists()).toBe(true)
     const text = props.text()
-    expect(text).toContain('epic: Demo')
-    expect(text).toContain('severity: critical')
-    expect(text).toContain('suite: test_demo')
-    expect(text).toContain('browser: chromium')
-    // chips are the design system's Tag (CSS module class)
-    expect(props.html()).toContain('styles_tag')
+    expect(text).toContain('epic')
+    expect(text).toContain('Demo')
+    expect(text).toContain('severity')
+    expect(text).toContain('critical')
+    expect(text).toContain('suite')
+    expect(text).toContain('test_demo')
+    // parameters render as their own key-value section
+    const params = w.find('[data-testid="composed-parameters"]')
+    expect(params.exists()).toBe(true)
+    expect(params.text()).toContain('browser')
+    expect(params.text()).toContain('chromium')
     w.unmount()
   })
 
@@ -225,25 +236,41 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('error: message + trace render through CodeViewer islands', async () => {
+  it('error: TrError interaction — message is the toggle, trace opens on click (highlighted when known)', async () => {
     const w = await mountDetail()
+    const block = w.find('[data-testid="composed-error-block"]')
+    expect(block.exists()).toBe(true)
+    // the MESSAGE renders immediately (inside the toggle button)
+    const msg = w.find('[data-testid="err-message-toggle"]')
+    expect(msg.exists()).toBe(true)
+    expect(msg.text()).toContain('AssertionError: 5898 != 6797')
+    // the trace is COLLAPSED at first (Awesome's TrError interaction)
+    expect(w.findAll('[data-testid="code-block"]')).toHaveLength(0)
+    // clicking the message opens the trace through a CodeViewer island
+    await msg.trigger('click')
+    await flushPromises()
     const blocks = w.findAll('[data-testid="code-block"]')
-    expect(blocks).toHaveLength(2)
-    expect(blocks[0].text()).toContain('AssertionError: 5898 != 6797')
-    expect(blocks[1].text()).toContain('test_demo.py:42')
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0].text()).toContain('test_demo.py:42')
     // CodeViewer's pre is the design system's own markup
     expect(w.html()).toContain('<pre')
     w.unmount()
   })
 
-  it('steps: Vue-recursive rows with StatusLabel + Tag islands; attachment children ride along', async () => {
+  it('steps: collapsed by default; expand shows the recursive rows', async () => {
     const w = await mountDetail()
     const steps = w.find('[data-testid="composed-steps"]')
     expect(steps.exists()).toBe(true)
+    // collapsed by default (user round 20) — open the section, then
+    // expand the first step branch
+    await steps.find('.steps-head').trigger('click')
+    await flushPromises()
+    await steps.find('details.step summary').trigger('click')
+    await flushPromises()
     // nested recursion: the failed branch renders its child step row
     expect(steps.text()).toContain('assert total')
     expect(steps.text()).toContain('read summary')
-    expect(steps.text()).toContain('expected: 6797') // step parameter chip
+    expect(steps.text()).toContain('expected: 6797') // step parameter row
     // the nested attachment child renders as a chip
     expect(steps.text()).toContain('checkout-debug.log')
     // per-step islands render real design-system DOM
@@ -280,23 +307,35 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('D0.4 stage groups: SETUP and TEARDOWN render as first-class sections with their own recursion', async () => {
+  it('D0.4 stage groups: collapsed by default, expandable sections', async () => {
     const w = await mountDetail()
     const setup = w.find('[data-testid="composed-setup"]')
     expect(setup.exists()).toBe(true)
     expect(setup.text()).toContain('Set up')
-    expect(setup.text()).toContain('dashboard_session')
+    // collapsed by default — expand to see steps
+    await setup.find('.steps-head').trigger('click')
+    await flushPromises()
+    expect(setup.text()).toContain('Set up')
     expect(setup.findAll('[data-testid="step-leaf"]').length).toBeGreaterThan(0)
 
     const teardown = w.find('[data-testid="composed-teardown"]')
     expect(teardown.exists()).toBe(true)
     expect(teardown.text()).toContain('Tear down')
+    // collapsed by default — expand to see teardown steps
+    await teardown.find('.steps-head').trigger('click')
+    await flushPromises()
     expect(teardown.text()).toContain('release session')
 
     // the test body section carries its own (distinct) recursion — all
     // three groups coexist on Overview
     const body = w.find('[data-testid="composed-steps"]')
     expect(body.text()).toContain('Test body')
+    // expand test body too
+    await body.find('.steps-head').trigger('click')
+    await flushPromises()
+    const branch = body.find('details.step summary')
+    if (branch.exists()) await branch.trigger('click')
+    await flushPromises()
     expect(body.text()).toContain('assert total')
     w.unmount()
   })
@@ -336,6 +375,12 @@ describe('ComposedResultDetail — composed sections', () => {
   it('step attachment: text preview fetches the blob and renders through CodeViewer', async () => {
     const w = await mountDetail()
     const steps = w.find('[data-testid="composed-steps"]')
+    // open the section, then expand steps to reveal the attachment chip
+    await steps.find('.steps-head').trigger('click')
+    await flushPromises()
+    const summaries = steps.findAll('details.step summary')
+    for (const s of summaries) await s.trigger('click')
+    await flushPromises()
     const textChip = steps.find('[data-testid="att-chip-text"]')
     expect(textChip.exists()).toBe(true)
     await textChip.trigger('click')
@@ -348,40 +393,46 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('metrics: the testorama block drives the sparkline slot + series link', async () => {
-    const w = await mountDetail()
-    const metrics = w.find('[data-testid="composed-metrics"]')
-    expect(metrics.exists()).toBe(true)
+  it('metrics: the testorama block drives the METRICS TAB (Overview stays clean — user call) + series link', async () => {
+    // MetricPlot stubbed — jsdom has no canvas (metricsPanel.spec owns
+    // the real plot assertions)
+    const w = await mountDetail({}, { MetricPlot: { template: '<div class="plot-stub" />' } })
+    // the Overview no longer carries a metrics section (the tab is the surface)
+    expect(w.find('[data-testid="composed-metrics"]').exists()).toBe(false)
+    // the tab badge carries the count; opening it mounts the plot + link
+    await w.find('[data-testid="detail-tab-metrics"]').trigger('click')
+    await flushPromises()
+    const panel = w.find('[data-testid="detail-panel-metrics"]')
+    expect(panel.exists()).toBe(true)
     // series fetched once for the named metric, case-scoped
     const seriesCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/metrics/series'))
     expect(seriesCalls).toHaveLength(1)
     const u = new URL(String(seriesCalls[0][0]), 'http://x')
     expect(u.searchParams.get('name')).toBe('p95')
     expect(u.searchParams.get('case')).toBe('case-9')
-    // the sparkline component mounts with the series point
-    const spark = w.findComponent(MetricSparkline)
-    expect(spark.exists()).toBe(true)
-    const sparkProps = spark.props() as unknown as Record<string, unknown>
-    expect(sparkProps.name).toBe('p95')
-    expect(sparkProps.points).toHaveLength(2)
+    // the plot mounts (stubbed — jsdom has no canvas; the real plot is
+    // metricsPanel.spec's territory)
+    expect(w.find('.plot-stub').exists()).toBe(true)
     // full series link goes to the case-metrics route
-    const link = metrics.find('a, .metrics-open')
+    const link = panel.find('a, .metrics-open')
     expect(link.text()).toContain('View full series')
     w.unmount()
   })
 
-  it('retries and history tabs render rows with per-row status pills (history server-side)', async () => {
+  it('retries and history tabs render rows with per-row status icons (history server-side)', async () => {
     const w = await mountDetail()
     await w.find('[data-testid="detail-tab-retries"]').trigger('click')
     const retries = w.find('[data-testid="composed-retries"]')
     expect(retries.exists()).toBe(true)
-    expect(retries.text()).toContain('broken')
+    // icon rows carry their status as the accessible title (icon-only
+    // rows never leave the status implicit)
+    expect(retries.find('[title="broken"]').exists()).toBe(true)
 
     await w.find('[data-testid="detail-tab-history"]').trigger('click')
     await flushPromises()
     const history = w.find('[data-testid="composed-history"]')
     expect(history.exists()).toBe(true)
-    expect(history.text()).toContain('passed')
+    expect(history.find('[title="passed"]').exists()).toBe(true)
     // the history rows came from the case history API, server-side
     const histCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/testcases/') && String(u).includes('/results'))
     expect(histCalls).toHaveLength(1)

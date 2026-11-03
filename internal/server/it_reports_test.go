@@ -143,15 +143,16 @@ func TestReportViewerShell(t *testing.T) {
 	}
 	// Nonce contract (review F2): script-src 'self' alone blocked the
 	// shell's inline boot scripts in real browsers. Every inline script
-	// must carry the nonce echoed in the CSP header — 4 of them (options,
-	// base-href, allure shim, data-ready) plus the src'd bundle.
+	// must carry the nonce echoed in the CSP header — 3 of them (options,
+	// base-href, data-ready; the metric-augment shim was retired) plus
+	// the src'd bundle.
 	nonce := cspShellNonce(t, hdr.Get("Content-Security-Policy"))
 	assertScriptsNonceTagged(t, page, nonce)
-	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 4 {
-		t.Errorf("scripts carrying the nonce = %d, want 4", got)
+	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 3 {
+		t.Errorf("scripts carrying the nonce = %d, want 3", got)
 	}
-	if strings.Count(page, "<script") != 5 {
-		t.Errorf("script tags = %d, want 5 (4 inline + the vendored bundle)", strings.Count(page, "<script"))
+	if strings.Count(page, "<script") != 4 {
+		t.Errorf("script tags = %d, want 4 (3 inline + the vendored bundle)", strings.Count(page, "<script"))
 	}
 	// Fresh nonce per response: a reused nonce would be a cache bug, not a
 	// nonce (and would keep working after the response it was minted for).
@@ -399,6 +400,15 @@ func TestReportViewerAttachments(t *testing.T) {
 	}
 	if cc := hdr.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
 		t.Errorf("attachment cache-control = %q", cc)
+	}
+
+	// The vendored build appends the mime-derived extension client-side
+	// (…/{hash}.png?attachment) while our blob ids are bare hashes — the
+	// server strips one trailing extension so the vendored viewer's
+	// attachment opens work (the composed viewer always asks bare-hash).
+	status, _, body = getRaw(t, e, "/testruns/"+id+"/report/awesome/data/attachments/"+hash+".png?attachment")
+	if status != 200 {
+		t.Fatalf("attachment (vendored ext form) = %d: %s", status, body)
 	}
 
 	// Unknown hash: the explicit placeholder, never fabricated bytes.

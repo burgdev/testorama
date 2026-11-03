@@ -4,7 +4,17 @@ import vue from '@vitejs/plugin-vue'
 
 const apiTarget = process.env.TOR_API_TARGET ?? 'http://127.0.0.1:8080'
 
-// Dev server: HMR on :5173, API + report viewer proxied to the Go server
+/** style-route SHELLS that resolve to OUR SPA (report-styles.ts): when
+ *  `just web dev` proxies /testruns to the Go server, a browser deep
+ *  link to these paths would load the EMBEDDED (built) shell — killing
+ *  HMR exactly where it matters. Document navigations (Accept:
+ *  text/html) to these styles fall back to the dev SPA instead; every
+ *  other /testruns request (the API, the per-result doc/data fetches,
+ *  the vendored awesome mount and its assets) still proxies. */
+const SPA_SHELL_STYLES = /\/report\/(testorama|compare-awesome-testorama)\/?($|\?)/
+
+// Dev server: HMR on :5173 (bound to every interface — shared dev boxes
+// reach it by host), API + report viewer proxied to the Go server
 // spawned by `just web-dev` (DEMO_PORT default 8080; TOR_API_TARGET for a
 // server started another way).
 export default defineConfig({
@@ -15,10 +25,24 @@ export default defineConfig({
     },
   },
   server: {
+    host: true,
     port: 5173,
+    // the dev box is reached by host name from other machines (e.g.
+    // http://home:5173) — vite's DNS-rebinding guard would block any
+    // non-localhost Host header. Dev-only server on a trusted box; the
+    // backend it proxies to stays loopback-bound.
+    allowedHosts: true,
     proxy: {
       '/api': { target: apiTarget, changeOrigin: false },
-      '/testruns': { target: apiTarget, changeOrigin: false },
+      '/testruns': {
+        target: apiTarget,
+        changeOrigin: false,
+        bypass: (req) => {
+          const html = (req.headers.accept ?? '').includes('text/html')
+          if (html && SPA_SHELL_STYLES.test(req.url ?? '')) return '/index.html'
+          return null
+        },
+      },
       '/files': { target: apiTarget, changeOrigin: false },
     },
   },

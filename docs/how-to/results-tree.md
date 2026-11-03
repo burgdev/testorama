@@ -120,8 +120,8 @@ label/env/param vocabulary shared with the Filter Builder and the
 metrics series API:
 
 ```sh
-curl "http://localhost:8080/testruns/<runId>/report/widgets/statistic.json?dims=platform=android"
-curl "http://localhost:8080/testruns/<runId>/report/widgets/default/tree.json?dims=label:severity=blocker&dims=param:env=staging"
+curl "http://localhost:8080/testruns/<runId>/report/awesome/widgets/statistic.json?dims=platform=android"
+curl "http://localhost:8080/testruns/<runId>/report/awesome/widgets/default/tree.json?dims=label:severity=blocker&dims=param:env=staging"
 ```
 
 - bare `key=value` matches a **label or a parameter** of that name

@@ -160,74 +160,42 @@ func TestResultDetailMetricAnnotation(t *testing.T) {
 	}
 }
 
-// TestShellMetricsAugmentation pins the tier-2 contract: the augmentation
-// script rides the existing nonce'd shim script (the shell stays exactly
-// 4 inline scripts + the vendored bundle), carries the fetch-hook +
-// iframe injection, and the vendored viewer tree stays byte-identical —
-// no vendored file may contain the augmentation marker.
-func TestShellMetricsAugmentation(t *testing.T) {
+// TestShellMetricsAugmentationRetired pins the RETIRED tier-2 contract
+// (user call, web parity round): the fetch-hook/iframe injection is GONE
+// from the served shell — the vendored pane renders its own report, no
+// metric cards. The per-result testorama annotation (the data side) is
+// unaffected: the composed pane still reads it through the synthesized
+// doc.
+func TestShellMetricsAugmentationRetired(t *testing.T) {
 	page := string(reports.ShellHTML(reports.ShellOptions{
 		ReportName: "aug", ReportUUID: "run-1", Nonce: "n0nce0123",
 	}))
 
-	// Augmentation present, riding the shim script (same <script> block).
-	for _, want := range []string{
-		"window.allure = window.allure || {};",
-		"__testoramaMetrics",
-		"test-results",
-		"data-tor-metrics-panel",
-		"/metrics",
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("augmentation script missing %q", want)
-		}
+	if strings.Contains(page, "__testoramaMetrics") {
+		t.Error("the retired augmentation marker must not appear in the shell")
+	}
+	if strings.Contains(page, "data-tor-metrics-panel") {
+		t.Error("the retired panel marker must not appear in the shell")
 	}
 
-	// Bounds & staleness (metric-s2 review F5): the known-result registry
-	// is size-capped with FIFO eviction, and the data-tor-metrics marker
-	// is re-checked against the CURRENT rid (an in-place viewer patch for a
-	// different result tears the stale panel down instead of bailing).
-	for _, want := range []string{
-		"KNOWN_CAP",                                 // registry bound
-		"order.shift()",                             // FIFO eviction under the cap
-		"marked === rid",                            // marker re-checked vs current rid
-		"removeAttribute('data-tor-metrics')",       // stale marker cleared
-		"querySelector('[data-tor-metrics-panel]')", // stale panel removed
-		"ASSUMPTION: document.querySelector('h1')",  // h1 first-match documented
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("augmentation script missing F5 marker %q", want)
-		}
+	// Script-tag contract after retirement: 3 inline (nonce'd) + the
+	// vendored bundle.
+	if got := strings.Count(page, "<script"); got != 4 {
+		t.Errorf("script tags = %d, want 4 (3 inline + the vendored bundle)", got)
 	}
-	shimAt := strings.Index(page, "window.allure = window.allure || {};")
-	augAt := strings.Index(page, "__testoramaMetrics")
-	endAt := strings.Index(page, "</script>\n  <script src=")
-	if shimAt < 0 || augAt < 0 || endAt < 0 || !(shimAt < augAt && augAt < endAt) {
-		t.Error("augmentation must live inside the shim script block (before the bundle)")
+	if got := strings.Count(page, `nonce="n0nce0123"`); got != 3 {
+		t.Errorf("inline scripts carrying the nonce = %d, want 3", got)
 	}
 
-	// Script-tag contract (the it_reports shell assertion, from the
-	// reports side): exactly 4 inline (nonce'd) + 1 vendored src.
-	if got := strings.Count(page, "<script"); got != 5 {
-		t.Errorf("script tags = %d, want 5 (4 inline + the vendored bundle)", got)
-	}
-	if got := strings.Count(page, `nonce="n0nce0123"`); got != 4 {
-		t.Errorf("inline scripts carrying the nonce = %d, want 4", got)
-	}
-
-	// No nonce attribute case (callers without a CSP header): the
-	// augmentation still rides, zero nonce attrs.
 	bare := string(reports.ShellHTML(reports.ShellOptions{ReportName: "aug", ReportUUID: "run-1"}))
-	if !strings.Contains(bare, "__testoramaMetrics") {
-		t.Error("augmentation missing without a nonce")
+	if strings.Contains(bare, "__testoramaMetrics") {
+		t.Error("retired augmentation must stay absent without a nonce")
 	}
 	if strings.Contains(bare, " nonce=") {
 		t.Error("empty Nonce must emit no nonce attributes")
 	}
 
-	// Vendored bytes unchanged: the augmentation marker must appear in
-	// the SHELL only, never inside the vendored tree (a fork of the
-	// viewer is exactly what this feature must not do).
+	// Vendored bytes stay unchanged (retirement touches the shell only).
 	names, err := reports.AssetNames()
 	if err != nil || len(names) == 0 {
 		t.Fatalf("vendored assets: %v (%d)", err, len(names))
@@ -238,7 +206,7 @@ func TestShellMetricsAugmentation(t *testing.T) {
 			t.Fatalf("vendored file %s missing", n)
 		}
 		if strings.Contains(string(raw), "__testoramaMetrics") {
-			t.Errorf("vendored file %s carries the augmentation marker — the viewer was forked", n)
+			t.Errorf("vendored file %s carries the marker (fork!)", n)
 		}
 	}
 }
