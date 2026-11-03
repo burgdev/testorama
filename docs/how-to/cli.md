@@ -23,6 +23,63 @@ Everything here also works machine-first: every command takes `-j`/
 fully outside a terminal — piped output has no ANSI escapes and stays
 greppable, with or without `NO_COLOR`.
 
+## Log in once: `testo login`
+
+Interactive commands don't need `--api-key` on every invocation: `testo
+login` prompts for the server URL (skipped entirely when `--api-url` or
+`TESTORAMA_API_URL` already names one — an explicit value is the
+answer, not a pre-fill to re-confirm), then your login and your
+password (never echoed), exchanges the password for a session token,
+and stores **URL + token** in `~/.config/testorama/cli.json` (`0600`).
+The password itself is used for exactly one request and never touches
+disk — only tokens are stored.
+
+```console
+$ testo login
+server URL: http://127.0.0.1:8080
+login: dev.one
+password:
+logged in as dev.one — Dev One
+stored a login session "cli-laptop" (kind: session, expires 2026-12-30)
+```
+
+From then on **every** command — `run`/`watch`/`upload`, the `test`/
+`defect`/`triage`/`set` reads, `tui` and `mcp` — resolves its connection
+as **flag > env > `[cli]` settings > stored login**. A stored token only
+travels to *its own* server: when the resolved URL is a different
+server, the stored login is skipped with a note telling you how to get a
+credential for the server you are targeting (log in again with
+`--api-url`, or pass `--api-key`).
+
+```console
+$ testo whoami          # who am I, and through which credential?
+$ testo logout          # revoke the session (or clear a stored PAT) and remove the store
+```
+
+The store's location is overridable — mostly for tests and sandboxes:
+
+| Env | Default | Meaning |
+| --- | --- | --- |
+| `TESTORAMA_CLI_STATE` | `~/.config/testorama/cli.json` | where the stored login lives (written `0600`) |
+
+The file holds a **live bearer token**: a shared path is a shared
+credential — never point `TESTORAMA_CLI_STATE` at a world-readable,
+synced, or otherwise shared location.
+
+Sessions expire (30 days by default). `testo login --pat NAME` mints a
+**personal access token** named `NAME` right after the exchange and
+stores *that* instead — long-lived, capped at your own effective
+scopes, revocable in the sessions/token plane — then drops the bootstrap
+session. `testo logout` on a stored PAT clears it locally with a note
+(PATs cannot revoke themselves; the token stays valid on the server
+until revoked).
+
+On servers in `auth.mode none` there is nothing to log into — `testo
+login` refuses with the server's own honest message (503
+`login-unavailable`). CI and scripts keep using API keys
+(`TESTORAMA_API_KEY` / `--api-key`) exactly as before; see
+[Users, groups, and roles](users.md) for the login/PAT API surface.
+
 ## `testo run` — the primary CI entry
 
 `testo run` mirrors Allure TestOps' `allurectl watch -- <cmd>`: it creates
@@ -45,6 +102,11 @@ Both mandatory-looking flags are optional now. **Project** resolution
 ```text
 -p  >  TESTORAMA_PROJECT  >  [cli] project (testorama.toml)  >  git repo name (slugified)  >  cwd name
 ```
+
+The server URL resolves the same way, with the stored login as the last
+layer: `-a` > `TESTORAMA_API_URL` > `[cli] api_url` > the
+`testo login` store (URL and token travel as a pair — see
+[Log in once](#log-in-once-testo-login)).
 
 The git fallback slugifies the repository's directory name
 (`Foo_Bar` → `foo-bar`) and the output always names the discovered

@@ -30,6 +30,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/commands"
 	"github.com/burgdev/testorama/internal/importfmt"
+	"github.com/burgdev/testorama/internal/netguard"
 )
 
 // --- URL source (add-remote-import) ---------------------------------------------
@@ -62,12 +63,27 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 	onBatch func(commands.URLStreamBatch) error,
 	onProgress func(files int, bytes int64, current string)) (*commands.URLStreamResult, error) {
 
-	tr := http.RoundTripper(http.DefaultTransport)
+	// The fetch client: plain default transport — or, when the
+	// invocation opted in via --allow-private-hosts, the SSRF netguard
+	// with private destinations permitted (the per-invocation equivalent
+	// of the server's allow_private_hosts config; the same discipline the
+	// server lane applies — dial-checked connections, same-host redirects,
+	// no scheme downgrade, and proxy env IGNORED because a proxy would
+	// bypass the guard). Un-flagged runs keep today's transport unchanged
+	// — the client lane has always been able to fetch private networks
+	// (the machine running testo fetches; docs table pins it).
+	var fetch http.Client
+	if o.AllowPrivateHosts {
+		g := netguard.New(netguard.Options{AllowPrivate: true})
+		fetch = http.Client{Timeout: 60 * time.Second, Transport: g.Transport(), CheckRedirect: g.CheckRedirect}
+	} else {
+		fetch = http.Client{Timeout: 60 * time.Second, Transport: http.DefaultTransport}
+	}
 	if len(o.Headers) > 0 {
-		tr = headerTripper{base: tr, headers: o.Headers}
+		fetch.Transport = headerTripper{base: fetch.Transport, headers: o.Headers}
 	}
 	opts := importfmt.Options{
-		HTTPClient:         &http.Client{Timeout: 60 * time.Second, Transport: tr},
+		HTTPClient:         &fetch,
 		MaxAttachmentBytes: o.Gate,
 		MaxFiles:           o.MaxFiles,
 		MaxTotalBytes:      o.MaxTotal,

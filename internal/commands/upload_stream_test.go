@@ -258,6 +258,54 @@ func TestUploadURLSpoolRootPerSource(t *testing.T) {
 	}
 }
 
+// TestUploadURLAllowPrivateHostsOptIn pins the --allow-private-hosts
+// plumbing: the flag rides the CLIENT lane's URLStreamOptions (and only
+// there — the ref-less server lane refuses it, pinned in
+// upload_serverlane_test.go). Un-flagged runs keep the zero value.
+func TestUploadURLAllowPrivateHostsOptIn(t *testing.T) {
+	f := newFakeImportServer(t)
+
+	var mu sync.Mutex
+	var got []URLStreamOptions
+	prev := StreamURLSource
+	StreamURLSource = func(_ context.Context, _ string, o URLStreamOptions, _ string,
+		_ func(URLEstimate), _ func(URLStreamBatch) error, _ func(int, int64, string)) (*URLStreamResult, error) {
+		mu.Lock()
+		got = append(got, o)
+		mu.Unlock()
+		return &URLStreamResult{Format: "allure-results", Resumed: 1}, nil
+	}
+	t.Cleanup(func() { StreamURLSource = prev })
+
+	for _, tc := range []struct {
+		flag bool
+		want bool
+	}{
+		{flag: true, want: true},
+		{flag: false, want: false},
+	} {
+		args := []string{
+			"--api-url", f.srv.URL, "--project", "p1", "--testrun-ref", "ci#1",
+			"--retries", "1", "http://src.test/report.zip",
+		}
+		if tc.flag {
+			args = append(args, "--allow-private-hosts")
+		}
+		_ = captureStdout(t, func() error { return Upload(args) })
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 2 {
+		t.Fatalf("stream invocations = %d, want 2", len(got))
+	}
+	if !got[0].AllowPrivateHosts {
+		t.Fatal("--allow-private-hosts did not ride URLStreamOptions.AllowPrivateHosts")
+	}
+	if got[1].AllowPrivateHosts {
+		t.Fatal("AllowPrivateHosts set without the flag")
+	}
+}
+
 // TestUploadURLThinRefusal pins the thin-client behavior: with the seam
 // unwired a URL positional is a usage refusal, not a crash.
 func TestUploadURLThinRefusal(t *testing.T) {

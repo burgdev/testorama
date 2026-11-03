@@ -91,10 +91,27 @@ func testoCommon(fs *pflag.FlagSet, env *testoEnv) *cli.UI {
 	return env.ui
 }
 
-// finish validates the connection flags and builds the client.
+// finish validates the connection flags and builds the client. The
+// stored login (add-cli-login) is the last precedence layer: an unset
+// URL falls back to the stored server, an unset key to the stored
+// token — but only when that token was minted for the resolved server.
 func (e *testoEnv) finish() error {
+	var urlNote string
+	if e.apiURL == "" {
+		e.apiURL, urlNote = commands.StoredAPIURL("")
+		commands.WarnStoredLogin(urlNote)
+	}
+	var keyNote string
+	if e.apiKey == "" {
+		e.apiKey, keyNote = commands.StoredAPIKey(e.apiURL, "")
+		// A corrupt store surfaces identically through the URL and the
+		// key layer — print the note once per invocation, not twice.
+		if keyNote != "" && keyNote != urlNote {
+			commands.WarnStoredLogin(keyNote)
+		}
+	}
 	if e.apiURL == "" || e.project == "" {
-		return commands.UsageErr("testo: --api-url and --project are required")
+		return commands.UsageErr("testo: --api-url and --project are required (env TESTORAMA_API_URL/TESTORAMA_PROJECT, [cli] settings, or `testo login`)")
 	}
 	e.cl = commands.NewClient(e.apiURL, e.apiKey, e.timeout)
 	return nil

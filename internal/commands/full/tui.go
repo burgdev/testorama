@@ -30,7 +30,7 @@ func TUI(args []string) error {
 	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"),
 		"project id (env TESTORAMA_PROJECT)")
 	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
-		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
+		"API key (env TESTORAMA_API_KEY; unset for auth mode none)")
 	timeout := fs.Duration("timeout", 15*time.Second, "per-request HTTP timeout")
 	theme := fs.String("theme", "auto", "color theme: auto | light | dark")
 	limit := fs.Int("limit", 50, "testrun page size")
@@ -49,9 +49,17 @@ func TUI(args []string) error {
 	}
 	// Persisted client state fills what the flags/env left open (the
 	// last server + project + theme from ~/.config/testorama/tui.json).
-	// Precedence: flag > env > saved state > startup wizard. The API key
-	// is NEVER persisted — it stays where the user put it.
+	// Precedence: flag > env > stored login (add-cli-login — an explicit
+	// `testo login` is stronger intent than the last wizard pick) > saved
+	// state > startup wizard. The stored login's TOKEN is the one secret
+	// that may ride along (it is a token, not a password; 0600 in
+	// cli.json) — the wizard itself still never asks for keys.
 	savedBase, savedProject, savedTheme := tui.LoadState()
+	var urlNote string
+	if *apiURL == "" {
+		*apiURL, urlNote = commands.StoredAPIURL("")
+		commands.WarnStoredLogin(urlNote)
+	}
 	if *apiURL == "" {
 		*apiURL = savedBase
 	}
@@ -60,6 +68,14 @@ func TUI(args []string) error {
 	}
 	if !fs.Changed("theme") && *theme == "auto" && savedTheme != "" {
 		*theme = savedTheme
+	}
+	// API key precedence (add-cli-login): flag > env > the stored login
+	// — and a stored token only rides to its own server. A corrupt store
+	// surfaces identically through the URL and the key layer — the note
+	// prints once per invocation, not twice.
+	key, keyNote := commands.StoredAPIKey(*apiURL, *apiKey)
+	if keyNote != "" && keyNote != urlNote {
+		commands.WarnStoredLogin(keyNote)
 	}
 	// v2: --api-url and --project are optional — the startup wizard
 	// prompts for whatever is missing (flags still win for scripts).
@@ -83,7 +99,7 @@ func TUI(args []string) error {
 	return tui.Run(tui.Config{
 		Base:    *apiURL,
 		Project: *project,
-		APIKey:  *apiKey,
+		APIKey:  key,
 		Timeout: *timeout,
 		Theme:   *theme,
 		Limit:   *limit,

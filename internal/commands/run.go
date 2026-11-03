@@ -186,7 +186,13 @@ func Run(args []string) error {
 		}
 	}
 	pg.event("project", "project", proj, "source", projSource)
-	cl := newClient(resolvedURL, *apiKey, *timeout)
+	// API key precedence (add-cli-login): flag > env > [cli] > the
+	// stored login — and a stored token only rides to its own server.
+	key, keyNote := StoredAPIKey(resolvedURL, *apiKey)
+	if keyNote != "" {
+		warnf("%s", keyNote)
+	}
+	cl := newClient(resolvedURL, key, *timeout)
 
 	// The runner owns signals: forward to the child, then flush + finish
 	// preserving the exit code (the embedded agent never finishes itself).

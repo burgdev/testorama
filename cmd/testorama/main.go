@@ -75,6 +75,12 @@ func main() {
 		err = full.SetGroup(args[1:])
 	case "tui":
 		err = full.TUI(args[1:])
+	case "login":
+		err = full.Login(args[1:])
+	case "logout":
+		err = full.Logout(args[1:])
+	case "whoami":
+		err = full.Whoami(args[1:])
 	case "serve":
 		err = full.Serve(args[1:])
 	case "mcp":
@@ -209,6 +215,10 @@ section set & admin
 section server & misc
   serve [--addr ADDR] [--insecure]       run the HTTP server (default loopback, random port;
                                            the bound URL is logged at boot)
+  login [--api-url URL] [--pat NAME]    log in interactively; every command then uses the
+                                           stored URL + token (logout clears it, whoami shows
+                                           the resolved identity — docs/how-to/cli.md)
+  logout | whoami                       clear the stored login | show identity + roles
   init [--force] [--print]               write a commented starter testorama.toml (values from
                                            the loader defaults; --print pipes to stdout)
   mcp                                   run the stdio MCP server for LLM agents (12 tools
@@ -222,7 +232,9 @@ configuration: --config FILE picks testorama.toml (or .testorama.toml); TESTORAM
   see docs/how-to/configuration.md; 'testo init' writes a starter file). Connection
   flags for the API commands: --api-url/--project/--api-key with TESTORAMA_API_URL/
   PROJECT/KEY fallbacks; run/watch/upload also read [cli] settings and discover the
-  project from the git repo name (see docs/how-to/cli.md).
+  project from the git repo name (see docs/how-to/cli.md). testo login stores a
+  server URL + token in ~/.config/testorama/cli.json — the last fallback for every
+  connection flag after env (flag > env > [cli] > stored login).
 
 exit codes: 0 success · 1 runtime failure · 2 usage error; ` + "`testo run`" + ` instead
   exits with the wrapped command's exit code (128+signal when killed).

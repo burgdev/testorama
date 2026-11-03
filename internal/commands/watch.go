@@ -146,7 +146,13 @@ func Watch(args []string) error {
 	}
 	pg := &progress{format: *format, w: os.Stdout, prefix: "testorama watch"}
 	pg.event("project", "project", proj, "source", projSource)
-	cl := newClient(resolvedURL, *apiKey, *timeout)
+	// API key precedence (add-cli-login): flag > env > [cli] > the
+	// stored login — and a stored token only rides to its own server.
+	key, keyNote := StoredAPIKey(resolvedURL, *apiKey)
+	if keyNote != "" {
+		fmt.Fprintf(os.Stderr, "testorama watch: %s\n", keyNote)
+	}
+	cl := newClient(resolvedURL, key, *timeout)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

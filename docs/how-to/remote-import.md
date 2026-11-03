@@ -11,7 +11,7 @@ Two lanes, same formats:
 | | `testo upload <URL>` (client) | `POST …/remote-import` (server job) |
 |---|---|---|
 | Who fetches | the machine running `testo` | the Testorama server |
-| Works when CI network is private | yes | only with `allow_private_hosts` |
+| Works when CI network is private | yes — `testo` fetches locally (`--allow-private-hosts` makes the opt-in explicit) | only with `allow_private_hosts` | There is deliberately **no env-var form**: a sticky environment opt-in would erode the per-invocation say-so the flag exists to capture.
 | Progress | stderr / JSON events | SSE `import.progress` + status route |
 | Report snapshot (`--include-report`) | uploaded after the batch | stored by the job |
 
@@ -87,11 +87,15 @@ backoff (500 ms → 2 s) and bounds the overall wait at `--job-timeout`
 past the bound it exits naming the job id and how to re-check, while
 the server job keeps running (re-running the same command converges on
 the same run; Ctrl-C is the same: the job continues server-side).
-Two constraints on the ref-less lane:
+Three constraints on the ref-less lane:
 `--header` and `TESTORAMA_IMPORT_HEADER_<NAME>` are client-held and
 cannot ride it (secrets never cross the
 API — pass `--testrun-ref` to keep the client-side streaming lane, or
-use a named credential on the API job), and `--title` applies only to
+use a named credential on the API job), `--allow-private-hosts` is
+refused outright (it opts in the **local** fetch; the server fetches
+here and its SSRF guard answers to server config, never a CLI flag —
+pass `--testrun-ref`, or set `allow_private_hosts` server-side), and
+`--title` applies only to
 `--testrun-ref` runs (the derived run titles itself with its ref). For
 `--results-dir` uploads the ref stays **required** — a directory has no
 report context to derive an identity from.
@@ -115,6 +119,7 @@ moment its POST lands). No server-side fetch happens. Flags:
 | `--batch-files 256` / `--batch-bytes 64mb` | streaming batch bounds (files / bytes per batch, human units). Keep `--batch-bytes` under the server's `max_body_mb` (default 100 MB) |
 | `--resume` | keep the per-source resume journal (default true; `--resume=false` re-imports everything — server idempotency makes re-uploads harmless) |
 | `--header "NAME: VALUE"` | request header for private artifact hosts (repeatable); env `TESTORAMA_IMPORT_HEADER_<NAME>` adds more |
+| `--allow-private-hosts` | the local fetch may reach **private destinations** (LAN/intranet artifact servers) — the per-invocation equivalent of the server's `allow_private_hosts` config, applied where `testo` runs: the fetch rides the same SSRF netguard with private destinations permitted (same-host redirects, no scheme downgrade, proxy env ignored). Needs `--testrun-ref` — the ref-less lane refuses it (the server fetches there) |
 | `--include-report` | zip the fetched location and attach it as the run's report snapshot — the run's report URL then serves the original report |
 
 The URL lane posts batches through the batch upload lane only — the
@@ -266,6 +271,17 @@ same-host redirects. To import from an intranet artifact host, opt in:
 [imports]
 allow_private_hosts = true
 ```
+
+**The client lane's flag.** `testo upload <URL> --testrun-ref <ref>
+--allow-private-hosts` is the per-invocation equivalent — scoped to the
+machine running `testo`, where the human typing the command is
+vouching for their own network. The flag wires the local fetch through
+the same netguard with private destinations permitted; it never crosses
+the API and can never lift the server's guard (the ref-less lane
+refuses it with a pointer at both remedies). No flag is needed to
+reach a private host on the client lane today — the machine running
+`testo` fetches with its own network access — the flag makes that
+opt-in explicit and applies the guard's redirect discipline to it.
 
 ### Credentials (server-held, referenced by name)
 

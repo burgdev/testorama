@@ -51,6 +51,12 @@ failed. The cap is per instance (an in-memory bucket, the tracker-webhook
 posture): a multi-replica deployment effectively allows N×10/min per
 client IP — it is a flood guard, not a lockout policy.
 
+The CLI wraps the whole flow — `testo login` prompts, exchanges and
+stores URL + token (`--pat NAME` mints a long-lived personal token
+instead); every command then resolves flag > env > `[cli]` > the stored
+login, `testo logout` clears it, `testo whoami` shows the resolved
+identity. See [the CLI how-to](cli.md#log-in-once-testo-login).
+
 Self service:
 
 ```sh

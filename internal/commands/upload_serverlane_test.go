@@ -300,6 +300,53 @@ func TestUploadURLServerLaneJobError(t *testing.T) {
 	}
 }
 
+// TestUploadURLServerLaneAllowPrivateRefusal pins the security posture:
+// --allow-private-hosts lifts the netguard for the LOCAL fetch only — a
+// CLI flag must never reach the server's SSRF options. On the ref-less
+// lane (the SERVER fetches) it is a pointed usage refusal naming both
+// remedies, and NO enqueue is made.
+func TestUploadURLServerLaneAllowPrivateRefusal(t *testing.T) {
+	stubFatSeam(t)
+	f := newFakeJobServer(t)
+
+	err := Upload([]string{
+		"--api-url", f.srv.URL, "--project", "p1",
+		"--allow-private-hosts", "--retries", "1", "http://10.0.3.30/artifacts/42/allure-report",
+	})
+	if _, ok := err.(UsageError); !ok {
+		t.Fatalf("err = %v (%T), want a UsageError", err, err)
+	}
+	for _, want := range []string{"--allow-private-hosts", "--testrun-ref", "allow_private_hosts"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal missing %q: %v", want, err)
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.enqueued) != 0 {
+		t.Fatalf("refused upload still enqueued: %v", f.enqueued)
+	}
+}
+
+// TestUploadAllowPrivateHostsRequiresURLSource pins that the flag is
+// URL-source-scoped: a --results-dir upload never fetches a remote
+// location, so the opt-in there is a pointed usage error, not a silent
+// no-op.
+func TestUploadAllowPrivateHostsRequiresURLSource(t *testing.T) {
+	stubFatSeam(t)
+	err := Upload([]string{
+		"--api-url", "http://x.test", "--project", "p1",
+		"--testrun-ref", "ci#1", "--allow-private-hosts",
+		"--results-dir", t.TempDir(),
+	})
+	if _, ok := err.(UsageError); !ok {
+		t.Fatalf("err = %v (%T), want a UsageError", err, err)
+	}
+	if !strings.Contains(err.Error(), "applies only to URL sources") {
+		t.Fatalf("refusal must scope the flag to URL sources: %v", err)
+	}
+}
+
 // TestUploadResultsDirRefStillRequired pins that the ref stays REQUIRED
 // for --results-dir uploads (no report to derive an identity from).
 func TestUploadResultsDirRefStillRequired(t *testing.T) {

@@ -130,8 +130,9 @@ func resolveProjectID(explicit string, cs *cfgfile.ClientSettings, allowGuess bo
 }
 
 // resolveClientAPIURL resolves the server URL: flag (default carries
-// TESTORAMA_API_URL) > [cli].api_url. Empty after both → a usage error
-// naming every source.
+// TESTORAMA_API_URL) > [cli].api_url > the stored login credential
+// (openspec add-cli-login — `testo login` pins URL + token together).
+// Empty after all three → a usage error naming every source.
 func resolveClientAPIURL(explicit string, cs *cfgfile.ClientSettings) (string, error) {
 	if explicit != "" {
 		return explicit, nil
@@ -139,7 +140,12 @@ func resolveClientAPIURL(explicit string, cs *cfgfile.ClientSettings) (string, e
 	if cs != nil && cs.APIURL != "" {
 		return cs.APIURL, nil
 	}
-	return "", fmt.Errorf("--api-url is required (flag, env TESTORAMA_API_URL, or [cli] api_url in testorama.toml)")
+	u, note := StoredAPIURL("")
+	WarnStoredLogin(note) // a corrupt store is not "logged out" — say so
+	if u != "" {
+		return u, nil
+	}
+	return "", fmt.Errorf("--api-url is required (flag, env TESTORAMA_API_URL, [cli] api_url in testorama.toml, or `testo login`)")
 }
 
 // --- [cli] env file ---------------------------------------------------------

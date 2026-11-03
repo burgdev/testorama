@@ -72,6 +72,13 @@ func Upload(args []string) error {
 		"with a URL source: request header `NAME: VALUE` (repeatable; env TESTORAMA_IMPORT_HEADER_<NAME> adds more)")
 	includeReport := fs.Bool("include-report", false,
 		"with a URL source: also snapshot the fetched location as the testRun's report artifact")
+	// Private-destination opt-in for the CLIENT fetch lane only: the
+	// machine running testo fetches, so a per-invocation flag is the
+	// human's explicit say-so (safer than the server's config-file opt-in,
+	// which every server job inherits). It can NEVER lift the server's
+	// SSRF guard — the ref-less lane (the SERVER fetches) refuses it.
+	allowPrivateHosts := fs.Bool("allow-private-hosts", false,
+		"with a URL source and --testrun-ref: the local fetch may reach private destinations (LAN/intranet artifact servers) — the per-invocation equivalent of the server's [imports] allow_private_hosts, applied where testo runs; refused without --testrun-ref (the ref-less lane has the server fetch, and a CLI flag cannot lift its guard)")
 	// Streaming-batch knobs (add-streaming-import): the URL lane uploads
 	// bounded batches instead of one whole-archive POST (the >100 MB
 	// single-request 413 class). Defaults mirror the engine's
@@ -135,6 +142,9 @@ func Upload(args []string) error {
 	// from: the ref stays REQUIRED there.
 	if *testRunRef == "" && srcURL == "" {
 		return errors.New("upload: --testrun-ref is required for --results-dir uploads (URL sources derive or get assigned a ref server-side)")
+	}
+	if *allowPrivateHosts && srcURL == "" {
+		return UsageError{errors.New("upload: --allow-private-hosts applies only to URL sources (--results-dir uploads never fetch a remote location)")}
 	}
 	var gate int64
 	if *maxAttachment != "" {
@@ -205,7 +215,13 @@ func Upload(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	cl := newClient(resolvedURL, *apiKey, *timeout)
+	// API key precedence (add-cli-login): flag > env > [cli] > the
+	// stored login — and a stored token only rides to its own server.
+	key, keyNote := StoredAPIKey(resolvedURL, *apiKey)
+	if keyNote != "" {
+		fmt.Fprintf(os.Stderr, "testorama upload: %s\n", keyNote)
+	}
+	cl := newClient(resolvedURL, key, *timeout)
 
 	// URL imports render ONE in-place progress line (elapsed · ↓ fetched
 	// · ↑ uploaded — progress.go); local-dir uploads keep plain output.
@@ -236,6 +252,17 @@ func Upload(args []string) error {
 			if len(reqHeaders) > 0 {
 				return UsageErr("upload: --header / TESTORAMA_IMPORT_HEADER_<NAME> values are client-held and cannot ride the ref-less server lane — pass --testrun-ref to keep the client-side streaming lane, or define a named credential in imports.yaml and reference it from the API job ({\"credential\": \"<name>\"})")
 			}
+			if *allowPrivateHosts {
+				// A CLI flag must never lift the SERVER's SSRF guard: the
+				// ref-less lane has the server fetch, and its private-
+				// destination opt-in is config-owned ([imports]
+				// allow_private_hosts — the operator's say-so, not the
+				// caller's). Refuse with both remedies instead of silently
+				// ignoring the flag (a user pointing at a LAN artifact
+				// server would otherwise wait out a job that can only fail
+				// ssrf-refused).
+				return UsageErr("upload: --allow-private-hosts opts in the LOCAL fetch only and cannot ride the ref-less server lane (the server fetches, and its SSRF guard answers to server config, never a CLI flag) — pass --testrun-ref to fetch on this machine, or set allow_private_hosts in the server's config (testorama.toml [imports] or imports.yaml in its config dir)")
+			}
 			if uploadTitle != "" {
 				fmt.Fprintf(os.Stderr, "testorama upload: --title applies to --testrun-ref runs; ignored on the ref-less server lane (the derived run titles itself with its ref)\n")
 			}
@@ -250,7 +277,7 @@ func Upload(args []string) error {
 			formatID: *importFormat, gate: gate, maxFiles: *maxFiles, maxTotal: maxTotalB,
 			headers: reqHeaders, keepOpen: *includeReport, retries: *retries,
 			batchFiles: *batchFilesFlag, batchBytes: batchBytesN, resume: *resumeFlag,
-			format: *format, envProps: envProps,
+			format: *format, envProps: envProps, allowPrivateHosts: *allowPrivateHosts,
 		})
 	}
 
@@ -356,22 +383,23 @@ func printUploadOutcome(res batchResult) {
 
 // urlStreamArgs bundles the parsed flags publishURLStream needs.
 type urlStreamArgs struct {
-	srcURL     string
-	project    string
-	ref        string
-	title      string
-	formatID   string
-	gate       int64
-	maxFiles   int
-	maxTotal   int64
-	headers    map[string]string
-	keepOpen   bool
-	retries    int
-	batchFiles int
-	batchBytes int64
-	resume     bool
-	format     string
-	envProps   map[string]string
+	srcURL            string
+	project           string
+	ref               string
+	title             string
+	formatID          string
+	gate              int64
+	maxFiles          int
+	maxTotal          int64
+	headers           map[string]string
+	keepOpen          bool
+	retries           int
+	batchFiles        int
+	batchBytes        int64
+	resume            bool
+	format            string
+	envProps          map[string]string
+	allowPrivateHosts bool // --allow-private-hosts: the client fetch's private-destination opt-in
 }
 
 // importSpoolParent is the streaming lane's spool parent directory
@@ -428,6 +456,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 		MaxFiles: a.maxFiles, MaxTotal: a.maxTotal, Headers: a.headers,
 		BatchFiles: a.batchFiles, BatchBytes: a.batchBytes,
 		NoResume: !a.resume, KeepOpen: a.keepOpen,
+		AllowPrivateHosts: a.allowPrivateHosts,
 	}, spoolRoot,
 		func(est URLEstimate) {
 			// Preflight, before any report body is fetched: print the
@@ -817,6 +846,13 @@ type URLStreamOptions struct {
 	BatchBytes int64
 	NoResume   bool // --resume=false: import everything, no journal
 	KeepOpen   bool // --include-report: return a live URLSnapshot
+	// AllowPrivateHosts is --allow-private-hosts: the CLIENT fetch's
+	// private-destination opt-in (the machine running testo fetches),
+	// consumed by the fat seam to wire the fetch through the SSRF
+	// netguard with private destinations permitted. It NEVER crosses
+	// the API — the server lane's guard answers to server config only
+	// (the ref-less lane refuses the flag outright in Upload).
+	AllowPrivateHosts bool
 }
 
 // URLStreamBatch is one landed batch: the staging directory (removed
