@@ -50,7 +50,14 @@ type MiddlewareConfig struct {
 	// lookup) so GET /api/v1/uploads/{id} can be project-isolated in the
 	// middleware — the ONLY scope-check point stays the middleware.
 	ResolveUploadProject func(ctx context.Context, id string) (string, bool)
-	Log                  *slog.Logger
+	// ResolveVirtualProject maps a project id to its virtual project's
+	// raw member list (add-virtual-projects); false = a real project.
+	// The middleware needs the raw list for the access check (≥1 member),
+	// the read-only surface enforcement and events-topic admission; the
+	// query plane separately resolves the per-principal EFFECTIVE set
+	// (access-gated, per-member standing boundaries).
+	ResolveVirtualProject func(ctx context.Context, id string) ([]string, bool)
+	Log                   *slog.Logger
 }
 
 // Middleware resolves (principal, project, action) for every request — the
@@ -156,9 +163,21 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 			}
 		}
 
+		// Virtual-project resolution (add-virtual-projects): ONE lookup for
+		// the access check, the read-only surface enforcement and the scope
+		// check. The SSE + suggest lanes resolve their own ids in
+		// checkProject (topic- and query-param-keyed).
+		var vmembers []string
+		isVirtual := false
+		if route.Kind == KindProject && m.cfg.ResolveVirtualProject != nil {
+			if ms, ok := m.cfg.ResolveVirtualProject(r.Context(), project); ok {
+				vmembers, isVirtual = ms, true
+			}
+		}
+
 		// Project isolation BEFORE the scope check — a foreign project is a
 		// 404 without existence leak, never a 403 that reveals it exists.
-		if !m.checkProject(w, r, route, project, p) {
+		if !m.checkProject(w, r, route, project, p, vmembers, isVirtual) {
 			return
 		}
 
@@ -173,6 +192,13 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 			granted := p.Grants(route.Scope)
 			if route.Kind == KindProject {
 				granted = p.GrantsIn(project, route.Scope)
+				// A virtual project holds no roles of its own: the scope must
+				// come from ANY effective member (GrantsIn embeds the member
+				// access check — a scope held only in a foreign member does
+				// not pass there).
+				if !granted && isVirtual {
+					granted = grantsInAnyMember(p, vmembers, route.Scope)
+				}
 			}
 			if !granted {
 				writeAuthErr(w, http.StatusForbidden, "forbidden",
@@ -259,10 +285,26 @@ func (m *Middleware) resolvePrincipal(w http.ResponseWriter, r *http.Request, ro
 }
 
 // checkProject enforces isolation; it returns false when it wrote the
-// response (404-no-leak for foreign projects).
-func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route Route, project string, p *Principal) bool {
+// response (404-no-leak for foreign projects). vmembers/isVirtual carry
+// the KindProject virtual resolution from Wrap (one lookup, three
+// checks).
+func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route Route, project string, p *Principal, vmembers []string, isVirtual bool) bool {
 	switch route.Kind {
 	case KindProject:
+		if isVirtual {
+			// Visibility law: access to ≥1 member; zero members = the same
+			// no-leak 404 as a foreign real project.
+			if !virtualAccess(w, p, project, vmembers) {
+				return false
+			}
+			// Slice-1 read-only surface set: the uniform pointed refusal for
+			// every write scope and every real-project-owned read surface.
+			if !VirtualSurfaceAllowed(route.Scope) {
+				writeVirtualReadonly(w, route.Scope)
+				return false
+			}
+			return true // scope check follows in Wrap (any-member GrantsIn)
+		}
 		if !p.AllowedProject(project) {
 			writeNoLeakProject(w, project)
 			return false
@@ -300,6 +342,18 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 				}
 				explicit = true
 				if pid, ok := topicProject(topic); ok && !p.AllowedProject(pid) {
+					// Virtual topics (add-virtual-projects): admitted with access
+					// to ≥1 member — the SSE handler fans project.<vp> over the
+					// effective member topics; the frame gate then gates per
+					// member exactly as today.
+					if m.cfg.ResolveVirtualProject != nil {
+						if ms, vok := m.cfg.ResolveVirtualProject(r.Context(), pid); vok {
+							if !virtualAccess(w, p, pid, ms) {
+								return false
+							}
+							continue
+						}
+					}
 					writeNoLeakProject(w, pid)
 					return false
 				}
@@ -331,6 +385,16 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 		}
 	case KindSuggest:
 		if pid := r.URL.Query().Get("project"); pid != "" && !p.AllowedProject(pid) {
+			// Virtual ids ride the same ≥1-member law (the suggestion lane
+			// reads run data through the query seam).
+			if m.cfg.ResolveVirtualProject != nil {
+				if ms, vok := m.cfg.ResolveVirtualProject(r.Context(), pid); vok {
+					if !virtualAccess(w, p, pid, ms) {
+						return false
+					}
+					break
+				}
+			}
 			writeNoLeakProject(w, pid)
 			return false
 		}
@@ -423,7 +487,72 @@ func mustScopes(list ...string) ScopeSet {
 	return set
 }
 
-// BootstrapAdmin is the first-boot admin token flow (spec 08 failure
+// VirtualReadScopes lists the scope resources whose READ action serves
+// a virtual project (add-virtual-projects slice 1 — the read-only view
+// set): testRun lists/details/reports, results + trees, cases +
+// history, properties, facets, dashboards (honestly empty), and the
+// suggestion lane. Every write scope — and every read surface whose
+// data is real-project-owned (triage, defects, mutes, requirements,
+// saved filters, settings, metrics, snapshots, trackers, links) —
+// refuses with 400 virtual-project-readonly.
+var VirtualReadScopes = map[string]bool{
+	"testruns": true, "results": true, "testcases": true,
+	"properties": true, "facets": true, "dashboards": true,
+	"query": true,
+}
+
+// VirtualSurfaceAllowed reports whether a route's scope is part of the
+// virtual read set.
+func VirtualSurfaceAllowed(sc Scope) bool {
+	return sc.Action == "read" && VirtualReadScopes[sc.Resource]
+}
+
+// writeVirtualReadonly is the uniform pointed refusal for real-project
+// surfaces addressed through a virtual project id.
+func writeVirtualReadonly(w http.ResponseWriter, scope Scope) {
+	writeAuthErr(w, http.StatusBadRequest, "virtual-project-readonly",
+		"virtual projects are read-only views: "+scope.Resource+":"+scope.Action+" is a real-project surface",
+		"open one of the member projects (see GET /api/v1/projects) — uploads, triage, defects, requirements, settings and every write stay in real projects")
+}
+
+// virtualAccess admits a principal with access to at least one member
+// (the virtual-projects visibility law). No member → the same no-leak
+// 404 as a foreign real project.
+func virtualAccess(w http.ResponseWriter, p *Principal, project string, members []string) bool {
+	if anyMemberAllowed(p, members) {
+		return true
+	}
+	writeNoLeakProject(w, project)
+	return false
+}
+
+// anyMemberAllowed: ≥1 member in the principal's reach (or unrestricted).
+func anyMemberAllowed(p *Principal, members []string) bool {
+	if p == nil {
+		return false
+	}
+	if p.AllProjects() {
+		return true
+	}
+	for _, m := range members {
+		if p.AllowedProject(m) {
+			return true
+		}
+	}
+	return false
+}
+
+// grantsInAnyMember: the scope held in ANY member (a user's per-project
+// bundle — GrantsIn embeds the member access check itself).
+func grantsInAnyMember(p *Principal, members []string, required Scope) bool {
+	for _, m := range members {
+		if p.GrantsIn(m, required) {
+			return true
+		}
+	}
+	return false
+}
+
 // table): the env token wins (locked-env rule); else a stored digest is
 // reused; else a fresh token is minted, printed ONCE, digest stored.
 type AdminTokenStore interface {

@@ -92,16 +92,17 @@ func (s *Server) initAuth() {
 	s.keys = auth.NewKeyStore(s.db, pepper)
 	s.sessions = auth.NewSessionStore(s.db, pepper, s.users, 0)
 	s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{
-		Mode:                 mode,
-		AdminHash:            digest,
-		Store:                s.keys,
-		Sessions:             s.sessions, // login lane (add-user-management)
-		Limiter:              auth.NewRateLimiter(s.cfg.RateIngestPerMin, s.cfg.RateReadPerMin),
-		AnonymousRead:        s.cfg.AnonymousRead,
-		ResolveUploadProject: s.resolveUploadProject,
-		IPRatePerMin:         s.opt.IPRatePerMin,
-		TrustedProxies:       s.trust,
-		Log:                  s.log,
+		Mode:                  mode,
+		AdminHash:             digest,
+		Store:                 s.keys,
+		Sessions:              s.sessions, // login lane (add-user-management)
+		Limiter:               auth.NewRateLimiter(s.cfg.RateIngestPerMin, s.cfg.RateReadPerMin),
+		AnonymousRead:         s.cfg.AnonymousRead,
+		ResolveUploadProject:  s.resolveUploadProject,
+		ResolveVirtualProject: s.resolveVirtualMembers, // virtual ids (add-virtual-projects)
+		IPRatePerMin:          s.opt.IPRatePerMin,
+		TrustedProxies:        s.trust,
+		Log:                   s.log,
 	})
 }
 

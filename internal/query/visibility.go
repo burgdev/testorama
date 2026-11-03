@@ -177,10 +177,21 @@ func visFragment(v *Visibility) (string, []any, *ingest.APIError) {
 // explicit query and ANDs the visibility node ONTO the AST before
 // compilation, so lists, groups, facets, counts and CSV exports over the
 // testruns registry all inherit the boundary from one composition point.
+// A VIRTUAL scope returns the explicit AST alone: its boundary is
+// per-member and composes at the WHERE builders (compileTestRunWhere /
+// scopeBoundary) — composing the caller's own (virtual-id) boundary here
+// would be wrong-project and double-composed.
 func (s *Service) filterAST(ctx context.Context, project string, o ListOpts) (node, *ingest.APIError) {
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return nil, aerr
+	}
+	sc, aerr := s.resolveScope(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	if sc.virtual != nil {
+		return ast, nil
 	}
 	vis, aerr := s.visibility(ctx, project)
 	if aerr != nil {
@@ -235,7 +246,17 @@ func (s *Service) VisibilityActive(ctx context.Context, project string) (bool, *
 // the snapshot export): "(...)" over the testruns `l` alias with
 // positional args, ("", nil) when unrestricted. Errors fail closed —
 // callers must refuse the read, never degrade to no boundary.
+// A VIRTUAL project id refuses here (fail-closed): those surfaces bind
+// their own project equality and cannot compose a member-set expansion;
+// the middleware already refuses them — this is the in-depth guard.
 func (s *Service) RunBoundary(ctx context.Context, project string) (string, []any, *ingest.APIError) {
+	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+		return "", nil, aerr
+	} else if sc.virtual != nil {
+		return "", nil, &ingest.APIError{Status: 400, Code: "virtual-project-readonly",
+			Message:  "this surface is not available on a virtual project",
+			Guidance: "metrics and snapshots are per real project — open a member project (see the project list)"}
+	}
 	vis, aerr := s.visibility(ctx, project)
 	if aerr != nil {
 		return "", nil, aerr
@@ -259,8 +280,36 @@ func (s *Service) RunProject(ctx context.Context, testRun string) (string, bool)
 // RunVisible reports whether one testRun is inside the caller's boundary
 // (always true for unrestricted callers). The report viewers, the SSE
 // frame gate and per-run entry points check here — they bypass the list
-// seam by construction (data keyed by run id).
+// seam by construction (data keyed by run id). On a VIRTUAL scope this
+// IS the existence check: the run must live in an effective member,
+// clear that member's boundary, and satisfy the virtual predicate.
 func (s *Service) RunVisible(ctx context.Context, project, testRun string) (bool, *ingest.APIError) {
+	sc, aerr := s.resolveScope(ctx, project)
+	if aerr != nil {
+		return false, aerr
+	}
+	if sc.virtual != nil {
+		pwhere, pargs := sc.projectWhere("l", "l")
+		q := "SELECT 1 FROM testruns l WHERE l.id = ? AND " + pwhere
+		args := append([]any{testRun}, pargs...)
+		frag, vargs, aerr := s.scopeBoundary(ctx, sc)
+		if aerr != nil {
+			return false, aerr
+		}
+		if frag != "" {
+			q += " AND " + frag
+			args = append(args, vargs...)
+		}
+		var one int
+		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, s.internalQ(err)
+		}
+		return true, nil
+	}
 	vis, aerr := s.visibility(ctx, project)
 	if aerr != nil {
 		return false, aerr

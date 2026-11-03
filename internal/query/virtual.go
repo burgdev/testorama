@@ -1,0 +1,577 @@
+// Virtual projects (openspec add-virtual-projects): read-only views
+// over one or more REAL projects, resolved at the query plane's project
+// predicate — the SAME WHERE seam the standing filters occupy.
+//
+// The expansion (design D2): a project-scoped read on a virtual id
+// compiles `project_id = ?` into
+//
+//	(alias.project_id IN (effective members) AND (virtual predicate))
+//	AND ( (l.project_id = m1 AND (m1 boundary)) OR (l.project_id = m2) … )
+//
+// The effective member set is per principal (the server-side resolver
+// gates access): a member without access contributes NOTHING (excluded,
+// never unrestricted), an accessible member contributes its own standing
+// boundary. By construction the viewer sees exactly the union of what
+// they may see in each member, narrowed by the virtual predicate — an
+// AND on the compiled WHERE that user-supplied RSQL cannot widen, the
+// same security property as the standing-filter seam. A zero-member
+// effective set compiles to 1=0 (defense in depth; the middleware
+// already answered the no-leak 404).
+package query
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/ingest"
+)
+
+// VirtualIDPrefix namespaces virtual project ids: caller-chosen real
+// project ids can never collide with a minted virtual id, so every
+// consumer (middleware, resolvers, SSE fan) can recognize the shape
+// without a lookup, and no real project can shadow a virtual view.
+const VirtualIDPrefix = "vp_"
+
+// VirtualMember is one member project inside a resolved virtual scope,
+// with the CALLER's standing boundary for that member (nil/empty =
+// unrestricted inside it). The server-side resolver access-gates the
+// set before it reaches the query plane: members the principal cannot
+// see are absent, never silently unrestricted.
+type VirtualMember struct {
+	Project string
+	Vis     *Visibility
+}
+
+// VirtualScope is one virtual project resolved for one principal.
+type VirtualScope struct {
+	ID        string
+	Name      string
+	Predicate string          // raw RSQL (display + audit)
+	Members   []VirtualMember // effective, in the stored member order
+}
+
+// VirtualResolver resolves a project id to its per-principal virtual
+// scope; nil (with nil error) = the id is a real project. Errors fail
+// closed — the seam refuses the read (virtual-unavailable).
+type VirtualResolver func(ctx context.Context, project string) (*VirtualScope, error)
+
+// pscope is the resolved project scope for one read: a real project
+// (virtual == nil) or a virtual project with its predicate precompiled
+// once (parse + compile at resolution, fail-closed — the WHERE builders
+// only ever splice compiled fragments).
+type pscope struct {
+	project  string
+	virtual  *VirtualScope
+	predSQL  string
+	predArgs []any
+}
+
+// resolveScope resolves the scope for one project id. Virtual == nil on
+// the Service (hand-built test servers) means every id is real — the
+// seam degrades to today's behavior exactly.
+func (s *Service) resolveScope(ctx context.Context, project string) (*pscope, *ingest.APIError) {
+	sc := &pscope{project: project}
+	if s.Virtual == nil {
+		return sc, nil
+	}
+	vs, err := s.Virtual(ctx, project)
+	if err != nil {
+		return nil, &ingest.APIError{Status: 500, Code: "virtual-unavailable",
+			Message:  "the virtual project could not be resolved: " + err.Error(),
+			Guidance: "retry; if this persists, an operator must check the database"}
+	}
+	if vs == nil {
+		return sc, nil
+	}
+	sc.virtual = vs
+	if vs.Predicate != "" {
+		ast, perr := ParseFilter(vs.Predicate)
+		if perr != nil || ast == nil {
+			// Write-time validation should have caught this; a stored
+			// predicate that no longer parses fails CLOSED like a broken
+			// standing filter.
+			return nil, &ingest.APIError{Status: 500, Code: "visibility-invalid",
+				Message:  "the virtual project's predicate does not parse: " + vs.Predicate,
+				Guidance: "an admin must fix or clear the virtual project's predicate (write-time validation should have caught this)"}
+		}
+		fsql, fargs, cerr := compileFilter(ast, resolveTestRun)
+		if cerr != nil {
+			return nil, &ingest.APIError{Status: 500, Code: "visibility-invalid",
+				Message:  "the virtual project's predicate does not compile: " + cerr.Error(),
+				Guidance: "an admin must fix or clear the virtual project's predicate"}
+		}
+		sc.predSQL, sc.predArgs = fsql, fargs
+	}
+	return sc, nil
+}
+
+// projectWhere compiles the project predicate for one table alias:
+// real — `alias.project_id = ?`; virtual — the member-set IN plus the
+// virtual predicate when the query hosts a testruns row (callers AND
+// it after their own conditions). runsAlias names that row's alias —
+// "l" on every run-walking surface (the list/CSV/facet/suggest seams
+// walk testruns AS l; the results/history seams JOIN l); the
+// Properties per-key CTE walks testruns as l2 and the predicate
+// rebinds onto it. "" — no testruns row in scope (the cases family,
+// alias c): the member set ALONE, because the predicate is testRun
+// RSQL and a cases row has none of its columns — those surfaces apply
+// it inside their run-subqueries instead (virtualCaseFragment). A
+// zero-member effective set is the empty relation.
+func (sc *pscope) projectWhere(alias, runsAlias string) (string, []any) {
+	if sc.virtual == nil {
+		return alias + ".project_id = ?", []any{sc.project}
+	}
+	ms := sc.virtual.Members
+	if len(ms) == 0 {
+		return "1 = 0", nil
+	}
+	qs := make([]string, len(ms))
+	args := make([]any, len(ms))
+	for i, m := range ms {
+		qs[i] = "?"
+		args[i] = m.Project
+	}
+	w := "(" + alias + ".project_id IN (" + strings.Join(qs, ",") + ")"
+	if sc.predSQL != "" && runsAlias != "" {
+		pred := sc.predSQL
+		if runsAlias != "l" {
+			// Rebind onto the CTE's testruns alias. The blind ReplaceAll
+			// is safe for the same reason the Properties fragment rebind
+			// is (see service.go): the predicate SQL is compiler-generated,
+			// every literal rides as a BOUND argument — the only `l.`
+			// tokens are the compiler's own table-alias references.
+			pred = strings.ReplaceAll(pred, "l.", runsAlias+".")
+		}
+		w += " AND (" + pred + ")"
+		args = append(args, sc.predArgs...)
+	}
+	return w + ")", args
+}
+
+// scopeBoundary compiles the standing-boundary half of the scope for a
+// surface with the testruns alias `l` in scope (every boundary fragment
+// compiles against `l` — same convention as visFragment). Real — the
+// caller's own boundary (today's behavior); virtual — the per-member
+// composition: bounded members carry their fragment ANDed onto their
+// project equality, unbounded members appear as bare equality, OR'd
+// together. "" when no boundary applies anywhere.
+func (s *Service) scopeBoundary(ctx context.Context, sc *pscope) (string, []any, *ingest.APIError) {
+	if sc.virtual == nil {
+		vis, aerr := s.visibility(ctx, sc.project)
+		if aerr != nil {
+			return "", nil, aerr
+		}
+		return visFragment(vis)
+	}
+	anyBounded := false
+	for _, m := range sc.virtual.Members {
+		if m.Vis.Active() {
+			anyBounded = true
+			break
+		}
+	}
+	if !anyBounded {
+		return "", nil, nil
+	}
+	parts := make([]string, 0, len(sc.virtual.Members))
+	var args []any
+	for _, m := range sc.virtual.Members {
+		if m.Vis.Active() {
+			fsql, fargs, err := m.Vis.RunWhere()
+			if err != nil {
+				return "", nil, visibilityErr("visibility-invalid",
+					"a stored standing filter does not compile in member "+m.Project+": "+err.Error(),
+					"an admin must fix or clear the assignment's standing_filter")
+			}
+			parts = append(parts, "(l.project_id = ? AND ("+fsql+"))")
+			args = append(args, m.Project)
+			args = append(args, fargs...)
+		} else {
+			parts = append(parts, "(l.project_id = ?)")
+			args = append(args, m.Project)
+		}
+	}
+	return "(" + strings.Join(parts, " OR ") + ")", args, nil
+}
+
+// virtualCaseFragment is the cases-surface half: a case is visible iff
+// it appears in at least one run inside SOME member's boundary AND the
+// virtual predicate. Bounded members carry the IN-subquery (the
+// boundary grammar is testRun RSQL — and so is the predicate, which
+// rides INSIDE the subquery, its own `l` alias, composing safely on a
+// surface that walks test_cases and hosts no testruns row); an
+// unbounded member contributes its bare project equality — the same
+// per-member shape scopeBoundary gives the run-walking seams (without
+// it, a mixed member set would under-serve: unbounded members' cases
+// would vanish behind the bounded members' subqueries). No member
+// bounded and no predicate: "" — the member set alone admits
+// everything (real-project parity).
+func virtualCaseFragment(sc *pscope) (string, []any, *ingest.APIError) {
+	if sc.virtual == nil {
+		return "", nil, nil
+	}
+	anyBounded := false
+	for _, m := range sc.virtual.Members {
+		if m.Vis.Active() {
+			anyBounded = true
+			break
+		}
+	}
+	if !anyBounded && sc.predSQL == "" {
+		return "", nil, nil // the member set alone admits everything
+	}
+	var parts []string
+	var args []any
+	for _, m := range sc.virtual.Members {
+		bounded := m.Vis.Active()
+		if !bounded && sc.predSQL == "" {
+			parts = append(parts, "(c.project_id = ?)")
+			args = append(args, m.Project)
+			continue
+		}
+		inner := "r.project_id = ?"
+		iargs := []any{m.Project}
+		if bounded {
+			fsql, fargs, err := m.Vis.RunWhere()
+			if err != nil {
+				return "", nil, visibilityErr("visibility-invalid",
+					"a stored standing filter does not compile in member "+m.Project+": "+err.Error(),
+					"an admin must fix or clear the assignment's standing_filter")
+			}
+			inner += " AND (" + fsql + ")"
+			iargs = append(iargs, fargs...)
+		}
+		if sc.predSQL != "" {
+			inner += " AND (" + sc.predSQL + ")"
+			iargs = append(iargs, sc.predArgs...)
+		}
+		parts = append(parts, "(c.project_id = ? AND c.id IN (SELECT r.case_id FROM test_results r "+
+			"JOIN testruns l ON l.id = r.testrun_id WHERE "+inner+"))")
+		args = append(args, m.Project)
+		args = append(args, iargs...)
+	}
+	if len(parts) == 0 {
+		return "", nil, nil
+	}
+	// The OR chain is wrapped: callers AND this fragment onto their
+	// WHERE, and an unparenthesized `A AND p1 OR p2` would bind as
+	// `(A AND p1) OR p2` — later members' rows bypassing the case-id /
+	// member-set / explicit-filter conditions (each part is
+	// parenthesized on its own; the JOIN must be too).
+	return "(" + strings.Join(parts, " OR ") + ")", args, nil
+}
+
+// scopePredicates surfaces the boundary predicates shaping the caller's
+// view (the suggestions lane): real — the caller's own; virtual — each
+// member's, labeled with the member project.
+func (sc *pscope) scopePredicates() []StandingPredicate {
+	if sc.virtual == nil {
+		return nil
+	}
+	var out []StandingPredicate
+	for _, m := range sc.virtual.Members {
+		for _, p := range m.Vis.Predicates() {
+			out = append(out, StandingPredicate{
+				Source:    m.Project + ":" + p.Source,
+				Predicate: p.Predicate,
+			})
+		}
+	}
+	return out
+}
+
+// --- store -----------------------------------------------------------------------
+
+// VirtualProject is one stored virtual project (members in display
+// order). IDs are minted with the vp_ prefix; name is unique.
+type VirtualProject struct {
+	ID        string
+	Name      string
+	Predicate string
+	Position  int
+	Members   []string
+	CreatedAt int64
+	UpdatedAt int64
+	CreatedBy string
+}
+
+// VirtualStore is the admin CRUD + resolution store over migration
+// 00021. Validation fails with *ingest.APIError (400/404/409); store
+// failures fail with the plain error (callers refuse fail-closed).
+type VirtualStore struct {
+	db *db.DB
+}
+
+// NewVirtualStore builds the store.
+func NewVirtualStore(d *db.DB) *VirtualStore { return &VirtualStore{db: d} }
+
+// virtualErr is the store's validation error helper.
+func virtualErr(status int, code, msg, guidance string) *ingest.APIError {
+	return &ingest.APIError{Status: status, Code: code, Message: msg, Guidance: guidance}
+}
+
+// validatePredicate refuses a predicate that does not parse as testRun
+// RSQL at write time (the seam fails closed later; write-time refusal
+// names the parse error to the admin).
+func validatePredicate(pred string) *ingest.APIError {
+	if pred == "" {
+		return nil
+	}
+	ast, err := ParseFilter(pred)
+	if err != nil {
+		return virtualErr(400, "bad-predicate", "predicate does not parse as testRun RSQL: "+err.Error(),
+			"use the testRun filter grammar (e.g. label.repo==backend)")
+	}
+	if ast == nil {
+		return virtualErr(400, "bad-predicate", "predicate is not a usable filter",
+			"use the testRun filter grammar (e.g. label.repo==backend)")
+	}
+	return nil
+}
+
+// validateMembers refuses empty ids, unknown projects and
+// virtual-of-virtual (the cycle guard): members must be REAL projects.
+// Duplicate entries are DEDUPLICATED preserving first-seen order (the
+// spec's law) — the deduped list is returned and callers store exactly
+// what was validated.
+func (v *VirtualStore) validateMembers(ctx context.Context, members []string) ([]string, *ingest.APIError) {
+	if len(members) == 0 {
+		return nil, virtualErr(400, "bad-members", "a virtual project needs at least one member project",
+			"list the real project ids this view spans")
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(members))
+	for _, m := range members {
+		if m == "" {
+			return nil, virtualErr(400, "bad-members", "member project ids must not be empty", "")
+		}
+		if seen[m] {
+			continue // deduplicated, first occurrence wins
+		}
+		seen[m] = true
+		var one int
+		err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
+			`SELECT 1 FROM projects WHERE id = ?`), m).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			if strings.HasPrefix(m, VirtualIDPrefix) {
+				return nil, virtualErr(400, "bad-members", "member "+m+" is a virtual project — virtual-of-virtual is refused (cycle)",
+					"list only REAL projects as members")
+			}
+			return nil, virtualErr(400, "bad-members", "member project "+m+" does not exist",
+				"create the project first, or check the id")
+		}
+		if err != nil {
+			return nil, virtualErr(500, "internal", "member check failed: "+err.Error(), "")
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// Create validates and stores a virtual project (admin action; actor is
+// the audit actor string). The id is minted vp_-prefixed.
+func (v *VirtualStore) Create(ctx context.Context, name string, members []string, predicate string, position int, actor string) (*VirtualProject, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, virtualErr(400, "bad-name", "name must not be empty", "")
+	}
+	if aerr := validatePredicate(predicate); aerr != nil {
+		return nil, aerr
+	}
+	members, aerr := v.validateMembers(ctx, members)
+	if aerr != nil {
+		return nil, aerr
+	}
+	now := time.Now().UnixMilli()
+	vp := &VirtualProject{ID: VirtualIDPrefix + ids.New()[:12], Name: name,
+		Predicate: predicate, Position: position, Members: members,
+		CreatedAt: now, UpdatedAt: now, CreatedBy: actor}
+	tx, err := v.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, v.db.Rebind(
+		`INSERT INTO virtual_projects (id, name, predicate, position, created_at, updated_at, created_by)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		vp.ID, vp.Name, vp.Predicate, vp.Position, vp.CreatedAt, vp.UpdatedAt, vp.CreatedBy); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return nil, virtualErr(409, "name-taken", "a virtual project named "+name+" already exists", "")
+		}
+		return nil, err
+	}
+	for i, m := range members {
+		if _, err := tx.ExecContext(ctx, v.db.Rebind(
+			`INSERT INTO virtual_project_members (vp_id, project_id, position) VALUES (?, ?, ?)`),
+			vp.ID, m, i); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return vp, nil
+}
+
+// Update patches a virtual project (nil fields unchanged; members nil =
+// unchanged, else fully replaced). UpdatedAt bumps; CreatedBy stays.
+func (v *VirtualStore) Update(ctx context.Context, id string, name *string, members []string, predicate *string, position *int, actor string) (*VirtualProject, error) {
+	cur, err := v.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if name != nil {
+		n := strings.TrimSpace(*name)
+		if n == "" {
+			return nil, virtualErr(400, "bad-name", "name must not be empty", "")
+		}
+		cur.Name = n
+	}
+	pred := cur.Predicate
+	if predicate != nil {
+		pred = *predicate
+	}
+	if aerr := validatePredicate(pred); aerr != nil {
+		return nil, aerr
+	}
+	cur.Predicate = pred
+	if position != nil {
+		cur.Position = *position
+	}
+	replaceMembers := members != nil
+	if replaceMembers {
+		if deduped, vaerr := v.validateMembers(ctx, members); vaerr != nil {
+			return nil, vaerr
+		} else {
+			cur.Members = deduped
+		}
+	}
+	cur.UpdatedAt = time.Now().UnixMilli()
+	tx, err := v.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, v.db.Rebind(
+		`UPDATE virtual_projects SET name = ?, predicate = ?, position = ?, updated_at = ? WHERE id = ?`),
+		cur.Name, cur.Predicate, cur.Position, cur.UpdatedAt, id); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return nil, virtualErr(409, "name-taken", "a virtual project named "+cur.Name+" already exists", "")
+		}
+		return nil, err
+	}
+	if replaceMembers {
+		if _, err := tx.ExecContext(ctx, v.db.Rebind(
+			`DELETE FROM virtual_project_members WHERE vp_id = ?`), id); err != nil {
+			return nil, err
+		}
+		for i, m := range cur.Members {
+			if _, err := tx.ExecContext(ctx, v.db.Rebind(
+				`INSERT INTO virtual_project_members (vp_id, project_id, position) VALUES (?, ?, ?)`),
+				id, m, i); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return cur, nil
+}
+
+// Delete removes a virtual project (members cascade). False = no such id.
+func (v *VirtualStore) Delete(ctx context.Context, id string) (bool, error) {
+	res, err := v.db.Write.ExecContext(ctx, v.db.Rebind(
+		`DELETE FROM virtual_projects WHERE id = ?`), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// ErrVirtualNotFound names a missing virtual project.
+var ErrVirtualNotFound = errors.New("virtual project not found")
+
+// Get loads one virtual project with its members in order.
+func (v *VirtualStore) Get(ctx context.Context, id string) (*VirtualProject, error) {
+	vp := &VirtualProject{}
+	err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
+		`SELECT id, name, predicate, position, created_at, updated_at, created_by
+		 FROM virtual_projects WHERE id = ?`), id).
+		Scan(&vp.ID, &vp.Name, &vp.Predicate, &vp.Position, &vp.CreatedAt, &vp.UpdatedAt, &vp.CreatedBy)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, virtualErr(404, "virtual-project-not-found",
+			"no virtual project "+id, "")
+	}
+	if err != nil {
+		return nil, err
+	}
+	vp.Members, err = v.members(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return vp, nil
+}
+
+func (v *VirtualStore) members(ctx context.Context, id string) ([]string, error) {
+	rows, err := v.db.Read.QueryContext(ctx, v.db.Rebind(
+		`SELECT project_id FROM virtual_project_members WHERE vp_id = ? ORDER BY position, project_id`), id)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []string{}
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// List loads all virtual projects (substring search over id+name).
+func (v *VirtualStore) List(ctx context.Context, q string) ([]*VirtualProject, error) {
+	sqlStr := `SELECT id FROM virtual_projects`
+	var args []any
+	if q != "" {
+		sqlStr += ` WHERE id LIKE ? OR name LIKE ?`
+		args = append(args, "%"+q+"%", "%"+q+"%")
+	}
+	sqlStr += ` ORDER BY position, name`
+	rows, err := v.db.Read.QueryContext(ctx, v.db.Rebind(sqlStr), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	idsList := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		idsList = append(idsList, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*VirtualProject, 0, len(idsList))
+	for _, id := range idsList {
+		vp, err := v.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, vp)
+	}
+	return out, nil
+}

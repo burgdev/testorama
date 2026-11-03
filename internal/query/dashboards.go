@@ -431,6 +431,14 @@ func scanDashboard(sc interface{ Scan(...any) error }) (*Dashboard, error) {
 // (everyone) plus the caller's own personal ones, ordered by scope,
 // position, name.
 func (s *Service) ListDashboards(ctx context.Context, project string, dv *DashboardViewer) ([]Dashboard, *ingest.APIError) {
+	// A virtual id has no dashboards of its own — the honestly empty
+	// list (writes refuse at the middleware; widget data stays keyed by
+	// real-project dashboard ids).
+	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+		return nil, aerr
+	} else if sc.virtual != nil {
+		return []Dashboard{}, nil
+	}
 	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
 		return nil, aerr
 	}
@@ -918,7 +926,7 @@ func (s *Service) widgetWhere(ctx context.Context, project string, q WidgetQuery
 	if aerr != nil {
 		return "", nil, aerr
 	}
-	return compileTestRunWhere(project, ast)
+	return s.compileTestRunWhere(ctx, project, ast)
 }
 
 // runWindowLimit bounds trend series length (default 30, cap 200).

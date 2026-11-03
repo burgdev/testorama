@@ -71,6 +71,11 @@ type Service struct {
 	// test servers). Reads refuse fail-closed when resolution errors.
 	Standing StandingResolver
 
+	// Virtual resolves a project id to its per-principal virtual scope
+	// (add-virtual-projects): nil scope = a real project, the seam
+	// degrades to today's behavior. Errors fail closed.
+	Virtual VirtualResolver
+
 	mu   sync.Mutex
 	jobs map[string]*ExportJob
 }
@@ -233,9 +238,17 @@ type TestRunListResult struct {
 	GroupKeys []string
 }
 
-func compileTestRunWhere(project string, ast node) (string, []any, *ingest.APIError) {
-	where := "l.project_id = ?"
-	args := []any{project}
+// compileTestRunWhere builds the shared testruns WHERE (the project
+// predicate + the explicit filter AST; the standing boundary composes
+// per surface — AST-side for real projects, fragment-side for virtual
+// scopes where the boundary is per member). Used by the list, groups,
+// facets, counts and CSV surfaces.
+func (s *Service) compileTestRunWhere(ctx context.Context, project string, ast node) (string, []any, *ingest.APIError) {
+	sc, aerr := s.resolveScope(ctx, project)
+	if aerr != nil {
+		return "", nil, aerr
+	}
+	where, args := sc.projectWhere("l", "l")
 	if ast != nil {
 		fsql, fargs, err := compileFilter(ast, resolveTestRun)
 		if err != nil {
@@ -244,6 +257,16 @@ func compileTestRunWhere(project string, ast node) (string, []any, *ingest.APIEr
 		if fsql != "" {
 			where += " AND (" + fsql + ")"
 			args = append(args, fargs...)
+		}
+	}
+	if sc.virtual != nil {
+		frag, vargs, aerr := s.scopeBoundary(ctx, sc)
+		if aerr != nil {
+			return "", nil, aerr
+		}
+		if frag != "" {
+			where += " AND " + frag
+			args = append(args, vargs...)
 		}
 	}
 	return where, args, nil
@@ -258,12 +281,15 @@ func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) 
 	}
 	// Visibility boundary composes onto the explicit query AST here (the
 	// D5 seam) — the page, the group_by aggregation and the cardinality
-	// guard all derive from this one WHERE.
+	// guard all derive from this one WHERE. On a VIRTUAL scope the AST
+	// carries the explicit filter only: the per-member boundary composes
+	// at compileTestRunWhere (filterAST is scope-aware and skips the
+	// caller's own — virtual — boundary to avoid double composition).
 	ast, aerr := s.filterAST(ctx, project, o)
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := compileTestRunWhere(project, ast)
+	where, args, aerr := s.compileTestRunWhere(ctx, project, ast)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -313,13 +339,15 @@ func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) 
 // enrichResolvedSince fills KnownFailsResolvedSince for the page's
 // finished runs (live read; the stored snapshot is never touched). A
 // per-row query error is logged and skipped — the badge is additive,
-// one bad read must not zero the badges of the rest of the page.
+// one bad read must not zero the badges of the rest of the page. Each
+// row's badge computes in the row's REAL project (virtual pages span
+// members; the item carries its own projectId).
 func (s *Service) enrichResolvedSince(ctx context.Context, project string, items []TestRunItem) {
 	for i := range items {
 		if items[i].FinishedAt <= 0 {
 			continue // live run: no snapshot to resolve against
 		}
-		n, err := ingest.ResolvedSinceFails(ctx, s.db.Read, s.db.Rebind, project, items[i].ID, items[i].FinishedAt)
+		n, err := ingest.ResolvedSinceFails(ctx, s.db.Read, s.db.Rebind, items[i].ProjectID, items[i].ID, items[i].FinishedAt)
 		if err != nil {
 			s.log.Warn("resolved-since badge read failed; badge omitted for this row",
 				"testrun", items[i].ID, "err", err.Error())
@@ -529,16 +557,17 @@ func (s *Service) TestRunETag(ctx context.Context, testRunID string) (string, er
 // invisible run answers the same 404 as a missing one — the boundary
 // never leaks existence.
 func (s *Service) GetTestRunDetail(ctx context.Context, project, testRun string) (*TestRunDetail, string, *ingest.APIError) {
-	vis, aerr := s.visibility(ctx, project)
+	sc, aerr := s.resolveScope(ctx, project)
 	if aerr != nil {
 		return nil, "", aerr
 	}
-	frag, vargs, aerr := visFragment(vis)
+	frag, vargs, aerr := s.scopeBoundary(ctx, sc)
 	if aerr != nil {
 		return nil, "", aerr
 	}
-	q := "SELECT " + testRunCols + " FROM testruns l WHERE l.id = ? AND l.project_id = ?"
-	args := []any{testRun, project}
+	pwhere, pargs := sc.projectWhere("l", "l")
+	q := "SELECT " + testRunCols + " FROM testruns l WHERE l.id = ? AND " + pwhere
+	args := append([]any{testRun}, pargs...)
 	if frag != "" {
 		q += " AND " + frag
 		args = append(args, vargs...)
@@ -582,9 +611,11 @@ func (s *Service) GetTestRunDetail(ctx context.Context, project, testRun string)
 	d := &TestRunDetail{TestRunItem: it, Properties: public}
 	// Live badge (add-run-verdict-known-fails): fails whose defects closed
 	// after the finish snapshot. Best-effort — the detail must serve even
-	// when the defect-plane read fails.
+	// when the defect-plane read fails. The badge always computes in the
+	// run's REAL project (on a virtual scope that is the member the run
+	// lives in; d.ProjectID is selected either way).
 	if d.FinishedAt > 0 {
-		if n, err := ingest.ResolvedSinceFails(ctx, s.db.Read, s.db.Rebind, project, d.ID, d.FinishedAt); err == nil && n > 0 {
+		if n, err := ingest.ResolvedSinceFails(ctx, s.db.Read, s.db.Rebind, d.ProjectID, d.ID, d.FinishedAt); err == nil && n > 0 {
 			d.KnownFailsResolvedSince = n
 		}
 	}
@@ -654,8 +685,13 @@ type ListResult[T any] struct {
 // testRun RSQL, but the joined `l` alias keeps the fragment compilable
 // in scope (same security property as the AST composition).
 func (s *Service) resultsWhere(ctx context.Context, project, testRun string, ast node) (string, []any, *ingest.APIError) {
-	where := "r.testrun_id = ? AND r.project_id = ?"
-	args := []any{testRun, project}
+	sc, aerr := s.resolveScope(ctx, project)
+	if aerr != nil {
+		return "", nil, aerr
+	}
+	pwhere, pargs := sc.projectWhere("r", "l")
+	where := "r.testrun_id = ? AND " + pwhere
+	args := append([]any{testRun}, pargs...)
 	if ast != nil {
 		fsql, fargs, cerr := compileFilter(ast, resolveResult)
 		if cerr != nil {
@@ -666,11 +702,12 @@ func (s *Service) resultsWhere(ctx context.Context, project, testRun string, ast
 			args = append(args, fargs...)
 		}
 	}
-	vis, aerr := s.visibility(ctx, project)
-	if aerr != nil {
-		return "", nil, aerr
-	}
-	frag, vargs, aerr := visFragment(vis)
+	// Real scope: the caller's own boundary. Virtual scope: the per-member
+	// composition (projectWhere already carries the member set + the
+	// virtual predicate — `l` is JOINed on these surfaces, so the
+	// testRun-grammar predicate binds; this fragment carries per-member
+	// boundaries).
+	frag, vargs, aerr := s.scopeBoundary(ctx, sc)
 	if aerr != nil {
 		return "", nil, aerr
 	}
@@ -689,25 +726,41 @@ func (s *Service) ListResults(ctx context.Context, project, testRun string, o Li
 			Guidance: "use the ?after= keyset cursor for deep paging"}
 	}
 	var one int
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, notFound("test run", testRun)
-	}
-	if err != nil {
-		return nil, s.internalQ(err)
-	}
-	// An invisible run is a missing run (slice 3): the honest 404, never
-	// a leaky empty 200.
-	if vis, aerr := s.visibility(ctx, project); aerr != nil {
+	// Run existence + boundary. Real scope: the existence check, then the
+	// boundary check (an invisible run is a missing run — the honest 404,
+	// never a leaky empty 200). Virtual scope: RunVisible IS the existence
+	// check (member set + virtual predicate + per-member boundary in one
+	// query).
+	sc, aerr := s.resolveScope(ctx, project)
+	if aerr != nil {
 		return nil, aerr
-	} else if vis.Active() {
+	}
+	if sc.virtual != nil {
 		if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
 			return nil, rerr
 		} else if !ok {
 			return nil, notFound("test run", testRun)
 		}
+	} else {
+		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, notFound("test run", testRun)
+		}
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+			return nil, vaerr
+		} else if vis.Active() {
+			if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+				return nil, rerr
+			} else if !ok {
+				return nil, notFound("test run", testRun)
+			}
+		}
 	}
+	_ = one
 
 	// The explicit filter keeps the results grammar; the boundary rides
 	// resultsWhere's own fragment (its AST is testRun RSQL).
@@ -860,8 +913,13 @@ func (s *Service) caseWhere(ctx context.Context, nowMs int64, project string, o 
 	if walkErr != nil {
 		return "", nil, walkErr
 	}
-	where := "c.project_id = ?"
-	args := []any{nowMs, project} // first arg feeds the n(now) CTE
+	sc, aerr := s.resolveScope(ctx, project)
+	if aerr != nil {
+		return "", nil, aerr
+	}
+	pwhere, pargs := sc.projectWhere("c", "")
+	where := pwhere
+	args := append([]any{nowMs}, pargs...) // first arg feeds the n(now) CTE
 	if ast != nil {
 		fsql, fargs, err := compileFilter(ast, resolveCase)
 		if err != nil {
@@ -872,17 +930,33 @@ func (s *Service) caseWhere(ctx context.Context, nowMs int64, project string, o 
 			args = append(args, fargs...)
 		}
 	}
-	vis, aerr := s.visibility(ctx, project)
-	if aerr != nil {
-		return "", nil, aerr
-	}
-	cfrag, cargs, aerr := visCaseFragment(vis, project)
-	if aerr != nil {
-		return "", nil, aerr
-	}
-	if cfrag != "" {
-		where += " AND " + cfrag
-		args = append(args, cargs...)
+	// Boundary: real scope — the visible-runs IN-subquery over the
+	// caller's own boundary; virtual scope — one such subquery per
+	// member, carrying the virtual predicate INSIDE (the cases surface
+	// hosts no testruns row for it to bind to — virtualCaseFragment
+	// wraps it with the subquery's own `l` alias).
+	if sc.virtual != nil {
+		cfrag, cargs, aerr := virtualCaseFragment(sc)
+		if aerr != nil {
+			return "", nil, aerr
+		}
+		if cfrag != "" {
+			where += " AND " + cfrag
+			args = append(args, cargs...)
+		}
+	} else {
+		vis, aerr := s.visibility(ctx, project)
+		if aerr != nil {
+			return "", nil, aerr
+		}
+		cfrag, cargs, aerr := visCaseFragment(vis, project)
+		if aerr != nil {
+			return "", nil, aerr
+		}
+		if cfrag != "" {
+			where += " AND " + cfrag
+			args = append(args, cargs...)
+		}
 	}
 	return where, args, nil
 }
@@ -991,7 +1065,24 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 			Guidance: "use the ?after= keyset cursor for deep paging"}
 	}
 	var total int64
-	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+	// Honest totals (the virtual-projects law): a virtual scope counts
+	// over the same member set + case-visibility boundary the list
+	// serves. Real scope keeps today's shape.
+	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+		return nil, aerr
+	} else if sc.virtual != nil {
+		twhere, targs := sc.projectWhere("c", "")
+		if cfrag, cargs, caerr := virtualCaseFragment(sc); caerr != nil {
+			return nil, caerr
+		} else if cfrag != "" {
+			twhere += " AND " + cfrag
+			targs = append(targs, cargs...)
+		}
+		if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			"SELECT COUNT(*) FROM test_cases c WHERE "+twhere), targs...).Scan(&total); err != nil {
+			return nil, s.internalQ(err)
+		}
+	} else if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT COUNT(*) FROM test_cases WHERE project_id = ?`), project).Scan(&total); err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -1024,20 +1115,37 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 			Guidance: "use the ?after= keyset cursor for deep paging"}
 	}
 	var one int
-	cq := `SELECT 1 FROM test_cases c WHERE c.id = ? AND c.project_id = ?`
-	cargs := []any{caseID, project}
+	sc, aerr := s.resolveScope(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	pwhere, pargs := sc.projectWhere("c", "")
+	cq := `SELECT 1 FROM test_cases c WHERE c.id = ? AND ` + pwhere
+	cargs := append([]any{caseID}, pargs...)
 	// A case outside the boundary is a missing case (slice 3): visible
 	// iff it appears in at least one run inside the caller's boundary —
-	// the same shape the cases list seam uses.
-	if vis, aerr := s.visibility(ctx, project); aerr != nil {
-		return nil, aerr
-	} else if vis.Active() {
-		frag, vargs, ferr := visCaseFragment(vis, project)
+	// the same shape the cases list seam uses. Virtual scope: one such
+	// check per member, the virtual predicate riding inside each
+	// subquery (a case the predicate hides through EVERY member is the
+	// honest 404, never a leak).
+	if sc.virtual != nil {
+		cfrag, cfragArgs, ferr := virtualCaseFragment(sc)
 		if ferr != nil {
 			return nil, ferr
 		}
-		if frag != "" {
-			cq += " AND " + frag
+		if cfrag != "" {
+			cq += " AND " + cfrag
+			cargs = append(cargs, cfragArgs...)
+		}
+	} else if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+		return nil, vaerr
+	} else if vis.Active() {
+		cfrag, vargs, ferr := visCaseFragment(vis, project)
+		if ferr != nil {
+			return nil, ferr
+		}
+		if cfrag != "" {
+			cq += " AND " + cfrag
 			cargs = append(cargs, vargs...)
 		}
 	}
@@ -1052,16 +1160,13 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 	if aerr != nil {
 		return nil, aerr
 	}
-	vis, aerr := s.visibility(ctx, project)
+	frag, vargs, aerr := s.scopeBoundary(ctx, sc)
 	if aerr != nil {
 		return nil, aerr
 	}
-	frag, vargs, aerr := visFragment(vis)
-	if aerr != nil {
-		return nil, aerr
-	}
-	where := "r.case_id = ? AND r.project_id = ?"
-	args := []any{caseID, project}
+	rwhere, rargs := sc.projectWhere("r", "l")
+	where := "r.case_id = ? AND " + rwhere
+	args := append([]any{caseID}, rargs...)
 	if ast != nil {
 		fsql, fargs, cerr := compileFilter(ast, resolveHistoryField)
 		if cerr != nil {
@@ -1179,18 +1284,20 @@ type PropKeyInfo struct {
 // boundary applies to BOTH the per-key CTE and the sample scan — counts
 // and samples stay honest under a boundary.
 func (s *Service) Properties(ctx context.Context, project string) ([]PropKeyInfo, *ingest.APIError) {
-	vis, aerr := s.visibility(ctx, project)
+	sc, aerr := s.resolveScope(ctx, project)
 	if aerr != nil {
 		return nil, aerr
 	}
-	frag, vargs, aerr := visFragment(vis)
+	frag, vargs, aerr := s.scopeBoundary(ctx, sc)
 	if aerr != nil {
 		return nil, aerr
 	}
-	perKeyWhere := "l2.project_id = ? AND p2.key NOT LIKE '\\_%' ESCAPE '\\'"
-	perKeyArgs := []any{project}
-	mainWhere := "l.project_id = ? AND p.key NOT LIKE '\\_%' ESCAPE '\\'"
-	mainArgs := []any{project}
+	kwhere, kargs := sc.projectWhere("l2", "l2")
+	perKeyWhere := kwhere + " AND p2.key NOT LIKE '\\_%' ESCAPE '\\'"
+	perKeyArgs := kargs
+	mwhere, margs := sc.projectWhere("l", "l")
+	mainWhere := mwhere + " AND p.key NOT LIKE '\\_%' ESCAPE '\\'"
+	mainArgs := margs
 	if frag != "" {
 		// The CTE walks testruns as l2 — rebind the fragment's `l.` alias
 		// onto l2 so the boundary compiles in the CTE's scope.
@@ -1273,7 +1380,7 @@ func (s *Service) Facets(ctx context.Context, project, facet string, o ListOpts)
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := compileTestRunWhere(project, ast)
+	where, args, aerr := s.compileTestRunWhere(ctx, project, ast)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1342,6 +1449,12 @@ type ProjectItem struct {
 	CreatedAt   int64  `json:"createdAt"`
 	TestRuns    int64  `json:"testruns"`
 	LastTestRun int64  `json:"lastTestRunAt,omitempty"`
+	// Virtual entries (add-virtual-projects): kind "virtual", members =
+	// the count EFFECTIVE for this viewer (the full membership is not
+	// leaked), position = the admin-set display order.
+	Kind     string `json:"kind,omitempty"`
+	Members  int    `json:"members,omitempty"`
+	Position int    `json:"position,omitempty"`
 }
 
 // Projects lists (and substring-searches) projects.
@@ -1396,14 +1509,14 @@ var narrowOps = []string{"==", "!=", "=gt=", "=ge=", "=lt=", "=le="}
 // viewer (fv) and the standing predicates surface read-only so members
 // can see (never edit) their boundary.
 func (s *Service) Suggest(ctx context.Context, project, q string, fv *FilterViewer) ([]Suggestion, *ingest.APIError) {
-	vis, aerr := s.visibility(ctx, project)
+	sc, aerr := s.resolveScope(ctx, project)
 	if aerr != nil {
 		return nil, aerr
 	}
 	tail, _ := splitTail(q)
 	key, rest, hasOp := cutOp(tail)
 	if !hasOp {
-		return s.suggestKeys(ctx, project, tail, vis, fv)
+		return s.suggestKeys(ctx, project, tail, sc, fv)
 	}
 	if key != "" && !validFieldName(key) {
 		return nil, nil
@@ -1414,7 +1527,7 @@ func (s *Service) Suggest(ctx context.Context, project, q string, fv *FilterView
 	}
 	// Complete operator?
 	if _, valPrefix, complete := matchCompleteOp(rest); complete {
-		return s.suggestValues(ctx, project, key, def, valPrefix, vis)
+		return s.suggestValues(ctx, project, key, def, valPrefix, sc)
 	}
 	if partialOp(rest) {
 		return s.suggestOperators(key, def, rest), nil
@@ -1494,7 +1607,7 @@ func partialOp(rest string) bool {
 	return false
 }
 
-func (s *Service) suggestKeys(ctx context.Context, project, prefix string, vis *Visibility, fv *FilterViewer) ([]Suggestion, *ingest.APIError) {
+func (s *Service) suggestKeys(ctx context.Context, project, prefix string, sc *pscope, fv *FilterViewer) ([]Suggestion, *ingest.APIError) {
 	var out []Suggestion
 	for _, name := range sortedTestRunFieldNames() {
 		if strings.HasPrefix(name, prefix) {
@@ -1507,14 +1620,15 @@ func (s *Service) suggestKeys(ctx context.Context, project, prefix string, vis *
 		}
 	}
 	if project != "" {
-		frag, vargs, aerr := visFragment(vis)
+		frag, vargs, aerr := s.scopeBoundary(ctx, sc)
 		if aerr != nil {
 			return nil, aerr
 		}
+		pwhere, pargs := sc.projectWhere("l", "l")
 		q := "SELECT DISTINCT p.key FROM testrun_properties p " +
 			"JOIN testruns l ON l.id = p.testrun_id " +
-			"WHERE l.project_id = ? AND p.key NOT LIKE '" + likeEsc + "_%' ESCAPE '" + likeEsc + "'"
-		args := []any{project}
+			"WHERE " + pwhere + " AND p.key NOT LIKE '" + likeEsc + "_%' ESCAPE '" + likeEsc + "'"
+		args := pargs
 		if frag != "" {
 			q += " AND " + frag
 			args = append(args, vargs...)
@@ -1547,7 +1661,17 @@ func (s *Service) suggestKeys(ctx context.Context, project, prefix string, vis *
 		// The visibility boundary surfaces read-only (add-user-management
 		// slice 3): members see the predicates shaping what they see; the
 		// suggestion is informational, never insertable as a filter chip.
-		for _, pred := range vis.Predicates() {
+		// A virtual scope surfaces each member's predicates, labeled with
+		// the member project.
+		var preds []StandingPredicate
+		if sc.virtual != nil {
+			preds = sc.scopePredicates()
+		} else if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+			return nil, vaerr
+		} else {
+			preds = vis.Predicates()
+		}
+		for _, pred := range preds {
 			if prefix == "" || strings.HasPrefix(pred.Predicate, prefix) {
 				out = append(out, Suggestion{Kind: "standing-filter", Value: pred.Predicate,
 					Label: "visibility boundary (" + pred.Source + ") - read-only"})
@@ -1584,21 +1708,22 @@ func (s *Service) suggestOperators(key string, def fieldDef, partial string) []S
 	return out
 }
 
-func (s *Service) suggestValues(ctx context.Context, project, key string, def fieldDef, prefix string, vis *Visibility) ([]Suggestion, *ingest.APIError) {
+func (s *Service) suggestValues(ctx context.Context, project, key string, def fieldDef, prefix string, sc *pscope) ([]Suggestion, *ingest.APIError) {
 	if project == "" {
 		return nil, nil
 	}
-	frag, vargs, aerr := visFragment(vis)
+	frag, vargs, aerr := s.scopeBoundary(ctx, sc)
 	if aerr != nil {
 		return nil, aerr
 	}
+	pwhere, pargs := sc.projectWhere("l", "l")
 	var out []Suggestion
 	if def.kind == kProp || def.kind == kPropNum {
 		q := `
 			SELECT p.value, COUNT(DISTINCT p.testrun_id) FROM testrun_properties p
 			JOIN testruns l ON l.id = p.testrun_id
-			WHERE l.project_id = ? AND p.key = ? AND p.value LIKE ?`
-		args := []any{project, def.prop, prefix + "%"}
+			WHERE ` + pwhere + ` AND p.key = ? AND p.value LIKE ?`
+		args := append(append([]any{}, pargs...), def.prop, prefix+"%")
 		if frag != "" {
 			q += " AND " + frag
 			args = append(args, vargs...)
@@ -1625,9 +1750,9 @@ func (s *Service) suggestValues(ctx context.Context, project, key string, def fi
 		return nil, nil
 	}
 	q := fmt.Sprintf(
-		`SELECT %s, COUNT(*) FROM testruns l WHERE l.project_id = ? AND %s IS NOT NULL AND CAST(%s AS TEXT) LIKE ?`,
+		`SELECT %s, COUNT(*) FROM testruns l WHERE `+pwhere+` AND %s IS NOT NULL AND CAST(%s AS TEXT) LIKE ?`,
 		def.expr, def.expr, def.expr)
-	args := []any{project, prefix + "%"}
+	args := append(append([]any{}, pargs...), prefix+"%")
 	if frag != "" {
 		q += " AND " + frag
 		args = append(args, vargs...)
@@ -2274,7 +2399,7 @@ func (s *Service) TestRunCount(ctx context.Context, project string, o ListOpts) 
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := compileTestRunWhere(project, ast)
+	where, args, aerr := s.compileTestRunWhere(ctx, project, ast)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -2290,23 +2415,36 @@ func (s *Service) TestRunCount(ctx context.Context, project string, o ListOpts) 
 // (async-job decision, spec 04: any list endpoint over the cap → job).
 func (s *Service) ResultCount(ctx context.Context, project, testRun string, o ListOpts) (int64, *ingest.APIError) {
 	var one int
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, notFound("test run", testRun)
-	}
-	if err != nil {
-		return 0, s.internalQ(err)
-	}
-	if vis, aerr := s.visibility(ctx, project); aerr != nil {
+	sc, aerr := s.resolveScope(ctx, project)
+	if aerr != nil {
 		return 0, aerr
-	} else if vis.Active() {
+	}
+	if sc.virtual != nil {
 		if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
 			return 0, rerr
 		} else if !ok {
 			return 0, notFound("test run", testRun)
 		}
+	} else {
+		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, notFound("test run", testRun)
+		}
+		if err != nil {
+			return 0, s.internalQ(err)
+		}
+		if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+			return 0, vaerr
+		} else if vis.Active() {
+			if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+				return 0, rerr
+			} else if !ok {
+				return 0, notFound("test run", testRun)
+			}
+		}
 	}
+	_ = one
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return 0, aerr
@@ -2345,7 +2483,7 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project str
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := compileTestRunWhere(project, ast)
+	where, args, aerr := s.compileTestRunWhere(ctx, project, ast)
 	if aerr != nil {
 		return 0, aerr
 	}

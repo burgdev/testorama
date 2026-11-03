@@ -4291,6 +4291,155 @@
         },
         "type": "object"
       },
+      "Schedule": {
+        "description": "",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ScheduleAction"
+          },
+          "anchor": {
+            "description": "set when every-N is anchored to a wall-clock time",
+            "type": "string"
+          },
+          "consecutiveFailures": {
+            "description": "settle-time streak; at the deployment threshold (default 3) a schedule.failed event goes to the notify router",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cron": {
+            "description": "set when the cadence is cron",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "",
+            "type": "boolean"
+          },
+          "every": {
+            "description": "Go duration, set when the cadence is every-N",
+            "type": "string"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "lastOutcome": {
+            "description": "\"\" | ok | error — the last SETTLED fire",
+            "type": "string"
+          },
+          "lastRunAt": {
+            "description": "unix ms of the last FIRE (enqueue)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "nextRunAt": {
+            "description": "unix ms of the next due slot",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingJob": {
+            "description": "the in-flight import job id, when a fire awaits settle",
+            "type": "string"
+          },
+          "pendingStatusUrl": {
+            "description": "status route of the in-flight import job",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ScheduleAction": {
+        "description": "What the schedule fires — today exactly the URL import (the same job POST /remote-import enqueues; test-plan execution arrives with manual testing)",
+        "properties": {
+          "credential": {
+            "description": "optional named credential from imports.yaml — referenced BY NAME; raw secret values in the body are refused",
+            "type": "string"
+          },
+          "finish": {
+            "description": "finish the target testRun after the import (default true — a URL import is a complete snapshot)",
+            "type": "boolean"
+          },
+          "format": {
+            "description": "optional explicit importfmt format id (default: classify at fire time)",
+            "type": "string"
+          },
+          "ref": {
+            "description": "optional testRun external_ref — resolve-or-create identity (tier 1); default: executor-derived or UP-\u003c8hex\u003e from the URL",
+            "type": "string"
+          },
+          "type": {
+            "description": "\"import\" (the only action type today)",
+            "type": "string"
+          },
+          "url": {
+            "description": "absolute http(s) URL of the report source (no user info — credentials ride the named imports.yaml entry)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "url"
+        ],
+        "type": "object"
+      },
+      "ScheduleBody": {
+        "description": "Create/update a schedule (exactly one of cron or every; anchor only with every)",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ScheduleAction"
+          },
+          "anchor": {
+            "description": "optional \"HH:MM\" (24h, local) with every — the first run lands on that wall-clock time, later runs every interval after (maintenance-window semantics)",
+            "type": "string"
+          },
+          "cron": {
+            "description": "5-field cron \"m h dom mon dow\" (local time), e.g. \"*/30 9-17 * * 1-5\" — omit when every is set",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "default true",
+            "type": "boolean"
+          },
+          "every": {
+            "description": "Go duration, e.g. \"6h\" / \"30m\" (floor 1m) — omit when cron is set",
+            "type": "string"
+          },
+          "name": {
+            "description": "schedule name (unique within the project)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "action"
+        ],
+        "type": "object"
+      },
+      "ScheduleList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Schedule"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "ScopeBody": {
         "description": "Scope body",
         "properties": {
@@ -5972,6 +6121,175 @@
         ],
         "type": "object"
       },
+      "VirtualCoverage": {
+        "description": "Partial-visibility audit (the exclamation-marker data)",
+        "properties": {
+          "groups": {
+            "items": {
+              "description": "one group's effective member coverage",
+              "properties": {
+                "groupId": {
+                  "description": "",
+                  "type": "string"
+                },
+                "missing": {
+                  "items": {
+                    "description": "",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "sees": {
+                  "items": {
+                    "description": "",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "memberGaps": {
+            "items": {
+              "description": "who cannot see this member",
+              "properties": {
+                "blindGroups": {
+                  "items": {
+                    "description": "group names",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "blindUsers": {
+                  "items": {
+                    "description": "logins",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "project": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "users": {
+            "items": {
+              "description": "one user's effective member coverage",
+              "properties": {
+                "globalAdmin": {
+                  "description": "sees every member",
+                  "type": "boolean"
+                },
+                "login": {
+                  "description": "",
+                  "type": "string"
+                },
+                "missing": {
+                  "items": {
+                    "description": "members this user CANNOT see",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "sees": {
+                  "items": {
+                    "description": "members this user reaches",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "userId": {
+                  "description": "",
+                  "type": "string"
+                },
+                "viaGroups": {
+                  "items": {
+                    "description": "group names",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "virtualProject": {
+            "$ref": "#/components/schemas/VirtualProjectView"
+          }
+        },
+        "type": "object"
+      },
+      "VirtualProjectList": {
+        "description": "Virtual project list",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/VirtualProjectView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "VirtualProjectView": {
+        "description": "A virtual project (read-only view over member projects; rows render with their real project)",
+        "properties": {
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdBy": {
+            "description": "audit actor",
+            "type": "string"
+          },
+          "id": {
+            "description": "vp_-prefixed id",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "description": "real project ids, stored order",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "unique",
+            "type": "string"
+          },
+          "position": {
+            "description": "display order",
+            "format": "int64",
+            "type": "integer"
+          },
+          "predicate": {
+            "description": "optional testRun-RSQL predicate narrowing the view",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "WidgetData": {
         "description": "Per-query outcomes aligned on ref — a bad query answers its own error, never fails the batch; visibility failures fail the whole request",
         "properties": {
@@ -7193,6 +7511,253 @@
         "summary": "Set the user's DIRECT role in a project (viewer|editor|maintainer|admin|service; standing_filter is the user-level visibility predicate, validated as RSQL)",
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/api/v1/admin/virtual-projects": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VirtualProjectList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List virtual projects (members in order, predicate, position)",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VirtualProjectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a virtual project (read-only view: member projects + optional testRun-RSQL predicate; members must be real projects, virtual-of-virtual refuses)",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/admin/virtual-projects/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a virtual project (member rows cascade; the real projects are untouched)",
+        "tags": [
+          "projects"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VirtualProjectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "One virtual project",
+        "tags": [
+          "projects"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VirtualProjectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Update a virtual project (partial; replacing members revalidates every id)",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/admin/virtual-projects/{id}/visibility": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VirtualCoverage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Partial-visibility audit: effective member coverage per user and per group + per-member gap lists (the exclamation-marker data)",
+        "tags": [
+          "projects"
         ]
       }
     },
@@ -12182,6 +12747,369 @@
           }
         },
         "summary": "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/schedules": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List the project's schedules with next-run (schedules:read via read:*)",
+        "tags": [
+          "query"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a schedule (exactly one of cron or every; action import {url, format?, ref?, credential?}; next run computed at create)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/schedules/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a schedule",
+        "tags": [
+          "query"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Read one schedule (last/next run, failure streak, pending import job + its status URL)",
+        "tags": [
+          "query"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Update a schedule (full replace; next run recomputed, failure streak reset)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/schedules/{id}/disable": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Disable a schedule (an in-flight fire still settles)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/schedules/{id}/enable": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Enable a schedule (next run recomputed from now — no catch-up for the disabled span; streak reset)",
         "tags": [
           "query"
         ]

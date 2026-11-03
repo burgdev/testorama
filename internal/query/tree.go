@@ -331,25 +331,39 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 
 	// Existence + ownership: the clean 404 before any grouping work
 	// (mirrors ListResults) — and an invisible run is a missing run
-	// (slice 3).
+	// (slice 3). A VIRTUAL scope folds both into RunVisible (member set +
+	// predicate + per-member boundary in one query).
 	var one int
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, notFound("test run", testRun)
-	}
-	if err != nil {
-		return nil, s.internalQ(err)
-	}
-	if vis, aerr := s.visibility(ctx, project); aerr != nil {
+	sc, aerr := s.resolveScope(ctx, project)
+	if aerr != nil {
 		return nil, aerr
-	} else if vis.Active() {
+	}
+	if sc.virtual != nil {
 		if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
 			return nil, rerr
 		} else if !ok {
 			return nil, notFound("test run", testRun)
 		}
+	} else {
+		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, notFound("test run", testRun)
+		}
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		if vis, vaerr := s.visibility(ctx, project); vaerr != nil {
+			return nil, vaerr
+		} else if vis.Active() {
+			if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+				return nil, rerr
+			} else if !ok {
+				return nil, notFound("test run", testRun)
+			}
+		}
 	}
+	_ = one
 
 	// The tree inherits the boundary twice-over: the results WHERE seam
 	// (s.resultsWhere ANDs the visibility fragment) and the run-existence

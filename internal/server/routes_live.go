@@ -146,6 +146,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			topics = append(topics, t)
 		}
 	}
+	// Virtual topics fan over members (add-virtual-projects): a
+	// project.<vp> subscription becomes the principal's EFFECTIVE member
+	// topics here — subscribe-time expansion, so the manager, the replay
+	// filter and the per-project boundary gate below all operate on real
+	// member topics exactly as they do today.
+	topics = s.expandVirtualTopics(r.Context(), topics)
 	lastID := r.Header.Get("Last-Event-ID")
 
 	sub := s.lv.Subscribe(topics, lastID)

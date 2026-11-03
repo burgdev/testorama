@@ -87,7 +87,8 @@ func (set ScopeSet) Grants(required Scope) bool {
 var adminResources = map[string]bool{
 	"keys": true, "settings": true, "audit": true, "config": true, "plugins": true,
 	"users": true, "groups": true, // user/group management (add-user-management)
-	"notify": true, // subscription management carries other people's addresses (add-notifications)
+	"notify":           true, // subscription management carries other people's addresses (add-notifications)
+	"virtual-projects": true, // instance-level view objects (add-virtual-projects) — read:* never unlocks
 }
 
 // Grants reports whether one held scope covers the required one:
@@ -184,7 +185,10 @@ func ValidProjectRole(role string) bool {
 //     write — the "project settings" parenthetical of the approved role
 //     table. It does NOT carry testruns:write/uploads:lines: manual
 //     attachment uploads and run closing stay key/maintainer-via-key
-//     territory.
+//     territory. schedules:write joins with add-scheduling: a schedule
+//     fires server-side fetches with server-held credentials on its own
+//     cadence — the same sensitivity class as imports:write (an editor
+//     must not arm one; a viewer key can still READ via read:*).
 //   - service carries NO read wildcard: the approved table says "own-run
 //     reads", which needs the standing-filter machinery (slice 3); until
 //     then machine principals that must read use a key or a viewer role.
@@ -198,7 +202,7 @@ func ProjectRoleScopes(role string) ([]string, bool) {
 	editor := append(append([]string{}, viewer...),
 		"defects:write", "triage:write", "mutes:write", "filters:write", "requirements:write", "dashboards:write")
 	maintainer := append(append([]string{}, editor...),
-		"project-settings:write", "imports:write", "tracker:write")
+		"project-settings:write", "imports:write", "tracker:write", "schedules:write")
 	switch role {
 	case RoleViewer:
 		return viewer, true

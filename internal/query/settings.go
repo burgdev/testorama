@@ -526,6 +526,25 @@ type GroupByOption struct {
 
 // GroupByOptions lists the tree group_by options for a project.
 func (s *Service) GroupByOptions(ctx context.Context, project string) ([]GroupByOption, *ingest.APIError) {
+	// Custom label kinds are per-project settings rows: on a VIRTUAL
+	// scope the builtin options serve and the members' kinds stay in
+	// their real projects (the settings surface refuses virtual ids).
+	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+		return nil, aerr
+	} else if sc.virtual != nil {
+		// Group-by-member (add-virtual-projects): the registry's `group`
+		// key renders one node per member project — offered on VIRTUAL
+		// scopes only (on a real project every row shares one project id:
+		// a single useless node; real projects keep their registry-driven
+		// set).
+		return []GroupByOption{
+			{Key: "suite", Label: "Suites (parentSuite / suite / subSuite)", Source: "builtin"},
+			{Key: "behaviors", Label: "Behaviors (epic / feature / story)", Source: "builtin"},
+			{Key: "package", Label: "Packages", Source: "builtin"},
+			{Key: "file", Label: "Files", Source: "builtin"},
+			{Key: "group", Label: "Member projects (the run's real project)", Source: "builtin"},
+		}, nil
+	}
 	out := []GroupByOption{
 		{Key: "suite", Label: "Suites (parentSuite / suite / subSuite)", Source: "builtin"},
 		{Key: "behaviors", Label: "Behaviors (epic / feature / story)", Source: "builtin"},

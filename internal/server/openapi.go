@@ -157,6 +157,19 @@ func apiRoutes() []apiRoute {
 		{Method: "PUT", Path: "/api/v1/projects/{project}/dashboards/{id}", Summary: "Update a dashboard (full doc replace; re-scoping needs maintainer; personal = owner edits)", Tags: query, BodyRef: "DashboardUpdate", RespRef: "Dashboard"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/dashboards/{id}", Summary: "Delete a dashboard (owner / maintainer per scope)", Tags: query, NoBody: true, Status: 204},
 		{Method: "POST", Path: "/api/v1/projects/{project}/dashboards/data", Summary: "Batched widget-data queries (≤16): every widget type's chart data through one surface — verdict-trend, counts-bar (registry key or label kind), verdict-pie (latest run), metric-line (metric series), quality-stack, kpi; widget RSQL ANDs with the caller's standing filter; visibility failures fail the whole request closed", Tags: query, BodyRef: "WidgetDataBody", RespRef: "WidgetData"},
+
+		// project schedules (openspec add-scheduling): cron or every-N+anchor
+		// cadences whose fire enqueues the existing remote-import job — CRUD
+		// plus enable/disable; writes carry schedules:write (the maintainer
+		// bundle — schedules fire server-side fetches with server-held
+		// credentials).
+		{Method: "GET", Path: "/api/v1/projects/{project}/schedules", Summary: "List the project's schedules with next-run (schedules:read via read:*)", Tags: query, RespRef: "ScheduleList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/schedules", Summary: "Create a schedule (exactly one of cron or every; action import {url, format?, ref?, credential?}; next run computed at create)", Tags: query, BodyRef: "ScheduleBody", RespRef: "Schedule", Status: 201},
+		{Method: "GET", Path: "/api/v1/projects/{project}/schedules/{id}", Summary: "Read one schedule (last/next run, failure streak, pending import job + its status URL)", Tags: query, RespRef: "Schedule"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/schedules/{id}", Summary: "Update a schedule (full replace; next run recomputed, failure streak reset)", Tags: query, BodyRef: "ScheduleBody", RespRef: "Schedule"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/schedules/{id}", Summary: "Delete a schedule", Tags: query, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/schedules/{id}/enable", Summary: "Enable a schedule (next run recomputed from now — no catch-up for the disabled span; streak reset)", Tags: query, NoBody: true, Status: 200, RespRef: "Schedule"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/schedules/{id}/disable", Summary: "Disable a schedule (an in-flight fire still settles)", Tags: query, NoBody: true, Status: 200, RespRef: "Schedule"},
 		{Method: "GET", Path: "/api/v1/exports/{id}", Summary: "Async export job status", Tags: query, RespRef: "ExportJob"},
 		{Method: "GET", Path: "/api/v1/exports/{id}/download", Summary: "Download a finished export (CSV)", Tags: query, CSV: true},
 
@@ -383,6 +396,21 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"users"}, BodyRef: "RoleAssign", RespRef: "RoleAssigned"},
 		{Method: "DELETE", Path: "/api/v1/admin/groups/{id}/roles/{project}", Summary: "Clear the group's role in a project",
 			Tags: []string{"users"}, NoBody: true, Status: 204},
+
+		// virtual projects (add-virtual-projects): admin-plane CRUD + the
+		// partial-visibility audit
+		{Method: "POST", Path: "/api/v1/admin/virtual-projects", Summary: "Create a virtual project (read-only view: member projects + optional testRun-RSQL predicate; members must be real projects, virtual-of-virtual refuses)",
+			Tags: []string{"projects"}, RespRef: "VirtualProjectView", Status: 201},
+		{Method: "GET", Path: "/api/v1/admin/virtual-projects", Summary: "List virtual projects (members in order, predicate, position)",
+			Tags: []string{"projects"}, RespRef: "VirtualProjectList"},
+		{Method: "GET", Path: "/api/v1/admin/virtual-projects/{id}", Summary: "One virtual project",
+			Tags: []string{"projects"}, RespRef: "VirtualProjectView"},
+		{Method: "GET", Path: "/api/v1/admin/virtual-projects/{id}/visibility", Summary: "Partial-visibility audit: effective member coverage per user and per group + per-member gap lists (the exclamation-marker data)",
+			Tags: []string{"projects"}, RespRef: "VirtualCoverage"},
+		{Method: "PUT", Path: "/api/v1/admin/virtual-projects/{id}", Summary: "Update a virtual project (partial; replacing members revalidates every id)",
+			Tags: []string{"projects"}, RespRef: "VirtualProjectView"},
+		{Method: "DELETE", Path: "/api/v1/admin/virtual-projects/{id}", Summary: "Delete a virtual project (member rows cascade; the real projects are untouched)",
+			Tags: []string{"projects"}, NoBody: true, Status: 204},
 
 		// metric history (add-metric-history): registry, series, settings,
 		// chart preferences
@@ -966,6 +994,38 @@ func buildSchemas() map[string]any {
 			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"),
 		}),
 		"DashboardList": obj("", map[string]any{"data": arr(ref("Dashboard"))}),
+		"ScheduleBody": obj("Create/update a schedule (exactly one of cron or every; anchor only with every)", map[string]any{
+			"name":    str("schedule name (unique within the project)"),
+			"cron":    str(`5-field cron "m h dom mon dow" (local time), e.g. "*/30 9-17 * * 1-5" — omit when every is set`),
+			"every":   str(`Go duration, e.g. "6h" / "30m" (floor 1m) — omit when cron is set`),
+			"anchor":  str(`optional "HH:MM" (24h, local) with every — the first run lands on that wall-clock time, later runs every interval after (maintenance-window semantics)`),
+			"action":  ref("ScheduleAction"),
+			"enabled": boo("default true"),
+		}, "name", "action"),
+		"ScheduleAction": obj("What the schedule fires — today exactly the URL import (the same job POST /remote-import enqueues; test-plan execution arrives with manual testing)", map[string]any{
+			"type":       str(`"import" (the only action type today)`),
+			"url":        str("absolute http(s) URL of the report source (no user info — credentials ride the named imports.yaml entry)"),
+			"format":     str("optional explicit importfmt format id (default: classify at fire time)"),
+			"ref":        str("optional testRun external_ref — resolve-or-create identity (tier 1); default: executor-derived or UP-<8hex> from the URL"),
+			"credential": str("optional named credential from imports.yaml — referenced BY NAME; raw secret values in the body are refused"),
+			"finish":     boo("finish the target testRun after the import (default true — a URL import is a complete snapshot)"),
+		}, "type", "url"),
+		"Schedule": obj("", map[string]any{
+			"id": str(""), "name": str(""),
+			"cron":                str("set when the cadence is cron"),
+			"every":               str(`Go duration, set when the cadence is every-N`),
+			"anchor":              str("set when every-N is anchored to a wall-clock time"),
+			"action":              ref("ScheduleAction"),
+			"enabled":             boo(""),
+			"lastRunAt":           num("unix ms of the last FIRE (enqueue)"),
+			"nextRunAt":           num("unix ms of the next due slot"),
+			"lastOutcome":         str(`"" | ok | error — the last SETTLED fire`),
+			"consecutiveFailures": num("settle-time streak; at the deployment threshold (default 3) a schedule.failed event goes to the notify router"),
+			"pendingJob":          str("the in-flight import job id, when a fire awaits settle"),
+			"pendingStatusUrl":    str("status route of the in-flight import job"),
+			"createdAt":           num(""), "updatedAt": num(""),
+		}),
+		"ScheduleList": obj("", map[string]any{"data": arr(ref("Schedule"))}),
 		"DashboardTemplates": obj("", map[string]any{"data": arr(obj("", map[string]any{
 			"key": str("last-test-runs | trends | quality"), "name": str(""), "description": str(""), "doc": ref("DashboardDoc"),
 		}))}),
@@ -1543,6 +1603,32 @@ func buildSchemas() map[string]any {
 		}),
 		"MemberResult": obj("Membership change", map[string]any{
 			"group_id": str(""), "user_id": str(""), "member": boo("true after add"),
+		}),
+		"VirtualProjectView": obj("A virtual project (read-only view over member projects; rows render with their real project)", map[string]any{
+			"id":        str("vp_-prefixed id"),
+			"name":      str("unique"),
+			"predicate": str("optional testRun-RSQL predicate narrowing the view"),
+			"position":  num("display order"),
+			"members":   arr(str("real project ids, stored order")),
+			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"), "createdBy": str("audit actor"),
+		}),
+		"VirtualProjectList": obj("Virtual project list", map[string]any{"data": arr(ref("VirtualProjectView"))}),
+		"VirtualCoverage": obj("Partial-visibility audit (the exclamation-marker data)", map[string]any{
+			"virtualProject": ref("VirtualProjectView"),
+			"users": arr(obj("one user's effective member coverage", map[string]any{
+				"userId": str(""), "login": str(""), "name": str(""),
+				"globalAdmin": boo("sees every member"),
+				"sees":        arr(str("members this user reaches")),
+				"missing":     arr(str("members this user CANNOT see")),
+				"viaGroups":   arr(str("group names")),
+			})),
+			"groups": arr(obj("one group's effective member coverage", map[string]any{
+				"groupId": str(""), "name": str(""),
+				"sees": arr(str("")), "missing": arr(str("")),
+			})),
+			"memberGaps": arr(obj("who cannot see this member", map[string]any{
+				"project": str(""), "blindUsers": arr(str("logins")), "blindGroups": arr(str("group names")),
+			})),
 		}),
 	}
 }

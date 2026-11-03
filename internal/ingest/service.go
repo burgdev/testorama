@@ -249,6 +249,26 @@ type parsedFile struct {
 // span (spec 11 self plane) wraps the whole call; ingest counters and the
 // batch-duration histogram land here — one place, every entry path
 // (testRun-scoped, project-level, per-result lane all funnel through).
+// reservedProjectPrefix namespaces virtual-project ids (the query
+// package's VirtualIDPrefix, spelled here literally — ingest cannot
+// import query without an import cycle). No REAL project may be
+// created inside it: a caller-chosen vp_-prefixed id could otherwise
+// shadow the virtual-view namespace.
+const reservedProjectPrefix = "vp_"
+
+// refuseReservedProjectID guards the implicit project-create paths: an
+// id with the reserved prefix refuses 400 (writes to a STORED virtual
+// id are already refused 400 virtual-project-readonly by the auth
+// middleware — this closes the vp_-shaped-but-unknown gap).
+func refuseReservedProjectID(project string) *APIError {
+	if strings.HasPrefix(project, reservedProjectPrefix) {
+		return apiErr(400, "bad-project-id",
+			fmt.Sprintf("project ids starting with %q are reserved for virtual projects", reservedProjectPrefix),
+			"upload to a real project id; virtual projects are views created on the admin plane")
+	}
+	return nil
+}
+
 func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (res *BatchResult, aerr *APIError) {
 	start := time.Now()
 	ctx, span := obs.StartIngestBatch(ctx, req.Project, len(req.Files))
@@ -301,6 +321,9 @@ func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (res *Batch
 			return nil, apiErr(404, "project-not-found",
 				fmt.Sprintf("project %q does not exist", req.Project),
 				"create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS")
+		}
+		if aerr := refuseReservedProjectID(req.Project); aerr != nil {
+			return nil, aerr
 		}
 		projectNew = true
 	}
@@ -1683,6 +1706,9 @@ func (s *Service) CreateTestRun(ctx context.Context, projectID, externalRef, tit
 		return s.emit(ctx, tx, e)
 	}
 	if exists, _ := s.projectExists(ctx, projectID); !exists {
+		if aerr := refuseReservedProjectID(projectID); aerr != nil {
+			return nil, false, aerr
+		}
 		if _, err := tx.ExecContext(ctx, q(
 			`INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)`),
 			projectID, projectID, now); err != nil {

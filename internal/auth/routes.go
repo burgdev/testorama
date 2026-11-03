@@ -208,6 +208,19 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPut, Scope{"dashboards", "write"}, KindProject, proj("dashboards", "{id}")),
 		spSegs(http.MethodDelete, Scope{"dashboards", "write"}, KindProject, proj("dashboards", "{id}")),
 
+		// project schedules (openspec add-scheduling): reads ride read:*
+		// (viewer); writes carry schedules:write — the MAINTAINER bundle
+		// (a schedule fires server-side fetches with server-held
+		// credentials on its own cadence — the imports:write sensitivity,
+		// not an editor-plane save). Enable/disable are writes.
+		spSegs(http.MethodGet, Scope{"schedules", "read"}, KindProject, proj("schedules")),
+		spSegs(http.MethodPost, Scope{"schedules", "write"}, KindProject, proj("schedules")),
+		spSegs(http.MethodGet, Scope{"schedules", "read"}, KindProject, proj("schedules", "{id}")),
+		spSegs(http.MethodPut, Scope{"schedules", "write"}, KindProject, proj("schedules", "{id}")),
+		spSegs(http.MethodDelete, Scope{"schedules", "write"}, KindProject, proj("schedules", "{id}")),
+		spSegs(http.MethodPost, Scope{"schedules", "write"}, KindProject, proj("schedules", "{id}", "enable")),
+		spSegs(http.MethodPost, Scope{"schedules", "write"}, KindProject, proj("schedules", "{id}", "disable")),
+
 		// project settings plane (add-project-properties): the surface the
 		// requirements config started, generalized — project KV properties,
 		// the label-kind registry, filter groups, project template vars,
@@ -310,6 +323,20 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodDelete, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "members", "{member}"),
 		sp(http.MethodPut, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "roles", pProject),
 		sp(http.MethodDelete, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "roles", pProject),
+
+		// virtual projects (add-virtual-projects): instance-level read-only
+		// views over member projects — admin-plane CRUD (a virtual project
+		// spans projects; only the global plane has that reach) + the
+		// partial-visibility audit (effective member coverage per user and
+		// per group — the exclamation-marker data). The two-level
+		// …/{id}/visibility path never conflicts with …/{id}: ResolveRoute
+		// matches on segment count too.
+		sp(http.MethodPost, Scope{"virtual-projects", "write"}, KindGlobal, "api", "v1", "admin", "virtual-projects"),
+		sp(http.MethodGet, Scope{"virtual-projects", "read"}, KindGlobal, "api", "v1", "admin", "virtual-projects"),
+		sp(http.MethodGet, Scope{"virtual-projects", "read"}, KindGlobal, "api", "v1", "admin", "virtual-projects", pID),
+		sp(http.MethodGet, Scope{"virtual-projects", "read"}, KindGlobal, "api", "v1", "admin", "virtual-projects", pID, "visibility"),
+		sp(http.MethodPut, Scope{"virtual-projects", "write"}, KindGlobal, "api", "v1", "admin", "virtual-projects", pID),
+		sp(http.MethodDelete, Scope{"virtual-projects", "write"}, KindGlobal, "api", "v1", "admin", "virtual-projects", pID),
 
 		sp(http.MethodGet, Scope{"projects", "read"}, KindProjectList, "api", "v1", "projects"),
 		sp(http.MethodGet, Scope{"uploads", "read"}, KindUploadStatus, "api", "v1", "uploads", pID),

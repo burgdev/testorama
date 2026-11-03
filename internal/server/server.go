@@ -53,6 +53,9 @@ type Server struct {
 	log        *slog.Logger
 	mux        *http.ServeMux
 	q          *query.Service       // read API (spec 04)
+	vstore     *query.VirtualStore  // virtual-project store (add-virtual-projects)
+	vcache     *virtualCache        // its TTL memo (middleware + seam + SSE fan)
+	standing   *standingCache       // ONE per-user boundary cache: query + triage + virtual resolvers share it
 	lv         *live.Manager        // SSE stream + finisher (spec 05)
 	versions   *apiversion.Registry // dated-version registry (spec 10)
 	apiDefault string               // project-default version ("" = latest)
@@ -119,6 +122,12 @@ type Server struct {
 	// (registerNotifyJob). [FLAGGED shared-wiring mount: 1 field + 2 calls]
 	notify *notifyPlane
 
+	// Schedule plane (add-scheduling) — constructed and mounted in
+	// routesSchedules (routes_schedules.go); the tick rides the jobs
+	// registry (registerScheduleJob). [FLAGGED shared-wiring mount:
+	// 1 field + 2 calls]
+	schedules *schedulePlane
+
 	// Hosted MCP endpoint (add-mcp-remote) — constructed and mounted in
 	// routesMCP (routes_mcp.go): the streamable-http transport over the
 	// shared tool assembly, gated by the auth-middleware probe at the
@@ -179,8 +188,12 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		TTL:     cfg.ExportJobTTL,
 		MaxJobs: cfg.MaxExportJobs,
 	})
+	// Virtual projects (add-virtual-projects): the store + cache exist in
 	// every mode; the resolvers wire in routes() (routesQuery) and
-	// middleware_auth.go. [FLAGGED shared-wiring: 2 fields + 1 init line]
+	// middleware_auth.go. [FLAGGED shared-wiring: 3 fields + 2 init lines]
+	s.vstore = query.NewVirtualStore(d)
+	s.vcache = &virtualCache{entries: map[string]*virtualEntry{}}
+	s.standing = &standingCache{entries: map[string]*standingEntry{}}
 	s.reports = reports.NewSynthesizer(d, st)
 	s.lv = live.New(d, live.Options{
 		PollInterval:     cfg.SSEPollInterval,
@@ -250,6 +263,9 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		// Notification router + daily digest flush (add-notifications): same
 		// EnsureJob lane; the lease keeps the outbox tail single-writer.
 		s.registerNotifyJob(jobsCtx) // add-notifications [FLAGGED shared-wiring: jobs lane]
+		// Scheduler tick (add-scheduling): same EnsureJob lane — the DB
+		// lease keeps firing single-writer across worker processes.
+		s.registerScheduleJob(jobsCtx) // add-scheduling [FLAGGED shared-wiring: jobs lane]
 		// Remote imports (add-remote-import): the plane's registry parent
 		// context (per-import jobs are ensured at request time).
 		s.imports.ctx = jobsCtx
@@ -401,6 +417,7 @@ func (s *Server) routes() {
 	s.routesSettings(m)       // add-project-properties [FLAGGED shared-wiring mount: 1 line]
 	s.routesReportSettings(m) // add-report-settings [FLAGGED shared-wiring mount: 1 line]
 	s.routesNotify(m)         // add-notifications [FLAGGED shared-wiring mount: 1 line]
+	s.routesSchedules(m)      // add-scheduling [FLAGGED shared-wiring mount: 1 line]
 	s.routesTracker(m)
 	s.routesObs(m)
 	s.routesReports(m)
@@ -413,6 +430,7 @@ func (s *Server) routes() {
 	s.routesUsers(m)      // add-user-management [FLAGGED mount line]
 	s.routesDashboards(m) // add-dashboards slice 1 [FLAGGED shared-wiring mount: 1 line]
 	s.routesMCP(m)        // add-mcp-remote slice 1 [FLAGGED mount line]
+	s.routesVirtual(m)    // add-virtual-projects slice 1 [FLAGGED shared-wiring mount: 1 line]
 }
 
 // storageScheme extracts the backend name for metric labels

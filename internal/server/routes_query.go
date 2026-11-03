@@ -194,6 +194,19 @@ func (s *Server) handleProjectsList(w http.ResponseWriter, r *http.Request) {
 		}
 		items = filtered
 	}
+	// Virtual projects (add-virtual-projects): entries for every virtual
+	// project the principal can reach (≥1 member) — kind "virtual" with
+	// the EFFECTIVE member count. Appended AFTER the display filter: the
+	// virtual entries are reach-gated per principal already, and their
+	// ids are never in the principal's project list to begin with. A
+	// store failure must not 500 the REAL projects' listing — it is
+	// logged and the virtual entries are omitted for this response.
+	vitems, verr := s.virtualProjectItems(r.Context(), r.URL.Query().Get("q"))
+	if verr != nil {
+		s.log.Error("projects list: virtual entries omitted", "err", verr.Error())
+	} else {
+		items = append(items, vitems...)
+	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
 }
 
