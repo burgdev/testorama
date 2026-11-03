@@ -49,7 +49,7 @@ its schedule SHALL NOT fire again behind it.
 - **WHEN** a schedule with a failure streak next settles a successful import
 - **THEN** the streak resets to zero and no new alert event is emitted
 
-### Requirement: Missed slots follow the deployment catch-up policy
+### Requirement: Missed slots SHALL follow the deployment catch-up policy
 
 A due slot more than one whole period stale (the server was down)
 SHALL be treated as missed: under the default `skip` policy the tick
