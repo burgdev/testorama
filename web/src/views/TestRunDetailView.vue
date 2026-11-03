@@ -128,6 +128,9 @@ watch(
   () => [project.value, testrunId.value],
   (_nv, ov) => {
     reportDialog.value = null
+    // a testrun switch clears the compare picks (ids are run-scoped);
+    // guarded by ov like the pane selection — the immediate run is mount
+    if (ov) compareSel.value = []
     // Only an actual testrun CHANGE drops the pane selection (the old
     // testrun's ?r= must not leak into the new one). The immediate run is
     // the initial mount: a deep-linked ?r= is the payload, not a leak —
@@ -147,6 +150,30 @@ onBeforeUnmount(() => {
 })
 
 const STATUSES = ['failed', 'broken', 'passed', 'skipped', 'unknown'] as const
+
+// --- two-row compare selection (openspec add-result-compare): pick
+// exactly two rows in the results list, Compare navigates to the
+// side-by-side view. FIFO beyond two (the online-store pattern), and a
+// testrun switch clears the picks — ids are run-scoped.
+const compareSel = ref<string[]>([])
+function toggleCompareSel(id: string) {
+  const i = compareSel.value.indexOf(id)
+  if (i >= 0) compareSel.value.splice(i, 1)
+  else {
+    compareSel.value.push(id)
+    if (compareSel.value.length > 2) compareSel.value.shift()
+  }
+}
+const compareReady = computed(() => compareSel.value.length === 2)
+function compareSelected() {
+  if (!compareReady.value) return
+  const [left, right] = compareSel.value
+  void router.push({
+    name: 'compare-results',
+    params: { project: project.value },
+    query: { left, right, run: testrunId.value },
+  })
+}
 const statusCounts = computed(() => {
   const c: Record<string, number> = {}
   if (testrun.value) {
@@ -527,6 +554,32 @@ onMounted(() => {
             >
               click a row to open its report · this pane follows
             </p>
+            <!-- two-row compare pick: appears once a row is checked -->
+            <div
+              v-if="compareSel.length"
+              class="cmp-pick"
+              data-testid="compare-pick"
+            >
+              <span class="tor-nums cmp-pick-n">{{ compareSel.length }}/2 picked</span>
+              <button
+                type="button"
+                class="cmp-go"
+                data-testid="compare-go"
+                :disabled="!compareReady"
+                :title="compareReady ? 'Compare the two picked results' : 'Pick one more row to compare'"
+                @click="compareSelected"
+              >
+                {{ compareReady ? 'Compare' : 'Pick one more' }}
+              </button>
+              <button
+                type="button"
+                class="cmp-clear"
+                data-testid="compare-clear"
+                @click="compareSel = []"
+              >
+                Clear
+              </button>
+            </div>
             <div
               class="status-filters"
               role="group"
@@ -574,6 +627,9 @@ onMounted(() => {
               <thead>
                 <tr>
                   <th scope="col">
+                    <span class="tor-sr">Pick to compare</span>
+                  </th>
+                  <th scope="col">
                     <span class="tor-sr">Status</span>
                   </th>
                   <th scope="col">
@@ -606,6 +662,17 @@ onMounted(() => {
                   @click="openResult(r)"
                   @keydown.enter.prevent="openResult(r)"
                 >
+                  <td class="rcbx">
+                    <input
+                      type="checkbox"
+                      class="cmp-check"
+                      :checked="compareSel.includes(r.id)"
+                      :aria-label="`Pick ${r.name || r.id} for compare`"
+                      :data-testid="`cmp-check-${r.id}`"
+                      @click.stop
+                      @change="toggleCompareSel(r.id)"
+                    >
+                  </td>
                   <td>
                     <StatusLabel :status="r.status" />
                   </td>
@@ -1019,6 +1086,58 @@ onMounted(() => {
   margin: 0;
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
+}
+
+/* --- two-row compare pick (add-result-compare) ------------------------- */
+.cmp-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: 2px 6px 2px 10px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: 999px;
+  background: var(--color-accent-bg-subtle);
+  font-size: var(--tor-text-xs);
+}
+.cmp-pick-n {
+  color: var(--color-text-secondary);
+}
+.cmp-go {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  padding: 2px 10px;
+  cursor: pointer;
+}
+.cmp-go:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+}
+.cmp-go:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.cmp-clear {
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  color: var(--color-link-text);
+  cursor: pointer;
+}
+.cmp-clear:hover {
+  color: var(--color-link-text-hover);
+}
+.rcbx {
+  width: 34px;
+  text-align: center;
+}
+.cmp-check {
+  accent-color: var(--color-accent-bg-subtle);
+  cursor: pointer;
 }
 
 /* --- per-result pane layout (add-ui-complete) --------------------------- */

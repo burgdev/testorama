@@ -54,7 +54,7 @@ function onKeydown(e: KeyboardEvent) {
     const card = (e.target instanceof HTMLElement ? e.target : null)?.closest('.rd-card')
     if (!card) return
     const focusables = Array.from(
-      card.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])'))
+      card.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'))
     if (focusables.length === 0) return
     const first = focusables[0]!
     const last = focusables[focusables.length - 1]!

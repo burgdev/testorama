@@ -86,6 +86,11 @@ export const routes: RouteRecordRaw[] = [
     meta: { bare: true },
   },
   {
+    path: '/projects/:project/compare',
+    name: 'compare-results',
+    component: () => import('@/views/CompareResultsView.vue'),
+  },
+  {
     path: '/projects/:project/defects',
     name: 'defects',
     component: () => import('@/views/DefectsView.vue'),

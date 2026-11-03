@@ -25,6 +25,9 @@ import TreeNodeRow from './TreeNodeRow.vue'
 const props = defineProps<{
   project: string
   testrunId: string
+  /** the project-level default group_by (report settings API); the
+   *  sidebar's initial grouping falls back to 'suite' when unset */
+  defaultGroupBy?: string
 }>()
 
 const emit = defineEmits<{
@@ -45,7 +48,13 @@ const GROUPERS = [
   { value: 'file', label: 'Files' },
 ] as const
 
-const groupBy = ref<string>('suite')
+const groupBy = ref<string>(validGroupBy(props.defaultGroupBy) || 'suite')
+
+/** validate a group_by value against the known groupers (the API
+ *  constrains to suite|behaviors|package|file) */
+function validGroupBy(v: string | undefined): string {
+  return GROUPERS.some((g) => g.value === v) ? (v as string) : ''
+}
 const customLabel = ref('')
 const menuOpen = ref(false)
 const root = ref<TreeNode[]>([])
@@ -170,6 +179,35 @@ async function loadMore(node: string) {
 function canLoadMore(cap: TreeLevelCap): boolean {
   return cap.loaded < cap.total && cap.limit < TREE_MAX
 }
+
+// the project's default group_by may arrive after mount (async fetch)
+watch(
+  () => props.defaultGroupBy,
+  (v) => {
+    const valid = validGroupBy(v)
+    if (valid && valid !== groupBy.value) groupBy.value = valid
+  },
+)
+
+// fetch the project's report settings (the default group_by) on mount
+// and on project change — the sidebar is self-sufficient, no parent
+// needs to wire the setting through
+async function fetchDefaultGroupBy() {
+  if (!props.project) return
+  try {
+    const env = await api<{ data: { defaultGroupBy?: string } }>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/report/settings`,
+    )
+    const valid = validGroupBy(env.data?.defaultGroupBy)
+    if (valid && valid !== groupBy.value) {
+      groupBy.value = valid
+    }
+  } catch {
+    /* settings not configured — the 'suite' default stands */
+  }
+}
+
+watch(() => props.project, () => void fetchDefaultGroupBy(), { immediate: true })
 
 watch(
   () => [groupBy.value, props.project, props.testrunId] as const,

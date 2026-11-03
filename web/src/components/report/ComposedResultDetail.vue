@@ -111,14 +111,16 @@ onBeforeUnmount(() => {
   seq++
   mseq++
   hseq++
+  xseq++
 })
 
 // --- tabs (D0.4) — Counter badges on every tab (TrTabs parity) ----------------
 
-type Tab = 'overview' | 'history' | 'retries' | 'metrics' | 'attachments'
+type Tab = 'overview' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'history', label: 'History' },
+  { key: 'matrix', label: 'Matrix' },
   { key: 'retries', label: 'Retries' },
   { key: 'metrics', label: 'Metrics' },
   { key: 'attachments', label: 'Attachments' },
@@ -133,6 +135,7 @@ const metricsCount = computed(() => doc.value?.testorama?.metrics?.length ?? 0)
 function tabCount(key: Tab): number {
   switch (key) {
     case 'history': return historyCount.value
+    case 'matrix': return matrixRows.value.length
     case 'retries': return retriesCount.value
     case 'metrics': return metricsCount.value
     case 'attachments': return attachmentsCount.value
@@ -510,6 +513,52 @@ function toggleStatusChip(status: string) {
 }
 
 const STATUS_CHIPS = ['passed', 'failed', 'broken', 'skipped'] as const
+
+// --- the matrix tab: same-testrun parameter siblings (add-result-compare) -----
+// The pairing source the proposal calls "same-run param siblings": a
+// matrix case runs N parameter combinations in ONE testrun and each
+// combo lands as its own result (its own caseId — the backend keys by
+// stable_key+params), so the honest sibling key inside a run is the
+// shared fullName. Retries are NOT siblings (the Retries tab owns them).
+
+const matrixRows = ref<ResultItem[]>([])
+const matrixLoading = ref(false)
+const matrixError = ref('')
+let xseq = 0
+
+/** quote a value for the RSQL filter grammar (rsql.go: backslash
+ *  escapes inside '…'; backslash and quote are the two to escape) */
+function rsqlQuote(v: string): string {
+  return `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+}
+
+async function loadMatrix() {
+  const mySeq = ++xseq
+  const fullName = doc.value?.fullName || props.result.fullName
+  if (!fullName) {
+    matrixRows.value = []
+    return
+  }
+  matrixLoading.value = true
+  matrixError.value = ''
+  try {
+    const env = await api<ListEnvelope<ResultItem>>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/testruns/${encodeURIComponent(props.testrunId)}/results`,
+      { params: { limit: 100, order: 'created:desc', filter: `full_name==${rsqlQuote(fullName)}` } },
+    )
+    if (mySeq !== xseq) return
+    matrixRows.value = (env.data ?? []).filter((r) => r.id !== props.result.id && !r.retryOf)
+  } catch (err) {
+    if (mySeq !== xseq) return
+    matrixError.value = (err as Error).message
+  } finally {
+    if (mySeq === xseq) matrixLoading.value = false
+  }
+}
+
+watch([activeTab, () => [props.project, props.testrunId, props.result.id]], ([tab]) => {
+  if (tab === 'matrix') void loadMatrix()
+})
 
 // --- the metrics tab: full plots per metric ref -------------------------------
 
@@ -1267,6 +1316,12 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               >this testrun</span>
             </span>
             <span class="row-meta tor-nums">{{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}</span>
+            <router-link
+              v-if="h.id !== result.id"
+              class="row-compare"
+              :to="{ name: 'compare-results', params: { project: project }, query: { left: result.id, leftRun: testrunId, right: h.id, rightRun: h.testrun?.id || testrunId } }"
+              title="Compare this result with the current one"
+            >vs</router-link>
           </li>
         </ul>
         <p
@@ -1274,6 +1329,69 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           class="empty-note"
         >
           No prior history for this case.
+        </p>
+      </div>
+
+      <!-- MATRIX: same-testrun parameter siblings (add-result-compare's
+           "same-run param siblings" pairing — matrix combos share a
+           fullName inside one run; each row's name carries its combo) -->
+      <div
+        v-else-if="activeTab === 'matrix'"
+        class="tabpanel"
+        role="tabpanel"
+        data-testid="detail-panel-matrix"
+      >
+        <p
+          v-if="matrixLoading"
+          class="empty-note"
+          aria-busy="true"
+        >
+          Loading parameter siblings…
+        </p>
+        <p
+          v-else-if="matrixError"
+          class="empty-note"
+          role="alert"
+        >
+          {{ matrixError }}
+        </p>
+        <ul
+          v-else-if="matrixRows.length"
+          class="rows"
+          data-testid="composed-matrix"
+        >
+          <li
+            v-for="m in matrixRows"
+            :key="m.id"
+            class="row"
+          >
+            <span
+              class="row-icon"
+              :title="m.status"
+              :aria-label="m.status"
+            >
+              <PreactIsland
+                :comp="TreeItemIcon"
+                :island-props="{ status: m.status }"
+              />
+            </span>
+            <span class="row-main">
+              <span class="row-link tor-mono">{{ m.name || m.fullName || m.id }}</span>
+            </span>
+            <span class="row-meta tor-nums">{{ humanDuration(m.duration) }} · seq {{ m.seq }}</span>
+            <router-link
+              class="row-compare"
+              :to="{ name: 'compare-results', params: { project: project }, query: { left: result.id, right: m.id, run: testrunId } }"
+              :title="`Compare this parameter combination with ${result.name || result.id}`"
+              :data-testid="`matrix-vs-${m.id}`"
+            >vs</router-link>
+          </li>
+        </ul>
+        <p
+          v-else
+          class="empty-note"
+        >
+          No other parameter combinations of this test in this testrun.
         </p>
       </div>
 
@@ -2180,5 +2298,18 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
   white-space: nowrap;
+}
+.row-compare {
+  flex: none;
+  font-size: 10px;
+  color: var(--color-link-text);
+  text-decoration: none;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  padding: 0 4px;
+}
+.row-compare:hover {
+  color: var(--color-link-text-hover);
+  background: var(--tor-chip-bg);
 }
 </style>
