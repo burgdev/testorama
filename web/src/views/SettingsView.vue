@@ -1,62 +1,67 @@
 <script setup lang="ts">
-/** Settings: API key lifecycle, theme, about. Key lives in localStorage;
- *  server-side keys are managed via the admin API / CLI (not here). */
-import { computed, onMounted, ref } from 'vue'
-import { api, storedKey, storeKey } from '@/api/client'
-import { useToastStore } from '@/stores/toast'
-import { useTheme, type ThemeMode } from '@/composables/useTheme'
+/**
+ * Settings — the three-plane surface (M1): Project · User · Admin.
+ * The backend has one settings model with precedence user > project >
+ * global > built-in; this page is that model made visible. Each tab owns
+ * exactly one API plane, each with its own export/import (the API ships
+ * one schema-versioned document per plane).
+ *
+ * ?tab= deep-links (the DefectsView ?tab pattern); ?project= scopes the
+ * Project tab (arriving from a project keeps its context). The About
+ * block stays under the tabs — server facts are plane-independent.
+ */
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '@/api/client'
 import { useProjectsStore } from '@/stores/projects'
+import { useTheme } from '@/composables/useTheme'
 import TorIcon from '@/components/TorIcon.vue'
+import ProjectPlane from '@/components/settings/ProjectPlane.vue'
+import UserPlane from '@/components/settings/UserPlane.vue'
+import AdminPlane from '@/components/settings/AdminPlane.vue'
 
-const toast = useToastStore()
+const TABS = [
+  { key: 'project', label: 'Project', hint: 'Label kinds, filter groups, requirements, report and metrics defaults' },
+  { key: 'user', label: 'User', hint: 'My preferences, appearance, connection, personal tokens' },
+  { key: 'admin', label: 'Admin', hint: 'Runtime settings, template variables, users and groups' },
+] as const
+
+type Tab = (typeof TABS)[number]['key']
+
+const route = useRoute()
+const router = useRouter()
 const { mode, set } = useTheme()
 const projects = useProjectsStore()
 
-const keyInput = ref(storedKey())
-const reveal = ref(false)
-const testing = ref(false)
-const testResult = ref<{ ok: boolean; text: string } | null>(null)
+const tab = ref<Tab>(validTab(route.query.tab) ?? 'project')
+const projectParam = computed(() => (route.query.project as string) || '')
+
+function validTab(v: unknown): Tab | null {
+  return typeof v === 'string' && TABS.some((t) => t.key === v) ? (v as Tab) : null
+}
+
+watch(tab, (t) => {
+  const q: Record<string, string> = {}
+  for (const [k, v] of Object.entries(route.query)) {
+    if (v !== undefined && v !== '' && k !== 'tab') q[k] = String(v)
+  }
+  if (t !== 'project') q.tab = t
+  router.replace({ query: q })
+})
+
+/** the Project tab's project context: ?project= wins, else first project */
+const initialProject = computed(() => projectParam.value || projects.items[0]?.id || '')
+
 const version = ref('')
 
-const THEMES: { value: ThemeMode; label: string }[] = [
-  { value: 'system', label: 'Follow system' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-]
-
-function save() {
-  storeKey(keyInput.value.trim())
-  toast.success(keyInput.value.trim() ? 'API key saved' : 'API key cleared')
-  testResult.value = null
-  window.dispatchEvent(new CustomEvent('tor:keychange'))
-}
-
-async function test() {
-  testing.value = true
-  testResult.value = null
-  const hadKey = storedKey()
-  storeKey(keyInput.value.trim())
-  try {
-    await api('/api/v1/projects', { params: { limit: 1 } })
-    testResult.value = { ok: true, text: hadKey || keyInput.value ? 'Key accepted (200).' : 'Anonymous access works (auth disabled).' }
-  } catch (err) {
-    testResult.value = { ok: false, text: `${(err as Error).message}` }
-  } finally {
-    storeKey(hadKey)
-    testing.value = false
-  }
-}
-
-const themeChecked = computed(() => mode.value)
-
 onMounted(async () => {
+  projects.load()
   try {
     const st = await api<{ data?: { version?: string } }>('/api/v1/status')
     version.value = st.data?.version ?? ''
   } catch {
     /* status needs admin scope; hide silently */
   }
-  projects.load()
 })
 </script>
 
@@ -66,123 +71,69 @@ onMounted(async () => {
       <h1 class="title">
         Settings
       </h1>
+      <p class="sub">
+        Three planes, one model: user overrides project, project overrides global.
+      </p>
     </header>
 
-    <div class="groups">
-      <section
-        class="group"
-        aria-labelledby="key-h"
+    <div
+      class="tabbar"
+      role="tablist"
+      aria-label="Settings planes"
+    >
+      <button
+        v-for="t in TABS"
+        :key="t.key"
+        class="tab"
+        type="button"
+        role="tab"
+        :aria-selected="tab === t.key"
+        :class="{ on: tab === t.key }"
+        :data-testid="`settings-tab-${t.key}`"
+        :title="t.hint"
+        @click="tab = t.key"
       >
-        <h2 id="key-h">
-          API key
-        </h2>
-        <p class="group-hint">
-          The browser talks to the server with a project or admin key (Authorization: Bearer).
-          Demo servers run with auth disabled and need no key.
-        </p>
-        <div class="keyrow">
-          <input
-            v-model="keyInput"
-            class="key-input tor-mono"
-            :type="reveal ? 'text' : 'password'"
-            placeholder="tor_…"
-            autocomplete="off"
-            spellcheck="false"
-            aria-label="API key"
-            @keydown.enter.prevent="save"
-          >
-          <button
-            class="ghost"
-            type="button"
-            :aria-pressed="reveal"
-            @click="reveal = !reveal"
-          >
-            {{ reveal ? 'Hide' : 'Show' }}
-          </button>
-          <button
-            class="primary"
-            type="button"
-            @click="save"
-          >
-            Save
-          </button>
-          <button
-            class="ghost"
-            type="button"
-            :disabled="testing"
-            @click="test"
-          >
-            {{ testing ? 'Testing…' : 'Test' }}
-          </button>
-        </div>
-        <p
-          v-if="testResult"
-          class="test-result"
-          :class="testResult.ok ? 'ok' : 'bad'"
-          role="status"
-        >
-          {{ testResult.text }}
-        </p>
-      </section>
-
-      <section
-        class="group"
-        aria-labelledby="theme-h"
-      >
-        <h2 id="theme-h">
-          Theme
-        </h2>
-        <div
-          class="themerow"
-          role="radiogroup"
-          aria-label="Theme"
-        >
-          <button
-            v-for="t in THEMES"
-            :key="t.value"
-            class="theme-opt"
-            type="button"
-            role="radio"
-            :aria-checked="themeChecked === t.value"
-            :class="{ on: themeChecked === t.value }"
-            @click="set(t.value)"
-          >
-            <TorIcon
-              :name="t.value === 'system' ? 'monitor' : t.value === 'light' ? 'sun' : 'moon'"
-              :size="14"
-            />
-            {{ t.label }}
-          </button>
-        </div>
-      </section>
-
-      <section
-        class="group"
-        aria-labelledby="about-h"
-      >
-        <h2 id="about-h">
-          About
-        </h2>
-        <dl class="about">
-          <dt>Product</dt>
-          <dd>Testorama</dd>
-          <template v-if="version">
-            <dt>Server version</dt>
-            <dd class="tor-mono">
-              {{ version }}
-            </dd>
-          </template>
-          <dt>API</dt>
-          <dd>
-            <a
-              href="/api/v1/health"
-              target="_blank"
-              rel="noopener noreferrer"
-            >/api/v1/health</a>
-          </dd>
-        </dl>
-      </section>
+        <TorIcon
+          :name="t.key === 'project' ? 'projects' : t.key === 'user' ? 'user' : 'settings'"
+          :size="14"
+        />
+        {{ t.label }}
+      </button>
     </div>
+
+    <ProjectPlane
+      v-if="tab === 'project'"
+      :project="initialProject"
+      :projects="projects.items.map((p) => p.id)"
+      @project="(id: string) => router.replace({ query: { ...route.query, project: id } })"
+    />
+    <UserPlane
+      v-else-if="tab === 'user'"
+      :theme-mode="mode"
+      @set-theme="set"
+    />
+    <AdminPlane v-else />
+
+    <footer class="about">
+      <dl>
+        <dt>Product</dt>
+        <dd>Testorama</dd>
+        <template v-if="version">
+          <dt>Server version</dt>
+          <dd class="tor-mono">
+            {{ version }}
+          </dd>
+        </template>
+        <dt>API</dt>
+        <dd>
+          <a
+            href="/api/v1/health"
+            target="_blank"
+            rel="noopener noreferrer"
+          >/api/v1/health</a>
+        </dd>
+      </dl>
+    </footer>
   </section>
 </template>
 
@@ -191,7 +142,12 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-4);
-  max-width: 720px;
+  max-width: 920px;
+}
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .title {
   margin: 0;
@@ -199,107 +155,44 @@ onMounted(async () => {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.groups {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-4);
-}
-.group {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  padding: var(--tor-space-4) var(--tor-space-6);
-}
-.group h2 {
-  margin: 0 0 var(--tor-space-2);
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-}
-.group-hint {
-  margin: 0 0 var(--tor-space-3);
+.sub {
+  margin: 0;
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
-  max-width: 62ch;
 }
-.keyrow {
+.tabbar {
   display: flex;
   gap: var(--tor-space-2);
-  flex-wrap: wrap;
+  border-bottom: 1px solid var(--color-border-subtle);
 }
-.key-input {
-  flex: 1;
-  min-width: 220px;
-  height: 32px;
-  padding: 0 var(--tor-space-3);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-bg-primary);
-  color: var(--color-text-primary);
-  font-size: var(--tor-text-sm);
-}
-.primary,
-.ghost {
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--tor-radius-control);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.primary {
-  border: 1px solid var(--color-intent-primary-bg);
-  background: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-on-bg);
-  font-weight: 500;
-}
-.primary:hover {
-  background: var(--color-intent-primary-bg-hover);
-}
-.ghost {
-  border: 1px solid var(--color-border-default);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-}
-.ghost:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.ghost:disabled {
-  opacity: 0.6;
-}
-.test-result {
-  margin: var(--tor-space-2) 0 0;
-  font-size: var(--tor-text-sm);
-}
-.test-result.ok {
-  color: var(--color-status-passed-text);
-}
-.test-result.bad {
-  color: var(--color-status-failed-text);
-}
-.themerow {
-  display: flex;
-  gap: var(--tor-space-2);
-}
-.theme-opt {
+.tab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 14px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
+  padding: 7px 14px 9px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--color-text-muted);
   font: inherit;
-  font-size: var(--tor-text-sm);
+  font-size: var(--tor-text-base);
   cursor: pointer;
 }
-.theme-opt.on {
-  border-color: var(--color-focus-ring);
-  background: var(--color-nav-item-bg-active);
+.tab:hover {
+  color: var(--color-text-primary);
+  background: var(--color-control-bg-hover);
+  border-radius: var(--tor-radius-control) var(--tor-radius-control) 0 0;
+}
+.tab.on {
   color: var(--color-nav-item-text-active);
+  border-bottom-color: var(--color-nav-item-text-active);
 }
 .about {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--tor-space-4);
+}
+.about dl {
   margin: 0;
   display: grid;
   grid-template-columns: auto 1fr;

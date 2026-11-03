@@ -1,0 +1,159 @@
+/**
+ * LabelKindRegistry spec (M1 — the property management ask): defaults +
+ * drafts render with status chips, usage toggles and the hidden switch
+ * commit PUT immediately with the exact field, confirming a draft sends
+ * status=confirmed, reorder swaps two positions, reset DELETEs, and a
+ * failed write rolls back via refetch (never a lying local state).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+}))
+
+const LabelKindRegistry = (await import('@/components/settings/LabelKindRegistry.vue')).default
+import type { LabelKind } from '@/api/types'
+
+const now = Date.now()
+
+function kind(over: Partial<LabelKind> & { kind: string }): LabelKind {
+  return {
+    displayName: '',
+    position: 0,
+    useTree: false,
+    useMetadata: true,
+    useFacet: false,
+    hidden: false,
+    status: 'default',
+    ...over,
+  }
+}
+
+const SEED: LabelKind[] = [
+  kind({ kind: 'suite', position: 0, useTree: true }),
+  kind({ kind: 'epic', position: 1 }),
+  kind({ kind: 'story', position: 2, useFacet: true }),
+  kind({ kind: 'band', position: 3, status: 'draft', firstSeenAt: now - 4000_000, displayName: 'Release band' }),
+  kind({ kind: 'owner', position: 4, status: 'confirmed', hidden: false }),
+]
+
+let confirmSpy: ReturnType<typeof vi.spyOn>
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+  confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  apiMock.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
+    if (path.endsWith('/settings/label-kinds') && (!opts || opts.method === undefined)) {
+      return Promise.resolve({ data: SEED })
+    }
+    // single-kind PUT returns the merged row
+    if (/\/settings\/label-kinds\/[^/]+$/.test(path) && opts?.method === 'PUT') {
+      const kindMatch = decodeURIComponent(path.split('/label-kinds/')[1] ?? '')
+      const existing = SEED.find((k) => k.kind === kindMatch) ?? { kind: kindMatch }
+      return Promise.resolve({ ...existing, ...(opts.body as Record<string, unknown>) })
+    }
+    return Promise.resolve({})
+  })
+})
+afterEach(() => {
+  confirmSpy.mockRestore()
+  document.body.innerHTML = ''
+})
+
+async function mountRegistry() {
+  const w = mount(LabelKindRegistry, { props: { project: 'demo' }, attachTo: document.body })
+  await flushPromises()
+  return w
+}
+
+describe('LabelKindRegistry', () => {
+  it('renders the registry sorted by position with status chips per state', async () => {
+    const w = await mountRegistry()
+    const rows = w.findAll('tbody tr')
+    expect(rows).toHaveLength(5)
+    expect(rows[0].find('.kind').text()).toBe('suite')
+    expect(rows[3].find('.kind').text()).toBe('band')
+    // draft chip carries the first-seen hint
+    expect(w.find('[data-testid="lk-status-band"]').text()).toMatch(/^draft · found/)
+    expect(w.find('[data-testid="lk-status-owner"]').text()).toBe('confirmed')
+    expect(w.find('[data-testid="lk-status-suite"]').text()).toBe('default')
+    // a set display name renders (click-to-rename affordance)
+    expect(rows[3].find('.displayname').text()).toBe('Release band')
+  })
+
+  it('usage toggles commit immediately with the exact flipped field', async () => {
+    const w = await mountRegistry()
+    await w.find('[data-testid="lk-epic-useTree"]').trigger('click')
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/label-kinds/epic',
+      expect.objectContaining({ method: 'PUT', body: { useTree: true } }),
+    )
+    await w.find('[data-testid="lk-story-useFacet"]').trigger('click')
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/label-kinds/story',
+      expect.objectContaining({ method: 'PUT', body: { useFacet: false } }),
+    )
+  })
+
+  it('the hidden kill-switch commits and restyles the row', async () => {
+    const w = await mountRegistry()
+    await w.find('[data-testid="lk-suite-hidden"]').trigger('click')
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/label-kinds/suite',
+      expect.objectContaining({ method: 'PUT', body: { hidden: true } }),
+    )
+    await flushPromises()
+    expect(w.find('tbody tr').classes()).toContain('dim')
+  })
+
+  it('confirming a draft sends status=confirmed', async () => {
+    const w = await mountRegistry()
+    await w.find('[data-testid="lk-confirm-band"]').trigger('click')
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/label-kinds/band',
+      expect.objectContaining({ method: 'PUT', body: { status: 'confirmed' } }),
+    )
+  })
+
+  it('reorder swaps the two rows\u2019 positions (two PUTs, then refetch)', async () => {
+    const w = await mountRegistry()
+    await w.findAll('tbody tr')[1].find('[aria-label="Move up"]').trigger('click')
+    await flushPromises()
+    const puts = apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'PUT')
+    expect(puts).toHaveLength(2)
+    expect(puts[0][1]).toEqual(expect.objectContaining({ body: { position: 0 } })) // epic → 0
+    expect(puts[1][1]).toEqual(expect.objectContaining({ body: { position: 1 } })) // suite → 1
+  })
+
+  it('reset issues DELETE for a non-default row after confirm', async () => {
+    const w = await mountRegistry()
+    await w.find('[data-testid="lk-reset-band"]').trigger('click')
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/label-kinds/band',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+  })
+
+  it('a failed write toasts and refetches (rollback, never a lying state)', async () => {
+    const w = await mountRegistry()
+    apiMock.mockRejectedValueOnce(new Error('boom: scope'))
+    apiMock.mockImplementation((path: string) =>
+      path.endsWith('/settings/label-kinds') ? Promise.resolve({ data: SEED }) : Promise.resolve({}),
+    )
+    await w.find('[data-testid="lk-epic-useFacet"]').trigger('click')
+    await flushPromises()
+    // the refetch after failure re-listed the registry
+    const lists = apiMock.mock.calls.filter(([p]) => p.endsWith('/settings/label-kinds'))
+    expect(lists.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('shows the honest error state when the registry cannot load', async () => {
+    apiMock.mockRejectedValue(new Error('needs admin'))
+    const w = await mountRegistry()
+    expect(w.find('[data-testid="lk-error"]').text()).toContain('needs admin')
+  })
+})

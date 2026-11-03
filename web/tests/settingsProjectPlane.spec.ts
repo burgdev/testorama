@@ -1,0 +1,244 @@
+/**
+ * Project-plane section specs (M1): ProjectDefaults renders the five
+ * overlapping keys with per-key SOURCE provenance from /settings/effective
+ * and commits typed writes; ReportDefaultsForm feeds its select from the
+ * server's group-by options; MetricsSettingsForm saves mode+dims;
+ * RequirementsConfigForm blocks an invalid regex client-side;
+ * FilterGroupsEditor creates/renames/reorders/deletes.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { NSelect } from 'naive-ui'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({
+  api: (...a: unknown[]) => apiMock(...a),
+}))
+
+const ProjectDefaults = (await import('@/components/settings/ProjectDefaults.vue')).default
+const ReportDefaultsForm = (await import('@/components/settings/ReportDefaultsForm.vue')).default
+const MetricsSettingsForm = (await import('@/components/settings/MetricsSettingsForm.vue')).default
+const RequirementsConfigForm = (await import('@/components/settings/RequirementsConfigForm.vue')).default
+const FilterGroupsEditor = (await import('@/components/settings/FilterGroupsEditor.vue')).default
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  // jsdom lacks scrollTo — naive-ui's virtualized menus call it on open
+  Element.prototype.scrollTo = () => {}
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.restoreAllMocks()
+})
+
+function stubApi(routes: Record<string, unknown>) {
+  apiMock.mockImplementation((path: string) => {
+    for (const [k, v] of Object.entries(routes)) {
+      if (path.includes(k)) return Promise.resolve(v)
+    }
+    return Promise.resolve({})
+  })
+}
+
+describe('ProjectDefaults — the plane made visible', () => {
+  it('renders the five overlapping keys with source badges from /settings/effective', async () => {
+    stubApi({
+      '/settings/effective': {
+        data: [
+          { key: 'theme', value: 'dark', source: 'user' },
+          { key: 'density', value: 'compact', source: 'project' },
+          { key: 'default_group_by', value: 'behaviors', source: 'global' },
+          { key: 'table_columns', value: null, source: 'default' },
+          { key: 'default_project', value: null, source: 'default' },
+        ],
+      },
+      '/settings': { data: [{ key: 'density', value: 'compact', updatedAt: 1, updatedBy: 'ci' }] },
+    })
+    const w = mount(ProjectDefaults, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    const badges = w.findAll('[data-testid="source-badge"]')
+    expect(bedges(badges)).toEqual(['user', 'project', 'global', 'default', 'default'])
+    // the effective value renders beside each badge
+    expect(w.text()).toContain('dark')
+    expect(w.text()).toContain('behaviors')
+    // unset typed rows render their visible set-affordance (the
+    // runtime-compiler KvEditors regression pin — render functions only)
+    expect(w.findAll('.setbtn').length).toBeGreaterThanOrEqual(2) // default_group_by + table_columns + default_project
+    expect(w.findAll('.setbtn').map((b) => b.text())).toContain('not set (inherit)')
+  })
+
+  it('a theme write goes through PUT values and refreshes the effective provenance', async () => {
+    const eff = { data: [{ key: 'theme', value: 'light', source: 'project' }] }
+    stubApi({
+      '/settings/effective': eff,
+      '/settings': { data: [] },
+    })
+    const w = mount(ProjectDefaults, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    // naive-ui's virtualized menu renders nondeterministically in jsdom —
+    // drive update:value through the component (this spec pins OUR wiring:
+    // the handler → PUT body → provenance refresh)
+    const themeSelect = w.findAllComponents(NSelect)[0] // ROWS[0] = theme
+    expect(themeSelect.props('value')).toBeNull() // no project row set — inherit placeholder
+    await themeSelect.vm.$emit('update:value', 'dark')
+    await flushPromises()
+    const put = apiMock.mock.calls.find(
+      ([p, o]) => p.endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
+    )
+    expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { theme: 'dark' } } }))
+  })
+
+  it('reset (inherit) issues DELETE for the set key', async () => {
+    stubApi({
+      '/settings/effective': { data: [{ key: 'density', value: 'compact', source: 'project' }] },
+      '/settings': { data: [{ key: 'density', value: 'compact', updatedAt: 1, updatedBy: 'ci' }] },
+    })
+    const w = mount(ProjectDefaults, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    await w.find('[data-testid="pd-reset-density"]').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/density',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+  })
+})
+
+function bedges(badges: { text: () => string }[]): string[] {
+  return badges.map((b) => b.text())
+}
+
+describe('ReportDefaultsForm', () => {
+  it('feeds defaultGroupBy from the server\u2019s group-by options and PUTs on change', async () => {
+    stubApi({
+      '/report/settings': { data: { defaultGroupBy: 'behaviors' } },
+      'group-by': { data: [
+        { key: 'behaviors', label: 'Behaviors (epic / feature / story)', source: 'builtin' },
+        { key: 'suite', label: 'Suites', source: 'builtin' },
+        { key: 'epic', label: 'Epics', source: 'builtin' },
+      ] },
+    })
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    const select = w.findComponent(NSelect)
+    // options feed from the server's group-by endpoint (never a hand list)
+    expect((select.props('options') as { label: string; value: string }[]).map((o) => o.value)).toEqual(['behaviors', 'suite', 'epic'])
+    expect((select.props('options') as { label: string; value: string }[]).find((o) => o.value === 'behaviors')?.label).toContain('Behaviors')
+    await select.vm.$emit('update:value', 'suite')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/report/settings',
+      expect.objectContaining({ method: 'PUT', body: { defaultGroupBy: 'suite' } }),
+    )
+  })
+})
+
+describe('MetricsSettingsForm', () => {
+  it('loads mode+dims, adds a dim row, and PUTs the whole config', async () => {
+    stubApi({
+      '/metrics/settings': { data: { mode: 'auto', dims: [{ key: 'branch', class: 'identity' }] } },
+    })
+    const w = mount(MetricsSettingsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    expect(w.find('[data-testid="mx-mode-auto"]').element.getAttribute('type')).toBe('radio')
+
+    await w.find('[data-testid="mx-add-dim"]').trigger('click')
+    const inputs = w.findAll('input[placeholder^="dim key"]')
+    expect(inputs).toHaveLength(2)
+    await inputs[1].setValue('arch')
+    await w.find('[data-testid="mx-save"]').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/metrics/settings',
+      expect.objectContaining({
+        method: 'PUT',
+        body: { mode: 'auto', dims: [{ key: 'branch', class: 'identity' }, { key: 'arch', class: 'identity' }] },
+      }),
+    )
+  })
+
+  it('refuses to save a dim with an empty key', async () => {
+    stubApi({ '/metrics/settings': { data: { mode: 'off' } } })
+    const w = mount(MetricsSettingsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    await w.find('[data-testid="mx-add-dim"]').trigger('click')
+    await w.find('[data-testid="mx-save"]').trigger('click')
+    await flushPromises()
+    const put = apiMock.mock.calls.find(([, o]) => (o as { method?: string })?.method === 'PUT')
+    expect(put).toBeUndefined()
+  })
+})
+
+describe('RequirementsConfigForm', () => {
+  it('loads the config and PUTs on save', async () => {
+    stubApi({
+      '/requirements/config': { data: { label_name: 'requirement', link_type: '', key_pattern: 'REQ-\\d+', url_template: '' } },
+    })
+    const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    expect((w.find('[data-testid="rq-label"]').element as HTMLInputElement).value).toBe('requirement')
+    await w.find('[data-testid="rq-url"]').setValue('https://t/req/{g0}')
+    await w.find('[data-testid="rq-save"]').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/requirements/config',
+      expect.objectContaining({
+        method: 'PUT',
+        body: { label_name: 'requirement', link_type: '', key_pattern: 'REQ-\\d+', url_template: 'https://t/req/{g0}' },
+      }),
+    )
+  })
+
+  it('an unparseable regex blocks Save client-side', async () => {
+    stubApi({ '/requirements/config': { data: {} } })
+    const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    await w.find('[data-testid="rq-pattern"]').setValue('REQ-[unclosed')
+    await flushPromises()
+    expect(w.text()).toContain('Invalid regex')
+    expect((w.find('[data-testid="rq-save"]').element as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('FilterGroupsEditor', () => {
+  it('creates a group (POST with next position), reorders via two PATCHes, deletes with the honest hint', async () => {
+    stubApi({
+      '/settings/filter-groups': {
+        data: [
+          { id: 'g1', projectId: 'demo', name: 'Regression', position: 0, createdAt: 1, updatedAt: 1 },
+          { id: 'g2', projectId: 'demo', name: 'Nightly', position: 1, createdAt: 2, updatedAt: 2 },
+        ],
+      },
+    })
+    const w = mount(FilterGroupsEditor, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    expect(w.text()).toContain('keeps its filters — they become ungrouped')
+
+    // create rides the next position
+    await w.find('input[placeholder="New group name"]').setValue('Flaky')
+    await w.find('[data-testid="fg-create"]').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/filter-groups',
+      expect.objectContaining({ method: 'POST', body: { name: 'Flaky', position: 2 } }),
+    )
+
+    // reorder swaps positions
+    await w.findAll('[aria-label="Move up"]')[1].trigger('click')
+    await flushPromises()
+    const patches = apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'PATCH')
+    expect(patches).toHaveLength(2)
+    expect(patches[0][1]).toEqual(expect.objectContaining({ body: { position: 0 } }))
+
+    // delete rides DELETE
+    await w.findAll('[aria-label="Delete group"]')[0].trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/filter-groups/g1',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+  })
+})

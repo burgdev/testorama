@@ -457,3 +457,237 @@ export interface LiveEvent {
   /** parsed data payload */
   data: Record<string, unknown>
 }
+
+// ── Settings planes (M1 three-plane settings surface) ─────────────────────────
+// Wire shapes mirror the Go structs EXACTLY — including the deliberate
+// casing split: label kinds / KV entries / report settings are camelCase,
+// requirements config / PAT records / global runtime settings are snake.
+
+/** GET /projects/{p}/settings/label-kinds — the property registry */
+export type LabelKindStatus = 'default' | 'draft' | 'confirmed'
+
+export interface LabelKind {
+  kind: string
+  displayName?: string
+  position: number
+  useTree: boolean
+  useMetadata: boolean
+  useFacet: boolean
+  hidden: boolean
+  status: LabelKindStatus
+  firstSeenAt?: number
+}
+
+/** PUT body for one registry entry (kind rides the URL) */
+export interface LabelKindPatch {
+  displayName?: string
+  position?: number
+  status?: 'draft' | 'confirmed'
+  useTree?: boolean
+  useMetadata?: boolean
+  useFacet?: boolean
+  hidden?: boolean
+}
+
+/** GET/POST/PATCH /projects/{p}/settings/filter-groups */
+export interface FilterGroup {
+  id: string
+  projectId?: string
+  name: string
+  position: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** GET/PUT /projects/{p}/requirements/config (snake per the Go struct) */
+export interface RequirementsConfig {
+  label_name?: string
+  link_type?: string
+  key_pattern?: string
+  url_template?: string
+}
+
+/** GET/PUT /projects/{p}/report/settings */
+export interface ReportSettings {
+  projectId?: string
+  defaultGroupBy?: string
+  updatedAt?: number
+  updatedBy?: string
+}
+
+/** GET/PUT /projects/{p}/metrics/settings */
+export interface MetricsSettings {
+  mode?: 'off' | 'auto' | 'strict'
+  dims?: { key: string; class: 'identity' | 'breakdown' }[]
+}
+
+/** KV entries — project plane and user prefs share the shape */
+export interface SettingsEntry {
+  key: string
+  value?: unknown
+  updatedAt?: number
+  updatedBy?: string
+}
+
+/** the five overlapping keys the effective endpoint resolves */
+export type SettingsPlane = 'user' | 'project' | 'global' | 'default'
+
+export interface EffectiveEntry {
+  key: string
+  value?: unknown
+  source?: SettingsPlane
+}
+
+/** the schema-versioned export document (all three planes, one shape) */
+export interface SettingsExportDoc {
+  schema_version?: number
+  plane?: 'project' | 'global' | 'user'
+  project?: string
+  settings?: Record<string, unknown>
+  label_kinds?: LabelKind[]
+  filter_groups?: FilterGroup[]
+  vars?: { name: string; value: string; description?: string }[]
+  requirements_config?: RequirementsConfig
+  metrics_settings?: MetricsSettings
+}
+
+/** import preview / apply result ("{data": diff} envelope) */
+export interface ImportChange {
+  section?: 'settings' | 'label_kinds' | 'filter_groups' | 'vars' | 'requirements_config' | 'metrics_settings'
+  key?: string
+  op?: 'add' | 'update'
+  before?: unknown
+  after?: unknown
+}
+
+export interface ImportDiff {
+  plane?: string
+  apply?: boolean
+  changes?: ImportChange[]
+  /** FLAT dotted keys: "settings.add", "settings.update", "settings.keep", … */
+  counts?: Record<string, number>
+  warnings?: string[]
+}
+
+/** GET/PUT /api/v1/settings — global runtime settings (snake wire) */
+export interface GlobalSettingEntry {
+  name: string
+  secret: boolean
+  has_value: boolean
+  value?: string
+  updated_at?: number
+  updated_by?: string
+}
+
+/** GET/PUT /api/v1/config/vars — template vars */
+export interface TemplateVar {
+  name: string
+  value: string
+  locked: boolean
+  description?: string
+}
+
+export interface TemplateVarsDoc {
+  vars: TemplateVar[]
+  env: string[]
+  vars_file_error?: string
+}
+
+/** GET/POST /api/v1/me/tokens — personal access tokens */
+export interface PatToken {
+  id: string
+  name: string
+  prefix: string
+  projects: string[]
+  scopes: string[]
+  pinned_api_version?: string
+  expires_at?: number
+  revoked: boolean
+  created_by: string
+  created_at: number
+  last_used_at?: number
+  key_version: number
+}
+
+/** POST /api/v1/me/tokens → {data: rec, token: "tor_…" shown once} */
+export interface PatMintResult {
+  data: PatToken
+  token: string
+}
+
+// ── Auth plane (M2): login sessions + whoami ─────────────────────────────
+
+export interface MeUser {
+  id: string
+  login: string
+  display_name: string
+  email: string
+  disabled?: boolean
+  is_admin: boolean
+  created_at: number
+}
+
+/** one imposed row-visibility predicate (group:<id> | user sources) */
+export interface StandingFilter {
+  source: string
+  predicate: string
+}
+
+/** effective access in ONE project (the whoami project rows) */
+export interface MeProject {
+  project: string
+  roles: string[]
+  scopes: string[]
+  bypasses_standing_filters: boolean
+  standing_filters?: StandingFilter[]
+}
+
+/** flat principal summary — the /me shape for key | admin | anonymous */
+export interface MePrincipal {
+  kind: 'user' | 'key' | 'admin' | 'anonymous'
+  id: string
+  name: string
+  scopes: string[]
+  projects: string[]
+}
+
+/**
+ * GET /api/v1/me — TWO shapes by principal (the handler builds them
+ * separately): a login session answers the full profile (user + groups +
+ * effective projects, NO kind field); every other principal answers the
+ * flat summary. The store derives which landed from the `user` field.
+ */
+export interface MeProfile {
+  user?: MeUser
+  global_admin?: boolean
+  groups?: {
+    id: string
+    name: string
+    description?: string
+    member_count?: number
+    roles?: { project_id: string; role: string; standing_filter?: string }[]
+  }[]
+  projects?: MeProject[]
+  /** flat-summary fields (absent on the login-session shape) */
+  kind?: MePrincipal['kind']
+  id?: string
+  name?: string
+  scopes?: string[]
+}
+
+/** POST /api/v1/auth/login 200 — the token exists exactly once */
+export interface LoginResponse {
+  token: string
+  expires_at?: number
+  user?: MeUser
+}
+
+/** GET /api/v1/auth/sessions rows */
+export interface SessionInfo {
+  id: string
+  name?: string
+  user_id?: string
+  created_at?: number
+  expires_at?: number
+  last_used_at?: number
+}

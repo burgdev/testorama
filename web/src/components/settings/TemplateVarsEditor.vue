@@ -1,0 +1,500 @@
+<script setup lang="ts">
+/**
+ * TemplateVarsEditor: {var.*} template variables (M1 Admin tab).
+ * Editable rows (name [A-Za-z_][A-Za-z0-9_]*, value, description),
+ * locked badges for deployment-pinned names (TESTORAMA_VARS_FILE /
+ * TESTORAMA_VAR_* — API writes refuse 409, so the row is shown
+ * read-only), the readable {env.*} allowlist, and the vars_file_error
+ * notice when present (visible, not fatal).
+ */
+import { onMounted, ref } from 'vue'
+import { api } from '@/api/client'
+import { useToastStore } from '@/stores/toast'
+import TorIcon from '@/components/TorIcon.vue'
+import type { TemplateVar, TemplateVarsDoc } from '@/api/types'
+
+const toast = useToastStore()
+const vars = ref<TemplateVar[]>([])
+const env = ref<string[]>([])
+const fileError = ref('')
+const loading = ref(true)
+const loadError = ref('')
+
+const newName = ref('')
+const newValue = ref('')
+const newDesc = ref('')
+
+/** draft edits: index → {value, description} — committed per row */
+const drafts = ref(new Map<number, { value: string; description: string }>())
+
+async function load() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const res = await api<{ data: TemplateVarsDoc }>('/api/v1/config/vars')
+    const doc = res.data ?? { vars: [], env: [] }
+    vars.value = doc.vars ?? []
+    env.value = doc.env ?? []
+    fileError.value = doc.vars_file_error ?? ''
+    drafts.value.clear()
+  } catch (err) {
+    loadError.value = (err as Error).message
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+
+function draftOf(i: number): { value: string; description: string } {
+  if (!drafts.value.has(i)) {
+    drafts.value.set(i, { value: vars.value[i]?.value ?? '', description: vars.value[i]?.description ?? '' })
+  }
+  return drafts.value.get(i)!
+}
+
+function dirty(i: number): boolean {
+  const d = drafts.value.get(i)
+  if (!d) return false
+  return d.value !== (vars.value[i]?.value ?? '') || d.description !== (vars.value[i]?.description ?? '')
+}
+
+/** PUT takes the FULL editable var set — locked names are skipped server-side */
+async function saveRow(i: number) {
+  const d = draftOf(i)
+  const v = vars.value[i]
+  if (!v) return
+  const body = { vars: vars.value.map((row, j) => (j === i ? { name: row.name, value: d.value, description: d.description } : { name: row.name, value: row.value, description: row.description ?? '' })) }
+  try {
+    await api('/api/v1/config/vars', { method: 'PUT', body })
+    await load()
+    toast.success(`{var.${v.name}} saved`)
+  } catch (err) {
+    toast.error(`{var.${v.name}} not saved: ${(err as Error).message}`)
+  }
+}
+
+async function addVar() {
+  const name = newName.value.trim()
+  if (!name) return
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    toast.error('Names are [A-Za-z_][A-Za-z0-9_]* (letters, digits, underscore; no leading digit)')
+    return
+  }
+  const body = { vars: [...vars.value.map((r) => ({ name: r.name, value: r.value, description: r.description ?? '' })), { name, value: newValue.value, description: newDesc.value.trim() }] }
+  try {
+    await api('/api/v1/config/vars', { method: 'PUT', body })
+    newName.value = ''
+    newValue.value = ''
+    newDesc.value = ''
+    await load()
+    toast.success(`{var.${name}} added`)
+  } catch (err) {
+    toast.error(`Not added: ${(err as Error).message}`)
+  }
+}
+
+async function removeVar(v: TemplateVar) {
+  if (!window.confirm(`Delete {var.${v.name}}? Templates using it stop interpolating it.`)) return
+  try {
+    await api(`/api/v1/config/vars/${encodeURIComponent(v.name)}`, { method: 'DELETE' })
+    await load()
+    toast.success(`{var.${v.name}} deleted`)
+  } catch (err) {
+    toast.error(`Not deleted: ${(err as Error).message}`)
+  }
+}
+</script>
+
+<template>
+  <section
+    class="card"
+    aria-labelledby="tv-h"
+  >
+    <header class="head">
+      <div>
+        <h2 id="tv-h">
+          Template variables
+        </h2>
+        <p class="hint">
+          <code class="tor-mono">{var.*}</code> names interpolate into link
+          templates and URL templates. Deployment-locked names are pinned by
+          the environment — visible here, editable there.
+        </p>
+      </div>
+    </header>
+
+    <p
+      v-if="fileError"
+      class="fileerr"
+      role="alert"
+    >
+      <TorIcon
+        name="alert"
+        :size="13"
+      />
+      vars file: {{ fileError }}
+    </p>
+    <p
+      v-if="loading"
+      class="state"
+    >
+      Loading template variables…
+    </p>
+    <p
+      v-else-if="loadError"
+      class="state bad"
+      role="alert"
+      data-testid="vars-error"
+    >
+      {{ loadError }}
+    </p>
+    <p
+      v-else-if="!vars.length"
+      class="state"
+    >
+      No editable template variables.
+    </p>
+
+    <table
+      v-else
+      class="tbl"
+    >
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Value</th>
+          <th>Note</th>
+          <th><span class="tor-sr">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="(v, i) in vars"
+          :key="v.name"
+          :class="{ locked: v.locked }"
+        >
+          <td class="namecell">
+            <span class="name tor-mono">{{ v.name }}</span>
+            <span
+              v-if="v.locked"
+              class="lockchip"
+              :data-testid="`var-locked-${v.name}`"
+            >locked</span>
+          </td>
+          <td>
+            <input
+              v-if="!v.locked"
+              v-model="draftOf(i).value"
+              class="in"
+              type="text"
+              maxlength="512"
+              :aria-label="`Value of ${v.name}`"
+              @keydown.enter.prevent="saveRow(i)"
+            >
+            <code
+              v-else
+              class="ro tor-mono"
+            >{{ v.value }}</code>
+          </td>
+          <td>
+            <input
+              v-if="!v.locked"
+              v-model="draftOf(i).description"
+              class="in desc"
+              type="text"
+              maxlength="256"
+              placeholder="optional note"
+              :aria-label="`Note for ${v.name}`"
+              @keydown.enter.prevent="saveRow(i)"
+            >
+            <span
+              v-else
+              class="ro-note"
+            >{{ v.description }}</span>
+          </td>
+          <td class="acts">
+            <button
+              v-if="!v.locked"
+              class="ghost small"
+              type="button"
+              :disabled="!dirty(i)"
+              :data-testid="`var-save-${v.name}`"
+              @click="saveRow(i)"
+            >
+              Save
+            </button>
+            <button
+              v-if="!v.locked"
+              class="iconbtn"
+              type="button"
+              title="Delete"
+              :aria-label="`Delete ${v.name}`"
+              @click="removeVar(v)"
+            >
+              <TorIcon
+                name="trash"
+                :size="13"
+              />
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- the entry row: inset + dashed — an input surface, not a data row
+         (critic round 1, finding 9: identical styling misread as data) -->
+    <div class="addrow">
+      <span class="addrow-lbl">Add a variable</span>
+      <input
+        v-model="newName"
+        class="in name-in tor-mono"
+        type="text"
+        maxlength="64"
+        placeholder="name"
+        aria-label="New variable name"
+        @keydown.enter.prevent="addVar"
+      >
+      <input
+        v-model="newValue"
+        class="in"
+        type="text"
+        maxlength="512"
+        placeholder="value"
+        aria-label="New variable value"
+        @keydown.enter.prevent="addVar"
+      >
+      <input
+        v-model="newDesc"
+        class="in desc"
+        type="text"
+        maxlength="256"
+        placeholder="note (optional)"
+        aria-label="New variable note"
+        @keydown.enter.prevent="addVar"
+      >
+      <button
+        class="ghost"
+        type="button"
+        :disabled="!newName.trim()"
+        data-testid="var-add"
+        @click="addVar"
+      >
+        <TorIcon
+          name="plus"
+          :size="13"
+        />
+        Add
+      </button>
+    </div>
+
+    <p
+      v-if="env.length"
+      class="envrow"
+    >
+      <span class="envlbl">Readable environment: </span>
+      <code
+        v-for="e in env"
+        :key="e"
+        class="envchip tor-mono"
+      >{env.{{ e }}}</code>
+    </p>
+  </section>
+</template>
+
+<style scoped>
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-3);
+}
+.head h2 {
+  margin: 0;
+  font-size: var(--tor-text-base);
+  font-weight: 600;
+}
+.hint {
+  margin: 4px 0 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+  max-width: 68ch;
+}
+.hint code {
+  font-size: 12px;
+}
+.state {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+}
+.state.bad {
+  color: var(--color-status-failed-text);
+}
+.fileerr {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin: 0;
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border: 1px solid var(--color-status-broken-border, var(--color-border-default));
+  border-radius: var(--tor-radius-card);
+  background: var(--color-status-broken-bg-subtle, var(--color-control-bg));
+  color: var(--color-status-broken-text);
+  font-size: var(--tor-text-sm);
+}
+.fileerr :deep(svg) {
+  flex: none;
+}
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tor-text-sm);
+}
+th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  padding: 4px 8px 6px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+td {
+  padding: 7px 8px 7px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: middle;
+}
+tr.locked .name {
+  color: var(--color-text-muted);
+}
+.namecell {
+  white-space: nowrap;
+}
+.name {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.lockchip {
+  margin-left: 7px;
+  padding: 0 7px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.in {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.in:focus {
+  border-color: var(--color-focus-ring);
+  outline: none;
+}
+.in.desc {
+  width: 180px;
+}
+.ro {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.ro-note {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.acts {
+  text-align: right;
+  white-space: nowrap;
+}
+.ghost.small {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.addrow {
+  display: flex;
+  gap: var(--tor-space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  /* inset entry surface — visually distinct from the data rows above */
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-control-bg);
+}
+.addrow-lbl {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.name-in {
+  width: 140px;
+}
+.envrow {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.envlbl {
+  font-size: 12px;
+}
+.envchip {
+  padding: 0 6px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--color-text-secondary);
+}
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--tor-radius-control);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.ghost:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.ghost:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 6px;
+  border: none;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.iconbtn:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+</style>

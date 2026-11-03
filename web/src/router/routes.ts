@@ -96,6 +96,9 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/DefectsView.vue'),
   },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
+  // the login door (M2): bare-route mounted (own centered panel, no
+  // sidenav/topbar chrome — the shell renders the embed shell for it)
+  { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { bare: true } },
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',

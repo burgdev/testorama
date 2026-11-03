@@ -106,7 +106,7 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeJSON(w, http.StatusNotFound, map[string]any{
 		"status": 404, "error": "not-found",
-		"message": "no such path; the web app lives at /, /projects/{project}/… and /settings",
+		"message": "no such path; the web app lives at /, /login, /projects/{project}/… and /settings",
 	})
 }
 
@@ -116,6 +116,7 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 // the root/settings pair.
 func isShellPath(clean string) bool {
 	return clean == "/" || clean == "/settings" || clean == "/projects" ||
+		clean == "/login" ||
 		strings.HasPrefix(clean, "/projects/")
 }
 

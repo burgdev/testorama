@@ -9,10 +9,11 @@
  * Naive UI is themed through themeOverrides that point at the SAME CSS
  * vars the chrome uses (brand.css) — one source of truth per scheme.
  */
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, h, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NConfigProvider,
+  NDropdown,
   NSelect,
   NTooltip,
   darkTheme,
@@ -24,6 +25,7 @@ import ToastStack from '@/components/ToastStack.vue'
 import FilterBuilder from '@/components/FilterBuilder.vue'
 import { useTheme } from '@/composables/useTheme'
 import { useProjectsStore } from '@/stores/projects'
+import { useAuthStore } from '@/stores/auth'
 import { NAV_ITEMS, FIRST_SECTION, sectionRouteOf } from '@/lib/nav'
 import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
@@ -32,6 +34,7 @@ const { resolved } = useTheme()
 const route = useRoute()
 const router = useRouter()
 const projects = useProjectsStore()
+const auth = useAuthStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const hasKey = ref(!!storedKey())
@@ -158,7 +161,7 @@ onMounted(async () => {
   // key-auth lifecycle: client dispatches tor:* window events
   window.addEventListener('tor:unauthorized', onUnauthorized)
   window.addEventListener('tor:keychange', onKeyChange)
-  await projects.load()
+  await Promise.all([projects.load(), auth.load()])
 })
 onUnmounted(() => {
   window.removeEventListener('tor:unauthorized', onUnauthorized)
@@ -166,13 +169,46 @@ onUnmounted(() => {
 })
 
 function onUnauthorized() {
-  if (route.name !== 'settings') {
-    router.push({ name: 'settings' })
+  // the credential died (revoked session/key): the identity door is the
+  // honest destination — it re-probes and offers sign-in; ?next= returns
+  if (route.name !== 'login') {
+    const next = route.fullPath && route.fullPath !== '/' ? route.fullPath : undefined
+    router.push({ name: 'login', query: next ? { next } : {} })
   }
 }
 function onKeyChange() {
   hasKey.value = !!storedKey()
   projects.load(true)
+  void auth.load()
+}
+
+/** the identity chip menu (login sessions): profile header + Settings + Sign out */
+const userMenu = computed(() => [
+  {
+    key: 'who',
+    type: 'render' as const,
+    render: () =>
+      h('div', { class: 'whoami' }, [
+        h('div', { class: 'whoami-name' }, auth.displayName),
+        h('div', { class: 'whoami-roles' }, auth.rolesSummary),
+      ]),
+  },
+  { key: 'settings', label: 'Settings' },
+  { key: 'signout', label: 'Sign out' },
+])
+
+async function onUserMenu(key: string | number) {
+  if (key === 'settings') router.push({ name: 'settings' })
+  if (key === 'signout') {
+    await auth.logout()
+    router.push({ name: 'login' })
+  }
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return '?'
+  return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase()
 }
 </script>
 
@@ -314,12 +350,37 @@ function onKeyChange() {
         />
 
         <div class="topbar-right">
-          <NTooltip placement="bottom">
+          <!-- the identity chip (M2): whoami-driven. Login session → avatar
+               + menu (whoami header, Settings, Sign out); key/admin bearer
+               → the keyed chip → Settings; auth=none → the neutral
+               anonymous chip with NO login prompt; signed out where the
+               plane is active → the sign-in door. -->
+          <NDropdown
+            v-if="auth.status === 'user'"
+            :options="userMenu"
+            trigger="click"
+            @select="onUserMenu"
+          >
+            <button
+              class="user-chip session"
+              type="button"
+              data-testid="identity-chip"
+            >
+              <span class="avatar tor-mono">{{ initials(auth.displayName) }}</span>
+              <span class="chip-name">{{ auth.displayName }}</span>
+              <TorIcon
+                name="chevron-down"
+                :size="12"
+              />
+            </button>
+          </NDropdown>
+          <NTooltip
+            v-else-if="auth.status === 'principal'"
+            placement="bottom"
+          >
             <template #trigger>
-              <!-- the user chip: keyed vs anonymous, one door to Settings -->
               <button
-                class="user-chip"
-                :class="hasKey ? 'keyed' : 'anon'"
+                class="user-chip keyed"
                 type="button"
                 data-testid="user-chip"
                 @click="router.push({ name: 'settings' })"
@@ -328,11 +389,44 @@ function onKeyChange() {
                   name="user"
                   :size="14"
                 />
-                <span class="tor-sr">{{ hasKey ? 'API key set — open settings' : 'anonymous — open settings' }}</span>
+                <span class="tor-sr">API key identity — open settings</span>
               </button>
             </template>
-            {{ hasKey ? 'API key is set (Bearer auth)' : 'No API key set (works only with auth=none)' }}
+            Bearer credential: {{ auth.profile?.name || 'API key' }} — Settings manages keys
           </NTooltip>
+          <NTooltip
+            v-else-if="auth.status === 'anonymous'"
+            placement="bottom"
+          >
+            <template #trigger>
+              <button
+                class="user-chip anon"
+                type="button"
+                data-testid="user-chip"
+                @click="router.push({ name: 'settings' })"
+              >
+                <TorIcon
+                  name="user"
+                  :size="14"
+                />
+                <span class="tor-sr">anonymous — open settings</span>
+              </button>
+            </template>
+            Auth is disabled on this server — every visitor is the anonymous admin
+          </NTooltip>
+          <button
+            v-else
+            class="user-chip signin"
+            type="button"
+            data-testid="signin-chip"
+            @click="router.push({ name: 'login' })"
+          >
+            <TorIcon
+              name="user"
+              :size="14"
+            />
+            <span>Sign in</span>
+          </button>
           <ThemeToggle />
         </div>
       </header>
@@ -517,9 +611,11 @@ function onKeyChange() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
+  gap: 6px;
+  min-width: 28px;
   height: 28px;
-  border-radius: 50%;
+  padding: 0 8px;
+  border-radius: 999px;
   border: 1px solid var(--color-border-default);
   cursor: pointer;
   background: var(--color-bg-raised);
@@ -534,6 +630,38 @@ function onKeyChange() {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
 }
+/* the login-session identity: avatar + name, the one loud identity moment */
+.user-chip.session {
+  padding: 0 10px 0 3px;
+  color: var(--color-text-primary);
+}
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-size: 11px;
+  font-weight: 600;
+}
+.chip-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--tor-text-sm);
+}
+.user-chip.signin {
+  color: var(--color-intent-primary-text);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+  font-size: var(--tor-text-sm);
+}
+/* the whoami header lives in an UNSCOPED block below: NDropdown renders
+   its options through a portal — scoped attrs never reach them */
 
 .content {
   grid-area: content;
@@ -573,5 +701,25 @@ function onKeyChange() {
   .content {
     padding: var(--tor-space-4);
   }
+}
+</style>
+
+<style>
+/* the whoami dropdown header — UNSCOPED on purpose: NDropdown portals its
+ * options to body, outside this component's scoped-attribute reach. */
+.whoami {
+  padding: 4px 2px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.whoami-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.whoami-roles {
+  font-size: 12px;
+  color: var(--color-text-muted);
 }
 </style>
