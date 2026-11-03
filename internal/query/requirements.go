@@ -761,35 +761,10 @@ func (s *Service) GetRequirementConfig(ctx context.Context, project string) (mod
 // whole-match if a stored pattern ever stops compiling.
 func (s *Service) SetRequirementConfig(ctx context.Context, project, actor string,
 	cfg model.RequirementExtractionConfig) (*model.RequirementExtractionConfig, *ingest.APIError) {
-	label := strings.TrimSpace(cfg.LabelName)
-	linkType := strings.TrimSpace(cfg.LinkType)
-	pattern := strings.TrimSpace(cfg.KeyPattern)
-	urlTpl := strings.TrimSpace(cfg.URLTemplate)
-	for _, name := range []struct{ kind, val string }{{"label_name", label}, {"link_type", linkType}} {
-		if name.val == "" {
-			continue // "" = that source off — an independent toggle
-		}
-		if len(name.val) > 128 {
-			return nil, badReq("bad-requirement-config", "%s longer than 128 chars", name.kind)
-		}
+	stored, aerr := normalizeReqConfig(cfg)
+	if aerr != nil {
+		return nil, aerr
 	}
-	if pattern != "" {
-		if len(pattern) > 512 {
-			return nil, badReq("bad-requirement-config", "key_pattern longer than 512 chars")
-		}
-		if _, err := regexp.Compile(pattern); err != nil {
-			return nil, badReq("bad-key-pattern", "key_pattern does not compile: %v", err)
-		}
-	}
-	if urlTpl != "" {
-		if len(urlTpl) > 2048 {
-			return nil, badReq("bad-requirement-config", "url_template longer than 2048 chars")
-		}
-		if err := template.Validate(urlTpl, ReqConfigNamespaces...); err != nil {
-			return nil, badReq("bad-url-template", "%v", err)
-		}
-	}
-	stored := model.RequirementExtractionConfig{LabelName: label, LinkType: linkType, KeyPattern: pattern, URLTemplate: urlTpl}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, s.internalQ(err)
@@ -802,7 +777,7 @@ func (s *Service) SetRequirementConfig(ctx context.Context, project, actor strin
 		ON CONFLICT (project_id) DO UPDATE SET label_name = excluded.label_name,
 			link_type = excluded.link_type, key_pattern = excluded.key_pattern,
 			url_template = excluded.url_template, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-		project, label, linkType, pattern, urlTpl, now, actor); err != nil {
+		project, stored.LabelName, stored.LinkType, stored.KeyPattern, stored.URLTemplate, now, actor); err != nil {
 		if isForeignKeyErrReq(err) {
 			return nil, notFound("project", project)
 		}
@@ -812,6 +787,41 @@ func (s *Service) SetRequirementConfig(ctx context.Context, project, actor strin
 		return nil, s.internalQ(err)
 	}
 	return &stored, nil
+}
+
+// normalizeReqConfig validates + trims an extraction config (the save-time
+// checks, shared by the API surface and the settings import — add-project-
+// properties reuses the exact rules instead of restating them).
+func normalizeReqConfig(cfg model.RequirementExtractionConfig) (model.RequirementExtractionConfig, *ingest.APIError) {
+	label := strings.TrimSpace(cfg.LabelName)
+	linkType := strings.TrimSpace(cfg.LinkType)
+	pattern := strings.TrimSpace(cfg.KeyPattern)
+	urlTpl := strings.TrimSpace(cfg.URLTemplate)
+	for _, name := range []struct{ kind, val string }{{"label_name", label}, {"link_type", linkType}} {
+		if name.val == "" {
+			continue // "" = that source off — an independent toggle
+		}
+		if len(name.val) > 128 {
+			return model.RequirementExtractionConfig{}, badReq("bad-requirement-config", "%s longer than 128 chars", name.kind)
+		}
+	}
+	if pattern != "" {
+		if len(pattern) > 512 {
+			return model.RequirementExtractionConfig{}, badReq("bad-requirement-config", "key_pattern longer than 512 chars")
+		}
+		if _, err := regexp.Compile(pattern); err != nil {
+			return model.RequirementExtractionConfig{}, badReq("bad-key-pattern", "key_pattern does not compile: %v", err)
+		}
+	}
+	if urlTpl != "" {
+		if len(urlTpl) > 2048 {
+			return model.RequirementExtractionConfig{}, badReq("bad-requirement-config", "url_template longer than 2048 chars")
+		}
+		if err := template.Validate(urlTpl, ReqConfigNamespaces...); err != nil {
+			return model.RequirementExtractionConfig{}, badReq("bad-url-template", "%v", err)
+		}
+	}
+	return model.RequirementExtractionConfig{LabelName: label, LinkType: linkType, KeyPattern: pattern, URLTemplate: urlTpl}, nil
 }
 
 // ScanNotes lists the ignored extraction values (operator surface: why did

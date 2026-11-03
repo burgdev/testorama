@@ -367,6 +367,8 @@ type filterBody struct {
 	Filter      string `json:"filter"`
 	Description string `json:"description"`
 	Favorite    bool   `json:"favorite"`
+	Group       string `json:"group"`
+	GroupOrder  int    `json:"groupOrder"`
 }
 
 func (s *Server) handleFiltersList(w http.ResponseWriter, r *http.Request) {
@@ -387,7 +389,8 @@ func (s *Server) handleFilterCreate(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	f, aerr := s.q.CreateFilter(r.Context(), r.PathValue("project"), body.Name, body.Filter, body.Description, body.Favorite)
+	f, aerr := s.q.CreateFilter(r.Context(), r.PathValue("project"), body.Name, body.Filter,
+		body.Description, body.Favorite, body.Group, body.GroupOrder)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -410,13 +413,15 @@ func (s *Server) handleFilterUpdate(w http.ResponseWriter, r *http.Request) {
 		Filter      *string `json:"filter"`
 		Description *string `json:"description"`
 		Favorite    *bool   `json:"favorite"`
+		Group       *string `json:"group"`
+		GroupOrder  *int    `json:"groupOrder"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
 	f, aerr := s.q.UpdateFilter(r.Context(), r.PathValue("project"), r.PathValue("id"),
-		body.Name, body.Filter, body.Description, body.Favorite)
+		body.Name, body.Filter, body.Description, body.Favorite, body.Group, body.GroupOrder)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return

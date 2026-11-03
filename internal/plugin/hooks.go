@@ -83,6 +83,18 @@ type RequestEventHook interface {
 	HandleRequest(ctx context.Context, event RequestEvent) (RequestResponse, error)
 }
 
+// EventHook pushes one routed event to a subscribed plugin (events
+// capability, add-notifications). Unlike the advisory hooks above, the
+// plugin is the ACTOR (it sends the notification); the ack is therefore
+// load-bearing — callers audit it.
+type EventHook interface {
+	ID() string
+	// DeliverEvent pushes the event + routing context. The result's
+	// Accepted=false is a terminal channel refusal (audit as failed);
+	// transport errors may be transient (the router's cursor decides).
+	DeliverEvent(ctx context.Context, params EventDeliverParams) (EventDeliverResult, error)
+}
+
 // --- adapters over one plugin's process ---------------------------------------
 
 // transformHook adapts a running plugin to Transform.
@@ -162,4 +174,24 @@ func (h requestEventHook) HandleRequest(ctx context.Context, event RequestEvent)
 		return RequestResponse{}, &ProtocolError{PluginID: h.ID(), Detail: `requestEvent.handle result is missing "action" (allow | deny | suggest)`}
 	}
 	return RequestResponse{Action: out.Action, Mutations: out.Mutations, Reason: out.Reason}, nil
+}
+
+// eventHook adapts a running plugin to EventHook.
+type eventHook struct{ p *pluginState }
+
+func (h eventHook) ID() string { return h.p.manifest.ID }
+
+// DeliverEvent round-trips one routed event. A missing "accepted" key in
+// the result is a protocol error: an ack-losing plugin would read as
+// delivered while having dropped the notification on its floor.
+func (h eventHook) DeliverEvent(ctx context.Context, params EventDeliverParams) (EventDeliverResult, error) {
+	raw, err := h.p.callHook(ctx, MethodEventDeliver, params)
+	if err != nil {
+		return EventDeliverResult{}, err
+	}
+	var out eventDeliverResult
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return EventDeliverResult{}, &ProtocolError{PluginID: h.ID(), Detail: fmt.Sprintf("%s result is not valid JSON: %v", MethodEventDeliver, err)}
+	}
+	return EventDeliverResult{Accepted: out.Accepted, Detail: out.Detail}, nil
 }

@@ -24,6 +24,11 @@ const (
 	KindProjectList
 	// KindGlobal: no project context (admin surface) — scope check only.
 	KindGlobal
+	// KindSelf: the principal IS the resource (own prefs — add-project-
+	// properties "settings:self" semantics): authenticated requests pass
+	// without a scope check; the handler binds every read/write to the
+	// caller's own row, so nothing beyond self-service is reachable.
+	KindSelf
 	// KindCapability: unguessable-id path (exports) — scope check only.
 	KindCapability
 	// KindPublic: no auth at all (liveness probe).
@@ -87,6 +92,12 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodDelete, Scope{"testruns", "write"}, KindProject, testRun("storage")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("heartbeat")), // agent liveness
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun("report")),     // report viewer status (add-reports)
+
+		// report view settings (report-integration slice 2): the default
+		// group_by for the test-selection hierarchy — reads ride testruns:read
+		// (viewer), writes need testruns:write (project management)
+		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, proj("report", "settings")),
+		spSegs(http.MethodPut, Scope{"testruns", "write"}, KindProject, proj("report", "settings")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, proj("uploads")),
 
 		// remote-import plane (add-remote-import D3/D5): the server-side URL
@@ -183,6 +194,71 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPut, Scope{"filters", "write"}, KindProject, proj("filters", "{fid}")),
 		spSegs(http.MethodDelete, Scope{"filters", "write"}, KindProject, proj("filters", "{fid}")),
 
+		// project settings plane (add-project-properties): the surface the
+		// requirements config started, generalized — project KV properties,
+		// the label-kind registry, filter groups, project template vars,
+		// effective-settings resolution and the versioned export/import.
+		// project-settings is a PROJECT resource (not the admin settings
+		// table): reads ride read:* for viewers; writes need an explicit
+		// project-settings:write key (mint one — no default role carries it).
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("settings")),
+		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("settings")),
+		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("settings", "{key}")),
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("settings", "label-kinds")),
+		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("settings", "label-kinds", "{kind}")),
+		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("settings", "label-kinds", "{kind}")),
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("settings", "filter-groups")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("settings", "filter-groups")),
+		spSegs(http.MethodPatch, Scope{"project-settings", "write"}, KindProject, proj("settings", "filter-groups", "{id}")),
+		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("settings", "filter-groups", "{id}")),
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("settings", "effective")),
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("settings", "export")),
+		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("settings", "import")),
+
+		// results-tree group_by options (registry-backed; the query plane's
+		// helper for the tree tabs — viewer-readable like the tree itself).
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, proj("results", "group-by")),
+
+		// project template vars ({var.*} project scope over the global
+		// config surface; the global lane above stays admin-scoped).
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("config", "vars")),
+		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("config", "vars")),
+		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("config", "vars", "{name}")),
+
+		// global-plane settings export/import (add-project-properties): the
+		// global plane IS the admin surface — same scopes as /settings.
+		sp(http.MethodGet, Scope{"settings", "read"}, KindGlobal, "api", "v1", "settings", "export"),
+		sp(http.MethodPost, Scope{"settings", "write"}, KindGlobal, "api", "v1", "settings", "import"),
+
+		// user plane: per-principal prefs, "settings:self" semantics — the
+		// principal IS the resource (KindSelf skips the scope check; the
+		// handler binds every read/write to the caller's own row).
+		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "prefs"),
+		sp(http.MethodPut, Scope{}, KindSelf, "api", "v1", "me", "prefs"),
+		sp(http.MethodDelete, Scope{}, KindSelf, "api", "v1", "me", "prefs", "{key}"),
+		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "prefs", "export"),
+		sp(http.MethodPost, Scope{}, KindSelf, "api", "v1", "me", "prefs", "import"),
+
+		// notification subscriptions — self plane (add-notifications):
+		// notify:self semantics (the prefs precedent — the principal is the
+		// resource; handlers bind every row to user:<caller>). channels
+		// registers BEFORE the {id} shapes: ResolveRoute matches specs in
+		// order and "channels" would otherwise satisfy {id}.
+		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "notifications"),
+		sp(http.MethodPost, Scope{}, KindSelf, "api", "v1", "me", "notifications"),
+		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "notifications", "channels"),
+		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "notifications", pID),
+		sp(http.MethodPut, Scope{}, KindSelf, "api", "v1", "me", "notifications", pID),
+		sp(http.MethodDelete, Scope{}, KindSelf, "api", "v1", "me", "notifications", pID),
+		// notification subscriptions — admin manage plane: any audience,
+		// other people's addresses — explicit notify:read / notify:write
+		// keys (read:* never unlocks it; notify is an admin resource).
+		sp(http.MethodGet, Scope{"notify", "read"}, KindGlobal, "api", "v1", "notifications"),
+		sp(http.MethodPost, Scope{"notify", "write"}, KindGlobal, "api", "v1", "notifications"),
+		sp(http.MethodGet, Scope{"notify", "read"}, KindGlobal, "api", "v1", "notifications", pID),
+		sp(http.MethodPut, Scope{"notify", "write"}, KindGlobal, "api", "v1", "notifications", pID),
+		sp(http.MethodDelete, Scope{"notify", "write"}, KindGlobal, "api", "v1", "notifications", pID),
+
 		sp(http.MethodGet, Scope{"projects", "read"}, KindProjectList, "api", "v1", "projects"),
 		sp(http.MethodGet, Scope{"uploads", "read"}, KindUploadStatus, "api", "v1", "uploads", pID),
 		sp(http.MethodGet, Scope{"exports", "read"}, KindCapability, "api", "v1", "exports", pID),
@@ -271,7 +347,7 @@ func ResolveRoute(method, path string) (Route, string, bool) {
 				switch want {
 				case pProject:
 					project = segs[i]
-				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", pID, "{name}":
+				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", "{kind}", "{key}", pID, "{name}":
 					// opaque ids — matched, not captured here
 				default:
 					if want != segs[i] {

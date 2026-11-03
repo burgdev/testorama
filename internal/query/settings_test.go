@@ -1,0 +1,599 @@
+// Settings-plane query tests (openspec add-project-properties): project
+// KV validation + CRUD, the label-kind registry merge (defaults vs stored
+// rows vs drafts), filter groups (rename follows saved filters), effective
+// resolution (user > project > global > default, sources stated),
+// saved-filter grouping, and the export/import doc engine (strict shape,
+// preview diff, apply upserts). DB-backed against a real migrated SQLite
+// like the requirements tests.
+package query
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/burgdev/testorama/internal/model"
+)
+
+func newSettingsTestService(t *testing.T) *Service {
+	t.Helper()
+	return newReqTestService(t)
+}
+
+// seedSettingsProject inserts the bare project row.
+func seedSettingsProject(t *testing.T, s *Service) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO projects (id, name, created_at) VALUES ('proj', 'proj', 1)`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestProjectSettingsKV(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	// empty list on a real project; unknown project 404s
+	if entries, aerr := s.ListProjectSettings(ctx, "proj"); aerr != nil || len(entries) != 0 {
+		t.Fatalf("empty list: %v %v", entries, aerr)
+	}
+	if _, aerr := s.ListProjectSettings(ctx, "nope"); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("unknown project: %v", aerr)
+	}
+
+	// set two keys (merge), read back
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		"default_group_by": mustJSON(t, "behaviors"),
+		"ui.extra":         mustJSON(t, map[string]int{"n": 1}),
+	}); aerr != nil {
+		t.Fatalf("set: %v", aerr)
+	}
+	entries, aerr := s.ListProjectSettings(ctx, "proj")
+	if aerr != nil || len(entries) != 2 {
+		t.Fatalf("list after set: %v %v", entries, aerr)
+	}
+	if entries[0].Key != "default_group_by" || string(entries[0].Value) != `"behaviors"` {
+		t.Fatalf("entry[0]: %+v", entries[0])
+	}
+
+	// known-key shape validation
+	for key, val := range map[string]any{
+		"theme":            "neon",
+		"density":          3,
+		"default_group_by": "",
+		"table_columns":    "name",
+	} {
+		if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+			key: mustJSON(t, val)}); aerr == nil {
+			t.Fatalf("bad value for %s accepted", key)
+		}
+	}
+	// key shape validation
+	for _, key := range []string{"", "UPPER", "1x", "has space"} {
+		if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+			key: mustJSON(t, 1)}); aerr == nil {
+			t.Fatalf("bad key %q accepted", key)
+		}
+	}
+	// non-JSON value refused
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		"ui.bad": json.RawMessage(`{nope`)}); aerr == nil {
+		t.Fatal("invalid JSON accepted")
+	}
+
+	// delete + delete-missing
+	if aerr := s.DeleteProjectSetting(ctx, "proj", "ui.extra"); aerr != nil {
+		t.Fatalf("delete: %v", aerr)
+	}
+	if aerr := s.DeleteProjectSetting(ctx, "proj", "ui.extra"); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("delete missing: %v", aerr)
+	}
+}
+
+func TestLabelKindRegistry(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	// defaults appear without any rows
+	kinds, aerr := s.ListLabelKinds(ctx, "proj")
+	if aerr != nil {
+		t.Fatalf("list: %v", aerr)
+	}
+	if len(kinds) != len(model.DefaultLabelKinds()) {
+		t.Fatalf("default registry: %d kinds, want %d", len(kinds), len(model.DefaultLabelKinds()))
+	}
+	if kinds[0].Kind != "parentSuite" || kinds[0].Status != model.LabelKindDefault || !kinds[0].UseTree {
+		t.Fatalf("kinds[0]: %+v", kinds[0])
+	}
+
+	// a custom kind lands as confirmed
+	k, aerr := s.UpsertLabelKind(ctx, "proj", "alice", model.LabelKind{
+		Kind: "flakinessBand", DisplayName: "Flakiness band", Position: 20,
+		UseTree: true, UseMetadata: true, UseFacet: true})
+	if aerr != nil {
+		t.Fatalf("upsert custom: %v", aerr)
+	}
+	if k.Status != model.LabelKindConfirmed {
+		t.Fatalf("custom kind status: %q", k.Status)
+	}
+
+	// a default kind materializes with edits (status default)
+	k, aerr = s.UpsertLabelKind(ctx, "proj", "alice", model.LabelKind{
+		Kind: "tag", Hidden: true, Position: 5, UseTree: false, UseMetadata: true, UseFacet: true})
+	if aerr != nil {
+		t.Fatalf("upsert default: %v", aerr)
+	}
+	if k.Status != model.LabelKindDefault {
+		t.Fatalf("default kind status: %q", k.Status)
+	}
+	kinds, _ = s.ListLabelKinds(ctx, "proj")
+	var tag *model.LabelKind
+	for i := range kinds {
+		if kinds[i].Kind == "tag" {
+			tag = &kinds[i]
+		}
+	}
+	if tag == nil || !tag.Hidden {
+		t.Fatalf("materialized default not hidden: %+v", tag)
+	}
+
+	// deleting the materialized row falls back to the built-in values
+	if aerr := s.DeleteLabelKind(ctx, "proj", "tag"); aerr != nil {
+		t.Fatalf("delete: %v", aerr)
+	}
+	kinds, _ = s.ListLabelKinds(ctx, "proj")
+	for _, kk := range kinds {
+		if kk.Kind == "tag" && kk.Hidden {
+			t.Fatal("delete did not fall back to the default values")
+		}
+	}
+	if aerr := s.DeleteLabelKind(ctx, "proj", "tag"); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("delete missing: %v", aerr)
+	}
+
+	// validation: bad kind, 'default' status by hand, bad status
+	if _, aerr := s.UpsertLabelKind(ctx, "proj", "alice", model.LabelKind{Kind: "not a kind!"}); aerr == nil {
+		t.Fatal("invalid kind accepted")
+	}
+	if _, aerr := s.UpsertLabelKind(ctx, "proj", "alice", model.LabelKind{Kind: "x", Status: model.LabelKindDefault}); aerr == nil {
+		t.Fatal("status default accepted by hand")
+	}
+	if _, aerr := s.UpsertLabelKind(ctx, "proj", "alice", model.LabelKind{Kind: "x", Status: "beta"}); aerr == nil {
+		t.Fatal("unknown status accepted")
+	}
+
+	// group_by options: builtins + tree-enabled non-draft kinds only
+	draft, aerr := s.UpsertLabelKind(ctx, "proj", "alice", model.LabelKind{Kind: "rawDraft", Status: model.LabelKindDraft})
+	if aerr != nil || draft.Status != model.LabelKindDraft {
+		t.Fatalf("draft upsert: %v %+v", aerr, draft)
+	}
+	opts, aerr := s.GroupByOptions(ctx, "proj")
+	if aerr != nil {
+		t.Fatalf("group-by options: %v", aerr)
+	}
+	var hasDraft, hasCustom bool
+	for _, o := range opts {
+		if o.Key == "rawDraft" {
+			hasDraft = true
+		}
+		if o.Key == "flakinessBand" {
+			hasCustom = true
+		}
+	}
+	if hasDraft || !hasCustom {
+		t.Fatalf("group-by options: draft=%v custom=%v opts=%v", hasDraft, hasCustom, opts)
+	}
+	// the composites (suite / behaviors) already stand in for their member
+	// kinds — those must NOT also appear as standalone tree options.
+	for _, o := range opts {
+		switch o.Key {
+		case "parentSuite", "subSuite", "epic", "feature", "story":
+			t.Fatalf("composite member %q offered as a standalone group_by option: %v", o.Key, opts)
+		}
+	}
+}
+
+func TestFilterGroupsAndSavedFilterGroups(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	g1, aerr := s.CreateFilterGroup(ctx, "proj", "Regression", 0)
+	if aerr != nil {
+		t.Fatalf("create: %v", aerr)
+	}
+	if _, aerr := s.CreateFilterGroup(ctx, "proj", "Regression", 1); aerr == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	if _, aerr := s.CreateFilterGroup(ctx, "proj", " ", 0); aerr == nil {
+		t.Fatal("empty name accepted")
+	}
+
+	// saved filters carrying the group
+	f1, aerr := s.CreateFilter(ctx, "proj", "flaky-only", "flaky=ge=1", "", true, "Regression", 1)
+	if aerr != nil {
+		t.Fatalf("filter create: %v", aerr)
+	}
+	f2, aerr := s.CreateFilter(ctx, "proj", "today", "start=ge=2026-01-01", "", false, "Regression", 0)
+	if aerr != nil {
+		t.Fatalf("filter create 2: %v", aerr)
+	}
+	ungrouped, aerr := s.CreateFilter(ctx, "proj", "scratch", "verdict==passed", "", false, "", 0)
+	if aerr != nil {
+		t.Fatalf("filter create 3: %v", aerr)
+	}
+	filters, aerr := s.ListFilters(ctx, "proj")
+	if aerr != nil {
+		t.Fatalf("list filters: %v", aerr)
+	}
+	// ordered by (group, group_order): today before flaky-only inside the
+	// group; ungrouped ('' sorts first) before both.
+	if filters[0].ID != ungrouped.ID || filters[1].ID != f2.ID || filters[2].ID != f1.ID {
+		t.Fatalf("filter order: %v", filters)
+	}
+	if filters[2].Group != "Regression" || filters[2].GroupOrder != 1 {
+		t.Fatalf("filter group fields: %+v", filters[2])
+	}
+
+	// update the group fields through UpdateFilter
+	grp := ""
+	if _, aerr := s.UpdateFilter(ctx, "proj", ungrouped.ID, nil, nil, nil, nil, &grp, nil); aerr != nil {
+		t.Fatalf("update filter group: %v", aerr)
+	}
+
+	// rename follows the filters
+	renamed, aerr := s.UpdateFilterGroup(ctx, "proj", g1.ID, strPtr("Regressions"), nil)
+	if aerr != nil {
+		t.Fatalf("rename group: %v", aerr)
+	}
+	if renamed.Name != "Regressions" {
+		t.Fatalf("rename result: %+v", renamed)
+	}
+	filters, _ = s.ListFilters(ctx, "proj")
+	for _, f := range filters {
+		if f.ID == f1.ID && f.Group != "Regressions" {
+			t.Fatalf("rename did not follow the filter: %+v", f)
+		}
+	}
+
+	// delete clears the assignment
+	if aerr := s.DeleteFilterGroup(ctx, "proj", g1.ID); aerr != nil {
+		t.Fatalf("delete group: %v", aerr)
+	}
+	filters, _ = s.ListFilters(ctx, "proj")
+	for _, f := range filters {
+		if f.Group != "" {
+			t.Fatalf("group assignment survived delete: %+v", f)
+		}
+	}
+}
+
+func strPtr(s string) *string { return &s }
+
+func TestEffectiveSettingsResolution(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	// nothing set: built-in defaults, source "default"
+	eff, aerr := s.EffectiveSettings(ctx, "admin", "proj")
+	if aerr != nil {
+		t.Fatalf("effective: %v", aerr)
+	}
+	byKey := map[string]EffectiveEntry{}
+	for _, e := range eff {
+		byKey[e.Key] = e
+	}
+	if string(byKey["theme"].Value) != `"system"` || byKey["theme"].Source != "default" {
+		t.Fatalf("theme default: %+v", byKey["theme"])
+	}
+	if string(byKey["table_columns"].Value) != "null" {
+		t.Fatalf("table_columns default: %+v", byKey["table_columns"])
+	}
+
+	// global plane: settings row ui.theme. Global settings store PLAIN
+	// strings (not JSON), so the stored value is `dark`, not `"dark"` — the
+	// effective read must marshal it to valid JSON or the whole body breaks.
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO settings (name, value, secret, updated_at, updated_by) VALUES ('ui.theme', 'dark', 0, 1, 'admin')`); err != nil {
+		t.Fatal(err)
+	}
+	// project plane: project_settings density
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		"density": mustJSON(t, "compact")}); aerr != nil {
+		t.Fatal(aerr)
+	}
+	// user plane: theme (user wins over global) + own default_project
+	if aerr := s.SetUserPrefs(ctx, "admin", map[string]json.RawMessage{
+		"theme":           mustJSON(t, "light"),
+		"default_project": mustJSON(t, "proj")}); aerr != nil {
+		t.Fatal(aerr)
+	}
+	eff, _ = s.EffectiveSettings(ctx, "admin", "proj")
+	for _, e := range eff {
+		switch e.Key {
+		case "theme":
+			if string(e.Value) != `"light"` || e.Source != "user" {
+				t.Fatalf("theme: %+v", e)
+			}
+		case "density":
+			if string(e.Value) != `"compact"` || e.Source != "project" {
+				t.Fatalf("density: %+v", e)
+			}
+		case "default_project":
+			if string(e.Value) != `"proj"` || e.Source != "user" {
+				t.Fatalf("default_project: %+v", e)
+			}
+		}
+	}
+
+	// a second principal sees the global theme, not alice's... admin's. The
+	// plain-string global value must come back as VALID JSON (`"dark"`), and
+	// every effective value must parse — a single invalid value corrupts the
+	// whole /settings/effective body on the wire.
+	eff, _ = s.EffectiveSettings(ctx, "key:other", "proj")
+	for _, e := range eff {
+		if !json.Valid(e.Value) {
+			t.Fatalf("effective value for %q is not valid JSON: %s", e.Key, e.Value)
+		}
+		if e.Key == "theme" && (string(e.Value) != `"dark"` || e.Source != "global") {
+			t.Fatalf("other principal theme: %+v", e)
+		}
+	}
+
+	// unknown project 404s (not 200 + defaults) — effective is a per-project
+	// surface, not an existence oracle.
+	if _, aerr := s.EffectiveSettings(ctx, "admin", "nope"); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("effective on unknown project: %v", aerr)
+	}
+
+	// user prefs CRUD + isolation
+	entries, aerr := s.ListUserPrefs(ctx, "admin")
+	if aerr != nil || len(entries) != 2 {
+		t.Fatalf("prefs list: %v %v", entries, aerr)
+	}
+	other, _ := s.ListUserPrefs(ctx, "key:other")
+	if len(other) != 0 {
+		t.Fatalf("prefs isolation broken: %v", other)
+	}
+	if aerr := s.DeleteUserPref(ctx, "admin", "theme"); aerr != nil {
+		t.Fatalf("pref delete: %v", aerr)
+	}
+}
+
+func TestSettingsExportImportProject(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	// seed state across every section
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		"default_group_by": mustJSON(t, "behaviors")}); aerr != nil {
+		t.Fatal(aerr)
+	}
+	if _, aerr := s.UpsertLabelKind(ctx, "proj", "alice", model.LabelKind{Kind: "band",
+		Position: 20, UseMetadata: true}); aerr != nil {
+		t.Fatal(aerr)
+	}
+	if _, aerr := s.CreateFilterGroup(ctx, "proj", "Regression", 0); aerr != nil {
+		t.Fatal(aerr)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO project_vars (project_id, name, value, description, updated_at, updated_by)
+		 VALUES ('proj', 'gitlab_host', 'https://proj.git', 'project host', 1, 'alice')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, aerr := s.SetRequirementConfig(ctx, "proj", "alice", model.RequirementExtractionConfig{
+		LabelName: "req", LinkType: "", KeyPattern: `REQ-(\d+)`, URLTemplate: ""}); aerr != nil {
+		t.Fatal(aerr)
+	}
+
+	doc, aerr := s.ExportProject(ctx, "proj")
+	if aerr != nil {
+		t.Fatalf("export: %v", aerr)
+	}
+	if doc.SchemaVersion != 1 || doc.Plane != "project" || doc.Project != "proj" {
+		t.Fatalf("doc header: %+v", doc)
+	}
+	if len(doc.Vars) != 1 || doc.Vars[0].Value != "https://proj.git" {
+		t.Fatalf("doc vars: %+v", doc.Vars)
+	}
+	if doc.RequirementsConfig == nil || doc.RequirementsConfig.LabelName != "req" {
+		t.Fatalf("doc requirements: %+v", doc.RequirementsConfig)
+	}
+	// defaults are NOT exported; the custom kind + group are
+	var band *model.LabelKind
+	for i := range doc.LabelKinds {
+		if doc.LabelKinds[i].Kind == "band" {
+			band = &doc.LabelKinds[i]
+		}
+	}
+	if band == nil || len(doc.FilterGroups) != 1 {
+		t.Fatalf("doc kinds/groups: %+v %+v", doc.LabelKinds, doc.FilterGroups)
+	}
+
+	// strict shape: unknown top-level key refused, wrong plane refused,
+	// wrong schema refused
+	raw, _ := json.Marshal(map[string]any{"schema_version": 1, "plane": "project", "surprise": true})
+	if _, err := ParseSettingsDoc(raw, "project"); err == nil || !strings.Contains(err.Error(), "surprise") {
+		t.Fatalf("unknown key: %v", err)
+	}
+	raw, _ = json.Marshal(map[string]any{"schema_version": 1, "plane": "user"})
+	if _, err := ParseSettingsDoc(raw, "project"); err == nil {
+		t.Fatal("wrong plane accepted")
+	}
+	raw, _ = json.Marshal(map[string]any{"schema_version": 2, "plane": "project"})
+	if _, err := ParseSettingsDoc(raw, "project"); err == nil || !strings.Contains(err.Error(), "schema_version") {
+		t.Fatalf("wrong schema: %v", err)
+	}
+
+	// import into a FRESH project: preview shows adds, apply lands them
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO projects (id, name, created_at) VALUES ('proj2', 'proj2', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	diff, aerr := s.ImportProject(ctx, "proj2", "bob", doc, false)
+	if aerr != nil {
+		t.Fatalf("preview: %v", aerr)
+	}
+	if diff.Apply {
+		t.Fatal("preview flagged as apply")
+	}
+	if diff.Counts["settings.add"] != 1 || diff.Counts["vars.add"] != 1 ||
+		diff.Counts["label_kinds.add"] != 1 || diff.Counts["filter_groups.add"] != 1 {
+		t.Fatalf("preview counts: %+v", diff.Counts)
+	}
+	// requirements config: fresh project answers defaults; doc differs → update
+	found := false
+	for _, c := range diff.Changes {
+		if c.Section == "requirements_config" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("requirements_config change missing: %+v", diff.Changes)
+	}
+
+	// nothing applied yet
+	if vars, _ := s.db.Read.QueryContext(ctx,
+		`SELECT COUNT(*) FROM project_vars WHERE project_id = 'proj2'`); vars != nil {
+		var count int
+		_ = vars.Scan(&count)
+		_ = vars.Close()
+		if count != 0 {
+			t.Fatal("preview wrote data")
+		}
+	}
+
+	diff, aerr = s.ImportProject(ctx, "proj2", "bob", doc, true)
+	if aerr != nil {
+		t.Fatalf("apply: %v", aerr)
+	}
+	if !diff.Apply || diff.Counts["settings.add"] != 1 {
+		t.Fatalf("apply diff: %+v", diff)
+	}
+	// applied state reads back equal; a re-import is all keeps
+	diff2, aerr := s.ImportProject(ctx, "proj2", "bob", doc, true)
+	if aerr != nil {
+		t.Fatalf("re-import: %v", aerr)
+	}
+	if len(diff2.Changes) != 0 || diff2.Counts["settings.keep"] != 1 || diff2.Counts["vars.keep"] != 1 {
+		t.Fatalf("re-import not idempotent: %+v", diff2)
+	}
+
+	// import never deletes: a key absent from the doc stays
+	if aerr := s.SetProjectSettings(ctx, "proj2", "bob", map[string]json.RawMessage{
+		"extra.key": mustJSON(t, 7)}); aerr != nil {
+		t.Fatal(aerr)
+	}
+	if _, aerr := s.ImportProject(ctx, "proj2", "bob", doc, true); aerr != nil {
+		t.Fatal(aerr)
+	}
+	entries, _ := s.ListProjectSettings(ctx, "proj2")
+	var hasExtra bool
+	for _, e := range entries {
+		if e.Key == "extra.key" {
+			hasExtra = true
+		}
+	}
+	if !hasExtra {
+		t.Fatal("import deleted an absent key")
+	}
+
+	// invalid docs refuse at import time (no partial apply)
+	bad := *doc
+	bad.LabelKinds = []model.LabelKind{{Kind: "not a kind!"}}
+	if _, aerr := s.ImportProject(ctx, "proj2", "bob", &bad, true); aerr == nil {
+		t.Fatal("invalid doc applied")
+	}
+}
+
+// TestImportProjectNormalizationAndStatus covers two import-apply fixes:
+// requirements_config is stored normalized (trimmed, matching the PUT path),
+// and label_kinds status is defaulted/validated in the pre-write pass so junk
+// 400s instead of tripping the status CHECK constraint at insert time (500).
+func TestImportProjectNormalizationAndStatus(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	// Fix 5: a blank status imports as confirmed; the row lands cleanly.
+	doc := &SettingsExportDoc{SchemaVersion: SettingsSchemaVersion, Plane: "project", Project: "proj",
+		LabelKinds: []model.LabelKind{{Kind: "band", Position: 20, UseMetadata: true, Status: ""}}}
+	if _, aerr := s.ImportProject(ctx, "proj", "bob", doc, true); aerr != nil {
+		t.Fatalf("blank-status import: %v", aerr)
+	}
+	kinds, _ := s.ListLabelKinds(ctx, "proj")
+	var band *model.LabelKind
+	for i := range kinds {
+		if kinds[i].Kind == "band" {
+			band = &kinds[i]
+		}
+	}
+	if band == nil || band.Status != model.LabelKindConfirmed {
+		t.Fatalf("blank status not defaulted to confirmed: %+v", band)
+	}
+
+	// Fix 5: an unknown status is refused with 400 (never reaches the CHECK).
+	bad := &SettingsExportDoc{SchemaVersion: SettingsSchemaVersion, Plane: "project", Project: "proj",
+		LabelKinds: []model.LabelKind{{Kind: "band2", Status: "beta"}}}
+	if _, aerr := s.ImportProject(ctx, "proj", "bob", bad, true); aerr == nil || aerr.Status != 400 {
+		t.Fatalf("junk status not 400: %v", aerr)
+	}
+
+	// Fix 3: an untrimmed requirements_config stores trimmed, like the PUT path.
+	doc = &SettingsExportDoc{SchemaVersion: SettingsSchemaVersion, Plane: "project", Project: "proj",
+		RequirementsConfig: &model.RequirementExtractionConfig{
+			LabelName: "  req  ", LinkType: "", KeyPattern: `  REQ-(\d+)  `, URLTemplate: ""}}
+	if _, aerr := s.ImportProject(ctx, "proj", "bob", doc, true); aerr != nil {
+		t.Fatalf("requirements import: %v", aerr)
+	}
+	cfg, aerr := s.GetRequirementConfig(ctx, "proj")
+	if aerr != nil {
+		t.Fatalf("read requirements: %v", aerr)
+	}
+	if cfg.LabelName != "req" || cfg.KeyPattern != `REQ-(\d+)` {
+		t.Fatalf("requirements_config not stored trimmed: %+v", cfg)
+	}
+}
+
+func TestUserExportImport(t *testing.T) {
+	s := newSettingsTestService(t)
+	ctx := context.Background()
+	if aerr := s.SetUserPrefs(ctx, "key:k1", map[string]json.RawMessage{
+		"theme": mustJSON(t, "dark")}); aerr != nil {
+		t.Fatal(aerr)
+	}
+	doc, err := s.ExportUser(ctx, "key:k1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Plane != "user" || doc.Settings["theme"] == nil {
+		t.Fatalf("user doc: %+v", doc)
+	}
+	// import onto another principal (their own row)
+	diff, aerr := s.ImportUser(ctx, "key:k2", doc, true)
+	if aerr != nil {
+		t.Fatal(aerr)
+	}
+	if diff.Counts["settings.add"] != 1 {
+		t.Fatalf("user import diff: %+v", diff)
+	}
+	entries, _ := s.ListUserPrefs(ctx, "key:k2")
+	if len(entries) != 1 || string(entries[0].Value) != `"dark"` {
+		t.Fatalf("user import result: %+v", entries)
+	}
+}

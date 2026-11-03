@@ -160,8 +160,10 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 		}
 
 		// Scope check: the one and only (spec 08). 403 names the missing
-		// scope so operators can fix the key.
-		if !p.Grants(route.Scope) {
+		// scope so operators can fix the key. KindSelf routes skip it: the
+		// resource is the principal itself (own prefs — the handler binds
+		// the row to this principal; no scope could widen or narrow that).
+		if route.Kind != KindSelf && !p.Grants(route.Scope) {
 			writeAuthErr(w, http.StatusForbidden, "forbidden",
 				"missing scope: "+route.Scope.Resource+":"+route.Scope.Action,
 				"this principal does not carry "+route.Scope.Resource+":"+route.Scope.Action+

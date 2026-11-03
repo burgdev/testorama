@@ -35,11 +35,33 @@ type DimRule struct {
 	Class DimClass `json:"class"`
 }
 
+// BetterDir is a metric's `better` direction (allure performance-metrics
+// config parity): "lower" when smaller values are better (durations,
+// sizes), "higher" when larger are (throughput, scores). Drives delta
+// highlighting on the run surface and the slice-2 gate delta rules.
+type BetterDir string
+
+const (
+	BetterLower  BetterDir = "lower"
+	BetterHigher BetterDir = "higher"
+)
+
+// ValidBetterDir reports whether raw is a legal direction.
+func ValidBetterDir(raw string) bool {
+	switch BetterDir(raw) {
+	case BetterLower, BetterHigher:
+		return true
+	}
+	return false
+}
+
 // Config is a project's metric settings (metrics_config row; absence =
-// off with an empty allowlist).
+// off with an empty allowlist). Better maps metric names to their
+// better-direction (absent entry = unset).
 type Config struct {
-	Mode Mode      `json:"mode"`
-	Dims []DimRule `json:"dims"`
+	Mode   Mode                 `json:"mode"`
+	Dims   []DimRule            `json:"dims"`
+	Better map[string]BetterDir `json:"better,omitempty"`
 }
 
 // IdentityKeys returns the allowlisted identity dim keys, sorted.
@@ -76,6 +98,14 @@ func (c Config) Validate() error {
 			return fmt.Errorf("dim %q: class must be identity|breakdown, got %q", key, d.Class)
 		}
 	}
+	for name, dir := range c.Better {
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("better: metric name must not be empty")
+		}
+		if !ValidBetterDir(string(dir)) {
+			return fmt.Errorf("better %q: direction must be lower|higher, got %q", name, dir)
+		}
+	}
 	return nil
 }
 
@@ -83,9 +113,10 @@ func (c Config) Validate() error {
 // (off, empty allowlist).
 func loadConfig(ctx context.Context, d *db.DB, projectID string) (Config, error) {
 	var mode, dimsJSON string
+	var betterJSON string
 	err := d.Read.QueryRowContext(ctx, d.Rebind(
-		`SELECT mode, dims_json FROM metrics_config WHERE project_id = ?`), projectID).
-		Scan(&mode, &dimsJSON)
+		`SELECT mode, dims_json, better_json FROM metrics_config WHERE project_id = ?`), projectID).
+		Scan(&mode, &dimsJSON, &betterJSON)
 	if err == sql.ErrNoRows {
 		return Config{Mode: ModeOff}, nil
 	}
@@ -96,6 +127,11 @@ func loadConfig(ctx context.Context, d *db.DB, projectID string) (Config, error)
 	if dimsJSON != "" && dimsJSON != "[]" {
 		if err := json.Unmarshal([]byte(dimsJSON), &cfg.Dims); err != nil {
 			return Config{}, fmt.Errorf("metrics_config dims: %w", err)
+		}
+	}
+	if betterJSON != "" && betterJSON != "{}" {
+		if err := json.Unmarshal([]byte(betterJSON), &cfg.Better); err != nil {
+			return Config{}, fmt.Errorf("metrics_config better: %w", err)
 		}
 	}
 	return cfg, nil
@@ -115,12 +151,21 @@ func SaveConfig(ctx context.Context, d *db.DB, projectID string, cfg Config, now
 		}
 		dimsJSON = string(b)
 	}
+	betterJSON := "{}"
+	if len(cfg.Better) > 0 {
+		b, err := json.Marshal(cfg.Better) // map marshal sorts keys — canonical
+		if err != nil {
+			return err
+		}
+		betterJSON = string(b)
+	}
 	_, err := d.Write.ExecContext(ctx, d.Rebind(`
-		INSERT INTO metrics_config (project_id, mode, dims_json, updated_at)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO metrics_config (project_id, mode, dims_json, better_json, updated_at)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (project_id) DO UPDATE SET mode = excluded.mode,
-			dims_json = excluded.dims_json, updated_at = excluded.updated_at`),
-		projectID, string(cfg.Mode), dimsJSON, now)
+			dims_json = excluded.dims_json, better_json = excluded.better_json,
+			updated_at = excluded.updated_at`),
+		projectID, string(cfg.Mode), dimsJSON, betterJSON, now)
 	return err
 }
 

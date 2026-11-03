@@ -714,8 +714,11 @@ func (s *Server) runContext(ctx context.Context, it *query.TestRunItem, props ma
 	return template.Context{
 		"testrun": run,
 		"props":   propNS,
-		"var":     toAny(s.vars.Effective(ctx)),
-		"env":     toAny(s.vars.EnvVars()),
+		// {var.*} resolves project > global > locked for run links
+		// (add-project-properties; project vars over the global surface,
+		// the deployment-locked layer still wins).
+		"var": toAny(s.vars.EffectiveFor(ctx, it.ProjectID)),
+		"env": toAny(s.vars.EnvVars()),
 	}
 }
 

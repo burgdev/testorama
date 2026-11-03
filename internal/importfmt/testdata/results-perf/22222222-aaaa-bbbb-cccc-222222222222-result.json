@@ -1,0 +1,21 @@
+{
+  "uuid": "22222222-aaaa-bbbb-cccc-222222222222",
+  "historyId": "hist-checkout-1",
+  "testCaseId": "tc-checkout",
+  "name": "user can check out",
+  "fullName": "org.demo.CheckoutTest.userCanCheckOut",
+  "status": "failed",
+  "statusDetails": {
+    "message": "payment provider timeout",
+    "trace": "org.demo.PaymentTimeout: gateway did not answer\n\tat org.demo.CheckoutTest.userCanCheckOut(CheckoutTest.java:57)"
+  },
+  "stage": "finished",
+  "start": 1719000010000,
+  "stop": 1719000012500,
+  "parameters": [],
+  "labels": [
+    { "name": "suite", "value": "Checkout" }
+  ],
+  "steps": [],
+  "attachments": []
+}

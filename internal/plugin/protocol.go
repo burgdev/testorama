@@ -49,8 +49,19 @@ const (
 	MethodImportFormatsList = "importFormats.list"    // request
 	MethodIssuePrefill      = "issueTemplate.prefill" // request
 	MethodRequestEvent      = "requestEvent.handle"   // request
-	NotifShutdown           = "shutdown"              // notification (host→plugin)
-	NotifLog                = "log"                   // notification (plugin→host)
+	// MethodEventDeliver pushes one routed event to a subscribed plugin
+	// (add-notifications). A REQUEST, not a notification: the response is
+	// the plugin's ack — the router's audit trail needs "the channel took
+	// it", which fire-and-forget cannot prove.
+	MethodEventDeliver = "event.deliver" // request (events capability)
+	NotifShutdown      = "shutdown"      // notification (host→plugin)
+	NotifLog           = "log"           // notification (plugin→host)
+	// NotifConfigDeliver pushes the plugin's named credential (the
+	// imports.yaml pattern: plugins.yaml `credential: <name>` resolved
+	// server-side) over the private stdio wire right after `initialized` —
+	// never through the subprocess environment (which stays non-secret by
+	// construction) and never through the manifest.
+	NotifConfigDeliver = "config.deliver" // notification (host→plugin)
 )
 
 // Standard JSON-RPC error codes the host itself produces. Plugins may use
@@ -257,4 +268,53 @@ type requestEventResult struct {
 	Action    string     `json:"action"`
 	Mutations []Mutation `json:"mutations,omitempty"`
 	Reason    string     `json:"reason,omitempty"`
+}
+
+// --- event delivery (add-notifications) --------------------------------------------
+
+// EventMessage is one routed event pushed to a subscribed plugin. The
+// payload is the canonical event_outbox row verbatim (e.g. testrun.finished
+// carries reason + presented verdict + counters; defect.state_changed
+// carries from/to) — the plugin interprets, the host stays channel-agnostic.
+type EventMessage struct {
+	ID         string         `json:"id"`          // event outbox id (dedupe/order key)
+	Type       string         `json:"type"`        // e.g. testrun.finished
+	Project    string         `json:"project"`     // project id
+	TestRun    string         `json:"testrun"`     // testRun id ("" when not run-scoped)
+	Actor      string         `json:"actor"`       // system | user:<id> | plugin:<id>
+	OccurredAt int64          `json:"occurred_at"` // unix ms
+	Payload    map[string]any `json:"payload"`
+}
+
+// EventNotification is the routing context around one delivered event:
+// WHICH subscription matched, WHO it is for, and HOW the channel should
+// render it. Recipient is the channel address (an email address for the
+// email plugin); the host does not interpret it.
+type EventNotification struct {
+	SubscriptionID string `json:"subscription_id"`
+	Audience       string `json:"audience"`         // user:<id> | group:<name> | raw principal actor
+	Recipient      string `json:"recipient"`        // channel address (e.g. email); may be ""
+	Digest         string `json:"digest"`           // immediate | per-run | daily (digest context for rendering)
+	BatchCount     int    `json:"batch_count"`      // digest batches: events folded into this delivery
+	Reason         string `json:"reason,omitempty"` // routing note (e.g. digest flush)
+}
+
+// EventDeliverParams is the event.deliver request params.
+type EventDeliverParams struct {
+	Event        EventMessage      `json:"event"`
+	Notification EventNotification `json:"notification"`
+}
+
+// EventDeliverResult is the plugin's ack. Accepted=false with a Detail is
+// a terminal channel refusal (bad address, unconfigured sink) — the router
+// audits it as failed rather than retrying.
+type EventDeliverResult struct {
+	Accepted bool   `json:"accepted"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+// eventDeliverResult mirrors EventDeliverResult on the wire.
+type eventDeliverResult struct {
+	Accepted bool   `json:"accepted"`
+	Detail   string `json:"detail,omitempty"`
 }

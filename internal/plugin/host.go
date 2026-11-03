@@ -76,6 +76,11 @@ type Options struct {
 	MaxConsecutiveFailures int
 	// Plugins holds per-id overrides.
 	Plugins map[string]PluginOptions
+	// Credential resolves a plugin's named credential (plugins.yaml
+	// `credential: <name>` — the imports.yaml pattern). Called at spawn;
+	// the values ride the private stdio wire via config.deliver, never
+	// the subprocess environment, never the manifest. Nil = no credential.
+	Credential func(pluginID string) (name string, values map[string]string)
 }
 
 // Host owns every plugin process. Construct with NewHost, then Load,
@@ -511,6 +516,20 @@ func (p *pluginState) spawnAndHandshake() (*proc, error) {
 		}
 		p.setFormats(out.Formats)
 	}
+	// Named credential (add-notifications): resolve and push over the wire.
+	// A missing named credential is load-fatal-equivalent at spawn: the
+	// plugin would run half-configured — refuse loudly instead (permanent:
+	// config fix requires a reload/restart anyway).
+	if h.opts.Credential != nil {
+		if name, values := h.opts.Credential(p.manifest.ID); name != "" {
+			if values == nil {
+				values = map[string]string{}
+			}
+			if err := pr.notify(ctx, NotifConfigDeliver, map[string]any{"name": name, "values": values}); err != nil {
+				return fail(fmt.Errorf("plugin %s: %s: %w", p.manifest.ID, NotifConfigDeliver, err))
+			}
+		}
+	}
 	return pr, nil
 }
 
@@ -922,6 +941,25 @@ func (h *Host) RequestEventHooks() []RequestEventHook {
 	return collect(h, func(p *pluginState) bool {
 		return p.curState() == StateRunning && p.manifest.HasCapability(CapRequestEvent)
 	}, func(p *pluginState) RequestEventHook { return requestEventHook{p: p} })
+}
+
+// EventSubscribers returns running events-capable plugins whose manifest
+// subscribed to eventType, id-sorted (deterministic delivery order).
+func (h *Host) EventSubscribers(eventType string) []EventHook {
+	return collect(h, func(p *pluginState) bool {
+		return p.curState() == StateRunning &&
+			p.manifest.HasCapability(CapEvents) && p.manifest.SubscribesTo(eventType)
+	}, func(p *pluginState) EventHook { return eventHook{p: p} })
+}
+
+// EventCapabilityPlugins returns every running events-capable plugin
+// (id-sorted), regardless of subscription — the router's channel registry
+// (a subscription names a channel plugin id; delivery checks the plugin is
+// up AND subscribed before pushing).
+func (h *Host) EventCapabilityPlugins() []EventHook {
+	return collect(h, func(p *pluginState) bool {
+		return p.curState() == StateRunning && p.manifest.HasCapability(CapEvents)
+	}, func(p *pluginState) EventHook { return eventHook{p: p} })
 }
 
 // ImportFormats aggregates the formats registered at start (cached from

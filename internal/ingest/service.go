@@ -531,6 +531,21 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	// fails the upload, the attachment stays a normal attachment.
 	if s.metricx != nil {
 		s.metricx.Extract(actx, p.projectID, p.testRun.ID, metricAtts)
+
+		// --- 5c. Perf files (add-perf-metrics): the batch's perf-named
+		// files — raw-staged verbatim by the import walk — become
+		// run-anchored metric rows at the same post-commit seam, behind
+		// the same project toggle (off | auto | strict; a perf file name
+		// is a declared carrier, so auto and strict both extract). Call
+		// shape pinned by TestPerfFileEndToEndRunAnchoredMetrics
+		// (internal/importfmt).
+		var perfFiles []mh.PerfFile
+		for i := range commit.staged {
+			if base := path.Base(commit.staged[i].input.Name); mh.IsPerfFileName(base) {
+				perfFiles = append(perfFiles, mh.PerfFile{Source: base, Content: commit.staged[i].input.Content})
+			}
+		}
+		s.metricx.ExtractPerf(actx, p.projectID, p.testRun.ID, perfFiles)
 	}
 
 	// --- 6. Response view (fresh counters from the commit).
@@ -941,6 +956,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	}
 	caseIDs := map[string]string{}    // stable key → case id
 	prevLatest := map[string]string{} // case id → current latest result id
+	labelNames := map[string]bool{}   // distinct label kinds in the batch
 	for i := range out.results {
 		r := &out.results[i]
 		key, kind := r.StableKey()
@@ -993,6 +1009,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 		prevLatest[caseID] = resultID
 		for _, lb := range r.Labels {
+			labelNames[lb.Name] = true
 			if _, err := tx.ExecContext(ctx, q(`
 				INSERT INTO test_labels (result_id, name, value) VALUES (?, ?, ?)
 				ON CONFLICT (result_id, name, value) DO NOTHING`),
@@ -1009,6 +1026,13 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	}
 	if _, err := tx.ExecContext(ctx, q(`UPDATE testruns SET result_seq = ? WHERE id = ?`),
 		seq, p.testRun.ID); err != nil {
+		return out, err
+	}
+
+	// Label-kind registry discovery (add-project-properties): unseen
+	// kinds become draft rows — same transaction, insert-only, never
+	// fatal for kinds that do not shape-check.
+	if err := s.discoverLabelKinds(ctx, tx, p.projectID, labelNames, p.now); err != nil {
 		return out, err
 	}
 

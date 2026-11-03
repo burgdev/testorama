@@ -239,6 +239,77 @@ numbers — rejected with 400 on write, re-validated on every read.
 > strings; metric names, dim values and series labels are user input and
 > must never reach the DOM as raw HTML.
 
+## Run-level performance metrics (perf files)
+
+Besides per-case attachment metrics, Testorama understands Allure Report 3's
+**performance metric files** — run-level measurements that sit *next to* the
+result files rather than attached to any one test: page load times, API
+response times, bundle sizes, throughput.
+
+Drop a file named `performance.json` (or anything ending in `-perf.json`)
+into the results directory, containing a JSON array of measurements:
+
+```json
+[
+  {
+    "id": "home-page",
+    "key": "page.load",
+    "value": 1240,
+    "start": 1792065109697,
+    "stop": 1792065110937
+  }
+]
+```
+
+- `id` — the measured object (a page, an endpoint); keep it stable across
+  runs, it identifies the series.
+- `key` — the metric name; measurements with the same key aggregate
+  together.
+- `value` — the measured number. `start`/`stop` — Unix-ms timestamps.
+
+All fields are required. Entries with missing fields, a non-numeric
+value, or a timestamp outside the int64 Unix-ms range are **ignored and
+counted** — never fatal, the rest of the file (and the upload) is
+unaffected. Perf files are recognized in every results import: plain
+directories, archives, and streaming remote imports all carry them into
+the run's raw store, counted in the import report.
+
+Perf metrics extract under the same toggle as attachment metrics, in both
+`auto` and `strict` (a perf file name is an unambiguous declaration — the
+same reasoning as the long-CSV reserved header). They store as
+**run-anchored** rows — anchored to the testRun itself, `id` as the series
+identity — and summarize per (measured object, key) within each run. The
+query surface aggregates those per key: count, total, average, min, max,
+the **delta of the average against the previous run** (average-per-key-
+per-run is exactly what Allure saves into its history), and the current
+per-object values with the file each came from. Two honesty notes on that
+surface: the current-values list is bounded to the 5,000 most recent
+measurements per run (the raw rows stay queryable through the series
+endpoint), and re-importing a perf file **replaces** that file's rows —
+objects that vanish from the new content drop out of the run's aggregates
+and summaries entirely (replace, never merge). The delta percentage is a
+magnitude ratio against the previous run's average — `|previous|`, so a
+negative baseline (say a memory delta of -200 ms) does not flip the
+percentage's sign.
+
+### The `better` direction
+
+Some metrics get worse when they go up (durations, sizes), others when
+they go down (throughput, scores). Tell Testorama which is which and
+deltas gain a direction:
+
+```console
+$ curl -X PUT "$BASE/api/v1/projects/demo/metrics/settings" \
+    -H 'Content-Type: application/json' \
+    -d '{"mode": "auto",
+         "better": {"page.load": "lower", "api.rps": "higher"}}'
+```
+
+`lower` marks smaller-is-better, `higher` larger-is-better. The run
+surface flags a delta that is a change for the **worse** accordingly
+(and quality-gate delta rules — a later change — will reuse the same
+direction). Without a direction, deltas render directionless.
+
 ## Retention: history survives pruning
 
 Metric rows are a `case_aggregates` sibling — reduce at ingest, keep

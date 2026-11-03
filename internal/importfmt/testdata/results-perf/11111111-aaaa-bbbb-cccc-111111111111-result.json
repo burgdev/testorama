@@ -1,0 +1,33 @@
+{
+  "uuid": "11111111-aaaa-bbbb-cccc-111111111111",
+  "historyId": "hist-login-1",
+  "testCaseId": "tc-login",
+  "name": "user can log in",
+  "fullName": "org.demo.LoginTest.userCanLogIn",
+  "status": "passed",
+  "statusDetails": { "message": "", "trace": "" },
+  "stage": "finished",
+  "start": 1719000000000,
+  "stop": 1719000009000,
+  "parameters": [
+    { "name": "browser", "value": "chrome" }
+  ],
+  "labels": [
+    { "name": "suite", "value": "Login" },
+    { "name": "severity", "value": "blocker" }
+  ],
+  "links": [
+    { "name": "LOGIN-101", "url": "https://issues.example/LOGIN-101", "type": "issue" }
+  ],
+  "steps": [
+    {
+      "name": "open login page",
+      "status": "passed",
+      "stage": "finished",
+      "time": { "start": 1719000000000, "stop": 1719000004000, "duration": 4000 }
+    }
+  ],
+  "attachments": [
+    { "name": "login screenshot", "source": "0f1e2d3c-4b5a-6789-8000-1234567890ab-attachment.png", "type": "image/png" }
+  ]
+}

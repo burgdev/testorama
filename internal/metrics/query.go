@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -39,11 +40,14 @@ type RegistryItem struct {
 // Registry lists the project's metrics (names, types, units, quarantine
 // flags) — GROUP BY (name, type, unit) merged in Go so a metric that
 // changed type or unit mid-history still renders as one entry with the
-// units it has used and the quarantine count.
+// units it has used and the quarantine count. Case counting is
+// scope-aware: run-anchored rows (case_id ”, the perf/coverage
+// population) never count as a case.
 func (s *QueryService) Registry(ctx context.Context, projectID string) ([]RegistryItem, error) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
-		SELECT name, type, unit, COUNT(*), COUNT(DISTINCT case_id), SUM(quarantine),
-			MAX(dense), MIN(dense), MIN(captured_at), MAX(captured_at)
+		SELECT name, type, unit, COUNT(*),
+			COUNT(DISTINCT CASE WHEN scope = 'case' THEN case_id END),
+			SUM(quarantine), MAX(dense), MIN(dense), MIN(captured_at), MAX(captured_at)
 		FROM metric_rows WHERE project_id = ?
 		GROUP BY name, type, unit`), projectID)
 	if err != nil {
@@ -114,8 +118,9 @@ func contains(ss []string, s string) bool {
 type SeriesOpts struct {
 	Name    string
 	Case    string
-	From    int64 // epoch ms, 0 = open
-	To      int64 // epoch ms, 0 = open
+	Scope   string // '' = both; 'case' | 'run' restricts to one scope
+	From    int64  // epoch ms, 0 = open
+	To      int64  // epoch ms, 0 = open
 	Dims    map[string]string
 	GroupBy string
 	Limit   int
@@ -196,6 +201,10 @@ func (s *QueryService) Series(ctx context.Context, projectID string, o SeriesOpt
 	if o.Case != "" {
 		sb.WriteString(" AND m.case_id = ?")
 		args = append(args, o.Case)
+	}
+	if o.Scope == ScopeCase || o.Scope == ScopeRun {
+		sb.WriteString(" AND m.scope = ?")
+		args = append(args, o.Scope)
 	}
 	if o.From > 0 {
 		sb.WriteString(" AND m.captured_at >= ?")
@@ -331,6 +340,10 @@ func (s *QueryService) runSummaries(ctx context.Context, projectID string, o Ser
 	if o.Case != "" {
 		sb.WriteString(" AND case_id = ?")
 		args = append(args, o.Case)
+	}
+	if o.Scope == ScopeCase || o.Scope == ScopeRun {
+		sb.WriteString(" AND scope = ?")
+		args = append(args, o.Scope)
 	}
 	if o.From > 0 {
 		sb.WriteString(" AND last_at >= ?")
@@ -675,4 +688,301 @@ func (s *QueryService) SaveChart(ctx context.Context, projectID, name string, pr
 			pref_json = excluded.pref_json, updated_at = excluded.updated_at`),
 		projectID, name, string(pref), now)
 	return err
+}
+
+// --- run-level metrics (perf files) --------------------------------------------
+
+// RunMetricValue is one individual current measurement of a run-level
+// metric key (Allure's "Current values" list): the measured object, its
+// value, its own timing window and the file it was read from.
+type RunMetricValue struct {
+	Object  string  `json:"id"`
+	Value   float64 `json:"value"`
+	StartMs int64   `json:"startMs"`
+	StopMs  int64   `json:"stopMs"`
+	File    string  `json:"file"`
+}
+
+// RunMetric is one run-level metric key on a testRun's surface: the
+// per-key aggregates of the run's measurements (Count/Total/Avg/Min/Max —
+// Allure's report row), the delta of the average against the previous run
+// that carried the key (what Allure saves into history is the average per
+// key per run), and the current measurements per object.
+type RunMetric struct {
+	Name    string           `json:"name"`
+	Unit    string           `json:"unit,omitempty"`
+	Count   int64            `json:"count"`
+	Total   *float64         `json:"total,omitempty"`
+	Min     *float64         `json:"min,omitempty"`
+	Max     *float64         `json:"max,omitempty"`
+	Mean    *float64         `json:"mean,omitempty"` // average-per-key-per-run
+	Objects int64            `json:"objects"`        // distinct measured objects
+	LastAt  int64            `json:"lastAt"`
+	Values  []RunMetricValue `json:"values,omitempty"`
+
+	PreviousRunID string   `json:"previousRunId,omitempty"`
+	PreviousMean  *float64 `json:"previousMean,omitempty"`
+	PreviousAt    int64    `json:"previousAt,omitempty"`
+	Delta         *float64 `json:"delta,omitempty"`        // mean - previousMean
+	DeltaPercent  *float64 `json:"deltaPercent,omitempty"` // relative to |previousMean|
+	Better        string   `json:"better,omitempty"`       // configured lower|higher
+	// Worse flags a delta that is a change for the WORSE per the better
+	// direction (nil when no direction is configured or no previous run
+	// exists — no verdict is invented).
+	Worse *bool `json:"worse,omitempty"`
+}
+
+// runKeyAgg aggregates one key's run-scope summary rows (per measured
+// object) into the per-key row: count = SUM(cnt), mean = weighted by cnt
+// (SUM(mean*cnt)/SUM(cnt) — exactly the overall mean), min/max = envelope.
+type runKeyAgg struct {
+	count   int64
+	objects int64
+	weight  float64 // sum(mean*cnt) — only over summaries that HAVE a mean
+	total   float64
+	meanSet bool
+	min     float64
+	max     float64
+	hasMin  bool
+	hasMax  bool
+	unit    string
+	lastAt  int64
+}
+
+func (a *runKeyAgg) add(cnt int64, minV, maxV, meanV sql.NullFloat64, unit string, lastAt int64) {
+	a.count += cnt
+	a.objects++
+	if meanV.Valid {
+		a.weight += meanV.Float64 * float64(cnt)
+		a.total += meanV.Float64 * float64(cnt)
+		a.meanSet = true
+	}
+	if minV.Valid && (!a.hasMin || minV.Float64 < a.min) {
+		a.min = minV.Float64
+		a.hasMin = true
+	}
+	if maxV.Valid && (!a.hasMax || maxV.Float64 > a.max) {
+		a.max = maxV.Float64
+		a.hasMax = true
+	}
+	if unit != "" {
+		a.unit = unit
+	}
+	if lastAt > a.lastAt {
+		a.lastAt = lastAt
+	}
+}
+
+// RunMetrics surfaces one testRun's run-level metric keys: per-key
+// aggregates of the run, the current per-object values, and the delta of
+// the average against the most recent earlier run carrying the key. The
+// better direction (metrics settings) turns a delta into a worse/better
+// verdict; without it deltas render directionless.
+func (s *QueryService) RunMetrics(ctx context.Context, projectID, testRunID string) ([]RunMetric, error) {
+	// This run's run-scope summaries, aggregated per key.
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		SELECT name, unit, cnt, min, max, mean, last_at
+		FROM metric_run_summaries
+		WHERE project_id = ? AND testrun_id = ? AND scope = 'run'
+		ORDER BY name, identity_json`), projectID, testRunID)
+	if err != nil {
+		return nil, err
+	}
+	byName := map[string]*runKeyAgg{}
+	var order []string
+	for rows.Next() {
+		var name, unit string
+		var cnt, lastAt int64
+		var minV, maxV, meanV sql.NullFloat64
+		if err := rows.Scan(&name, &unit, &cnt, &minV, &maxV, &meanV, &lastAt); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		a, ok := byName[name]
+		if !ok {
+			a = &runKeyAgg{}
+			byName[name] = a
+			order = append(order, name)
+		}
+		a.add(cnt, minV, maxV, meanV, unit, lastAt)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
+	if len(order) == 0 {
+		return nil, nil
+	}
+
+	// Current measurements per key (bounded — the per-run raw window).
+	valRows, verr := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		SELECT name, identity_json, value_num, captured_at, stop_at, attachment
+		FROM metric_rows
+		WHERE project_id = ? AND testrun_id = ? AND scope = 'run'
+		ORDER BY name, captured_at, id
+		LIMIT 5000`), projectID, testRunID)
+	if verr != nil {
+		return nil, verr
+	}
+	values := map[string][]RunMetricValue{}
+	for valRows.Next() {
+		var name, identity, attachment string
+		var value float64
+		var start, stop int64
+		if err := valRows.Scan(&name, &identity, &value, &start, &stop, &attachment); err != nil {
+			_ = valRows.Close()
+			return nil, err
+		}
+		object := objectOfIdentity(identity)
+		values[name] = append(values[name], RunMetricValue{
+			Object: object, Value: value, StartMs: start, StopMs: stop, File: attachment})
+	}
+	if err := valRows.Err(); err != nil {
+		_ = valRows.Close()
+		return nil, err
+	}
+	_ = valRows.Close()
+
+	cfg, cerr := loadConfig(ctx, s.db, projectID)
+	if cerr != nil {
+		return nil, cerr
+	}
+
+	out := make([]RunMetric, 0, len(order))
+	for _, name := range order {
+		a := byName[name]
+		rm := RunMetric{Name: name, Unit: a.unit, Count: a.count, Objects: a.objects, LastAt: a.lastAt}
+		if a.meanSet {
+			total := a.total
+			mean := a.weight / float64(a.count)
+			rm.Total = &total
+			rm.Mean = &mean
+			if a.hasMin {
+				minV := a.min
+				rm.Min = &minV
+			}
+			if a.hasMax {
+				maxV := a.max
+				rm.Max = &maxV
+			}
+		}
+		rm.Values = values[name]
+
+		// Previous run carrying this key: the most recent OTHER testRun
+		// with run-scope summaries for the name (last_at = that run's
+		// latest measurement — the history ordering Allure uses).
+		prev, pok, perr := s.previousRunKey(ctx, projectID, testRunID, name)
+		if perr != nil {
+			return nil, perr
+		}
+		if pok {
+			rm.PreviousRunID = prev.runID
+			rm.PreviousAt = prev.agg.lastAt
+			if prev.agg.meanSet && rm.Mean != nil {
+				pm := prev.agg.weight / float64(prev.agg.count)
+				rm.PreviousMean = &pm
+				delta := *rm.Mean - pm
+				rm.Delta = &delta
+				if pm != 0 {
+					// Relative to |previousMean| (the struct contract): a
+					// magnitude ratio must not flip sign on negative baselines
+					// (a drop from -200 to -100 is a +50% change, not -50%).
+					pct := delta / math.Abs(pm) * 100
+					rm.DeltaPercent = &pct
+				}
+			}
+		}
+		if dir, ok := cfg.Better[name]; ok {
+			rm.Better = string(dir)
+			if rm.Delta != nil && *rm.Delta != 0 {
+				worse := (*rm.Delta > 0) == (dir == BetterLower)
+				rm.Worse = &worse
+			}
+		}
+		out = append(out, rm)
+	}
+	return out, nil
+}
+
+// previousRunKey resolves the most recent EARLIER run carrying a
+// run-scope summary for one metric key, aggregated over that run's
+// objects. "Previous" is chronological (testruns.created_at — a run
+// started after this one is a successor, not a predecessor, whatever
+// its measurement timestamps say). Ties on created_at break on testrun
+// id (DESC) so the pick is deterministic; runs created in the SAME
+// millisecond as this one are never its predecessors (strict <) — a
+// same-timestamp pair renders directionless rather than guessing an
+// order.
+//
+// Two steps on purpose: resolve the previous RUN first (one cheap row),
+// then aggregate ALL of that run's objects for the key unbounded — a
+// LIMIT over summary ROWS here would cap the previous run's OBJECTS,
+// not runs, and silently mis-delta keys with more objects than the
+// limit (objects per key are bounded by the cardinality cap, not by any
+// query window).
+func (s *QueryService) previousRunKey(ctx context.Context, projectID, testRunID, name string) (struct {
+	runID string
+	agg   runKeyAgg
+}, bool, error) {
+	var out struct {
+		runID string
+		agg   runKeyAgg
+	}
+	var thisCreated int64
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT created_at FROM testruns WHERE id = ?`), testRunID).Scan(&thisCreated); err != nil {
+		return out, false, nil // unknown run (or pruned): no delta, never an error
+	}
+	var prevID string
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT s.testrun_id FROM metric_run_summaries s
+		JOIN testruns t ON t.id = s.testrun_id
+		WHERE s.project_id = ? AND s.scope = 'run' AND s.name = ?
+		  AND s.testrun_id != ? AND t.created_at < ?
+		ORDER BY t.created_at DESC, t.id DESC
+		LIMIT 1`), projectID, name, testRunID, thisCreated).Scan(&prevID)
+	if err == sql.ErrNoRows {
+		return out, false, nil
+	}
+	if err != nil {
+		return out, false, err
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		SELECT unit, cnt, min, max, mean, last_at
+		FROM metric_run_summaries
+		WHERE project_id = ? AND testrun_id = ? AND scope = 'run' AND name = ?`),
+		projectID, prevID, name)
+	if err != nil {
+		return out, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var unit string
+		var cnt, lastAt int64
+		var minV, maxV, meanV sql.NullFloat64
+		if err := rows.Scan(&unit, &cnt, &minV, &maxV, &meanV, &lastAt); err != nil {
+			return out, false, err
+		}
+		out.agg.add(cnt, minV, maxV, meanV, unit, lastAt)
+	}
+	if err := rows.Err(); err != nil {
+		return out, false, err
+	}
+	out.runID = prevID
+	return out, true, nil
+}
+
+// objectOfIdentity unwraps the measured-object id from a run-anchored
+// row's canonical identity JSON ({"id": "..."}); anything else reads as
+// the raw string (defensive — the column is ours, but never trust stored
+// JSON shape on the read path).
+func objectOfIdentity(identity string) string {
+	var m map[string]string
+	if json.Unmarshal([]byte(identity), &m) == nil {
+		if id, ok := m["id"]; ok && id != "" {
+			return id
+		}
+	}
+	return identity
 }

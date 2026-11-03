@@ -86,6 +86,7 @@ func (set ScopeSet) Grants(required Scope) bool {
 // or the full wildcard.
 var adminResources = map[string]bool{
 	"keys": true, "settings": true, "audit": true, "config": true, "plugins": true,
+	"notify": true, // subscription management carries other people's addresses (add-notifications)
 }
 
 // Grants reports whether one held scope covers the required one:

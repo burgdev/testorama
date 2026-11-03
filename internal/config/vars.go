@@ -158,6 +158,24 @@ func varsFromFile(path string) (map[string]string, error) {
 	return out, nil
 }
 
+// isLocked reports whether name collides with a deployment-pinned variable,
+// case-insensitively. Env-sourced locks are lowercased at load time while
+// file-sourced locks keep their file's case, so a plain map lookup would let
+// a case-variant project var shadow a mixed-case file-locked name. The write
+// guards compare case-insensitively to close that gap.
+func (v *Vars) isLocked(name string) bool {
+	if _, ok := v.locked[name]; ok {
+		return true
+	}
+	lower := strings.ToLower(name)
+	for k := range v.locked {
+		if strings.ToLower(k) == lower {
+			return true
+		}
+	}
+	return false
+}
+
 // Locked returns the deployment-pinned variables (read-only surface).
 func (v *Vars) Locked() map[string]string {
 	out := make(map[string]string, len(v.locked))
@@ -187,7 +205,9 @@ func (v *Vars) Stored(ctx context.Context) (map[string]string, error) {
 }
 
 // Effective is {var.*} as templates see it: stored values, overridden by
-// locked ones.
+// locked ones. This is the GLOBAL resolution (scope-free surfaces like
+// the tracker plane); run-link rendering uses EffectiveFor — project >
+// global > locked (add-project-properties).
 func (v *Vars) Effective(ctx context.Context) map[string]string {
 	out := map[string]string{}
 	if stored, err := v.Stored(ctx); err == nil {
@@ -199,6 +219,167 @@ func (v *Vars) Effective(ctx context.Context) map[string]string {
 		out[k] = val
 	}
 	return out
+}
+
+// EffectiveFor is {var.*} for one project: project vars override global
+// stored vars, and the deployment-locked layer wins over both (the same
+// pin semantics as the global surface). Absent project rows = plain
+// global resolution, byte-for-byte the pre-project-plane behavior.
+func (v *Vars) EffectiveFor(ctx context.Context, project string) map[string]string {
+	out := v.Effective(ctx)
+	if project == "" {
+		return out
+	}
+	rows, err := v.db.Read.QueryContext(ctx, v.db.Rebind(
+		`SELECT name, value FROM project_vars WHERE project_id = ?`), project)
+	if err != nil {
+		return out // render-path read: degrade to global, loud below
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var k, val string
+		if err := rows.Scan(&k, &val); err == nil {
+			out[k] = val
+		}
+	}
+	for k, val := range v.locked {
+		out[k] = val
+	}
+	return out
+}
+
+// StoredProject returns one project's editable variables.
+func (v *Vars) StoredProject(ctx context.Context, project string) (map[string]string, error) {
+	rows, err := v.db.Read.QueryContext(ctx, v.db.Rebind(
+		`SELECT name, value FROM project_vars WHERE project_id = ? ORDER BY name`), project)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, val string
+		if err := rows.Scan(&k, &val); err != nil {
+			return nil, err
+		}
+		out[k] = val
+	}
+	return out, rows.Err()
+}
+
+// SetProjectMany writes a batch of one project's variables in ONE
+// transaction (all-or-nothing, SetMany's contract): invalid or locked
+// names roll the whole list back; an unknown project fails the FK.
+func (v *Vars) SetProjectMany(ctx context.Context, project string, entries []VarEntry, actor, ip string) error {
+	for _, e := range entries {
+		if !varNameRe.MatchString(e.Name) {
+			return &ErrVarName{Name: e.Name}
+		}
+		if v.isLocked(e.Name) {
+			return fmt.Errorf("%w: %q", ErrVarLocked, e.Name)
+		}
+	}
+	tx, err := v.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now().UTC().UnixMilli()
+	for _, e := range entries {
+		if _, err := tx.ExecContext(ctx, v.db.Rebind(
+			`INSERT INTO project_vars (project_id, name, value, description, updated_at, updated_by)
+			 VALUES (?, ?, ?, ?, ?, ?)
+			 ON CONFLICT(project_id, name) DO UPDATE SET value = excluded.value,
+			                                 description = excluded.description,
+			                                 updated_at = excluded.updated_at,
+			                                 updated_by = excluded.updated_by`),
+			project, e.Name, e.Value, e.Description, now, actor); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if v.audit != nil {
+		for _, e := range entries {
+			v.audit(actor, "vars.project.set", "project."+project+"/var."+e.Name, ip, nil, e.Value)
+		}
+	}
+	return nil
+}
+
+// DeleteProject removes one project variable. Locked names refuse;
+// missing names answer os.ErrNotExist.
+func (v *Vars) DeleteProject(ctx context.Context, project, name, actor, ip string) error {
+	if v.isLocked(name) {
+		return fmt.Errorf("%w: %q", ErrVarLocked, name)
+	}
+	res, err := v.db.Write.ExecContext(ctx, v.db.Rebind(
+		`DELETE FROM project_vars WHERE project_id = ? AND name = ?`), project, name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return os.ErrNotExist
+	}
+	if v.audit != nil {
+		v.audit(actor, "vars.project.delete", "project."+project+"/var."+name, ip, nil, nil)
+	}
+	return nil
+}
+
+// ProjectPayload is the per-project API view: the project's own rows
+// (origin "project"), the global rows it falls back to, and the merged
+// effective set with every origin stated (the config-exporter precedent).
+// Locked names carry their locked value and locked=true in every list.
+func (v *Vars) ProjectPayload(ctx context.Context, project string) map[string]any {
+	projectVars, _ := v.StoredProject(ctx, project)
+	globalStored, _ := v.Stored(ctx)
+	effective := map[string]string{}
+	for k, val := range globalStored {
+		effective[k] = val
+	}
+	for k, val := range projectVars {
+		effective[k] = val
+	}
+	view := func(m map[string]string, table, scopeProject string) []VarView {
+		names := make([]string, 0, len(m))
+		for k := range m {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		out := make([]VarView, 0, len(names))
+		for _, name := range names {
+			val, lk := m[name], false
+			if lv, ok := v.locked[name]; ok {
+				val, lk = lv, true
+			}
+			out = append(out, VarView{Name: name, Value: val, Locked: lk,
+				Description: v.describe(ctx, table, scopeProject, name)})
+		}
+		return out
+	}
+	return map[string]any{
+		"project":   view(projectVars, "project_vars", project),
+		"global":    view(globalStored, "template_vars", ""),
+		"effective": view(v.EffectiveFor(ctx, project), "", ""),
+	}
+}
+
+// describe reads a var's description from its table (template_vars for
+// the global scope, project_vars for the project scope).
+func (v *Vars) describe(ctx context.Context, table, project, name string) string {
+	q := `SELECT COALESCE(description, '') FROM template_vars WHERE name = ?`
+	args := []any{name}
+	if table == "project_vars" {
+		q = `SELECT COALESCE(description, '') FROM project_vars WHERE project_id = ? AND name = ?`
+		args = []any{project, name}
+	}
+	var desc string
+	if err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(q), args...).Scan(&desc); err != nil {
+		return ""
+	}
+	return desc
 }
 
 // Set stores an editable variable; refuses an invalid or locked name.
@@ -225,7 +406,7 @@ func (v *Vars) SetMany(ctx context.Context, entries []VarEntry, actor, ip string
 		if !varNameRe.MatchString(e.Name) {
 			return &ErrVarName{Name: e.Name}
 		}
-		if _, locked := v.locked[e.Name]; locked {
+		if v.isLocked(e.Name) {
 			return fmt.Errorf("%w: %q", ErrVarLocked, e.Name)
 		}
 	}
@@ -260,7 +441,7 @@ func (v *Vars) SetMany(ctx context.Context, entries []VarEntry, actor, ip string
 
 // Delete removes an editable variable; refuses a locked name. Audited.
 func (v *Vars) Delete(ctx context.Context, name, actor, ip string) error {
-	if _, locked := v.locked[name]; locked {
+	if v.isLocked(name) {
 		return fmt.Errorf("%w: %q", ErrVarLocked, name)
 	}
 	res, err := v.db.Write.ExecContext(ctx, v.db.Rebind(

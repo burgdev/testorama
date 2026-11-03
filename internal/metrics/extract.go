@@ -206,7 +206,8 @@ func (x *Extractor) Extract(ctx context.Context, projectID, testRunID string, at
 	defer func() { _ = tx.Rollback() }()
 	q := func(s string) string { return x.db.Rebind(s) }
 	now := time.Now().UnixMilli()
-	affected := map[summaryKey]bool{}
+	affected := map[summaryKey]bool{}  // tuples the batch wrote/replaced — ghost summaries sweep
+	preserved := map[summaryKey]bool{} // tuples touched only by the retention orphan sweep — summaries survive
 
 	// TestRun-scoped orphan sweep — DENSE rows only: a dense row is an
 	// index of its attachment blob and prunes with its result row, whether
@@ -233,7 +234,7 @@ func (x *Extractor) Extract(ctx context.Context, projectID, testRunID string, at
 			return
 		}
 		for _, t := range orphanTuples {
-			affected[summaryKey{testRunID, t[0], t[1]}] = true
+			preserved[summaryKey{testRunID, t[0], t[1]}] = true
 		}
 	}
 
@@ -266,8 +267,8 @@ func (x *Extractor) Extract(ctx context.Context, projectID, testRunID string, at
 			if _, err := tx.ExecContext(ctx, q(`
 				INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
 					name, unit, type, value_num, value_str, captured_at, dims_json, identity_json,
-					dense, quarantine, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+					dense, quarantine, created_at, scope, stop_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'case', 0)`),
 				rowID(testRunID, b.rc.resultID, b.att.Source, p.Name, captured, idx),
 				projectID, testRunID, b.rc.resultID, b.rc.caseID, b.att.Source,
 				p.Name, p.Unit, string(p.Type), nullableFloat(p), p.ValueStr,
@@ -281,8 +282,14 @@ func (x *Extractor) Extract(ctx context.Context, projectID, testRunID string, at
 	}
 
 	// Recompute per-run summaries for every affected (testRun, case, name)
-	// tuple — the reduce-at-ingest sibling of case_aggregates.
-	keys := make([]summaryKey, 0, len(affected))
+	// tuple — the reduce-at-ingest sibling of case_aggregates. Two
+	// postures: tuples the batch WROTE (or whose prior rows it replaced)
+	// sweep ghost summaries — identities that vanished with the replaced
+	// content must not haunt the run surface; tuples touched only by the
+	// retention orphan sweep recompute WITHOUT the sweep — dense rows
+	// prune with their result, the summaries keep the trend (spec 03).
+	// A tuple in both sets sweeps: the batch's own write is a replacement.
+	keys := make([]summaryKey, 0, len(affected)+len(preserved))
 	for k := range affected {
 		keys = append(keys, k)
 	}
@@ -293,10 +300,30 @@ func (x *Extractor) Extract(ctx context.Context, projectID, testRunID string, at
 		return keys[i].name < keys[j].name
 	})
 	for _, k := range keys {
-		if err := x.recomputeSummary(ctx, tx, projectID, k, now); err != nil {
+		if err := x.recomputeSummary(ctx, tx, projectID, k, now, true); err != nil {
 			x.log.Error("metrics: summary recompute",
 				"case", k.caseID, "metric", k.name, "err", err.Error())
 			return
+		}
+		delete(preserved, k) // already recomputed with the sweep posture
+	}
+	if len(preserved) > 0 {
+		pkeys := make([]summaryKey, 0, len(preserved))
+		for k := range preserved {
+			pkeys = append(pkeys, k)
+		}
+		sort.Slice(pkeys, func(i, j int) bool {
+			if pkeys[i].caseID != pkeys[j].caseID {
+				return pkeys[i].caseID < pkeys[j].caseID
+			}
+			return pkeys[i].name < pkeys[j].name
+		})
+		for _, k := range pkeys {
+			if err := x.recomputeSummary(ctx, tx, projectID, k, now, false); err != nil {
+				x.log.Error("metrics: summary recompute",
+					"case", k.caseID, "metric", k.name, "err", err.Error())
+				return
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -319,15 +346,20 @@ func (x *Extractor) resultFor(ctx context.Context, testRunID, file string) (resu
 // which of the batch's NEW series are admitted under the cap. Returns the
 // DROPPED series set.
 //
-// Carve-out: requirement coverage snapshots (name
-// requirement_coverage_pct, empty case_id — written by ingest's
-// SnapshotRequirementCoverage straight into metric_rows) are EXCLUDED
-// from the count. They bypass admission by design: they are bounded by
-// the requirements table, not by user data, and must never crowd real
-// performance series out of the cap. The name+empty-case predicate keeps
-// a user series that happens to share the name counted normally.
+// Carve-out: requirement coverage snapshots (run scope, the exact key
+// requirement_coverage_pct, and the snapshot identity shapes —
+// {"requirement":…} per requirement, {"scope":"project"} for the project
+// aggregate — written by ingest's SnapshotRequirementCoverage straight
+// into metric_rows, never through admission) are EXCLUDED from the count:
+// they are bounded by the requirements table, not by user data, and must
+// never crowd real performance series out of the cap. The predicate is
+// tight against user data — a USER perf series named exactly
+// requirement_coverage_pct still counts: perf identities are exactly
+// {"id":…} (any quote inside the object id is JSON-escaped, so the LIKE
+// patterns can never match) and attachment metrics are case-scoped.
 func (x *Extractor) admitSeries(ctx context.Context, projectID string, incoming map[seriesKey]bool) map[seriesKey]bool {
-	const notSnapshot = ` AND NOT (name = 'requirement_coverage_pct' AND case_id = '')`
+	const notSnapshot = ` AND NOT (scope = 'run' AND name = 'requirement_coverage_pct'
+		AND (identity_json LIKE '%"requirement"%' OR identity_json LIKE '%"scope":"project"%'))`
 	var existing int
 	err := x.db.Read.QueryRowContext(ctx, x.db.Rebind(`
 		SELECT COUNT(*) FROM (
@@ -482,8 +514,18 @@ func distinctTuples(ctx context.Context, tx *sql.Tx, rebind func(string) string,
 // recomputeSummary rebuilds the per-run summaries of one (testRun, case,
 // name) tuple from the stored rows — the same function a future
 // rebuild/reconcile path calls. Non-number series keep count + first/last
-// only (NULL stats).
-func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID string, k summaryKey, now int64) error {
+// only (NULL stats). The tuple's scope follows its case id (” = run —
+// perf rows and requirement-coverage snapshots); rows of the OTHER scope
+// never merge into it.
+//
+// sweepGhosts selects the posture toward identities of the tuple that no
+// longer carry ANY row: with sweep (content replacement — a re-imported
+// perf file minus one object, a replaced attachment) their summaries are
+// DELETED — the run surface and its deltas must not count vanished
+// identities; without sweep (retention orphan sweep — dense rows prune
+// with their result) summaries SURVIVE the pruning: they are the
+// forever-lived trend, the last record once the raw is gone (spec 03).
+func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID string, k summaryKey, now int64, sweepGhosts bool) error {
 	// Quarantined rows never merge into the summaries: drift-flagged
 	// points would corrupt the forever-lived min/max/mean/p95 (and taint
 	// the canonical-unit lookup through the summaries fallback). They stay
@@ -493,7 +535,8 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 	// any prior summary (the canonical-unit record) deliberately stands.
 	rows, err := tx.QueryContext(ctx, x.db.Rebind(
 		`SELECT unit, type, value_num, captured_at, identity_json FROM metric_rows
-		 WHERE testrun_id = ? AND case_id = ? AND name = ? AND quarantine = 0`), k.testRunID, k.caseID, k.name)
+		 WHERE testrun_id = ? AND case_id = ? AND name = ? AND scope = ? AND quarantine = 0`),
+		k.testRunID, k.caseID, k.name, scopeOf(k.caseID))
 	if err != nil {
 		return err
 	}
@@ -557,15 +600,89 @@ func (x *Extractor) recomputeSummary(ctx context.Context, tx *sql.Tx, projectID 
 		}
 		if _, err := tx.ExecContext(ctx, x.db.Rebind(`
 			INSERT INTO metric_run_summaries (id, project_id, testrun_id, case_id, name, unit,
-				identity_json, cnt, min, max, mean, p95, first_at, last_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				identity_json, cnt, min, max, mean, p95, first_at, last_at, updated_at, scope)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (testrun_id, case_id, name, identity_json) DO UPDATE SET
 				unit = excluded.unit, cnt = excluded.cnt, min = excluded.min, max = excluded.max,
 				mean = excluded.mean, p95 = excluded.p95, first_at = excluded.first_at,
-				last_at = excluded.last_at, updated_at = excluded.updated_at`),
+				last_at = excluded.last_at, updated_at = excluded.updated_at, scope = excluded.scope`),
 			summaryID(k.testRunID, k.caseID, k.name, identity), projectID,
 			k.testRunID, k.caseID, k.name, a.unit, identity,
-			a.cnt, minV, maxV, meanV, p95V, a.firstAt, a.lastAt, now); err != nil {
+			a.cnt, minV, maxV, meanV, p95V, a.firstAt, a.lastAt, now, scopeOf(k.caseID)); err != nil {
+			return err
+		}
+	}
+
+	// Ghost sweep (replacement posture only — see sweepGhosts):
+	// identities of this tuple that no longer carry ANY row lose their
+	// summaries. Identities that still carry rows keep their summary even
+	// when every row is quarantined (the canonical-unit record — see the
+	// note above).
+	if !sweepGhosts {
+		return nil
+	}
+	keep := map[string]bool{}
+	krows, err := tx.QueryContext(ctx, x.db.Rebind(
+		`SELECT DISTINCT identity_json FROM metric_rows
+		 WHERE testrun_id = ? AND case_id = ? AND name = ? AND scope = ?`),
+		k.testRunID, k.caseID, k.name, scopeOf(k.caseID))
+	if err != nil {
+		return err
+	}
+	for krows.Next() {
+		var identity string
+		if err := krows.Scan(&identity); err != nil {
+			_ = krows.Close()
+			return err
+		}
+		keep[identity] = true
+	}
+	if err := krows.Err(); err != nil {
+		_ = krows.Close()
+		return err
+	}
+	_ = krows.Close()
+	var dead []string
+	srows, serr := tx.QueryContext(ctx, x.db.Rebind(
+		`SELECT identity_json FROM metric_run_summaries
+		 WHERE testrun_id = ? AND case_id = ? AND name = ?`),
+		k.testRunID, k.caseID, k.name)
+	if serr != nil {
+		return serr
+	}
+	for srows.Next() {
+		var identity string
+		if err := srows.Scan(&identity); err != nil {
+			_ = srows.Close()
+			return err
+		}
+		if !keep[identity] {
+			dead = append(dead, identity)
+		}
+	}
+	if err := srows.Err(); err != nil {
+		_ = srows.Close()
+		return err
+	}
+	_ = srows.Close()
+	// Chunked IN-delete keeps the placeholder count portable on both
+	// dialects; a tuple's identities are bounded by the cardinality cap.
+	for start := 0; start < len(dead); start += batchChunk {
+		end := start + batchChunk
+		if end > len(dead) {
+			end = len(dead)
+		}
+		chunk := dead[start:end]
+		sb := strings.Builder{}
+		sb.WriteString(`DELETE FROM metric_run_summaries WHERE testrun_id = ? AND case_id = ? AND name = ? AND identity_json IN (`)
+		sb.WriteString(strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ","))
+		sb.WriteString(`)`)
+		args := make([]any, 0, len(chunk)+3)
+		args = append(args, k.testRunID, k.caseID, k.name)
+		for _, identity := range chunk {
+			args = append(args, identity)
+		}
+		if _, err := tx.ExecContext(ctx, x.db.Rebind(sb.String()), args...); err != nil {
 			return err
 		}
 	}

@@ -18,6 +18,16 @@ package config
 //	    fail: fail-closed
 //	    digest: sha256:…                # entrypoint pin (supply-chain)
 //
+//	  - id: testorama.email
+//	    credential: smtp              # NAME into credentials: below
+//
+//	credentials:                     # named credentials (the imports.yaml
+//	  smtp:                          # pattern: values live in this 0600
+//	    host: smtp.example.test      # file, never in the manifest, never
+//	    port: "587"                  # in the subprocess env; delivered
+//	    username: ci                 # over the private stdio wire at spawn
+//	    password: hunter2            # via config.deliver)
+//
 // Validation is strict (unknown keys are loud, spec 09) and load-fatal:
 // a broken plugins.yaml keeps the last-good snapshot on reload.
 
@@ -32,10 +42,11 @@ import (
 
 // pluginsFile is the raw plugins.yaml document.
 type pluginsFile struct {
-	Enabled  *bool             `yaml:"enabled"`
-	Dir      string            `yaml:"dir"`
-	Defaults pluginsDefaultsF  `yaml:"defaults"`
-	Plugins  []pluginEntryFile `yaml:"plugins"`
+	Enabled     *bool                        `yaml:"enabled"`
+	Dir         string                       `yaml:"dir"`
+	Defaults    pluginsDefaultsF             `yaml:"defaults"`
+	Plugins     []pluginEntryFile            `yaml:"plugins"`
+	Credentials map[string]map[string]string `yaml:"credentials"` // NAME → values (server-held, never exported)
 }
 
 type pluginsDefaultsF struct {
@@ -44,13 +55,14 @@ type pluginsDefaultsF struct {
 }
 
 type pluginEntryFile struct {
-	ID      string            `yaml:"id"`
-	Enabled *bool             `yaml:"enabled"`
-	Args    []string          `yaml:"args"`
-	Env     map[string]string `yaml:"env"`
-	Timeout string            `yaml:"timeout"`
-	Fail    string            `yaml:"fail"`
-	Digest  string            `yaml:"digest"`
+	ID         string            `yaml:"id"`
+	Enabled    *bool             `yaml:"enabled"`
+	Args       []string          `yaml:"args"`
+	Env        map[string]string `yaml:"env"`
+	Timeout    string            `yaml:"timeout"`
+	Fail       string            `yaml:"fail"`
+	Digest     string            `yaml:"digest"`
+	Credential string            `yaml:"credential"` // NAME into credentials: (add-notifications)
 }
 
 // PluginsSettings is the resolved, validated plugins.yaml.
@@ -60,6 +72,12 @@ type PluginsSettings struct {
 	DefaultTimeout time.Duration
 	DefaultFail    plugin.FailPolicyName
 	Plugins        []PluginEntry // file order; lookup by id via PluginByID
+	// Credentials maps NAME → flat string values (the imports.yaml
+	// pattern): server-held secrets for plugins that need outbound
+	// material (SMTP passwords, webhook URLs). Never exported, never
+	// crossed over the API; a plugin references the name and receives
+	// the values over its private stdio wire (config.deliver).
+	Credentials map[string]map[string]string
 }
 
 // PluginEntry is one per-plugin override, defaults applied.
@@ -71,6 +89,10 @@ type PluginEntry struct {
 	Timeout time.Duration         // 0 → DefaultTimeout
 	Fail    plugin.FailPolicyName // "" → manifest → DefaultFail
 	Digest  string
+	// Credential names the entry's credential in PluginsSettings.
+	// Credentials (add-notifications); "" = none. The VALUES never
+	// appear here — they ride the private stdio wire via config.deliver.
+	Credential string
 }
 
 // PluginByID resolves a per-plugin override (ok=false: no entry).
@@ -110,6 +132,23 @@ func resolvePlugins(pf pluginsFile) (*PluginsSettings, error) {
 		Dir:            pf.Dir,
 		DefaultTimeout: defaultPluginTimeout,
 		DefaultFail:    defaultPluginFail,
+		Credentials:    pf.Credentials,
+	}
+	if ps.Credentials == nil {
+		ps.Credentials = map[string]map[string]string{} // canonical: no creds = empty, not nil
+	}
+	for name, values := range ps.Credentials {
+		if name == "" {
+			return nil, fmt.Errorf("config: plugins.yaml: credentials: empty name")
+		}
+		if len(values) == 0 {
+			return nil, fmt.Errorf("config: plugins.yaml: credentials.%s: needs at least one value", name)
+		}
+		for k, v := range values {
+			if k == "" || v == "" {
+				return nil, fmt.Errorf("config: plugins.yaml: credentials.%s: empty key or value", name)
+			}
+		}
 	}
 	if pf.Enabled != nil {
 		ps.Enabled = *pf.Enabled
@@ -187,6 +226,12 @@ func resolvePlugins(pf pluginsFile) (*PluginsSettings, error) {
 		if e.Digest != "" && !digestPattern.MatchString(e.Digest) {
 			return nil, fmt.Errorf("config: %s: digest must look like sha256:<64 hex chars>, got %q", where, e.Digest)
 		}
+		if e.Credential != "" {
+			if _, ok := ps.Credentials[e.Credential]; !ok {
+				return nil, fmt.Errorf("config: %s: credential %q is not defined under credentials: (plugins.yaml defines the named credentials; the manifest never carries values)", where, e.Credential)
+			}
+		}
+		entry.Credential = e.Credential
 		ps.Plugins = append(ps.Plugins, entry)
 	}
 	return ps, nil
@@ -219,6 +264,16 @@ func OptionsFromSettings(ps *PluginsSettings) plugin.Options {
 			Fail:    e.Fail,
 			Digest:  e.Digest,
 		}
+	}
+	// Named-credential resolver (add-notifications): the host calls it at
+	// spawn with the plugin id; the values ride config.deliver. Resolved
+	// once here (the settings snapshot is immutable per generation).
+	creds := ps.Credentials
+	opts.Credential = func(pluginID string) (string, map[string]string) {
+		if e, ok := ps.PluginByID(pluginID); ok && e.Credential != "" {
+			return e.Credential, creds[e.Credential]
+		}
+		return "", nil
 	}
 	return opts
 }

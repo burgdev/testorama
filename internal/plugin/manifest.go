@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -44,6 +45,21 @@ const (
 var knownCapabilities = map[string]bool{
 	CapTransform: true, CapImportFormat: true, CapIssueTemplate: true,
 	CapRequestEvent: true, CapEvents: true,
+}
+
+// SubscribableEvents is the closed set of event types a manifest may
+// subscribe to (add-notifications). The names come from the canonical
+// event registry (internal/events + triage's defect events): the set
+// deliberately re-declares them so internal/plugin stays the wire
+// contract authority without importing the data plane. gate.outcome and
+// friends join when their change lands — until then a manifest naming
+// them fails load, loudly (a typo'd subscription that silently never
+// fires is the worse failure).
+var SubscribableEvents = map[string]bool{
+	"testrun.finished":     true, // payload carries reason + presented verdict + counters
+	"defect.created":       true,
+	"defect.updated":       true,
+	"defect.state_changed": true, // payload from/to — "resolved" is a state change
 }
 
 // FailPolicy mirrors ingest.Policy (spec 02/07): what a transform failure
@@ -78,6 +94,10 @@ type Manifest struct {
 	Entrypoint   string          `yaml:"entrypoint"`
 	Capabilities []string        `yaml:"capabilities"`
 	Transforms   []TransformDecl `yaml:"transforms"`
+	// Subscriptions declares the event types the plugin wants pushed via
+	// the events capability (add-notifications). Requires `events` in
+	// capabilities; every entry must be in SubscribableEvents.
+	Subscriptions []string `yaml:"subscriptions"`
 	// Scopes declares the Testorama API scopes the plugin will need once
 	// tokens exist (slice 2); validated for shape only.
 	Scopes []string `yaml:"scopes"`
@@ -151,6 +171,20 @@ func (m Manifest) Validate() error {
 			return fmt.Errorf("transforms[%d]: fail must be fail-open or fail-closed, got %q", i, t.Fail)
 		}
 	}
+	if len(m.Subscriptions) > 0 && !m.HasCapability(CapEvents) {
+		return fmt.Errorf("subscriptions: declared without the %q capability — event delivery requires it", CapEvents)
+	}
+	seenSubs := map[string]bool{}
+	for i, s := range m.Subscriptions {
+		if !SubscribableEvents[s] {
+			return fmt.Errorf("subscriptions[%d]: %q is not a subscribable event type (subscribable: %s)",
+				i, s, strings.Join(subscribableNames(), ", "))
+		}
+		if seenSubs[s] {
+			return fmt.Errorf("subscriptions[%d]: %q declared twice", i, s)
+		}
+		seenSubs[s] = true
+	}
 	for _, s := range m.Scopes {
 		if s == "" || strings.ContainsAny(s, " \t") {
 			return fmt.Errorf("scopes: %q must be non-empty and space-free (e.g. %q)", s, "defects:write")
@@ -192,6 +226,26 @@ func (m Manifest) HasCapability(cap string) bool {
 		}
 	}
 	return false
+}
+
+// SubscribesTo reports whether the manifest subscribed to eventType.
+func (m Manifest) SubscribesTo(eventType string) bool {
+	for _, s := range m.Subscriptions {
+		if s == eventType {
+			return true
+		}
+	}
+	return false
+}
+
+// subscribableNames renders SubscribableEvents sorted (error detail).
+func subscribableNames() []string {
+	out := make([]string, 0, len(SubscribableEvents))
+	for k := range SubscribableEvents {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // DefaultFailPolicy resolves the transform fail policy from the manifest:

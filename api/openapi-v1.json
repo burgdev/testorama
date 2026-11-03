@@ -848,6 +848,33 @@
         },
         "type": "object"
       },
+      "EffectiveSettings": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "key": {
+                  "description": "",
+                  "type": "string"
+                },
+                "source": {
+                  "description": "user | project | global | default",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "JSON value (null when unset)",
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "ExportAccepted": {
         "description": "202 async export handshake",
         "properties": {
@@ -984,6 +1011,15 @@
             "description": "RSQL expression",
             "type": "string"
           },
+          "group": {
+            "description": "filter group name (optional; groups managed on the settings surface)",
+            "type": "string"
+          },
+          "groupOrder": {
+            "description": "order within the group",
+            "format": "int64",
+            "type": "integer"
+          },
           "name": {
             "description": "filter name",
             "type": "string"
@@ -992,6 +1028,66 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "FilterGroup": {
+        "description": "",
+        "properties": {
+          "createdAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "position": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "FilterGroupBody": {
+        "description": "",
+        "properties": {
+          "name": {
+            "description": "group name",
+            "type": "string"
+          },
+          "position": {
+            "description": "order",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "FilterGroupList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FilterGroup"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "FilterList": {
@@ -1020,6 +1116,33 @@
           "status": {
             "description": "informational agent hint; not finish_reason",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "GroupByOptions": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "key": {
+                  "description": "group_by value",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "display label",
+                  "type": "string"
+                },
+                "source": {
+                  "description": "builtin | label-kind",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -1059,6 +1182,81 @@
               }
             },
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ImportBody": {
+        "description": "",
+        "properties": {
+          "apply": {
+            "description": "false (default) = preview the diff; true = apply",
+            "type": "boolean"
+          },
+          "doc": {
+            "description": "the export document (strictly validated; unknown shapes refused)",
+            "properties": {
+              "type": "object"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "doc"
+        ],
+        "type": "object"
+      },
+      "ImportDiff": {
+        "description": "Preview (and, after apply, receipt) of an import",
+        "properties": {
+          "apply": {
+            "description": "",
+            "type": "boolean"
+          },
+          "changes": {
+            "items": {
+              "description": "",
+              "properties": {
+                "after": {
+                  "type": "object"
+                },
+                "before": {
+                  "type": "object"
+                },
+                "key": {
+                  "description": "",
+                  "type": "string"
+                },
+                "op": {
+                  "description": "add | update",
+                  "type": "string"
+                },
+                "section": {
+                  "description": "settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "description": "per-section add/update/keep counts",
+            "properties": {
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "plane": {
+            "description": "",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "description": "entries the import refused (locked, secret-shaped)",
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -1205,6 +1403,97 @@
             "items": {
               "description": "",
               "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "LabelKind": {
+        "description": "",
+        "properties": {
+          "displayName": {
+            "description": "display name (empty = the kind)",
+            "type": "string"
+          },
+          "firstSeenAt": {
+            "description": "drafts: discovery time",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hidden": {
+            "description": "kill switch — hides every surface",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "label kind (e.g. suite, epic, owner)",
+            "type": "string"
+          },
+          "position": {
+            "description": "sort order",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "default | draft | confirmed",
+            "type": "string"
+          },
+          "useFacet": {
+            "description": "offered as a filter facet",
+            "type": "boolean"
+          },
+          "useMetadata": {
+            "description": "shown in metadata",
+            "type": "boolean"
+          },
+          "useTree": {
+            "description": "offered as a tree group_by",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "LabelKindBody": {
+        "description": "",
+        "properties": {
+          "displayName": {
+            "description": "",
+            "type": "string"
+          },
+          "hidden": {
+            "description": "",
+            "type": "boolean"
+          },
+          "position": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "draft | confirmed — confirm an ingest-discovered kind with confirmed",
+            "type": "string"
+          },
+          "useFacet": {
+            "description": "",
+            "type": "boolean"
+          },
+          "useMetadata": {
+            "description": "",
+            "type": "boolean"
+          },
+          "useTree": {
+            "description": "",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "LabelKindList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LabelKind"
             },
             "type": "array"
           }
@@ -1646,6 +1935,158 @@
         },
         "type": "object"
       },
+      "NotificationChannelList": {
+        "description": "Available channels: running events-capable plugins",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "id": {
+                  "description": "channel plugin id",
+                  "type": "string"
+                },
+                "subscriptions": {
+                  "items": {
+                    "description": "subscribable event type",
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationSubscription": {
+        "description": "One notification routing rule (add-notifications): who wants which events, to which channel plugin, filtered + batched",
+        "properties": {
+          "audience": {
+            "description": "user:\u003cid\u003e | group:\u003cname\u003e | project:\u003cid\u003e",
+            "type": "string"
+          },
+          "channel": {
+            "description": "channel plugin id (e.g. testorama.email)",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdBy": {
+            "description": "creator principal",
+            "type": "string"
+          },
+          "digest": {
+            "description": "immediate | per-run (flush when the run finishes; run-less events flush next pass) | daily (one notification per subscription per day)",
+            "type": "string"
+          },
+          "eventType": {
+            "description": "testrun.finished | defect.created | defect.updated | defect.state_changed | * (all)",
+            "type": "string"
+          },
+          "id": {
+            "description": "subscription id",
+            "type": "string"
+          },
+          "muted": {
+            "description": "muted subscriptions match nothing (skipped + audited)",
+            "type": "boolean"
+          },
+          "predicate": {
+            "description": "one comparison 'field op value' over the event payload (field resolves into the counters sub-map); '' = match all — e.g. 'verdict != passed', 'newFails \u003e 0'",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "project scope ('' = all projects)",
+            "type": "string"
+          },
+          "quietEnd": {
+            "description": "quiet-hours end (exclusive); a window may wrap midnight",
+            "format": "int64",
+            "type": "integer"
+          },
+          "quietStart": {
+            "description": "quiet-hours start, minutes since local midnight (-1 = none)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "recipient": {
+            "description": "channel address the plugin interprets (e.g. an email address); control characters and whitespace are refused (injection gate)",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationSubscriptionBody": {
+        "description": "Create/update body (all fields optional on update; create needs eventType + channel, and audience on the admin plane)",
+        "properties": {
+          "audience": {
+            "description": "user:\u003cid\u003e | group:\u003cname\u003e | project:\u003cid\u003e (admin plane; forced to user:\u003cme\u003e on the self plane)",
+            "type": "string"
+          },
+          "channel": {
+            "description": "channel plugin id",
+            "type": "string"
+          },
+          "digest": {
+            "description": "immediate | per-run | daily (default immediate)",
+            "type": "string"
+          },
+          "eventType": {
+            "description": "subscribable event type or *",
+            "type": "string"
+          },
+          "muted": {
+            "description": "mute without deleting",
+            "type": "boolean"
+          },
+          "predicate": {
+            "description": "field op value ('' = match all)",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "project scope; '' = all projects",
+            "type": "string"
+          },
+          "quietEnd": {
+            "description": "minutes since local midnight; -1 = none",
+            "format": "int64",
+            "type": "integer"
+          },
+          "quietStart": {
+            "description": "minutes since local midnight; -1 = none",
+            "format": "int64",
+            "type": "integer"
+          },
+          "recipient": {
+            "description": "channel address",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationSubscriptionList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationSubscription"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "PageInfo": {
         "description": "",
         "properties": {
@@ -2019,6 +2460,39 @@
               "type": "object"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ProjectVars": {
+        "description": "",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "effective": {
+                "items": {
+                  "description": "merged set (project over global, locked wins)",
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "global": {
+                "items": {
+                  "description": "global fallback vars",
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "project": {
+                "items": {
+                  "description": "project-scope vars",
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -3106,6 +3580,15 @@
             "description": "",
             "type": "string"
           },
+          "group": {
+            "description": "",
+            "type": "string"
+          },
+          "groupOrder": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "description": "",
             "type": "string"
@@ -3186,6 +3669,38 @@
         ],
         "type": "object"
       },
+      "SettingEntryList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "key": {
+                  "description": "",
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "updatedBy": {
+                  "description": "",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "JSON value",
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "SettingList": {
         "description": "",
         "properties": {
@@ -3249,6 +3764,87 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SettingsDoc": {
+        "description": "Schema-versioned export document (plane: project | global | user)",
+        "properties": {
+          "filter_groups": {
+            "items": {
+              "$ref": "#/components/schemas/FilterGroup"
+            },
+            "type": "array"
+          },
+          "label_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/LabelKind"
+            },
+            "type": "array"
+          },
+          "metrics_settings": {
+            "type": "object"
+          },
+          "plane": {
+            "description": "project | global | user",
+            "type": "string"
+          },
+          "project": {
+            "description": "project-plane docs carry the project id",
+            "type": "string"
+          },
+          "requirements_config": {
+            "$ref": "#/components/schemas/RequirementConfig"
+          },
+          "schema_version": {
+            "description": "the one version this build understands; imports refuse others",
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "description": "KV plane contents",
+            "properties": {
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "vars": {
+            "items": {
+              "description": "",
+              "properties": {
+                "description": {
+                  "description": "",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SettingsSet": {
+        "description": "",
+        "properties": {
+          "values": {
+            "description": "keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated",
+            "properties": {
+              "type": "object"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
+        ],
         "type": "object"
       },
       "SnapshotAccepted": {
@@ -5481,6 +6077,651 @@
         ]
       }
     },
+    "/api/v1/me/notifications": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSubscriptionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Own subscriptions (notify:self — the principal is the resource)",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSubscriptionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSubscription"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a subscription for yourself (audience is forced to user:\u003cme\u003e; eventType, channel required)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/me/notifications/channels": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannelList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Available channel plugins (running events-capable plugins and the event types each subscribes to)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/me/notifications/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete an own subscription",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSubscription"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "One own subscription (foreign rows 404)",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSubscriptionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSubscription"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Update an own subscription (partial body; the audience stays user:\u003cme\u003e)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/me/prefs": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingEntryList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Own preferences (settings:self — the principal is the resource)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingEntryList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Merge own preferences (default project, theme, density, table columns — server-side, per principal)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/me/prefs/export": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsDoc"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Own-preferences export document",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/me/prefs/import": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDiff"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Import own preferences (preview or apply — same document shape)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/me/prefs/{key}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Remove one own preference",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "parameters": [
+          {
+            "description": "exact audience filter (user:\u003cid\u003e | group:\u003cname\u003e | project:\u003cid\u003e)",
+            "in": "query",
+            "name": "audience",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSubscriptionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Admin: every subscription (optional ?audience= filter; notify:read — read:* never unlocks this)",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSubscriptionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSubscription"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Admin: create a subscription for any audience (notify:write)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Admin: delete a subscription (notify:write)",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSubscription"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Admin: one subscription (notify:read)",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSubscriptionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSubscription"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Admin: update a subscription — mute, redirect, re-scope (notify:write)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/v1/plugins": {
       "get": {
         "responses": {
@@ -5982,6 +7223,135 @@
         "summary": "List projects",
         "tags": [
           "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/config/vars": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectVars"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Project template variables: project rows, global fallback rows, and the merged effective set",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VarsSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectVars"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Upsert project template variables (global fallback applies at render; locked names refuse with 409)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/config/vars/{name}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Delete a project template variable (renders fall back to the global scope)",
+        "tags": [
+          "settings"
         ]
       }
     },
@@ -8302,6 +9672,647 @@
         "summary": "Remove a manual/import link (source='code' is refused — remove the label from the test code)",
         "tags": [
           "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/results/group-by": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupByOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingEntryList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Project-plane settings KV (properties: default_group_by, theme/density defaults, …)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingEntryList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Merge project settings keys (validated shapes for the overlapping keys; deletion is the DELETE route)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings/effective": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectiveSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Effective settings for the caller: user \u003e project \u003e global \u003e built-in, every value stating its source",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings/export": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsDoc"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Project-plane export: one schema-versioned JSON document (settings, label kinds, filter groups, vars, requirements + metrics config)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings/filter-groups": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterGroupList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Saved-filter groups (ordered)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterGroupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterGroup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a filter group",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings/filter-groups/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a group (its filters keep existing, ungrouped)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterGroupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterGroup"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Rename / reorder a group (rename follows the saved filters carrying it)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings/import": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDiff"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Import a project-plane document: apply=false previews the diff, apply=true applies (upsert-by-key, never deletes; unknown shapes refused)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings/label-kinds": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelKindList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Label-kind registry: preseeded defaults merged with stored rows (drafts from ingest discovery included)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings/label-kinds/{kind}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Remove one registry entry (default kinds fall back to their built-in values)",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelKindBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelKind"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Upsert one registry entry (display name, order, usage toggles; confirm a draft with status=confirmed)",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/settings/{key}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Remove one project settings key",
+        "tags": [
+          "settings"
         ]
       }
     },
@@ -10936,6 +12947,76 @@
           }
         },
         "summary": "Upsert a runtime setting (locked env vars win; secret-typed values are stored write-only)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/settings/export": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsDoc"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Global-plane export (admin): non-secret runtime settings + global template vars, one schema-versioned document",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/settings/import": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDiff"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Import a global-plane document (admin): preview diff or apply; secret-shaped and locked names are skipped with warnings",
         "tags": [
           "admin"
         ]

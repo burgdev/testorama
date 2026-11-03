@@ -1249,6 +1249,7 @@ type Suggestion struct {
 	Value string `json:"value"`
 	Label string `json:"label,omitempty"`
 	Count int64  `json:"count,omitempty"`
+	Group string `json:"group,omitempty"` // saved-filter kind: the filter's group
 }
 
 // allOps is the operator set; numeric/date keys narrow it (no in/out).
@@ -1384,10 +1385,12 @@ func (s *Service) suggestKeys(ctx context.Context, project, prefix string) ([]Su
 		if err := rows.Err(); err != nil {
 			return nil, s.internalQ(err)
 		}
-		// Saved-filter favorites surface inline in key position (spec 04).
+		// Saved-filter favorites surface inline in key position (spec 04);
+		// the group rides along so the builder can group suggestions
+		// (add-project-properties).
 		for _, f := range s.listFiltersSync(ctx, project) {
 			if f.Favorite && (prefix == "" || strings.HasPrefix(strings.ToLower(f.Name), strings.ToLower(prefix))) {
-				out = append(out, Suggestion{Kind: "saved-filter", Value: f.Name, Label: f.Filter})
+				out = append(out, Suggestion{Kind: "saved-filter", Value: f.Name, Label: f.Filter, Group: f.Group})
 			}
 		}
 	}
@@ -1471,7 +1474,9 @@ func (s *Service) suggestValues(ctx context.Context, project, key string, def fi
 
 // Saved filters -----------------------------------------------------------------
 
-// SavedFilter is one named RSQL filter (spec 04 saved filters).
+// SavedFilter is one named RSQL filter (spec 04 saved filters). Group +
+// GroupOrder place it in a filter group (add-project-properties); an
+// empty group is ungrouped.
 type SavedFilter struct {
 	ID          string `json:"id"`
 	ProjectID   string `json:"projectId"`
@@ -1479,18 +1484,20 @@ type SavedFilter struct {
 	Filter      string `json:"filter"`
 	Description string `json:"description,omitempty"`
 	Favorite    bool   `json:"favorite"`
+	Group       string `json:"group,omitempty"`
+	GroupOrder  int    `json:"groupOrder,omitempty"`
 	CreatedAt   int64  `json:"createdAt"`
 	UpdatedAt   int64  `json:"updatedAt"`
 }
 
-const savedFilterCols = `id, project_id, name, filter, description, favorite, created_at, updated_at`
+const savedFilterCols = `id, project_id, name, filter, description, favorite, group_name, group_order, created_at, updated_at`
 
 // scanFilterInto reads one saved_filters row.
 func scanFilterInto(sc interface{ Scan(...any) error }) (*SavedFilter, error) {
 	var f SavedFilter
 	var favorite int
 	if err := sc.Scan(&f.ID, &f.ProjectID, &f.Name, &f.Filter, &f.Description,
-		&favorite, &f.CreatedAt, &f.UpdatedAt); err != nil {
+		&favorite, &f.Group, &f.GroupOrder, &f.CreatedAt, &f.UpdatedAt); err != nil {
 		return nil, err
 	}
 	f.Favorite = favorite == 1
@@ -1577,20 +1584,28 @@ func (s *Service) TestRunProps(ctx context.Context, testRun string) (map[string]
 	return public, nil
 }
 
-// CreateFilter validates and stores a saved filter.
-func (s *Service) CreateFilter(ctx context.Context, project, name, filter, description string, favorite bool) (*SavedFilter, *ingest.APIError) {
+// CreateFilter validates and stores a saved filter. group is the
+// (free-form) group name — persisted groups live in the settings surface,
+// but session-local builder groups may not exist as rows.
+func (s *Service) CreateFilter(ctx context.Context, project, name, filter, description string,
+	favorite bool, group string, groupOrder int) (*SavedFilter, *ingest.APIError) {
 	if strings.TrimSpace(name) == "" {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body", Message: "name is required"}
+	}
+	if len(group) > 128 {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body", Message: "group longer than 128 chars"}
 	}
 	if aerr := ValidateFilter(filter); aerr != nil {
 		return nil, aerr
 	}
 	now := time.Now().UnixMilli()
 	f := &SavedFilter{ID: ids.New(), ProjectID: project, Name: name, Filter: filter,
-		Description: description, Favorite: favorite, CreatedAt: now, UpdatedAt: now}
+		Description: description, Favorite: favorite, Group: group, GroupOrder: groupOrder,
+		CreatedAt: now, UpdatedAt: now}
 	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
-		f.ID, f.ProjectID, f.Name, f.Filter, f.Description, boolInt(f.Favorite), f.CreatedAt, f.UpdatedAt)
+		`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		f.ID, f.ProjectID, f.Name, f.Filter, f.Description, boolInt(f.Favorite),
+		f.Group, f.GroupOrder, f.CreatedAt, f.UpdatedAt)
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -1598,7 +1613,8 @@ func (s *Service) CreateFilter(ctx context.Context, project, name, filter, descr
 }
 
 // UpdateFilter merges changes into an existing saved filter.
-func (s *Service) UpdateFilter(ctx context.Context, project, id string, name, filter, description *string, favorite *bool) (*SavedFilter, *ingest.APIError) {
+func (s *Service) UpdateFilter(ctx context.Context, project, id string, name, filter, description *string,
+	favorite *bool, group *string, groupOrder *int) (*SavedFilter, *ingest.APIError) {
 	f, ok := s.getFilterRow(ctx, project, id)
 	if !ok {
 		return nil, notFound("filter", id)
@@ -1621,11 +1637,20 @@ func (s *Service) UpdateFilter(ctx context.Context, project, id string, name, fi
 	if favorite != nil {
 		f.Favorite = *favorite
 	}
+	if group != nil {
+		if len(*group) > 128 {
+			return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body", Message: "group longer than 128 chars"}
+		}
+		f.Group = *group
+	}
+	if groupOrder != nil {
+		f.GroupOrder = *groupOrder
+	}
 	f.UpdatedAt = time.Now().UnixMilli()
 	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`UPDATE saved_filters SET name = ?, filter = ?, description = ?, favorite = ?, updated_at = ?
+		`UPDATE saved_filters SET name = ?, filter = ?, description = ?, favorite = ?, group_name = ?, group_order = ?, updated_at = ?
 		 WHERE id = ? AND project_id = ?`),
-		f.Name, f.Filter, f.Description, boolInt(f.Favorite), f.UpdatedAt, f.ID, f.ProjectID)
+		f.Name, f.Filter, f.Description, boolInt(f.Favorite), f.Group, f.GroupOrder, f.UpdatedAt, f.ID, f.ProjectID)
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -1661,7 +1686,7 @@ func (s *Service) ListFilters(ctx context.Context, project string) ([]SavedFilte
 
 func (s *Service) listFiltersSync(ctx context.Context, project string) []SavedFilter {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT `+savedFilterCols+` FROM saved_filters WHERE project_id = ? ORDER BY created_at, id`), project)
+		`SELECT `+savedFilterCols+` FROM saved_filters WHERE project_id = ? ORDER BY group_name, group_order, created_at, id`), project)
 	if err != nil {
 		s.log.Error("list filters", "err", err.Error())
 		return nil

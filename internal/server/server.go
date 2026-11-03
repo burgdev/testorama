@@ -111,6 +111,11 @@ type Server struct {
 	// bypass NewWithOptions. [FLAGGED shared-wiring mount: 1 field + 1 call]
 	plugins *pluginPlane
 
+	// Notification plane (add-notifications) — constructed and mounted in
+	// routesNotify (routes_notify.go); the router rides the jobs registry
+	// (registerNotifyJob). [FLAGGED shared-wiring mount: 1 field + 2 calls]
+	notify *notifyPlane
+
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
 }
@@ -230,6 +235,9 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		// Debounced state-snapshot writer (add-state-snapshots): same
 		// EnsureJob lane, DB lease = single writer across worker processes.
 		s.registerSnapshotJob(jobsCtx)
+		// Notification router + daily digest flush (add-notifications): same
+		// EnsureJob lane; the lease keeps the outbox tail single-writer.
+		s.registerNotifyJob(jobsCtx) // add-notifications [FLAGGED shared-wiring: jobs lane]
 		// Remote imports (add-remote-import): the plane's registry parent
 		// context (per-import jobs are ensured at request time).
 		s.imports.ctx = jobsCtx
@@ -377,7 +385,10 @@ func (s *Server) routes() {
 	s.routesAdmin(m)
 	s.routesTemplates(m)
 	s.routesTriage(m)
-	s.routesRequirements(m) // add-requirements-traceability [FLAGGED shared-wiring mount: 1 line]
+	s.routesRequirements(m)   // add-requirements-traceability [FLAGGED shared-wiring mount: 1 line]
+	s.routesSettings(m)       // add-project-properties [FLAGGED shared-wiring mount: 1 line]
+	s.routesReportSettings(m) // add-report-settings [FLAGGED shared-wiring mount: 1 line]
+	s.routesNotify(m)         // add-notifications [FLAGGED shared-wiring mount: 1 line]
 	s.routesTracker(m)
 	s.routesObs(m)
 	s.routesReports(m)

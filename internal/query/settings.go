@@ -1,0 +1,1298 @@
+// Settings planes & project properties (openspec add-project-properties,
+// backend slice): the per-project settings plane the requirements change
+// started, generalized — a typed KV for project properties, the label-kind
+// registry (defaults merged with stored rows; drafts discovered at ingest),
+// filter groups, per-principal user prefs, and the effective-settings
+// resolution (user > project > global > built-in, every value stating its
+// source). Export/import: one schema-versioned JSON doc per plane, preview
+// diff + apply, unknown shapes refused (alpha honesty — no cross-version
+// ceremony, just honest refusal).
+//
+// The global plane's export/import is composed server-side (routes_settings)
+// from the config package's settings + vars services; the doc/diff types
+// live here so every plane shares one shape.
+package query
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/metrics"
+	"github.com/burgdev/testorama/internal/model"
+)
+
+// --- key/value planes -----------------------------------------------------------
+
+// settingKeyRe is the identifier shape a project-settings or user-pref key
+// must have (namespaced dots allowed: ui.theme, table.columns).
+var settingKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_.\-]{0,63}$`)
+
+// SettingEntry is one KV row on the project or user plane.
+type SettingEntry struct {
+	Key       string          `json:"key"`
+	Value     json.RawMessage `json:"value"`
+	UpdatedAt int64           `json:"updatedAt"`
+	UpdatedBy string          `json:"updatedBy,omitempty"`
+}
+
+// maxSettingValue bounds one KV value (JSON bytes).
+const maxSettingValue = 4096
+
+// validateSettingKey checks the key shape.
+func validateSettingKey(key string) *ingest.APIError {
+	if !settingKeyRe.MatchString(key) {
+		return badReq("bad-settings-key",
+			"key %q is not a settings key (want [a-z] then [a-z0-9_.-], max 64 chars)", key)
+	}
+	return nil
+}
+
+// overlappingKeys are the keys resolved across planes (user > project >
+// global); their value shapes are validated on every plane's write so the
+// effective read can trust them.
+var overlappingKeys = []string{"theme", "density", "default_group_by", "table_columns", "default_project"}
+
+var themeVocab = []string{"system", "light", "dark"}
+var densityVocab = []string{"comfortable", "compact"}
+
+// validateSettingValue checks known overlapping keys' shapes; unknown keys
+// pass (the planes are open KVs — the registry refuses junk shapes only
+// where a shape is defined).
+func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
+	if len(raw) > maxSettingValue {
+		return badReq("bad-settings-value", "value for %s exceeds %d bytes", key, maxSettingValue)
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return badReq("bad-settings-value", "value for %s is not valid JSON: %v", key, err)
+	}
+	strIn := func(vocab []string) *ingest.APIError {
+		s, _ := v.(string)
+		for _, want := range vocab {
+			if s == want {
+				return nil
+			}
+		}
+		return badReq("bad-settings-value", "%s must be one of %s", key, strings.Join(vocab, "|"))
+	}
+	switch key {
+	case "theme":
+		return strIn(themeVocab)
+	case "density":
+		return strIn(densityVocab)
+	case "default_group_by":
+		s, _ := v.(string)
+		if s == "" || len(s) > 128 {
+			return badReq("bad-settings-value", "default_group_by must be a group key (1-128 chars)")
+		}
+	case "default_project":
+		s, _ := v.(string)
+		if len(s) > 128 {
+			return badReq("bad-settings-value", "default_project must be a project id (max 128 chars)")
+		}
+	case "table_columns":
+		list, ok := v.([]any)
+		if !ok {
+			return badReq("bad-settings-value", "table_columns must be an array of column ids")
+		}
+		for _, c := range list {
+			s, ok := c.(string)
+			if !ok || s == "" || len(s) > 128 {
+				return badReq("bad-settings-value", "table_columns entries must be column id strings")
+			}
+		}
+	}
+	return nil
+}
+
+// validateKV validates a whole values map (key shape + value shape).
+func validateKV(values map[string]json.RawMessage) *ingest.APIError {
+	if len(values) > 128 {
+		return badReq("bad-settings-body", "at most 128 keys per write")
+	}
+	for k, raw := range values {
+		if aerr := validateSettingKey(k); aerr != nil {
+			return aerr
+		}
+		if aerr := validateSettingValue(k, raw); aerr != nil {
+			return aerr
+		}
+	}
+	return nil
+}
+
+// projectExistsRow is the shared existence check (404s unknown projects —
+// the settings surfaces are per-project, not existence oracles).
+func (s *Service) projectExistsRow(ctx context.Context, project string) *ingest.APIError {
+	var one int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM projects WHERE id = ?`), project).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return notFound("project", project)
+	}
+	if err != nil {
+		return s.internalQ(err)
+	}
+	return nil
+}
+
+// ListProjectSettings reads the project-plane KV (absent project 404s).
+func (s *Service) ListProjectSettings(ctx context.Context, project string) ([]SettingEntry, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT key, value, updated_at, updated_by FROM project_settings WHERE project_id = ? ORDER BY key`), project)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []SettingEntry{}
+	for rows.Next() {
+		var e SettingEntry
+		var raw []byte // jsonv2 RawMessage is not sql-scannable; bridge via bytes
+		if err := rows.Scan(&e.Key, &raw, &e.UpdatedAt, &e.UpdatedBy); err != nil {
+			return nil, s.internalQ(err)
+		}
+		e.Value = json.RawMessage(raw)
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return out, nil
+}
+
+// SetProjectSettings merges validated keys into the project KV (one
+// transaction; keys absent from the body stay untouched — deletion is the
+// DELETE route).
+func (s *Service) SetProjectSettings(ctx context.Context, project, actor string,
+	values map[string]json.RawMessage) *ingest.APIError {
+	if aerr := validateKV(values); aerr != nil {
+		return aerr
+	}
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return aerr
+	}
+	return s.writeSettingsKV(ctx, "project_settings", "project_id", project, actor, values)
+}
+
+// DeleteProjectSetting removes one project KV row (404 when absent).
+func (s *Service) DeleteProjectSetting(ctx context.Context, project, key string) *ingest.APIError {
+	if aerr := validateSettingKey(key); aerr != nil {
+		return aerr
+	}
+	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM project_settings WHERE project_id = ? AND key = ?`), project, key)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return notFound("setting", key)
+	}
+	return nil
+}
+
+// writeSettingsKV is the shared upsert loop behind both KV planes.
+func (s *Service) writeSettingsKV(ctx context.Context, table, idCol, id, actor string,
+	values map[string]json.RawMessage) *ingest.APIError {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now().UnixMilli()
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		raw, _ := json.Marshal(values[k]) // re-marshal: canonical storage
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(fmt.Sprintf(
+			`INSERT INTO %s (%s, key, value, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)
+			 ON CONFLICT(%s, key) DO UPDATE SET value = excluded.value,
+			 updated_at = excluded.updated_at, updated_by = excluded.updated_by`, table, idCol, idCol)),
+			id, k, string(raw), now, actor); err != nil {
+			return s.internalQ(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return s.internalQ(err)
+	}
+	return nil
+}
+
+// ListUserPrefs reads one principal's user-plane KV.
+func (s *Service) ListUserPrefs(ctx context.Context, principal string) ([]SettingEntry, *ingest.APIError) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT key, value, updated_at, updated_by FROM user_prefs WHERE principal = ? ORDER BY key`), principal)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []SettingEntry{}
+	for rows.Next() {
+		var e SettingEntry
+		var raw []byte
+		if err := rows.Scan(&e.Key, &raw, &e.UpdatedAt, &e.UpdatedBy); err != nil {
+			return nil, s.internalQ(err)
+		}
+		e.Value = json.RawMessage(raw)
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return out, nil
+}
+
+// SetUserPrefs merges validated keys into the principal's prefs.
+func (s *Service) SetUserPrefs(ctx context.Context, principal string,
+	values map[string]json.RawMessage) *ingest.APIError {
+	if aerr := validateKV(values); aerr != nil {
+		return aerr
+	}
+	if principal == "" {
+		return badReq("bad-principal", "no principal on the request")
+	}
+	return s.writeSettingsKV(ctx, "user_prefs", "principal", principal, "", values)
+}
+
+// DeleteUserPref removes one pref (404 when absent).
+func (s *Service) DeleteUserPref(ctx context.Context, principal, key string) *ingest.APIError {
+	if aerr := validateSettingKey(key); aerr != nil {
+		return aerr
+	}
+	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM user_prefs WHERE principal = ? AND key = ?`), principal, key)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return notFound("pref", key)
+	}
+	return nil
+}
+
+// --- effective settings ---------------------------------------------------------
+
+// EffectiveEntry is one resolved key: the value plus the plane it came
+// from (user | project | global | default) — every read states its source
+// (the config-exporter precedent).
+type EffectiveEntry struct {
+	Key    string          `json:"key"`
+	Value  json.RawMessage `json:"value"`
+	Source string          `json:"source"`
+}
+
+// EffectiveSettings resolves the overlapping keys for one principal in one
+// project's context: user > project > global (settings rows named
+// "ui.<key>") > built-in default. table_columns/default_project have no
+// built-in default — an unset key answers value null, source "default".
+func (s *Service) EffectiveSettings(ctx context.Context, principal, project string) ([]EffectiveEntry, *ingest.APIError) {
+	user := map[string]json.RawMessage{}
+	for _, e := range mustEntries(s.ListUserPrefs(ctx, principal)) {
+		user[e.Key] = e.Value
+	}
+	// ListProjectSettings 404s an unknown project (and surfaces DB errors) —
+	// propagate it so a nonexistent project 404s like every sibling surface
+	// instead of answering 200 + defaults.
+	projEntries, aerr := s.ListProjectSettings(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	proj := map[string]json.RawMessage{}
+	for _, e := range projEntries {
+		proj[e.Key] = e.Value
+	}
+	global := map[string]json.RawMessage{}
+	{
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT name, value FROM settings WHERE secret = 0 AND name LIKE 'ui.%'`))
+		if err == nil {
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+				var name, val string
+				if rows.Scan(&name, &val) == nil && strings.HasPrefix(name, "ui.") {
+					// Global settings store PLAIN strings; marshal to JSON so
+					// the effective body stays valid (an unquoted 'dark' would
+					// otherwise emit as raw bytes and corrupt the whole doc).
+					marshaled, _ := json.Marshal(val)
+					global[strings.TrimPrefix(name, "ui.")] = json.RawMessage(marshaled)
+				}
+			}
+		}
+	}
+	out := make([]EffectiveEntry, 0, len(overlappingKeys))
+	for _, key := range overlappingKeys {
+		e := EffectiveEntry{Key: key, Source: "default", Value: json.RawMessage("null")}
+		switch {
+		case user[key] != nil:
+			e.Value, e.Source = user[key], "user"
+		case proj[key] != nil:
+			e.Value, e.Source = proj[key], "project"
+		case global[key] != nil:
+			e.Value, e.Source = global[key], "global"
+		default:
+			if v := builtinDefault(key); v != "" {
+				e.Value = json.RawMessage(v)
+			}
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// builtinDefault is the built-in value (pre-rendered JSON) for the
+// overlapping keys; "" means null.
+func builtinDefault(key string) string {
+	switch key {
+	case "theme":
+		return `"system"`
+	case "density":
+		return `"comfortable"`
+	case "default_group_by":
+		return `"suite"`
+	default:
+		return ""
+	}
+}
+
+func mustEntries(entries []SettingEntry, _ *ingest.APIError) []SettingEntry {
+	return entries
+}
+
+// --- label-kind registry --------------------------------------------------------
+
+// ListLabelKinds reads the effective registry: the code-level defaults
+// (materialized rows with status 'default' win over the built-in values)
+// plus stored draft/confirmed entries, ordered by (position, kind). Drafts
+// sort at position 1000+ by default so they land below the fold.
+func (s *Service) ListLabelKinds(ctx context.Context, project string) ([]model.LabelKind, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT kind, display_name, position, use_tree, use_metadata, use_facet, hidden, status, first_seen_at
+		 FROM label_kinds WHERE project_id = ?`), project)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	stored := map[string]model.LabelKind{}
+	for rows.Next() {
+		var k model.LabelKind
+		var tree, meta, facet, hidden int
+		if err := rows.Scan(&k.Kind, &k.DisplayName, &k.Position, &tree, &meta, &facet,
+			&hidden, &k.Status, &k.FirstSeenAt); err != nil {
+			return nil, s.internalQ(err)
+		}
+		k.UseTree, k.UseMetadata, k.UseFacet, k.Hidden = tree == 1, meta == 1, facet == 1, hidden == 1
+		stored[k.Kind] = k
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	merged := map[string]model.LabelKind{}
+	for _, d := range model.DefaultLabelKinds() {
+		merged[d.Kind] = d
+	}
+	for kind, row := range stored {
+		merged[kind] = row // stored rows override defaults (status 'default' = an edited default)
+	}
+	out := make([]model.LabelKind, 0, len(merged))
+	for _, k := range merged {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Position != out[j].Position {
+			return out[i].Position < out[j].Position
+		}
+		return out[i].Kind < out[j].Kind
+	})
+	return out, nil
+}
+
+// UpsertLabelKind creates or updates one registry entry. A new kind
+// defaults to status confirmed (operator-created); drafts keep draft until
+// the body says otherwise; 'default' is never accepted by hand — it is
+// what a materialized default kind carries.
+func (s *Service) UpsertLabelKind(ctx context.Context, project, actor string, k model.LabelKind) (*model.LabelKind, *ingest.APIError) {
+	kind := strings.TrimSpace(k.Kind)
+	if !model.ValidLabelKind(kind) {
+		return nil, badReq("bad-label-kind",
+			"kind %q is not a label kind (identifier-ish, max 128 chars)", k.Kind)
+	}
+	if len(k.DisplayName) > 128 {
+		return nil, badReq("bad-label-kind", "display_name longer than 128 chars")
+	}
+	if k.Position < 0 || k.Position > 100000 {
+		return nil, badReq("bad-label-kind", "position must be 0..100000")
+	}
+	status := strings.TrimSpace(k.Status)
+	switch status {
+	case "":
+		status = model.LabelKindConfirmed
+	case model.LabelKindDraft, model.LabelKindConfirmed:
+	case model.LabelKindDefault:
+		return nil, badReq("bad-label-kind",
+			"status 'default' is derived (a default kind materialized with edits), not settable")
+	default:
+		return nil, badReq("bad-label-kind", "status must be draft|confirmed")
+	}
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	// An existing row keeps its status unless the body explicitly changes
+	// it; a default-kind first materialization carries 'default'.
+	var prevStatus string
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT status FROM label_kinds WHERE project_id = ? AND kind = ?`), project, kind).Scan(&prevStatus)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if model.DefaultLabelKindSet(kind) {
+			status = model.LabelKindDefault
+		}
+	case err != nil:
+		return nil, s.internalQ(err)
+	default:
+		if k.Status == "" && (prevStatus == model.LabelKindDefault || prevStatus == model.LabelKindDraft) {
+			status = prevStatus
+		}
+	}
+	if status == model.LabelKindDefault {
+		// keep 'default' only for kinds that ARE defaults
+		if !model.DefaultLabelKindSet(kind) {
+			status = model.LabelKindConfirmed
+		}
+	}
+	stored := model.LabelKind{Kind: kind, DisplayName: strings.TrimSpace(k.DisplayName), Position: k.Position,
+		UseTree: k.UseTree, UseMetadata: k.UseMetadata, UseFacet: k.UseFacet, Hidden: k.Hidden, Status: status}
+	now := time.Now().UnixMilli()
+	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO label_kinds (project_id, kind, display_name, position, use_tree, use_metadata,
+			use_facet, hidden, status, first_seen_at, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(project_id, kind) DO UPDATE SET display_name = excluded.display_name,
+			position = excluded.position, use_tree = excluded.use_tree,
+			use_metadata = excluded.use_metadata, use_facet = excluded.use_facet,
+			hidden = excluded.hidden, status = excluded.status,
+			first_seen_at = CASE WHEN label_kinds.first_seen_at = 0 THEN excluded.first_seen_at
+			                     ELSE label_kinds.first_seen_at END,
+			updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+		project, kind, stored.DisplayName, stored.Position, b2iSettings(stored.UseTree),
+		b2iSettings(stored.UseMetadata), b2iSettings(stored.UseFacet), b2iSettings(stored.Hidden),
+		stored.Status, k.FirstSeenAt, now, actor); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return &stored, nil
+}
+
+// DeleteLabelKind removes one registry entry. Default kinds fall back to
+// their built-in values (the code-level registry reappears); drafts and
+// custom kinds disappear entirely.
+func (s *Service) DeleteLabelKind(ctx context.Context, project, kind string) *ingest.APIError {
+	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM label_kinds WHERE project_id = ? AND kind = ?`), project, kind)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return notFound("label-kind", kind)
+	}
+	return nil
+}
+
+// --- group-by options -----------------------------------------------------------
+
+// GroupByOption is one offered results-tree grouping: a named composite
+// (builtin) or a registry label kind (use_tree, not hidden, not draft —
+// drafts stay out of the options until confirmed: noise control).
+type GroupByOption struct {
+	Key    string `json:"key"`
+	Label  string `json:"label"`
+	Source string `json:"source"` // builtin | label-kind
+}
+
+// GroupByOptions lists the tree group_by options for a project.
+func (s *Service) GroupByOptions(ctx context.Context, project string) ([]GroupByOption, *ingest.APIError) {
+	out := []GroupByOption{
+		{Key: "suite", Label: "Suites (parentSuite / suite / subSuite)", Source: "builtin"},
+		{Key: "behaviors", Label: "Behaviors (epic / feature / story)", Source: "builtin"},
+		{Key: "package", Label: "Packages", Source: "builtin"},
+		{Key: "file", Label: "Files", Source: "builtin"},
+	}
+	kinds, aerr := s.ListLabelKinds(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	// The composite options above already represent their member kinds —
+	// parentSuite/suite/subSuite roll up into "suite", epic/feature/story
+	// into "behaviors". Keep the members out of the standalone list so the
+	// tree offers one grouping per concept, not the composite PLUS its parts.
+	builtin := map[string]bool{
+		"suite": true, "behaviors": true, "package": true, "file": true,
+		"parentSuite": true, "subSuite": true, "epic": true, "feature": true, "story": true,
+	}
+	for _, k := range kinds {
+		if !k.UseTree || k.Hidden || k.Status == model.LabelKindDraft || builtin[k.Kind] {
+			continue
+		}
+		label := k.DisplayName
+		if label == "" {
+			label = k.Kind
+		}
+		out = append(out, GroupByOption{Key: k.Kind, Label: label, Source: "label-kind"})
+	}
+	return out, nil
+}
+
+// --- filter groups --------------------------------------------------------------
+
+// FilterGroup is one persisted saved-filter group (the settings-surface
+// half; the SavedFilter rows carry the group NAME).
+type FilterGroup struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Name      string `json:"name"`
+	Position  int    `json:"position"`
+	CreatedAt int64  `json:"createdAt"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+// validateFilterGroupName checks the name shape.
+func validateFilterGroupName(name string) *ingest.APIError {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 128 {
+		return badReq("bad-filter-group", "group name must be 1-128 chars")
+	}
+	if strings.ContainsAny(name, "\x00\r\n") {
+		return badReq("bad-filter-group", "group name must not contain control characters")
+	}
+	return nil
+}
+
+// ListFilterGroups lists a project's groups (position, name).
+func (s *Service) ListFilterGroups(ctx context.Context, project string) ([]FilterGroup, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT id, project_id, name, position, created_at, updated_at
+		 FROM filter_groups WHERE project_id = ? ORDER BY position, name`), project)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []FilterGroup{}
+	for rows.Next() {
+		var g FilterGroup
+		if err := rows.Scan(&g.ID, &g.ProjectID, &g.Name, &g.Position, &g.CreatedAt, &g.UpdatedAt); err != nil {
+			return nil, s.internalQ(err)
+		}
+		out = append(out, g)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return out, nil
+}
+
+// CreateFilterGroup persists one group.
+func (s *Service) CreateFilterGroup(ctx context.Context, project, name string, position int) (*FilterGroup, *ingest.APIError) {
+	if aerr := validateFilterGroupName(name); aerr != nil {
+		return nil, aerr
+	}
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	now := time.Now().UnixMilli()
+	g := &FilterGroup{ID: ids.New(), ProjectID: project, Name: strings.TrimSpace(name),
+		Position: position, CreatedAt: now, UpdatedAt: now}
+	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`INSERT INTO filter_groups (id, project_id, name, position, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`), g.ID, g.ProjectID, g.Name, g.Position, g.CreatedAt, g.UpdatedAt)
+	if err != nil {
+		if isUniqueViolationReq(err) {
+			return nil, badReq("filter-group-exists", "group %q already exists", g.Name)
+		}
+		return nil, s.internalQ(err)
+	}
+	return g, nil
+}
+
+// UpdateFilterGroup merges changes into one group.
+func (s *Service) UpdateFilterGroup(ctx context.Context, project, id string,
+	name *string, position *int) (*FilterGroup, *ingest.APIError) {
+	var g FilterGroup
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT id, project_id, name, position, created_at, updated_at
+		 FROM filter_groups WHERE id = ? AND project_id = ?`), id, project).
+		Scan(&g.ID, &g.ProjectID, &g.Name, &g.Position, &g.CreatedAt, &g.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("filter-group", id)
+	}
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	oldName := g.Name
+	if name != nil {
+		if aerr := validateFilterGroupName(*name); aerr != nil {
+			return nil, aerr
+		}
+		g.Name = strings.TrimSpace(*name)
+	}
+	if position != nil {
+		if *position < 0 || *position > 100000 {
+			return nil, badReq("bad-filter-group", "position must be 0..100000")
+		}
+		g.Position = *position
+	}
+	g.UpdatedAt = time.Now().UnixMilli()
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`UPDATE filter_groups SET name = ?, position = ?, updated_at = ? WHERE id = ? AND project_id = ?`),
+		g.Name, g.Position, g.UpdatedAt, g.ID, g.ProjectID); err != nil {
+		if isUniqueViolationReq(err) {
+			return nil, badReq("filter-group-exists", "group %q already exists", g.Name)
+		}
+		return nil, s.internalQ(err)
+	}
+	if g.Name != oldName {
+		// Rename follows the saved filters carrying the old group name.
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(
+			`UPDATE saved_filters SET group_name = ?, updated_at = ? WHERE project_id = ? AND group_name = ?`),
+			g.Name, g.UpdatedAt, project, oldName); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return &g, nil
+}
+
+// DeleteFilterGroup removes one group and clears the assignment from the
+// saved filters carrying its name (they keep existing, ungrouped).
+func (s *Service) DeleteFilterGroup(ctx context.Context, project, id string) *ingest.APIError {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var name string
+	err = tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT name FROM filter_groups WHERE id = ? AND project_id = ?`), id, project).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return notFound("filter-group", id)
+	}
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM filter_groups WHERE id = ? AND project_id = ?`), id, project); err != nil {
+		return s.internalQ(err)
+	}
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(
+		`UPDATE saved_filters SET group_name = '' WHERE project_id = ? AND group_name = ?`), project, name); err != nil {
+		return s.internalQ(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return s.internalQ(err)
+	}
+	return nil
+}
+
+func b2iSettings(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// --- export / import -------------------------------------------------------------
+
+// SettingsSchemaVersion is the one doc shape this build understands;
+// imports refuse anything else (alpha honesty: no cross-version ceremony).
+const SettingsSchemaVersion = 1
+
+// VarExport is one template var in an export doc (both project and global
+// scopes use the shape).
+type VarExport struct {
+	Name        string `json:"name"`
+	Value       string `json:"value"`
+	Description string `json:"description,omitempty"`
+}
+
+// SettingsExportDoc is the one schema-versioned JSON document per plane.
+// Sections a plane does not carry stay absent (omitempty) — the import
+// refuses unknown top-level keys, known-absent stays known-absent.
+type SettingsExportDoc struct {
+	SchemaVersion      int                                `json:"schema_version"`
+	Plane              string                             `json:"plane"` // project | global | user
+	Project            string                             `json:"project,omitempty"`
+	Settings           map[string]json.RawMessage         `json:"settings,omitempty"`
+	LabelKinds         []model.LabelKind                  `json:"label_kinds,omitempty"`
+	FilterGroups       []FilterGroup                      `json:"filter_groups,omitempty"`
+	Vars               []VarExport                        `json:"vars,omitempty"`
+	RequirementsConfig *model.RequirementExtractionConfig `json:"requirements_config,omitempty"`
+	MetricsSettings    *metrics.Config                    `json:"metrics_settings,omitempty"`
+}
+
+// ImportChange is one previewed difference: what an import would change.
+type ImportChange struct {
+	Section string `json:"section"` // settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings
+	Key     string `json:"key,omitempty"`
+	Op      string `json:"op"` // add | update
+	Before  any    `json:"before,omitempty"`
+	After   any    `json:"after,omitempty"`
+}
+
+// ImportDiff is the preview (and, after apply, the receipt): the changes,
+// per-section counts (kept included — "what stays"), and warnings for
+// entries the import refuses (locked names, secret shapes).
+type ImportDiff struct {
+	Plane    string         `json:"plane"`
+	Apply    bool           `json:"apply"`
+	Changes  []ImportChange `json:"changes"`
+	Counts   map[string]int `json:"counts"` // "<section>.add" | ".update" | ".keep"
+	Warnings []string       `json:"warnings,omitempty"`
+}
+
+func (d *ImportDiff) count(section, op string) {
+	if d.Counts == nil {
+		d.Counts = map[string]int{}
+	}
+	d.Counts[section+"."+op]++
+}
+
+// ParseSettingsDoc decodes and strictly validates an import document:
+// schema_version must match this build, the plane must match the endpoint,
+// and unknown top-level keys are refused by name (alpha honesty).
+func ParseSettingsDoc(raw []byte, wantPlane string) (*SettingsExportDoc, error) {
+	if len(raw) > 1<<20 {
+		return nil, fmt.Errorf("document exceeds 1 MiB")
+	}
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return nil, fmt.Errorf("not a JSON document: %v", err)
+	}
+	known := map[string]bool{"schema_version": true, "plane": true, "project": true,
+		"settings": true, "label_kinds": true, "filter_groups": true, "vars": true,
+		"requirements_config": true, "metrics_settings": true}
+	var unknown []string
+	for k := range probe {
+		if !known[k] {
+			unknown = append(unknown, k)
+		}
+	}
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		return nil, fmt.Errorf("unknown document keys %s (schema_version %d knows: %s)",
+			strings.Join(unknown, ", "), SettingsSchemaVersion,
+			"settings, label_kinds, filter_groups, vars, requirements_config, metrics_settings")
+	}
+	var doc SettingsExportDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("malformed document: %v", err)
+	}
+	if doc.SchemaVersion != SettingsSchemaVersion {
+		return nil, fmt.Errorf("schema_version %d not supported (this build understands %d only)",
+			doc.SchemaVersion, SettingsSchemaVersion)
+	}
+	if doc.Plane != wantPlane {
+		return nil, fmt.Errorf("plane %q does not match this endpoint (%s)", doc.Plane, wantPlane)
+	}
+	return &doc, nil
+}
+
+// equalJSON compares two JSON values structurally (whitespace-insensitive).
+func equalJSON(a, b json.RawMessage) bool {
+	var va, vb any
+	if json.Unmarshal(a, &va) != nil || json.Unmarshal(b, &vb) != nil {
+		return false
+	}
+	return jsonEqualValue(va, vb)
+}
+
+func jsonEqualValue(a, b any) bool {
+	ab, _ := json.Marshal(a)
+	bb, _ := json.Marshal(b)
+	return string(ab) == string(bb)
+}
+
+// ExportProject builds the project-plane document: every section this
+// build stores, current values, drafts included.
+func (s *Service) ExportProject(ctx context.Context, project string) (*SettingsExportDoc, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	doc := &SettingsExportDoc{SchemaVersion: SettingsSchemaVersion, Plane: "project", Project: project}
+	doc.Settings = map[string]json.RawMessage{}
+	for _, e := range mustEntries(s.ListProjectSettings(ctx, project)) {
+		doc.Settings[e.Key] = e.Value
+	}
+	if len(doc.Settings) == 0 {
+		doc.Settings = nil
+	}
+	kinds, aerr := s.ListLabelKinds(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	// Only stored rows export (defaults are code-level, they reappear on
+	// any install; drafts DO export — they are data).
+	doc.LabelKinds = []model.LabelKind{}
+	for _, k := range kinds {
+		if k.Status != model.LabelKindDefault {
+			doc.LabelKinds = append(doc.LabelKinds, k)
+		}
+	}
+	if len(doc.LabelKinds) == 0 {
+		doc.LabelKinds = nil
+	}
+	groups, aerr := s.ListFilterGroups(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	doc.FilterGroups = groups
+	if len(doc.FilterGroups) == 0 {
+		doc.FilterGroups = nil
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT name, value, COALESCE(description,'') FROM project_vars WHERE project_id = ? ORDER BY name`), project)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var v VarExport
+		if err := rows.Scan(&v.Name, &v.Value, &v.Description); err != nil {
+			return nil, s.internalQ(err)
+		}
+		doc.Vars = append(doc.Vars, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	if cfg, aerr := s.GetRequirementConfig(ctx, project); aerr != nil {
+		return nil, aerr
+	} else {
+		stored := cfg
+		doc.RequirementsConfig = &stored
+	}
+	if mode, dims, ok, err := s.readMetricsConfig(ctx, project); err != nil {
+		return nil, s.internalQ(err)
+	} else if ok {
+		doc.MetricsSettings = &metrics.Config{Mode: metrics.Mode(mode), Dims: dims}
+	}
+	return doc, nil
+}
+
+// readMetricsConfig reads a project's metrics_config row (present flag;
+// absent = not in the doc).
+func (s *Service) readMetricsConfig(ctx context.Context, project string) (mode string, dims []metrics.DimRule, ok bool, err error) {
+	var dimsJSON string
+	err = s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT mode, dims_json FROM metrics_config WHERE project_id = ?`), project).Scan(&mode, &dimsJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, false, nil
+	}
+	if err != nil {
+		return "", nil, false, err
+	}
+	if dimsJSON != "" && dimsJSON != "[]" {
+		if err := json.Unmarshal([]byte(dimsJSON), &dims); err != nil {
+			return "", nil, false, err
+		}
+	}
+	return mode, dims, true, nil
+}
+
+// varNameRe matches the config package's variable-name grammar.
+var varNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// ImportProject previews (apply=false) or applies (apply=true) a
+// project-plane document. Import is UPSERT-BY-KEY per section: rows and
+// keys absent from the doc are left untouched (no destructive deletes —
+// alpha honesty); the preview states every add/update and the kept counts.
+func (s *Service) ImportProject(ctx context.Context, project, actor string,
+	doc *SettingsExportDoc, apply bool) (*ImportDiff, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	diff := &ImportDiff{Plane: "project", Apply: apply, Changes: []ImportChange{}, Counts: map[string]int{}}
+
+	// --- validate everything BEFORE any write (all-or-nothing preview) ---
+	if doc.Settings != nil {
+		if aerr := validateKV(doc.Settings); aerr != nil {
+			return nil, aerr
+		}
+	}
+	// Normalize kind + status IN PLACE so the diff and the apply write the
+	// same values. A blank status defaults to confirmed (operator-imported);
+	// unknown junk is refused with 400 here instead of tripping the status
+	// CHECK constraint at insert time (which would surface as a 500).
+	for i := range doc.LabelKinds {
+		kind := strings.TrimSpace(doc.LabelKinds[i].Kind)
+		if !model.ValidLabelKind(kind) {
+			return nil, badReq("bad-label-kind", "label_kinds: invalid kind %q", doc.LabelKinds[i].Kind)
+		}
+		doc.LabelKinds[i].Kind = kind
+		switch strings.TrimSpace(doc.LabelKinds[i].Status) {
+		case "":
+			doc.LabelKinds[i].Status = model.LabelKindConfirmed
+		case model.LabelKindDraft, model.LabelKindConfirmed:
+			doc.LabelKinds[i].Status = strings.TrimSpace(doc.LabelKinds[i].Status)
+		case model.LabelKindDefault:
+			if !model.DefaultLabelKindSet(kind) {
+				return nil, badReq("bad-label-kind", "label_kinds: %q is not a default kind", kind)
+			}
+			doc.LabelKinds[i].Status = model.LabelKindDefault
+		default:
+			return nil, badReq("bad-label-kind",
+				"label_kinds: %q has status %q (want draft|confirmed)", kind, doc.LabelKinds[i].Status)
+		}
+	}
+	for _, g := range doc.FilterGroups {
+		if aerr := validateFilterGroupName(g.Name); aerr != nil {
+			return nil, aerr
+		}
+	}
+	seenGroup := map[string]bool{}
+	for _, g := range doc.FilterGroups {
+		if seenGroup[g.Name] {
+			return nil, badReq("bad-import-doc", "filter_groups: %q listed twice", g.Name)
+		}
+		seenGroup[g.Name] = true
+	}
+	seenVar := map[string]bool{}
+	for _, v := range doc.Vars {
+		if !varNameRe.MatchString(v.Name) {
+			return nil, badReq("bad-var-name", "vars: invalid name %q", v.Name)
+		}
+		if seenVar[v.Name] {
+			return nil, badReq("bad-import-doc", "vars: %q listed twice", v.Name)
+		}
+		seenVar[v.Name] = true
+	}
+	if doc.RequirementsConfig != nil {
+		if _, aerr := normalizeReqConfig(*doc.RequirementsConfig); aerr != nil {
+			return nil, aerr
+		}
+	}
+	if doc.MetricsSettings != nil {
+		if err := doc.MetricsSettings.Validate(); err != nil {
+			return nil, badReq("bad-metrics-settings", "metrics_settings: %v", err)
+		}
+	}
+
+	// --- diff against current state ---
+	current := map[string]json.RawMessage{}
+	for _, e := range mustEntries(s.ListProjectSettings(ctx, project)) {
+		current[e.Key] = e.Value
+	}
+	for k, v := range doc.Settings {
+		switch cur, ok := current[k]; {
+		case !ok:
+			diff.Changes = append(diff.Changes, ImportChange{Section: "settings", Key: k, Op: "add", After: v})
+			diff.count("settings", "add")
+		case !equalJSON(cur, v):
+			diff.Changes = append(diff.Changes, ImportChange{Section: "settings", Key: k, Op: "update", Before: cur, After: v})
+			diff.count("settings", "update")
+		default:
+			diff.count("settings", "keep")
+		}
+	}
+	currentKinds := map[string]model.LabelKind{}
+	if kinds, aerr := s.ListLabelKinds(ctx, project); aerr == nil {
+		for _, k := range kinds {
+			if k.Status != model.LabelKindDefault {
+				currentKinds[k.Kind] = k
+			}
+		}
+	}
+	for _, k := range doc.LabelKinds {
+		kind := strings.TrimSpace(k.Kind)
+		k.Kind = kind
+		switch cur, ok := currentKinds[kind]; {
+		case !ok:
+			diff.Changes = append(diff.Changes, ImportChange{Section: "label_kinds", Key: kind, Op: "add", After: k})
+			diff.count("label_kinds", "add")
+		case !labelKindEqual(cur, k):
+			diff.Changes = append(diff.Changes, ImportChange{Section: "label_kinds", Key: kind, Op: "update", Before: cur, After: k})
+			diff.count("label_kinds", "update")
+		default:
+			diff.count("label_kinds", "keep")
+		}
+	}
+	currentGroups := map[string]FilterGroup{}
+	for _, g := range mustGroups(s.ListFilterGroups(ctx, project)) {
+		currentGroups[g.Name] = g
+	}
+	for _, g := range doc.FilterGroups {
+		name := strings.TrimSpace(g.Name)
+		switch cur, ok := currentGroups[name]; {
+		case !ok:
+			diff.Changes = append(diff.Changes, ImportChange{Section: "filter_groups", Key: name, Op: "add", After: g})
+			diff.count("filter_groups", "add")
+		case cur.Position != g.Position:
+			diff.Changes = append(diff.Changes, ImportChange{Section: "filter_groups", Key: name, Op: "update", Before: cur, After: g})
+			diff.count("filter_groups", "update")
+		default:
+			diff.count("filter_groups", "keep")
+		}
+	}
+	currentVars := map[string]VarExport{}
+	{
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+			`SELECT name, value, COALESCE(description,'') FROM project_vars WHERE project_id = ?`), project)
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		for rows.Next() {
+			var v VarExport
+			if rows.Scan(&v.Name, &v.Value, &v.Description) == nil {
+				currentVars[v.Name] = v
+			}
+		}
+		_ = rows.Close()
+	}
+	for _, v := range doc.Vars {
+		switch cur, ok := currentVars[v.Name]; {
+		case !ok:
+			diff.Changes = append(diff.Changes, ImportChange{Section: "vars", Key: v.Name, Op: "add", After: v})
+			diff.count("vars", "add")
+		case cur.Value != v.Value || cur.Description != v.Description:
+			diff.Changes = append(diff.Changes, ImportChange{Section: "vars", Key: v.Name, Op: "update", Before: cur, After: v})
+			diff.count("vars", "update")
+		default:
+			diff.count("vars", "keep")
+		}
+	}
+	if cfg, aerr := s.GetRequirementConfig(ctx, project); aerr != nil {
+		return nil, aerr
+	} else if doc.RequirementsConfig != nil && !reqConfigEqual(cfg, *doc.RequirementsConfig) {
+		diff.Changes = append(diff.Changes, ImportChange{Section: "requirements_config", Op: "update",
+			Before: cfg, After: doc.RequirementsConfig})
+		diff.count("requirements_config", "update")
+	} else if doc.RequirementsConfig != nil {
+		diff.count("requirements_config", "keep")
+	}
+	if mode, dims, ok, err := s.readMetricsConfig(ctx, project); err != nil {
+		return nil, s.internalQ(err)
+	} else if doc.MetricsSettings != nil {
+		cur := metrics.Config{Mode: metrics.Mode(mode), Dims: dims}
+		if !ok {
+			diff.Changes = append(diff.Changes, ImportChange{Section: "metrics_settings", Op: "add", After: doc.MetricsSettings})
+			diff.count("metrics_settings", "add")
+		} else if cur.Mode != doc.MetricsSettings.Mode || !dimsEqual(cur.Dims, doc.MetricsSettings.Dims) {
+			diff.Changes = append(diff.Changes, ImportChange{Section: "metrics_settings", Op: "update",
+				Before: cur, After: doc.MetricsSettings})
+			diff.count("metrics_settings", "update")
+		} else {
+			diff.count("metrics_settings", "keep")
+		}
+	}
+
+	if !apply {
+		return diff, nil
+	}
+
+	// --- apply: ONE transaction, sections in a fixed order ---
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now().UnixMilli()
+	for k, v := range doc.Settings {
+		raw, _ := json.Marshal(v)
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(
+			`INSERT INTO project_settings (project_id, key, value, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)
+			 ON CONFLICT(project_id, key) DO UPDATE SET value = excluded.value,
+			 updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+			project, k, string(raw), now, actor); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	for _, k := range doc.LabelKinds {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+			INSERT INTO label_kinds (project_id, kind, display_name, position, use_tree, use_metadata,
+				use_facet, hidden, status, first_seen_at, updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(project_id, kind) DO UPDATE SET display_name = excluded.display_name,
+				position = excluded.position, use_tree = excluded.use_tree,
+				use_metadata = excluded.use_metadata, use_facet = excluded.use_facet,
+				hidden = excluded.hidden, status = excluded.status,
+				first_seen_at = CASE WHEN label_kinds.first_seen_at = 0 THEN excluded.first_seen_at
+				                     ELSE label_kinds.first_seen_at END,
+				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+			project, k.Kind, k.DisplayName, k.Position, b2iSettings(k.UseTree), b2iSettings(k.UseMetadata),
+			b2iSettings(k.UseFacet), b2iSettings(k.Hidden), k.Status, k.FirstSeenAt, now, actor); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	for _, g := range doc.FilterGroups {
+		name := strings.TrimSpace(g.Name)
+		var id string
+		err := tx.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT id FROM filter_groups WHERE project_id = ? AND name = ?`), project, name).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			id = ids.New()
+			if _, err := tx.ExecContext(ctx, s.db.Rebind(
+				`INSERT INTO filter_groups (id, project_id, name, position, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?)`), id, project, name, g.Position, now, now); err != nil {
+				return nil, s.internalQ(err)
+			}
+			continue
+		}
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(
+			`UPDATE filter_groups SET position = ?, updated_at = ? WHERE id = ? AND project_id = ?`),
+			g.Position, now, id, project); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	for _, v := range doc.Vars {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(
+			`INSERT INTO project_vars (project_id, name, value, description, updated_at, updated_by)
+			 VALUES (?, ?, ?, ?, ?, ?)
+			 ON CONFLICT(project_id, name) DO UPDATE SET value = excluded.value,
+			 description = excluded.description, updated_at = excluded.updated_at,
+			 updated_by = excluded.updated_by`),
+			project, v.Name, v.Value, v.Description, now, actor); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	if doc.RequirementsConfig != nil {
+		// Store the NORMALIZED (trimmed) config, matching the PUT path —
+		// validation above already proved it normalizes; discarding the
+		// trimmed return would persist raw, untrimmed values the API never
+		// would. (aerr can't fire here; the pre-write pass already ran.)
+		cfg, aerr := normalizeReqConfig(*doc.RequirementsConfig)
+		if aerr != nil {
+			return nil, aerr
+		}
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+			INSERT INTO requirement_config (project_id, label_name, link_type, key_pattern, url_template, updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (project_id) DO UPDATE SET label_name = excluded.label_name,
+				link_type = excluded.link_type, key_pattern = excluded.key_pattern,
+				url_template = excluded.url_template, updated_at = excluded.updated_at,
+				updated_by = excluded.updated_by`),
+			project, cfg.LabelName, cfg.LinkType, cfg.KeyPattern, cfg.URLTemplate, now, actor); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	if doc.MetricsSettings != nil {
+		dimsJSON := "[]"
+		if len(doc.MetricsSettings.Dims) > 0 {
+			raw, _ := json.Marshal(doc.MetricsSettings.Dims)
+			dimsJSON = string(raw)
+		}
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(
+			`INSERT INTO metrics_config (project_id, mode, dims_json, updated_at)
+			 VALUES (?, ?, ?, ?)
+			 ON CONFLICT (project_id) DO UPDATE SET mode = excluded.mode,
+			 dims_json = excluded.dims_json, updated_at = excluded.updated_at`),
+			project, string(doc.MetricsSettings.Mode), dimsJSON, now); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return diff, nil
+}
+
+// ExportUser builds the user-plane document (own prefs only — self export).
+func (s *Service) ExportUser(ctx context.Context, principal string) (*SettingsExportDoc, error) {
+	doc := &SettingsExportDoc{SchemaVersion: SettingsSchemaVersion, Plane: "user", Settings: map[string]json.RawMessage{}}
+	for _, e := range mustEntries(s.ListUserPrefs(ctx, principal)) {
+		doc.Settings[e.Key] = e.Value
+	}
+	if len(doc.Settings) == 0 {
+		doc.Settings = nil
+	}
+	return doc, nil
+}
+
+// ImportUser previews/applies a user-plane document onto the CALLER's own
+// prefs (upsert-by-key, no deletes).
+func (s *Service) ImportUser(ctx context.Context, principal string,
+	doc *SettingsExportDoc, apply bool) (*ImportDiff, *ingest.APIError) {
+	if doc.Settings != nil {
+		if aerr := validateKV(doc.Settings); aerr != nil {
+			return nil, aerr
+		}
+	}
+	diff := &ImportDiff{Plane: "user", Apply: apply, Changes: []ImportChange{}, Counts: map[string]int{}}
+	current := map[string]json.RawMessage{}
+	for _, e := range mustEntries(s.ListUserPrefs(ctx, principal)) {
+		current[e.Key] = e.Value
+	}
+	for k, v := range doc.Settings {
+		switch cur, ok := current[k]; {
+		case !ok:
+			diff.Changes = append(diff.Changes, ImportChange{Section: "settings", Key: k, Op: "add", After: v})
+			diff.count("settings", "add")
+		case !equalJSON(cur, v):
+			diff.Changes = append(diff.Changes, ImportChange{Section: "settings", Key: k, Op: "update", Before: cur, After: v})
+			diff.count("settings", "update")
+		default:
+			diff.count("settings", "keep")
+		}
+	}
+	if !apply {
+		return diff, nil
+	}
+	if aerr := s.SetUserPrefs(ctx, principal, doc.Settings); aerr != nil {
+		return nil, aerr
+	}
+	return diff, nil
+}
+
+// --- import helpers --------------------------------------------------------------
+
+func labelKindEqual(a, b model.LabelKind) bool {
+	return a.Kind == b.Kind && a.DisplayName == b.DisplayName && a.Position == b.Position &&
+		a.UseTree == b.UseTree && a.UseMetadata == b.UseMetadata && a.UseFacet == b.UseFacet &&
+		a.Hidden == b.Hidden && a.Status == b.Status
+}
+
+func reqConfigEqual(a, b model.RequirementExtractionConfig) bool {
+	return a.LabelName == b.LabelName && a.LinkType == b.LinkType &&
+		a.KeyPattern == b.KeyPattern && a.URLTemplate == b.URLTemplate
+}
+
+func dimsEqual(a, b []metrics.DimRule) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func mustGroups(groups []FilterGroup, _ *ingest.APIError) []FilterGroup {
+	return groups
+}

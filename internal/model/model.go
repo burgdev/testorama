@@ -171,6 +171,105 @@ type Label struct {
 	Value string `json:"value"`
 }
 
+// --- label-kind registry (add-project-properties) -----------------------------
+
+// Label-kind registry statuses. 'default' rows materialize a code-level
+// default kind with operator edits; 'draft' rows are ingest-discovered
+// kinds (hidden from facets and group_by options until confirmed — noise
+// control); 'confirmed' rows are operator-approved.
+const (
+	LabelKindDefault   = "default"
+	LabelKindDraft     = "draft"
+	LabelKindConfirmed = "confirmed"
+)
+
+// ReportSettings is the per-project report view configuration
+// (add-report-settings): the default group_by driving the test-selection
+// hierarchy in the run/report views (per-view override always wins).
+type ReportSettings struct {
+	ProjectID      string `json:"projectId"`
+	DefaultGroupBy string `json:"defaultGroupBy"`
+	UpdatedAt      int64  `json:"updatedAt"`
+	UpdatedBy      string `json:"updatedBy"`
+}
+
+// LabelKind is one registry entry: how a label KIND surfaces in the UI —
+// a tree group_by option, a metadata column, a filter facet — plus its
+// display name and order. Toggles are independent; hidden covers all
+// three surfaces at once (the kill switch).
+type LabelKind struct {
+	Kind        string `json:"kind"`
+	DisplayName string `json:"displayName,omitempty"` // "" = the kind itself
+	Position    int    `json:"position"`
+	UseTree     bool   `json:"useTree"`
+	UseMetadata bool   `json:"useMetadata"`
+	UseFacet    bool   `json:"useFacet"`
+	Hidden      bool   `json:"hidden"`
+	Status      string `json:"status"`                // default | draft | confirmed
+	FirstSeenAt int64  `json:"firstSeenAt,omitempty"` // drafts: discovery time
+}
+
+// defaultLabelKinds is the canonical preseeded registry: the Allure
+// behavior/suite/package vocabulary (tree-groupable) plus the common
+// metadata kinds. Position is the list index — stable ordering without
+// seeding rows.
+var defaultLabelKinds = []LabelKind{
+	{Kind: "parentSuite", UseTree: true, UseMetadata: true, UseFacet: true},
+	{Kind: "suite", UseTree: true, UseMetadata: true, UseFacet: true},
+	{Kind: "subSuite", UseTree: true, UseMetadata: true, UseFacet: true},
+	{Kind: "epic", UseTree: true, UseMetadata: true, UseFacet: true},
+	{Kind: "feature", UseTree: true, UseMetadata: true, UseFacet: true},
+	{Kind: "story", UseTree: true, UseMetadata: true, UseFacet: true},
+	{Kind: "package", UseTree: true, UseMetadata: true, UseFacet: true},
+	{Kind: "severity", UseMetadata: true, UseFacet: true},
+	{Kind: "owner", UseMetadata: true, UseFacet: true},
+	{Kind: "tag", UseMetadata: true, UseFacet: true},
+	{Kind: "lead", UseMetadata: true, UseFacet: true},
+	{Kind: "testType", UseMetadata: true, UseFacet: true},
+	{Kind: "language", UseMetadata: true, UseFacet: false},
+	{Kind: "framework", UseMetadata: true, UseFacet: false},
+	{Kind: "host", UseMetadata: true, UseFacet: true},
+	{Kind: "thread", UseMetadata: true, UseFacet: true},
+	{Kind: "requirement", UseMetadata: true, UseFacet: true},
+}
+
+// DefaultLabelKinds returns the preseeded registry with positions set
+// (the list order). Callers must not mutate the shared slice.
+func DefaultLabelKinds() []LabelKind {
+	out := make([]LabelKind, len(defaultLabelKinds))
+	copy(out, defaultLabelKinds)
+	for i := range out {
+		out[i].Position = i
+		out[i].Status = LabelKindDefault
+	}
+	return out
+}
+
+// DefaultLabelKindSet answers whether kind is in the preseeded registry.
+func DefaultLabelKindSet(kind string) bool {
+	for _, k := range defaultLabelKinds {
+		if k.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidLabelKind guards the kind shape (same identifier rules the tree's
+// flexible group_by already tolerates, plus a length bound).
+func ValidLabelKind(kind string) bool {
+	if kind == "" || len(kind) > 128 {
+		return false
+	}
+	for _, c := range kind {
+		if !(c == '-' || c == '_' || c == '.' || (c >= 'a' && c <= 'z') ||
+			(c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+			return false
+		}
+	}
+	return true
+}
+
 // Param is a parameterized-test input on a result.
 type Param struct {
 	Name     string `json:"name"`
@@ -340,6 +439,10 @@ type RequirementExtractionConfig struct {
 	KeyPattern  string `json:"key_pattern"` // regex; g1 if groups else whole match ("" = whole value)
 	URLTemplate string `json:"url_template"`
 }
+
+// ReportSettings is the per-project report view configuration (the
+// settings plane's report domain): the default group_by driving the
+// test-selection hierarchy everywhere (tree sidebar, nav column).
 
 // DefaultRequirementExtractionConfig is the zero-config surface: the
 // label kind and link type named "requirement" extract as requirements

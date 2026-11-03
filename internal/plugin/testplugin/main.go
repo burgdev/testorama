@@ -46,6 +46,8 @@ func main() {
 	if label == "" {
 		label = "testplugin"
 	}
+	eventLog := os.Getenv("TESTPLUGIN_EVENTLOG")
+	refuseEvents := os.Getenv("TESTPLUGIN_REFUSE") == "1"
 	if mode == "exit" {
 		os.Exit(3)
 	}
@@ -55,6 +57,9 @@ func main() {
 		}
 	}
 	caps := []string{"transform", "import-format", "issue-template", "request-event"}
+	if os.Getenv("TESTPLUGIN_EVENTS") == "1" {
+		caps = append(caps, "events")
+	}
 	api := "1.0.0"
 	if mode == "wrongapi" {
 		api = "2.0.0"
@@ -191,6 +196,25 @@ func main() {
 				"mutations": []map[string]any{{"op": "label.add", "value": "triaged-by-plugin"}},
 				"reason":    "testplugin suggestion",
 			})
+		case "event.deliver":
+			// Events lane (add-notifications): record the pushed event to the
+			// sink file (test assertions read it), then ack. TESTPLUGIN_REFUSE
+			// answers a terminal channel refusal instead; hang swallows the
+			// call so the dispatcher's bounded-wait/drop path is exercisable.
+			if mode == "hang" {
+				continue
+			}
+			if eventLog != "" {
+				if f, err := os.OpenFile(eventLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+					_, _ = f.Write(append(req.Params, '\n'))
+					_ = f.Close()
+				}
+			}
+			if refuseEvents {
+				respond(out, req.ID, map[string]any{"accepted": false, "detail": "testplugin channel refusal"})
+				break
+			}
+			respond(out, req.ID, map[string]any{"accepted": true})
 		default:
 			rpcError(out, req.ID, -32601, "method not found: "+req.Method)
 		}

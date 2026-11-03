@@ -49,6 +49,7 @@ func apiRoutes() []apiRoute {
 	admin := []string{"admin"}
 	triage := []string{"triage"}
 	reqtags := []string{"requirements"}
+	settags := []string{"settings"}
 	return []apiRoute{
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns", Summary: "Create a testRun (external_ref required; idempotent re-create answers 200)",
 			Tags: ingest, BodyRef: "TestRunCreate", RespRef: "TestRun", Status: 201},
@@ -193,6 +194,50 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/prefill", Summary: "Render a prefill link (title/body/url with test/defect/testrun/props namespaces; marker injected for defects)",
 			Tags: triage, RespRef: "Prefill",
 			Query: []apiParam{{"template", "links.yaml entry name (required)"}, {"defect", "defect id when the template has defect scope"}, {"testrun", "test run id (default: the case's latest)"}}},
+
+		// settings planes & project properties (add-project-properties, backend slice)
+		{Method: "GET", Path: "/api/v1/projects/{project}/settings", Summary: "Project-plane settings KV (properties: default_group_by, theme/density defaults, …)", Tags: settags, RespRef: "SettingEntryList"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/settings", Summary: "Merge project settings keys (validated shapes for the overlapping keys; deletion is the DELETE route)", Tags: settags, BodyRef: "SettingsSet", RespRef: "SettingEntryList"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/settings/{key}", Summary: "Remove one project settings key", Tags: settags, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/settings/label-kinds", Summary: "Label-kind registry: preseeded defaults merged with stored rows (drafts from ingest discovery included)", Tags: settags, RespRef: "LabelKindList"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/settings/label-kinds/{kind}", Summary: "Upsert one registry entry (display name, order, usage toggles; confirm a draft with status=confirmed)", Tags: settags, BodyRef: "LabelKindBody", RespRef: "LabelKind"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/settings/label-kinds/{kind}", Summary: "Remove one registry entry (default kinds fall back to their built-in values)", Tags: settags, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/settings/filter-groups", Summary: "Saved-filter groups (ordered)", Tags: settags, RespRef: "FilterGroupList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/settings/filter-groups", Summary: "Create a filter group", Tags: settags, BodyRef: "FilterGroupBody", RespRef: "FilterGroup", Status: 201},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/settings/filter-groups/{id}", Summary: "Rename / reorder a group (rename follows the saved filters carrying it)", Tags: settags, BodyRef: "FilterGroupBody", RespRef: "FilterGroup"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/settings/filter-groups/{id}", Summary: "Delete a group (its filters keep existing, ungrouped)", Tags: settags, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/settings/effective", Summary: "Effective settings for the caller: user > project > global > built-in, every value stating its source", Tags: settags, RespRef: "EffectiveSettings"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/settings/export", Summary: "Project-plane export: one schema-versioned JSON document (settings, label kinds, filter groups, vars, requirements + metrics config)", Tags: settags, RespRef: "SettingsDoc"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/settings/import", Summary: "Import a project-plane document: apply=false previews the diff, apply=true applies (upsert-by-key, never deletes; unknown shapes refused)", Tags: settags, BodyRef: "ImportBody", RespRef: "ImportDiff"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/results/group-by", Summary: "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)", Tags: query, RespRef: "GroupByOptions"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/config/vars", Summary: "Project template variables: project rows, global fallback rows, and the merged effective set", Tags: settags, RespRef: "ProjectVars"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/config/vars", Summary: "Upsert project template variables (global fallback applies at render; locked names refuse with 409)", Tags: settags, BodyRef: "VarsSet", RespRef: "ProjectVars"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/config/vars/{name}", Summary: "Delete a project template variable (renders fall back to the global scope)", Tags: settags, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/settings/export", Summary: "Global-plane export (admin): non-secret runtime settings + global template vars, one schema-versioned document", Tags: admin, RespRef: "SettingsDoc"},
+		{Method: "POST", Path: "/api/v1/settings/import", Summary: "Import a global-plane document (admin): preview diff or apply; secret-shaped and locked names are skipped with warnings", Tags: admin, BodyRef: "ImportBody", RespRef: "ImportDiff"},
+		{Method: "GET", Path: "/api/v1/me/prefs", Summary: "Own preferences (settings:self — the principal is the resource)", Tags: settags, RespRef: "SettingEntryList"},
+		{Method: "PUT", Path: "/api/v1/me/prefs", Summary: "Merge own preferences (default project, theme, density, table columns — server-side, per principal)", Tags: settags, BodyRef: "SettingsSet", RespRef: "SettingEntryList"},
+		{Method: "DELETE", Path: "/api/v1/me/prefs/{key}", Summary: "Remove one own preference", Tags: settags, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/me/prefs/export", Summary: "Own-preferences export document", Tags: settags, RespRef: "SettingsDoc"},
+		{Method: "POST", Path: "/api/v1/me/prefs/import", Summary: "Import own preferences (preview or apply — same document shape)", Tags: settags, BodyRef: "ImportBody", RespRef: "ImportDiff"},
+
+		// notification subscriptions (add-notifications): the self plane is
+		// notify:self semantics (KindSelf — the principal is the resource);
+		// the admin manage plane needs explicit notify:read / notify:write
+		// keys (read:* never unlocks it — subscriptions carry other
+		// people's addresses).
+		{Method: "GET", Path: "/api/v1/me/notifications", Summary: "Own subscriptions (notify:self — the principal is the resource)", Tags: []string{"notifications"}, RespRef: "NotificationSubscriptionList"},
+		{Method: "POST", Path: "/api/v1/me/notifications", Summary: "Create a subscription for yourself (audience is forced to user:<me>; eventType, channel required)", Tags: []string{"notifications"}, BodyRef: "NotificationSubscriptionBody", RespRef: "NotificationSubscription", Status: 201},
+		{Method: "GET", Path: "/api/v1/me/notifications/channels", Summary: "Available channel plugins (running events-capable plugins and the event types each subscribes to)", Tags: []string{"notifications"}, RespRef: "NotificationChannelList"},
+		{Method: "GET", Path: "/api/v1/me/notifications/{id}", Summary: "One own subscription (foreign rows 404)", Tags: []string{"notifications"}, RespRef: "NotificationSubscription"},
+		{Method: "PUT", Path: "/api/v1/me/notifications/{id}", Summary: "Update an own subscription (partial body; the audience stays user:<me>)", Tags: []string{"notifications"}, BodyRef: "NotificationSubscriptionBody", RespRef: "NotificationSubscription"},
+		{Method: "DELETE", Path: "/api/v1/me/notifications/{id}", Summary: "Delete an own subscription", Tags: []string{"notifications"}, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/notifications", Summary: "Admin: every subscription (optional ?audience= filter; notify:read — read:* never unlocks this)", Tags: []string{"notifications"}, RespRef: "NotificationSubscriptionList",
+			Query: []apiParam{{"audience", "exact audience filter (user:<id> | group:<name> | project:<id>)"}}},
+		{Method: "POST", Path: "/api/v1/notifications", Summary: "Admin: create a subscription for any audience (notify:write)", Tags: []string{"notifications"}, BodyRef: "NotificationSubscriptionBody", RespRef: "NotificationSubscription", Status: 201},
+		{Method: "GET", Path: "/api/v1/notifications/{id}", Summary: "Admin: one subscription (notify:read)", Tags: []string{"notifications"}, RespRef: "NotificationSubscription"},
+		{Method: "PUT", Path: "/api/v1/notifications/{id}", Summary: "Admin: update a subscription — mute, redirect, re-scope (notify:write)", Tags: []string{"notifications"}, BodyRef: "NotificationSubscriptionBody", RespRef: "NotificationSubscription"},
+		{Method: "DELETE", Path: "/api/v1/notifications/{id}", Summary: "Admin: delete a subscription (notify:write)", Tags: []string{"notifications"}, NoBody: true, Status: 204},
 
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/attachments/upload", Summary: "tus creation (+creation-with-upload): Upload-Length/Tus-Resumable/Upload-Metadata (filename, mime, sha256, resultfile); Location answers the mount-relative upload URL — the whole tus 1.0.0 protocol (creation, HEAD/PATCH/DELETE resume, OPTIONS discovery) lives under this mount",
 			Tags: []string{"uploads"}, Binary: true, NoBody: true, Status: 201,
@@ -598,6 +643,42 @@ func buildSchemas() map[string]any {
 		"PluginTokenVerify": obj("Verify body", map[string]any{
 			"token": str("torp_… to resolve"),
 		}, "token"),
+		"NotificationSubscription": obj("One notification routing rule (add-notifications): who wants which events, to which channel plugin, filtered + batched", map[string]any{
+			"id":         str("subscription id"),
+			"audience":   str("user:<id> | group:<name> | project:<id>"),
+			"projectId":  str("project scope ('' = all projects)"),
+			"eventType":  str("testrun.finished | defect.created | defect.updated | defect.state_changed | * (all)"),
+			"channel":    str("channel plugin id (e.g. testorama.email)"),
+			"recipient":  str("channel address the plugin interprets (e.g. an email address); control characters and whitespace are refused (injection gate)"),
+			"predicate":  str("one comparison 'field op value' over the event payload (field resolves into the counters sub-map); '' = match all — e.g. 'verdict != passed', 'newFails > 0'"),
+			"digest":     str("immediate | per-run (flush when the run finishes; run-less events flush next pass) | daily (one notification per subscription per day)"),
+			"quietStart": num("quiet-hours start, minutes since local midnight (-1 = none)"),
+			"quietEnd":   num("quiet-hours end (exclusive); a window may wrap midnight"),
+			"muted":      boo("muted subscriptions match nothing (skipped + audited)"),
+			"createdBy":  str("creator principal"),
+			"createdAt":  num("epoch ms"), "updatedAt": num("epoch ms"),
+		}),
+		"NotificationSubscriptionList": obj("", map[string]any{
+			"data": arr(ref("NotificationSubscription")),
+		}),
+		"NotificationSubscriptionBody": obj("Create/update body (all fields optional on update; create needs eventType + channel, and audience on the admin plane)", map[string]any{
+			"audience":   str("user:<id> | group:<name> | project:<id> (admin plane; forced to user:<me> on the self plane)"),
+			"projectId":  str("project scope; '' = all projects"),
+			"eventType":  str("subscribable event type or *"),
+			"channel":    str("channel plugin id"),
+			"recipient":  str("channel address"),
+			"predicate":  str("field op value ('' = match all)"),
+			"digest":     str("immediate | per-run | daily (default immediate)"),
+			"quietStart": num("minutes since local midnight; -1 = none"),
+			"quietEnd":   num("minutes since local midnight; -1 = none"),
+			"muted":      boo("mute without deleting"),
+		}),
+		"NotificationChannelList": obj("Available channels: running events-capable plugins", map[string]any{
+			"data": arr(obj("", map[string]any{
+				"id":            str("channel plugin id"),
+				"subscriptions": arr(str("subscribable event type")),
+			})),
+		}),
 		"PluginVerified": obj("Verification result", map[string]any{
 			"id": str("bound plugin id"), "scopes": arr(str("granted scopes")), "issued_at": str("RFC3339"),
 		}),
@@ -762,12 +843,73 @@ func buildSchemas() map[string]any {
 		"FilterBody": obj("", map[string]any{
 			"name": str("filter name"), "filter": str("RSQL expression"),
 			"description": str(""), "favorite": boo(""),
+			"group":      str("filter group name (optional; groups managed on the settings surface)"),
+			"groupOrder": num("order within the group"),
 		}, "name"),
 		"SavedFilter": obj("", map[string]any{
 			"id": str(""), "projectId": str(""), "name": str(""), "filter": str(""),
-			"description": str(""), "favorite": boo(""), "createdAt": num(""), "updatedAt": num(""),
+			"description": str(""), "favorite": boo(""), "group": str(""), "groupOrder": num(""),
+			"createdAt": num(""), "updatedAt": num(""),
 		}),
 		"FilterList": obj("", map[string]any{"data": arr(ref("SavedFilter"))}),
+		"SettingEntryList": obj("", map[string]any{"data": arr(obj("", map[string]any{
+			"key": str(""), "value": map[string]any{"type": "object", "description": "JSON value"},
+			"updatedAt": num(""), "updatedBy": str(""),
+		}))}),
+		"SettingsSet": obj("", map[string]any{
+			"values": obj("keys to upsert (JSON values); overlapping keys (theme, density, default_group_by, table_columns, default_project) are shape-validated", map[string]any{"type": "object"}),
+		}, "values"),
+		"LabelKind": obj("", map[string]any{
+			"kind": str("label kind (e.g. suite, epic, owner)"), "displayName": str("display name (empty = the kind)"),
+			"position": num("sort order"), "useTree": boo("offered as a tree group_by"), "useMetadata": boo("shown in metadata"),
+			"useFacet": boo("offered as a filter facet"), "hidden": boo("kill switch — hides every surface"),
+			"status": str("default | draft | confirmed"), "firstSeenAt": num("drafts: discovery time"),
+		}),
+		"LabelKindBody": obj("", map[string]any{
+			"displayName": str(""), "position": num(""), "useTree": boo(""), "useMetadata": boo(""),
+			"useFacet": boo(""), "hidden": boo(""),
+			"status": str("draft | confirmed — confirm an ingest-discovered kind with confirmed"),
+		}),
+		"LabelKindList": obj("", map[string]any{"data": arr(ref("LabelKind"))}),
+		"FilterGroup": obj("", map[string]any{
+			"id": str(""), "projectId": str(""), "name": str(""), "position": num(""),
+			"createdAt": num(""), "updatedAt": num(""),
+		}),
+		"FilterGroupBody": obj("", map[string]any{"name": str("group name"), "position": num("order")}),
+		"FilterGroupList": obj("", map[string]any{"data": arr(ref("FilterGroup"))}),
+		"EffectiveSettings": obj("", map[string]any{"data": arr(obj("", map[string]any{
+			"key": str(""), "value": map[string]any{"type": "object", "description": "JSON value (null when unset)"},
+			"source": str("user | project | global | default"),
+		}))}),
+		"GroupByOptions": obj("", map[string]any{"data": arr(obj("", map[string]any{
+			"key": str("group_by value"), "label": str("display label"), "source": str("builtin | label-kind"),
+		}))}),
+		"ProjectVars": obj("", map[string]any{"data": obj("", map[string]any{
+			"project":   arr(map[string]any{"type": "object", "description": "project-scope vars"}),
+			"global":    arr(map[string]any{"type": "object", "description": "global fallback vars"}),
+			"effective": arr(map[string]any{"type": "object", "description": "merged set (project over global, locked wins)"}),
+		})}),
+		"SettingsDoc": obj("Schema-versioned export document (plane: project | global | user)", map[string]any{
+			"schema_version": num("the one version this build understands; imports refuse others"),
+			"plane":          str("project | global | user"), "project": str("project-plane docs carry the project id"),
+			"settings":    obj("KV plane contents", map[string]any{"type": "object"}),
+			"label_kinds": arr(ref("LabelKind")), "filter_groups": arr(ref("FilterGroup")),
+			"vars":                arr(obj("", map[string]any{"name": str(""), "value": str(""), "description": str("")})),
+			"requirements_config": ref("RequirementConfig"), "metrics_settings": map[string]any{"type": "object"},
+		}),
+		"ImportBody": obj("", map[string]any{
+			"apply": boo("false (default) = preview the diff; true = apply"),
+			"doc":   obj("the export document (strictly validated; unknown shapes refused)", map[string]any{"type": "object"}),
+		}, "doc"),
+		"ImportDiff": obj("Preview (and, after apply, receipt) of an import", map[string]any{
+			"plane": str(""), "apply": boo(""),
+			"changes": arr(obj("", map[string]any{
+				"section": str("settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings"),
+				"key":     str(""), "op": str("add | update"), "before": map[string]any{"type": "object"}, "after": map[string]any{"type": "object"},
+			})),
+			"counts":   obj("per-section add/update/keep counts", map[string]any{"type": "object"}),
+			"warnings": arr(str("entries the import refused (locked, secret-shaped)")),
+		}),
 		"ExportJob": obj("Async export job status", map[string]any{
 			"id": str("job id"), "status": str("running | done | failed"), "rows": num(""),
 			"error": str(""), "downloadUrl": str(""),

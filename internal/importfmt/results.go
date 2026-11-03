@@ -7,6 +7,7 @@ import (
 	"path"
 
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/metrics"
 )
 
 // AllureResultsFormat imports a raw allure-results directory — from a
@@ -101,6 +102,24 @@ func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emi
 			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: data}); aerr != nil {
 				return aerr
 			}
+		case metrics.IsPerfFileName(base):
+			// Allure 3 performance-metric files (add-perf-metrics): run-level
+			// measurements, emitted VERBATIM (name + bytes) so they land in
+			// the testRun's raw store — the metrics extractor parses them
+			// post-commit (strict per the doc, never fatal there). A perf
+			// file never gates the format: it rides whatever batch it lands
+			// in, counted separately from Ignored.
+			if em.Skip(fi.Path) {
+				return nil
+			}
+			data, err := loc.ReadFile(ctx, fi.Path, opts.MaxFileBytes)
+			if err != nil {
+				return err
+			}
+			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: data}); aerr != nil {
+				return aerr
+			}
+			rep.Perf++
 		case ingest.IsAllure2Attachment(base):
 			if em.Skip(fi.Path) {
 				return nil

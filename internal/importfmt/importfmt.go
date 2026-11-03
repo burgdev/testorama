@@ -93,6 +93,7 @@ type ImportReport struct {
 	Files              int                 `json:"files"`
 	Results            int                 `json:"results"`
 	Attachments        int                 `json:"attachments"`
+	Perf               int                 `json:"perf,omitempty"` // Allure 3 perf files (*-perf.json / performance.json), emitted verbatim for run-anchored metric extraction
 	SkippedAttachments []SkippedAttachment `json:"skipped_attachments,omitempty"`
 	Ignored            int                 `json:"ignored"` // present-but-unused files (history/, containers.json, …)
 	// Resumed counts files a resume journal skipped because their batch

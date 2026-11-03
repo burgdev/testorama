@@ -1,0 +1,18 @@
+id: testorama.email
+name: Email channel
+description: >
+  First-party email channel plugin (openspec: add-notifications). Renders
+  routed notifications (testrun finished with verdict + counters, defect
+  digests) and sends them over SMTP. Configuration rides a named
+  credential in plugins.yaml (the imports.yaml pattern — values never
+  appear in this manifest); the delivery address comes from each
+  subscription's recipient field.
+version: 1.0.0
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./email
+capabilities: [events]
+subscriptions:
+  - testrun.finished
+  - defect.created
+  - defect.updated
+  - defect.state_changed

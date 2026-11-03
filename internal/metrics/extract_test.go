@@ -371,14 +371,23 @@ func TestExtractCardinalityCapExcludesRequirementSnapshots(t *testing.T) {
 	setMode(t, d, ModeAuto, DimRule{Key: "idx", Class: DimIdentity})
 	x := NewExtractor(d, nil)
 	x.cap = 2
-	// Snapshot rows exactly as SnapshotRequirementCoverage writes them:
-	// empty case_id, name requirement_coverage_pct (five > cap).
-	for _, id := range []string{"reqcov:l1:r0", "reqcov:l1:r1", "reqcov:l1:r2", "reqcov:l1:r3", "reqcov:l1:r4"} {
+	// Snapshot rows exactly as SnapshotRequirementCoverage writes them
+	// (post the explicit scope fix): run scope, identity
+	// {"requirement":…} — five requirements > cap. All values static:
+	// the insert is parameterized throughout.
+	snapshots := []struct{ id, identity string }{
+		{"reqcov:l1:r0", `{"requirement":"R0"}`},
+		{"reqcov:l1:r1", `{"requirement":"R1"}`},
+		{"reqcov:l1:r2", `{"requirement":"R2"}`},
+		{"reqcov:l1:r3", `{"requirement":"R3"}`},
+		{"reqcov:l1:r4", `{"requirement":"R4"}`},
+	}
+	for _, s := range snapshots {
 		if _, err := d.Write.ExecContext(context.Background(), d.Rebind(`
 			INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
-				name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at)
-			VALUES (?, 'p1', 'l1', '', '', '', 'requirement_coverage_pct', '%', 'number', 100, '', 1, '{}', '{}', 0, 0, 1)`),
-			id); err != nil {
+				name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at, scope, stop_at)
+			VALUES (?, 'p1', 'l1', '', '', '', 'requirement_coverage_pct', '%', 'number', 100, '', 1, ?, ?, 0, 0, 1, 'run', 0)`),
+			s.id, s.identity, s.identity); err != nil {
 			t.Fatal(err)
 		}
 	}
