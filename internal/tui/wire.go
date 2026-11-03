@@ -85,14 +85,16 @@ type detailDoc struct {
 
 // ResultRow is one result row of a testrun's results document.
 type ResultRow struct {
-	ID       string `json:"id"`
-	CaseID   string `json:"caseId"`
-	Name     string `json:"name"`
-	FullName string `json:"fullName"`
-	Status   string `json:"status"`
-	Duration int64  `json:"duration"`
-	Flaky    bool   `json:"flaky"`
-	Message  string `json:"message"`
+	ID        string `json:"id"`
+	CaseID    string `json:"caseId"`
+	Name      string `json:"name"`
+	FullName  string `json:"fullName"`
+	Status    string `json:"status"`
+	Duration  int64  `json:"duration"`
+	Flaky     bool   `json:"flaky"`
+	Message   string `json:"message"`
+	RetryOf   string `json:"retryOf,omitempty"`
+	CreatedAt int64  `json:"createdAt"`
 }
 
 // resultListDoc is the results envelope.
@@ -101,4 +103,212 @@ type resultListDoc struct {
 	Page struct {
 		Total int64 `json:"total"`
 	} `json:"page"`
+}
+
+// ProjectRow is one row of GET /api/v1/projects (the wizard's picker
+// and :projects re-root the session from this list).
+type ProjectRow struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	CreatedAt   int64  `json:"createdAt"`
+	TestRuns    int64  `json:"testruns"`
+	LastTestRun int64  `json:"lastTestRunAt,omitempty"`
+}
+
+type projectListDoc struct {
+	Data []ProjectRow `json:"data"`
+}
+
+// CaseRow is one row of the testcases list document (a stable case with
+// cross-run aggregates).
+type CaseRow struct {
+	ID            string  `json:"id"`
+	StableKey     string  `json:"stableKey"`
+	Name          string  `json:"name"`
+	FullName      string  `json:"fullName"`
+	FirstSeen     int64   `json:"firstSeen"`
+	CurrentStatus string  `json:"currentStatus"`
+	LastSeen      int64   `json:"lastSeen"`
+	Runs          int64   `json:"runs"`
+	Flaky         bool    `json:"flaky"`
+	FlakyPct      float64 `json:"flakyPct"`
+	Muted         bool    `json:"muted"`
+	P50           int64   `json:"durationP50"`
+	P95           int64   `json:"durationP95"`
+}
+
+// Label returns the display name: full name, else name, else id.
+func (c CaseRow) Label() string {
+	if c.FullName != "" {
+		return c.FullName
+	}
+	if c.Name != "" {
+		return c.Name
+	}
+	return c.ID
+}
+
+type caseListDoc struct {
+	Data []CaseRow `json:"data"`
+	Page struct {
+		Total int64 `json:"total"`
+	} `json:"page"`
+}
+
+// HistoryRow is one row of a testcase's history (GET …/testcases/{id}/
+// results): one result with its testrun context.
+type HistoryRow struct {
+	ResultRow
+	TestRun struct {
+		ID          string `json:"id"`
+		ExternalRef string `json:"externalRef"`
+		Title       string `json:"title"`
+		Lifecycle   string `json:"lifecycle"`
+		Verdict     string `json:"verdict"`
+		CreatedAt   int64  `json:"createdAt"`
+	} `json:"testrun"`
+}
+
+// RunLabel is the owning testrun's display name.
+func (h HistoryRow) RunLabel() string {
+	if h.TestRun.Title != "" {
+		return h.TestRun.Title
+	}
+	if h.TestRun.ExternalRef != "" {
+		return h.TestRun.ExternalRef
+	}
+	return h.TestRun.ID
+}
+
+type historyListDoc struct {
+	Data []HistoryRow `json:"data"`
+	Page struct {
+		Total int64 `json:"total"`
+	} `json:"page"`
+}
+
+// --- result detail (the report mount's synthesized per-result data
+// file — GET /testruns/{run}/report/data/test-results/{result}.json; the
+// same document the embedded viewer renders, fetched by the TUI with its
+// bearer key via the mount's viewerGuard) -------------------------------
+
+type paramPair struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// attMeta is one attachment link: the blob hash (id), name, mime, size,
+// and the honest missed flag (a pruned blob never fabricates bytes).
+type attMeta struct {
+	Missed        bool   `json:"missed"`
+	ID            string `json:"id"` // blob hash — the download key
+	OriginalName  string `json:"originalFileName"`
+	Name          string `json:"name"`
+	Ext           string `json:"ext"`
+	ContentType   string `json:"contentType"`
+	ContentLength int64  `json:"contentLength"`
+}
+
+// DisplayName resolves the attachment's file name.
+func (a attMeta) DisplayName() string {
+	if a.OriginalName != "" {
+		return a.OriginalName
+	}
+	return a.Name
+}
+
+// attLink is the top-level attachments entry ({used, link: {…}}).
+type attLink struct {
+	Used bool    `json:"used"`
+	Link attMeta `json:"link"`
+}
+
+// histEntry is one prior verdict of the case (history strip) or one
+// retry attempt.
+type histEntry struct {
+	ID        string `json:"id"` // owning testrun id
+	Status    string `json:"status"`
+	Timestamp int64  `json:"timestamp"`
+	Duration  int64  `json:"duration"`
+	Retry     bool   `json:"retry"`
+}
+
+// stepNode is one steps-tree node. Attachment children arrive as nodes
+// whose link is set (the synthesizer folds them in as children); step
+// timing keys ride the wire when the synthesizer carries them — the
+// decoder accepts them and the tree renders whatever is present.
+type stepNode struct {
+	Name       string      `json:"name"`
+	Status     string      `json:"status"`
+	Duration   int64       `json:"duration"`
+	StartMs    int64       `json:"start"`
+	StopMs     int64       `json:"stop"`
+	Steps      []stepNode  `json:"steps"`
+	Link       *attMeta    `json:"link"` // set on attachment child nodes
+	Parameters []paramPair `json:"parameters"`
+}
+
+// IsAttachment reports whether this node is a folded-in attachment.
+func (s stepNode) IsAttachment() bool { return s.Link != nil }
+
+// resultDetailDoc is the synthesized per-result document.
+type resultDetailDoc struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	FullName string `json:"fullName"`
+	Status   string `json:"status"`
+	StartMs  int64  `json:"start"`
+	StopMs   int64  `json:"stop"`
+	Duration int64  `json:"duration"`
+	Flaky    bool   `json:"flaky"`
+	IsRetry  bool   `json:"isRetry"`
+
+	Parameters []paramPair `json:"parameters"`
+	Steps      []stepNode  `json:"steps"`    // TEST BODY group
+	Setup      []stepNode  `json:"setup"`    // SET UP group (before stages)
+	Teardown   []stepNode  `json:"teardown"` // TEAR DOWN group (after stages)
+	Error      struct {
+		Message string `json:"message"`
+		Trace   string `json:"trace"`
+	} `json:"error"`
+	Attachments []attLink   `json:"attachments"`
+	History     []histEntry `json:"history"`
+	Retries     []histEntry `json:"retries"`
+	Labels      []struct {  //nolint:revive
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"labels"`
+	TestCase struct {
+		ID       string `json:"id"`
+		Name     string `json:"name"`
+		FullName string `json:"fullName"`
+	} `json:"testCase"`
+}
+
+// --- results tree (GET /testruns/{id}/results/tree — the suites view) ------
+
+// TreeNode is one child of a tree response: a group node (aggregated
+// counters over its subtree, children fetchable lazily via ?node=<path>)
+// or a result leaf.
+type TreeNode struct {
+	Type       string     `json:"type"` // "group" | "result"
+	Key        string     `json:"key"`
+	Name       string     `json:"name"`
+	Path       string     `json:"path"`
+	Counters   Counts     `json:"counters"`
+	Expandable bool       `json:"expandable"`
+	Result     *ResultRow `json:"result,omitempty"` // type=result only
+}
+
+// TreeResult is one node's children (one level, lazily expanded).
+type TreeResult struct {
+	GroupBy       string     `json:"groupBy"`
+	Levels        []string   `json:"levels"`
+	Node          string     `json:"node"`
+	NodeName      string     `json:"nodeName,omitempty"`
+	Children      []TreeNode `json:"children"`
+	Truncated     bool       `json:"truncated"`
+	TotalChildren int        `json:"totalChildren"`
+	Results       int64      `json:"results"`
 }

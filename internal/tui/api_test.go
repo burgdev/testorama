@@ -177,7 +177,4 @@ func TestFormattingHelpers(t *testing.T) {
 	if got := countsCell(Counts{Passed: 1, Failed: 2, Broken: 3, Skipped: 4, Total: 10}); got != "1/2/3/4/10" {
 		t.Errorf("countsCell = %q", got)
 	}
-	if got := fmtClock(0); got != "--:--:--" {
-		t.Errorf("fmtClock(0) = %q", got)
-	}
 }

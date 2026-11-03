@@ -222,20 +222,6 @@ func (t *Theme) VerdictColor(s string) string {
 	}
 }
 
-// FeedColor renders a feed line fragment by event kind.
-func (t *Theme) FeedColor(kind string) lipgloss.Style {
-	switch kind {
-	case "failed", "broken":
-		return t.failed
-	case "passed":
-		return t.passed
-	case "started":
-		return t.accent
-	default:
-		return t.dim
-	}
-}
-
 // profileAscii is termenv.Ascii — spelled numerically so this package
 // never imports termenv directly (it stays an indirect dependency; the
 // renderer owns profile detection). termenv orders profiles

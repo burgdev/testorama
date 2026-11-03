@@ -17,8 +17,8 @@ func TestTUIFlagValidation(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"no-url", []string{"--project", "acme"}, "--api-url and --project are required"},
-		{"no-project", []string{"--api-url", "http://x"}, "--api-url and --project are required"},
+		{"no-url", []string{"--project", "acme"}, "not a terminal"},         // v2: the wizard prompts (still needs a TTY)
+		{"no-project", []string{"--api-url", "http://x"}, "not a terminal"}, // v2: the picker prompts
 		{"bad-theme", []string{"--api-url", "http://x", "--project", "p", "--theme", "solarized"}, "unknown --theme"},
 		{"limit-low", []string{"--api-url", "http://x", "--project", "p", "--limit", "0"}, "--limit must be between"},
 		{"limit-high", []string{"--api-url", "http://x", "--project", "p", "--limit", "9999"}, "--limit must be between"},

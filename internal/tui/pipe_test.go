@@ -2,8 +2,9 @@ package tui
 
 // pipe_test.go — one in-process end-to-end drive of the real Program
 // (input piped, output discarded): the exact Update path a terminal
-// exercises, including the enter key open (this guards the wiring the
-// pty smoke test flagged).
+// exercises, including the enter-key drill-down (runs → run detail →
+// result detail) — this guards the wiring the pty smoke test flagged in
+// slice 1.
 
 import (
 	"io"
@@ -18,7 +19,8 @@ import (
 	"github.com/charmbracelet/bubbletea"
 )
 
-func TestProgramOpensDetailOnEnter(t *testing.T) {
+func pipeServer(t *testing.T) *httptest.Server {
+	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/projects/acme/testruns", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"data":[{"id":"l1","title":"nightly","lifecycle":"finished","verdict":"failed","counters":{"total":1,"newFails":1}}],"page":{"total":1}}`))
@@ -29,7 +31,14 @@ func TestProgramOpensDetailOnEnter(t *testing.T) {
 	mux.HandleFunc("/api/v1/projects/acme/testruns/l1/results", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"data":[{"id":"r1","fullName":"acme.Login","status":"failed","duration":10,"message":"boom"}],"page":{"total":1}}`))
 	})
-	srv := httptest.NewServer(mux)
+	mux.HandleFunc("/testruns/l1/report/data/test-results/r1.json", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":"r1","name":"Login","status":"failed","steps":[{"name":"submit","status":"failed","steps":[]}]}`))
+	})
+	return httptest.NewServer(mux)
+}
+
+func TestProgramOpensDetailOnEnter(t *testing.T) {
+	srv := pipeServer(t)
 	defer srv.Close()
 
 	pr, pw, err := os.Pipe()
@@ -63,13 +72,59 @@ func TestProgramOpensDetailOnEnter(t *testing.T) {
 	if final == nil {
 		t.Fatal("program did not return the model")
 	}
-	if final.view != viewDetail || final.detail == nil {
-		t.Fatalf("enter: view=%d detail=%v (want the detail pane)", final.view, final.detail)
+	if final.view != viewRunDetail || final.detail == nil {
+		t.Fatalf("enter: view=%d detail=%v (want the run detail pane)", final.view, final.detail)
 	}
-	if len(final.detail.failures) != 1 || !strings.Contains(final.detail.failures[0].Message, "boom") {
-		t.Fatalf("detail failures: %+v", final.detail.failures)
+	if len(final.detail.results) != 1 || !strings.Contains(final.detail.results[0].Message, "boom") {
+		t.Fatalf("detail results: %+v", final.detail.results)
 	}
 	if !strings.Contains(final.detailPane(), "nightly") {
 		t.Fatal("detail pane missing the run title")
+	}
+}
+
+// TestProgramDrillsToResultDetail runs the full chain in one program:
+// enter (run) → enter (result) → the steps tree loads from the report
+// data file.
+func TestProgramDrillsToResultDetail(t *testing.T) {
+	srv := pipeServer(t)
+	defer srv.Close()
+
+	pr, pw, _ := os.Pipe()
+	defer pr.Close()
+	m := New(Config{Base: srv.URL, Project: "acme", Theme: "dark"})
+	m.sse = nil
+	p := tea.NewProgram(m, tea.WithInput(pr), tea.WithOutput(io.Discard))
+	var done sync.WaitGroup
+	done.Add(1)
+	var final *Model
+	go func() {
+		defer done.Done()
+		pm, _ := p.Run()
+		if fm, ok := pm.(*Model); ok {
+			final = fm
+		}
+	}()
+	time.Sleep(500 * time.Millisecond)
+	pw.Write([]byte("\r"))
+	time.Sleep(600 * time.Millisecond)
+	pw.Write([]byte("\r"))
+	time.Sleep(600 * time.Millisecond)
+	pw.Write([]byte("\x03"))
+	done.Wait()
+	pw.Close()
+
+	if final == nil {
+		t.Fatal("program did not return the model")
+	}
+	if final.view != viewResultDetail || final.result == nil || !final.result.loaded {
+		t.Fatalf("drill-down: view=%d result=%+v", final.view, final.result)
+	}
+	var groups []string
+	for _, n := range final.result.tree.roots {
+		groups = append(groups, n.label)
+	}
+	if !strings.Contains(strings.Join(groups, ","), "TEST BODY") {
+		t.Fatalf("result detail missing the stage groups: %v", groups)
 	}
 }

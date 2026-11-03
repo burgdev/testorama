@@ -62,14 +62,83 @@ func (f *fetcher) runDetail(ctx context.Context, id string) (RunDetail, error) {
 // verdict's fail set) newest-first by insertion; a pass-rate dashboard's
 // drill-down starts at what broke.
 func (f *fetcher) runFailures(ctx context.Context, id string) ([]ResultRow, int64, error) {
+	return f.listResults(ctx, id, "status==failed,status==broken", 200)
+}
+
+// listResults fetches a run's results, optionally filtered server-side
+// (RSQL), newest-first by insertion.
+func (f *fetcher) listResults(ctx context.Context, id, filter string, limit int) ([]ResultRow, int64, error) {
 	q := url.Values{}
-	q.Set("filter", "status==failed,status==broken")
-	q.Set("limit", "200")
+	if filter != "" {
+		q.Set("filter", filter)
+	}
+	q.Set("limit", fmt.Sprintf("%d", limit))
 	var doc resultListDoc
 	if err := f.cl.Call(ctx, "GET", f.path("/testruns/"+url.PathEscape(id)+"/results", q), "", nil, &doc, nil); err != nil {
 		return nil, 0, err
 	}
 	return doc.Data, doc.Page.Total, nil
+}
+
+// listProjects fetches every project (the picker's rows).
+func (f *fetcher) listProjects(ctx context.Context) ([]ProjectRow, error) {
+	var doc projectListDoc
+	if err := f.cl.Call(ctx, "GET", "/api/v1/projects", "", nil, &doc, nil); err != nil {
+		return nil, err
+	}
+	return doc.Data, nil
+}
+
+// listCases fetches the project's stable testcases.
+func (f *fetcher) listCases(ctx context.Context) ([]CaseRow, int64, error) {
+	q := url.Values{}
+	q.Set("limit", fmt.Sprintf("%d", f.limit))
+	var doc caseListDoc
+	if err := f.cl.Call(ctx, "GET", f.path("/testcases", q), "", nil, &doc, nil); err != nil {
+		return nil, 0, err
+	}
+	return doc.Data, doc.Page.Total, nil
+}
+
+// caseHistory fetches one case's cross-run history (newest first).
+func (f *fetcher) caseHistory(ctx context.Context, caseID string) ([]HistoryRow, int64, error) {
+	q := url.Values{}
+	q.Set("limit", fmt.Sprintf("%d", f.limit))
+	var doc historyListDoc
+	if err := f.cl.Call(ctx, "GET", f.path("/testcases/"+url.PathEscape(caseID)+"/results", q), "", nil, &doc, nil); err != nil {
+		return nil, 0, err
+	}
+	return doc.Data, doc.Page.Total, nil
+}
+
+// resultDetailPath is the report mount's synthesized per-result data
+// file path — the same document the embedded viewer renders (steps
+// tree, stage groups, parameters, error block, history strip). Not
+// under /api/v1, but the mount's viewerGuard accepts the same bearer
+// key; the path stays RELATIVE so the shared client prefixes the base.
+func resultDetailPath(runID, resultID string) string {
+	return "/testruns/" + url.PathEscape(runID) +
+		"/report/data/test-results/" + url.PathEscape(resultID) + ".json"
+}
+
+// resultDetail fetches the synthesized per-result document.
+func (f *fetcher) resultDetail(ctx context.Context, runID, resultID string) (resultDetailDoc, error) {
+	var doc resultDetailDoc
+	if err := f.cl.Call(ctx, "GET", resultDetailPath(runID, resultID), "", nil, &doc, nil); err != nil {
+		return resultDetailDoc{}, err
+	}
+	return doc, nil
+}
+
+// attachmentPath is the mount's attachment stream path for one blob hash.
+func attachmentPath(runID, hash string) string {
+	return "/testruns/" + url.PathEscape(runID) +
+		"/report/data/attachments/" + url.PathEscape(hash)
+}
+
+// downloadAttachment fetches one attachment's bytes.
+func (f *fetcher) downloadAttachment(ctx context.Context, runID, hash string) ([]byte, error) {
+	return f.cl.CallBytesRaw(ctx, "GET", attachmentPath(runID, hash), "", nil, nil, true, nil)
 }
 
 // --- small human formatting helpers (local twins of the CLI's
@@ -91,14 +160,6 @@ func fmtAgo(ms int64) string {
 	default:
 		return fmt.Sprintf("%dd", int(d.Hours()/24))
 	}
-}
-
-// fmtClock renders an epoch-ms timestamp as HH:MM:SS (feed lines).
-func fmtClock(ms int64) string {
-	if ms <= 0 {
-		return "--:--:--"
-	}
-	return time.UnixMilli(ms).Format("15:04:05")
 }
 
 // fmtDur renders milliseconds for humans (1.2s, 3m05s).
@@ -170,4 +231,23 @@ func padRunes(s string, n int) string {
 // skipped/total — the CLI's table shape).
 func countsCell(c Counts) string {
 	return fmt.Sprintf("%d/%d/%d/%d/%d", c.Passed, c.Failed, c.Broken, c.Skipped, c.Total)
+}
+
+// resultsTree fetches one level of the grouped results tree (group_by =
+// suite | behaviors | package | file | any label key; ?node= expands one
+// group lazily — the API's one-level contract).
+func (f *fetcher) resultsTree(ctx context.Context, runID, groupBy, node string) (TreeResult, error) {
+	q := url.Values{}
+	q.Set("group_by", groupBy)
+	if node != "" {
+		q.Set("node", node)
+	}
+	var doc struct {
+		Data TreeResult `json:"data"`
+	}
+	if err := f.cl.Call(ctx, "GET",
+		f.path("/testruns/"+url.PathEscape(runID)+"/results/tree", q), "", nil, &doc, nil); err != nil {
+		return TreeResult{}, err
+	}
+	return doc.Data, nil
 }

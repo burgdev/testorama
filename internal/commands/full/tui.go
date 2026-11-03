@@ -1,10 +1,13 @@
-// tui.go — `testorama tui`: the terminal dashboard (openspec
-// add-tui-dashboard). A pure API client over the running server's public
-// v1 API — the same connection surface as upload/watch (--api-url,
+// tui.go — `testorama tui`: the k9s-style terminal dashboard (openspec
+// add-tui-v2). A pure API client over the running server's public v1
+// API — the same connection surface as upload/watch (--api-url,
 // --project, --api-key with TESTORAMA_* env fallbacks), the same SSE
 // stream the web live store consumes, and the shared status palette.
-// Fat binary only: the implementation lives in internal/tui (charm
-// stack), which the thin testo-client closure never imports.
+// Neither --api-url nor --project is required anymore: missing flags
+// prompt in the startup wizard (URL prompt, project picker); both flags
+// still work verbatim for scripts. Fat binary only: the implementation
+// lives in internal/tui (charm stack), which the thin testo-client
+// closure never imports.
 package full
 
 import (
@@ -44,9 +47,22 @@ func TUI(args []string) error {
 	if fs.NArg() > 0 {
 		return commands.UsageErr("tui: takes no positional arguments")
 	}
-	if *apiURL == "" || *project == "" {
-		return commands.UsageErr("tui: --api-url and --project are required")
+	// Persisted client state fills what the flags/env left open (the
+	// last server + project + theme from ~/.config/testorama/tui.json).
+	// Precedence: flag > env > saved state > startup wizard. The API key
+	// is NEVER persisted — it stays where the user put it.
+	savedBase, savedProject, savedTheme := tui.LoadState()
+	if *apiURL == "" {
+		*apiURL = savedBase
 	}
+	if *project == "" {
+		*project = savedProject
+	}
+	if !fs.Changed("theme") && *theme == "auto" && savedTheme != "" {
+		*theme = savedTheme
+	}
+	// v2: --api-url and --project are optional — the startup wizard
+	// prompts for whatever is missing (flags still win for scripts).
 	switch *theme {
 	case "auto", "light", "dark":
 	default:

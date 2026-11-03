@@ -114,6 +114,85 @@ func newSSEReader(base, project, apiKey string, out chan<- sseMsg) *sseReader {
 	}
 }
 
+// sseManager owns the reader lifecycle across PROJECT SWITCHES: one
+// stable channel pair (frames + refetch signal) that survives reader
+// restarts, so the model's parked bridge goroutines stay valid when
+// :projects re-roots the session. Not safe for concurrent use — the
+// model drives it on the Update loop only.
+type sseManager struct {
+	base, apiKey string
+	project      string
+	out          chan sseMsg
+	refetch      chan struct{}
+	cancel       context.CancelFunc
+	stopped      bool
+}
+
+func newSSEManager(base, apiKey, project string) *sseManager {
+	return &sseManager{
+		base: base, apiKey: apiKey, project: project,
+		out:     make(chan sseMsg, 64),
+		refetch: make(chan struct{}, 1),
+	}
+}
+
+// start spawns the first reader (idempotent).
+func (m *sseManager) start() {
+	if m.cancel != nil || m.stopped {
+		return
+	}
+	m.spawn()
+}
+
+func (m *sseManager) spawn() {
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancel = cancel
+	rd := newSSEReader(m.base, m.project, m.apiKey, m.out)
+	// The reader's refetch signal crosses into the manager's shared
+	// channel: a small forwarder goroutine per reader, parked until the
+	// reader signals or its context dies (switch/stop reaps it).
+	go func() {
+		sig := rd.Refetch()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-sig:
+				select {
+				case m.refetch <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}()
+	go rd.run(ctx)
+}
+
+// switchProject cancels the current reader and starts one scoped to the
+// new project (the channel pair stays — bridges keep working).
+func (m *sseManager) switchProject(project string) {
+	if m.project == project && m.cancel != nil {
+		return
+	}
+	m.project = project
+	if m.cancel != nil {
+		m.cancel()
+		m.cancel = nil
+	}
+	if !m.stopped {
+		m.spawn()
+	}
+}
+
+// stop tears everything down (Run's defer).
+func (m *sseManager) stop() {
+	m.stopped = true
+	if m.cancel != nil {
+		m.cancel()
+		m.cancel = nil
+	}
+}
+
 // Refetch exposes the resume:reset signal to the model bridge.
 func (r *sseReader) Refetch() <-chan struct{} { return r.refetch }
 
