@@ -1147,6 +1147,98 @@
         },
         "type": "object"
       },
+      "GroupCreate": {
+        "description": "Create a group",
+        "properties": {
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "name": {
+            "description": "1-128 chars, unique",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "GroupDetail": {
+        "description": "One group with members and assignments",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GroupRecord"
+          }
+        },
+        "type": "object"
+      },
+      "GroupList": {
+        "description": "Group list with member counts",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/GroupRecord"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "GroupRecord": {
+        "description": "A group (detail rows add members + role assignments)",
+        "properties": {
+          "created_at": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "group id",
+            "type": "string"
+          },
+          "member_count": {
+            "description": "members (list rows)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/UserRecord"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleEntry"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "GroupUpdate": {
+        "description": "Partial group update",
+        "properties": {
+          "description": {
+            "description": "",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Health": {
         "description": "Health report",
         "properties": {
@@ -1559,6 +1651,146 @@
         "properties": {
           "next": {
             "description": "keyset cursor URL; empty on last page",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LoginBody": {
+        "description": "Login credentials",
+        "properties": {
+          "login": {
+            "description": "login handle",
+            "type": "string"
+          },
+          "password": {
+            "description": "account password",
+            "type": "string"
+          },
+          "session_name": {
+            "description": "optional device/label hint stored with the session (e.g. ci-laptop)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login",
+          "password"
+        ],
+        "type": "object"
+      },
+      "LoginResult": {
+        "description": "Login result — the bearer token exists exactly once, in THIS response",
+        "properties": {
+          "expires_at": {
+            "description": "epoch ms (session TTL, default 30 days)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "token": {
+            "description": "tor_… — send as Authorization: Bearer; never in cookies or query strings",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRecord"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "MeProfile": {
+        "description": "Caller identity: user sessions get the full profile; keys/admin/anonymous a flat summary",
+        "properties": {
+          "global_admin": {
+            "description": "the users.is_admin flag — all projects, all scopes",
+            "type": "boolean"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupRecord"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "principal id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "user | key | admin | anonymous (flat-summary principals)",
+            "type": "string"
+          },
+          "name": {
+            "description": "principal name",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "description": "effective access in one project",
+              "properties": {
+                "bypasses_standing_filters": {
+                  "description": "maintainer/admin: sees everything to configure it",
+                  "type": "boolean"
+                },
+                "project": {
+                  "description": "project id",
+                  "type": "string"
+                },
+                "roles": {
+                  "items": {
+                    "description": "effective role set (union of group roles + direct role)",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "scopes": {
+                  "items": {
+                    "description": "expanded scope bundle",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "standing_filters": {
+                  "items": {
+                    "description": "row-visibility boundary imposed on this viewer",
+                    "properties": {
+                      "predicate": {
+                        "description": "RSQL predicate",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "group:\u003cid\u003e | user",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRecord"
+          }
+        },
+        "type": "object"
+      },
+      "MemberResult": {
+        "description": "Membership change",
+        "properties": {
+          "group_id": {
+            "description": "",
+            "type": "string"
+          },
+          "member": {
+            "description": "true after add",
+            "type": "boolean"
+          },
+          "user_id": {
+            "description": "",
             "type": "string"
           }
         },
@@ -2087,6 +2319,33 @@
         },
         "type": "object"
       },
+      "PATCreate": {
+        "description": "Mint a personal access token (scope ceiling enforced at mint)",
+        "properties": {
+          "name": {
+            "description": "token name (audit rows, last-used reports)",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "description": "narrow to a subset of your assigned projects; omitted = all of them; foreign projects refuse 400",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scopes": {
+            "items": {
+              "description": "resource:action grants — each must sit within your own effective scopes in every project the token reaches; omitted = your intersection (exactly as capable as you)",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "PageInfo": {
         "description": "",
         "properties": {
@@ -2106,6 +2365,24 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "PasswordChange": {
+        "description": "Self password change",
+        "properties": {
+          "current_password": {
+            "description": "required — an abandoned browser must not let the next sitter take over",
+            "type": "string"
+          },
+          "new_password": {
+            "description": "min 8 chars, max 72 (bcrypt's input bound)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
         "type": "object"
       },
       "PluginHealth": {
@@ -2813,6 +3090,29 @@
         },
         "type": "object"
       },
+      "ReportSettings": {
+        "description": "Per-project report view settings",
+        "properties": {
+          "defaultGroupBy": {
+            "description": "default group_by for the test-selection hierarchy",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "owning project",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedBy": {
+            "description": "actor of the last write",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ReportStatus": {
         "description": "Report routing/status (spec 06)",
         "properties": {
@@ -3396,6 +3696,76 @@
         },
         "type": "object"
       },
+      "RoleAssign": {
+        "description": "Per-project role assignment",
+        "properties": {
+          "role": {
+            "description": "viewer | editor | maintainer | admin | service",
+            "type": "string"
+          },
+          "standing_filter": {
+            "description": "optional RSQL predicate — what the assignee SEES in this project (group predicates OR, user predicate ANDs on top)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "type": "object"
+      },
+      "RoleAssigned": {
+        "description": "Assignment confirmation",
+        "properties": {
+          "group_id": {
+            "description": "group lane",
+            "type": "string"
+          },
+          "project": {
+            "description": "",
+            "type": "string"
+          },
+          "role": {
+            "description": "",
+            "type": "string"
+          },
+          "standing_filter": {
+            "description": "",
+            "type": "string"
+          },
+          "user_id": {
+            "description": "user lane",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RoleEntry": {
+        "description": "One stored assignment row",
+        "properties": {
+          "project_id": {
+            "description": "",
+            "type": "string"
+          },
+          "role": {
+            "description": "",
+            "type": "string"
+          },
+          "standing_filter": {
+            "description": "",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_by": {
+            "description": "actor",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RunLinkConfig": {
         "description": "",
         "properties": {
@@ -3667,6 +4037,51 @@
           "type",
           "value"
         ],
+        "type": "object"
+      },
+      "SessionList": {
+        "description": "Own sessions",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SessionRecord"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SessionRecord": {
+        "description": "One login session (never the token — hashed at rest like API keys)",
+        "properties": {
+          "created_at": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires_at": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "session id (revoke by this)",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "epoch ms, absent = never used",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "device/label hint",
+            "type": "string"
+          },
+          "user_id": {
+            "description": "owning user",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "SettingEntryList": {
@@ -5080,6 +5495,129 @@
         },
         "type": "object"
       },
+      "UserCreate": {
+        "description": "Create a user",
+        "properties": {
+          "display_name": {
+            "description": "human name",
+            "type": "string"
+          },
+          "email": {
+            "description": "optional contact address",
+            "type": "string"
+          },
+          "is_admin": {
+            "description": "the global-admin flag (all projects, all scopes)",
+            "type": "boolean"
+          },
+          "login": {
+            "description": "lowercase-first handle, 3-64 chars of [a-z0-9_.-]",
+            "type": "string"
+          },
+          "password": {
+            "description": "optional — without one the user cannot log in (service accounts)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login"
+        ],
+        "type": "object"
+      },
+      "UserDetail": {
+        "description": "One user with groups and direct assignments",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupRecord"
+            },
+            "type": "array"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleEntry"
+            },
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRecord"
+          }
+        },
+        "type": "object"
+      },
+      "UserList": {
+        "description": "User list",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/UserRecord"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "UserRecord": {
+        "description": "A user (password hashes never appear on the surface)",
+        "properties": {
+          "created_at": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "disabled": {
+            "description": "",
+            "type": "boolean"
+          },
+          "display_name": {
+            "description": "",
+            "type": "string"
+          },
+          "email": {
+            "description": "",
+            "type": "string"
+          },
+          "id": {
+            "description": "user id",
+            "type": "string"
+          },
+          "is_admin": {
+            "description": "",
+            "type": "boolean"
+          },
+          "login": {
+            "description": "login handle",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UserUpdate": {
+        "description": "Partial user update (nil fields keep values)",
+        "properties": {
+          "disabled": {
+            "description": "blocks login and kills live sessions",
+            "type": "boolean"
+          },
+          "display_name": {
+            "description": "",
+            "type": "string"
+          },
+          "email": {
+            "description": "",
+            "type": "string"
+          },
+          "is_admin": {
+            "description": "",
+            "type": "boolean"
+          },
+          "password": {
+            "description": "admin RESET — revokes every session of the user",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "VarView": {
         "description": "One {var.*} entry with its origin",
         "properties": {
@@ -5314,6 +5852,447 @@
         ]
       }
     },
+    "/api/v1/admin/groups": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List groups with member counts",
+        "tags": [
+          "users"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a group",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/admin/groups/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a group (memberships and role assignments cascade)",
+        "tags": [
+          "users"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "One group with members and per-project role assignments",
+        "tags": [
+          "users"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Rename / redescription a group",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/admin/groups/{id}/members/{member}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Remove a user from a group (idempotent)",
+        "tags": [
+          "users"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Add a user to a group (idempotent)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/admin/groups/{id}/roles/{project}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Clear the group's role in a project",
+        "tags": [
+          "users"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleAssign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAssigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Set the group's role in a project (effective roles = union of group roles + the user's direct role; standing_filter defines what members SEE here)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/admin/keys": {
       "get": {
         "responses": {
@@ -5477,6 +6456,476 @@
         "summary": "Get one API key",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List users (no password hashes anywhere on the surface)",
+        "tags": [
+          "users"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a user (bcrypt password optional — without one the user cannot log in; service accounts)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a user (memberships, roles and sessions cascade; own account refuses)",
+        "tags": [
+          "users"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "One user with their groups and direct per-project roles",
+        "tags": [
+          "users"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRecord"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Update a user (partial; password = admin reset that revokes every session of the user; disabling revokes too)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/roles/{project}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Clear the user's direct role in a project (group roles keep applying)",
+        "tags": [
+          "users"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleAssign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAssigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Set the user's DIRECT role in a project (viewer|editor|maintainer|admin|service; standing_filter is the user-level visibility predicate, validated as RSQL)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Login (bcrypt + per-IP rate cap): mint a long-lived bearer session; the token returns exactly once and never travels in cookies",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Revoke the presenting session (self plane; non-session principals 204 silently)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Own login sessions (self plane: id, name, created/expires/last-used)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Revoke one own session (foreign rows 404)",
+        "tags": [
+          "users"
         ]
       }
     },
@@ -6077,6 +7526,36 @@
         ]
       }
     },
+    "/api/v1/me": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeProfile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Who am I: the user profile with groups and effective per-project access (roles, scopes, standing-filter boundary); flat principal summary for keys/admin",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/me/notifications": {
       "get": {
         "responses": {
@@ -6324,6 +7803,39 @@
         ]
       }
     },
+    "/api/v1/me/password": {
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Change own password (current password required; every OTHER session is revoked)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/me/prefs": {
       "get": {
         "responses": {
@@ -6492,6 +8004,124 @@
         "summary": "Remove one own preference",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/api/v1/me/tokens": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Own personal tokens (name, scopes, created, last-used — never the key material)",
+        "tags": [
+          "users"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PATCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Mint a personal access token (an API key capped at YOUR effective scopes at mint — excess scopes refuse 400 naming the scope; omitted scopes = exactly-as-capable-as-me across the token's projects; the token returns exactly once)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/me/tokens/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRevoked"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Revoke one own personal token (immediate effect; foreign tokens 404)",
+        "tags": [
+          "users"
         ]
       }
     },
@@ -9047,6 +10677,94 @@
         "summary": "Project-scoped remote-import job status (project-bound ownership): live state with the resolved-or-assigned ref, or the durable jobs-table/audit fallback after a restart",
         "tags": [
           "imports"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/report/settings": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Per-project report view settings (the default group_by driving the test-selection hierarchy)",
+        "tags": [
+          "reports"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Set the project's report view settings (default group_by)",
+        "tags": [
+          "reports"
         ]
       }
     },

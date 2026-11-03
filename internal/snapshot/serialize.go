@@ -19,15 +19,34 @@ import (
 type Serializer struct {
 	d        *db.DB
 	patterns func(project string) []PatternRule // resolved config view (nil = no rules)
+	standing func(ctx context.Context, project string) (*Boundary, error)
 	now      func() time.Time
 	maxFilt  int
 	maxDef   int
 }
 
+// Boundary is a per-principal export's row-visibility boundary
+// (add-user-management slice 3): RunFrag is the compiled testruns
+// fragment — "(sql)" over the `l` alias — with its positional args. A
+// bounded export is a VIEW: the case/run-derived sections (defects +
+// links + scopes, mutes, tracker issues) ship only rows the caller's
+// boundary admits, mirroring the gated list endpoints. Config-plane
+// sections (settings, windows, filters, plugin state, templates,
+// trackers) are human-entered project state and stay whole.
+type Boundary struct {
+	RunFrag string
+	Args    []any
+}
+
 // SerializerOptions tunes the serializer (tests lower the caps and pin
 // the clock; production uses the defaults).
 type SerializerOptions struct {
-	Patterns   func(project string) []PatternRule
+	Patterns func(project string) []PatternRule
+	// Standing resolves the export's boundary per request (nil = the
+	// unrestricted export — the debounced job lane and bypassing
+	// principals). Errors fail closed: the export refuses rather than
+	// shipping an unbounded document.
+	Standing   func(ctx context.Context, project string) (*Boundary, error)
 	Now        func() time.Time
 	MaxFilters int
 	MaxDefects int
@@ -35,7 +54,7 @@ type SerializerOptions struct {
 
 // NewSerializer binds the section readers. d must be migrated.
 func NewSerializer(d *db.DB, opts SerializerOptions) *Serializer {
-	s := &Serializer{d: d, patterns: opts.Patterns, now: opts.Now,
+	s := &Serializer{d: d, patterns: opts.Patterns, standing: opts.Standing, now: opts.Now,
 		maxFilt: opts.MaxFilters, maxDef: opts.MaxDefects}
 	if s.now == nil {
 		s.now = time.Now
@@ -51,7 +70,18 @@ func NewSerializer(d *db.DB, opts SerializerOptions) *Serializer {
 
 // Serialize reads every section for one project and enforces the size
 // caps (an over-cap section fails the whole export — see ErrTooLarge).
+// Under a Standing boundary (the per-principal export lane) the
+// case/run-derived sections are gated; the boundary resolves ONCE here
+// and threads through the section readers.
 func (s *Serializer) Serialize(ctx context.Context, project string) (*Snapshot, error) {
+	var b *Boundary
+	if s.standing != nil {
+		var err error
+		b, err = s.standing(ctx, project)
+		if err != nil {
+			return nil, fmt.Errorf("snapshot: visibility boundary: %w", err)
+		}
+	}
 	sec := Sections{}
 	var err error
 	if sec.Settings, err = s.readSettings(ctx); err != nil {
@@ -61,10 +91,11 @@ func (s *Serializer) Serialize(ctx context.Context, project string) (*Snapshot, 
 	if sec.Windows, err = s.readWindows(ctx, project); err != nil {
 		return nil, err
 	}
-	if sec.Defects, err = s.readDefects(ctx, project); err != nil {
+	var defectIDs map[string]bool
+	if sec.Defects, defectIDs, err = s.readDefects(ctx, project, b); err != nil {
 		return nil, err
 	}
-	if sec.Mutes, err = s.readMutes(ctx, project); err != nil {
+	if sec.Mutes, err = s.readMutes(ctx, project, b); err != nil {
 		return nil, err
 	}
 	if sec.Filters, err = s.readFilters(ctx, project); err != nil {
@@ -82,7 +113,7 @@ func (s *Serializer) Serialize(ctx context.Context, project string) (*Snapshot, 
 	if sec.Trackers, err = s.readTrackers(ctx); err != nil {
 		return nil, err
 	}
-	if sec.TrackerIssues, err = s.readTrackerIssues(ctx, project); err != nil {
+	if sec.TrackerIssues, err = s.readTrackerIssues(ctx, project, b, defectIDs); err != nil {
 		return nil, err
 	}
 	if n := len(sec.Filters.Filters); n > s.maxFilt {
@@ -147,16 +178,46 @@ func (s *Serializer) readWindows(ctx context.Context, project string) (WindowsSe
 	return WindowsSection{Set: true, WindowTestruns: wt, WindowDays: wd}, nil
 }
 
-func (s *Serializer) readDefects(ctx context.Context, project string) (DefectsSection, error) {
+// visibleCaseIn renders the boundary's case-visibility subquery for a
+// column holding a case id: the case appears in at least one visible
+// testRun (the same rule the gated cases list uses). Args: the project,
+// then the boundary fragment's own args.
+func (b *Boundary) visibleCaseIn(project, col string) (string, []any) {
+	return " AND " + col + " IN (SELECT r.case_id FROM test_results r JOIN testruns l ON l.id = r.testrun_id " +
+		"WHERE r.project_id = ? AND " + b.RunFrag + ")", append([]any{project}, b.Args...)
+}
+
+// readDefects reads the defects section. Under a boundary a defect is
+// visible iff it ties to a visible run — an occurrence in one, or a
+// linked case appearing in one (the triage plane's defectTie, mirrored
+// exactly so the export matches the gated defects endpoint); its links
+// additionally require the linked CASE visible; scopes ride the shipped
+// defect set. Returns the section and the shipped defect ids (the
+// tracker-issues filter).
+func (s *Serializer) readDefects(ctx context.Context, project string, b *Boundary) (DefectsSection, map[string]bool, error) {
 	out := DefectsSection{Defects: []DefectRow{}, Links: []DefectLinkRow{}, Scopes: []DefectScopeRow{}}
-	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
+	defQ := `
 		SELECT id, title, state, category, created_by, created_at, updated_at,
 		       fingerprint, message, fixed_at, verified_at, occurrences, last_occurrence_at
-		FROM defects WHERE project_id = ? ORDER BY created_at, id`), project)
+		FROM defects WHERE project_id = ?`
+	defArgs := []any{project}
+	if b != nil {
+		// Mirror of the triage plane's defectTie: the boundary grammar is
+		// testRun RSQL and compiles inside the EXISTS where `l` is the
+		// testruns alias; the project binds ahead of the fragment's args.
+		defQ += " AND EXISTS (SELECT 1 FROM testruns l WHERE l.project_id = ? AND " + b.RunFrag +
+			" AND (l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE o.defect_id = defects.id)" +
+			" OR l.id IN (SELECT r.testrun_id FROM test_results r" +
+			" WHERE r.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = defects.id))))"
+		defArgs = append(append(defArgs, project), b.Args...)
+	}
+	defQ += " ORDER BY created_at, id"
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(defQ), defArgs...)
 	if err != nil {
-		return out, fmt.Errorf("snapshot: read defects: %w", err)
+		return out, nil, fmt.Errorf("snapshot: read defects: %w", err)
 	}
 	defer rows.Close()
+	shipped := map[string]bool{}
 	for rows.Next() {
 		var (
 			d        DefectRow
@@ -167,7 +228,7 @@ func (s *Serializer) readDefects(ctx context.Context, project string) (DefectsSe
 		if err := rows.Scan(&d.ID, &d.Title, &d.State, &d.Category, &d.CreatedBy, &d.CreatedAt,
 			&d.UpdatedAt, &d.Fingerprint, &d.Message, &fixed, &verified,
 			&d.Occurrences, &lastOcc); err != nil {
-			return out, fmt.Errorf("snapshot: scan defects: %w", err)
+			return out, nil, fmt.Errorf("snapshot: scan defects: %w", err)
 		}
 		if fixed.Valid {
 			d.FixedAt = &fixed.Int64
@@ -179,50 +240,86 @@ func (s *Serializer) readDefects(ctx context.Context, project string) (DefectsSe
 			d.LastOccurrenceAt = &lastOcc.Int64
 		}
 		out.Defects = append(out.Defects, d)
+		shipped[d.ID] = true
 	}
 	if err := rows.Err(); err != nil {
-		return out, fmt.Errorf("snapshot: defects rows: %w", err)
+		return out, nil, fmt.Errorf("snapshot: defects rows: %w", err)
 	}
-	lrows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
+	linkQ := `
 		SELECT l.defect_id, l.case_id, l.created_at
 		FROM defect_links l JOIN defects d ON d.id = l.defect_id
-		WHERE d.project_id = ? ORDER BY l.created_at, l.defect_id, l.case_id`), project)
+		WHERE d.project_id = ?`
+	linkArgs := []any{project}
+	if b != nil {
+		// NOTE: the outer alias for defect_links is `l` in the ungated
+		// query — renamed to dl2 here so the boundary's `l` (testruns)
+		// stays unambiguous inside the subquery. The ungated lane keeps
+		// its byte-stable ORDER BY (stored snapshots diff by content).
+		linkQ = `
+			SELECT dl2.defect_id, dl2.case_id, dl2.created_at
+			FROM defect_links dl2 JOIN defects d ON d.id = dl2.defect_id
+			WHERE d.project_id = ?`
+		gate, gargs := b.visibleCaseIn(project, "dl2.case_id")
+		linkQ += gate
+		linkQ += " ORDER BY dl2.created_at, dl2.defect_id, dl2.case_id"
+		linkArgs = append(linkArgs, gargs...)
+	} else {
+		linkQ += " ORDER BY l.created_at, l.defect_id, l.case_id"
+	}
+	lrows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(linkQ), linkArgs...)
 	if err != nil {
-		return out, fmt.Errorf("snapshot: read defect links: %w", err)
+		return out, nil, fmt.Errorf("snapshot: read defect links: %w", err)
 	}
 	defer lrows.Close()
 	for lrows.Next() {
 		var l DefectLinkRow
 		if err := lrows.Scan(&l.DefectID, &l.CaseID, &l.CreatedAt); err != nil {
-			return out, fmt.Errorf("snapshot: scan defect links: %w", err)
+			return out, nil, fmt.Errorf("snapshot: scan defect links: %w", err)
+		}
+		if b != nil && !shipped[l.DefectID] {
+			continue // the defect itself is outside the boundary: its links don't ship
 		}
 		out.Links = append(out.Links, l)
 	}
 	if err := lrows.Err(); err != nil {
-		return out, fmt.Errorf("snapshot: defect links rows: %w", err)
+		return out, nil, fmt.Errorf("snapshot: defect links rows: %w", err)
 	}
 	srows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
 		SELECT sc.id, sc.defect_id, sc.scope_type, sc.scope_value
 		FROM defect_scopes sc JOIN defects d ON d.id = sc.defect_id
 		WHERE d.project_id = ? ORDER BY sc.id`), project)
 	if err != nil {
-		return out, fmt.Errorf("snapshot: read defect scopes: %w", err)
+		return out, nil, fmt.Errorf("snapshot: read defect scopes: %w", err)
 	}
 	defer srows.Close()
 	for srows.Next() {
 		var sc DefectScopeRow
 		if err := srows.Scan(&sc.ID, &sc.DefectID, &sc.ScopeType, &sc.ScopeValue); err != nil {
-			return out, fmt.Errorf("snapshot: scan defect scopes: %w", err)
+			return out, nil, fmt.Errorf("snapshot: scan defect scopes: %w", err)
+		}
+		if b != nil && !shipped[sc.DefectID] {
+			continue // scopes ride the shipped defect set
 		}
 		out.Scopes = append(out.Scopes, sc)
 	}
-	return out, srows.Err()
+	return out, shipped, srows.Err()
 }
 
-func (s *Serializer) readMutes(ctx context.Context, project string) (MutesSection, error) {
-	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
+// readMutes reads the mutes section. Under a boundary a mute ships iff
+// its case is visible — a mute's case_id, reason and actor are case
+// existence data.
+func (s *Serializer) readMutes(ctx context.Context, project string, b *Boundary) (MutesSection, error) {
+	q := `
 		SELECT id, case_id, scope, reason, defect_id, created_by, until, created_at
-		FROM mutes WHERE project_id = ? ORDER BY created_at, id`), project)
+		FROM mutes WHERE project_id = ?`
+	args := []any{project}
+	if b != nil {
+		gate, gargs := b.visibleCaseIn(project, "case_id")
+		q += gate
+		args = append(args, gargs...)
+	}
+	q += " ORDER BY created_at, id"
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(q), args...)
 	if err != nil {
 		return MutesSection{}, fmt.Errorf("snapshot: read mutes: %w", err)
 	}
@@ -370,8 +467,10 @@ func (s *Serializer) readTrackers(ctx context.Context) (TrackersSection, error) 
 	return out, rows.Err()
 }
 
-// readTrackerIssues reads the project's defect↔issue mappings.
-func (s *Serializer) readTrackerIssues(ctx context.Context, project string) (TrackerIssuesSection, error) {
+// readTrackerIssues reads the project's defect↔issue mappings. Under a
+// boundary the rows ride the shipped defect set (an invisible defect's
+// issue mapping is defect data).
+func (s *Serializer) readTrackerIssues(ctx context.Context, project string, b *Boundary, shipped map[string]bool) (TrackerIssuesSection, error) {
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
 		`SELECT id, tracker, defect_id, issue_key, COALESCE(issue_url,''), COALESCE(state,''), created_at, updated_at
 		 FROM tracker_issues WHERE project_id = ? ORDER BY created_at, tracker`), project)
@@ -385,6 +484,9 @@ func (s *Serializer) readTrackerIssues(ctx context.Context, project string) (Tra
 		if err := rows.Scan(&t.ID, &t.Tracker, &t.DefectID, &t.IssueKey, &t.IssueURL,
 			&t.State, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			return TrackerIssuesSection{}, fmt.Errorf("snapshot: scan tracker_issues: %w", err)
+		}
+		if b != nil && !shipped[t.DefectID] {
+			continue
 		}
 		out.Issues = append(out.Issues, t)
 	}

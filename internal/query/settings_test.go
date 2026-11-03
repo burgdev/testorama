@@ -223,19 +223,19 @@ func TestFilterGroupsAndSavedFilterGroups(t *testing.T) {
 	}
 
 	// saved filters carrying the group
-	f1, aerr := s.CreateFilter(ctx, "proj", "flaky-only", "flaky=ge=1", "", true, "Regression", 1)
+	f1, aerr := s.CreateFilter(ctx, "proj", "flaky-only", "flaky=ge=1", "", true, "Regression", 1, FilterScopeProject, "", nil)
 	if aerr != nil {
 		t.Fatalf("filter create: %v", aerr)
 	}
-	f2, aerr := s.CreateFilter(ctx, "proj", "today", "start=ge=2026-01-01", "", false, "Regression", 0)
+	f2, aerr := s.CreateFilter(ctx, "proj", "today", "start=ge=2026-01-01", "", false, "Regression", 0, FilterScopeProject, "", nil)
 	if aerr != nil {
 		t.Fatalf("filter create 2: %v", aerr)
 	}
-	ungrouped, aerr := s.CreateFilter(ctx, "proj", "scratch", "verdict==passed", "", false, "", 0)
+	ungrouped, aerr := s.CreateFilter(ctx, "proj", "scratch", "verdict==passed", "", false, "", 0, FilterScopeProject, "", nil)
 	if aerr != nil {
 		t.Fatalf("filter create 3: %v", aerr)
 	}
-	filters, aerr := s.ListFilters(ctx, "proj")
+	filters, aerr := s.ListFilters(ctx, "proj", nil)
 	if aerr != nil {
 		t.Fatalf("list filters: %v", aerr)
 	}
@@ -250,7 +250,7 @@ func TestFilterGroupsAndSavedFilterGroups(t *testing.T) {
 
 	// update the group fields through UpdateFilter
 	grp := ""
-	if _, aerr := s.UpdateFilter(ctx, "proj", ungrouped.ID, nil, nil, nil, nil, &grp, nil); aerr != nil {
+	if _, aerr := s.UpdateFilter(ctx, "proj", ungrouped.ID, nil, nil, nil, nil, &grp, nil, nil, nil, nil); aerr != nil {
 		t.Fatalf("update filter group: %v", aerr)
 	}
 
@@ -262,7 +262,7 @@ func TestFilterGroupsAndSavedFilterGroups(t *testing.T) {
 	if renamed.Name != "Regressions" {
 		t.Fatalf("rename result: %+v", renamed)
 	}
-	filters, _ = s.ListFilters(ctx, "proj")
+	filters, _ = s.ListFilters(ctx, "proj", nil)
 	for _, f := range filters {
 		if f.ID == f1.ID && f.Group != "Regressions" {
 			t.Fatalf("rename did not follow the filter: %+v", f)
@@ -273,7 +273,7 @@ func TestFilterGroupsAndSavedFilterGroups(t *testing.T) {
 	if aerr := s.DeleteFilterGroup(ctx, "proj", g1.ID); aerr != nil {
 		t.Fatalf("delete group: %v", aerr)
 	}
-	filters, _ = s.ListFilters(ctx, "proj")
+	filters, _ = s.ListFilters(ctx, "proj", nil)
 	for _, f := range filters {
 		if f.Group != "" {
 			t.Fatalf("group assignment survived delete: %+v", f)

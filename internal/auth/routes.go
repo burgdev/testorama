@@ -259,6 +259,44 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodPut, Scope{"notify", "write"}, KindGlobal, "api", "v1", "notifications", pID),
 		sp(http.MethodDelete, Scope{"notify", "write"}, KindGlobal, "api", "v1", "notifications", pID),
 
+		// user management (add-user-management): login is PUBLIC to the
+		// scope middleware (the handler self-guards: dedicated per-IP login
+		// limiter, bcrypt check, one honest 401 — the tracker-webhook
+		// precedent for mount-public routes). The me-plane and session
+		// self-service are KindSelf (the principal IS the resource); the
+		// management surface is admin-scoped — users/groups are admin
+		// resources, read:* never unlocks them (scope.go adminResources).
+		sp(http.MethodPost, Scope{}, KindPublic, "api", "v1", "auth", "login"),
+		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me"),
+		sp(http.MethodPut, Scope{}, KindSelf, "api", "v1", "me", "password"),
+		// personal access tokens (PAT slice): me-plane key minting capped at
+		// the caller's own effective scopes at mint time — KindSelf like the
+		// rest of the me plane (the handler binds every row to the caller).
+		sp(http.MethodPost, Scope{}, KindSelf, "api", "v1", "me", "tokens"),
+		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me", "tokens"),
+		sp(http.MethodDelete, Scope{}, KindSelf, "api", "v1", "me", "tokens", pID),
+		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "auth", "sessions"),
+		sp(http.MethodDelete, Scope{}, KindSelf, "api", "v1", "auth", "sessions", pID),
+		sp(http.MethodPost, Scope{}, KindSelf, "api", "v1", "auth", "logout"),
+		sp(http.MethodPost, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users"),
+		sp(http.MethodGet, Scope{"users", "read"}, KindGlobal, "api", "v1", "admin", "users"),
+		sp(http.MethodGet, Scope{"users", "read"}, KindGlobal, "api", "v1", "admin", "users", pID),
+		sp(http.MethodPut, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users", pID),
+		sp(http.MethodDelete, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users", pID),
+		// {project} names the assigned project — captured but unused for a
+		// KindGlobal route; the literal spelling keeps the surface readable.
+		sp(http.MethodPut, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users", pID, "roles", pProject),
+		sp(http.MethodDelete, Scope{"users", "write"}, KindGlobal, "api", "v1", "admin", "users", pID, "roles", pProject),
+		sp(http.MethodPost, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups"),
+		sp(http.MethodGet, Scope{"groups", "read"}, KindGlobal, "api", "v1", "admin", "groups"),
+		sp(http.MethodGet, Scope{"groups", "read"}, KindGlobal, "api", "v1", "admin", "groups", pID),
+		sp(http.MethodPut, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID),
+		sp(http.MethodDelete, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID),
+		sp(http.MethodPost, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "members", "{member}"),
+		sp(http.MethodDelete, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "members", "{member}"),
+		sp(http.MethodPut, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "roles", pProject),
+		sp(http.MethodDelete, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "roles", pProject),
+
 		sp(http.MethodGet, Scope{"projects", "read"}, KindProjectList, "api", "v1", "projects"),
 		sp(http.MethodGet, Scope{"uploads", "read"}, KindUploadStatus, "api", "v1", "uploads", pID),
 		sp(http.MethodGet, Scope{"exports", "read"}, KindCapability, "api", "v1", "exports", pID),
@@ -347,7 +385,7 @@ func ResolveRoute(method, path string) (Route, string, bool) {
 				switch want {
 				case pProject:
 					project = segs[i]
-				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", "{kind}", "{key}", pID, "{name}":
+				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", "{kind}", "{key}", "{member}", pID, "{name}":
 					// opaque ids — matched, not captured here
 				default:
 					if want != segs[i] {

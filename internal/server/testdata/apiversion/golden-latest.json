@@ -263,7 +263,9 @@
           "filter": "status==failed",
           "id": "<scrubbed:id>",
           "name": "Gate fails",
+          "owner": "anonymous",
           "projectId": "gateproj",
+          "scope": "personal",
           "updatedAt": "<scrubbed:updatedAt>"
         }
       }
@@ -278,7 +280,9 @@
             "filter": "status==failed",
             "id": "<scrubbed:id>",
             "name": "Gate fails",
+            "owner": "anonymous",
             "projectId": "gateproj",
+            "scope": "personal",
             "updatedAt": "<scrubbed:updatedAt>"
           }
         ]

@@ -330,7 +330,8 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 	}
 
 	// Existence + ownership: the clean 404 before any grouping work
-	// (mirrors ListResults).
+	// (mirrors ListResults) — and an invisible run is a missing run
+	// (slice 3).
 	var one int
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
@@ -340,12 +341,26 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
+	if vis, aerr := s.visibility(ctx, project); aerr != nil {
+		return nil, aerr
+	} else if vis.Active() {
+		if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+			return nil, rerr
+		} else if !ok {
+			return nil, notFound("test run", testRun)
+		}
+	}
 
+	// The tree inherits the boundary twice-over: the results WHERE seam
+	// (s.resultsWhere ANDs the visibility fragment) and the run-existence
+	// 404 above — a tree over an invisible run is a missing tree.
+	// The explicit filter keeps the results grammar; the boundary rides
+	// resultsWhere's own fragment (its AST is testRun RSQL).
 	ast, aerr := parseFilterAST(ListOpts{Filter: o.Filter})
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := resultsWhere(project, testRun, ast)
+	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast)
 	if aerr != nil {
 		return nil, aerr
 	}

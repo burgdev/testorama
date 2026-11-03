@@ -99,11 +99,14 @@ func resolveRequirement(name string) (fieldDef, bool) {
 }
 
 // requirementWhere compiles the RSQL filter under the project predicate.
-func requirementWhere(project string, ast node) (string, []any, *ingest.APIError) {
+// resolve is the field registry — the boundary-gated map when a
+// standing filter applies (coverage subqueries count visible cases
+// only), the package consts otherwise.
+func requirementWhere(project string, ast node, resolve resolver) (string, []any, *ingest.APIError) {
 	where := "q.project_id = ?"
 	args := []any{project}
 	if ast != nil {
-		fsql, fargs, err := compileFilter(ast, resolveRequirement)
+		fsql, fargs, err := compileFilter(ast, resolve)
 		if err != nil {
 			return "", nil, toAPIErr(err)
 		}
@@ -115,9 +118,105 @@ func requirementWhere(project string, ast node) (string, []any, *ingest.APIError
 	return where, args, nil
 }
 
+// --- standing-filter visibility (add-user-management slice 3) -------------------
+//
+// Requirements are human-entered project entities — the requirement ROW
+// stays visible under a boundary; what the boundary gates is every
+// CASE-derived value: coverage counts, the detail's linked-case list,
+// the matrix columns/cells and the link write paths. A case counts iff
+// it appears in at least one visible testRun (the same case-visibility
+// rule the cases list uses). The gating rides a `visible_cases` CTE so
+// the coverage subqueries carry no embedded parameters — the fragment's
+// args bind once, at a known position, ahead of the filter's own args.
+type reqBoundary struct {
+	with     string              // "WITH visible_cases AS (...)" prefix; "" = no boundary
+	withArgs []any               // CTE args: project + the boundary fragment's args
+	runFrag  string              // the raw testruns fragment (matrix run columns)
+	fields   map[string]fieldDef // gated field registry; nil = package consts
+}
+
+// reqBoundary resolves the request's boundary for the requirements
+// surface. The zero value (with == "") means unrestricted: callers fall
+// back to the ungated consts.
+func (s *Service) reqBoundary(ctx context.Context, project string) (*reqBoundary, *ingest.APIError) {
+	vis, aerr := s.visibility(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	frag, vargs, aerr := visFragment(vis)
+	if aerr != nil {
+		return nil, aerr
+	}
+	if frag == "" {
+		return &reqBoundary{}, nil
+	}
+	b := &reqBoundary{
+		with: "WITH visible_cases AS (SELECT DISTINCT r.case_id FROM test_results r " +
+			"JOIN testruns l ON l.id = r.testrun_id WHERE r.project_id = ? AND " + frag + ")",
+		withArgs: append([]any{project}, vargs...),
+		runFrag:  frag,
+	}
+	cases := `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl ` +
+		`JOIN visible_cases vc ON vc.case_id = rl.case_id WHERE rl.requirement_id = q.id)`
+	passed := `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl ` +
+		`JOIN visible_cases vc ON vc.case_id = rl.case_id ` +
+		`JOIN case_aggregates a ON a.case_id = rl.case_id AND a.current_status = 'passed' ` +
+		`WHERE rl.requirement_id = q.id)`
+	cover := `(CASE WHEN ` + cases + ` > 0 THEN CAST(` + passed + ` AS DOUBLE PRECISION) / ` + cases + ` * 100 ELSE NULL END)`
+	b.fields = make(map[string]fieldDef, len(requirementFields))
+	for k, d := range requirementFields {
+		switch k {
+		case "cases":
+			d.expr = cases
+		case "passed":
+			d.expr = passed
+		case "coverage":
+			d.expr = cover
+		case "untested":
+			d.expr = cases + ` = 0`
+		}
+		b.fields[k] = d
+	}
+	return b, nil
+}
+
+// resolve returns the surface's field registry (gated under a boundary).
+func (b *reqBoundary) resolve() resolver {
+	if b == nil || b.fields == nil {
+		return resolveRequirement
+	}
+	return func(name string) (fieldDef, bool) {
+		d, ok := b.fields[name]
+		return d, ok
+	}
+}
+
+// caseCheck renders the gated case-existence lookup for link writes:
+// a case outside the caller's boundary behaves EXACTLY like a missing
+// one (same refusal), so the write path is not an existence oracle.
+// Args: b's withArgs, then the case id, then the project.
+func (b *reqBoundary) caseCheck() (string, []any) {
+	if b == nil || b.with == "" {
+		return `SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`, nil
+	}
+	return b.with + " SELECT 1 FROM test_cases WHERE id = ? AND project_id = ? " +
+		"AND id IN (SELECT case_id FROM visible_cases)", b.withArgs
+}
+
 const requirementCols = `q.id, q.project_id, q.key, q.title, q.description, q.status, q.source,
 	q.external_url, q.created_at, q.updated_at, q.updated_by, ` +
 	reqCasesSub + `, ` + reqPassedSub
+
+// requirementSelectCols renders the column list (gated under a boundary:
+// coverage counts visible cases only).
+func requirementSelectCols(b *reqBoundary) string {
+	if b == nil || b.fields == nil {
+		return requirementCols
+	}
+	return `q.id, q.project_id, q.key, q.title, q.description, q.status, q.source,
+	q.external_url, q.created_at, q.updated_at, q.updated_by, ` +
+		b.fields["cases"].expr + `, ` + b.fields["passed"].expr
+}
 
 func scanRequirement(sc interface{ Scan(...any) error }) (*RequirementItem, error) {
 	var it RequirementItem
@@ -139,16 +238,25 @@ func (s *Service) ListRequirements(ctx context.Context, project string, o ListOp
 	if aerr != nil {
 		return nil, 0, aerr
 	}
-	where, args, aerr := requirementWhere(project, ast)
+	b, aerr := s.reqBoundary(ctx, project)
 	if aerr != nil {
 		return nil, 0, aerr
 	}
+	where, args, aerr := requirementWhere(project, ast, b.resolve())
+	if aerr != nil {
+		return nil, 0, aerr
+	}
+	countQ := "SELECT COUNT(*) FROM requirements q WHERE " + where
+	countArgs := args
+	if b.with != "" {
+		countQ = b.with + countQ
+		countArgs = append(append([]any{}, b.withArgs...), args...)
+	}
 	var total int64
-	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"SELECT COUNT(*) FROM requirements q WHERE "+where), args...).Scan(&total); err != nil {
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(countQ), countArgs...).Scan(&total); err != nil {
 		return nil, 0, s.internalQ(err)
 	}
-	cols, _, aerr := parseOrder(o.Order, resolveRequirement, "key", "asc")
+	cols, _, aerr := parseOrder(o.Order, b.resolve(), "key", "asc")
 	if aerr != nil {
 		return nil, 0, aerr
 	}
@@ -156,9 +264,13 @@ func (s *Service) ListRequirements(ctx context.Context, project string, o ListOp
 	if limit <= 0 {
 		limit = DefaultLimit
 	}
-	q := "SELECT " + requirementCols + " FROM requirements q WHERE " + where +
+	q := b.with + "SELECT " + requirementSelectCols(b) + " FROM requirements q WHERE " + where +
 		" ORDER BY " + orderClause(cols, "q.id") + " LIMIT ? OFFSET ?"
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), append(args, limit, offset)...)
+	allArgs := args
+	if b.with != "" {
+		allArgs = append(append([]any{}, b.withArgs...), args...)
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), append(allArgs, limit, offset)...)
 	if err != nil {
 		return nil, 0, s.internalQ(err)
 	}
@@ -183,13 +295,21 @@ func (s *Service) RequirementCount(ctx context.Context, project string, o ListOp
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := requirementWhere(project, ast)
+	b, aerr := s.reqBoundary(ctx, project)
 	if aerr != nil {
 		return 0, aerr
 	}
+	where, args, aerr := requirementWhere(project, ast, b.resolve())
+	if aerr != nil {
+		return 0, aerr
+	}
+	q := "SELECT COUNT(*) FROM requirements q WHERE " + where
+	if b.with != "" {
+		q = b.with + q
+		args = append(append([]any{}, b.withArgs...), args...)
+	}
 	var total int64
-	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"SELECT COUNT(*) FROM requirements q WHERE "+where), args...).Scan(&total); err != nil {
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...).Scan(&total); err != nil {
 		return 0, s.internalQ(err)
 	}
 	return total, nil
@@ -197,10 +317,20 @@ func (s *Service) RequirementCount(ctx context.Context, project string, o ListOp
 
 // GetRequirement serves the detail view: entity + linked cases with the
 // claim sources on each pair. {id} accepts the requirement id or its key.
+// Under a boundary the coverage rollup and the case list count visible
+// cases only.
 func (s *Service) GetRequirement(ctx context.Context, project, id string) (*RequirementDetail, *ingest.APIError) {
-	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		"SELECT "+requirementCols+" FROM requirements q WHERE q.project_id = ? AND (q.id = ? OR q.key = ?)"),
-		project, id, id)
+	b, aerr := s.reqBoundary(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	q := "SELECT " + requirementSelectCols(b) + " FROM requirements q WHERE q.project_id = ? AND (q.id = ? OR q.key = ?)"
+	args := []any{project, id, id}
+	if b.with != "" {
+		q = b.with + q
+		args = append(append([]any{}, b.withArgs...), args...)
+	}
+	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...)
 	it, serr := scanRequirement(row)
 	if errors.Is(serr, sql.ErrNoRows) {
 		return nil, notFound("requirement", id)
@@ -208,7 +338,7 @@ func (s *Service) GetRequirement(ctx context.Context, project, id string) (*Requ
 	if serr != nil {
 		return nil, s.internalQ(serr)
 	}
-	cases, cerr := s.requirementCases(ctx, it.ID)
+	cases, cerr := s.requirementCases(ctx, project, it.ID, b)
 	if cerr != nil {
 		return nil, s.internalQ(cerr)
 	}
@@ -216,16 +346,27 @@ func (s *Service) GetRequirement(ctx context.Context, project, id string) (*Requ
 }
 
 // requirementCases lists the linked cases (deterministic order), with the
-// claim sources per pair aggregated.
-func (s *Service) requirementCases(ctx context.Context, reqID string) ([]RequirementCase, error) {
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+// claim sources per pair aggregated. Under a boundary only cases in
+// visible testRuns are listed — invisible linked cases are simply absent.
+func (s *Service) requirementCases(ctx context.Context, project, reqID string, b *reqBoundary) ([]RequirementCase, error) {
+	q := `
 		SELECT c.id, c.stable_key, c.name, c.full_name,
 		       COALESCE(a.current_status, ''), COALESCE(a.last_seen, 0), rl.source
 		FROM requirement_links rl
 		JOIN test_cases c ON c.id = rl.case_id
-		LEFT JOIN case_aggregates a ON a.case_id = c.id
+		LEFT JOIN case_aggregates a ON a.case_id = c.id`
+	args := []any{reqID}
+	if b != nil && b.with != "" {
+		q = b.with + q + ` JOIN visible_cases vc ON vc.case_id = c.id
 		WHERE rl.requirement_id = ?
-		ORDER BY c.full_name, c.id, rl.source`), reqID)
+		ORDER BY c.full_name, c.id, rl.source`
+		args = append(append([]any{}, b.withArgs...), reqID)
+	} else {
+		q += `
+		WHERE rl.requirement_id = ?
+		ORDER BY c.full_name, c.id, rl.source`
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -475,6 +616,11 @@ func (s *Service) AddRequirementLinks(ctx context.Context, project, id, actor st
 	if aerr != nil {
 		return nil, aerr
 	}
+	b, aerr := s.reqBoundary(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	checkQ, checkPrefix := b.caseCheck()
 	now := nowMsReq()
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -484,8 +630,10 @@ func (s *Service) AddRequirementLinks(ctx context.Context, project, id, actor st
 	var linked []string
 	for _, caseID := range caseIDs {
 		var stable string
-		err := tx.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT id FROM test_cases WHERE id = ? AND project_id = ?`), caseID, project).Scan(&stable)
+		// The case lookup rides the boundary: an invisible case is the
+		// SAME case-not-found as a missing one — no existence oracle.
+		err := tx.QueryRowContext(ctx, s.db.Rebind(checkQ),
+			append(append([]any{}, checkPrefix...), caseID, project)...).Scan(&stable)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, badReq("case-not-found", "no such case in project %s: %s", project, caseID)
 		}
@@ -538,6 +686,24 @@ func (s *Service) RemoveRequirementLink(ctx context.Context, project, id, caseID
 	cur, aerr := s.GetRequirement(ctx, project, id)
 	if aerr != nil {
 		return aerr
+	}
+	b, aerr := s.reqBoundary(ctx, project)
+	if aerr != nil {
+		return aerr
+	}
+	// An invisible case's link is the SAME 404 as a missing link — the
+	// delete path is not an existence oracle either.
+	if b.with != "" {
+		checkQ, checkPrefix := b.caseCheck()
+		var one int
+		cerr := s.db.Read.QueryRowContext(ctx, s.db.Rebind(checkQ),
+			append(append([]any{}, checkPrefix...), caseID, project)...).Scan(&one)
+		if errors.Is(cerr, sql.ErrNoRows) {
+			return notFound("requirement-link", caseID)
+		}
+		if cerr != nil {
+			return s.internalQ(cerr)
+		}
 	}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
@@ -600,19 +766,32 @@ func (s *Service) RequirementMatrix(ctx context.Context, project string, o ListO
 	if aerr != nil {
 		return nil, aerr
 	}
+	b, aerr := s.reqBoundary(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
 	m := &RequirementMatrix{Requirements: items, Cells: map[string]map[string]MatrixCell{}}
 	if len(items) == 0 {
 		m.Runs = []MatrixRun{}
 		return m, nil
 	}
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+	// Run columns ride the boundary directly (the fragment compiles in
+	// the testruns `l` scope this query already walks); cells inherit
+	// it — they are computed over the selected run ids only.
+	runQ := `
 		SELECT DISTINCT l.id, COALESCE(l.external_ref, ''), l.title, l.created_at, COALESCE(l.verdict, '')
 		FROM testruns l
 		JOIN test_results r ON r.testrun_id = l.id
 		JOIN requirement_links rl ON rl.case_id = r.case_id
-		WHERE l.project_id = ? AND rl.project_id = ?
-		ORDER BY l.created_at DESC, l.id DESC
-		LIMIT ?`), project, project, matrixRunsCap)
+		WHERE l.project_id = ? AND rl.project_id = ?`
+	runArgs := []any{project, project}
+	if b.runFrag != "" {
+		runQ += " AND " + b.runFrag
+		runArgs = append(runArgs, b.withArgs[1:]...)
+	}
+	runQ += " ORDER BY l.created_at DESC, l.id DESC LIMIT ?"
+	runArgs = append(runArgs, matrixRunsCap)
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(runQ), runArgs...)
 	if err != nil {
 		return nil, s.internalQ(err)
 	}

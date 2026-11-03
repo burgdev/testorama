@@ -60,17 +60,30 @@ type Router struct {
 	audit     AuditFunc
 	log       *slog.Logger
 	poll      time.Duration
+	// Visible gates one delivery by audience (add-user-management slice
+	// 3): before any send, the subscription's audience must see the
+	// event's run. nil = no gating (embedders/tests). Invisible events
+	// skip with an audit row (notify.skipped, reason visibility) — a
+	// terminal outcome, the cursor advances.
+	Visible VisibilityFunc
 	// now resolves the wall clock for quiet-hours evaluation (local
 	// time — per-user timezones are out of scope for v1; the server's
 	// zone is the deployment's zone). Tests pin it.
 	now func() time.Time
 }
 
+// VisibilityFunc reports whether one audience may see one event's run
+// data (project "" = a run-less event — always visible; the boundary
+// governs run data, the SSE gate's rule). Errors fail closed: the
+// delivery skips rather than sending unfiltered.
+type VisibilityFunc func(ctx context.Context, audience, project, testRun string) (bool, error)
+
 // RouterOptions tunes the router; zero fields take defaults.
 type RouterOptions struct {
-	Poll time.Duration
-	Now  func() time.Time
-	Log  *slog.Logger
+	Poll    time.Duration
+	Now     func() time.Time
+	Log     *slog.Logger
+	Visible VisibilityFunc
 }
 
 // NewRouter builds a Router over the store + deliverer.
@@ -88,7 +101,7 @@ func NewRouter(store *Store, deliverer Deliverer, audit AuditFunc, opts RouterOp
 		audit = func(context.Context, string, string, string, any, any) {}
 	}
 	return &Router{store: store, deliverer: deliverer, audit: audit,
-		log: opts.Log, poll: opts.Poll, now: opts.Now}
+		log: opts.Log, poll: opts.Poll, now: opts.Now, Visible: opts.Visible}
 }
 
 // Run ticks Pass until the context ends (a standalone loop; the server
@@ -180,6 +193,11 @@ func (r *Router) routeEvent(ctx context.Context, e Event) bool {
 		if !pred.Matches(e.Payload) {
 			continue
 		}
+		// Visibility boundary (slice 3): an invisible event never even
+		// buffers — digest rows for it are never written.
+		if !r.allow(ctx, sub, e) {
+			continue
+		}
 		switch sub.Digest {
 		case DigestPerRun, DigestDaily:
 			if err := r.store.BufferDigest(ctx, sub.ID, sub.Digest, e); err != nil {
@@ -205,9 +223,45 @@ func (r *Router) routeEvent(ctx context.Context, e Event) bool {
 	return held
 }
 
+// allow applies the visibility gate to one (subscription, event) pair:
+// run-less events pass (the boundary governs run data); an invisible
+// run skips with an audit row; a resolution failure fails CLOSED —
+// skip-and-audit, never deliver unfiltered. Both outcomes are terminal
+// (the router must not hold the outbox cursor behind them).
+func (r *Router) allow(ctx context.Context, sub Subscription, e Event) bool {
+	if r.Visible == nil || e.TestRunID == "" {
+		return true
+	}
+	ok, verr := r.Visible(ctx, sub.Audience, e.ProjectID, e.TestRunID)
+	if verr != nil {
+		r.audit(ctx, "system", AuditSkipped, subTarget(sub.ID), nil, map[string]any{
+			"audience": sub.Audience, "eventId": e.ID, "eventType": e.Type,
+			"testRun": e.TestRunID, "project": e.ProjectID,
+			"reason": "visibility-unavailable: " + verr.Error()})
+		r.log.Warn("notify: delivery skipped (visibility resolution failed)",
+			"sub", sub.ID, "audience", sub.Audience, "eventId", e.ID, "err", verr.Error())
+		return false
+	}
+	if ok {
+		return true
+	}
+	r.audit(ctx, "system", AuditSkipped, subTarget(sub.ID), nil, map[string]any{
+		"audience": sub.Audience, "eventId": e.ID, "eventType": e.Type,
+		"testRun": e.TestRunID, "project": e.ProjectID, "reason": "visibility"})
+	return false
+}
+
 // deliver pushes one delivery to the channel and audits the outcome.
 // Returns true when a transport error says retry (cursor hold / row kept).
 func (r *Router) deliver(ctx context.Context, sub Subscription, e Event, batchCount int, reason string) bool {
+	// The flush lanes land here too — a run that went invisible between
+	// buffering and flushing is skipped at the send boundary (belt and
+	// braces over the route-time gate; the batch's representative event
+	// carries the run). A skipped batch deletes its rows on return false
+	// — the same terminal-skip semantics as a muted flush.
+	if !r.allow(ctx, sub, e) {
+		return false
+	}
 	d := Delivery{Event: e, Subscription: sub, BatchCount: batchCount, Reason: reason}
 	ack, err := r.deliverer.Deliver(ctx, sub.Channel, d)
 	switch {

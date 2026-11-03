@@ -77,7 +77,7 @@ func newAuthEnv(t *testing.T, opts func(*config.Config)) *authEnv {
 		ts.Close()
 		_ = d.Close()
 	})
-	return &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t}
+	return &authEnv{ts: ts, dbh: d, client: ts.Client(), t: t, srv: srv}
 }
 
 type authEnv struct {
@@ -85,6 +85,7 @@ type authEnv struct {
 	dbh    *db.DB
 	client *http.Client
 	t      *testing.T
+	srv    *server.Server // the live server (router/job lanes the tests drive directly)
 }
 
 // call issues a request with an optional bearer token and returns status +

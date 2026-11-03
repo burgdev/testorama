@@ -10,6 +10,7 @@ import (
 const (
 	KindAdmin     = "admin"     // bootstrap / env admin token
 	KindKey       = "key"       // project-scoped API key
+	KindUser      = "user"      // login session (add-user-management)
 	KindAnonymous = "anonymous" // single-admin anonymous read, none-mode
 )
 
@@ -17,14 +18,33 @@ const (
 // read by handlers only for display filtering (never for scope checks).
 type Principal struct {
 	Kind string
-	// ID names the principal for audit rows: "admin" or the key id.
+	// ID names the principal for audit rows: "admin", the key id or the
+	// user id.
 	ID   string
 	Name string
 	// Scopes is the parsed resource:action set held by this principal.
+	// For KindUser principals WITHOUT the global-admin flag this is the
+	// UNION across assigned projects — the authoritative per-project set
+	// lives in ProjectScopes (see GrantsIn).
 	Scopes ScopeSet
 	// Projects restricts the principal; empty means all projects (admin,
-	// none-mode, admin-issued global keys).
+	// none-mode, admin-issued global keys, global-admin users). A user
+	// principal with NO assignments carries an empty, RESTRICTED list
+	// (see AllProjects — the kind check keeps "no projects" meaning
+	// "nothing", never "everything").
 	Projects []string
+	// ProjectScopes is the per-project effective scope map (KindUser,
+	// non-global-admin): project -> union of the role bundles assigned
+	// there. nil for every other kind (flat Scopes apply).
+	ProjectScopes map[string]ScopeSet
+	// GlobalAdmin marks the users.is_admin flag (add-user-management):
+	// every scope in every project, like the admin token with a name.
+	GlobalAdmin bool
+	// BypassesStandingFilters reports whether any effective role (or the
+	// global-admin flag) carries project-settings write — managers must
+	// see everything they configure. The visibility slice reads this; it
+	// is advisory metadata, never an authorization decision by itself.
+	BypassesStandingFilters bool
 	// PinnedVersion is the key's pinned API version ("" = none) — the
 	// versioning middleware resolves it into the spec-10 order.
 	PinnedVersion string
@@ -33,7 +53,18 @@ type Principal struct {
 }
 
 // AllProjects reports whether the principal is unrestricted.
-func (p *Principal) AllProjects() bool { return p != nil && len(p.Projects) == 0 }
+func (p *Principal) AllProjects() bool {
+	if p == nil {
+		return false
+	}
+	if p.GlobalAdmin {
+		return true
+	}
+	// A role-less USER has an empty project list that means NO projects,
+	// not all of them — only the non-user kinds treat empty as global
+	// (admin token, none-mode, admin-issued unrestricted keys).
+	return p.Kind != KindUser && len(p.Projects) == 0
+}
 
 // AllowedProject reports whether the principal may see project.
 func (p *Principal) AllowedProject(project string) bool {
@@ -48,12 +79,33 @@ func (p *Principal) AllowedProject(project string) bool {
 	return false
 }
 
-// Grants reports whether the principal holds the required scope.
+// Grants reports whether the principal holds the required scope. For
+// project-scoped routes use GrantsIn — a user principal's flat Scopes are
+// only the union across projects, so a scope held in project A would
+// otherwise answer true for project B.
 func (p *Principal) Grants(required Scope) bool {
 	return p != nil && p.Scopes.Grants(required)
 }
 
-// Actor renders the audit-log actor field ("admin", "key:<id>", …).
+// GrantsIn reports whether the principal holds required IN project: the
+// per-project bundle for user principals (global admins and every other
+// kind fall back to the flat set). Foreign projects answer false even
+// when some other project grants the scope.
+func (p *Principal) GrantsIn(project string, required Scope) bool {
+	if p == nil {
+		return false
+	}
+	if p.ProjectScopes == nil || p.GlobalAdmin {
+		return p.Grants(required)
+	}
+	if !p.AllowedProject(project) {
+		return false
+	}
+	return p.ProjectScopes[project].Grants(required)
+}
+
+// Actor renders the audit-log actor field ("admin", "key:<id>",
+// "user:<id>", …).
 func (p *Principal) Actor() string {
 	if p == nil {
 		return "system"
@@ -61,6 +113,8 @@ func (p *Principal) Actor() string {
 	switch p.Kind {
 	case KindKey:
 		return "key:" + p.ID
+	case KindUser:
+		return "user:" + p.ID
 	default:
 		return p.Kind
 	}

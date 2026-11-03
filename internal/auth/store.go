@@ -218,6 +218,39 @@ func (s *KeyStore) Revoke(ctx context.Context, id string) (bool, error) {
 	return n > 0, nil
 }
 
+// RevokeByCreator flips every LIVE key minted by actor (created_by =
+// "user:<id>" — the PAT lane) with immediate effect, going through the
+// ordinary Revoke path per key (row flip + version bump + in-process
+// cache drop). Disable and delete of a user call it: the account's
+// machine credentials must die with it — api_keys has no FK to users,
+// so nothing else would retire them. Returns the revoked key ids (the
+// caller writes one audit row per key naming the cause).
+func (s *KeyStore) RevokeByCreator(ctx context.Context, actor string) ([]string, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT id FROM api_keys WHERE created_by = ? AND revoked = 0 ORDER BY id`), actor)
+	if err != nil {
+		return nil, fmt.Errorf("auth: revoke-by-creator lookup: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("auth: revoke-by-creator scan: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("auth: revoke-by-creator rows: %w", err)
+	}
+	for _, id := range ids {
+		if _, err := s.Revoke(ctx, id); err != nil {
+			return ids, fmt.Errorf("auth: revoke-by-creator %s: %w", id, err)
+		}
+	}
+	return ids, nil
+}
+
 // dropCache evicts cache entries belonging to the key id (scan: the cache
 // is keyed by hash but sized like the key table — admin-managed, small).
 func (s *KeyStore) dropCache(id string) {

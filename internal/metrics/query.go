@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -12,11 +13,42 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 )
 
+// ErrVisibilityUnavailable marks a row-visibility boundary that could not
+// be resolved: reads refuse fail-closed (never degrade to "no boundary").
+// The API layer maps it onto the visibility-unavailable 500 envelope.
+var ErrVisibilityUnavailable = errors.New("visibility boundary unavailable")
+
 // QueryService is the read/settings surface for the metrics API (thin,
 // like internal/query): registry, series with grouping over point context,
 // settings, chart preferences.
 type QueryService struct {
 	db *db.DB
+	// StandingFilter resolves the request's row-visibility boundary as a
+	// compiled testruns fragment — "(sql)" over the `l` alias + positional
+	// args; ("", nil) = no boundary. The server wires query.Service's
+	// boundary through (internal/query may not be imported here — the
+	// settings plane already imports this package). nil = unrestricted
+	// (hand-built servers). Errors fail closed (ErrVisibilityUnavailable).
+	StandingFilter func(ctx context.Context, project string) (string, []any, error)
+}
+
+// visGate renders the AND-able visible-runs gate for a column holding a
+// testrun id: every metric row and summary rides a run, so the boundary
+// (run-keyed) maps cleanly onto "the row's run is visible". Returns
+// ("", nil) when no boundary applies.
+func (s *QueryService) visGate(ctx context.Context, project, col string) (string, []any, error) {
+	if s.StandingFilter == nil {
+		return "", nil, nil
+	}
+	frag, args, err := s.StandingFilter(ctx, project)
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: %v", ErrVisibilityUnavailable, err)
+	}
+	if frag == "" {
+		return "", nil, nil
+	}
+	return " AND " + col + " IN (SELECT l.id FROM testruns l WHERE l.project_id = ? AND " + frag + ")",
+		append([]any{project}, args...), nil
 }
 
 // NewQueryService builds the read service over the shared DB handle.
@@ -44,12 +76,16 @@ type RegistryItem struct {
 // scope-aware: run-anchored rows (case_id ”, the perf/coverage
 // population) never count as a case.
 func (s *QueryService) Registry(ctx context.Context, projectID string) ([]RegistryItem, error) {
+	gate, gargs, verr := s.visGate(ctx, projectID, "testrun_id")
+	if verr != nil {
+		return nil, verr
+	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
 		SELECT name, type, unit, COUNT(*),
 			COUNT(DISTINCT CASE WHEN scope = 'case' THEN case_id END),
 			SUM(quarantine), MAX(dense), MIN(dense), MIN(captured_at), MAX(captured_at)
-		FROM metric_rows WHERE project_id = ?
-		GROUP BY name, type, unit`), projectID)
+		FROM metric_rows WHERE project_id = ?`+gate+`
+		GROUP BY name, type, unit`), append([]any{projectID}, gargs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -191,13 +227,18 @@ func (s *QueryService) Series(ctx context.Context, projectID string, o SeriesOpt
 	if limit > 10000 {
 		limit = 10000
 	}
+	gate, gargs, verr := s.visGate(ctx, projectID, "m.testrun_id")
+	if verr != nil {
+		return nil, verr
+	}
 	sb := strings.Builder{}
 	sb.WriteString(`
 		SELECT m.captured_at, m.value_num, m.value_str, m.unit, m.quarantine,
 		       m.case_id, m.testrun_id, m.result_id, m.dims_json, m.type
 		FROM metric_rows m
 		WHERE m.project_id = ? AND m.name = ?`)
-	args := []any{projectID, o.Name}
+	args := append([]any{projectID, o.Name}, gargs...)
+	sb.WriteString(gate)
 	if o.Case != "" {
 		sb.WriteString(" AND m.case_id = ?")
 		args = append(args, o.Case)
@@ -332,11 +373,16 @@ func groupsOr(mp *map[string]*SeriesGroup, key string) *SeriesGroup {
 }
 
 func (s *QueryService) runSummaries(ctx context.Context, projectID string, o SeriesOpts) ([]RunSummary, error) {
+	gate, gargs, verr := s.visGate(ctx, projectID, "testrun_id")
+	if verr != nil {
+		return nil, verr
+	}
 	sb := strings.Builder{}
 	sb.WriteString(`
 		SELECT testrun_id, case_id, name, unit, cnt, min, max, mean, p95, first_at, last_at
 		FROM metric_run_summaries WHERE project_id = ? AND name = ?`)
-	args := []any{projectID, o.Name}
+	args := append([]any{projectID, o.Name}, gargs...)
+	sb.WriteString(gate)
 	if o.Case != "" {
 		sb.WriteString(" AND case_id = ?")
 		args = append(args, o.Case)
@@ -635,12 +681,18 @@ type ChartView struct {
 func (s *QueryService) Chart(ctx context.Context, projectID, name string) (*ChartView, bool, error) {
 	// Metric shape from the registry columns. Aggregates without GROUP BY
 	// always answer one row (NULLs when no rows match) — scan nullable and
-	// treat an invalid type as "no such metric".
+	// treat an invalid type as "no such metric". Under a boundary the
+	// shape query rides the gate: a metric whose only rows live in
+	// invisible runs 404s exactly like a missing one.
+	gate, gargs, verr := s.visGate(ctx, projectID, "testrun_id")
+	if verr != nil {
+		return nil, false, verr
+	}
 	var typ sql.NullString
 	var maxDense, minDense sql.NullFloat64
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT type, MAX(dense), MIN(dense) FROM metric_rows WHERE project_id = ? AND name = ?`),
-		projectID, name).Scan(&typ, &maxDense, &minDense)
+		`SELECT type, MAX(dense), MIN(dense) FROM metric_rows WHERE project_id = ? AND name = ?`+gate),
+		append([]any{projectID, name}, gargs...)...).Scan(&typ, &maxDense, &minDense)
 	if err == sql.ErrNoRows || (err == nil && !typ.Valid) {
 		return nil, false, nil
 	}
@@ -934,14 +986,20 @@ func (s *QueryService) previousRunKey(ctx context.Context, projectID, testRunID,
 		`SELECT created_at FROM testruns WHERE id = ?`), testRunID).Scan(&thisCreated); err != nil {
 		return out, false, nil // unknown run (or pruned): no delta, never an error
 	}
+	// The previous run must itself be inside the caller's boundary: a
+	// delta against an invisible run would leak its id, timing and mean.
+	prevGate, pgargs, verr := s.visGate(ctx, projectID, "s.testrun_id")
+	if verr != nil {
+		return out, false, verr
+	}
 	var prevID string
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
 		SELECT s.testrun_id FROM metric_run_summaries s
 		JOIN testruns t ON t.id = s.testrun_id
 		WHERE s.project_id = ? AND s.scope = 'run' AND s.name = ?
-		  AND s.testrun_id != ? AND t.created_at < ?
+		  AND s.testrun_id != ? AND t.created_at < ?`+prevGate+`
 		ORDER BY t.created_at DESC, t.id DESC
-		LIMIT 1`), projectID, name, testRunID, thisCreated).Scan(&prevID)
+		LIMIT 1`), append([]any{projectID, name, testRunID, thisCreated}, pgargs...)...).Scan(&prevID)
 	if err == sql.ErrNoRows {
 		return out, false, nil
 	}

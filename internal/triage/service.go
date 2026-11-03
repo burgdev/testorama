@@ -14,6 +14,7 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/query"
 )
 
 // Service owns the triage/defect/mute domain (spec 12 minus tracker
@@ -28,6 +29,11 @@ type Service struct {
 	// Audit is the optional audit-log hook (server wires the shared
 	// writer; nil in tests that do not assert audit rows).
 	Audit func(ctx context.Context, actor, action, target string, before, after any)
+	// Standing resolves the row-visibility boundary for reads
+	// (add-user-management slice 3): the server wires the same resolver
+	// the query plane uses; nil = no boundary (hand-built tests). Reads
+	// fail closed when resolution errors.
+	Standing func(ctx context.Context, project string) (*query.Visibility, error)
 }
 
 // NewService builds the service.
@@ -212,6 +218,48 @@ func nilIfEmpty(s string) any {
 	return s
 }
 
+// --- standing-filter visibility (add-user-management slice 3) -------------------
+
+// visFragment resolves the request's boundary and renders the AND-able
+// fragment for the triage plane's read builders: a defect/suggestion is
+// visible iff it ties to a run inside the caller's boundary (an
+// occurrence in a visible run, or a linked case appearing in one). The
+// tie expression names the row's own columns (defects.id /
+// triage_suggestions.result_id) so the same shape serves list and detail
+// reads. No boundary → ("", nil).
+func (s *Service) visFragment(ctx context.Context, project, tie string) (string, []any, *ingest.APIError) {
+	if s.Standing == nil {
+		return "", nil, nil
+	}
+	v, err := s.Standing(ctx, project)
+	if err != nil {
+		return "", nil, &ingest.APIError{Status: 500, Code: "visibility-unavailable",
+			Message:  "the visibility boundary could not be resolved: " + err.Error(),
+			Guidance: "retry; if this persists, an operator must check the auth store"}
+	}
+	if !v.Active() {
+		return "", nil, nil
+	}
+	sqlStr, args, cerr := v.RunWhere()
+	if cerr != nil {
+		return "", nil, &ingest.APIError{Status: 500, Code: "visibility-invalid",
+			Message:  "the stored standing filter for this project does not compile: " + cerr.Error(),
+			Guidance: "an admin must fix or clear the assignment's standing_filter"}
+	}
+	all := append([]any{project}, args...)
+	frag := "EXISTS (SELECT 1 FROM testruns l WHERE l.project_id = ? AND (" + sqlStr + ") AND " + tie + ")"
+	return frag, all, nil
+}
+
+// defectTie is the defects read surfaces' run-linkage expression.
+const defectTie = `(l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE o.defect_id = defects.id)
+		 OR l.id IN (SELECT r.testrun_id FROM test_results r
+					 WHERE r.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = defects.id)))`
+
+// suggestionTie is the triage-queue read surfaces' run linkage: the
+// triggering result's run.
+const suggestionTie = `l.id IN (SELECT vr.testrun_id FROM test_results vr WHERE vr.id = triage_suggestions.result_id)`
+
 // --- suggestions: queue views ---------------------------------------------------
 
 // ListSuggestions returns queue entries filtered by project, state, kind,
@@ -233,6 +281,16 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 	if category != "" {
 		where = append(where, "category = ?")
 		args = append(args, category)
+	}
+	// Visibility boundary (slice 3): the queue shows only entries whose
+	// run is inside the caller's boundary.
+	frag, vargs, aerr := s.visFragment(ctx, project, suggestionTie)
+	if aerr != nil {
+		return nil, 0, aerr
+	}
+	if frag != "" {
+		where = append(where, frag)
+		args = append(args, vargs...)
 	}
 	w := strings.Join(where, " AND ")
 	var total int64
@@ -274,15 +332,24 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 	return out, total, rows.Err()
 }
 
-// GetSuggestion loads one queue entry.
+// GetSuggestion loads one queue entry. An entry outside the caller's
+// visibility boundary is a plain 404 — the boundary never leaks
+// existence.
 func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Suggestion, error) {
 	var sg Suggestion
 	var resolved sql.NullInt64
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), case_id, result_id,
+	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), case_id, result_id,
 		category, state, sample_status, sample_message, sample_trace, occurrences, first_seen_at, last_seen_at,
 		resolved_at, COALESCE(resolved_by,'')
-		FROM triage_suggestions WHERE project_id = ? AND id = ?`), project, id).Scan(
+		FROM triage_suggestions WHERE project_id = ? AND id = ?`
+	args := []any{project, id}
+	if frag, vargs, aerr := s.visFragment(ctx, project, suggestionTie); aerr != nil {
+		return nil, aerr
+	} else if frag != "" {
+		q += " AND " + frag
+		args = append(args, vargs...)
+	}
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...).Scan(
 		&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID, &sg.ResultID,
 		&sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
 		&sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy)

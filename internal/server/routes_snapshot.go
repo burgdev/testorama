@@ -53,6 +53,7 @@ const snapshotImportBodyCap = 64 << 20
 // constructed by hand in tests.
 type snapshotPlane struct {
 	ser   *snapshot.Serializer
+	opts  snapshot.SerializerOptions // the shared, unrestricted options
 	store *snapshot.Store
 	deb   *snapshot.Debouncer
 }
@@ -83,8 +84,10 @@ func (s *Server) initSnapshot() {
 	}
 	ser := snapshot.NewSerializer(s.db, snapshot.SerializerOptions{Patterns: patterns})
 	store := snapshot.NewStore(s.store)
-	s.snap = &snapshotPlane{ser: ser, store: store,
-		deb: snapshot.NewDebouncer(ser, store, 0, nil)}
+	s.snap = &snapshotPlane{ser: ser,
+		opts:  snapshot.SerializerOptions{Patterns: patterns},
+		store: store,
+		deb:   snapshot.NewDebouncer(ser, store, 0, nil)}
 }
 
 // registerSnapshotJob puts the debounced snapshot writer on the jobs
@@ -113,6 +116,14 @@ func (s *Server) routesSnapshot(m *http.ServeMux) {
 // handleSnapshotExport serves the export lanes. The response body is
 // always the snapshot document (a file download); X-Testorama-Snapshot-
 // Version names the stored version when one was read or written.
+//
+// Standing-filter visibility (add-user-management slice 3): a bounded
+// principal's fresh export is a VIEW — the case/run-derived sections
+// (defects + links + scopes, mutes, tracker issues) ship only what the
+// boundary admits. The STORED lanes (?stored, ?version) and ?store=1
+// are refused under a boundary: stored state documents are complete DR
+// artifacts and persisting a bounded view would write a silently
+// partial version. Ask a maintainer for state documents.
 func (s *Server) handleSnapshotExport(w http.ResponseWriter, r *http.Request) {
 	if s.snap == nil {
 		s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{Status: 503,
@@ -125,6 +136,17 @@ func (s *Server) handleSnapshotExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	frag, vargs, aerr := s.q.RunBoundary(ctx, project)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	bounded := frag != ""
+	boundedRefusal := func() {
+		s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403,
+			Code: "snapshot-bounded", Message: "stored snapshots are boundary-free state documents; a bounded export is a view",
+			Guidance: "ask a maintainer (or use a bypassing role) to read or persist project state"})
+	}
 	q := r.URL.Query()
 	var (
 		body    []byte
@@ -132,6 +154,10 @@ func (s *Server) handleSnapshotExport(w http.ResponseWriter, r *http.Request) {
 	)
 	switch {
 	case q.Get("version") != "":
+		if bounded {
+			boundedRefusal()
+			return
+		}
 		n, err := strconv.Atoi(q.Get("version"))
 		if err != nil || n < 1 {
 			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-version",
@@ -146,6 +172,10 @@ func (s *Server) handleSnapshotExport(w http.ResponseWriter, r *http.Request) {
 		}
 		body, version = b, n
 	case q.Get("stored") == "1" || q.Get("stored") == "true":
+		if bounded {
+			boundedRefusal()
+			return
+		}
 		_, b, p, rerr := s.snap.store.ReadLatest(ctx, project)
 		if rerr != nil {
 			s.writeErr(w, rerr)
@@ -158,7 +188,20 @@ func (s *Server) handleSnapshotExport(w http.ResponseWriter, r *http.Request) {
 		}
 		body, version = b, p.Version
 	default:
-		snap, err := s.snap.ser.Serialize(ctx, project)
+		if bounded && (q.Get("store") == "1" || q.Get("store") == "true") {
+			boundedRefusal()
+			return
+		}
+		ser := s.snap.ser
+		if bounded {
+			opts := s.snap.opts
+			fr, fa := frag, vargs
+			opts.Standing = func(context.Context, string) (*snapshot.Boundary, error) {
+				return &snapshot.Boundary{RunFrag: fr, Args: fa}, nil
+			}
+			ser = snapshot.NewSerializer(s.db, opts)
+		}
+		snap, err := ser.Serialize(ctx, project)
 		if err != nil {
 			s.writeSnapshotErr(w, err)
 			return

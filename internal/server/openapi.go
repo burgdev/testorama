@@ -103,6 +103,15 @@ func apiRoutes() []apiRoute {
 			Query: []apiParam{{"since", "ETag marker; matching answers 304"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/report", Summary: "Report status: embedded viewer vs external link, synthesis health, history policy (the UI routes on this)",
 			Tags: []string{"reports"}, RespRef: "ReportStatus"},
+		// report view settings (report-integration slice 2): the default
+		// group_by for the test-selection hierarchy — reads ride testruns:read
+		// (viewer), writes testruns:write. [drift repair: routes shipped with
+		// 67b133b without their OpenAPI entries — added by add-user-management's
+		// golden regeneration]
+		{Method: "GET", Path: "/api/v1/projects/{project}/report/settings", Summary: "Per-project report view settings (the default group_by driving the test-selection hierarchy)",
+			Tags: []string{"reports"}, RespRef: "ReportSettings"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/report/settings", Summary: "Set the project's report view settings (default group_by)",
+			Tags: []string{"reports"}, BodyRef: "ReportSettings", RespRef: "ReportSettings"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results", Summary: "List the testRun's results (filter, cursor, CSV export)",
 			Tags: query, RespRef: "ResultList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
@@ -304,6 +313,62 @@ func apiRoutes() []apiRoute {
 			Query: []apiParam{{"state", "pending | running | done | failed | all (default all)"}, {"limit", "page size (default 50)"}}},
 		{Method: "POST", Path: "/api/v1/trackers/{name}/webhook", Summary: "Tracker webhook IN (GitHub/Jira): HMAC-SHA256 signature-verified, replay-deduped; comment → defect note, issue state → defect state via the tracker's state map", Tags: []string{"ingest"}, BodyRef: "TrackerWebhook", RespRef: "TrackerWebhookResult",
 			Headers: []apiParam{{"X-Hub-Signature-256", "sha256=<hex HMAC of the raw body> (required; refused 401 without/invalid)"}, {"X-GitHub-Delivery", "GitHub delivery id (replay dedupe key; Jira events dedupe on a body hash)"}}},
+
+		// user management (add-user-management): login + sessions + the me
+		// plane are the auth surface (login self-guards with a per-IP
+		// limiter; the me plane is settings:self semantics); the management
+		// surface is admin-scoped (users/groups are admin resources — read:*
+		// never unlocks them).
+		{Method: "POST", Path: "/api/v1/auth/login", Summary: "Login (bcrypt + per-IP rate cap): mint a long-lived bearer session; the token returns exactly once and never travels in cookies",
+			Tags: []string{"users"}, BodyRef: "LoginBody", RespRef: "LoginResult"},
+		{Method: "POST", Path: "/api/v1/auth/logout", Summary: "Revoke the presenting session (self plane; non-session principals 204 silently)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/auth/sessions", Summary: "Own login sessions (self plane: id, name, created/expires/last-used)",
+			Tags: []string{"users"}, RespRef: "SessionList"},
+		{Method: "DELETE", Path: "/api/v1/auth/sessions/{id}", Summary: "Revoke one own session (foreign rows 404)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/me", Summary: "Who am I: the user profile with groups and effective per-project access (roles, scopes, standing-filter boundary); flat principal summary for keys/admin",
+			Tags: []string{"users"}, RespRef: "MeProfile"},
+		{Method: "PUT", Path: "/api/v1/me/password", Summary: "Change own password (current password required; every OTHER session is revoked)",
+			Tags: []string{"users"}, BodyRef: "PasswordChange", NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/me/tokens", Summary: "Mint a personal access token (an API key capped at YOUR effective scopes at mint — excess scopes refuse 400 naming the scope; omitted scopes = exactly-as-capable-as-me across the token's projects; the token returns exactly once)",
+			Tags: []string{"users"}, BodyRef: "PATCreate", RespRef: "KeyCreated", Status: 201},
+		{Method: "GET", Path: "/api/v1/me/tokens", Summary: "Own personal tokens (name, scopes, created, last-used — never the key material)",
+			Tags: []string{"users"}, RespRef: "KeyList"},
+		{Method: "DELETE", Path: "/api/v1/me/tokens/{id}", Summary: "Revoke one own personal token (immediate effect; foreign tokens 404)",
+			Tags: []string{"users"}, RespRef: "KeyRevoked"},
+		{Method: "POST", Path: "/api/v1/admin/users", Summary: "Create a user (bcrypt password optional — without one the user cannot log in; service accounts)",
+			Tags: []string{"users"}, BodyRef: "UserCreate", RespRef: "UserRecord", Status: 201},
+		{Method: "GET", Path: "/api/v1/admin/users", Summary: "List users (no password hashes anywhere on the surface)",
+			Tags: []string{"users"}, RespRef: "UserList"},
+		{Method: "GET", Path: "/api/v1/admin/users/{id}", Summary: "One user with their groups and direct per-project roles",
+			Tags: []string{"users"}, RespRef: "UserDetail"},
+		{Method: "PUT", Path: "/api/v1/admin/users/{id}", Summary: "Update a user (partial; password = admin reset that revokes every session of the user; disabling revokes too)",
+			Tags: []string{"users"}, BodyRef: "UserUpdate", RespRef: "UserRecord"},
+		{Method: "DELETE", Path: "/api/v1/admin/users/{id}", Summary: "Delete a user (memberships, roles and sessions cascade; own account refuses)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "PUT", Path: "/api/v1/admin/users/{id}/roles/{project}", Summary: "Set the user's DIRECT role in a project (viewer|editor|maintainer|admin|service; standing_filter is the user-level visibility predicate, validated as RSQL)",
+			Tags: []string{"users"}, BodyRef: "RoleAssign", RespRef: "RoleAssigned"},
+		{Method: "DELETE", Path: "/api/v1/admin/users/{id}/roles/{project}", Summary: "Clear the user's direct role in a project (group roles keep applying)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/admin/groups", Summary: "Create a group",
+			Tags: []string{"users"}, BodyRef: "GroupCreate", RespRef: "GroupRecord", Status: 201},
+		{Method: "GET", Path: "/api/v1/admin/groups", Summary: "List groups with member counts",
+			Tags: []string{"users"}, RespRef: "GroupList"},
+		{Method: "GET", Path: "/api/v1/admin/groups/{id}", Summary: "One group with members and per-project role assignments",
+			Tags: []string{"users"}, RespRef: "GroupDetail"},
+		{Method: "PUT", Path: "/api/v1/admin/groups/{id}", Summary: "Rename / redescription a group",
+			Tags: []string{"users"}, BodyRef: "GroupUpdate", RespRef: "GroupRecord"},
+		{Method: "DELETE", Path: "/api/v1/admin/groups/{id}", Summary: "Delete a group (memberships and role assignments cascade)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/admin/groups/{id}/members/{member}", Summary: "Add a user to a group (idempotent)",
+			Tags: []string{"users"}, RespRef: "MemberResult"},
+		{Method: "DELETE", Path: "/api/v1/admin/groups/{id}/members/{member}", Summary: "Remove a user from a group (idempotent)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "PUT", Path: "/api/v1/admin/groups/{id}/roles/{project}", Summary: "Set the group's role in a project (effective roles = union of group roles + the user's direct role; standing_filter defines what members SEE here)",
+			Tags: []string{"users"}, BodyRef: "RoleAssign", RespRef: "RoleAssigned"},
+		{Method: "DELETE", Path: "/api/v1/admin/groups/{id}/roles/{project}", Summary: "Clear the group's role in a project",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
 
 		// metric history (add-metric-history): registry, series, settings,
 		// chart preferences
@@ -1307,6 +1372,105 @@ func buildSchemas() map[string]any {
 			"transformed":    arr(num("version applied by the chain")),
 			"counts":         obj("upsert/skip counters (links_skipped_no_case etc. heal on re-import after re-ingest)", map[string]any{}),
 			"sections":       obj("rows read per section", map[string]any{}),
+		}),
+
+		// user management (add-user-management)
+		"LoginBody": obj("Login credentials", map[string]any{
+			"login":        str("login handle"),
+			"password":     str("account password"),
+			"session_name": str("optional device/label hint stored with the session (e.g. ci-laptop)"),
+		}, "login", "password"),
+		"LoginResult": obj("Login result — the bearer token exists exactly once, in THIS response", map[string]any{
+			"token":      str("tor_… — send as Authorization: Bearer; never in cookies or query strings"),
+			"expires_at": num("epoch ms (session TTL, default 30 days)"),
+			"user":       ref("UserRecord"),
+		}, "token"),
+		"SessionRecord": obj("One login session (never the token — hashed at rest like API keys)", map[string]any{
+			"id":           str("session id (revoke by this)"),
+			"user_id":      str("owning user"),
+			"name":         str("device/label hint"),
+			"created_at":   num("epoch ms"),
+			"expires_at":   num("epoch ms"),
+			"last_used_at": num("epoch ms, absent = never used"),
+		}),
+		"SessionList": obj("Own sessions", map[string]any{"data": arr(ref("SessionRecord"))}),
+		"MeProfile": obj("Caller identity: user sessions get the full profile; keys/admin/anonymous a flat summary", map[string]any{
+			"user":         ref("UserRecord"),
+			"global_admin": boo("the users.is_admin flag — all projects, all scopes"),
+			"groups":       arr(ref("GroupRecord")),
+			"projects": arr(obj("effective access in one project", map[string]any{
+				"project":                   str("project id"),
+				"roles":                     arr(str("effective role set (union of group roles + direct role)")),
+				"scopes":                    arr(str("expanded scope bundle")),
+				"bypasses_standing_filters": boo("maintainer/admin: sees everything to configure it"),
+				"standing_filters": arr(obj("row-visibility boundary imposed on this viewer", map[string]any{
+					"source": str("group:<id> | user"), "predicate": str("RSQL predicate"),
+				})),
+			})),
+			"kind": str("user | key | admin | anonymous (flat-summary principals)"),
+			"id":   str("principal id"), "name": str("principal name"),
+		}),
+		"PasswordChange": obj("Self password change", map[string]any{
+			"current_password": str("required — an abandoned browser must not let the next sitter take over"),
+			"new_password":     str("min 8 chars, max 72 (bcrypt's input bound)"),
+		}, "current_password", "new_password"),
+		"PATCreate": obj("Mint a personal access token (scope ceiling enforced at mint)", map[string]any{
+			"name":     str("token name (audit rows, last-used reports)"),
+			"scopes":   arr(str("resource:action grants — each must sit within your own effective scopes in every project the token reaches; omitted = your intersection (exactly as capable as you)")),
+			"projects": arr(str("narrow to a subset of your assigned projects; omitted = all of them; foreign projects refuse 400")),
+		}, "name"),
+		"ReportSettings": obj("Per-project report view settings", map[string]any{
+			"projectId":      str("owning project"),
+			"defaultGroupBy": str("default group_by for the test-selection hierarchy"),
+			"updatedAt":      num("epoch ms"),
+			"updatedBy":      str("actor of the last write"),
+		}),
+		"UserCreate": obj("Create a user", map[string]any{
+			"login":        str("lowercase-first handle, 3-64 chars of [a-z0-9_.-]"),
+			"display_name": str("human name"),
+			"email":        str("optional contact address"),
+			"password":     str("optional — without one the user cannot log in (service accounts)"),
+			"is_admin":     boo("the global-admin flag (all projects, all scopes)"),
+		}, "login"),
+		"UserUpdate": obj("Partial user update (nil fields keep values)", map[string]any{
+			"display_name": str(""), "email": str(""),
+			"disabled": boo("blocks login and kills live sessions"),
+			"is_admin": boo(""),
+			"password": str("admin RESET — revokes every session of the user"),
+		}),
+		"UserRecord": obj("A user (password hashes never appear on the surface)", map[string]any{
+			"id": str("user id"), "login": str("login handle"), "display_name": str(""),
+			"email": str(""), "disabled": boo(""), "is_admin": boo(""), "created_at": num("epoch ms"),
+		}),
+		"UserList": obj("User list", map[string]any{"data": arr(ref("UserRecord"))}),
+		"UserDetail": obj("One user with groups and direct assignments", map[string]any{
+			"user": ref("UserRecord"), "groups": arr(ref("GroupRecord")), "roles": arr(ref("RoleEntry")),
+		}),
+		"GroupCreate": obj("Create a group", map[string]any{
+			"name": str("1-128 chars, unique"), "description": str(""),
+		}, "name"),
+		"GroupUpdate": obj("Partial group update", map[string]any{"name": str(""), "description": str("")}),
+		"GroupRecord": obj("A group (detail rows add members + role assignments)", map[string]any{
+			"id": str("group id"), "name": str(""), "description": str(""),
+			"created_at": num("epoch ms"), "member_count": num("members (list rows)"),
+			"members": arr(ref("UserRecord")), "roles": arr(ref("RoleEntry")),
+		}),
+		"GroupList":   obj("Group list with member counts", map[string]any{"data": arr(ref("GroupRecord"))}),
+		"GroupDetail": obj("One group with members and assignments", map[string]any{"data": ref("GroupRecord")}),
+		"RoleAssign": obj("Per-project role assignment", map[string]any{
+			"role":            str("viewer | editor | maintainer | admin | service"),
+			"standing_filter": str("optional RSQL predicate — what the assignee SEES in this project (group predicates OR, user predicate ANDs on top)"),
+		}, "role"),
+		"RoleAssigned": obj("Assignment confirmation", map[string]any{
+			"project": str(""), "role": str(""), "standing_filter": str(""),
+			"user_id": str("user lane"), "group_id": str("group lane"),
+		}),
+		"RoleEntry": obj("One stored assignment row", map[string]any{
+			"project_id": str(""), "role": str(""), "standing_filter": str(""),
+			"updated_at": num("epoch ms"), "updated_by": str("actor"),
+		}),
+		"MemberResult": obj("Membership change", map[string]any{
+			"group_id": str(""), "user_id": str(""), "member": boo("true after add"),
 		}),
 	}
 }

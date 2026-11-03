@@ -458,3 +458,108 @@ func mustFS(t *testing.T) *storage.FS {
 	}
 	return st
 }
+
+// TestSerializeBoundaryGatesSections (add-user-management slice 3,
+// review fix): a per-principal export is a VIEW — the case/run-derived
+// sections (defects + links + scopes, mutes, tracker issues) ship only
+// rows the boundary admits; config-plane sections stay whole. A case is
+// visible iff it appears in a visible run; a defect rides the triage
+// plane's tie (an occurrence in a visible run, or a linked case in one).
+func TestSerializeBoundaryGatesSections(t *testing.T) {
+	d := openDB(t)
+	exec(t, d, `INSERT INTO projects (id, name, description, created_at) VALUES ('p', 'P', '', 1000)`)
+	// Two runs; the boundary admits run-vis only. Cases appear via results.
+	for _, run := range []string{"run-vis", "run-inv"} {
+		exec(t, d, `INSERT INTO testruns (id, project_id, lifecycle, created_at) VALUES (?, 'p', 'finished', 1000)`, run)
+	}
+	for _, pair := range []struct{ run, caseID string }{{"run-vis", "case-vis"}, {"run-inv", "case-inv"}} {
+		exec(t, d, `INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
+			VALUES (?, 'p', ?, 'full-name-hash', ?, ?, ?, 1000)`, pair.caseID, "sk-"+pair.caseID, pair.caseID, pair.caseID, pair.run)
+		exec(t, d, `INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
+			VALUES (?, ?, 'p', ?, 'f.json', 1, 'failed', ?, ?, 1000)`,
+			"res-"+pair.caseID, pair.run, pair.caseID, pair.caseID, pair.caseID)
+	}
+	// Defects: tied to visible case / invisible case / untied.
+	exec(t, d, `INSERT INTO defects (id, project_id, title, state, category, created_by, created_at, updated_at)
+		VALUES ('d-vis', 'p', 'vis', 'new', 'product', 'a', 1, 1)`)
+	exec(t, d, `INSERT INTO defects (id, project_id, title, state, category, created_by, created_at, updated_at)
+		VALUES ('d-inv', 'p', 'inv', 'new', 'product', 'a', 2, 2)`)
+	exec(t, d, `INSERT INTO defect_links (defect_id, case_id, created_at) VALUES ('d-vis', 'case-vis', 10)`)
+	exec(t, d, `INSERT INTO defect_links (defect_id, case_id, created_at) VALUES ('d-inv', 'case-inv', 11)`)
+	exec(t, d, `INSERT INTO defect_scopes (id, defect_id, scope_type, scope_value) VALUES ('sc-vis', 'd-vis', 'label', 'x')`)
+	exec(t, d, `INSERT INTO defect_scopes (id, defect_id, scope_type, scope_value) VALUES ('sc-inv', 'd-inv', 'label', 'y')`)
+	exec(t, d, `INSERT INTO mutes (id, project_id, case_id, scope, reason, created_by, created_at)
+		VALUES ('m-vis', 'p', 'case-vis', '', 'vis mute', 'a', 1)`)
+	exec(t, d, `INSERT INTO mutes (id, project_id, case_id, scope, reason, created_by, created_at)
+		VALUES ('m-inv', 'p', 'case-inv', '', 'inv mute', 'a', 1)`)
+	exec(t, d, `INSERT INTO tracker_issues (id, project_id, tracker, defect_id, issue_key, created_at, updated_at)
+		VALUES ('ti-vis', 'p', 'gh', 'd-vis', 'K-1', 1, 1)`)
+	exec(t, d, `INSERT INTO tracker_issues (id, project_id, tracker, defect_id, issue_key, created_at, updated_at)
+		VALUES ('ti-inv', 'p', 'gh', 'd-inv', 'K-2', 1, 1)`)
+	exec(t, d, `INSERT INTO settings (name, value, secret, updated_at, updated_by) VALUES ('ui.theme', 'dark', 0, 1, 'a')`)
+
+	bounded := snapshot.NewSerializer(d, snapshot.SerializerOptions{
+		Standing: func(context.Context, string) (*snapshot.Boundary, error) {
+			return &snapshot.Boundary{RunFrag: "(l.id = ?)", Args: []any{"run-vis"}}, nil
+		}})
+	snap, err := bounded.Serialize(context.Background(), "p")
+	if err != nil {
+		t.Fatalf("bounded serialize: %v", err)
+	}
+	if ids := defectIDs(snap); len(ids) != 1 || ids[0] != "d-vis" {
+		t.Fatalf("bounded defects: %v", ids)
+	}
+	for _, l := range snap.Sections.Defects.Links {
+		if l.CaseID != "case-vis" || l.DefectID != "d-vis" {
+			t.Fatalf("bounded link leaked: %+v", l)
+		}
+	}
+	if len(snap.Sections.Defects.Links) != 1 || len(snap.Sections.Defects.Scopes) != 1 ||
+		snap.Sections.Defects.Scopes[0].ID != "sc-vis" {
+		t.Fatalf("bounded links/scopes: %+v %+v", snap.Sections.Defects.Links, snap.Sections.Defects.Scopes)
+	}
+	for _, m := range snap.Sections.Mutes.Mutes {
+		if m.CaseID != "case-vis" {
+			t.Fatalf("bounded mute leaked: %+v", m)
+		}
+	}
+	if len(snap.Sections.Mutes.Mutes) != 1 {
+		t.Fatalf("bounded mutes: %+v", snap.Sections.Mutes.Mutes)
+	}
+	if len(snap.Sections.TrackerIssues.Issues) != 1 || snap.Sections.TrackerIssues.Issues[0].DefectID != "d-vis" {
+		t.Fatalf("bounded tracker issues: %+v", snap.Sections.TrackerIssues.Issues)
+	}
+	if len(snap.Sections.Settings.Rows) != 1 {
+		t.Fatalf("config-plane section must stay whole: %+v", snap.Sections.Settings.Rows)
+	}
+
+	// The unrestricted export (the debounced job's shape) carries everything.
+	full := snapshot.NewSerializer(d, snapshot.SerializerOptions{})
+	fsnap, err := full.Serialize(context.Background(), "p")
+	if err != nil {
+		t.Fatalf("full serialize: %v", err)
+	}
+	if ids := defectIDs(fsnap); len(ids) != 2 {
+		t.Fatalf("full defects: %v", ids)
+	}
+	if len(fsnap.Sections.Mutes.Mutes) != 2 || len(fsnap.Sections.TrackerIssues.Issues) != 2 {
+		t.Fatalf("full mutes/tracker issues: %+v", fsnap.Sections)
+	}
+
+	// A boundary resolution failure refuses the export (fail closed).
+	broken := snapshot.NewSerializer(d, snapshot.SerializerOptions{
+		Standing: func(context.Context, string) (*snapshot.Boundary, error) {
+			return nil, errors.New("auth store down")
+		}})
+	if _, err := broken.Serialize(context.Background(), "p"); err == nil {
+		t.Fatal("broken boundary must refuse the export")
+	}
+}
+
+func defectIDs(s *snapshot.Snapshot) []string {
+	out := make([]string, 0, len(s.Sections.Defects.Defects))
+	for _, d := range s.Sections.Defects.Defects {
+		out = append(out, d.ID)
+	}
+	return out
+}

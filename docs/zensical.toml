@@ -48,6 +48,7 @@ nav = [
     { "Configure link templates" = "how-to/link-templates.md" },
     { "Route notifications to people" = "how-to/notifications.md" },
     { "Settings planes: project, user, global" = "how-to/settings-planes.md" },
+    { "Manage users, groups and roles" = "how-to/users.md" },
     { "Track requirements and coverage" = "how-to/requirements.md" },
     { "Connect issue trackers" = "how-to/trackers.md" },
     { "Manage plugins" = "how-to/plugins.md" },

@@ -64,41 +64,70 @@ func (s *Server) handleResultViewerRoot(w http.ResponseWriter, r *http.Request) 
 // viewerGuard is the enforcement point for the /testruns/{id}/report tree (the
 // middleware delegates non-API paths here). It resolves the principal with
 // the middleware's own rules — none-mode anonymous admin, admin-token
-// constant-time digest, key-store principal — then applies the testRuns:read
-// scope check and project isolation. project is the testRun's project (the
-// handler resolves it before calling); unknown testRuns 404 first, so a
-// foreign testRun id is indistinguishable from a missing one.
-func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project string) bool {
+// constant-time digest, login session, key-store principal — then applies
+// the testRuns:read scope check and project isolation. project is the
+// testRun's project (the handler resolves it before calling); unknown
+// testRuns 404 first, so a foreign testRun id is indistinguishable from a
+// missing one. The returned request carries the resolved principal IN
+// CONTEXT — the standing-filter boundary (slice 3) reads it downstream
+// (viewerRunVisible); callers must use the returned request.
+func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project string) (*http.Request, bool) {
 	if s.authmw == nil || s.authmw.Mode() == auth.ModeNone {
-		return true // loopback/dev none mode (the bind guard refuses non-loopback)
+		return r, true // loopback/dev none mode (the bind guard refuses non-loopback)
 	}
 	if name := auth.QueryStringKeyViolation(r); name != "" {
 		s.writeJSON(w, http.StatusBadRequest, map[string]any{
 			"status": 400, "error": "key-in-query-string",
 			"message": "API keys must never travel in query strings (they leak into access logs)",
 		})
-		return false
+		return r, false
 	}
 	token := auth.TokenFromRequest(r)
 	if token == "" {
 		// single-admin's optional anonymous read (spec 08 auth modes) —
 		// GET only, never a write surface anyway.
 		if s.authmw.Mode() == auth.ModeSingleAdmin && s.cfg.AnonymousRead && r.Method == http.MethodGet {
-			return true
+			return r, true
 		}
 		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
 		s.writeJSON(w, http.StatusUnauthorized, map[string]any{
 			"status": 401, "error": "unauthorized", "message": "missing API key",
 			"guidance": "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…",
 		})
-		return false
+		return r, false
 	}
 	// Admin principal (all scopes, all projects): compare against the
 	// middleware's resolved digest — env-token and first-boot-minted modes
 	// both land there, the settings row alone would miss env tokens.
 	if digest := s.authmw.AdminDigest(); len(digest) > 0 &&
 		auth.ConstantTimeEqual(auth.DigestToken(token), digest) {
-		return true
+		return r, true
+	}
+	// Login sessions (add-user-management): the session lane resolves
+	// BEFORE the key lane (the middleware's resolution order). Project
+	// isolation + the per-project scope check mirror the key path; the
+	// standing-filter boundary applies at the entry handlers
+	// (viewerRunVisible) — session principals carry boundaries, keys and
+	// PATs (key principals) do not.
+	if s.sessions != nil {
+		if p := s.sessions.Authenticate(r.Context(), token); p != nil {
+			if !p.AllowedProject(project) {
+				// Byte-identical to the middleware's no-leak 404.
+				s.writeJSON(w, http.StatusNotFound, map[string]any{
+					"status": 404, "error": "project-not-found",
+					"message":  quote(project) + " does not exist",
+					"guidance": "create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS"})
+				return r, false
+			}
+			if !p.GrantsIn(project, viewerScope) {
+				s.writeJSON(w, http.StatusForbidden, map[string]any{
+					"status": 403, "error": "forbidden",
+					"message":  "missing scope: testRuns:read",
+					"guidance": "this principal does not carry testRuns:read in this project; ask an admin for a role with read access"})
+				return r, false
+			}
+			return r.WithContext(auth.WithPrincipal(r.Context(), p)), true
+		}
 	}
 	if s.keys != nil {
 		if rec := s.keys.Authenticate(token); rec != nil {
@@ -106,7 +135,7 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 			if err != nil {
 				s.writeJSON(w, http.StatusUnauthorized, map[string]any{
 					"status": 401, "error": "unauthorized", "message": "invalid API key"})
-				return false
+				return r, false
 			}
 			p := &auth.Principal{Kind: auth.KindKey, ID: rec.ID, Name: rec.Name,
 				Scopes: set, Projects: rec.Projects, KeyID: rec.ID}
@@ -116,16 +145,16 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 					"status": 404, "error": "project-not-found",
 					"message":  "project " + quote(project) + " does not exist",
 					"guidance": "create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS"})
-				return false
+				return r, false
 			}
 			if !p.Grants(viewerScope) {
 				s.writeJSON(w, http.StatusForbidden, map[string]any{
 					"status": 403, "error": "forbidden",
 					"message":  "missing scope: testRuns:read",
 					"guidance": "this principal does not carry testRuns:read; ask an admin to extend the key's scopes"})
-				return false
+				return r, false
 			}
-			return true
+			return r.WithContext(auth.WithPrincipal(r.Context(), p)), true
 		}
 	}
 	w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
@@ -133,7 +162,7 @@ func (s *Server) viewerGuard(w http.ResponseWriter, r *http.Request, project str
 		"status": 401, "error": "unauthorized", "message": "missing API key",
 		"guidance": "send Authorization: Bearer tor_… or X-Testorama-Key: tor_…",
 	})
-	return false
+	return r, false
 }
 
 func quote(s string) string { b, _ := json.Marshal(s); return string(b) }
@@ -148,6 +177,25 @@ func reportUnavailable(w http.ResponseWriter, status int, reason, guidance strin
 		"status": status, "error": "report-unavailable", "message": reason,
 		"guidance": guidance,
 	})
+}
+
+// viewerRunVisible enforces the standing-filter boundary at the viewer
+// tree's entry points (add-user-management slice 3): the report data
+// paths are keyed by run id and bypass the query plane's list seam by
+// construction, so the RUN is the check — synthesized data, styles,
+// artifacts and attachments all serve below this gate. Invisible → the
+// same 404 a build miss produces (the boundary never leaks existence).
+func (s *Server) viewerRunVisible(w http.ResponseWriter, r *http.Request, project, testRun string) bool {
+	ok, aerr := s.q.RunVisible(r.Context(), project, testRun)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return false
+	}
+	if !ok {
+		reportUnavailable(w, http.StatusNotFound, "no such test run", "the testRun id is malformed")
+		return false
+	}
+	return true
 }
 
 // handleReportViewer serves the report style namespace (add-ui-refactor
@@ -192,7 +240,11 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 		s.handleViewerBuildErr(w, err)
 		return
 	}
-	if !s.viewerGuard(w, r, project) {
+	r, ok := s.viewerGuard(w, r, project)
+	if !ok {
+		return
+	}
+	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
 
@@ -409,7 +461,11 @@ func (s *Server) handleResultViewer(w http.ResponseWriter, r *http.Request) {
 		s.handleViewerBuildErr(w, err)
 		return
 	}
-	if !s.viewerGuard(w, r, project) {
+	r, ok := s.viewerGuard(w, r, project)
+	if !ok {
+		return
+	}
+	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
 	snap, err := s.reports.ResultSnapshotFor(r.Context(), "", testRun, result)
@@ -701,6 +757,11 @@ func (s *Server) serveSynthesized(w http.ResponseWriter, r *http.Request, snap *
 // The route sits behind the auth middleware's limiter, so a per-request
 // build here is not the unauthenticated-Build DoS the viewer mount fixed.
 func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
+	// The report-status API is a run-detail read: the standing-filter
+	// boundary applies before any synthesis work (slice 3).
+	if !s.viewerRunVisible(w, r, r.PathValue("project"), r.PathValue("testRun")) {
+		return
+	}
 	snap, err := s.reports.Build(r.Context(), r.PathValue("project"), r.PathValue("testRun"))
 	if err != nil {
 		if errors.Is(err, reports.ErrTestRunNotFound) {
@@ -732,6 +793,11 @@ func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
 // the viewer URL the bytes stream from. Enforced by the auth middleware
 // (scope results:read, project isolation) like the rest of /api/v1.
 func (s *Server) handleResultAttachments(w http.ResponseWriter, r *http.Request) {
+	// Attachments are run data (slice 3): the boundary gates the listing
+	// like every other run-scoped read.
+	if !s.viewerRunVisible(w, r, r.PathValue("project"), r.PathValue("testRun")) {
+		return
+	}
 	items, err := s.reports.AttachmentsFor(r.Context(),
 		r.PathValue("project"), r.PathValue("testRun"), r.PathValue("result"))
 	if err != nil {

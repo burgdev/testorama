@@ -18,6 +18,15 @@ import (
 )
 
 func (s *Server) routesQuery(m *http.ServeMux) {
+	// Standing-filter visibility (add-user-management slice 3): the
+	// principal-aware boundary resolver feeding the query plane's WHERE
+	// seam. Registered once here (routes() runs exactly once per server;
+	// the triage plane wires the same resolver in routesTriage). The nil
+	// guard keeps hand-built test servers (bare mux, no query service)
+	// wiring-safe.
+	if s.q != nil {
+		s.q.Standing = s.standingResolver()
+	}
 	m.HandleFunc("GET /api/v1/projects", s.handleProjectsList)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns", s.handleTestRunsList)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}", s.handleTestRunDetail)
@@ -115,6 +124,29 @@ func writeJSONRaw(w http.ResponseWriter, status int, v any) {
 // and MUST be quoted on the wire (RFC 7232 §2.3).
 func quoteETag(v string) string { return `"` + v + `"` }
 
+// writeListEnvelope is writeListMeta plus the visibility hint: when a
+// standing-filter boundary shaped this response the envelope says so
+// (visibility_active) — the UI's "filtered by your groups' visibility"
+// badge, honest totals included (they are computed post-AND).
+func (s *Server) writeListEnvelope(w http.ResponseWriter, r *http.Request, project string,
+	items any, total int64, limit, offset int, after string) {
+	next := ""
+	if after != "" {
+		next = nextLink(r, after)
+	}
+	page := map[string]any{"limit": limit, "offset": offset, "total": total}
+	if s.visibilityActive(r.Context(), project) {
+		page["visibility_active"] = true
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data":  items,
+		"page":  page,
+		"links": map[string]any{"next": next},
+	})
+}
+
+// writeJSONRaw writes a JSON response body.
+
 // etagMatch compares a client-supplied candidate (?since= or If-None-Match)
 // against the current etag. Accepts the quoted form, weak prefixes
 // (W/"…"), comma-separated lists, and `*` (RFC 7232 §3.2); bare values
@@ -188,14 +220,18 @@ func (s *Server) handleTestRunsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.Groups != nil {
+		page := map[string]any{"limit": res.Limit, "total": res.Total}
+		if s.visibilityActive(r.Context(), project) {
+			page["visibility_active"] = true
+		}
 		writeJSONRaw(w, http.StatusOK, map[string]any{
 			"data":    res.Groups,
-			"page":    map[string]any{"limit": res.Limit, "total": res.Total},
+			"page":    page,
 			"groupBy": res.GroupKeys,
 		})
 		return
 	}
-	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
 }
 
 func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
@@ -247,7 +283,7 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
-	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
 }
 
 // handleResultsTree serves the grouped results tree (add-ui-refactor
@@ -302,7 +338,7 @@ func (s *Server) handleCasesList(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
-	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
 }
 
 func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +352,7 @@ func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
-	writeListMeta(w, r, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+	s.writeListEnvelope(w, r, r.PathValue("project"), res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
 }
 
 // --- properties / facets / suggest ---------------------------------------------------
@@ -352,7 +388,7 @@ func (s *Server) handleFacets(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSuggest(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
-	sugs, aerr := s.q.Suggest(r.Context(), r.URL.Query().Get("project"), q)
+	sugs, aerr := s.q.Suggest(r.Context(), r.URL.Query().Get("project"), q, s.filterViewer(r.Context(), r, r.URL.Query().Get("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -369,10 +405,15 @@ type filterBody struct {
 	Favorite    bool   `json:"favorite"`
 	Group       string `json:"group"`
 	GroupOrder  int    `json:"groupOrder"`
+	// Scope + GroupID carry the scoping (add-user-management slice 4):
+	// scope omitted = personal (the safe default; the shared plane is
+	// opt-in and maintainer-gated at the service seam).
+	Scope   string `json:"scope"`
+	GroupID string `json:"groupId"`
 }
 
 func (s *Server) handleFiltersList(w http.ResponseWriter, r *http.Request) {
-	items, aerr := s.q.ListFilters(r.Context(), r.PathValue("project"))
+	items, aerr := s.q.ListFilters(r.Context(), r.PathValue("project"), s.filterViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -390,7 +431,8 @@ func (s *Server) handleFilterCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, aerr := s.q.CreateFilter(r.Context(), r.PathValue("project"), body.Name, body.Filter,
-		body.Description, body.Favorite, body.Group, body.GroupOrder)
+		body.Description, body.Favorite, body.Group, body.GroupOrder, body.Scope, body.GroupID,
+		s.filterViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -399,7 +441,8 @@ func (s *Server) handleFilterCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleFilterGet(w http.ResponseWriter, r *http.Request) {
-	f, aerr := s.q.GetFilter(r.Context(), r.PathValue("project"), r.PathValue("id"))
+	f, aerr := s.q.GetFilter(r.Context(), r.PathValue("project"), r.PathValue("id"),
+		s.filterViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -415,13 +458,16 @@ func (s *Server) handleFilterUpdate(w http.ResponseWriter, r *http.Request) {
 		Favorite    *bool   `json:"favorite"`
 		Group       *string `json:"group"`
 		GroupOrder  *int    `json:"groupOrder"`
+		Scope       *string `json:"scope"`
+		GroupID     *string `json:"groupId"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
 	f, aerr := s.q.UpdateFilter(r.Context(), r.PathValue("project"), r.PathValue("id"),
-		body.Name, body.Filter, body.Description, body.Favorite, body.Group, body.GroupOrder)
+		body.Name, body.Filter, body.Description, body.Favorite, body.Group, body.GroupOrder,
+		body.Scope, body.GroupID, s.filterViewer(r.Context(), r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -430,7 +476,8 @@ func (s *Server) handleFilterUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleFilterDelete(w http.ResponseWriter, r *http.Request) {
-	if aerr := s.q.DeleteFilter(r.Context(), r.PathValue("project"), r.PathValue("id")); aerr != nil {
+	if aerr := s.q.DeleteFilter(r.Context(), r.PathValue("project"), r.PathValue("id"),
+		s.filterViewer(r.Context(), r, r.PathValue("project"))); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/query"
 	"github.com/burgdev/testorama/internal/triage"
 )
 
@@ -56,6 +57,7 @@ func (s *Server) initAuth() {
 		mode = config.AuthNone
 	}
 	s.settings = config.NewSettings(s.db, s.settingsAuditHook)
+	s.initUserManagement()
 	if mode == config.AuthNone {
 		s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{
 			Mode: mode, Log: s.log, IPRatePerMin: s.opt.IPRatePerMin,
@@ -88,10 +90,12 @@ func (s *Server) initAuth() {
 		}
 	}
 	s.keys = auth.NewKeyStore(s.db, pepper)
+	s.sessions = auth.NewSessionStore(s.db, pepper, s.users, 0)
 	s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{
 		Mode:                 mode,
 		AdminHash:            digest,
 		Store:                s.keys,
+		Sessions:             s.sessions, // login lane (add-user-management)
 		Limiter:              auth.NewRateLimiter(s.cfg.RateIngestPerMin, s.cfg.RateReadPerMin),
 		AnonymousRead:        s.cfg.AnonymousRead,
 		ResolveUploadProject: s.resolveUploadProject,
@@ -99,6 +103,26 @@ func (s *Server) initAuth() {
 		TrustedProxies:       s.trust,
 		Log:                  s.log,
 	})
+}
+
+// initUserManagement builds the user-management stores (add-user-
+// management). The USER store exists in every mode (the admin surface
+// works even in none mode); the SESSION store — the login lane — only
+// outside none mode (a minted token would be inert there: the none-mode
+// middleware short-circuits to the anonymous admin principal before any
+// token work, so refusing login is the honest behavior).
+func (s *Server) initUserManagement() {
+	s.users = auth.NewUserStore(s.db)
+	// Standing predicates validate as RSQL at write time — a malformed
+	// boundary must fail HERE, never as a 500 on every read once the
+	// visibility slice enforces it.
+	s.users.ValidateFilter = func(f string) error {
+		if _, err := query.ParseFilter(f); err != nil {
+			return err
+		}
+		return nil
+	}
+	s.loginLimiter = auth.NewIPRateLimiter(loginPerMin)
 }
 
 // clientIP resolves the request's client IP: the peer address, or the

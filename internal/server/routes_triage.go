@@ -20,6 +20,14 @@ import (
 func (s *Server) routesTriage(m *http.ServeMux) {
 	p := "/api/v1/projects/{project}"
 
+	// Standing-filter visibility (add-user-management slice 3): the same
+	// resolver the query plane wires (routesQuery) feeds the triage read
+	// builders — the queue and the defect plane share one boundary. Nil
+	// guard: hand-built test servers may carry no triage service.
+	if s.tri != nil {
+		s.tri.Standing = s.standingResolver()
+	}
+
 	m.HandleFunc("GET "+p+"/triage/queue", s.handleQueueList)
 	m.HandleFunc("POST "+p+"/triage/queue/bulk", s.handleQueueBulk)
 	m.HandleFunc("POST "+p+"/triage/queue/{id}/confirm", s.handleQueueConfirm)

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -607,5 +608,99 @@ func TestRouterQuietWrapsMidnight(t *testing.T) {
 	}
 	if r.inQuiet(&Subscription{QuietStart: 600, QuietEnd: 600}) {
 		t.Error("start == end is an empty window")
+	}
+}
+
+// TestRouterVisibilityGate (add-user-management slice 3): the delivery
+// gate — an audience outside its boundary for the event's run gets a
+// terminal skip + audit (notify.skipped, reason visibility), never a
+// delivery and never a held cursor; a resolution failure fails CLOSED
+// the same way; run-less events pass untouched; per-run digests never
+// buffer invisible events.
+func TestRouterVisibilityGate(t *testing.T) {
+	f := newFixture(t)
+	f.sub("user:dev1", "testrun.finished", "chan.ok", DigestImmediate, "")
+	f.sub("user:dev1", "testrun.finished", "chan.digest", DigestPerRun, "")
+	insertRun(t, f.db, "p1", "r-vis", "finished")
+	insertRun(t, f.db, "p1", "r-inv", "finished")
+	insertEvent(t, f.db, "e-vis", "testrun.finished", "p1", "r-vis", `{"verdict":"failed"}`)
+	insertEvent(t, f.db, "e-inv", "testrun.finished", "p1", "r-inv", `{"verdict":"failed"}`)
+	f.router.Visible = func(_ context.Context, _, _, testRun string) (bool, error) {
+		return testRun != "r-inv", nil
+	}
+	if err := f.pass(); err != nil {
+		t.Fatalf("pass: %v (an invisible event must not hold the cursor)", err)
+	}
+	if got := f.deliverer.count("chan.ok"); got != 1 {
+		t.Fatalf("immediate deliveries = %d, want 1 (visible only)", got)
+	}
+	if d := f.deliverer.last("chan.ok"); d.Event.ID != "e-vis" {
+		t.Fatalf("delivered event = %s, want the visible one", d.Event.ID)
+	}
+	// The skip is audited with the visibility reason.
+	if m, ok := f.audit.detail[AuditSkipped]; !ok || m["reason"] != "visibility" || m["testRun"] != "r-inv" {
+		t.Fatalf("skip audit row: %v", m)
+	}
+	// The per-run digest never buffered the invisible event.
+	var buffered int
+	if err := f.db.Read.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM notify_digest WHERE testrun_id = 'r-inv'`).Scan(&buffered); err != nil {
+		t.Fatal(err)
+	}
+	if buffered != 0 {
+		t.Fatalf("invisible event buffered into a digest: %d rows", buffered)
+	}
+	// Cursor advanced: a second pass with the gate opened delivers
+	// nothing new (the invisible event was terminally skipped).
+	f.router.Visible = func(context.Context, string, string, string) (bool, error) { return true, nil }
+	if err := f.pass(); err != nil {
+		t.Fatalf("second pass: %v", err)
+	}
+	if got := f.deliverer.count("chan.ok"); got != 1 {
+		t.Fatalf("re-delivery after terminal skip: %d", got)
+	}
+}
+
+// TestRouterVisibilityFailClosed: a boundary that cannot be resolved
+// skips (audited visibility-unavailable) instead of sending unfiltered —
+// and still advances the cursor.
+func TestRouterVisibilityFailClosed(t *testing.T) {
+	f := newFixture(t)
+	f.sub("user:dev1", "testrun.finished", "chan.ok", DigestImmediate, "")
+	insertRun(t, f.db, "p1", "r1", "finished")
+	insertEvent(t, f.db, "e1", "testrun.finished", "p1", "r1", `{"verdict":"failed"}`)
+	f.router.Visible = func(context.Context, string, string, string) (bool, error) {
+		return false, errors.New("auth store down")
+	}
+	if err := f.pass(); err != nil {
+		t.Fatalf("pass: %v (a failed resolution is a terminal skip, not a hold)", err)
+	}
+	if got := f.deliverer.count("chan.ok"); got != 0 {
+		t.Fatalf("delivered under failed resolution: %d", got)
+	}
+	if m, ok := f.audit.detail[AuditSkipped]; !ok || !strings.HasPrefix(fmt.Sprint(m["reason"]), "visibility-unavailable") {
+		t.Fatalf("fail-closed audit row: %v", m)
+	}
+}
+
+// TestRouterVisibilityRunlessPasses: run-less events (the defect set)
+// never hit the gate — the boundary governs run data.
+func TestRouterVisibilityRunlessPasses(t *testing.T) {
+	f := newFixture(t)
+	f.sub("user:dev1", "defect.created", "chan.ok", DigestImmediate, "")
+	insertEvent(t, f.db, "e1", "defect.created", "p1", "", `{"title":"x"}`)
+	called := false
+	f.router.Visible = func(context.Context, string, string, string) (bool, error) {
+		called = true
+		return false, nil
+	}
+	if err := f.pass(); err != nil {
+		t.Fatalf("pass: %v", err)
+	}
+	if called {
+		t.Fatal("run-less event hit the visibility gate")
+	}
+	if got := f.deliverer.count("chan.ok"); got != 1 {
+		t.Fatalf("run-less delivery = %d, want 1", got)
 	}
 }

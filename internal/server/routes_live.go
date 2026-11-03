@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -10,10 +11,118 @@ import (
 	"strings"
 	"time"
 
+	"github.com/burgdev/testorama/internal/auth"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/live"
 	"github.com/burgdev/testorama/internal/obs"
 )
+
+// sseGate is the SSE stream's visibility boundary (add-user-management
+// slice 3): frames about runs outside the caller's boundary never reach
+// the wire — neither on the live path nor on the Last-Event-ID replay.
+// Frames without a run id (ops-level events, alarms) pass: the boundary
+// governs run data. Resolution failures gate FAIL-CLOSED.
+//
+// The boundary is re-resolved on a TTL (sseGateTTL, the standing cache's
+// window): a boundary ADDED mid-connection takes effect within the
+// window, and every re-resolution drops the seen cache so tightened or
+// revoked visibility cannot keep serving already-cached runs.
+type sseGate struct {
+	s          *Server
+	projects   map[string]bool // the session's project topics (re-resolution scope)
+	gated      map[string]bool // projects with an active (or failed) boundary
+	seen       map[string]bool // run-id → visible cache (handler goroutine only)
+	resolvedAt time.Time
+}
+
+// sseGateTTL bounds the gate's boundary staleness. Package var so the
+// internal test can shrink the window.
+var sseGateTTL = standingTTL
+
+// newSSEGate resolves the boundary for the session's project topics; nil
+// means nothing is gated (non-user principals carry no standing filters
+// by design — keys, the admin token and anonymous never gain one). A
+// user principal's gate stays live even when currently empty: a boundary
+// granted mid-connection must take effect without a reconnect.
+func (s *Server) newSSEGate(ctx context.Context, topics []string) *sseGate {
+	p := auth.PrincipalFromContext(ctx)
+	if p == nil || p.Kind != auth.KindUser || p.GlobalAdmin {
+		return nil
+	}
+	projects := map[string]bool{}
+	for _, t := range topics {
+		if id, ok := strings.CutPrefix(t, "project."); ok {
+			projects[id] = true
+		}
+	}
+	if len(projects) == 0 {
+		return nil // wildcard/no-topic streams carry no project boundary
+	}
+	g := &sseGate{s: s, projects: projects, seen: map[string]bool{}}
+	g.refresh(ctx)
+	return g
+}
+
+// refresh re-resolves the session's project boundaries when the current
+// resolution is older than the TTL. Fail-closed per project: a boundary
+// that cannot be resolved denies that project's frames. Dropping `seen`
+// on every refresh is what makes tightening/revocation take effect — a
+// cached "visible" must never outlive the resolution it was computed
+// under. Handler goroutine only (constructed and used on one loop).
+func (g *sseGate) refresh(ctx context.Context) {
+	if time.Since(g.resolvedAt) < sseGateTTL {
+		return
+	}
+	gated := map[string]bool{}
+	for id := range g.projects {
+		if active, aerr := g.s.q.VisibilityActive(ctx, id); aerr != nil || active {
+			gated[id] = true // fail-closed: a broken boundary denies frames
+		}
+	}
+	g.gated = gated
+	g.seen = map[string]bool{}
+	g.resolvedAt = time.Now()
+}
+
+// allow reports whether the frame may reach this subscriber.
+func (g *sseGate) allow(ctx context.Context, f live.Frame) bool {
+	if g == nil {
+		return true
+	}
+	if f.TestRunID == "" {
+		return true // run-less frames (ops events, alarms): the boundary governs run data
+	}
+	g.refresh(ctx)
+	project := f.ProjectID
+	if project == "" {
+		// A run-keyed frame with an empty project id goes through the SAME
+		// run-keyed check: resolve the run's project, then the boundary. An
+		// unknown run under a gated session is fail-closed; a session with
+		// no boundary anywhere passes (it always did).
+		pid, ok := g.s.q.RunProject(ctx, f.TestRunID)
+		if !ok {
+			for _, gated := range g.gated {
+				if gated {
+					return false
+				}
+			}
+			return true
+		}
+		project = pid
+	}
+	if !g.gated[project] {
+		return true
+	}
+	if ok, cached := g.seen[f.TestRunID]; cached {
+		return ok
+	}
+	ok, aerr := g.s.q.RunVisible(ctx, project, f.TestRunID)
+	if aerr != nil {
+		ok = false // fail-closed
+	}
+	g.seen[f.TestRunID] = ok
+	return ok
+}
 
 func (s *Server) routesLive(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/events", s.handleEvents)
@@ -41,6 +150,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	sub := s.lv.Subscribe(topics, lastID)
 	defer s.lv.Unsubscribe(sub)
+	// Visibility boundary for this session's project topics (slice 3):
+	// applied at the frame boundary — the SSE path bypasses the query
+	// plane's WHERE seam by construction, so the gate IS its seam.
+	gate := s.newSSEGate(r.Context(), topics)
 
 	// SSE session span (spec 11 self plane): one span per stream session,
 	// carrying topics, resume state, delivered frames and the end outcome
@@ -73,7 +186,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				writeSSEComment(w, "replay-failed")
 			}
 			for _, f := range frames {
-				if f.ID > sub.Since() {
+				if f.ID > sub.Since() && gate.allow(r.Context(), f) {
 					writeSSEFrame(w, flusher, f)
 					sub.SetSince(f.ID)
 					sess.Frame()
@@ -100,6 +213,14 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case f := <-sub.Frames():
 			if f.ID != "" && f.ID <= sub.Since() {
 				continue // already replayed
+			}
+			if !gate.allow(r.Context(), f) {
+				if f.ID != "" {
+					// Dropped for visibility: still advance the cursor — the
+					// frame was delivered to the boundary-less, not lost.
+					sub.SetSince(f.ID)
+				}
+				continue
 			}
 			writeSSEFrame(w, flusher, f)
 			sess.Frame()

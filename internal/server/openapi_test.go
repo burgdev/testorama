@@ -93,6 +93,7 @@ func routeProbePath(pattern string) string {
 		"{project}", "drift-probe",
 		"{testRun}", "lc-drift",
 		"{case}", "cs-drift",
+		"{member}", "mb-drift",
 		"{id}", "id-drift",
 	).Replace(pattern)
 }

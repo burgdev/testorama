@@ -1,0 +1,914 @@
+package auth
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/ids"
+)
+
+// User management (openspec add-user-management): users (login + bcrypt
+// password + global-admin flag), groups with membership, and per-project
+// role assignment — the group lane and the direct user lane. Effective
+// access in a project = union of the user's groups' roles there plus the
+// user's direct role; each role expands to a scope bundle
+// (ProjectRoleScopes). The store also renders login principals
+// (PrincipalFor) with the per-project scope map the middleware consults.
+
+// loginRe is the user-login shape: lowercase-first identifier, 3-64
+// chars, dots/underscores/hyphens allowed (email-like logins are the
+// email field's job; the login is a handle).
+var loginRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,63}$`)
+
+// ErrNotFound is the typed not-found for the management surface (handlers
+// map it to honest 404s).
+var ErrNotFound = errors.New("auth: not found")
+
+// ErrLoginTaken is the duplicate-login violation (CREATE/UPDATE both hit
+// the users.login UNIQUE).
+var ErrLoginTaken = errors.New("auth: login already taken")
+
+// ErrGroupNameTaken is the duplicate group-name violation.
+var ErrGroupNameTaken = errors.New("auth: group name already taken")
+
+// ErrProjectNotFound marks a role assignment against a project that does
+// not exist (the FK would catch it — this answers with an honest 404
+// instead of a raw constraint error).
+var ErrProjectNotFound = errors.New("auth: no such project")
+
+// UserRecord is the user row as the domain sees it — the password hash is
+// NEVER on this shape (it exists only inside CheckPassword).
+type UserRecord struct {
+	ID          string `json:"id"`
+	Login       string `json:"login"`
+	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
+	// Disabled blocks login and invalidates live sessions at resolve time
+	// (the principal cache shortens the window to its TTL).
+	Disabled  bool  `json:"disabled"`
+	IsAdmin   bool  `json:"is_admin"` // the global-admin flag (all projects, all scopes)
+	CreatedAt int64 `json:"created_at"`
+}
+
+// GroupRecord is one group row.
+type GroupRecord struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	CreatedAt   int64  `json:"created_at"`
+	// Members/assignments are filled by the detail/list queries that ask
+	// for them (flat list rows carry the count only).
+	MemberCount int64              `json:"member_count,omitempty"`
+	Members     []UserRecord       `json:"members,omitempty"`
+	Roles       []ProjectRoleEntry `json:"roles,omitempty"`
+}
+
+// ProjectRoleEntry is one per-project role assignment (group or user lane).
+type ProjectRoleEntry struct {
+	ProjectID      string `json:"project_id"`
+	Role           string `json:"role"`
+	StandingFilter string `json:"standing_filter,omitempty"`
+	UpdatedAt      int64  `json:"updated_at"`
+	UpdatedBy      string `json:"updated_by,omitempty"`
+}
+
+// StandingFilter is one row-visibility predicate imposed on a viewer:
+// group predicates OR together, the user's own ANDs on top (the
+// visibility slice enforces this in the query plane).
+type StandingFilter struct {
+	Source    string `json:"source"` // "group:<id>" | "user"
+	Predicate string `json:"predicate"`
+}
+
+// ProjectAccess is the effective access in ONE project.
+type ProjectAccess struct {
+	Project string   `json:"project"`
+	Roles   []string `json:"roles"` // effective role set (sorted union)
+	Scopes  ScopeSet `json:"-"`
+	// BypassesStandingFilters: any effective role (or the global-admin
+	// flag) carries project-settings write — managers see everything.
+	BypassesStandingFilters bool             `json:"bypasses_standing_filters"`
+	StandingFilters         []StandingFilter `json:"standing_filters,omitempty"`
+}
+
+// EffectiveAccess is the full resolution for one user.
+type EffectiveAccess struct {
+	User        *UserRecord
+	GlobalAdmin bool
+	// Projects maps project -> effective access. A user with no role
+	// anywhere and no global-admin flag has NO projects (empty map = no
+	// access, never "all projects").
+	Projects map[string]*ProjectAccess
+}
+
+// Principal renders the request principal for this access.
+func (ea *EffectiveAccess) Principal() *Principal {
+	if ea == nil || ea.User == nil {
+		return nil
+	}
+	u := ea.User
+	p := &Principal{Kind: KindUser, ID: u.ID, Name: u.DisplayName,
+		GlobalAdmin: ea.GlobalAdmin, BypassesStandingFilters: ea.GlobalAdmin}
+	if ea.GlobalAdmin {
+		p.Scopes = ScopeSet{ScopeAll}
+		p.Projects = nil // unrestricted
+		return p
+	}
+	p.Projects = make([]string, 0, len(ea.Projects)) // empty RESTRICTED list
+	p.ProjectScopes = make(map[string]ScopeSet, len(ea.Projects))
+	union := map[string]bool{}
+	for proj, pa := range ea.Projects {
+		p.Projects = append(p.Projects, proj)
+		p.ProjectScopes[proj] = pa.Scopes
+		if pa.BypassesStandingFilters {
+			p.BypassesStandingFilters = true
+		}
+		for _, sc := range pa.Scopes {
+			union[sc.Resource+":"+sc.Action] = true
+		}
+	}
+	sort.Strings(p.Projects)
+	for k := range union {
+		sc, err := ParseScope(k)
+		if err == nil {
+			p.Scopes = append(p.Scopes, sc)
+		}
+	}
+	return p
+}
+
+// NewUser is the creation request. Password may be empty — a user without
+// a password cannot log in (service accounts, identity-provider-only
+// principals); the login path simply refuses.
+type NewUser struct {
+	Login       string
+	DisplayName string
+	Email       string
+	Password    string
+	IsAdmin     bool
+}
+
+// UserUpdate is a partial admin update (nil fields keep their values).
+type UserUpdate struct {
+	DisplayName *string
+	Email       *string
+	Disabled    *bool
+	IsAdmin     *bool
+	// Password, when set, is an admin RESET (revoking the user's sessions
+	// is the caller's job — it owns the SessionStore).
+	Password string
+}
+
+// UserStore owns the user-management tables.
+type UserStore struct {
+	d   *db.DB
+	now func() time.Time
+
+	// ValidateFilter checks a standing predicate at write time (the
+	// server wires query.ParseFilter; nil = unvalidated — production
+	// wiring always sets it, tests may not).
+	ValidateFilter func(string) error
+
+	// principal cache: userID -> resolved access (short TTL; invalidated
+	// in-process by every mutation). Cross-node changes propagate within
+	// the TTL — role changes are admin-rare events.
+	cacheTTL time.Duration
+	mu       sync.Mutex
+	cache    map[string]pcEntry
+}
+
+type pcEntry struct {
+	p  *Principal
+	at time.Time
+}
+
+const defaultPrincipalTTL = 15 * time.Second
+
+// NewUserStore binds the store.
+func NewUserStore(d *db.DB) *UserStore {
+	return &UserStore{d: d, now: Now, cacheTTL: defaultPrincipalTTL, cache: map[string]pcEntry{}}
+}
+
+// invalidate drops the principal cache for one user (call after every
+// mutation that can change effective access).
+func (s *UserStore) invalidate(userID string) {
+	s.mu.Lock()
+	delete(s.cache, userID)
+	s.mu.Unlock()
+}
+
+// invalidateAll drops the whole cache (membership/role writes affect
+// more than one user's resolution — user ids are not enumerable from the
+// assignment row alone in the group lane, so the reset is whole-table;
+// the table is admin-rare writes, the cost is one re-read per active
+// user).
+func (s *UserStore) invalidateAll() {
+	s.mu.Lock()
+	s.cache = map[string]pcEntry{}
+	s.mu.Unlock()
+}
+
+// --- users --------------------------------------------------------------------
+
+func validateLogin(login string) error {
+	l := strings.ToLower(strings.TrimSpace(login))
+	if !loginRe.MatchString(l) {
+		return fmt.Errorf("auth: login %q is not a login handle (lowercase-first, 3-64 chars of [a-z0-9_.-])", login)
+	}
+	return nil
+}
+
+func validateEmail(email string) error {
+	if email == "" {
+		return nil
+	}
+	if len(email) > 254 || !strings.Contains(email, "@") || strings.HasPrefix(email, "@") || strings.HasSuffix(email, "@") {
+		return fmt.Errorf("auth: email %q is not an email address", email)
+	}
+	return nil
+}
+
+// CreateUser validates and inserts a user. The password (when non-empty)
+// is bcrypt-hashed; it is never stored or logged in plaintext.
+func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, error) {
+	login := strings.ToLower(strings.TrimSpace(nu.Login))
+	if err := validateLogin(login); err != nil {
+		return nil, err
+	}
+	if err := validateEmail(nu.Email); err != nil {
+		return nil, err
+	}
+	hash := ""
+	if nu.Password != "" {
+		h, err := HashPassword(nu.Password)
+		if err != nil {
+			return nil, err
+		}
+		hash = h
+	}
+	rec := &UserRecord{ID: ids.New(), Login: login,
+		DisplayName: strings.TrimSpace(nu.DisplayName), Email: strings.TrimSpace(nu.Email),
+		IsAdmin: nu.IsAdmin, CreatedAt: s.now().UnixMilli()}
+	admin := 0
+	if nu.IsAdmin {
+		admin = 1
+	}
+	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO users (id, login, display_name, email, password_hash, disabled, is_admin, created_at)
+		 VALUES (?, ?, ?, ?, ?, 0, ?, ?)`),
+		rec.ID, rec.Login, rec.DisplayName, rec.Email, hash, admin, rec.CreatedAt)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return nil, ErrLoginTaken
+		}
+		return nil, fmt.Errorf("auth: create user: %w", err)
+	}
+	return rec, nil
+}
+
+func scanUser(sc interface{ Scan(...any) error }) (*UserRecord, error) {
+	var u UserRecord
+	var disabled, admin int
+	if err := sc.Scan(&u.ID, &u.Login, &u.DisplayName, &u.Email, &disabled, &admin, &u.CreatedAt); err != nil {
+		return nil, err
+	}
+	u.Disabled, u.IsAdmin = disabled != 0, admin != 0
+	return &u, nil
+}
+
+const userCols = `id, login, display_name, email, disabled, is_admin, created_at`
+
+// GetUser returns one user by id.
+func (s *UserStore) GetUser(ctx context.Context, id string) (*UserRecord, error) {
+	u, err := scanUser(s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT `+userCols+` FROM users WHERE id = ?`), id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return u, err
+}
+
+// GetUserByLogin returns one user by login (the login path).
+func (s *UserStore) GetUserByLogin(ctx context.Context, login string) (*UserRecord, error) {
+	u, err := scanUser(s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT `+userCols+` FROM users WHERE login = ?`), strings.ToLower(strings.TrimSpace(login))))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return u, err
+}
+
+// PasswordHash returns the stored bcrypt hash for the login check
+// ("" when none was ever set — the user cannot log in).
+func (s *UserStore) PasswordHash(ctx context.Context, id string) (string, error) {
+	var hash string
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT password_hash FROM users WHERE id = ?`), id).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return hash, err
+}
+
+// ListUsers returns every user (admin surface; newest first).
+func (s *UserStore) ListUsers(ctx context.Context) ([]*UserRecord, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT `+userCols+` FROM users ORDER BY created_at DESC, id`))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []*UserRecord{}
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// UpdateUser applies a partial update. An admin password RESET is
+// distinguished from a self CHANGE by the caller (which checks the old
+// password first) — both land here.
+func (s *UserStore) UpdateUser(ctx context.Context, id string, upd UserUpdate) (*UserRecord, error) {
+	if upd.Email != nil {
+		if err := validateEmail(*upd.Email); err != nil {
+			return nil, err
+		}
+	}
+	hash := ""
+	if upd.Password != "" {
+		h, err := HashPassword(upd.Password)
+		if err != nil {
+			return nil, err
+		}
+		hash = h
+	}
+	sets := []string{"display_name = display_name"} // UPDATE .. SET needs one true column
+	args := []any{}
+	if upd.DisplayName != nil {
+		sets = append(sets, "display_name = ?")
+		args = append(args, strings.TrimSpace(*upd.DisplayName))
+	}
+	if upd.Email != nil {
+		sets = append(sets, "email = ?")
+		args = append(args, strings.TrimSpace(*upd.Email))
+	}
+	if upd.Disabled != nil {
+		v := 0
+		if *upd.Disabled {
+			v = 1
+		}
+		sets = append(sets, "disabled = ?")
+		args = append(args, v)
+	}
+	if upd.IsAdmin != nil {
+		v := 0
+		if *upd.IsAdmin {
+			v = 1
+		}
+		sets = append(sets, "is_admin = ?")
+		args = append(args, v)
+	}
+	if hash != "" {
+		sets = append(sets, "password_hash = ?")
+		args = append(args, hash)
+	}
+	args = append(args, id)
+	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`UPDATE users SET `+strings.Join(sets, ", ")+` WHERE id = ?`), args...)
+	if err != nil {
+		return nil, fmt.Errorf("auth: update user: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, ErrNotFound
+	}
+	s.invalidate(id)
+	return s.GetUser(ctx, id)
+}
+
+// DeleteUser removes a user and, by FK cascade, their memberships, role
+// assignments and sessions. The principal-keyed prefs rows have no FK —
+// they are cleaned here explicitly.
+func (s *UserStore) DeleteUser(ctx context.Context, id string) (bool, error) {
+	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`DELETE FROM users WHERE id = ?`), id)
+	if err != nil {
+		return false, fmt.Errorf("auth: delete user: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return false, nil
+	}
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`DELETE FROM user_prefs WHERE principal = ?`), "user:"+id); err != nil {
+		// Best-effort hygiene: the user row is already gone; a stray
+		// prefs row is inert (no principal will ever read it).
+		_ = err
+	}
+	s.invalidate(id)
+	return true, nil
+}
+
+// --- groups ---------------------------------------------------------------------
+
+// CreateGroup validates and inserts a group.
+func (s *UserStore) CreateGroup(ctx context.Context, name, description string) (*GroupRecord, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 128 {
+		return nil, fmt.Errorf("auth: group name must be 1-128 characters")
+	}
+	rec := &GroupRecord{ID: ids.New(), Name: name,
+		Description: strings.TrimSpace(description), CreatedAt: s.now().UnixMilli()}
+	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO groups (id, name, description, created_at) VALUES (?, ?, ?, ?)`),
+		rec.ID, rec.Name, rec.Description, rec.CreatedAt)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return nil, ErrGroupNameTaken
+		}
+		return nil, fmt.Errorf("auth: create group: %w", err)
+	}
+	return rec, nil
+}
+
+// groupCols selects group rows with the member count. The subquery
+// correlates on the table ALIAS g — every query using groupCols must
+// alias `FROM groups g` (SQLite resolves the alias, not the table name,
+// once one exists).
+const groupCols = `g.id, g.name, g.description, g.created_at,
+	(SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id)`
+
+func scanGroup(sc interface{ Scan(...any) error }) (*GroupRecord, error) {
+	var g GroupRecord
+	if err := sc.Scan(&g.ID, &g.Name, &g.Description, &g.CreatedAt, &g.MemberCount); err != nil {
+		return nil, err
+	}
+	return &g, nil
+}
+
+// GetGroup returns one group by id.
+func (s *UserStore) GetGroup(ctx context.Context, id string) (*GroupRecord, error) {
+	g, err := scanGroup(s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT `+groupCols+` FROM groups g WHERE g.id = ?`), id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if g.Members, err = s.ListMembers(ctx, id); err != nil {
+		return nil, err
+	}
+	if g.Roles, err = s.ListGroupProjectRoles(ctx, id); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
+// ListGroups returns every group with its member count.
+func (s *UserStore) ListGroups(ctx context.Context) ([]*GroupRecord, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT `+groupCols+` FROM groups g ORDER BY g.name`))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []*GroupRecord{}
+	for rows.Next() {
+		g, err := scanGroup(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
+// UpdateGroup renames / redescription a group.
+func (s *UserStore) UpdateGroup(ctx context.Context, id string, name, description *string) (*GroupRecord, error) {
+	sets := []string{}
+	args := []any{}
+	if name != nil {
+		n := strings.TrimSpace(*name)
+		if n == "" || len(n) > 128 {
+			return nil, fmt.Errorf("auth: group name must be 1-128 characters")
+		}
+		sets = append(sets, "name = ?")
+		args = append(args, n)
+	}
+	if description != nil {
+		sets = append(sets, "description = ?")
+		args = append(args, strings.TrimSpace(*description))
+	}
+	if len(sets) > 0 {
+		args = append(args, id)
+		res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+			`UPDATE groups SET `+strings.Join(sets, ", ")+` WHERE id = ?`), args...)
+		if err != nil {
+			if isUniqueViolation(err) {
+				return nil, ErrGroupNameTaken
+			}
+			return nil, fmt.Errorf("auth: update group: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, ErrNotFound
+		}
+		s.invalidateAll() // group rows surface in resolutions
+	}
+	return s.GetGroup(ctx, id)
+}
+
+// DeleteGroup removes a group and, by FK cascade, its memberships and
+// project-role assignments.
+func (s *UserStore) DeleteGroup(ctx context.Context, id string) (bool, error) {
+	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`DELETE FROM groups WHERE id = ?`), id)
+	if err != nil {
+		return false, fmt.Errorf("auth: delete group: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return false, nil
+	}
+	s.invalidateAll()
+	return true, nil
+}
+
+// AddMember puts a user in a group (idempotent — a duplicate insert is
+// the desired end state, not an error).
+func (s *UserStore) AddMember(ctx context.Context, groupID, userID string) error {
+	if _, err := s.GetUser(ctx, userID); err != nil {
+		return err
+	}
+	if err := s.groupExists(ctx, groupID); err != nil {
+		return err
+	}
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO group_members (group_id, user_id, added_at) VALUES (?, ?, ?)`),
+		groupID, userID, s.now().UnixMilli()); err != nil {
+		if isUniqueViolation(err) {
+			return nil // already a member — idempotent admin UX
+		}
+		return fmt.Errorf("auth: add member: %w", err)
+	}
+	s.invalidate(userID)
+	s.invalidateAll()
+	return nil
+}
+
+// RemoveMember drops a user from a group (idempotent).
+func (s *UserStore) RemoveMember(ctx context.Context, groupID, userID string) error {
+	if err := s.groupExists(ctx, groupID); err != nil {
+		return err
+	}
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`DELETE FROM group_members WHERE group_id = ? AND user_id = ?`), groupID, userID); err != nil {
+		return fmt.Errorf("auth: remove member: %w", err)
+	}
+	s.invalidate(userID)
+	s.invalidateAll()
+	return nil
+}
+
+// ListMembers returns a group's members (login order).
+func (s *UserStore) ListMembers(ctx context.Context, groupID string) ([]UserRecord, error) {
+	if err := s.groupExists(ctx, groupID); err != nil {
+		return nil, err
+	}
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT `+userCols+` FROM users u
+			JOIN group_members m ON m.user_id = u.id
+			WHERE m.group_id = ? ORDER BY u.login`), groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []UserRecord{}
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *u)
+	}
+	return out, rows.Err()
+}
+
+// ListUserGroups returns the groups a user belongs to.
+func (s *UserStore) ListUserGroups(ctx context.Context, userID string) ([]*GroupRecord, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT `+groupCols+` FROM groups g
+			JOIN group_members m ON m.group_id = g.id
+			WHERE m.user_id = ? ORDER BY g.name`), userID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []*GroupRecord{}
+	for rows.Next() {
+		g, err := scanGroup(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
+func (s *UserStore) groupExists(ctx context.Context, id string) error {
+	var one int
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT 1 FROM groups WHERE id = ?`), id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// --- per-project role assignment ----------------------------------------------
+
+// projectExists checks the FK target for a readable error.
+func (s *UserStore) projectExists(ctx context.Context, id string) error {
+	var one int
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT 1 FROM projects WHERE id = ?`), id).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrProjectNotFound
+	}
+	return err
+}
+
+// validateAssignment checks role + standing predicate shape.
+func (s *UserStore) validateAssignment(role, standingFilter string) error {
+	if !ValidProjectRole(role) {
+		return fmt.Errorf("auth: unknown role %q (want one of %s)", role, strings.Join(ProjectRoles, "|"))
+	}
+	if standingFilter != "" {
+		if len(standingFilter) > 4096 {
+			return fmt.Errorf("auth: standing filter exceeds 4096 bytes")
+		}
+		if s.ValidateFilter != nil {
+			if err := s.ValidateFilter(standingFilter); err != nil {
+				return fmt.Errorf("auth: standing filter: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// SetGroupProjectRole upserts a group's role (and standing filter) in one
+// project.
+func (s *UserStore) SetGroupProjectRole(ctx context.Context, groupID, project, role, standingFilter, actor string) error {
+	if err := s.groupExists(ctx, groupID); err != nil {
+		return err
+	}
+	if err := s.projectExists(ctx, project); err != nil {
+		return err
+	}
+	if err := s.validateAssignment(role, standingFilter); err != nil {
+		return err
+	}
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO group_project_roles (group_id, project_id, role, standing_filter, updated_at, updated_by)
+			 VALUES (?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (group_id, project_id) DO UPDATE SET
+				role = excluded.role, standing_filter = excluded.standing_filter,
+				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+		groupID, project, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
+		return fmt.Errorf("auth: set group role: %w", err)
+	}
+	s.invalidateAll()
+	return nil
+}
+
+// ClearGroupProjectRole removes a group's role in one project.
+func (s *UserStore) ClearGroupProjectRole(ctx context.Context, groupID, project string) error {
+	if err := s.groupExists(ctx, groupID); err != nil {
+		return err
+	}
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`DELETE FROM group_project_roles WHERE group_id = ? AND project_id = ?`), groupID, project); err != nil {
+		return fmt.Errorf("auth: clear group role: %w", err)
+	}
+	s.invalidateAll()
+	return nil
+}
+
+// ListGroupProjectRoles returns a group's per-project assignments.
+func (s *UserStore) ListGroupProjectRoles(ctx context.Context, groupID string) ([]ProjectRoleEntry, error) {
+	if err := s.groupExists(ctx, groupID); err != nil {
+		return nil, err
+	}
+	return s.listRoles(ctx, `SELECT project_id, role, standing_filter, updated_at, updated_by
+		FROM group_project_roles WHERE group_id = ? ORDER BY project_id`, groupID)
+}
+
+// SetUserProjectRole upserts the user's DIRECT role (and standing filter)
+// in one project.
+func (s *UserStore) SetUserProjectRole(ctx context.Context, userID, project, role, standingFilter, actor string) error {
+	if _, err := s.GetUser(ctx, userID); err != nil {
+		return err
+	}
+	if err := s.projectExists(ctx, project); err != nil {
+		return err
+	}
+	if err := s.validateAssignment(role, standingFilter); err != nil {
+		return err
+	}
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO user_project_roles (user_id, project_id, role, standing_filter, updated_at, updated_by)
+			 VALUES (?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (user_id, project_id) DO UPDATE SET
+				role = excluded.role, standing_filter = excluded.standing_filter,
+				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+		userID, project, role, standingFilter, s.now().UnixMilli(), actor); err != nil {
+		return fmt.Errorf("auth: set user role: %w", err)
+	}
+	s.invalidate(userID)
+	s.invalidateAll()
+	return nil
+}
+
+// ClearUserProjectRole removes the user's direct role in one project.
+func (s *UserStore) ClearUserProjectRole(ctx context.Context, userID, project string) error {
+	if _, err := s.GetUser(ctx, userID); err != nil {
+		return err
+	}
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`DELETE FROM user_project_roles WHERE user_id = ? AND project_id = ?`), userID, project); err != nil {
+		return fmt.Errorf("auth: clear user role: %w", err)
+	}
+	s.invalidate(userID)
+	s.invalidateAll()
+	return nil
+}
+
+// ListUserProjectRoles returns a user's direct per-project assignments.
+func (s *UserStore) ListUserProjectRoles(ctx context.Context, userID string) ([]ProjectRoleEntry, error) {
+	if _, err := s.GetUser(ctx, userID); err != nil {
+		return nil, err
+	}
+	return s.listRoles(ctx, `SELECT project_id, role, standing_filter, updated_at, updated_by
+		FROM user_project_roles WHERE user_id = ? ORDER BY project_id`, userID)
+}
+
+func (s *UserStore) listRoles(ctx context.Context, q, id string) ([]ProjectRoleEntry, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(q), id)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []ProjectRoleEntry{}
+	for rows.Next() {
+		var e ProjectRoleEntry
+		if err := rows.Scan(&e.ProjectID, &e.Role, &e.StandingFilter, &e.UpdatedAt, &e.UpdatedBy); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// --- effective access ------------------------------------------------------------
+
+// EffectiveAccess resolves everything the user can do: the user row, the
+// global-admin flag, and per-project effective roles (union of group
+// roles + direct role, each expanded to its scope bundle).
+func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*EffectiveAccess, error) {
+	u, err := s.GetUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	ea := &EffectiveAccess{User: u, GlobalAdmin: u.IsAdmin, Projects: map[string]*ProjectAccess{}}
+	if u.IsAdmin {
+		return ea, nil // flag carries everything; assignments are noise
+	}
+	type rawAssignment struct {
+		role, standing, source string
+	}
+	perProject := map[string][]rawAssignment{}
+
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT gpr.project_id, gpr.role, gpr.standing_filter, gpr.group_id
+			FROM group_members gm
+			JOIN group_project_roles gpr ON gpr.group_id = gm.group_id
+			WHERE gm.user_id = ?`), userID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: resolve group roles: %w", err)
+	}
+	for rows.Next() {
+		var proj, role, standing, groupID string
+		if err := rows.Scan(&proj, &role, &standing, &groupID); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		perProject[proj] = append(perProject[proj], rawAssignment{role, standing, "group:" + groupID})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	rows, err = s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT project_id, role, standing_filter FROM user_project_roles WHERE user_id = ?`), userID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: resolve user roles: %w", err)
+	}
+	for rows.Next() {
+		var proj, role, standing string
+		if err := rows.Scan(&proj, &role, &standing); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		perProject[proj] = append(perProject[proj], rawAssignment{role, standing, "user"})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	for proj, assignments := range perProject {
+		pa := &ProjectAccess{Project: proj}
+		roleSeen := map[string]bool{}
+		scopeSeen := map[string]bool{}
+		addRole := func(role string) {
+			if roleSeen[role] {
+				return
+			}
+			roleSeen[role] = true
+			pa.Roles = append(pa.Roles, role)
+			if BypassesStandingFilters(role) {
+				pa.BypassesStandingFilters = true
+			}
+			if scopes, ok := ProjectRoleScopes(role); ok {
+				for _, raw := range scopes {
+					if sc, err := ParseScope(raw); err == nil && !scopeSeen[raw] {
+						scopeSeen[raw] = true
+						pa.Scopes = append(pa.Scopes, sc)
+					}
+				}
+			}
+		}
+		for _, a := range assignments {
+			addRole(a.role)
+			if a.standing != "" {
+				pa.StandingFilters = append(pa.StandingFilters, StandingFilter{Source: a.source, Predicate: a.standing})
+			}
+		}
+		sort.Strings(pa.Roles)
+		ea.Projects[proj] = pa
+	}
+	return ea, nil
+}
+
+// PrincipalFor builds the request principal for a login session,
+// cache-first (short TTL, invalidated in-process by every mutation).
+// Returns (nil, nil) for unknown or disabled users — the session resolves
+// to nothing and the middleware answers 401.
+func (s *UserStore) PrincipalFor(ctx context.Context, userID string) (*Principal, error) {
+	s.mu.Lock()
+	if e, ok := s.cache[userID]; ok && s.now().Sub(e.at) < s.cacheTTL {
+		s.mu.Unlock()
+		return e.p, nil
+	}
+	s.mu.Unlock()
+	ea, err := s.EffectiveAccess(ctx, userID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if ea.User.Disabled {
+		return nil, nil
+	}
+	p := ea.Principal()
+	s.mu.Lock()
+	s.cache[userID] = pcEntry{p: p, at: s.now()}
+	s.mu.Unlock()
+	return p, nil
+}
+
+// isUniqueViolation reports a unique/primary-key violation across the
+// SQLite and Postgres drivers (portable idempotence checks).
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "UNIQUE constraint failed") || // SQLite
+		strings.Contains(msg, "duplicate key value") // Postgres
+}

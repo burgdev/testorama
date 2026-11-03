@@ -91,7 +91,11 @@ func (s *Server) routesNotify(m *http.ServeMux) {
 			func(ctx context.Context, actor, action, target string, before, after any) {
 				audit.Record(ctx, auth.AuditEntry{Actor: actor, Action: action,
 					Target: target, Before: before, After: after})
-			}, notify.RouterOptions{Log: s.log}),
+			}, notify.RouterOptions{Log: s.log,
+				// Standing-filter visibility (slice 3): the delivery gate — a
+				// subscription's audience must see the event's run; invisible
+				// events skip + audit (notify.skipped, reason visibility).
+				Visible: s.notifyVisibility()}),
 	}
 
 	m.HandleFunc("GET /api/v1/me/notifications", s.handleMyNotificationsList)

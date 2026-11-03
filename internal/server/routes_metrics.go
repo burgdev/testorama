@@ -5,7 +5,9 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -18,9 +20,36 @@ import (
 
 func (s *Server) routesMetrics(m *http.ServeMux) {
 	q := mh.NewQueryService(s.db)
+	// Standing-filter visibility (add-user-management slice 3): the
+	// metrics surface bypasses the query plane's WHERE seam, so the
+	// boundary rides the service's own gate — every metric row and
+	// summary belongs to a run; a boundary viewer sees only their runs'
+	// points, and run-level deltas never resolve an invisible previous
+	// run. Resolution failures fail closed (visibility-unavailable 500).
+	q.StandingFilter = func(ctx context.Context, project string) (string, []any, error) {
+		frag, args, aerr := s.q.RunBoundary(ctx, project)
+		if aerr != nil {
+			return "", nil, aerr
+		}
+		return frag, args, nil
+	}
+	// A boundary that cannot be resolved fails closed — the shared 500
+	// envelope for ErrVisibilityUnavailable (never a 400 invalid-query).
+	visErr := func(w http.ResponseWriter, err error) bool {
+		if !errors.Is(err, mh.ErrVisibilityUnavailable) {
+			return false
+		}
+		s.writeJSON(w, http.StatusInternalServerError, &ingest.APIError{Status: 500,
+			Code: "visibility-unavailable", Message: err.Error(),
+			Guidance: "retry; if this persists, an operator must check the auth store"})
+		return true
+	}
 	m.HandleFunc("GET /api/v1/projects/{project}/metrics", func(w http.ResponseWriter, r *http.Request) {
 		items, err := q.Registry(r.Context(), r.PathValue("project"))
 		if err != nil {
+			if visErr(w, err) {
+				return
+			}
 			s.writeErr(w, err)
 			return
 		}
@@ -67,6 +96,9 @@ func (s *Server) routesMetrics(m *http.ServeMux) {
 		}
 		res, err := q.Series(r.Context(), r.PathValue("project"), opts)
 		if err != nil {
+			if visErr(w, err) {
+				return
+			}
 			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "invalid-series-query", Message: err.Error()})
 			return
 		}
@@ -75,6 +107,9 @@ func (s *Server) routesMetrics(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/projects/{project}/metrics/{name}/chart", func(w http.ResponseWriter, r *http.Request) {
 		view, ok, err := q.Chart(r.Context(), r.PathValue("project"), r.PathValue("name"))
 		if err != nil {
+			if visErr(w, err) {
+				return
+			}
 			s.writeErr(w, err)
 			return
 		}

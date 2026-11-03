@@ -27,6 +27,9 @@ type MiddlewareConfig struct {
 	AdminHash []byte
 	// Store resolves API keys; nil in none mode.
 	Store *KeyStore
+	// Sessions resolves login-session bearer tokens (add-user-management);
+	// nil = login not wired (none mode, bare tests).
+	Sessions *SessionStore
 	// Limiter applies per-key rate caps; nil = off.
 	Limiter *RateLimiter
 	// AnonymousRead enables the single-admin mode's optional viewer
@@ -163,12 +166,37 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 		// scope so operators can fix the key. KindSelf routes skip it: the
 		// resource is the principal itself (own prefs — the handler binds
 		// the row to this principal; no scope could widen or narrow that).
-		if route.Kind != KindSelf && !p.Grants(route.Scope) {
-			writeAuthErr(w, http.StatusForbidden, "forbidden",
-				"missing scope: "+route.Scope.Resource+":"+route.Scope.Action,
-				"this principal does not carry "+route.Scope.Resource+":"+route.Scope.Action+
-					"; ask an admin to extend the key's scopes")
-			return
+		// Project routes resolve the scope IN the route's project: a user
+		// principal's flat Scopes are only the union across projects
+		// (GrantsIn keeps project A's grant from opening project B).
+		if route.Kind != KindSelf {
+			granted := p.Grants(route.Scope)
+			if route.Kind == KindProject {
+				granted = p.GrantsIn(project, route.Scope)
+			}
+			if !granted {
+				writeAuthErr(w, http.StatusForbidden, "forbidden",
+					"missing scope: "+route.Scope.Resource+":"+route.Scope.Action,
+					"this principal does not carry "+route.Scope.Resource+":"+route.Scope.Action+
+						"; ask an admin to extend the key's scopes")
+				return
+			}
+			// The admin plane (KindGlobal) has no project context to bound a
+			// WILDCARD, so a project-bounded `*` never opens it: the
+			// project-admin role's role-sourced wildcard in a session, or a
+			// PAT minted under it, means project routes — only the
+			// users.is_admin flag (the everywhere variant, design D1) or an
+			// admin-issued UNRESTRICTED key reaches the global plane. Narrow
+			// explicit scopes are deliberate admin-issued grants and keep
+			// their meaning here (a scoped read:* key still reads
+			// /api/v1/status); the gate runs after the scope check so an
+			// under-scoped key still gets the 403 naming its missing scope.
+			if route.Kind == KindGlobal && !p.AllProjects() && p.Grants(ScopeAll) {
+				writeAuthErr(w, http.StatusForbidden, "forbidden",
+					"the admin plane requires an unrestricted principal",
+					"a project-scoped wildcard never opens this surface — ask for the global-admin user flag or a global (unrestricted) key")
+				return
+			}
 		}
 
 		next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
@@ -202,6 +230,14 @@ func (m *Middleware) resolvePrincipal(w http.ResponseWriter, r *http.Request, ro
 	// Admin token first (constant-time digest compare, spec 08 brute-force row).
 	if len(m.cfg.AdminHash) > 0 && ConstantTimeEqual(DigestToken(token), m.cfg.AdminHash) {
 		return adminPrincipal(KindAdmin)
+	}
+	// Login sessions before API keys (add-user-management): the human
+	// lane — same bearer carrier, hashed like keys, resolved to the
+	// user's per-project principal. Unknown here falls through to keys.
+	if m.cfg.Sessions != nil {
+		if p := m.cfg.Sessions.Authenticate(r.Context(), token); p != nil {
+			return p
+		}
 	}
 	if m.cfg.Store != nil {
 		if rec := m.cfg.Store.Authenticate(token); rec != nil {

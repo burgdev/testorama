@@ -58,12 +58,15 @@ type Server struct {
 	apiDefault string               // project-default version ("" = latest)
 
 	// Auth & config-ops (specs 08/09) — wired in middleware_auth.go.
-	authmw   *auth.Middleware  // the ONLY scope-check point
-	keys     *auth.KeyStore    // nil in none mode
-	settings *config.Settings  // runtime settings (secret write-only)
-	audit    *auth.AuditWriter // append-only audit log
-	cfgMgr   *config.Manager   // config precedence + hot reload (optional)
-	trust    *auth.ProxyTrust  // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
+	authmw       *auth.Middleware    // the ONLY scope-check point
+	keys         *auth.KeyStore      // nil in none mode
+	users        *auth.UserStore     // user/group/role store (add-user-management)
+	sessions     *auth.SessionStore  // nil in none mode (login plane)
+	loginLimiter *auth.IPRateLimiter // per-IP login cap (mount-public route)
+	settings     *config.Settings    // runtime settings (secret write-only)
+	audit        *auth.AuditWriter   // append-only audit log
+	cfgMgr       *config.Manager     // config precedence + hot reload (optional)
+	trust        *auth.ProxyTrust    // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
 
 	// Template vars + run links (add-link-templates) — vars bind the
 	// settings DB (editable) with deployment locks winning; run links
@@ -217,7 +220,8 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.initTus()
 	s.initSnapshot()
 	s.imports = &importsPlane{jobs: map[string]*importState{}}
-	s.initPlugins() // add-plugin-system 2b: plane + routes (routes_plugin.go) [FLAGGED mount line]
+	s.initPlugins()        // add-plugin-system 2b: plane + routes (routes_plugin.go) [FLAGGED mount line]
+	s.initUserManagement() // add-user-management: users/groups/sessions stores + login limiter
 	s.routes()
 	// Job registry (spec 09): worker-role processes own the recurring
 	// maintenance behind DB leases (jobs.go). Tests control the loop's
@@ -398,6 +402,7 @@ func (s *Server) routes() {
 	s.routesSnapshot(m)
 	s.routesRemoteImport(m)
 	s.routesPlugin(m) // add-plugin-system 2b [FLAGGED mount line]
+	s.routesUsers(m)  // add-user-management [FLAGGED mount line]
 }
 
 // storageScheme extracts the backend name for metric labels

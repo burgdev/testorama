@@ -65,6 +65,12 @@ type Service struct {
 	exportTTL time.Duration
 	maxJobs   int
 
+	// Standing resolves the row-visibility boundary for one request in
+	// one project (add-user-management slice 3, the D5 seam): the server
+	// wires the principal-aware resolver; nil = no boundary (hand-built
+	// test servers). Reads refuse fail-closed when resolution errors.
+	Standing StandingResolver
+
 	mu   sync.Mutex
 	jobs map[string]*ExportJob
 }
@@ -250,7 +256,10 @@ func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) 
 			Message:  fmt.Sprintf("offset %d exceeds the %d limit", o.Offset, MaxOffset),
 			Guidance: "use the ?after= keyset cursor for deep paging"}
 	}
-	ast, aerr := parseFilterAST(o)
+	// Visibility boundary composes onto the explicit query AST here (the
+	// D5 seam) — the page, the group_by aggregation and the cardinality
+	// guard all derive from this one WHERE.
+	ast, aerr := s.filterAST(ctx, project, o)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -516,10 +525,25 @@ func (s *Service) TestRunETag(ctx context.Context, testRunID string) (string, er
 }
 
 // GetTestRunDetail loads one testRun. Conditional-GET matching (ETag /
-// If-None-Match quoting, RFC 7232) is applied by the handler.
+// If-None-Match quoting, RFC 7232) is applied by the handler. An
+// invisible run answers the same 404 as a missing one — the boundary
+// never leaks existence.
 func (s *Service) GetTestRunDetail(ctx context.Context, project, testRun string) (*TestRunDetail, string, *ingest.APIError) {
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		"SELECT "+testRunCols+" FROM testruns l WHERE l.id = ? AND l.project_id = ?"), testRun, project)
+	vis, aerr := s.visibility(ctx, project)
+	if aerr != nil {
+		return nil, "", aerr
+	}
+	frag, vargs, aerr := visFragment(vis)
+	if aerr != nil {
+		return nil, "", aerr
+	}
+	q := "SELECT " + testRunCols + " FROM testruns l WHERE l.id = ? AND l.project_id = ?"
+	args := []any{testRun, project}
+	if frag != "" {
+		q += " AND " + frag
+		args = append(args, vargs...)
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
 	if err != nil {
 		return nil, "", s.internalQ(err)
 	}
@@ -624,8 +648,12 @@ type ListResult[T any] struct {
 }
 
 // resultsWhere builds the shared results WHERE (testRun existence check
-// aside): used by ListResults and the export count (async-job sizing).
-func resultsWhere(project, testRun string, ast node) (string, []any, *ingest.APIError) {
+// aside): used by ListResults, ResultsTree and the export count
+// (async-job sizing). The visibility boundary ANDs on as its own
+// fragment — the surface grammar is results RSQL, the boundary's is
+// testRun RSQL, but the joined `l` alias keeps the fragment compilable
+// in scope (same security property as the AST composition).
+func (s *Service) resultsWhere(ctx context.Context, project, testRun string, ast node) (string, []any, *ingest.APIError) {
 	where := "r.testrun_id = ? AND r.project_id = ?"
 	args := []any{testRun, project}
 	if ast != nil {
@@ -637,6 +665,18 @@ func resultsWhere(project, testRun string, ast node) (string, []any, *ingest.API
 			where += " AND (" + fsql + ")"
 			args = append(args, fargs...)
 		}
+	}
+	vis, aerr := s.visibility(ctx, project)
+	if aerr != nil {
+		return "", nil, aerr
+	}
+	frag, vargs, aerr := visFragment(vis)
+	if aerr != nil {
+		return "", nil, aerr
+	}
+	if frag != "" {
+		where += " AND " + frag
+		args = append(args, vargs...)
 	}
 	return where, args, nil
 }
@@ -657,12 +697,25 @@ func (s *Service) ListResults(ctx context.Context, project, testRun string, o Li
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
+	// An invisible run is a missing run (slice 3): the honest 404, never
+	// a leaky empty 200.
+	if vis, aerr := s.visibility(ctx, project); aerr != nil {
+		return nil, aerr
+	} else if vis.Active() {
+		if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+			return nil, rerr
+		} else if !ok {
+			return nil, notFound("test run", testRun)
+		}
+	}
 
+	// The explicit filter keeps the results grammar; the boundary rides
+	// resultsWhere's own fragment (its AST is testRun RSQL).
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := resultsWhere(project, testRun, ast)
+	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -766,8 +819,12 @@ func resolveHistoryField(name string) (fieldDef, bool) {
 }
 
 // caseWhere builds the shared cases WHERE + args (the n(now) CTE feeds
-// the muted expression); used by caseQuery and the export count.
-func caseWhere(nowMs int64, project string, o ListOpts) (string, []any, *ingest.APIError) {
+// the muted expression); used by caseQuery and the export count. The
+// visibility boundary applies as the visible-runs IN-subquery: a case is
+// visible iff it appears in at least one run inside the caller's
+// boundary (the boundary grammar is testRun RSQL — the cases registry
+// has no run join of its own).
+func (s *Service) caseWhere(ctx context.Context, nowMs int64, project string, o ListOpts) (string, []any, *ingest.APIError) {
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return "", nil, aerr
@@ -815,12 +872,24 @@ func caseWhere(nowMs int64, project string, o ListOpts) (string, []any, *ingest.
 			args = append(args, fargs...)
 		}
 	}
+	vis, aerr := s.visibility(ctx, project)
+	if aerr != nil {
+		return "", nil, aerr
+	}
+	cfrag, cargs, aerr := visCaseFragment(vis, project)
+	if aerr != nil {
+		return "", nil, aerr
+	}
+	if cfrag != "" {
+		where += " AND " + cfrag
+		args = append(args, cargs...)
+	}
 	return where, args, nil
 }
 
 func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, paging bool) ([]CaseItem, []orderCol, string, *ingest.APIError) {
 	nowMs := time.Now().UnixMilli()
-	where, args, aerr := caseWhere(nowMs, project, o)
+	where, args, aerr := s.caseWhere(ctx, nowMs, project, o)
 	if aerr != nil {
 		return nil, nil, "", aerr
 	}
@@ -955,8 +1024,24 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 			Guidance: "use the ?after= keyset cursor for deep paging"}
 	}
 	var one int
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`), caseID, project).Scan(&one)
+	cq := `SELECT 1 FROM test_cases c WHERE c.id = ? AND c.project_id = ?`
+	cargs := []any{caseID, project}
+	// A case outside the boundary is a missing case (slice 3): visible
+	// iff it appears in at least one run inside the caller's boundary —
+	// the same shape the cases list seam uses.
+	if vis, aerr := s.visibility(ctx, project); aerr != nil {
+		return nil, aerr
+	} else if vis.Active() {
+		frag, vargs, ferr := visCaseFragment(vis, project)
+		if ferr != nil {
+			return nil, ferr
+		}
+		if frag != "" {
+			cq += " AND " + frag
+			cargs = append(cargs, vargs...)
+		}
+	}
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(cq), cargs...).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("case", caseID)
 	}
@@ -964,6 +1049,14 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 		return nil, s.internalQ(err)
 	}
 	ast, aerr := parseFilterAST(o)
+	if aerr != nil {
+		return nil, aerr
+	}
+	vis, aerr := s.visibility(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	frag, vargs, aerr := visFragment(vis)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -978,6 +1071,12 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 			where += " AND (" + fsql + ")"
 			args = append(args, fargs...)
 		}
+	}
+	// History's joined `l` keeps the testRun-grammar boundary fragment in
+	// scope (the same AND-on-the-WHERE property as the list seam).
+	if frag != "" {
+		where += " AND " + frag
+		args = append(args, vargs...)
 	}
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -1076,22 +1175,54 @@ type PropKeyInfo struct {
 
 // Properties lists distinct keys + value samples + run counts. TestRuns
 // is COUNT(DISTINCT testrun_id) per key, so a testRun carrying the key from
-// several sources (or with several values) counts once.
+// several sources (or with several values) counts once. The visibility
+// boundary applies to BOTH the per-key CTE and the sample scan — counts
+// and samples stay honest under a boundary.
 func (s *Service) Properties(ctx context.Context, project string) ([]PropKeyInfo, *ingest.APIError) {
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+	vis, aerr := s.visibility(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	frag, vargs, aerr := visFragment(vis)
+	if aerr != nil {
+		return nil, aerr
+	}
+	perKeyWhere := "l2.project_id = ? AND p2.key NOT LIKE '\\_%' ESCAPE '\\'"
+	perKeyArgs := []any{project}
+	mainWhere := "l.project_id = ? AND p.key NOT LIKE '\\_%' ESCAPE '\\'"
+	mainArgs := []any{project}
+	if frag != "" {
+		// The CTE walks testruns as l2 — rebind the fragment's `l.` alias
+		// onto l2 so the boundary compiles in the CTE's scope.
+		//
+		// SAFETY of the blind ReplaceAll: the fragment is compiler-
+		// generated (compileFilter), never attacker-authored free text —
+		// every literal rides as a BOUND argument, so the only `l.`
+		// tokens in the string are the compiler's own table-alias
+		// references. A stored predicate cannot smuggle the two bytes
+		// `l.` into the SQL; it can only supply values that bind as '?'.
+		// (If compileFilter ever grows literal interpolation, this
+		// rewrite must become an alias-parameterized compile instead.)
+		perKeyWhere += " AND " + strings.ReplaceAll(frag, "l.", "l2.")
+		perKeyArgs = append(perKeyArgs, vargs...)
+		mainWhere += " AND " + frag
+		mainArgs = append(mainArgs, vargs...)
+	}
+	q := `
 		WITH per_key AS (
 			SELECT p2.key, COUNT(DISTINCT p2.testrun_id) AS testRuns
 			FROM testrun_properties p2
 			JOIN testruns l2 ON l2.id = p2.testrun_id
-			WHERE l2.project_id = ? AND p2.key NOT LIKE '\_%' ESCAPE '\'
+			WHERE ` + perKeyWhere + `
 			GROUP BY p2.key
 		)
 		SELECT p.key, p.value, COUNT(DISTINCT p.testrun_id), per_key.testRuns
 		FROM testrun_properties p
 		JOIN testruns l ON l.id = p.testrun_id
 		JOIN per_key ON per_key.key = p.key
-		WHERE l.project_id = ? AND p.key NOT LIKE '\_%' ESCAPE '\'
-		GROUP BY p.key, p.value, per_key.testRuns ORDER BY p.key`), project, project)
+		WHERE ` + mainWhere + `
+		GROUP BY p.key, p.value, per_key.testRuns ORDER BY p.key`
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), append(perKeyArgs, mainArgs...)...)
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -1138,7 +1269,7 @@ type FacetResult struct {
 
 // Facets computes the value histogram of one key over the filtered set.
 func (s *Service) Facets(ctx context.Context, project, facet string, o ListOpts) (*FacetResult, *ingest.APIError) {
-	ast, aerr := parseFilterAST(o)
+	ast, aerr := s.filterAST(ctx, project, o)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1252,16 +1383,27 @@ type Suggestion struct {
 	Group string `json:"group,omitempty"` // saved-filter kind: the filter's group
 }
 
+// likeEsc is the SQL ESCAPE character for LIKE guards (a single backslash).
+const likeEsc = `\`
+
 // allOps is the operator set; numeric/date keys narrow it (no in/out).
 var allOps = []string{"==", "!=", "=gt=", "=ge=", "=lt=", "=le=", "=in=", "=out="}
 var narrowOps = []string{"==", "!=", "=gt=", "=ge=", "=lt=", "=le="}
 
-// Suggest is the partial-RSQL autocomplete (keys → operators → top-10 values).
-func (s *Service) Suggest(ctx context.Context, project, q string) ([]Suggestion, *ingest.APIError) {
+// Suggest is the partial-RSQL autocomplete (keys → operators → top-10
+// values). Value and property-key suggestions read run data, so the
+// visibility boundary applies; the saved-filter lane is scoped to the
+// viewer (fv) and the standing predicates surface read-only so members
+// can see (never edit) their boundary.
+func (s *Service) Suggest(ctx context.Context, project, q string, fv *FilterViewer) ([]Suggestion, *ingest.APIError) {
+	vis, aerr := s.visibility(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
 	tail, _ := splitTail(q)
 	key, rest, hasOp := cutOp(tail)
 	if !hasOp {
-		return s.suggestKeys(ctx, project, tail)
+		return s.suggestKeys(ctx, project, tail, vis, fv)
 	}
 	if key != "" && !validFieldName(key) {
 		return nil, nil
@@ -1272,7 +1414,7 @@ func (s *Service) Suggest(ctx context.Context, project, q string) ([]Suggestion,
 	}
 	// Complete operator?
 	if _, valPrefix, complete := matchCompleteOp(rest); complete {
-		return s.suggestValues(ctx, project, key, def, valPrefix)
+		return s.suggestValues(ctx, project, key, def, valPrefix, vis)
 	}
 	if partialOp(rest) {
 		return s.suggestOperators(key, def, rest), nil
@@ -1352,7 +1494,7 @@ func partialOp(rest string) bool {
 	return false
 }
 
-func (s *Service) suggestKeys(ctx context.Context, project, prefix string) ([]Suggestion, *ingest.APIError) {
+func (s *Service) suggestKeys(ctx context.Context, project, prefix string, vis *Visibility, fv *FilterViewer) ([]Suggestion, *ingest.APIError) {
 	var out []Suggestion
 	for _, name := range sortedTestRunFieldNames() {
 		if strings.HasPrefix(name, prefix) {
@@ -1365,10 +1507,19 @@ func (s *Service) suggestKeys(ctx context.Context, project, prefix string) ([]Su
 		}
 	}
 	if project != "" {
-		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
-			SELECT DISTINCT p.key FROM testrun_properties p
-			JOIN testruns l ON l.id = p.testrun_id
-			WHERE l.project_id = ? AND p.key NOT LIKE '\_%' ESCAPE '\'`), project)
+		frag, vargs, aerr := visFragment(vis)
+		if aerr != nil {
+			return nil, aerr
+		}
+		q := "SELECT DISTINCT p.key FROM testrun_properties p " +
+			"JOIN testruns l ON l.id = p.testrun_id " +
+			"WHERE l.project_id = ? AND p.key NOT LIKE '" + likeEsc + "_%' ESCAPE '" + likeEsc + "'"
+		args := []any{project}
+		if frag != "" {
+			q += " AND " + frag
+			args = append(args, vargs...)
+		}
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -1387,10 +1538,19 @@ func (s *Service) suggestKeys(ctx context.Context, project, prefix string) ([]Su
 		}
 		// Saved-filter favorites surface inline in key position (spec 04);
 		// the group rides along so the builder can group suggestions
-		// (add-project-properties).
-		for _, f := range s.listFiltersSync(ctx, project) {
+		// (add-project-properties). Favorites are the VIEWER's (slice 4).
+		for _, f := range s.listFiltersSync(ctx, project, fv) {
 			if f.Favorite && (prefix == "" || strings.HasPrefix(strings.ToLower(f.Name), strings.ToLower(prefix))) {
 				out = append(out, Suggestion{Kind: "saved-filter", Value: f.Name, Label: f.Filter, Group: f.Group})
+			}
+		}
+		// The visibility boundary surfaces read-only (add-user-management
+		// slice 3): members see the predicates shaping what they see; the
+		// suggestion is informational, never insertable as a filter chip.
+		for _, pred := range vis.Predicates() {
+			if prefix == "" || strings.HasPrefix(pred.Predicate, prefix) {
+				out = append(out, Suggestion{Kind: "standing-filter", Value: pred.Predicate,
+					Label: "visibility boundary (" + pred.Source + ") - read-only"})
 			}
 		}
 	}
@@ -1424,17 +1584,28 @@ func (s *Service) suggestOperators(key string, def fieldDef, partial string) []S
 	return out
 }
 
-func (s *Service) suggestValues(ctx context.Context, project, key string, def fieldDef, prefix string) ([]Suggestion, *ingest.APIError) {
+func (s *Service) suggestValues(ctx context.Context, project, key string, def fieldDef, prefix string, vis *Visibility) ([]Suggestion, *ingest.APIError) {
 	if project == "" {
 		return nil, nil
 	}
+	frag, vargs, aerr := visFragment(vis)
+	if aerr != nil {
+		return nil, aerr
+	}
 	var out []Suggestion
 	if def.kind == kProp || def.kind == kPropNum {
-		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		q := `
 			SELECT p.value, COUNT(DISTINCT p.testrun_id) FROM testrun_properties p
 			JOIN testruns l ON l.id = p.testrun_id
-			WHERE l.project_id = ? AND p.key = ? AND p.value LIKE ?
-			GROUP BY p.value ORDER BY 2 DESC LIMIT 10`), project, def.prop, prefix+"%")
+			WHERE l.project_id = ? AND p.key = ? AND p.value LIKE ?`
+		args := []any{project, def.prop, prefix + "%"}
+		if frag != "" {
+			q += " AND " + frag
+			args = append(args, vargs...)
+		}
+		q += `
+			GROUP BY p.value ORDER BY 2 DESC LIMIT 10`
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
@@ -1453,10 +1624,17 @@ func (s *Service) suggestValues(ctx context.Context, project, key string, def fi
 	if def.expr == "" || strings.ContainsAny(def.expr, "()") {
 		return nil, nil
 	}
-	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(fmt.Sprintf(
-		`SELECT %s, COUNT(*) FROM testruns l WHERE l.project_id = ? AND %s IS NOT NULL AND CAST(%s AS TEXT) LIKE ?
-		GROUP BY %s ORDER BY 2 DESC LIMIT 10`, def.expr, def.expr, def.expr, def.expr)),
-		project, prefix+"%")
+	q := fmt.Sprintf(
+		`SELECT %s, COUNT(*) FROM testruns l WHERE l.project_id = ? AND %s IS NOT NULL AND CAST(%s AS TEXT) LIKE ?`,
+		def.expr, def.expr, def.expr)
+	args := []any{project, prefix + "%"}
+	if frag != "" {
+		q += " AND " + frag
+		args = append(args, vargs...)
+	}
+	q += fmt.Sprintf(`
+		GROUP BY %s ORDER BY 2 DESC LIMIT 10`, def.expr)
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
@@ -1474,33 +1652,112 @@ func (s *Service) suggestValues(ctx context.Context, project, key string, def fi
 
 // Saved filters -----------------------------------------------------------------
 
+// Saved-filter scopes (add-user-management slice 4): personal (owner
+// only), group (members of one group), project (everyone in the
+// project). Rows predating the scoping migration read scope='project'
+// with an empty owner — behavior preserved byte-for-byte.
+const (
+	FilterScopePersonal = "personal"
+	FilterScopeGroup    = "group"
+	FilterScopeProject  = "project"
+)
+
 // SavedFilter is one named RSQL filter (spec 04 saved filters). Group +
-// GroupOrder place it in a filter group (add-project-properties); an
-// empty group is ungrouped.
+// GroupOrder place it in a filter GROUP (the display grouping,
+// add-project-properties; an empty group is ungrouped) — distinct from
+// the scoping group (FilterGroupID, the access-boundary group).
+// Favorite is the REQUESTING viewer's flag (per-viewer favorites,
+// slice 4: favoriting a shared filter is a personal act).
 type SavedFilter struct {
-	ID          string `json:"id"`
-	ProjectID   string `json:"projectId"`
-	Name        string `json:"name"`
-	Filter      string `json:"filter"`
-	Description string `json:"description,omitempty"`
-	Favorite    bool   `json:"favorite"`
-	Group       string `json:"group,omitempty"`
-	GroupOrder  int    `json:"groupOrder,omitempty"`
-	CreatedAt   int64  `json:"createdAt"`
-	UpdatedAt   int64  `json:"updatedAt"`
+	ID            string `json:"id"`
+	ProjectID     string `json:"projectId"`
+	Name          string `json:"name"`
+	Filter        string `json:"filter"`
+	Description   string `json:"description,omitempty"`
+	Favorite      bool   `json:"favorite"`
+	Group         string `json:"group,omitempty"`
+	GroupOrder    int    `json:"groupOrder,omitempty"`
+	Scope         string `json:"scope"`             // personal | group | project
+	Owner         string `json:"owner,omitempty"`   // personal: the owner actor ("user:<id>" | "key:<id>")
+	FilterGroupID string `json:"groupId,omitempty"` // group scope: the owning group id
+	CreatedAt     int64  `json:"createdAt"`
+	UpdatedAt     int64  `json:"updatedAt"`
 }
 
-const savedFilterCols = `id, project_id, name, filter, description, favorite, group_name, group_order, created_at, updated_at`
+// FilterViewer is the resolved caller for saved-filter reads and
+// writes. nil means an unrestricted caller (none-mode single admin,
+// hand-built test servers).
+type FilterViewer struct {
+	Actor string // "user:<id>" | "key:<id>" | "admin" | "anonymous"
+	// Groups are the viewer's group ids — group-scope read visibility.
+	Groups []string
+	// SharedWrite marks maintainer+ in this project (project-settings:
+	// write): may save group/project filters and edit shared ones.
+	SharedWrite bool
+	// Admin marks the global-admin flag / none-mode: sees and saves
+	// everything (the management view).
+	Admin bool
+}
 
-// scanFilterInto reads one saved_filters row.
+// sees reports whether the viewer may READ the filter (read scoping:
+// personal = owner, group = members (or the managers' shared plane),
+// project = everyone).
+func (fv *FilterViewer) sees(f *SavedFilter) bool {
+	if fv == nil || fv.Admin {
+		return true
+	}
+	switch f.Scope {
+	case FilterScopeProject:
+		return true
+	case FilterScopePersonal:
+		return f.Owner == fv.Actor
+	case FilterScopeGroup:
+		if fv.SharedWrite {
+			return true // maintainers manage the shared plane they configure
+		}
+		for _, g := range fv.Groups {
+			if g == f.FilterGroupID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// edits reports whether the viewer may MODIFY the filter's content:
+// personal = the owner; group/project = maintainer+ (re-scoping a
+// filter is a management act). Favoriting is governed by sees alone.
+func (fv *FilterViewer) edits(f *SavedFilter) bool {
+	if fv == nil || fv.Admin {
+		return true
+	}
+	if f.Scope == FilterScopePersonal {
+		return f.Owner == fv.Actor
+	}
+	return fv.SharedWrite
+}
+
+// validFilterScope is the closed scope vocabulary.
+func validFilterScope(scope string) bool {
+	return scope == FilterScopePersonal || scope == FilterScopeGroup || scope == FilterScopeProject
+}
+
+const savedFilterCols = `id, project_id, name, filter, description, group_name, group_order, created_at, updated_at, scope, owner, group_id`
+
+// scanFilterInto reads one saved_filters row PLUS the trailing
+// per-viewer favorite projection (the EXISTS(...) or 0 column every
+// list/get query appends after savedFilterCols).
 func scanFilterInto(sc interface{ Scan(...any) error }) (*SavedFilter, error) {
 	var f SavedFilter
-	var favorite int
+	var fav int
 	if err := sc.Scan(&f.ID, &f.ProjectID, &f.Name, &f.Filter, &f.Description,
-		&favorite, &f.Group, &f.GroupOrder, &f.CreatedAt, &f.UpdatedAt); err != nil {
+		&f.Group, &f.GroupOrder, &f.CreatedAt, &f.UpdatedAt, &f.Scope, &f.Owner, &f.FilterGroupID, &fav); err != nil {
 		return nil, err
 	}
-	f.Favorite = favorite == 1
+	f.Favorite = fav == 1
+	if f.Scope == "" {
+		f.Scope = FilterScopeProject // pre-migration rows
+	}
 	return &f, nil
 }
 
@@ -1585,39 +1842,141 @@ func (s *Service) TestRunProps(ctx context.Context, testRun string) (map[string]
 }
 
 // CreateFilter validates and stores a saved filter. group is the
-// (free-form) group name — persisted groups live in the settings surface,
-// but session-local builder groups may not exist as rows.
+// (free-form) display group name — persisted groups live in the settings
+// surface, but session-local builder groups may not exist as rows. Scope
+// enforcement is at WRITE (never a silent downgrade): an editor saving a
+// group/project filter is refused 403; group scope must name an existing
+// group. Omitted scope saves personal (the safe default — the shared
+// plane is opt-in). A nil FilterViewer is the unrestricted none-mode
+// caller.
 func (s *Service) CreateFilter(ctx context.Context, project, name, filter, description string,
-	favorite bool, group string, groupOrder int) (*SavedFilter, *ingest.APIError) {
+	favorite bool, group string, groupOrder int, scope, groupID string, fv *FilterViewer) (*SavedFilter, *ingest.APIError) {
 	if strings.TrimSpace(name) == "" {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body", Message: "name is required"}
 	}
 	if len(group) > 128 {
 		return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body", Message: "group longer than 128 chars"}
 	}
+	if scope == "" {
+		scope = FilterScopePersonal
+	}
+	if !validFilterScope(scope) {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body",
+			Message: fmt.Sprintf("scope must be one of personal|group|project, got %q", scope)}
+	}
+	if scope != FilterScopePersonal && fv != nil && !fv.SharedWrite && !fv.Admin {
+		return nil, &ingest.APIError{Status: 403, Code: "filter-scope-forbidden",
+			Message:  "saving " + scope + " filters requires the maintainer role in this project",
+			Guidance: "editors save personal filters; a maintainer (project-settings:write) curates group/project filters"}
+	}
+	owner := ""
+	if scope == FilterScopePersonal && fv != nil {
+		owner = fv.Actor
+	}
+	if scope == FilterScopeGroup {
+		if groupID == "" {
+			return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body",
+				Message:  "group scope requires groupId (the owning group)",
+				Guidance: "pass the group id whose members may see this filter"}
+		}
+		var one int
+		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT 1 FROM groups WHERE id = ?`), groupID).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, notFound("group", groupID)
+		}
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+	} else {
+		groupID = ""
+	}
 	if aerr := ValidateFilter(filter); aerr != nil {
 		return nil, aerr
 	}
 	now := time.Now().UnixMilli()
 	f := &SavedFilter{ID: ids.New(), ProjectID: project, Name: name, Filter: filter,
-		Description: description, Favorite: favorite, Group: group, GroupOrder: groupOrder,
+		Description: description, Group: group, GroupOrder: groupOrder,
+		Scope: scope, Owner: owner, FilterGroupID: groupID,
 		CreatedAt: now, UpdatedAt: now}
 	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO saved_filters (`+savedFilterCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		f.ID, f.ProjectID, f.Name, f.Filter, f.Description, boolInt(f.Favorite),
-		f.Group, f.GroupOrder, f.CreatedAt, f.UpdatedAt)
+		`INSERT INTO saved_filters (id, project_id, name, filter, description, group_name, group_order, created_at, updated_at, scope, owner, group_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		f.ID, f.ProjectID, f.Name, f.Filter, f.Description,
+		f.Group, f.GroupOrder, f.CreatedAt, f.UpdatedAt, f.Scope, f.Owner, f.FilterGroupID)
 	if err != nil {
 		return nil, s.internalQ(err)
+	}
+	// The creating viewer's favorite is a per-viewer act (slice 4); the
+	// legacy favorite column stays 0 — snapshot readers keep their shape,
+	// reads resolve through filter_favorites.
+	if favorite && fv != nil {
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+			`INSERT OR IGNORE INTO filter_favorites (filter_id, viewer, created_at) VALUES (?, ?, ?)`),
+			f.ID, fv.Actor, now); err != nil {
+			return nil, s.internalQ(err)
+		}
+		f.Favorite = true
 	}
 	return f, nil
 }
 
-// UpdateFilter merges changes into an existing saved filter.
+// UpdateFilter merges changes into an existing saved filter. Read
+// scoping first (an invisible filter is a 404, never a 403 — no
+// oracle); content edits require edit rights; the favorite flag is the
+// VIEWER's own (anyone who can see the filter may favorite it — a
+// personal act on a shared object). Re-scoping is management: a scope
+// or groupId change requires maintainer+.
 func (s *Service) UpdateFilter(ctx context.Context, project, id string, name, filter, description *string,
-	favorite *bool, group *string, groupOrder *int) (*SavedFilter, *ingest.APIError) {
-	f, ok := s.getFilterRow(ctx, project, id)
+	favorite *bool, group *string, groupOrder *int, scope, groupID *string, fv *FilterViewer) (*SavedFilter, *ingest.APIError) {
+	f, ok := s.getFilterRow(ctx, project, id, fv)
 	if !ok {
 		return nil, notFound("filter", id)
+	}
+	contentChange := name != nil || filter != nil || description != nil || group != nil || groupOrder != nil
+	scopeChange := (scope != nil && *scope != f.Scope) || (groupID != nil && *groupID != f.FilterGroupID)
+	if (contentChange || scopeChange) && !fv.edits(f) {
+		return nil, &ingest.APIError{Status: 403, Code: "filter-forbidden",
+			Message:  "only the owner edits a personal filter; group/project filters are maintainer-curated",
+			Guidance: "favorite the filter instead, or save your own copy as a personal filter"}
+	}
+	if scopeChange {
+		if fv != nil && !fv.SharedWrite && !fv.Admin {
+			return nil, &ingest.APIError{Status: 403, Code: "filter-scope-forbidden",
+				Message:  "re-scoping a filter requires the maintainer role in this project",
+				Guidance: "the scope boundary decides who sees the filter — only maintainers move it"}
+		}
+		if scope != nil {
+			if !validFilterScope(*scope) {
+				return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body",
+					Message: fmt.Sprintf("scope must be one of personal|group|project, got %q", *scope)}
+			}
+			f.Scope = *scope
+		}
+		if groupID != nil {
+			f.FilterGroupID = *groupID
+		}
+		if f.Scope == FilterScopeGroup {
+			if f.FilterGroupID == "" {
+				return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body",
+					Message: "group scope requires groupId (the owning group)"}
+			}
+			var one int
+			err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+				`SELECT 1 FROM groups WHERE id = ?`), f.FilterGroupID).Scan(&one)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, notFound("group", f.FilterGroupID)
+			}
+			if err != nil {
+				return nil, s.internalQ(err)
+			}
+		} else {
+			f.FilterGroupID = ""
+		}
+		f.Owner = ""
+		if f.Scope == FilterScopePersonal && fv != nil {
+			f.Owner = fv.Actor // re-scoping to personal binds to the mover
+		}
 	}
 	if name != nil {
 		if strings.TrimSpace(*name) == "" {
@@ -1634,9 +1993,6 @@ func (s *Service) UpdateFilter(ctx context.Context, project, id string, name, fi
 	if description != nil {
 		f.Description = *description
 	}
-	if favorite != nil {
-		f.Favorite = *favorite
-	}
 	if group != nil {
 		if len(*group) > 128 {
 			return nil, &ingest.APIError{Status: 400, Code: "bad-filter-body", Message: "group longer than 128 chars"}
@@ -1648,17 +2004,44 @@ func (s *Service) UpdateFilter(ctx context.Context, project, id string, name, fi
 	}
 	f.UpdatedAt = time.Now().UnixMilli()
 	_, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`UPDATE saved_filters SET name = ?, filter = ?, description = ?, favorite = ?, group_name = ?, group_order = ?, updated_at = ?
-		 WHERE id = ? AND project_id = ?`),
-		f.Name, f.Filter, f.Description, boolInt(f.Favorite), f.Group, f.GroupOrder, f.UpdatedAt, f.ID, f.ProjectID)
+		`UPDATE saved_filters SET name = ?, filter = ?, description = ?, group_name = ?, group_order = ?, updated_at = ?, scope = ?, owner = ?, group_id = ?
+			 WHERE id = ? AND project_id = ?`),
+		f.Name, f.Filter, f.Description, f.Group, f.GroupOrder, f.UpdatedAt,
+		f.Scope, f.Owner, f.FilterGroupID, f.ID, f.ProjectID)
 	if err != nil {
 		return nil, s.internalQ(err)
+	}
+	// Per-viewer favorite: insert/delete the viewer's own row (allowed
+	// for anyone who can see the filter — even without edit rights).
+	if favorite != nil && fv != nil {
+		if *favorite {
+			if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+				`INSERT OR IGNORE INTO filter_favorites (filter_id, viewer, created_at) VALUES (?, ?, ?)`),
+				f.ID, fv.Actor, time.Now().UnixMilli()); err != nil {
+				return nil, s.internalQ(err)
+			}
+		} else {
+			if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+				`DELETE FROM filter_favorites WHERE filter_id = ? AND viewer = ?`), f.ID, fv.Actor); err != nil {
+				return nil, s.internalQ(err)
+			}
+		}
+		f.Favorite = *favorite
 	}
 	return f, nil
 }
 
-// DeleteFilter removes a saved filter.
-func (s *Service) DeleteFilter(ctx context.Context, project, id string) *ingest.APIError {
+// DeleteFilter removes a saved filter (favorites cascade with it).
+// Invisible filters 404; non-deletable visible ones 403.
+func (s *Service) DeleteFilter(ctx context.Context, project, id string, fv *FilterViewer) *ingest.APIError {
+	f, ok := s.getFilterRow(ctx, project, id, fv)
+	if !ok {
+		return notFound("filter", id)
+	}
+	if !fv.edits(f) {
+		return &ingest.APIError{Status: 403, Code: "filter-forbidden",
+			Message: "only the owner deletes a personal filter; group/project filters are maintainer-curated"}
+	}
 	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
 		`DELETE FROM saved_filters WHERE id = ? AND project_id = ?`), id, project)
 	if err != nil {
@@ -1670,23 +2053,48 @@ func (s *Service) DeleteFilter(ctx context.Context, project, id string) *ingest.
 	return nil
 }
 
-// GetFilter loads one saved filter.
-func (s *Service) GetFilter(ctx context.Context, project, id string) (*SavedFilter, *ingest.APIError) {
-	f, ok := s.getFilterRow(ctx, project, id)
+// GetFilter loads one saved filter (scoped to the viewer; an invisible
+// filter is a plain 404).
+func (s *Service) GetFilter(ctx context.Context, project, id string, fv *FilterViewer) (*SavedFilter, *ingest.APIError) {
+	f, ok := s.getFilterRow(ctx, project, id, fv)
 	if !ok {
 		return nil, notFound("filter", id)
 	}
 	return f, nil
 }
 
-// ListFilters lists a project's saved filters.
-func (s *Service) ListFilters(ctx context.Context, project string) ([]SavedFilter, *ingest.APIError) {
-	return s.listFiltersSync(ctx, project), nil
+// ListFilters lists a project's saved filters, scoped to the viewer with
+// per-viewer favorite flags.
+func (s *Service) ListFilters(ctx context.Context, project string, fv *FilterViewer) ([]SavedFilter, *ingest.APIError) {
+	return s.listFiltersSync(ctx, project, fv), nil
 }
 
-func (s *Service) listFiltersSync(ctx context.Context, project string) []SavedFilter {
+func (s *Service) listFiltersSync(ctx context.Context, project string, fv *FilterViewer) []SavedFilter {
+	// Per-viewer favorite projection (SELECT-list ? binds before WHERE ?s).
+	favSel := "0"
+	args := []any{}
+	if fv != nil {
+		favSel = "EXISTS(SELECT 1 FROM filter_favorites ff WHERE ff.filter_id = f.id AND ff.viewer = ?)"
+		args = append(args, fv.Actor)
+	}
+	where := "f.project_id = ?"
+	args = append(args, project)
+	if fv != nil && !fv.Admin {
+		where += " AND (f.scope = 'project' OR (f.scope = 'personal' AND f.owner = ?)"
+		args = append(args, fv.Actor)
+		if fv.SharedWrite {
+			where += " OR f.scope = 'group'"
+		} else if len(fv.Groups) > 0 {
+			where += " OR (f.scope = 'group' AND f.group_id IN (" + placeholders(len(fv.Groups)) + "))"
+			for _, g := range fv.Groups {
+				args = append(args, g)
+			}
+		}
+		where += ")"
+	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-		`SELECT `+savedFilterCols+` FROM saved_filters WHERE project_id = ? ORDER BY group_name, group_order, created_at, id`), project)
+		`SELECT `+savedFilterCols+`, `+favSel+` FROM saved_filters f WHERE `+where+
+			` ORDER BY f.group_name, f.group_order, f.created_at, f.id`), args...)
 	if err != nil {
 		s.log.Error("list filters", "err", err.Error())
 		return nil
@@ -1703,11 +2111,23 @@ func (s *Service) listFiltersSync(ctx context.Context, project string) []SavedFi
 	return out
 }
 
-func (s *Service) getFilterRow(ctx context.Context, project, id string) (*SavedFilter, bool) {
+// getFilterRow loads one row for the viewer (invisible → not found;
+// the favorite flag resolves for the viewer when one is given).
+func (s *Service) getFilterRow(ctx context.Context, project, id string, fv *FilterViewer) (*SavedFilter, bool) {
+	favSel := "0"
+	args := []any{}
+	if fv != nil {
+		favSel = "EXISTS(SELECT 1 FROM filter_favorites ff WHERE ff.filter_id = f.id AND ff.viewer = ?)"
+		args = append(args, fv.Actor)
+	}
+	args = append(args, id, project)
 	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT `+savedFilterCols+` FROM saved_filters WHERE id = ? AND project_id = ?`), id, project)
+		`SELECT `+savedFilterCols+`, `+favSel+` FROM saved_filters f WHERE f.id = ? AND f.project_id = ?`), args...)
 	f, err := scanFilterInto(row)
 	if err != nil {
+		return nil, false
+	}
+	if !fv.sees(f) {
 		return nil, false
 	}
 	return f, true
@@ -1850,7 +2270,7 @@ func (s *Service) ExportBytes(id string) ([]byte, string, string, bool) {
 
 // TestRunCount runs the shared filter/count for export sizing.
 func (s *Service) TestRunCount(ctx context.Context, project string, o ListOpts) (int64, *ingest.APIError) {
-	ast, aerr := parseFilterAST(o)
+	ast, aerr := s.filterAST(ctx, project, o)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -1878,11 +2298,20 @@ func (s *Service) ResultCount(ctx context.Context, project, testRun string, o Li
 	if err != nil {
 		return 0, s.internalQ(err)
 	}
+	if vis, aerr := s.visibility(ctx, project); aerr != nil {
+		return 0, aerr
+	} else if vis.Active() {
+		if ok, rerr := s.RunVisible(ctx, project, testRun); rerr != nil {
+			return 0, rerr
+		} else if !ok {
+			return 0, notFound("test run", testRun)
+		}
+	}
 	ast, aerr := parseFilterAST(o)
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := resultsWhere(project, testRun, ast)
+	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -1897,7 +2326,7 @@ func (s *Service) ResultCount(ctx context.Context, project, testRun string, o Li
 
 // CaseCount runs the shared cases filter/count for export sizing.
 func (s *Service) CaseCount(ctx context.Context, project string, o ListOpts) (int64, *ingest.APIError) {
-	where, args, aerr := caseWhere(time.Now().UnixMilli(), project, o)
+	where, args, aerr := s.caseWhere(ctx, time.Now().UnixMilli(), project, o)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -1912,7 +2341,7 @@ func (s *Service) CaseCount(ctx context.Context, project string, o ListOpts) (in
 
 // WriteTestRunsCSV streams the filtered testRun set as CSV (no paging).
 func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project string, o ListOpts) (int, *ingest.APIError) {
-	ast, aerr := parseFilterAST(o)
+	ast, aerr := s.filterAST(ctx, project, o)
 	if aerr != nil {
 		return 0, aerr
 	}

@@ -1,0 +1,733 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+func seedProject(t *testing.T, s *UserStore, id string) {
+	t.Helper()
+	if _, err := s.d.Write.ExecContext(context.Background(), s.d.Rebind(
+		`INSERT INTO projects (id, name, description, created_at) VALUES (?, ?, '', ?)`),
+		id, id, time.Now().UnixMilli()); err != nil && !isUniqueViolation(err) {
+		t.Fatal(err)
+	}
+}
+
+// TestRoleBundleShapes pins the five project roles as scope bundles:
+// viewer ⊂ editor ⊂ maintainer, admin = *, service narrow without reads.
+func TestRoleBundleShapes(t *testing.T) {
+	viewer, _ := ProjectRoleScopes(RoleViewer)
+	editor, _ := ProjectRoleScopes(RoleEditor)
+	maintainer, _ := ProjectRoleScopes(RoleMaintainer)
+	admin, _ := ProjectRoleScopes(RoleAdmin)
+	service, _ := ProjectRoleScopes(RoleService)
+
+	set := func(list []string) map[string]bool {
+		m := map[string]bool{}
+		for _, s := range list {
+			m[s] = true
+		}
+		return m
+	}
+	vs, es, ms := set(viewer), set(editor), set(maintainer)
+	for sc := range vs {
+		if !es[sc] {
+			t.Errorf("editor missing viewer scope %q", sc)
+		}
+	}
+	for sc := range es {
+		if !ms[sc] {
+			t.Errorf("maintainer missing editor scope %q", sc)
+		}
+	}
+	if !set(admin)["*"] {
+		t.Errorf("admin role must carry the full wildcard, got %v", admin)
+	}
+	ss := set(service)
+	if ss["read:*"] {
+		t.Errorf("service role must not carry the read wildcard (own-run reads land with the visibility slice): %v", service)
+	}
+	for _, want := range []string{"results:write", "testruns:write", "imports:write", "uploads:read"} {
+		if !ss[want] {
+			t.Errorf("service role missing %q", want)
+		}
+	}
+	if len(service) != 4 {
+		t.Errorf("service bundle must stay narrow (the four CI-lane scopes), got %v", service)
+	}
+	if !BypassesStandingFilters(RoleMaintainer) || !BypassesStandingFilters(RoleAdmin) {
+		t.Error("maintainer/admin must bypass standing filters")
+	}
+	if BypassesStandingFilters(RoleViewer) || BypassesStandingFilters(RoleEditor) || BypassesStandingFilters(RoleService) {
+		t.Error("viewer/editor/service must NOT bypass standing filters")
+	}
+	if ValidProjectRole("ci") || ValidProjectRole("triager") || ValidProjectRole("") {
+		t.Error("ci/triager/empty are not project roles (service replaced ci deliberately)")
+	}
+	for _, r := range ProjectRoles {
+		if _, ok := ProjectRoleScopes(r); !ok {
+			t.Errorf("ProjectRoleScopes missing its own vocabulary entry %q", r)
+		}
+	}
+}
+
+// TestUserCRUD pins the user row lifecycle and its guardrails: duplicate
+// logins, password hashing, the admin flag, partial updates, deletes that
+// cascade and clean prefs.
+func TestUserCRUD(t *testing.T) {
+	s := NewUserStore(testDB(t))
+	ctx := context.Background()
+
+	u, err := s.CreateUser(ctx, NewUser{Login: "Alice", DisplayName: "Alice A",
+		Email: "alice@example.test", Password: "hunter2hunter2", IsAdmin: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Login != "alice" {
+		t.Fatalf("login not normalized to lowercase: %q", u.Login)
+	}
+	if _, err := s.CreateUser(ctx, NewUser{Login: "alice"}); !errors.Is(err, ErrLoginTaken) {
+		t.Fatalf("duplicate login = %v, want ErrLoginTaken", err)
+	}
+	if _, err := s.CreateUser(ctx, NewUser{Login: "x"}); err == nil {
+		t.Fatal("short login accepted")
+	}
+	if _, err := s.CreateUser(ctx, NewUser{Login: "ok-login", Email: "not-an-email"}); err == nil {
+		t.Fatal("malformed email accepted")
+	}
+	if _, err := s.CreateUser(ctx, NewUser{Login: "weak", Password: "short"}); err == nil {
+		t.Fatal("short password accepted")
+	}
+
+	got, err := s.GetUser(ctx, u.ID)
+	if err != nil || got.Login != "alice" {
+		t.Fatalf("get: %v %+v", err, got)
+	}
+	if byLogin, err := s.GetUserByLogin(ctx, "ALICE"); err != nil || byLogin.ID != u.ID {
+		t.Fatalf("get-by-login (case-insensitive): %v", err)
+	}
+
+	// Password hash is bcrypt and never leaves the store on records.
+	hash, err := s.PasswordHash(ctx, u.ID)
+	if err != nil || !strings.HasPrefix(hash, "$2") {
+		t.Fatalf("password hash: %v %q", err, hash)
+	}
+	if !CheckPassword(hash, "hunter2hunter2") || CheckPassword(hash, "wrong") {
+		t.Fatal("bcrypt check broken")
+	}
+
+	dis, adm := true, true
+	upd, err := s.UpdateUser(ctx, u.ID, UserUpdate{DisplayName: strp("Alice Admin"),
+		Email: strp("root@example.test"), Disabled: &dis, IsAdmin: &adm})
+	if err != nil || !upd.Disabled || !upd.IsAdmin || upd.DisplayName != "Alice Admin" {
+		t.Fatalf("update: %v %+v", err, upd)
+	}
+	// Admin password reset lands as a new hash.
+	if _, err := s.UpdateUser(ctx, u.ID, UserUpdate{Password: "reset-password-1"}); err != nil {
+		t.Fatal(err)
+	}
+	hash2, _ := s.PasswordHash(ctx, u.ID)
+	if !CheckPassword(hash2, "reset-password-1") {
+		t.Fatal("password reset did not land")
+	}
+
+	list, err := s.ListUsers(ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list: %v %d", err, len(list))
+	}
+
+	// Delete cascades memberships/roles/sessions and cleans prefs.
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO user_prefs (principal, key, value, updated_at, updated_by) VALUES (?, 'theme', '"dark"', 1, '')`),
+		"user:"+u.ID); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := s.DeleteUser(ctx, u.ID)
+	if err != nil || !ok {
+		t.Fatalf("delete: %v %v", ok, err)
+	}
+	if _, err := s.GetUser(ctx, u.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("get after delete = %v, want ErrNotFound", err)
+	}
+	if ok, _ := s.DeleteUser(ctx, u.ID); ok {
+		t.Fatal("second delete reported success")
+	}
+	var n int
+	if err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT COUNT(*) FROM user_prefs WHERE principal = ?`), "user:"+u.ID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("prefs not cleaned on delete: %v %d", err, n)
+	}
+}
+
+func strp(s string) *string { return &s }
+
+// TestGroupMembership pins groups + membership + the honest 404s.
+func TestGroupMembership(t *testing.T) {
+	s := NewUserStore(testDB(t))
+	ctx := context.Background()
+	u, _ := s.CreateUser(ctx, NewUser{Login: "member1"})
+	u2, _ := s.CreateUser(ctx, NewUser{Login: "member2"})
+
+	g, err := s.CreateGroup(ctx, "platform", "the platform crew")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateGroup(ctx, "platform", ""); !errors.Is(err, ErrGroupNameTaken) {
+		t.Fatalf("duplicate group name = %v", err)
+	}
+
+	if err := s.AddMember(ctx, g.ID, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddMember(ctx, g.ID, u.ID); err != nil {
+		t.Fatalf("re-add must be idempotent: %v", err)
+	}
+	if err := s.AddMember(ctx, g.ID, "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("add unknown user = %v", err)
+	}
+	if err := s.AddMember(ctx, "nope", u2.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("add to unknown group = %v", err)
+	}
+
+	detail, err := s.GetGroup(ctx, g.ID)
+	if err != nil || len(detail.Members) != 1 || detail.Members[0].ID != u.ID {
+		t.Fatalf("group detail: %v %+v", err, detail)
+	}
+	ugs, err := s.ListUserGroups(ctx, u.ID)
+	if err != nil || len(ugs) != 1 || ugs[0].Name != "platform" {
+		t.Fatalf("user groups: %v %+v", err, ugs)
+	}
+
+	name := "platform-team"
+	if _, err := s.UpdateGroup(ctx, g.ID, &name, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveMember(ctx, g.ID, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveMember(ctx, g.ID, u.ID); err != nil {
+		t.Fatalf("re-remove must be idempotent: %v", err)
+	}
+	if ok, _ := s.DeleteGroup(ctx, g.ID); !ok {
+		t.Fatal("group delete failed")
+	}
+	if _, err := s.GetGroup(ctx, g.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("get after delete = %v", err)
+	}
+}
+
+// TestRoleAssignment pins the per-project assignment surface: upserts,
+// listing, clears, role vocabulary, standing-filter validation, and the
+// project-existence guard.
+func TestRoleAssignment(t *testing.T) {
+	s := NewUserStore(testDB(t))
+	s.ValidateFilter = func(f string) error {
+		if strings.Contains(f, "!!!") {
+			return errors.New("bad rsql")
+		}
+		return nil
+	}
+	ctx := context.Background()
+	seedProject(t, s, "alpha")
+	seedProject(t, s, "beta")
+	u, _ := s.CreateUser(ctx, NewUser{Login: "assignee"})
+	g, _ := s.CreateGroup(ctx, "crew", "")
+
+	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleViewer, "label.platform == im910", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	// Upsert: same (group, project) row changes role.
+	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleEditor, "", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	roles, err := s.ListGroupProjectRoles(ctx, g.ID)
+	if err != nil || len(roles) != 1 || roles[0].Role != RoleEditor || roles[0].ProjectID != "alpha" {
+		t.Fatalf("group roles: %v %+v", err, roles)
+	}
+	if err := s.SetGroupProjectRole(ctx, g.ID, "ghost", RoleViewer, "", ""); !errors.Is(err, ErrProjectNotFound) {
+		t.Fatalf("role on unknown project = %v, want ErrProjectNotFound", err)
+	}
+	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", "boss", "", ""); err == nil {
+		t.Fatal("unknown role accepted")
+	}
+	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleViewer, "field !!!", ""); err == nil {
+		t.Fatal("invalid standing filter accepted")
+	}
+
+	if err := s.SetUserProjectRole(ctx, u.ID, "beta", RoleMaintainer, "env.stage == prod", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetUserProjectRole(ctx, u.ID, "ghost", RoleViewer, "", ""); !errors.Is(err, ErrProjectNotFound) {
+		t.Fatalf("user role on unknown project = %v", err)
+	}
+	uroles, err := s.ListUserProjectRoles(ctx, u.ID)
+	if err != nil || len(uroles) != 1 || uroles[0].Role != RoleMaintainer {
+		t.Fatalf("user roles: %v %+v", err, uroles)
+	}
+	if err := s.ClearUserProjectRole(ctx, u.ID, "beta"); err != nil {
+		t.Fatal(err)
+	}
+	if uroles, _ = s.ListUserProjectRoles(ctx, u.ID); len(uroles) != 0 {
+		t.Fatalf("clear left %d rows", len(uroles))
+	}
+}
+
+// TestEffectiveAccessUnion pins the resolution core: group roles OR-union
+// with the direct role, per-project isolation, standing-filter
+// aggregation with sources, bypass flags, and the global-admin flag.
+func TestEffectiveAccessUnion(t *testing.T) {
+	s := NewUserStore(testDB(t))
+	ctx := context.Background()
+	seedProject(t, s, "alpha")
+	seedProject(t, s, "beta")
+
+	u, _ := s.CreateUser(ctx, NewUser{Login: "resolver"})
+	g1, _ := s.CreateGroup(ctx, "im910", "")
+	g2, _ := s.CreateGroup(ctx, "elara", "")
+	gEmpty, _ := s.CreateGroup(ctx, "nofilter", "")
+	for _, g := range []string{g1.ID, g2.ID, gEmpty.ID} {
+		if err := s.AddMember(ctx, g, u.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustSet := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustSet(s.SetGroupProjectRole(ctx, g1.ID, "alpha", RoleViewer, "label.platform == im910", "admin"))
+	mustSet(s.SetGroupProjectRole(ctx, g2.ID, "alpha", RoleEditor, "label.platform == elara", "admin"))
+	mustSet(s.SetGroupProjectRole(ctx, gEmpty.ID, "alpha", RoleViewer, "", "admin"))
+	// Direct maintainer in beta (bypass) + user predicate narrowing alpha.
+	mustSet(s.SetUserProjectRole(ctx, u.ID, "beta", RoleMaintainer, "", "admin"))
+	mustSet(s.SetUserProjectRole(ctx, u.ID, "alpha", RoleViewer, "severity != trivial", "admin"))
+
+	ea, err := s.EffectiveAccess(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ea.GlobalAdmin {
+		t.Fatal("flag should be off")
+	}
+	alpha := ea.Projects["alpha"]
+	if alpha == nil {
+		t.Fatal("no alpha access")
+	}
+	if len(alpha.Roles) != 2 || alpha.Roles[0] != RoleEditor || alpha.Roles[1] != RoleViewer {
+		t.Fatalf("alpha roles = %v, want [editor viewer]", alpha.Roles)
+	}
+	if alpha.BypassesStandingFilters {
+		t.Fatal("alpha viewer+editor must not bypass")
+	}
+	if !alpha.Scopes.Grants(Scope{"defects", "write"}) {
+		t.Fatal("alpha editor bundle lost defects:write")
+	}
+	if alpha.Scopes.Grants(Scope{"project-settings", "write"}) {
+		t.Fatal("alpha editor must not carry project-settings:write")
+	}
+	want := map[string]int{"group:" + g1.ID: 1, "group:" + g2.ID: 1, "user": 1}
+	if len(alpha.StandingFilters) != 3 {
+		t.Fatalf("alpha standing filters = %+v, want 3", alpha.StandingFilters)
+	}
+	for _, sf := range alpha.StandingFilters {
+		want[sf.Source]--
+	}
+	for src, n := range want {
+		if n != 0 {
+			t.Fatalf("standing filter source %s off by %d", src, n)
+		}
+	}
+	beta := ea.Projects["beta"]
+	if beta == nil || !beta.BypassesStandingFilters {
+		t.Fatalf("beta must be direct-maintainer with bypass: %+v", beta)
+	}
+	if _, has := ea.Projects["gamma"]; has {
+		t.Fatal("phantom project in access")
+	}
+
+	// Global admin collapses to the flag.
+	adm, _ := s.CreateUser(ctx, NewUser{Login: "root", IsAdmin: true})
+	eaAdm, err := s.EffectiveAccess(ctx, adm.ID)
+	if err != nil || !eaAdm.GlobalAdmin || len(eaAdm.Projects) != 0 {
+		t.Fatalf("global admin: %v %+v", err, eaAdm)
+	}
+	p := eaAdm.Principal()
+	if !p.AllProjects() || !p.Grants(Scope{"users", "write"}) || !p.BypassesStandingFilters {
+		t.Fatalf("global-admin principal: %+v", p)
+	}
+}
+
+// TestPrincipalForProjectIsolation pins the request-principal semantics:
+// role-less users see NOTHING (empty ≠ all), scopes resolve per project,
+// disable/deletes kill principals, and mutations invalidate the cache.
+func TestPrincipalForProjectIsolation(t *testing.T) {
+	s := NewUserStore(testDB(t))
+	ctx := context.Background()
+	seedProject(t, s, "alpha")
+	seedProject(t, s, "beta")
+
+	roleless, _ := s.CreateUser(ctx, NewUser{Login: "nobody", Password: "password-1"})
+	p, err := s.PrincipalFor(ctx, roleless.ID)
+	if err != nil || p == nil {
+		t.Fatalf("roleless principal: %v %v", p, err)
+	}
+	if p.AllProjects() {
+		t.Fatal("role-less user treated as unrestricted — empty list must mean NO projects")
+	}
+	if p.AllowedProject("alpha") {
+		t.Fatal("role-less user allowed into alpha")
+	}
+
+	scoped, _ := s.CreateUser(ctx, NewUser{Login: "scoped"})
+	g, _ := s.CreateGroup(ctx, "editors", "")
+	_ = s.AddMember(ctx, g.ID, scoped.ID)
+	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleEditor, "", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	p2, err := s.PrincipalFor(ctx, scoped.ID)
+	if err != nil || p2 == nil {
+		t.Fatal(err)
+	}
+	if p2.AllowedProject("beta") || !p2.AllowedProject("alpha") {
+		t.Fatalf("project isolation broken: %+v", p2)
+	}
+	if !p2.GrantsIn("alpha", Scope{"defects", "write"}) {
+		t.Fatal("editor bundle missing in alpha")
+	}
+	if p2.GrantsIn("beta", Scope{"defects", "write"}) {
+		t.Fatal("alpha grant leaked into beta via flat scopes")
+	}
+	if p2.GrantsIn("alpha", Scope{"users", "write"}) {
+		t.Fatal("editor must not reach the admin surface")
+	}
+	// Flat union never widens a foreign project (Grants is the union —
+	// handlers must use GrantsIn, but the union at least stays truthful).
+	if !p2.Grants(Scope{"defects", "write"}) {
+		t.Fatal("flat union lost the granted scope")
+	}
+
+	// Assignment change invalidates the cache in-process.
+	if err := s.SetGroupProjectRole(ctx, g.ID, "alpha", RoleViewer, "", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	p3, err := s.PrincipalFor(ctx, scoped.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p3.GrantsIn("alpha", Scope{"defects", "write"}) {
+		t.Fatal("demotion to viewer kept editor scopes (cache not invalidated)")
+	}
+
+	// Disabled users resolve to nothing.
+	dis := true
+	if _, err := s.UpdateUser(ctx, scoped.ID, UserUpdate{Disabled: &dis}); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.PrincipalFor(ctx, scoped.ID); err != nil || p != nil {
+		t.Fatalf("disabled principal = %v %v, want nil", p, err)
+	}
+	// Deleted too.
+	if ok, _ := s.DeleteUser(ctx, scoped.ID); !ok {
+		t.Fatal("delete failed")
+	}
+	if p, err := s.PrincipalFor(ctx, scoped.ID); err != nil || p != nil {
+		t.Fatalf("deleted principal = %v %v, want nil", p, err)
+	}
+}
+
+// TestSessionLifecycle pins mint → authenticate → revoke, expiry reaping,
+// login (success and every refusal shape), and the logout helper.
+func TestSessionLifecycle(t *testing.T) {
+	d := testDB(t)
+	users := NewUserStore(d)
+	sess := NewSessionStore(d, []byte("pepper"), users, 0)
+	ctx := context.Background()
+
+	u, err := users.CreateUser(ctx, NewUser{Login: "sessioneer", Password: "correct-horse-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, rec, err := sess.Mint(ctx, u.ID, "laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ValidTokenFormat(tok) {
+		t.Fatalf("session token not key-shaped: %q", tok)
+	}
+	p := sess.Authenticate(ctx, tok)
+	if p == nil || p.Kind != KindUser || p.ID != u.ID || p.Actor() != "user:"+u.ID {
+		t.Fatalf("authenticate: %+v", p)
+	}
+	// Two sessions: revoke-all keeps the current one.
+	tok2, _, err := sess.Mint(ctx, u.ID, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := sess.List(ctx, u.ID)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list sessions: %v %d", err, len(list))
+	}
+	if n, err := sess.RevokeAllForUser(ctx, u.ID, sess.SessionIDByToken(tok)); err != nil || n != 1 {
+		t.Fatalf("revoke-all-keep: %v %d", err, n)
+	}
+	if sess.Authenticate(ctx, tok2) != nil {
+		t.Fatal("revoked session still authenticates")
+	}
+	if sess.Authenticate(ctx, tok) == nil {
+		t.Fatal("kept session died")
+	}
+	if id := sess.SessionIDByToken(tok); id != rec.ID {
+		// tok is the FIRST mint's token and rec its record — the kept
+		// session, so the helper must resolve exactly it.
+		t.Fatalf("SessionIDByToken: %q vs %q", id, rec.ID)
+	}
+	if ok, _ := sess.Revoke(ctx, u.ID, rec.ID); !ok {
+		t.Fatal("revoke by id failed")
+	}
+	if ok, _ := sess.Revoke(ctx, "other-user", rec.ID); ok {
+		t.Fatal("foreign revoke succeeded (must bind to owner)")
+	}
+
+	// Login shapes: wrong password, unknown login, disabled, no password.
+	if _, u2, _, err := sess.Login(ctx, "sessioneer", "wrong-password-x", ""); err != nil || u2 != nil {
+		t.Fatalf("wrong password login = %v %v, want (nil,nil)", u2, err)
+	}
+	if _, u3, _, err := sess.Login(ctx, "ghost", "whatever-pass", ""); err != nil || u3 != nil {
+		t.Fatalf("unknown login = %v %v, want (nil,nil)", u3, err)
+	}
+	pw, _, _, err := sess.Login(ctx, "sessioneer", "correct-horse-1", "ci")
+	if err != nil || pw == "" {
+		t.Fatalf("good login: %v %q", err, pw)
+	}
+	if sess.Authenticate(ctx, pw) == nil {
+		t.Fatal("minted-by-login token does not authenticate")
+	}
+	if _, err := users.CreateUser(ctx, NewUser{Login: "nopassword"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, u4, _, err := sess.Login(ctx, "nopassword", "anything-at-all", ""); err != nil || u4 != nil {
+		t.Fatalf("no-password login = %v %v, want (nil,nil)", u4, err)
+	}
+	dis := true
+	_, _ = users.UpdateUser(ctx, u.ID, UserUpdate{Disabled: &dis})
+	if _, u5, _, err := sess.Login(ctx, "sessioneer", "correct-horse-1", ""); err != nil || u5 != nil {
+		t.Fatalf("disabled login = %v %v, want (nil,nil)", u5, err)
+	}
+}
+
+// TestSessionExpiry pins the TTL: an expired session authenticates to
+// nothing and its row is reaped.
+func TestSessionExpiry(t *testing.T) {
+	d := testDB(t)
+	users := NewUserStore(d)
+	sess := NewSessionStore(d, []byte("pepper"), users, -1) // negative → tiny? no: <=0 resets; use custom
+	sess.ttl = time.Millisecond
+	ctx := context.Background()
+	u, _ := users.CreateUser(ctx, NewUser{Login: "expiring"})
+	tok, _, err := sess.Mint(ctx, u.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	if sess.Authenticate(ctx, tok) != nil {
+		t.Fatal("expired session authenticated")
+	}
+	var n int
+	if err := d.Read.QueryRowContext(ctx, d.Rebind(
+		`SELECT COUNT(*) FROM sessions WHERE user_id = ?`), u.ID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("expired session row not reaped: %v %d", err, n)
+	}
+}
+
+// TestPasswordHelpers pins the bcrypt wrappers' bounds.
+func TestPasswordHelpers(t *testing.T) {
+	if _, err := HashPassword("short"); err == nil {
+		t.Fatal("short password hashed")
+	}
+	if _, err := HashPassword(strings.Repeat("x", 73)); err == nil {
+		t.Fatal("73-char password hashed (bcrypt would truncate)")
+	}
+	// The ceiling is BYTES (review fix): a 30-character multi-byte
+	// passphrase (90 bytes) validates on rune count but bcrypt refuses
+	// it confusingly — ValidatePassword must name the bound up front.
+	multi := strings.Repeat("日", 30) // 30 runes, 90 bytes
+	if err := ValidatePassword(multi); err == nil || !strings.Contains(err.Error(), "72 bytes") {
+		t.Fatalf("90-byte password = %v, want the 72-byte bound named", err)
+	}
+	// A multi-byte password INSIDE the byte bound rounds normally.
+	ok := strings.Repeat("日", 20) // 20 runes, 60 bytes
+	h, err := HashPassword(ok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !CheckPassword(h, ok) {
+		t.Fatal("multi-byte password inside the byte bound failed to check")
+	}
+	h, err = HashPassword("a-good-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !CheckPassword(h, "a-good-password") || CheckPassword(h, "another-one-1") {
+		t.Fatal("check mismatch")
+	}
+	if CheckPassword("", "a-good-password") || CheckPassword("garbage", "a-good-password") {
+		t.Fatal("empty/malformed stored hash must never validate")
+	}
+}
+
+// TestLoginTimingEqualizedOnEveryRefusal pins the login timing oracle
+// shut (review fix): every refusal shape that does not run a REAL bcrypt
+// comparison must run exactly one dummy comparison — unknown login,
+// disabled account, no password set — so all four shapes cost one
+// bcrypt-shaped check and answer the same honest (nil, nil).
+func TestLoginTimingEqualizedOnEveryRefusal(t *testing.T) {
+	d := testDB(t)
+	users := NewUserStore(d)
+	sess := NewSessionStore(d, []byte("pepper"), users, 0)
+	ctx := context.Background()
+
+	nopw, err := users.CreateUser(ctx, NewUser{Login: "nopassword"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = nopw
+	disabled, err := users.CreateUser(ctx, NewUser{Login: "disabled.one", Password: "password-one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dis := true
+	if _, err := users.UpdateUser(ctx, disabled.ID, UserUpdate{Disabled: &dis}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := users.CreateUser(ctx, NewUser{Login: "with.password", Password: "password-one"}); err != nil {
+		t.Fatal(err)
+	}
+
+	runs := 0
+	orig := timingEqualize
+	timingEqualize = func(string) { runs++ }
+	t.Cleanup(func() { timingEqualize = orig })
+
+	shapes := []struct {
+		name, login, password string
+	}{
+		{"unknown login", "ghost-user", "whatever-pass"},
+		{"disabled account", "disabled.one", "password-one"},
+		{"no password set", "nopassword", "anything-at-all"},
+		{"wrong password", "with.password", "wrong-password-x"},
+	}
+	for _, sh := range shapes {
+		before := runs
+		tok, u, _, err := sess.Login(ctx, sh.login, sh.password, "")
+		if err != nil || tok != "" || u != nil {
+			t.Fatalf("%s: login = (%q, %v, %v), want the honest (nil,nil) refusal", sh.name, tok, u, err)
+		}
+		switch sh.name {
+		case "wrong password":
+			// The real bcrypt comparison IS the cost — no dummy.
+			if runs != before {
+				t.Fatalf("%s: ran %d dummy comparisons, want 0 (the real check carries the cost)", sh.name, runs-before)
+			}
+		default:
+			if runs != before+1 {
+				t.Fatalf("%s: ran %d dummy comparisons, want exactly 1", sh.name, runs-before)
+			}
+		}
+	}
+}
+
+// TestSessionsEmptyTokenHashNotUnique pins the partial unique index
+// (review fix): token_hash defaults to ” and the column ADDed onto
+// pre-existing rows — hand-inserted or legacy empties must not collide
+// (a plain unique index would brick every later mint).
+func TestSessionsEmptyTokenHashNotUnique(t *testing.T) {
+	d := testDB(t)
+	users := NewUserStore(d)
+	ctx := context.Background()
+	u, err := users.CreateUser(ctx, NewUser{Login: "emptyhashes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	for i, id := range []string{"legacy-a", "legacy-b"} {
+		if _, err := d.Write.ExecContext(ctx, d.Rebind(
+			`INSERT INTO sessions (id, user_id, csrf, created_at, expires_at, token_hash)
+			 VALUES (?, ?, '', ?, ?, '')`), id, u.ID, now+int64(i), now+1e6); err != nil {
+			t.Fatalf("empty token_hash insert %d failed (index not partial?): %v", i, err)
+		}
+	}
+	// Real mints still collide-proof: same hash refused.
+	sess := NewSessionStore(d, []byte("pepper"), users, 0)
+	tok, _, err := sess.Mint(ctx, u.ID, "")
+	if err != nil || tok == "" {
+		t.Fatalf("mint after legacy empties: %v %q", err, tok)
+	}
+	if _, err := d.Write.ExecContext(ctx, d.Rebind(
+		`INSERT INTO sessions (id, user_id, csrf, created_at, expires_at, token_hash)
+		 VALUES ('dup', ?, '', ?, ?, ?)`), u.ID, now, now+1e6, HashToken([]byte("pepper"), tok)); err == nil {
+		t.Fatal("duplicate token_hash accepted — the unique index must still hold for real hashes")
+	}
+}
+
+// TestSessionLastUsedMapTrimmed pins the throttle-map hygiene (review
+// fix): revocation, revoke-all and expiry reaping drop the session's
+// entry so the map cannot outlive its sessions.
+func TestSessionLastUsedMapTrimmed(t *testing.T) {
+	d := testDB(t)
+	users := NewUserStore(d)
+	sess := NewSessionStore(d, []byte("pepper"), users, 0)
+	ctx := context.Background()
+	u, err := users.CreateUser(ctx, NewUser{Login: "trimmer", Password: "password-one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokA, recA, err := sess.Mint(ctx, u.ID, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokB, recB, err := sess.Mint(ctx, u.ID, "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.Authenticate(ctx, tokA) == nil || sess.Authenticate(ctx, tokB) == nil {
+		t.Fatal("sessions must authenticate")
+	}
+	sess.luMu.Lock()
+	if len(sess.lastUsed) != 2 {
+		sess.luMu.Unlock()
+		t.Fatalf("throttle map after two touches = %d, want 2", len(sess.lastUsed))
+	}
+	sess.luMu.Unlock()
+
+	// Revoke-all-keep: the kept session stays, the dropped one is
+	// forgotten.
+	if n, err := sess.RevokeAllForUser(ctx, u.ID, recA.ID); err != nil || n != 1 {
+		t.Fatalf("revoke-all-keep: %v %d", err, n)
+	}
+	sess.luMu.Lock()
+	if _, alive := sess.lastUsed[recB.ID]; alive {
+		sess.luMu.Unlock()
+		t.Fatal("revoked session still in the throttle map")
+	}
+	if _, alive := sess.lastUsed[recA.ID]; !alive {
+		sess.luMu.Unlock()
+		t.Fatal("kept session dropped from the throttle map")
+	}
+	sess.luMu.Unlock()
+
+	// Single revoke + expiry reap trim too.
+	if ok, _ := sess.Revoke(ctx, u.ID, recA.ID); !ok {
+		t.Fatal("revoke kept session")
+	}
+	sess.luMu.Lock()
+	if _, alive := sess.lastUsed[recA.ID]; alive {
+		sess.luMu.Unlock()
+		t.Fatal("revoked-by-id session still in the throttle map")
+	}
+	sess.luMu.Unlock()
+}

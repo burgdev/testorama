@@ -1,0 +1,160 @@
+package auth
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Personal access tokens (add-user-management PAT slice): a login user
+// mints their own API key through the me plane. A PAT is an ORDINARY key
+// row — same hashing, revocation, rate caps, pin support — with one rule:
+// its power is CAPPED AT MINT to the minter's own effective access
+// (enforced at mint, not just at use — a later role demotion narrows the
+// USER immediately, and the PAT never held more than they did).
+//
+// Ceiling semantics (recorded in the change's design.md):
+//   - excess scopes → 400 naming the excess scope (refuse, never silently
+//     clamp — the same honesty as the 403-that-names-the-missing-scope)
+//   - scopes omitted → the INTERSECTION of the minter's effective scopes
+//     across the token's projects ("exactly as capable as me, everywhere
+//     it reaches")
+//   - projects omitted → all the minter's assigned projects; narrowing to
+//     a subset is allowed, foreign projects are refused
+//   - global-admin minters may mint anything (they hold *), including
+//     unrestricted tokens
+//
+// MCP story: a PAT (or the login session) is the Bearer for `testo mcp` —
+// a viewer's PAT is a read-only agent key by construction.
+
+// PAT mint errors (mapped to honest 400s by the server).
+var (
+	// ErrPATNotUser: the me-plane token surface needs a login session —
+	// admin tokens and API keys have no "personal" to delegate.
+	ErrPATNotUser = fmt.Errorf("auth: personal tokens need a login session (this principal is not a user)")
+	// ErrPATNoProjects: a role-less user has nothing to delegate.
+	ErrPATNoProjects = fmt.Errorf("auth: you have no assigned projects — nothing a personal token could do")
+	// ErrPATScopeExcess names the requested scope beyond the ceiling.
+	ErrPATScopeExcess = fmt.Errorf("auth: scope beyond your own")
+	// ErrPATProjectForeign names a requested project outside the minter's
+	// assignments.
+	ErrPATProjectForeign = fmt.Errorf("auth: project not assigned to you")
+)
+
+// patCeiling validates the requested (scopes, projects) against the
+// principal's effective access and returns the final mint shape.
+func patCeiling(p *Principal, scopes, projects []string) ([]string, []string, error) {
+	if p == nil || p.Kind != KindUser {
+		return nil, nil, ErrPATNotUser
+	}
+	if p.GlobalAdmin {
+		// Holds everything everywhere: unrestricted tokens included.
+		if len(scopes) == 0 {
+			scopes = []string{"*"}
+		}
+		return scopes, projects, nil // projects empty = all (the admin contract)
+	}
+	if len(p.Projects) == 0 {
+		return nil, nil, ErrPATNoProjects
+	}
+	// Project narrowing: every requested project must be assigned.
+	final := projects
+	if len(final) == 0 {
+		final = p.Projects
+	} else {
+		for _, want := range final {
+			if !p.AllowedProject(want) {
+				return nil, nil, fmt.Errorf("%w: %s", ErrPATProjectForeign, want)
+			}
+		}
+	}
+	// The ceiling: the token's scopes must be granted in EVERY project the
+	// token reaches (a key's scopes are flat across its projects — granting
+	// alpha's editor powers inside a beta-reaching token would exceed the
+	// minter's beta access).
+	grantsInEvery := func(required Scope) bool {
+		for _, proj := range final {
+			if !p.ProjectScopes[proj].Grants(required) {
+				return false
+			}
+		}
+		return true
+	}
+	if len(scopes) == 0 {
+		// Default: the intersection across the token's projects. Derived
+		// from the flat scope grammar — for each scope the user holds
+		// anywhere, keep it only if it is granted everywhere the token
+		// reaches (grantsInEvery over the effective union).
+		inter := map[string]bool{}
+		for _, sc := range p.Scopes {
+			if grantsInEvery(sc) {
+				inter[sc.Resource+":"+sc.Action] = true
+			}
+		}
+		if len(inter) == 0 {
+			return nil, nil, fmt.Errorf("auth: no scopes common to %s — narrow the projects or name the scopes explicitly",
+				strings.Join(final, ", "))
+		}
+		out := make([]string, 0, len(inter))
+		for s := range inter {
+			out = append(out, s)
+		}
+		sort.Strings(out)
+		return out, final, nil
+	}
+	parsed, err := ParseScopeSet(scopes)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, sc := range parsed {
+		if !grantsInEvery(sc) {
+			return nil, nil, fmt.Errorf("%w: %s (your roles do not carry it in every project the token reaches)",
+				ErrPATScopeExcess, sc.Resource+":"+sc.Action)
+		}
+	}
+	return parsed.Strings(), final, nil
+}
+
+// MintPAT mints a personal access token for the login-session principal:
+// ceiling-validated, keyed to the minter (created_by = user:<id> — the
+// me-plane lists and revokes filter on it). The token returns exactly
+// once.
+func (s *KeyStore) MintPAT(ctx context.Context, p *Principal, name string, scopes, projects []string) (string, *KeyRecord, error) {
+	finalScopes, finalProjects, err := patCeiling(p, scopes, projects)
+	if err != nil {
+		return "", nil, err
+	}
+	return s.Create(ctx, NewKey{
+		Name: name, Projects: finalProjects, Scopes: finalScopes,
+		CreatedBy: p.Actor(),
+	}, nil)
+}
+
+// ListPATs returns the principal's own keys (created_by == the actor; no
+// hashes, no tokens).
+func (s *KeyStore) ListPATs(ctx context.Context, p *Principal) ([]*KeyRecord, error) {
+	keys, err := s.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*KeyRecord, 0, len(keys))
+	for _, k := range keys {
+		if k.CreatedBy == p.Actor() {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+// RevokePAT revokes one of the principal's own keys (ownership checked
+// before the flip; revocation itself is the ordinary immediate-effect
+// path). Returns false for unknown AND foreign keys alike — no oracle
+// which one it was.
+func (s *KeyStore) RevokePAT(ctx context.Context, p *Principal, id string) (bool, error) {
+	rec, err := s.Get(ctx, id)
+	if err != nil || rec.CreatedBy != p.Actor() {
+		return false, nil
+	}
+	return s.Revoke(ctx, id)
+}

@@ -109,6 +109,15 @@ func (s *Service) ListDefects(ctx context.Context, project, state, category, q, 
 			OR id IN (SELECT defect_id FROM defect_occurrences WHERE case_id = ?))`)
 		args = append(args, caseID, caseID)
 	}
+	// Visibility boundary (slice 3): a defect is visible iff it ties to a
+	// run inside the caller's boundary (an occurrence in a visible run,
+	// or a linked case appearing in one).
+	if frag, vargs, aerr := s.visFragment(ctx, project, defectTie); aerr != nil {
+		return nil, 0, aerr
+	} else if frag != "" {
+		where = append(where, frag)
+		args = append(args, vargs...)
+	}
 	w := strings.Join(where, " AND ")
 	var total int64
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -150,8 +159,17 @@ func (s *Service) ListDefects(ctx context.Context, project, state, category, q, 
 // GetDefect loads one defect with links, scopes, mutes and recent
 // occurrences.
 func (s *Service) GetDefect(ctx context.Context, project, id string) (*Defect, []*DefectLinkView, []*DefectScope, []Occurrence, []*Mute, error) {
-	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT `+defectCols+` FROM defects WHERE project_id = ? AND id = ?`), project, id)
+	q := `SELECT ` + defectCols + ` FROM defects WHERE project_id = ? AND id = ?`
+	args := []any{project, id}
+	// Invisible defects are a plain 404 — the boundary never leaks
+	// existence (mirrors GetSuggestion).
+	if frag, vargs, aerr := s.visFragment(ctx, project, defectTie); aerr != nil {
+		return nil, nil, nil, nil, nil, aerr
+	} else if frag != "" {
+		q += " AND " + frag
+		args = append(args, vargs...)
+	}
+	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...)
 	d, serr := scanDefect(row)
 	if errors.Is(serr, sql.ErrNoRows) {
 		return nil, nil, nil, nil, nil, notFound("defect", id)
