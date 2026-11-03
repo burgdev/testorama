@@ -25,6 +25,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -917,16 +919,115 @@ func TestE2EUploadExecutorMerge(t *testing.T) {
 	}
 }
 
-// Action parity: every input of .github/actions/upload must reach the
-// client the action wraps. 9844e5b retired scripts/ci-upload.sh for
-// scripts/testo.sh — env-config (TESTORAMA_API_URL / PROJECT /
-// TESTRUN_REF / API_KEY, TITLE/QUIET/POLL), no CLI flags — but the
-// action's run block still invokes the retired path with flags testo.sh
-// does not take. Fixing .github/actions/upload/action.yml is outside this
-// file's zone; parked as a skip so the action lane inherits a visible
-// reminder instead of a green vacuum.
+// Action parity: every input of .github/actions/upload must reach
+// scripts/testo.sh, which 9844e5b made the action's only client — the
+// script is env-config (TESTORAMA_API_URL / PROJECT / TESTRUN_REF /
+// API_KEY, TITLE, POLL), `upload DIR` / `watch DIR` positional modes,
+// no CLI flags. The action's input names are a frozen public interface;
+// the run block translates them to that env contract (live -> watch,
+// otherwise upload; poll-ms converted to whole seconds). This guard is
+// static on purpose: a composite action only runs under the GitHub
+// runner, but drift between the YAML and the script is exactly what
+// 9844e5b left behind, and it is fully detectable from the sources.
 func TestActionInputsMapToScriptFlags(t *testing.T) {
-	t.Skip("9844e5b retired scripts/ci-upload.sh; .github/actions/upload/action.yml still wraps the retired path — re-enable when the action adopts scripts/testo.sh (env passthrough)")
+	actionBytes, err := os.ReadFile(filepath.Join("..", "..", ".github", "actions", "upload", "action.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scriptBytes, err := os.ReadFile(filepath.Join("..", "..", "scripts", "testo.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	action, script := string(actionBytes), string(scriptBytes)
+
+	runAt := strings.Index(action, "run: |")
+	if runAt < 0 {
+		t.Fatal("action.yml has no run block")
+	}
+	runBlock := action[runAt:]
+	if strings.Contains(runBlock, "ci-upload") {
+		t.Error("run block still invokes the retired scripts/ci-upload.sh (9844e5b) — it must wrap scripts/testo.sh")
+	}
+
+	// The action's public interface is frozen: existing callers pin these
+	// input names, so removals AND additions are breaking here.
+	wantInputs := []string{
+		"api-url", "project", "testrun-ref", "results-dir", "report-dir",
+		"live", "title", "api-key", "poll-ms",
+	}
+	var inputs []string
+	inInputs := false
+	for _, ln := range strings.Split(action, "\n") {
+		switch {
+		case strings.HasPrefix(ln, "inputs:"):
+			inInputs = true
+		case inInputs && !strings.HasPrefix(ln, " "):
+			inInputs = false // next top-level section (e.g. runs:)
+		case inInputs:
+			if m := regexp.MustCompile(`^  ([a-z][a-z0-9-]*):`).FindStringSubmatch(ln); m != nil {
+				inputs = append(inputs, m[1])
+			}
+		}
+	}
+	if !reflect.DeepEqual(inputs, wantInputs) {
+		t.Fatalf("action.yml input set drifted — public interface is frozen:\nparsed %v\nwant    %v", inputs, wantInputs)
+	}
+
+	runsAt := strings.Index(action, "runs:")
+	if runsAt < 0 {
+		t.Fatal("action.yml has no runs section")
+	}
+	runs := action[runsAt:] // step env block + run block: both are valid mapping targets
+	// Action -> script: every declared input must be consumed somewhere in
+	// the runs section — a dropped mapping is how the ci-upload retirement
+	// went unnoticed. report-dir counts (consumed by its deprecation guard).
+	for _, in := range inputs {
+		if !strings.Contains(runs, "${{ inputs."+in+" }}") {
+			t.Errorf("action input %q is declared but never consumed by the runs section — map it to a testo.sh env var or the DIR argument", in)
+		}
+	}
+
+	// The runs section must invoke the script with its real shape:
+	// positional mode word + positional results dir, no flag soup.
+	for _, want := range []string{
+		"scripts/testo.sh",   // the wrapped client
+		"\"$mode\"",          // upload | watch rides the first positional
+		"inputs.results-dir", // DIR rides the second positional
+		"inputs.live",        // mode selection still keyed on live
+		"'watch'",
+		"'upload'",
+	} {
+		if !strings.Contains(runs, want) {
+			t.Errorf("runs section does not contain %q — the testo.sh invocation/mode mapping changed shape", want)
+		}
+	}
+
+	// Script -> action: everything testo.sh REQUIRES (the ${VAR:?set …}
+	// expansions) must be provided by the action, so a renamed env var on
+	// either side fails here instead of at 3am in someone's pipeline.
+	requiredEnv := map[string]bool{}
+	for _, m := range regexp.MustCompile(`\$\{([A-Z_]+):\?`).FindAllStringSubmatch(script, -1) {
+		requiredEnv[m[1]] = true
+	}
+	if len(requiredEnv) == 0 {
+		t.Fatal("parsed no required env vars from testo.sh — parser drift? script:\n" + script)
+	}
+	for name := range requiredEnv {
+		if !strings.Contains(runs, name) {
+			t.Errorf("testo.sh requires env %s but the action never sets it", name)
+		}
+	}
+	// The optional env contract (set when the corresponding input is).
+	for _, name := range []string{"TESTORAMA_API_KEY", "TITLE", "POLL"} {
+		if !strings.Contains(runs, name) {
+			t.Errorf("testo.sh optional env %s has no action mapping", name)
+		}
+	}
+	// poll-ms is milliseconds; testo.sh's POLL is whole seconds — without
+	// the division the default 1000ms becomes a 1000s poll interval.
+	if !strings.Contains(runs, "/ 1000") {
+		t.Error("runs section never divides poll-ms by 1000 — POLL is in seconds")
+	}
 }
 
 // --- tests: watch under continuous writes -------------------------------------------

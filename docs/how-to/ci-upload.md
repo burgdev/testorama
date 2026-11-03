@@ -17,69 +17,59 @@ end-to-end (real server, real script/binary) by the `TestE2E*` suite in
 
 ## scripts/testo.sh — the zero-dependency default
 
-One script, two modes:
+One script, two positional modes — all config rides environment
+variables (there are no flags):
 
-- **`upload`** (default): zip everything in the results dir, POST one batch,
-  the server auto-finishes the testrun. This is the normal "step is done,
-  ship the results" lane.
-- **`--live`**: watch the results dir for the whole step and upload
-  debounced batches as tests finish; on `SIGTERM`/`SIGINT` (step end) upload
-  the tail and explicitly finish the testrun. The test run stays `live` between
-  batches (heartbeats every 60 s) — dashboards update while the suite runs.
+- **`upload [DIR]`**: zip everything in DIR, POST one batch, the server
+  auto-finishes the testrun. This is the normal "step is done, ship the
+  results" lane.
+- **`watch [DIR]`**: poll DIR for the whole step and upload debounced
+  batches as tests finish; on `SIGTERM`/`SIGINT` (step end) upload the
+  tail and finish the testrun. Each live batch keeps the test run `live`
+  — dashboards update while the suite runs.
 
 ```console
-$ scripts/testo.sh --api-url http://testorama:8080 --project acme \
-    --testrun-ref "ci-tests#42" --results-dir allure-results upload \
-    --title "main branch"
-{"batchId":"…","testrunId":"…","lifecycle":"finished","verdict":"passed",…}
+$ TESTORAMA_API_URL=http://testorama:8080 TESTORAMA_PROJECT=acme \
+    TESTORAMA_TESTRUN_REF="ci-tests#42" TITLE="main branch" \
+    scripts/testo.sh upload allure-results
+testo.sh: uploaded allure-results (run finished)
 ```
 
-Every flag has an environment fallback, so CI config stays in variables:
-
-| Flag | Env | Default |
+| Env / arg | Default | Meaning |
 | --- | --- | --- |
-| `--api-url URL` | `TESTORAMA_API_URL` | — (required) |
-| `--project P` | `TESTORAMA_PROJECT` | — (required) |
-| `--testrun-ref REF` | `TESTORAMA_TESTRUN_REF` | — (required) |
-| `--results-dir DIR` | — | `allure-results` |
-| `--report-dir DIR` | — | — (zipped under `report/`) |
-| `--api-key KEY` | `TESTORAMA_API_KEY` | — (auth mode `none` needs none) |
-| `--title TEXT` | — | the ref |
-| `--live` / `upload` | — | `upload` |
-| `--poll-ms N` | — | `1000` (live mode) |
-| `--retries N` | — | `5` per batch |
-| — | `TESTORAMA_QUEUE_DIR` | `./.testorama-queue` next to the results dir |
-| — | `TESTORAMA_HEARTBEAT_SECS` | `60` (live mode) |
+| `TESTORAMA_API_URL` | — (required) | server base URL |
+| `TESTORAMA_PROJECT` | — (required) | project id |
+| `TESTORAMA_TESTRUN_REF` | — (required) | test run external ref |
+| `TESTORAMA_API_KEY` | — | Bearer key (auth mode `none` needs none) |
+| `TITLE` | — | test run title |
+| `QUIET` | `3` | debounce seconds after a change (watch) |
+| `POLL` | `2` | poll interval seconds (watch) |
+| `DIR` (positional) | `allure-results` | results directory |
 
-**Portability:** the script needs bash, curl, zip and **POSIX find**
-(`find -printf`) — the stock toolset of GitHub-hosted Ubuntu runners and
-mainstream Linux CI images. On macOS runners install `findutils`
-(`brew install findutils`, then `gfind`) or run the step in a Linux
-container.
+**Portability:** the script needs bash, zip and curl **or** wget
+(auto-detected); `watch` mode uses only POSIX `find` (no GNU-isms like
+`-printf`), so it runs unmodified on stock macOS and mainstream Linux CI
+images — the stock toolset of GitHub-hosted Ubuntu runners.
 
 **Reliability semantics** (why it is safe as a CI step):
 
-- Retries with exponential backoff (1 s → 30 s cap) per batch. Retried
-  failures: **5xx, 429, 409** (testrun-closed race — the retry lands once
-  the test run re-opens) **and network errors**. A permanent 4xx (400,
-  401, 403, 404 …) is *not* retried — the identical request cannot
-  succeed — the batch is parked immediately instead.
-- A batch that keeps failing is **parked in an offline queue** at
-  `TESTORAMA_QUEUE_DIR` (default `./.testorama-queue` next to the results
-  dir) and **retried every cycle and again on the next run** — uploads
-  are idempotent upserts, so re-sending after an outage never
-  double-counts. The queue lives outside the script's temp dir, so parked
-  data survives the run.
-- `--live` batches upload with `?live=1` (no per-batch auto-finish); the
-  explicit finish happens once at step end. Heartbeats run every 60 s
-  (`TESTORAMA_HEARTBEAT_SECS`) — on a timer that is checked even while
-  writes are streaming, so a busy suite never starves the test run live.
-- Exit codes: `0` success (test run finished), `1` upload/finish failed
-  after retries **or batches remain parked offline** (the queue location
-  is printed — fix the server/auth, rerun the same step, and the queue
-  drains), `2` usage error (missing flags, no result files, missing
-  binary). On a finish failure the test run still auto-finishes server-side
-  via the heartbeat timeout — the results are never lost.
+- The script is deliberately minimal — no client-side retry loop, no
+  offline queue, no heartbeats. Its safety comes from the server:
+  uploads are idempotent (content-hash dedupe), so re-uploading a whole
+  dir is always correct, and a finished run accepts more files and just
+  grows its counters. In `watch` mode a failed incremental upload is
+  retried on the next detected change.
+- `watch` batches upload with `?live=1` (no per-batch auto-finish); the
+  final upload on exit finishes the run. Its liveness story IS the
+  steady stream of live uploads — a crashed watcher leaves the run
+  `live` until the server's inactivity auto-finish reaps it (spec 05).
+- Exit codes: `0` success; non-zero on missing env config, a missing
+  results dir, or a failed upload (including the final one on exit — a
+  failed finish fails the step).
+- Need retries with backoff, an offline queue that survives outages, or
+  tus resume for huge artifacts? That is the full CLI's job (`testo
+  run` / `upload` / `watch`, below) — testo.sh is the no-binary escape
+  hatch, not a replacement.
 
 ## testorama upload — one batch, streaming
 
@@ -141,40 +131,42 @@ whole job:
     TESTORAMA_API_KEY: ${{ secrets.TESTORAMA_API_KEY }}
 ```
 
-`test run-ref` defaults to `<job>#<run_number>` when omitted. The action wraps
-`scripts/testo.sh`, so behavior (debounce, retries, exit codes) is
-identical to running the script directly — including the GNU-find
-requirement above (stock on GitHub-hosted Ubuntu runners).
+`testrun-ref` defaults to `<job>#<run_number>` when omitted. The action
+wraps `scripts/testo.sh`: inputs map to the script's env contract
+(`api-url` → `TESTORAMA_API_URL` and so on; `results-dir` → the
+positional DIR; `live: true` → `watch` mode, otherwise one `upload`;
+`poll-ms` is converted to whole seconds), so behavior is identical to
+running the script directly. `report-dir` is a deprecated no-op — the
+server generates reports from the uploaded results.
 
 ## Jenkins
 
-The script needs bash, curl, zip and POSIX find — present on stock
+The script needs bash, zip and curl or wget — present on stock
 `agent`-style images. Batch mode in a `post` block:
 
 ```groovy
 pipeline {
   agent any
+  environment {
+    TESTORAMA_API_URL = 'http://testorama:8080'
+    TESTORAMA_PROJECT = 'acme'
+    TESTORAMA_TESTRUN_REF = "${JOB_NAME}#${BUILD_NUMBER}"
+  }
   post {
     always {
-      sh '''
-        ./scripts/testo.sh \
-          --api-url "$TESTORAMA_URL" --project acme \
-          --testrun-ref "${JOB_NAME}#${BUILD_NUMBER}" \
-          --results-dir allure-results upload
-      '''
+      sh './scripts/testo.sh upload allure-results'
     }
   }
 }
 ```
 
-For live updates during a long suite, start the script with `--live` as a
+For live updates during a long suite, start the script in `watch` mode as a
 background step and let the stage's `SIGTERM` finish the test run:
 
 ```groovy
 stage('Tests') {
   steps {
-    sh './scripts/testo.sh --api-url "$TESTORAMA_URL" --project acme \
-          --testrun-ref "${JOB_NAME}#${BUILD_NUMBER}" --live & wait $!'
+    sh './scripts/testo.sh watch allure-results & wait $!'
     sh './gradlew test'   // writes allure-results/ as it goes
   }
 }
@@ -188,11 +180,12 @@ upload-results:
   image: alpine:3.20        # bash+curl+zip are pulled in below
   before_script:
     - apk add --no-cache bash curl zip
+  variables:
+    TESTORAMA_API_URL: "$TESTORAMA_URL"
+    TESTORAMA_PROJECT: "acme"
+    TESTORAMA_TESTRUN_REF: "$CI_JOB_NAME#$CI_PIPELINE_ID"
   script:
-    - bash scripts/testo.sh
-        --api-url "$TESTORAMA_URL" --project acme
-        --testrun-ref "$CI_JOB_NAME#$CI_PIPELINE_ID"
-        --results-dir allure-results upload
+    - bash scripts/testo.sh upload allure-results
 ```
 
 ## What to put in the test run ref
