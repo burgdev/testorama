@@ -211,3 +211,22 @@ The assigned-ref hash input SHALL normalize the URL: scheme and host lowercased,
 - **WHEN** the server job stays `running` past `--job-timeout`
 - **THEN** the CLI exits naming the job id and the status route to re-check, stating that the server job continues — never implying the import died
 
+
+### Requirement: Ref salting opt-in
+
+The server SHALL support a boot-time imports.ref_salt_url (default false) and a per-project override: when active, tier-2 (executor-derived) refs are salted as <job>#<order>@<8hex> (the normalized-URL sha256 prefix - the same hash tier 3 mints). Explicit refs and UP- assignments SHALL NOT be salted. Same-URL imports converge under the salt; distinct artifact URLs split branch collisions.
+
+#### Scenario: salt splits branch collisions, converges same URL
+- WHEN two branch jobs share a bare buildName+buildOrder but publish at distinct URLs
+- AND ref_salt_url is active
+- THEN the two imports land as distinct runs (different salts)
+- WHEN the same URL is re-imported
+- THEN the runs converge (deterministic salt)
+
+### Requirement: Failed imports finalize landed work
+
+A remote-import job that fails after at least one batch landed SHALL finalize its run (lifecycle finished, reason implicit-batch, honest landed counts). A failure before any batch landed SHALL leave no run. finish:false SHALL be honored on the failure path.
+
+#### Scenario: mid-stream failure finalizes with honest counts
+- WHEN a job fails after N batches landed
+- THEN the run is finished with those counts and a healed re-import converges to completeness

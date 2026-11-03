@@ -365,6 +365,13 @@ type Imports struct {
 	MaxFiles *int `toml:"max_files"`
 	// Per-HTTP-request timeout, a Go duration string. Default "30s".
 	RequestTimeout *string `toml:"request_timeout"`
+	// Salt executor-derived import refs with the source URL: a tier-2
+	// ref becomes '<job>#<order>@<8hex>' (the sha256 prefix of the
+	// normalized URL — the same hash the UP- assignment mints). Opt-in
+	// collision split for fleets where bare buildNames repeat across
+	// branch jobs. Default false. Explicit refs and UP- assignments are
+	// never salted. Boot-time only; restart to apply.
+	RefSaltURL *bool `toml:"ref_salt_url"`
 }
 
 // Trackers is the [trackers] section: the issue-tracker outbound
@@ -394,7 +401,7 @@ var KeySet = map[string][]string{
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
-	"imports":       {"allow_private_hosts", "max_attachment_mb", "max_file_mb", "max_total_mb", "max_files", "request_timeout"},
+	"imports":       {"allow_private_hosts", "ref_salt_url", "max_attachment_mb", "max_file_mb", "max_total_mb", "max_files", "request_timeout"},
 	"trackers":      {"netguard"},
 	"cli":           {"project", "api_url", "discovery_root", "env_file"},
 }

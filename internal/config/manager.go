@@ -313,7 +313,7 @@ func markDefaults(env *Config, sources map[string]string) map[string]string {
 // importsKeyPaths are the overlay-relevant imports.* paths (file + dir
 // layers; env vars do not exist for them — credentials are dir-only).
 var importsKeyPaths = []string{
-	"imports.allow_private_hosts", "imports.max_attachment_mb",
+	"imports.allow_private_hosts", "imports.ref_salt_url", "imports.max_attachment_mb",
 	"imports.max_file_mb", "imports.max_total_mb", "imports.max_files",
 	"imports.request_timeout",
 }

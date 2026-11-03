@@ -502,10 +502,15 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 	obs.EndOK(parseSpan)
 
 	// --- 2–4. Staging (registry compare + RAW store), transform hooks and
-	// the batch DB commit run in one write transaction.
+	// the batch DB commit run in one write transaction. The seam retries
+	// the WHOLE transaction on SQLite lock contention (locked-517: a
+	// second process writing the same file can starve even a 30s
+	// busy_timeout, and snapshot staleness never waits at all) — the
+	// batch is idempotent (content-addressed raw storage, deterministic
+	// ids, unique-index race handling), so a restart converges.
 	sctx, storeSpan := obs.StartIngestStage(pctx, "store")
 	batchID := ids.New()
-	commit, cerr := s.commitBatch(sctx, commitParams{
+	commit, cerr := s.commitBatchRetryBusy(sctx, commitParams{
 		projectID: p.projectID, projectNew: p.projectNew,
 		testRun: p.testRun, testRunNew: p.testRunNew, autoFinish: p.autoFinish,
 		batchID: batchID, files: p.req.Files, parsed: parsed, now: now,
@@ -704,6 +709,59 @@ type batchCommit struct {
 	staged           []stagedFile
 	results          []model.Result
 	quarantineEvents []events.Event
+}
+
+// busyRetryAttempts / busyRetryPause bound the batch-seam retry on
+// SQLite lock contention (locked-517): attempt 1 plus 3 restarts, each
+// after an exponentially growing pause. With busy_timeout=30s absorbing
+// transient contention, the retry only fires when another process held
+// the write lock past the timeout (or, pre-_txlock upgrades, a stale
+// snapshot) — bounded, because a permanently-held lock must surface, not
+// spin. Package vars so tests can shrink the pauses.
+var (
+	busyRetryAttempts = 4
+	busyRetryPause    = 100 * time.Millisecond
+)
+
+// retryOnBusy runs fn, restarting it WHOLE while its error classifies
+// as SQLite lock contention (db.IsSQLiteBusy), up to `attempts` calls
+// with exponentially growing pauses between them. Non-contention
+// errors pass through after the first call; a context cancellation
+// during a backoff returns the pending error at once. Generic so the
+// batch commit and any later seam share one bounded-retry shape.
+func retryOnBusy[T any](ctx context.Context, attempts int, pause time.Duration, fn func() (T, error)) (T, error) {
+	var out T
+	var err error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return out, err
+			case <-time.After(pause * (1 << (attempt - 1))): // p, 2p, 4p …
+			}
+		}
+		out, err = fn()
+		if err == nil || !db.IsSQLiteBusy(err) {
+			return out, err
+		}
+	}
+	return out, err
+}
+
+// commitBatchRetryBusy runs commitBatch with bounded restarts on SQLite
+// lock contention. The failed attempt's transaction rolled back whole;
+// only the FINAL attempt's batchCommit escapes (quarantine events queued
+// by a rolled-back attempt would double-emit — its raw blobs are
+// content-addressed and idempotent, but the standalone events are not).
+func (s *Service) commitBatchRetryBusy(ctx context.Context, p commitParams) (batchCommit, error) {
+	return retryOnBusy(ctx, busyRetryAttempts, busyRetryPause, func() (batchCommit, error) {
+		out, err := s.commitBatch(ctx, p)
+		if err != nil && db.IsSQLiteBusy(err) {
+			s.log.Warn("sqlite lock contention on batch commit — restarting the batch",
+				"batchId", p.batchID, "testrunId", p.testRun.ID, "err", err.Error())
+		}
+		return out, err
+	})
 }
 
 //nolint:gocyclo // the pipeline order is normative; splitting hides it

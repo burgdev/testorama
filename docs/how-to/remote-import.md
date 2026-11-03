@@ -259,6 +259,57 @@ The assigned tier makes `testo upload <URL> --project P` work with zero
 CI-side state: the first run prints the ref, later steps reuse it via
 `--testrun-ref` (or just re-run the same URL — it converges).
 
+### Ref collisions: `#order` doubling and branch splits
+
+Two CI shapes break the naive `job#buildOrder` composition. Testorama
+guards the first and offers a knob for the second.
+
+**The `#667#667` doubling.** Some CI setups write the build number —
+with its `#` — into the executor's `buildName` itself (`buildName:
+"#667"`, `buildOrder: 667`; Jenkins pipelines commonly do this with
+`currentBuild.displayName`). Composing `job#order` on top would append
+the same order twice. The parser normalizes: when `buildName` already
+ends with `#<buildOrder>` — or *is* the bare order — the ref is the
+name unchanged (`#667`, `main #667`, `667`), never re-appended. A
+trailing order that *differs* still composes (`main #666` + order 667 →
+`main #666#667`) — the guard is exact, not a blind suffix strip.
+
+**Branch splits: `ref_salt_url`.** The Allure-canonical `job#order` (TOML boot or the project-settings row - a config-dir overlay value is tracked but does not apply to this key.)
+identity assumes the buildName identifies the *job*. When two branch
+jobs of one pipeline share a bare buildName and buildOrder counts up per
+branch (`buildName: "e2e", buildOrder: 667` on both `main` and
+`release/1.8`, publishing at different artifact URLs), tier 2 collapses
+them onto **one run** — their results interleave in a single timeline.
+The opt-in split salts the executor-derived ref with the source URL:
+
+```toml
+# testorama.toml (boot) — global, default off
+[imports]
+ref_salt_url = true
+```
+
+With the knob on, a tier-2 ref becomes `<job>#<order>@<8hex>` — the
+8hex is the same `sha256(normalized-url)` prefix the `UP-` assignment
+mints, so the two branches (`e2e#667@4f2a91c3` vs `e2e#667@b73d0e15`)
+land on two runs while re-imports of the *same* URL still converge.
+Only the executor tier is salted: explicit refs and `UP-` assignments
+pass through unchanged. A **per-project override** wins over the
+global value — the project-settings key `imports.ref_salt_url` (JSON
+`true`/`false`), read at tier resolution through the settings plane, so
+only the colliding projects opt in (or opt out) while the fleet default
+stays canonical.
+
+**The CI-side fix** (recommended over the knob where you control the
+pipeline): make `buildName` identify the job — Jenkins:
+
+```groovy
+currentBuild.displayName = "${env.BRANCH_NAME} #${env.BUILD_NUMBER}"
+```
+
+so the executor carries `main #667` and the derived ref
+`main #667` (via the doubling guard above) is unique per branch with
+the knob off. Use `ref_salt_url` when the CI side can't be changed.
+
 ### SSRF posture (default: deny)
 
 Server-side fetches refuse private destinations (loopback, RFC1918,

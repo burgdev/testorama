@@ -334,6 +334,18 @@ type Imports struct {
 	MaxFiles int
 	// RequestTimeout bounds each HTTP request an import makes.
 	RequestTimeout time.Duration
+	// RefSaltURL salts executor-derived import refs with the source URL
+	// (add-remote-import identity, ref-collision steer): when true, a
+	// tier-2 ref becomes '<job>#<order>@<8hex>' where the 8hex is the
+	// sha256 prefix of the normalized URL — the SAME hash the UP-
+	// assignment mints. Same-URL re-imports still converge; two branch
+	// jobs sharing buildName and buildOrder (different artifact URLs) get
+	// distinct runs. Default false — the Allure-canonical job#order
+	// semantics stay for well-formed buildNames. Explicit refs and UP-
+	// assignments are never salted. A per-project project_settings row
+	// (imports.ref_salt_url, read through the settings GET seam) wins
+	// over this global value.
+	RefSaltURL bool
 }
 
 // DefaultImports returns the safe remote-import baseline: private hosts
@@ -368,6 +380,7 @@ func (i Imports) WithDefaults() Imports {
 	}
 	d.MaxAttachmentBytes = i.MaxAttachmentBytes // 0 = no gate, a legal value
 	d.AllowPrivateHosts = i.AllowPrivateHosts
+	d.RefSaltURL = i.RefSaltURL
 	return d
 }
 

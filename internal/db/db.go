@@ -1,17 +1,29 @@
 // Package db opens the database (SQLite or Postgres, architecture §3.1) and
 // applies goose migrations from a single portable SQL set.
 //
-// SQLite discipline (Opus review, normative): single serialized writer —
-// the Write pool has max-open-conns=1 — plus WAL, busy_timeout and foreign
-// keys on. The Read pool is a separate connection set that benefits from
-// concurrent WAL readers. Postgres needs no serialization: both pools are
-// ordinary pgx pools and the unique indexes settle races with a retry.
+// SQLite discipline (Opus review, normative, hardened by the locked-517
+// incident): single serialized writer — the Write pool has
+// max-open-conns=1 — plus WAL, busy_timeout and foreign keys on. The
+// Write pool additionally begins transactions IMMEDIATELY (_txlock): a
+// plain deferred BEGIN takes only a read snapshot, and when a SECOND
+// process writes to the same file mid-transaction (testorama job run on
+// cron, a worker-role replica, reconcile --repair), the snapshot goes
+// stale and the first write fails SQLITE_BUSY_SNAPSHOT (517) at once —
+// busy_timeout never fires for it (SQLite does not invoke the busy
+// handler for snapshot staleness: retrying cannot help). BEGIN IMMEDIATE
+// takes the write lock up front, under busy_timeout, so there is no
+// read-to-write upgrade window at all. The Read pool is a separate
+// connection set that benefits from concurrent WAL readers (nothing
+// writes through it, so its transactions stay deferred). Postgres needs
+// no serialization: both pools are ordinary pgx pools and the unique
+// indexes settle races with a retry.
 package db
 
 import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -22,7 +34,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib" // postgres driver via database/sql
 	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite" // pure-Go sqlite driver (CGO_ENABLED=0)
+	"modernc.org/sqlite" // pure-Go sqlite driver (CGO_ENABLED=0)
 )
 
 //go:embed migrations/*.sql
@@ -74,13 +86,20 @@ func openSQLite(path string) (*DB, error) {
 		}
 	}
 	// Pragmas per the SQLite discipline: WAL, busy timeout, FK enforcement,
-	// NORMAL sync is safe with WAL and keeps ingest fast.
+	// NORMAL sync is safe with WAL and keeps ingest fast. busy_timeout is
+	// 30s (raised from 10s by the locked-517 incident): cross-process
+	// writers sharing the file (job run on cron, worker replicas) now wait
+	// out each other's batches instead of surfacing SQLITE_BUSY.
 	dsn := "file:" + path +
 		"?_pragma=journal_mode(WAL)" +
-		"&_pragma=busy_timeout(10000)" +
+		"&_pragma=busy_timeout(30000)" +
 		"&_pragma=foreign_keys(ON)" +
 		"&_pragma=synchronous(NORMAL)"
-	write, err := sql.Open("sqlite", dsn)
+	// The write pool takes the write lock at BEGIN (_txlock=immediate):
+	// no deferred read-to-write upgrade window, hence no SQLITE_BUSY_
+	// SNAPSHOT from a second process's interleaved commit. See the package
+	// comment. Harmless for Postgres (this DSN is SQLite-only).
+	write, err := sql.Open("sqlite", dsn+"&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("db: open sqlite (write): %w", err)
 	}
@@ -224,4 +243,19 @@ func splitURL(raw string) (scheme, rest string, err error) {
 		return "", "", fmt.Errorf("db: %q needs a scheme (sqlite:// or postgres://)", raw)
 	}
 	return raw[:i], raw[i+3:], nil
+}
+
+// IsSQLiteBusy reports whether err is SQLite lock contention — the
+// SQLITE_BUSY primary code (5), including the extended forms the driver
+// surfaces verbatim: SQLITE_BUSY_RECOVERY (261), SQLITE_BUSY_SNAPSHOT
+// (517, the stale-snapshot read-to-write upgrade) and SQLITE_BUSY_TIMEOUT
+// (773). busy_timeout only waits out TRANSIENT contention; callers use
+// this to decide whether restarting an idempotent transaction (fresh
+// snapshot / fresh lock attempt) can converge where waiting cannot.
+func IsSQLiteBusy(err error) bool {
+	var serr *sqlite.Error
+	if errors.As(err, &serr) {
+		return serr.Code()&0xff == 5 // sqlite3.SQLITE_BUSY
+	}
+	return false
 }

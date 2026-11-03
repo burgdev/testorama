@@ -3,6 +3,7 @@ package ingest
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/burgdev/testorama/internal/model"
@@ -128,13 +129,24 @@ func ParseAllure2Result(filename string, data []byte) (model.Result, error) {
 // ParseExecutor extracts the CI context. external_ref default is PoC-proven:
 // CI job + build order ("job#order"); empty when buildOrder is absent so the
 // caller can fall back to an explicit header (spec 02 testRun resolution).
+//
+// Doubling guard (the '#667#667' incident): some CI setups write the build
+// NUMBER — with its # — into buildName itself ('#667', 'main #667'), so
+// composing job#order would re-append the same order ('#667#667'). When the
+// job name already ENDS with '#'+buildOrder, or IS the bare buildOrder, the
+// name carries the order: external_ref is the name unchanged.
 func ParseExecutor(data []byte) (ex allureExecutor, externalRef string, props []model.Property) {
 	if err := json.Unmarshal(data, &ex); err != nil {
 		return allureExecutor{}, "", nil
 	}
 	job := firstNonEmpty(ex.BuildName, ex.Name)
 	if job != "" && ex.BuildOrder > 0 {
-		externalRef = fmt.Sprintf("%s#%d", job, ex.BuildOrder)
+		order := strconv.FormatInt(ex.BuildOrder, 10)
+		if job == order || strings.HasSuffix(job, "#"+order) {
+			externalRef = job // already carries the order — never re-append
+		} else {
+			externalRef = fmt.Sprintf("%s#%d", job, ex.BuildOrder)
+		}
 	}
 	add := func(k, v string) {
 		if v != "" {

@@ -218,6 +218,10 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 			c.Imports.AllowPrivateHosts = *im.AllowPrivateHosts
 			fs["imports.allow_private_hosts"] = true
 		}
+		if im.RefSaltURL != nil {
+			c.Imports.RefSaltURL = *im.RefSaltURL
+			fs["imports.ref_salt_url"] = true
+		}
 		if im.MaxAttachmentMB != nil {
 			c.Imports.MaxAttachmentBytes = int64(*im.MaxAttachmentMB) << 20
 			fs["imports.max_attachment_mb"] = true

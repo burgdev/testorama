@@ -277,3 +277,38 @@ func TestIngestFilePropsReuploadUpdates(t *testing.T) {
 		t.Errorf("ci.exit_code rows = %d, want 1", n)
 	}
 }
+
+// TestReservedProjectPrefixRefused: the implicit project-create paths
+// (batch upload + live testRun create on an unknown project id) refuse
+// ids in the vp_ namespace — a caller-chosen vp_-prefixed id could
+// otherwise become a REAL project shadowing the virtual-view namespace
+// (writes to a STORED virtual id are already refused 400 by the auth
+// middleware; this closes the vp_-shaped-but-unknown gap).
+func TestReservedProjectPrefixRefused(t *testing.T) {
+	s := newBareService(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		call func() *APIError
+	}{
+		{"batch", func() *APIError {
+			_, aerr := s.IngestBatch(ctx, BatchRequest{
+				Project: "vp_shadow", ExternalRef: "ci#1", Files: fixtureFiles(t),
+			})
+			return aerr
+		}},
+		{"live create", func() *APIError {
+			_, _, aerr := s.CreateTestRun(ctx, "vp_shadow", "ci#1", "")
+			return aerr
+		}},
+	} {
+		aerr := tc.call()
+		if aerr == nil || aerr.Status != 400 || aerr.Code != "bad-project-id" {
+			t.Fatalf("%s: %v", tc.name, aerr)
+		}
+	}
+	// An ordinary new project still auto-creates (the guard is prefix-only).
+	if _, _, aerr := s.CreateTestRun(ctx, "fresh-proj", "ci#1", ""); aerr != nil {
+		t.Fatalf("ordinary auto-create: %v", aerr)
+	}
+}

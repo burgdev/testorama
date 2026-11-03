@@ -389,6 +389,7 @@ func TestSchemaDefaultsMirrorDefaultConfig(t *testing.T) {
 		"limits.max_multipart_parts":       c.Limits.MaxMultipartParts,
 		"limits.zip_bomb_factor":           c.Limits.ZipBombFactor,
 		"imports.allow_private_hosts":      c.Imports.AllowPrivateHosts,
+		"imports.ref_salt_url":             c.Imports.RefSaltURL,
 		"imports.max_attachment_mb":        c.Imports.MaxAttachmentBytes >> 20,
 		"imports.max_file_mb":              c.Imports.MaxFileBytes >> 20,
 		"imports.max_total_mb":             c.Imports.MaxTotalBytes >> 20,

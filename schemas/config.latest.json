@@ -117,6 +117,11 @@
           "minimum": 1,
           "type": "integer"
         },
+        "ref_salt_url": {
+          "default": false,
+          "description": "Salt executor-derived import refs with the source URL: a tier-2 ref becomes '<job>#<order>@<8hex>' (the sha256 prefix of the normalized URL — the same hash the UP- assignment mints). Opt-in collision split for fleets where bare buildNames repeat across branch jobs. Default false. Explicit refs and UP- assignments are never salted. Boot-time only; restart to apply.",
+          "type": "boolean"
+        },
         "request_timeout": {
           "default": "30s",
           "description": "Per-HTTP-request timeout, a Go duration string. Default \"30s\".",

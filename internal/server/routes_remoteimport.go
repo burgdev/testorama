@@ -47,6 +47,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -734,8 +735,15 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			execRef, unavail := probeExecutorRef(ctx, format, loc, opts)
 			probeUnavailable = unavail
 			ref, tier := execRef, "executor"
+			salted := false
 			if ref == "" {
 				ref, tier = assignedImportRef(st.URL), "assigned"
+			} else if saltedRef := s.saltExecutorRef(ctx, st.Project, ref, st.URL, view.RefSaltURL); saltedRef != ref {
+				// ref_salt_url collision split (steer): the executor tier
+				// alone carries the URL hash — the salt rides every batch
+				// and the returned-ref contract from here, so same-URL
+				// re-imports converge on the salted ref.
+				ref, salted = saltedRef, true
 			}
 			s.imports.mutate(st, func(x *importState) { x.Ref = ref })
 			// Record the identity decision: the tier that won and — the
@@ -744,6 +752,9 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			// hiccup demoting tier 2 to the assigned ref means a healthy
 			// re-import derives job#buildOrder and lands a second run).
 			probe := map[string]any{"phase": "ref", "ref": ref, "tier": tier}
+			if salted {
+				probe["salted"] = true
+			}
 			if len(unavail) > 0 {
 				probe["unavailable"] = unavail
 			}
@@ -810,6 +821,18 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		}
 		out, ierr := importfmt.StreamFormat(ctx, format, loc, opts, importfmt.StreamConfig{}, nil, sink)
 		if ierr != nil {
+			// Mid-stream failure with ≥1 landed batch (locked-517 incident's
+			// orphaned live run): finalize the run NOW with what landed — the
+			// honest partial counts — instead of leaving it live until the 15-min
+			// heartbeat auto-finish. The idempotent ingest makes the retry
+			// converge on this same run anyway (same ref → resolve-or-create),
+			// and a re-import of an UNCHANGED source re-finishes nothing (a
+			// finished run accepts late batches; only CLOSED runs reject).
+			// finish:false keeps the operator-owned contract: a multi-location
+			// pipeline that opted out of job finishes stays live — its later
+			// locations must be able to land batches. A run with ZERO landed
+			// batches never existed (lastBatchID == "") — nothing to finalize.
+			s.finalizeFailedImport(ctx, st, body, lastBatchID)
 			if ingestErr != nil {
 				return fail(errors.New(ingestErr.Message), ingestErr.Status, ingestErr.Code)
 			}
@@ -874,6 +897,36 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 		}
 		return summary, nil
 	}
+}
+
+// finalizeFailedImport closes a failed import's run when batches landed:
+// lifecycle=finished with reason implicit-batch (the same reason the
+// success path's job-owned finish uses — FinishTestRun validates a fixed
+// reason enum; the job's error envelope stays the honest failure signal,
+// the run's counts the honest landed-so-far view). No-ops when no batch
+// landed (the late-binding lane's run never existed), when the job opted
+// out of finishing (finish:false — the operator owns the finish), or when
+// the run is already terminal (finished → idempotent; closed → conflict;
+// both ignored). A finish failure logs and leaves the run live — the
+// heartbeat auto-finish remains the backstop; the import's error verdict
+// must not depend on it.
+func (s *Server) finalizeFailedImport(ctx context.Context, st *importState, body remoteImportBody, lastBatchID string) {
+	if lastBatchID == "" || st.TestRunID == "" {
+		return // zero batches: nothing landed, nothing to finalize
+	}
+	if body.Finish != nil && !*body.Finish {
+		return // finish:false — the operator-owned contract stays live
+	}
+	if _, ferr := s.svc.FinishTestRun(ctx, st.Project, st.TestRunID, events.ReasonImplicitBatch, nil); ferr != nil {
+		if ferr.Status != http.StatusConflict {
+			slog.Warn("failed import: run finalize failed — heartbeat auto-finish remains the backstop",
+				"job", st.ID, "testrunId", st.TestRunID, "err", ferr.Message)
+			return
+		}
+	}
+	s.imports.mutate(st, func(x *importState) { x.Finished = true })
+	s.importEvent(ctx, st, map[string]any{"phase": "finish", "testrunId": st.TestRunID,
+		"on": "import-failure"})
 }
 
 // finalPayload is the phase=done SSE frame body (the ImportReport plus
@@ -1134,15 +1187,72 @@ func normalizeImportURL(rawURL string) string {
 	return u.String()
 }
 
-// assignedImportRef mints the tier-3 identity: UP-<8hex>, the first 8
-// hex of sha256 over the normalized URL — deterministic, so re-imports
-// of the same URL converge on one run with no caller action, and short
-// enough to carry in CI output. The UP- prefix marks server-assigned
-// provenance; it is a convention, not a reserved namespace (refs stay
-// opaque strings — a CI may legitimately mint its own UP-… ref).
-func assignedImportRef(rawURL string) string {
+// urlRefHash is the URL identity hash — the first 8 hex of sha256 over
+// the normalized URL. One hash backs both ref provenance marks: the
+// tier-3 UP-<8hex> assignment and (behind the ref_salt_url knob) the
+// executor-ref salt, so a salted tier-2 ref and the UP- ref of the same
+// URL visibly derive from the same source.
+func urlRefHash(rawURL string) string {
 	sum := sha256.Sum256([]byte(normalizeImportURL(rawURL)))
-	return "UP-" + hex.EncodeToString(sum[:4])
+	return hex.EncodeToString(sum[:4])
+}
+
+// assignedImportRef mints the tier-3 identity: UP-<8hex>, deterministic
+// by the normalized URL — re-imports of the same URL converge on one run
+// with no caller action, and short enough to carry in CI output. The UP-
+// prefix marks server-assigned provenance; it is a convention, not a
+// reserved namespace (refs stay opaque strings — a CI may legitimately
+// mint its own UP-… ref).
+func assignedImportRef(rawURL string) string {
+	return "UP-" + urlRefHash(rawURL)
+}
+
+// refSaltSettingKey is the per-project project_settings key overriding
+// the global [imports] ref_salt_url (project > global). Read through the
+// EXISTING settings GET seam (query.Service.ListProjectSettings) — the
+// settings plane itself belongs to the virtual-projects lane; when that
+// lane registers the key in the effective-settings registry, this read
+// composes unchanged (single seam point by design).
+const refSaltSettingKey = "imports.ref_salt_url"
+
+// refSaltEnabled resolves the executor-ref salt knob: a per-project
+// project_settings row (JSON bool) wins over the global boot value.
+// Best-effort by contract — identity resolution must not fail on a
+// settings hiccup: an unreadable plane or a malformed row falls back to
+// the global value.
+func (s *Server) refSaltEnabled(ctx context.Context, project string, global bool) bool {
+	if s.q == nil {
+		return global
+	}
+	entries, aerr := s.q.ListProjectSettings(ctx, project)
+	if aerr != nil {
+		return global
+	}
+	for _, e := range entries {
+		if e.Key != refSaltSettingKey {
+			continue
+		}
+		var v bool
+		if json.Unmarshal(e.Value, &v) == nil {
+			return v
+		}
+		return global // malformed value: the global knob stands
+	}
+	return global
+}
+
+// saltExecutorRef applies the ref_salt_url collision split to an
+// executor-derived ref: '<job>#<order>' → '<job>#<order>@<8hex>', the
+// 8hex being the normalized-URL hash (urlRefHash). Same-URL re-imports
+// still converge (same hash); two branch jobs sharing buildName and
+// buildOrder but publishing at different URLs get distinct runs. Only
+// the executor tier is salted — explicit refs and UP- assignments pass
+// through unchanged (UP- already carries the URL hash).
+func (s *Server) saltExecutorRef(ctx context.Context, project, execRef, rawURL string, global bool) string {
+	if execRef == "" || !s.refSaltEnabled(ctx, project, global) {
+		return execRef
+	}
+	return execRef + "@" + urlRefHash(rawURL)
 }
 
 // probeExecutorRef reads the executor context the classified format

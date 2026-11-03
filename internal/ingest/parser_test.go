@@ -87,6 +87,38 @@ func TestParseExecutor(t *testing.T) {
 	}
 }
 
+// TestParseExecutorRefNoDoubleOrder pins the '#667#667' doubling guard:
+// when buildName (or its fallback name) already carries the build order
+// — ending with '#'+buildOrder, or being the bare order — the ref must
+// not re-append it. Shapes straight from the incident: the user's CI
+// wrote '#667' into buildName with buildOrder 667.
+func TestParseExecutorRefNoDoubleOrder(t *testing.T) {
+	cases := []struct {
+		name string
+		json string
+		want string
+	}{
+		{"buildName is #order", `{"buildName":"#667","buildOrder":667}`, "#667"},
+		{"buildName is job #order", `{"buildName":"main #667","buildOrder":667}`, "main #667"},
+		{"buildName equals the bare order", `{"buildName":"667","buildOrder":667}`, "667"},
+		// A DIFFERENT trailing order still composes — the guard is exact,
+		// not a blind suffix strip.
+		{"trailing order differs", `{"buildName":"main #666","buildOrder":667}`, "main #666#667"},
+		// The plain shape (composition) stays untouched.
+		{"plain job name", `{"buildName":"ci-tests","buildOrder":42}`, "ci-tests#42"},
+		// buildName absent → name fallback composes too.
+		{"name fallback", `{"name":"jenkins-job","buildOrder":7}`, "jenkins-job#7"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ref, _ := ParseExecutor([]byte(tc.json))
+			if ref != tc.want {
+				t.Errorf("external_ref = %q, want %q", ref, tc.want)
+			}
+		})
+	}
+}
+
 // TestParseEnvironmentProperties skips malformed lines (PoC lesson).
 func TestParseEnvironmentProperties(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "allure2", "environment.properties"))

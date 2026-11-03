@@ -321,6 +321,7 @@ var schemaDefaults = map[string]any{
 	"limits.max_multipart_parts":       fileDefaults.Limits.MaxMultipartParts,
 	"limits.zip_bomb_factor":           fileDefaults.Limits.ZipBombFactor,
 	"imports.allow_private_hosts":      fileDefaults.Imports.AllowPrivateHosts,
+	"imports.ref_salt_url":             fileDefaults.Imports.RefSaltURL,
 	"imports.max_attachment_mb":        fileDefaults.Imports.MaxAttachmentBytes >> 20,
 	"imports.max_file_mb":              fileDefaults.Imports.MaxFileBytes >> 20,
 	"imports.max_total_mb":             fileDefaults.Imports.MaxTotalBytes >> 20,
