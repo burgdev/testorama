@@ -1,3 +1,5 @@
+# API versioning from the start: dated registry, resolution middleware, floor policy, fixture gate
+
 ## Why
 
 **Sequencing (change-set review):** land right after the first endpoints so they are

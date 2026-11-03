@@ -1,3 +1,5 @@
+# Config schema: generated JSON Schema + Taplo editor wiring for testorama.toml
+
 ## Why
 
 TOML stays (decided: burntsushi Position.Line + Undecoded power our error

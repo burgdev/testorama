@@ -1,3 +1,5 @@
+# TUI dashboard: testorama tui — live runs, drill-down, SSE
+
 ## Why
 
 (post-1.0 exploration) Every test tool has a web UI; none has a beautiful terminal one.

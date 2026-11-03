@@ -1,3 +1,5 @@
+# Storage ops: mark-and-sweep GC, layered retention ladder, transparent zstd compression
+
 ## Why
 
 The storage ops path (docs/specs/03) split out of the data plane (Opus change-set review):

@@ -1,3 +1,5 @@
+# Auth and config-ops: resource:action scopes, API keys, config-as-code with hot reload
+
 ## Why
 
 Day-0 deployability (docs/specs/08–09): project-scoped API keys with resource:action

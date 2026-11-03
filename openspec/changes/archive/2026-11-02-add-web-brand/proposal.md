@@ -1,3 +1,5 @@
+# Web brand v2: token set + component redesign per the Opus direction doc
+
 ## Why
 
 User verdict: the UI is functional but 'loud and flat' — no own brand. The Claude

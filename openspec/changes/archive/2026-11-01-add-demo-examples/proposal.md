@@ -1,3 +1,5 @@
+# Demo examples: uv+pytest suite — five minutes from clone to live dashboard
+
 ## Why
 
 Five minutes from `git clone` to a live dashboard with real data. The demo doubles as a

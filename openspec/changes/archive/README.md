@@ -1,0 +1,60 @@
+# Archived changes
+
+- 2026-10-31 add-api-versioning — API versioning from the start: dated registry, resolution middleware, floor policy, fixture gate — Stripe-style dated API versions with resolution middleware, floor policy, fixture gate
+- 2026-10-31 add-auth-config — Auth and config-ops: resource:action scopes, API keys, config-as-code with hot reload — Day-0 deployability: keys, middleware, config precedence, settings service
+- 2026-10-31 add-case-layer — Case layer: per-case aggregates, flaky stats, reconcile, drift guard — Per-case aggregates, flaky stats, reconcile job, rebuild drift guard
+- 2026-10-31 add-core-data-plane — Core data plane: portable schema, fs/S3 storage, allure2+junit ingest, event outbox — Idempotent allure2/JUnit ingest, content-addressed storage, indexed schema, outbox
+- 2026-10-31 add-query-live-api — Query and live APIs: RSQL filtering, keyset cursors, saved filters, SSE with resume — RSQL query API with CSV export; SSE stream with finish detection
+- 2026-10-31 add-triage-defects — Triage and defects: fingerprint matching, queue APIs, mutes with auto-lift, prefill links — Triage queue, defect lifecycle, fingerprint matching, mutes, prefill links
+- 2026-10-31 bootstrap-project — Bootstrap project: Go skeleton, just tasks, SHA-pinned CI, distroless image, Zensical docs skeleton — Repository skeleton: Go module, just runner, container, CI, docs skeleton
+- 2026-11-01 add-agent-publishing — Agent publishing: watch CLI, volume watcher, CI step packaging — Watch CLI, publish hardening, shared-volume watcher, CI step packaging
+- 2026-11-01 add-ci-build-labels — CI build labels: BUILD:docker/BUILD:cli label-gated PR builds + semver prereleases — BUILD:docker/BUILD:cli label-gated PR builds plus semver prerelease flow
+- 2026-11-01 add-ci-release — CI release: one-command releases, tag-push automation, label-driven changelogs — One-command releases; tag-push CI automation; PR-title changelogs by labels
+- 2026-11-01 add-cli-logging — CLI logging: structured slog with pretty mode, colored TTY-aware CLI, --json output — Central slog setup, JSON/pretty formats, colored TTY CLI output
+- 2026-11-01 add-config-file — Config file: testorama.toml with defaults < file < env precedence — Single TOML config file with discovery and env-always-wins precedence
+- 2026-11-01 add-config-schema — Config schema: generated JSON Schema + Taplo editor wiring for testorama.toml — Generated JSON Schema + Taplo wiring for editor-time config validation
+- 2026-11-01 add-demo-examples — Demo examples: uv+pytest suite — five minutes from clone to live dashboard — uv+pytest demo suite: clone to live dashboard in five minutes
+- 2026-11-01 add-observability — Observability: Prometheus metrics with cardinality cap, OTel SDK, healthz/readyz — Prometheus metrics, OTel traces, health endpoints, phased per spec
+- 2026-11-01 add-reports — Reports: vendored Allure 3 Awesome embedded, data synthesized with cross-branch history — Embedded vendored Allure viewer; synthesized data with cross-branch history
+- 2026-11-01 add-storage-ops — Storage ops: mark-and-sweep GC, layered retention ladder, transparent zstd compression — Mark-and-sweep GC, layered retention ladder, zstd compression, per-project rules
+- 2026-11-01 add-storage-quotas — Storage quotas: blob ledger + byte quotas on the retention tier ladder — Blob ledger plus global/per-project byte quotas on the tier ladder
+- 2026-11-01 add-tls — TLS: trusted-proxy client IPs + optional static TLS listener — Trusted-proxy client IPs; optional stdlib TLS for proxy-less deployments
+- 2026-11-01 add-ui-complete — UI completion: themed dropdowns, single-test report pane, attachments, triage actions, cases view — User-testing gaps: themed selects, single-test reports, attachments, triage, charts
+- 2026-11-01 add-ui-shell — UI shell: Vue 3 + TypeScript + Vite pipeline with Naive UI and vue-echarts, go:embed serving — Embedded Vue 3 dashboard: test runs, live grid, saved filters
+- 2026-11-02 add-api-vocabulary — API vocabulary: testrun/testcase across the entire public surface — one vocabulary, no aliases — Rename to testruns/testcases across paths, scopes, events — one vocabulary
+- 2026-11-02 add-cli-restructure — CLI restructure: verb-first groups + admin group, two-level help, pflag flags — Verb-first command groups, admin group, two-level help, POSIX flags
+- 2026-11-02 add-config-ux — Config UX — testo init + dotted config file — testo init starter config; dotted .testorama.toml discovery
+- 2026-11-02 add-fs-sharding — FS sharding: 2-hex blob fanout (Docker-registry style); S3 stays flat — 2-hex fanout fixes flat blob dir at scale; S3 unchanged
+- 2026-11-02 add-import-formats — Import formats — allure3 and junit URL/file sources — Registry gains junit and allure3 URL/file import formats
+- 2026-11-02 add-mcp-server — MCP server: testo mcp stdio with typed tools for LLM agents — Stdio MCP server with typed tools for LLM agents
+- 2026-11-02 add-metric-history — Metric history: attachment-carried metrics extracted at ingest into per-case trends — Attachment-carried metrics become per-case history trends surviving pruning
+- 2026-11-02 add-remote-import — Remote import — ingest from published URLs — Ingest results and published reports straight from URLs
+- 2026-11-02 add-remote-import-identity — Remote import identity: URL + project only — Derive run identity from report executor context; ref optional
+- 2026-11-02 add-run-autodiscovery — Run autodiscovery — zero-config `testo run` — Zero-config testo run: project and results-dir autodiscovery
+- 2026-11-02 add-state-snapshots — State snapshots: versioned DB-state snapshots — the DB fully recreatable from the blob store — Versioned snapshots of human-entered state; DB fully recreatable from blobs
+- 2026-11-02 add-static-ui — Static web UI — nginx image + runtime env.js (split deployment) — Split deployment: nginx image, runtime env.js, one dist artifact
+- 2026-11-02 add-streaming-import — Streaming URL import — preflight sizing, batched upload, bounded disk, resume — Preflight sizing, batched streaming upload, bounded disk, resume
+- 2026-11-02 add-thin-client — Thin client — testo-client for CI — Small testo-client binary for CI; commands become importable
+- 2026-11-02 add-tracker-integrations — Tracker integrations: GitHub/Jira issue sync with webhooks, zero new dependencies — GitHub/Jira adapters: issue creation, two-way sync, verified webhooks
+- 2026-11-02 add-tui-dashboard — TUI dashboard: testorama tui — live runs, drill-down, SSE — Terminal dashboard client: run tables, drill-down, live SSE
+- 2026-11-02 add-tus-uploads — TUS uploads: embedded tusd + tusgo client — resumable large-artifact uploads — Byte-resumable large-artifact uploads via embedded tusd and tusgo
+- 2026-11-02 add-ui-nav — UI nav: TestOps-style nav vocabulary, chip filter builder, defects depth — TestOps-reference navigation vocabulary, chip filter builder, defects depth
+- 2026-11-02 add-ui-refactor — UI refactor — navigation, report dialog, detail parity, tree grouping — One navigation spine, report-in-place dialog, detail parity, tree grouping
+- 2026-11-02 add-volume-watcher — Volume watcher: server-side ingest of mounted results directories — Server-side ingest of mounted results directories; zero CI tooling
+- 2026-11-02 add-web-brand — Web brand v2: token set + component redesign per the Opus direction doc — Brand token set v2: teal identity, elevation, radius scale
+- 2026-11-03 add-dashboards — Custom dashboards: JSON dashboards, widget grid, builder + defaults — JSON dashboards, widget grid, builder, default templates
+- 2026-11-03 add-documentation-site — Documentation site: Zensical Diátaxis site with generated references and /docs serving — Full Zensical docs site with generated references, /docs serving
+- 2026-11-03 add-dogfood-tests — Dogfood tests — Testorama tests itself — Testorama tests itself: real adapter results uploaded and verified in CI
+- 2026-11-03 add-js-actions-ui — JS actions + UI mounts: sandboxed goja scripting, iframe mounts with a postMessage bridge — Sandboxed goja JS actions; iframe UI mounts with bridge
+- 2026-11-03 add-link-templates — Link templates: PoC port — template engine, locked/editable vars, links over run context — PoC port: template variables, tiny template engine, configurable links
+- 2026-11-03 add-mcp-remote — Remote MCP: hosted /mcp endpoint (no local install) + OIDC login later — Hosted /mcp over Streamable HTTP; caller credential scopes; OIDC later
+- 2026-11-03 add-notifications — Notifications: run events to people (channels via plugins) — Run/defect/gate events routed to people; channels are plugins
+- 2026-11-03 add-perf-metrics — Performance metrics: Allure 3 perf files, run-anchored metrics, trends (slice 2: gate rules) — Allure 3 perf files: run-anchored metrics, trends, gate rules
+- 2026-11-03 add-plugin-system — Plugin system: registry, event dispatch with DLQ, transform hooks, scoped tokens, SDK — Sidecar plugin registry, event dispatch with DLQ, transforms, SDK
+- 2026-11-03 add-project-properties — Settings overhaul: three planes (global / project / user), export/import, unified project properties — Three settings planes (global/project/user), export/import, unified properties
+- 2026-11-03 add-requirements-traceability — Requirements & traceability — Requirement entities, dual-source links, coverage matrix
+- 2026-11-03 add-result-compare — Result compare — diff two test results side by side — Side-by-side diff of two test results
+- 2026-11-03 add-scheduling — Scheduling: planned jobs (imports, re-imports, planned runs) — Cron/every planned jobs firing existing import and run actions
+- 2026-11-03 add-tui-v2 — TUI v2: k9s-style — command mode, search, mouse, wizard, steps & attachments — k9s-style TUI: command mode, search, mouse, wizard, steps
+- 2026-11-03 add-user-management — User management: users, groups, roles, login — and standing filters as visibility — Users, groups, four roles, login; standing filters as row-level visibility
+- 2026-11-03 add-virtual-projects — Virtual projects: filter-based views over one or more real projects — Filter-based virtual views over one or more real projects

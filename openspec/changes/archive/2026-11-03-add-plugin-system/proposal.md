@@ -1,3 +1,5 @@
+# Plugin system: registry, event dispatch with DLQ, transform hooks, scoped tokens, SDK
+
 ## Why
 
 The plugin host split (change-set review): sidecar lane + SDK only. Manifest registration,

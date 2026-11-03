@@ -1,3 +1,5 @@
+# Metric history: attachment-carried metrics extracted at ingest into per-case trends
+
 ## Why
 
 Real-device / system / integration testing measures values: app startup time, sensor

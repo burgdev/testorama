@@ -1,3 +1,5 @@
+# MCP server: testo mcp stdio with typed tools for LLM agents
+
 ## Why
 
 LLM agents (Claude, GPT, Copilot, local models) are becoming the primary debugging tool for

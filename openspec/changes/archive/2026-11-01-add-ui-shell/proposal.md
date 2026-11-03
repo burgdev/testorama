@@ -1,3 +1,5 @@
+# UI shell: Vue 3 + TypeScript + Vite pipeline with Naive UI and vue-echarts, go:embed serving
+
 ## Why
 
 An API nobody can see is not a product (Opus, M0 review): a thin own UI with the live

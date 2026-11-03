@@ -1,3 +1,5 @@
+# JS actions + UI mounts: sandboxed goja scripting, iframe mounts with a postMessage bridge
+
 ## Why
 
 The scripting + UI extension lanes split out (change-set review): Zitadel-style JS Actions

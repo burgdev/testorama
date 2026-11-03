@@ -1,3 +1,5 @@
+# Link templates: PoC port — template engine, locked/editable vars, links over run context
+
 ## Why
 
 The PoC (extracted at /home/tobias/tmp/poc-testorama — Python, 3.5k lines) shipped three

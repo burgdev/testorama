@@ -1,3 +1,5 @@
+# FS sharding: 2-hex blob fanout (Docker-registry style); S3 stays flat
+
 ## Why
 
 Flat blobs/{sha256} breaks tooling at scale: 1000 runs/day ≈ 18M blobs/year in ONE

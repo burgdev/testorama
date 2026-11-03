@@ -1,3 +1,5 @@
+# State snapshots: versioned DB-state snapshots — the DB fully recreatable from the blob store
+
 ## Why
 
 Raw results + attachments already live in the blob store, and machine-derived data

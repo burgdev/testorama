@@ -1,3 +1,5 @@
+# TLS: trusted-proxy client IPs + optional static TLS listener
+
 ## Why
 
 Recommended deployment puts a reverse proxy in front (TLS, SSE-safe snippets

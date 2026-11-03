@@ -1,3 +1,5 @@
+# API vocabulary: testrun/testcase across the entire public surface — one vocabulary, no aliases
+
 ## Why
 
 The product vocabulary settled on test runs / test cases (UI, URLs, CLI, docs).

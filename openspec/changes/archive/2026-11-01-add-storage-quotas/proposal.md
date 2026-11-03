@@ -1,3 +1,5 @@
+# Storage quotas: blob ledger + byte quotas on the retention tier ladder
+
 ## Why
 
 Retention bounds by age only; nothing bounds total bytes. Self-hosters need a

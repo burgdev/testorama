@@ -1,3 +1,5 @@
+# CLI logging: structured slog with pretty mode, colored TTY-aware CLI, --json output
+
 ## Why
 
 Operability polish: the CLI prints plain fmt lines, logging is split between the log

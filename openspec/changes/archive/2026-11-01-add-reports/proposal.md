@@ -1,3 +1,5 @@
+# Reports: vendored Allure 3 Awesome embedded, data synthesized with cross-branch history
+
 ## Why
 
 Report viewing without building anything (docs/specs/06, reoriented 2026-10-31): embed the

@@ -1,3 +1,5 @@
+# Tracker integrations: GitHub/Jira issue sync with webhooks, zero new dependencies
+
 ## Why
 
 Tracker integrations (docs/specs/12) on top of the landed triage/defect

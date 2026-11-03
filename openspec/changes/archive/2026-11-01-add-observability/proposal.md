@@ -1,3 +1,5 @@
+# Observability: Prometheus metrics with cardinality cap, OTel SDK, healthz/readyz
+
 ## Why
 
 Product metrics for users' Grafana and self-observability for operators (docs/specs/11),

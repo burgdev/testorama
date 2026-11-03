@@ -1,3 +1,5 @@
+# Config file: testorama.toml with defaults < file < env precedence
+
 ## Why
 
 Config today is env-var spray (TESTORAMA_*) plus the settings DB. A local demo needs ~8 env

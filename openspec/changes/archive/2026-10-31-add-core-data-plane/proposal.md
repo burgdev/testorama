@@ -1,3 +1,5 @@
+# Core data plane: portable schema, fs/S3 storage, allure2+junit ingest, event outbox
+
 ## Why
 
 The heart of testorama (docs/specs/01–03): ingest allure2/JUnit results idempotently,

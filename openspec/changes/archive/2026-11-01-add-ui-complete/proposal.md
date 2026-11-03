@@ -1,3 +1,5 @@
+# UI completion: themed dropdowns, single-test report pane, attachments, triage actions, cases view
+
 ## Why
 
 The UI shell landed its specced core (launches/detail/live/saved filters) but

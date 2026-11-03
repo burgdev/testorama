@@ -1,3 +1,5 @@
+# CI release: one-command releases, tag-push automation, label-driven changelogs
+
 ## Why
 
 Releases need to be one command locally (`just release`) and fully automated in CI

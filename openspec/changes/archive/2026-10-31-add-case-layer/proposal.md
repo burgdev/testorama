@@ -1,3 +1,5 @@
+# Case layer: per-case aggregates, flaky stats, reconcile, drift guard
+
 ## Why
 
 The M1 case layer had no home (change-set review gap #2): per-case aggregates (flaky%,

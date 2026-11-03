@@ -1,3 +1,5 @@
+# CLI restructure: verb-first groups + admin group, two-level help, pflag flags
+
 ## Why
 
 The flat CLI surface grew past 20 commands. Day-to-day happens in the web UI/TUI,

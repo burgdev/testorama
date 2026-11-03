@@ -1,3 +1,5 @@
+# Agent publishing: watch CLI, volume watcher, CI step packaging
+
 ## Why
 
 Live updates for distributed CI and zero-install publishing (docs/specs/02 agent protocol,

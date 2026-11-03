@@ -1,3 +1,5 @@
+# TUS uploads: embedded tusd + tusgo client — resumable large-artifact uploads
+
 ## Why
 
 Large artifacts (video recordings, traces, dumps) over flaky links need

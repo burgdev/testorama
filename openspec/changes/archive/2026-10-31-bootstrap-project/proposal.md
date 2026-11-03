@@ -1,3 +1,5 @@
+# Bootstrap project: Go skeleton, just tasks, SHA-pinned CI, distroless image, Zensical docs skeleton
+
 ## Why
 
 testorama has reviewed architecture (docs/architecture.md) and a 13-part spec suite

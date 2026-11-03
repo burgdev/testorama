@@ -1,3 +1,5 @@
+# Query and live APIs: RSQL filtering, keyset cursors, saved filters, SSE with resume
+
 ## Why
 
 Make stored data usable and live (docs/specs/04–05): RSQL query API with filters/grouping/

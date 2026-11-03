@@ -1,3 +1,5 @@
+# CI build labels: BUILD:docker/BUILD:cli label-gated PR builds + semver prereleases
+
 ## Why
 
 Edge docker on every merge and CLI builds only on tags wastes CI and gives

@@ -1,3 +1,5 @@
+# Documentation site: Zensical Diátaxis site with generated references and /docs serving
+
 ## Why
 
 Docs as a product surface (docs/specs/13): full Zensical site with Diátaxis structure,

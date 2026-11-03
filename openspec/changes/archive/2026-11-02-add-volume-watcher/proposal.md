@@ -1,3 +1,5 @@
+# Volume watcher: server-side ingest of mounted results directories
+
 ## Why
 
 The one unbuilt upload path from the original plan (agent-publishing task 2.1,

@@ -1,3 +1,5 @@
+# Triage and defects: fingerprint matching, queue APIs, mutes with auto-lift, prefill links
+
 ## Why
 
 The M1 daily driver had no dedicated home (change-set review gap #1): core triage queue,
