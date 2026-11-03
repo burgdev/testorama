@@ -19,3 +19,204 @@ handlers never scope-check themselves.
 - **WHEN** a key scoped to project A queries project B
 - **THEN** the response is 404-without-existence-leak semantics (no cross-project data)
 
+### Requirement: Roles as per-project scope bundles
+Users SHALL hold one of five roles per project — viewer, editor,
+maintainer, admin, service — assigned directly or through group
+membership, with the effective role set being the union of the user's
+groups' roles and the user's direct role. Roles SHALL expand to
+resource:action scope bundles enforced by the single auth middleware;
+the service role (machine principals) SHALL carry narrow write scopes
+plus `uploads:read` (the CI lane's batch-status poll) and no read
+wildcard. The project-admin role's wildcard SHALL be bounded by the
+assignment: it SHALL cover project routes within the assigned projects
+and SHALL NOT open the no-project admin plane (only the global-admin
+flag or an unrestricted key opens it).
+
+#### Scenario: Editor through a group
+- **WHEN** a user's group holds the editor role in project alpha and the user has no direct role
+- **THEN** the user's requests in alpha carry the editor bundle (reads, triage writes, personal filter saves)
+- **AND** requests in any project without an assignment answer 404 without existence leak
+
+#### Scenario: Union of lanes
+- **WHEN** a user is viewer via a group AND maintainer by direct assignment in the same project
+- **THEN** the effective access is the union (maintainer ⊇ viewer) with the maintainer's project-settings writes
+
+#### Scenario: Role-less user sees nothing
+- **WHEN** a user has no assignment in any project and no global-admin flag
+- **THEN** their empty project list means no access — never all projects
+
+#### Scenario: Service role runs its CI lane end to end
+- **WHEN** a service-role user creates a testRun, uploads a batch, polls the batch status and finishes the run
+- **THEN** every step is authorized by the service bundle (the poll via uploads:read) — no read wildcard is granted
+
+#### Scenario: Project-admin role stays off the admin plane
+- **WHEN** a project-admin-role user (or a PAT they minted) calls a no-project admin endpoint such as /api/v1/admin/keys
+- **THEN** the response is 403 naming the unrestricted-principal boundary, while the same wildcard keeps authorizing project routes inside the assigned projects
+
+### Requirement: Personal access tokens capped at the minter
+Login users SHALL mint personal access tokens (ordinary API keys bound
+to the minter) through the me plane, with the token's scope set capped
+AT MINT to the minter's own effective scopes in every project the token
+reaches; excess scopes SHALL refuse with an error naming the scope
+(never a silent clamp), and omitted scopes SHALL mint the intersection
+across the token's projects. The key material SHALL be shown exactly
+once; lists show name, scopes, created and last-used only. Revocation
+SHALL use the ordinary key semantics, ownership-bound. Admins SHALL
+see all tokens (no key material), and every mint/revoke SHALL be
+audited with the user actor.
+
+#### Scenario: Viewer's PAT cannot write
+- **WHEN** a viewer-role user mints a PAT without naming scopes
+- **THEN** the PAT carries the read wildcard only and write calls answer 403
+
+#### Scenario: Excess scope refused at mint
+- **WHEN** an editor in alpha only mints a PAT naming defects:write that would also reach beta (where they are viewer)
+- **THEN** the mint refuses 400 naming defects:write — the ceiling is enforced at mint, not just at use
+
+#### Scenario: PAT as the agent Bearer
+- **WHEN** a PAT or login session is used as the Bearer for testo mcp
+- **THEN** it authorizes like any key principal with the same scopes
+
+### Requirement: Global-admin flag
+The users table SHALL carry a global-admin flag granting every scope in
+every project (the user-plane equivalent of the bootstrap admin token),
+independent of per-project assignment.
+
+#### Scenario: Global admin opens the management plane
+- **WHEN** a flagged user calls an admin-surface endpoint
+- **THEN** the request is authorized like the admin token
+
+### Requirement: User and group management API
+Users, groups, membership, and per-project role assignment SHALL be
+managed through admin-scoped routes (users:/groups: scopes) that
+`read:*` never unlocks, with every action audited. Standing-filter
+predicates stored on assignment rows SHALL be validated as RSQL at
+write time.
+
+#### Scenario: Viewer cannot manage users
+- **WHEN** a viewer-role user calls POST /api/v1/admin/users
+- **THEN** the response is 403 naming the missing users:write scope
+
+#### Scenario: Malformed boundary refused at write
+- **WHEN** an admin assigns a role with a standing filter that does not parse as RSQL
+- **THEN** the write fails 400 and nothing is stored
+
+### Requirement: Login with bcrypt and long-lived bearer sessions
+Users SHALL log in with login + bcrypt-verified password and receive a
+long-lived bearer session token (minted once, hashed at rest like API
+keys, revocable, no cookie/CSRF surface). Login SHALL be rate-capped
+per client IP (per instance, in-memory) and SHALL answer one honest 401
+for unknown login, wrong password, disabled account, and no-password
+accounts — every refusal shape costing one bcrypt-shaped comparison
+(timing-equalized). Passwords longer than bcrypt's 72-BYTE input limit
+SHALL be refused at validation with a clear error. In auth mode none
+the login surface SHALL refuse (503) — the anonymous/proxy-header path
+stays unchanged.
+
+#### Scenario: Wrong password, no oracle
+- **WHEN** a login attempt uses an unknown login, a wrong password, a disabled account, or an account with no password set
+- **THEN** the response is an identical 401 (timing-equalized), audited as a failed login with a bounded actor
+
+#### Scenario: Password change revokes other devices
+- **WHEN** a user changes their password (current password required)
+- **THEN** the presenting session survives and every other session of that user is revoked
+
+#### Scenario: Admin reset and disable kill sessions
+- **WHEN** an admin resets a user's password or disables the account
+- **THEN** every live session of that user stops authenticating
+
+#### Scenario: Disable and delete kill the machine credentials too
+- **WHEN** an admin disables or deletes a user who holds personal access tokens
+- **THEN** every PAT of that user stops authenticating immediately, with a pat.revoke audit row per key naming the cause (revocation is terminal — re-enabling resurrects nothing)
+
+### Requirement: Self plane
+Authenticated principals SHALL read their own identity
+(GET /api/v1/me — user profile with groups and effective per-project
+access for login sessions), manage their own sessions, and change their
+own password — bound to the caller, with no scope able to widen or
+narrow it.
+
+#### Scenario: Me shows the boundary
+- **WHEN** a user whose group carries a standing filter calls GET /api/v1/me
+- **THEN** the response lists the effective roles, scopes, and the standing-filter boundary (read-only)
+
+### Requirement: Standing filters as row-level visibility
+Effective visibility for a non-bypassing principal SHALL be
+`(OR of the user's groups' standing predicates) AND (the user's standing
+predicate) AND (the explicit query)`, enforced server-side inside the
+query plane (predicate injection at the WHERE seam — not UI prefill) on
+lists, detail reads, trees, suggestions, exports/CSV, SSE topics, and
+report data paths. Roles with project-settings write (maintainer/admin)
+SHALL bypass; responses SHALL state when a boundary is active.
+
+#### Scenario: Crafted RSQL cannot escape
+- **WHEN** a bounded viewer queries with a filter contradicting their boundary
+- **THEN** the effective predicate still applies (the boundary ANDs onto the compiled WHERE)
+
+#### Scenario: Maintainer sees everything
+- **WHEN** a maintainer-role user reads a project where their group carries a standing filter
+- **THEN** no boundary applies (managers must see what they configure)
+
+#### Scenario: Member of both groups sees the union
+- **WHEN** a viewer belongs to a group bounded to `label.platform == im910` and another bounded to `label.platform == elara` in the same project
+- **THEN** their reads see the union of both platforms, narrowed further by their own direct predicate if one is stored
+
+#### Scenario: Invisible rows answer like missing ones
+- **WHEN** a bounded viewer requests a detail, tree, queue entry or report path for a row outside the boundary
+- **THEN** the response is the same 404 a missing row produces — the boundary never leaks existence
+
+#### Scenario: Broken boundary fails closed
+- **WHEN** a stored standing predicate no longer parses or compiles
+- **THEN** reads refuse with a named error (visibility-invalid / visibility-unavailable) instead of serving unbounded data
+
+#### Scenario: Machine principals carry no boundary
+- **WHEN** a request authenticates as an API key, PAT or the admin token
+- **THEN** no standing-filter boundary applies (keys have no group/user identity); session principals with no stored predicates are equally unrestricted
+
+#### Scenario: The boundary is visible to the member
+- **WHEN** a bounded viewer lists runs or calls autocomplete
+- **THEN** list envelopes carry visibility_active with honest post-boundary totals, and the suggestions surface the standing predicates read-only
+
+#### Scenario: Requirements coverage rides the boundary
+- **WHEN** a bounded viewer lists requirements, reads one requirement's linked cases, builds the traceability matrix (or its CSV), or links cases to a requirement
+- **THEN** coverage counts, the linked-case list and the matrix run columns count visible cases/runs only, and a write naming an invisible case answers exactly like a missing one (no existence oracle)
+
+#### Scenario: Metric surfaces ride the boundary
+- **WHEN** a bounded viewer reads the metrics registry, a series (with its run summaries) or a chart
+- **THEN** only their runs' points and summaries aggregate, a metric living only in invisible runs answers the chart's 404, and run-level deltas never resolve an invisible previous run
+
+#### Scenario: A bounded snapshot export is a view
+- **WHEN** a bounded viewer exports fresh project state (GET …/snapshot)
+- **THEN** the case/run-derived sections (defects + links + scopes, mutes, tracker issues) ship only what the boundary admits, matching the gated list endpoints; the stored lanes (?stored, ?version) and ?store=1 refuse (403) — a bounded export is never a persisted, silently partial state version
+
+#### Scenario: Notification delivery is boundary-gated
+- **WHEN** the router delivers a run-scoped event to a subscription whose audience is a bounded user (or a group whose every bounded member is outside the boundary)
+- **THEN** the delivery skips with a notify.skipped audit row (reason visibility) instead of sending the payload; run-less events pass; resolution failures fail closed
+
+#### Scenario: The SSE boundary follows assignment changes
+- **WHEN** a boundary is granted, tightened or revoked while an SSE stream is connected
+- **THEN** the frame gate re-resolves within the standing-cache TTL window (no reconnect needed) and drops its per-run cache on every re-resolution, so tightening cannot keep serving cached runs; run-keyed frames with an empty project id pass through the same run-keyed check
+
+### Requirement: Saved-filter scoping and per-viewer favorites
+Saved filters SHALL be scoped personal (owner), group (members), or
+project (everyone); editors SHALL save personal filters only
+(enforced at write; group/project saves are maintainer+). The favorite
+flag SHALL be per viewer — favoriting a shared filter is a personal
+act stored in a per-viewer favorites table.
+
+#### Scenario: Editor cannot save a shared filter
+- **WHEN** an editor-role user saves a filter with group or project scope
+- **THEN** the write is refused; personal saves succeed
+
+#### Scenario: Read visibility follows the scope
+- **WHEN** a viewer lists a project's saved filters
+- **THEN** project filters appear for everyone, group filters for the group's members (and maintainers), personal filters for their owner only — pre-existing rows keep their project-wide visibility
+
+#### Scenario: Favoriting is a personal act
+- **WHEN** a viewer favorites a group or project filter
+- **THEN** only that viewer's list shows it as favorite; other viewers' flags are untouched
+
+#### Scenario: Invisible filters never leak
+- **WHEN** a viewer requests a foreign personal filter by id
+- **THEN** the response is a plain 404, indistinguishable from a missing filter
+
