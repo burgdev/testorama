@@ -119,6 +119,12 @@ type Server struct {
 	// (registerNotifyJob). [FLAGGED shared-wiring mount: 1 field + 2 calls]
 	notify *notifyPlane
 
+	// Hosted MCP endpoint (add-mcp-remote) — constructed and mounted in
+	// routesMCP (routes_mcp.go): the streamable-http transport over the
+	// shared tool assembly, gated by the auth-middleware probe at the
+	// mount. [FLAGGED shared-wiring mount: 1 field + 1 call]
+	mcp *mcpPlane
+
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
 }
@@ -173,6 +179,8 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		TTL:     cfg.ExportJobTTL,
 		MaxJobs: cfg.MaxExportJobs,
 	})
+	// every mode; the resolvers wire in routes() (routesQuery) and
+	// middleware_auth.go. [FLAGGED shared-wiring: 2 fields + 1 init line]
 	s.reports = reports.NewSynthesizer(d, st)
 	s.lv = live.New(d, live.Options{
 		PollInterval:     cfg.SSEPollInterval,
@@ -401,9 +409,10 @@ func (s *Server) routes() {
 	s.routesTus(m)
 	s.routesSnapshot(m)
 	s.routesRemoteImport(m)
-	s.routesPlugin(m) // add-plugin-system 2b [FLAGGED mount line]
-	s.routesUsers(m)  // add-user-management [FLAGGED mount line]
+	s.routesPlugin(m)     // add-plugin-system 2b [FLAGGED mount line]
+	s.routesUsers(m)      // add-user-management [FLAGGED mount line]
 	s.routesDashboards(m) // add-dashboards slice 1 [FLAGGED shared-wiring mount: 1 line]
+	s.routesMCP(m)        // add-mcp-remote slice 1 [FLAGGED mount line]
 }
 
 // storageScheme extracts the backend name for metric labels

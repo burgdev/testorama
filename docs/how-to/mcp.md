@@ -1,15 +1,19 @@
 # Connect LLM agents (MCP)
 
-`testo mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io)
-server over stdio: your coding agent (or any MCP client — Claude Desktop,
-Cursor, a homegrown bot) gets **typed tools** over Testorama's query, triage,
-report and metrics surfaces instead of parsing CLI text or raw HTTP.
+Testorama speaks the [Model Context Protocol](https://modelcontextprotocol.io)
+in two shapes, with the **same 12 tools + prompt** behind both:
 
-The MCP server is a thin wrapper over the public v1 REST API — it ships in
-the same static binary, talks HTTP to your server with the **same API key
-the CLI uses**, and returns the API's own JSON verbatim, so the
-[OpenAPI spec](../reference/index.md) doubles as the tool documentation.
-There is no second service to deploy: one binary, one key, one auth model.
+- **Hosted — `https://your-host/mcp`** (Streamable HTTP): agents configure
+  a URL and a token header. Nothing to install — the server itself is the
+  MCP endpoint, tools run in-process with the caller's credential.
+- **Local stdio — `testo mcp`**: the binary speaks JSON-RPC over
+  stdin/stdout as an MCP client's subprocess and talks HTTP to the server.
+
+Both are thin wrappers over the public v1 REST API and return the API's
+own JSON verbatim, so the [OpenAPI spec](../reference/index.md) doubles as
+the tool documentation. There is no second service to deploy: one binary,
+one key, one auth model — whichever credential the client sends (login
+session, PAT or API key), **the server's scope model decides per call**.
 
 ## What agents get
 
@@ -57,7 +61,101 @@ A viewer key that tries to mute sees the upstream 403 as a tool error —
 the agent can read the guidance ("ask an admin to extend the key's scopes")
 and tell the user, instead of half-acting.
 
-## Running the server
+## The hosted endpoint: `https://your-host/mcp`
+
+`testorama serve` mounts the MCP endpoint at **`/mcp`** (Streamable HTTP:
+POST carries JSON-RPC, responses stream as SSE, the handshake issues a
+`Mcp-Session-Id` header, `GET` opens the listening stream, `DELETE`
+terminates the session). Configure any MCP client with the URL plus a
+token header — **no binary, no subprocess, no local install** on the agent
+machine.
+
+Authentication is a plain `Authorization: Bearer …` header carrying the
+same credential you would use against the REST API — a login session
+token, a PAT (`tor_…` from *Profile → Personal access tokens*) or a
+project API key. The server's auth middleware resolves it **before the MCP
+handshake** (unauthenticated requests get the API's own `401` +
+`WWW-Authenticate` challenge), and every `tools/call` re-checks it
+in-process — so the [scope matrix](#the-scope-matrix) above applies per
+call, and revoking a token kills the next `/mcp` request, mid-session. No
+OAuth flow is involved; a plain PAT is enough.
+
+### pi
+
+```console
+$ pi mcp add testorama --url https://testorama.example.com/mcp \
+    --bearer-token-env-var TESTORAMA_API_KEY
+```
+
+or in `~/.pi/agent/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "testorama": {
+      "url": "https://testorama.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${TESTORAMA_API_KEY}" }
+    }
+  }
+}
+```
+
+### Claude Code
+
+```console
+$ claude mcp add --transport http testorama https://testorama.example.com/mcp \
+    --header "Authorization: Bearer tor_…"
+```
+
+### Cursor
+
+`.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "testorama": {
+      "url": "https://testorama.example.com/mcp",
+      "headers": { "Authorization": "Bearer tor_…" }
+    }
+  }
+}
+```
+
+### Session behavior and limits
+
+- **No default project on the hosted surface** — agents pass the `project`
+  argument per call (the stdio server's `--project` default has no
+  hosted equivalent; a server-wide default would be the wrong tenant's).
+- Sessions idle for **30 minutes** are swept; a client can terminate
+  cleanly with `DELETE /mcp` + the session id header. An open listening
+  `GET` stream whose session was swept lingers until the client closes
+  it — the session id is dead, so the next `POST` answers `404` honestly.
+- Rate limits stack: every `/mcp` request crosses the API's auth
+  middleware once (the mount's auth probe), and every `tools/call` a
+  second time (its in-process API round-trip). In default config the
+  binding cap is therefore the API's **pre-auth per-IP bucket —
+  120 requests/min per client IP** (≈60 of them sustained tool calls,
+  since each consumes two tokens); tool calls additionally land in the
+  API's own per-key buckets. The `/mcp` plane's own **240 requests/min
+  per session** bucket (keyed per client IP before the handshake) is the
+  backstop for deployments that raise or disable the pre-auth allowance,
+  not the limit you hit by default. Whichever bucket trips first answers
+  `429` + `Retry-After`.
+- **No cap on concurrent authenticated `GET` streams yet** (one listening
+  stream per held-open connection; recorded as a slice-2 note).
+- Behind a reverse proxy on **localhost**: keep the `Host` header loopback
+  (`localhost:port`) or serve over a non-loopback bind — the transport's
+  DNS-rebinding protection refuses loopback connections with non-loopback
+  `Host` headers (`403`). Forwarded `Authorization` headers work as-is;
+  front-auth/proxy-header setups behave exactly like the REST API's.
+
+> **Coming next (slice 2):** a delegated OAuth/OIDC login for MCP clients
+> — built-in authorize endpoint plus external issuers, Zitadel-compatible
+> by configuration — composing with the plain Bearer auth above, never
+> replacing it.
+
+## Running the stdio server locally
 
 ```console
 $ testorama mcp --api-url http://127.0.0.1:8080 --project demo

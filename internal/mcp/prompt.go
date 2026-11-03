@@ -271,7 +271,7 @@ func (e *env) analysisPacket(ctx context.Context, project, testRunID, focus stri
 		cq := url.Values{}
 		cq.Set("filter", "id=="+rsqlValue(r.CaseID))
 		cq.Set("limit", "5")
-		if err := e.cl.Call(ctx, "GET", e.pathOf(project, "/testcases", cq), "", nil, &cl, nil); err != nil || len(cl.Data) == 0 {
+		if err := e.client(ctx).Call(ctx, "GET", e.pathOf(project, "/testcases", cq), "", nil, &cl, nil); err != nil || len(cl.Data) == 0 {
 			continue // case summary is enrichment; history works without it
 		}
 		hist, err := e.get(ctx, e.pathOf(project, "/testcases/"+url.PathEscape(r.CaseID)+"/results", hq))

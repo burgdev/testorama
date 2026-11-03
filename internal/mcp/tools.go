@@ -31,13 +31,29 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
+var _ = apiclient.New // stdio env binds *apiclient.Client (satisfies apiClient)
+
 // env carries one tool family's connection state — the MCP-side mirror of
 // cmd/testorama's testoEnv (connection flags → client), with the default
-// project resolved once and overridable per call.
+// project resolved once and overridable per call. The API client binding
+// is transport-shaped (add-mcp-remote): stdio pins ONE client at process
+// start; the hosted /mcp endpoint resolves it PER CALL from the request
+// context so the /mcp caller's credential rides every request.
 type env struct {
-	cl          *apiclient.Client
-	project     string // default project (flag/env); "" = every call must pass one
+	cl          apiClient                           // stdio: the fixed connection surface
+	perCall     func(ctx context.Context) apiClient // hosted: the /mcp caller per request (nil = stdio)
+	project     string                              // default project (flag/env); "" = every call must pass one
 	scanTimeout time.Duration
+}
+
+// client resolves the API client for one tool/prompt call. Scope
+// enforcement stays in the server's auth middleware either way — this
+// only decides WHOSE credential the call carries.
+func (e *env) client(ctx context.Context) apiClient {
+	if e.perCall != nil {
+		return e.perCall(ctx)
+	}
+	return e.cl
 }
 
 // pathOf builds /api/v1/projects/{project}/<suffix> with query params.
@@ -51,7 +67,7 @@ func (e *env) pathOf(project, suffix string, q url.Values) string {
 
 // get fetches path and returns the API's JSON document verbatim.
 func (e *env) get(ctx context.Context, path string) ([]byte, error) {
-	return e.cl.CallRaw(ctx, "GET", path, "", nil, nil)
+	return e.client(ctx).CallRaw(ctx, "GET", path, "", nil, nil)
 }
 
 // projectOf resolves the per-call project argument against the default,
@@ -208,7 +224,7 @@ func (e *env) resolveCase(ctx context.Context, project, name string) (caseSummar
 		q := url.Values{}
 		q.Set("filter", field+"=="+rsqlValue(name))
 		q.Set("limit", "5")
-		if err := e.cl.Call(ctx, "GET", e.pathOf(project, "/testcases", q), "", nil, &list, nil); err != nil {
+		if err := e.client(ctx).Call(ctx, "GET", e.pathOf(project, "/testcases", q), "", nil, &list, nil); err != nil {
 			return caseSummary{}, err
 		}
 		if len(list.Data) == 1 {
@@ -562,7 +578,7 @@ func registerTriageTools(s *server.MCPServer, e *env) {
 		if err != nil {
 			return mcp.NewToolResultErrorf("mute_case: encode body: %v", err), nil
 		}
-		data, err := e.cl.CallRaw(ctx, "POST", e.pathOf(project, "/mutes", nil),
+		data, err := e.client(ctx).CallRaw(ctx, "POST", e.pathOf(project, "/mutes", nil),
 			"application/json", strings.NewReader(string(raw)), nil)
 		if err != nil {
 			return apiErrResult("mute_case", err), nil
@@ -593,12 +609,12 @@ func registerTriageTools(s *server.MCPServer, e *env) {
 		q := url.Values{}
 		q.Set("case", c.ID)
 		var active muteList
-		if err := e.cl.Call(ctx, "GET", e.pathOf(project, "/mutes", q), "", nil, &active, nil); err != nil {
+		if err := e.client(ctx).Call(ctx, "GET", e.pathOf(project, "/mutes", q), "", nil, &active, nil); err != nil {
 			return apiErrResult("unmute_case", err), nil
 		}
 		ids := make([]string, 0, len(active.Data))
 		for _, m := range active.Data {
-			if err := e.cl.Call(ctx, "DELETE", e.pathOf(project, "/mutes/"+url.PathEscape(m.ID), nil),
+			if err := e.client(ctx).Call(ctx, "DELETE", e.pathOf(project, "/mutes/"+url.PathEscape(m.ID), nil),
 				"", nil, nil, nil); err != nil {
 				return apiErrResult("unmute_case (lift "+m.ID+")", err), nil
 			}
@@ -636,7 +652,7 @@ func registerTriageTools(s *server.MCPServer, e *env) {
 			if err != nil {
 				return mcp.NewToolResultErrorf("%s: encode body: %v", name, err), nil
 			}
-			data, err := e.cl.CallRaw(ctx, "POST",
+			data, err := e.client(ctx).CallRaw(ctx, "POST",
 				e.pathOf(project, "/triage/queue/"+url.PathEscape(id)+"/"+verb, nil),
 				"application/json", strings.NewReader(string(raw)), nil)
 			if err != nil {

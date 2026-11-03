@@ -63,6 +63,18 @@ once issued, client IP before the handshake — the scrape/login discipline.
 Each tools/call additionally consumes the API's own per-key/per-IP buckets
 in-process, so the data plane keeps its existing caps.
 
+**Effective rate (post-review truthing):** in default config the plane
+bucket is NOT the binding cap — every `/mcp` request crosses the auth
+middleware once (the probe) and every tools/call a second time (its
+in-process round-trip), so the pre-auth per-IP bucket
+(`auth.DefaultIPPerMin`, 120/min) trips first: sustained ceiling ≈60
+tool-calls/min/IP. The plane bucket binds only where the pre-auth
+allowance is raised or disabled. **Slice-2 option (recorded, not taken):**
+lift the pre-auth allowance for `/mcp` (e.g. exempt the probe or budget
+it separately) if agents genuinely need >60 sustained tool-calls/min/IP;
+the doc fix was chosen instead — the honest numbers are cheaper than a
+new bypass surface.
+
 ## D6 — Reverse proxies and DNS-rebinding protection
 
 The transport keeps mcp-go's default loopback DNS-rebinding protection
@@ -79,3 +91,16 @@ the 401 gate (D1) already refuses them.
 - The `selfClient` and the mount's probe are credential-agnostic — external
   OIDC tokens (validated via JWKS → mapped principals) would flow through
   the same seams; only the middleware's resolution grows a branch.
+
+### Slice-2 / upstream notes (recorded at slice-1 review)
+
+- **mcp-go v1.5.0 `InsecureStatefulSessionIdManager.terminated`** is a
+  `sync.Map` that only ever gains entries (one per terminated session id,
+  never evicted) — unbounded growth over process lifetime, library-level.
+  Harmless at slice-1 scale; revisit upstream or wrap with an evicting
+  `SessionIdManager` if session churn gets large.
+- **Idle listening GET streams linger:** the 30-min idle sweep terminates
+  the session server-side, but an already-open `GET` SSE stream stays open
+  until the client closes it (the next `POST` 404s honestly). No cap on
+  concurrent authenticated `GET` streams either — both are slice-2
+  hardening candidates.

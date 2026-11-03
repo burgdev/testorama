@@ -51,20 +51,12 @@ func FromEnv() Config {
 // every tool from the inventory, the failure-analysis prompt. The returned
 // server is ready for server.ServeStdio.
 func New(cfg Config) *server.MCPServer {
-	s := server.NewMCPServer(
-		"testorama",
-		version.String(),
-		server.WithToolCapabilities(false), // listChanged: the inventory is static per build
-		server.WithPromptCapabilities(false),
-		server.WithRecovery(),
-	)
 	e := &env{
 		cl:          apiclient.New(cfg.APIURL, cfg.APIKey, cfg.Timeout),
 		project:     cfg.Project,
 		scanTimeout: cfg.Timeout,
 	}
-	registerTools(s, e)
-	registerFailureAnalysisPrompt(s, e)
+	s := assemble(e)
 	slog.Info("mcp server ready",
 		"api_url", cfg.APIURL,
 		"project", cfg.Project,
@@ -72,6 +64,24 @@ func New(cfg Config) *server.MCPServer {
 		"tools", len(ToolInventory),
 		"prompts", 1, // failure-analysis
 	)
+	return s
+}
+
+// assemble registers capabilities, tools and the prompt against one env —
+// the transport-agnostic core BOTH transports share (add-mcp-remote):
+// stdio pins the env's client at process start; the hosted endpoint
+// resolves the caller per request. Protocol framing (stdio lines vs
+// Streamable HTTP) stays entirely with the transport wrappers.
+func assemble(e *env) *server.MCPServer {
+	s := server.NewMCPServer(
+		"testorama",
+		version.String(),
+		server.WithToolCapabilities(false), // listChanged: the inventory is static per build
+		server.WithPromptCapabilities(false),
+		server.WithRecovery(),
+	)
+	registerTools(s, e)
+	registerFailureAnalysisPrompt(s, e)
 	return s
 }
 
