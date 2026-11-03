@@ -314,7 +314,8 @@ _demo-serve:
         echo "demo: server already running (pid $(cat .demo/serve.pid)) at {{demo_base}}"; \
         exit 0; \
     fi
-    @go build -o .demo/testorama ./cmd/testorama
+    @go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" \
+        -o .demo/testorama ./cmd/testorama
     @echo "demo: starting server at {{demo_base}} — auth=none (loopback only), sqlite+fs under .demo/, log .demo/serve.log"
     @(TESTORAMA_ADDR=${DEMO_ADDR:-127.0.0.1:{{demo_port}}} \
         TESTORAMA_DB=sqlite://.demo/testorama.db \
