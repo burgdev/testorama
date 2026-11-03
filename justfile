@@ -85,20 +85,20 @@ docs what="" *rest:
         *) echo "usage: just docs [serve [port]|build|changelogs|schemas]" >&2; exit 2 ;;
     esac
 
-# Demo tour: just demo [serve|tests|live|all|clean] (default all)
+# Demo tour: just demo [serve|tests|live|all|clean] [runs=N] (default all, one run)
 [group('demo')]
-demo what="":
+demo what="" runs="1":
     #!/usr/bin/env bash
     case "{{what}}" in
-        ""|all)   exec just _demo-all ;;
+        ""|all)   exec just _demo-all {{runs}} ;;
         serve)    exec just _demo-serve ;;
         tests)    exec just _demo-tests ;;
-        live)     exec just _demo-live ;;
+        live)     exec just _demo-live {{runs}} ;;
         clean)    exec just _demo-clean ;;
         stop)     exec just _demo-stop ;;
         restart)  exec just _demo-restart ;;
         rebuild)  exec just _demo-rebuild ;;
-        *) echo "usage: just demo [serve|tests|live|all|stop|restart|rebuild|clean]" >&2; exit 2 ;;
+        *) echo "usage: just demo [serve|tests|live|all|stop|restart|rebuild|clean] [runs=N]" >&2; exit 2 ;;
     esac
 
 # The menu: every recipe, grouped. This is what a cold contributor reads.
@@ -334,39 +334,44 @@ _demo-serve:
 _demo-tests:
     @cd examples/python && uv sync && uv run pytest
 
-# Live lane: agent watches the results dir while pytest runs (batches upload
-# as they land), then the agent flushes + finishes the test run. Leaves the
-# server running so the report viewer stays browsable.
+# Live lane, N cycles: each pytest run is its OWN test run (fresh ref +
+# fresh watcher per cycle) — `runs=3` yields three history entries. SSE
+# runs once across all cycles. DEMO_SEED, when unset, varies per cycle
+# (2+cycle: cycle 1 = seed 3, the old deterministic default) so larger
+# histories are deterministic yet varied. The agent.log holds the LAST
+# cycle (what _demo-all's counter check inspects).
 [group('demo')]
-_demo-live: _demo-serve
-    @if [ -f .demo/agent.pid ] && kill -0 $(cat .demo/agent.pid) 2>/dev/null; then \
-        echo "demo: stopping stale watcher (pid $(cat .demo/agent.pid)) from a previous run"; \
-        kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true; \
-        for i in $(seq 1 40); do kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; sleep 0.25; done; \
+_demo-live runs="1": _demo-serve
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -f .demo/agent.pid ] && kill -0 $(cat .demo/agent.pid) 2>/dev/null; then
+        echo "demo: stopping stale watcher (pid $(cat .demo/agent.pid)) from a previous run"
+        kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
+        for i in $(seq 1 40); do kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; sleep 0.25; done
     fi
-    @echo "demo: fresh results dir + deps"
-    @rm -rf examples/python/.allure-results && mkdir -p examples/python/.allure-results
-    @cd examples/python && uv sync
-    @echo "${DEMO_TESTRUN_REF:-demo-$(date +%Y%m%d%H%M%S)}" > .demo/testrun-ref
-    @./.demo/testorama watch --api-url {{demo_base}} --project demo \
-        --testrun-ref $(cat .demo/testrun-ref) --title "Python demo suite" \
-        --results-dir examples/python/.allure-results > .demo/agent.log 2>&1 \
-        & echo $! > .demo/agent.pid
-    @echo "demo: agent live (pid $(cat .demo/agent.pid)) watching examples/python/.allure-results — log .demo/agent.log"
-    @curl -sN --max-time 300 {{demo_base}}/api/v1/events > .demo/sse.log 2>&1 & echo $! > .demo/sse.pid
-    @cd examples/python && DEMO_SEED="${DEMO_SEED:-3}" uv run pytest || echo "demo: pytest reported failures (the demo suite ships them on purpose)"
-    @echo "demo: letting the watcher batch-upload everything (settle 0.3s + debounce 0.5s + rerun delay)…"
-    @sleep 3
-    @kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
-    @echo "demo: sent SIGTERM — agent flushing tail + finishing the test run (graceful shutdown path)"
-    @for i in $(seq 1 120); do \
-        kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; \
-        sleep 0.25; \
-    done
-    @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
-        state=$(curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID); \
-        echo "demo: test run $LID → $(echo "$state" | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["lifecycle"], d.get("verdict",""))')"; \
+    echo "demo: fresh results dir + deps"
+    rm -rf examples/python/.allure-results && mkdir -p examples/python/.allure-results
+    (cd examples/python && uv sync)
+    curl -sN --max-time 300 {{demo_base}}/api/v1/events > .demo/sse.log 2>&1 & echo $! > .demo/sse.pid
+    for cycle in $(seq 1 {{runs}}); do
+        echo "demo: cycle $cycle/{{runs}} — own testrun ref + watcher"
+        echo "${DEMO_TESTRUN_REF:-demo-$(date +%Y%m%d%H%M%S)}-$cycle" > .demo/testrun-ref
+        ./.demo/testorama watch --api-url {{demo_base}} --project demo \
+            --testrun-ref $(cat .demo/testrun-ref) --title "Python demo suite #$cycle" \
+            --results-dir examples/python/.allure-results > .demo/agent.log 2>&1 \
+            & echo $! > .demo/agent.pid
+        (cd examples/python && DEMO_SEED="${DEMO_SEED:-$((2+cycle))}" uv run pytest) || echo "demo: pytest reported failures (the demo suite ships them on purpose)"
+        echo "demo: letting the watcher batch-upload everything (settle 0.3s + debounce 0.5s + rerun delay)…"
+        sleep 3
+        kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
+        for i in $(seq 1 120); do kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; sleep 0.25; done
+        LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2)
+        state=$(curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID) || state=""
+        if [ -n "$state" ]; then
+            echo "demo: cycle $cycle test run $LID → $(echo "$state" | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["lifecycle"], d.get("verdict",""))')"
+        fi
         echo "demo: report viewer → {{demo_base}}/testruns/$LID/report/"
+    done
 
 # Full tour: live run + SSE evidence + counter check + viewer URL.
 # Expected: passed=9 failed=2 broken=1 skipped=1 total=13 (+flaky=1 when the
@@ -374,7 +379,7 @@ _demo-live: _demo-serve
 # so the default run is deterministic). pytest prints "3 failed" = these
 # failed+broken; allure-pytest separates the vocabularies.
 [group('demo')]
-_demo-all: _demo-live
+_demo-all runs="1": (_demo-live "{{runs}}")
     @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
         curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID \
         | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; c=d["counters"]; print("demo: counters  passed=%d failed=%d broken=%d skipped=%d flaky=%d total=%d (verdict: %s)" % (c["passed"],c["failed"],c["broken"],c["skipped"],c["flaky"],c["total"],d.get("verdict","?")))'
