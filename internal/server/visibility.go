@@ -53,11 +53,24 @@ type standingCache struct {
 	entries map[string]*standingEntry
 }
 
+// sharedStanding returns the server-wide standing cache (lazily built:
+// hand-built bare structs — routes() never ran — stay allocation-free).
+// ONE cache backs every consumer of per-user boundaries: the query and
+// triage standing resolvers AND the virtual resolver's per-member
+// boundary reads — one entry per user per TTL window no matter which
+// seam asks.
+func (s *Server) sharedStanding() *standingCache {
+	if s.standing == nil {
+		s.standing = &standingCache{entries: map[string]*standingEntry{}}
+	}
+	return s.standing
+}
+
 // standingResolver builds the per-request boundary resolver handed to
-// the query and triage services. The closure owns its cache — no Server
-// state (hand-built test servers stay untouched).
+// the query and triage services. It reads the SHARED server-wide cache
+// (sharedStanding) — the virtual resolver rides the same entries.
 func (s *Server) standingResolver() query.StandingResolver {
-	c := &standingCache{entries: map[string]*standingEntry{}}
+	c := s.sharedStanding()
 	return func(ctx context.Context, project string) (*query.Visibility, error) {
 		p := auth.PrincipalFromContext(ctx)
 		if p == nil || p.Kind != auth.KindUser || p.GlobalAdmin {
