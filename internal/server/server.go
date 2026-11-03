@@ -403,6 +403,7 @@ func (s *Server) routes() {
 	s.routesRemoteImport(m)
 	s.routesPlugin(m) // add-plugin-system 2b [FLAGGED mount line]
 	s.routesUsers(m)  // add-user-management [FLAGGED mount line]
+	s.routesDashboards(m) // add-dashboards slice 1 [FLAGGED shared-wiring mount: 1 line]
 }
 
 // storageScheme extracts the backend name for metric labels

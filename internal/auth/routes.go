@@ -194,6 +194,20 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPut, Scope{"filters", "write"}, KindProject, proj("filters", "{fid}")),
 		spSegs(http.MethodDelete, Scope{"filters", "write"}, KindProject, proj("filters", "{fid}")),
 
+		// custom dashboards (openspec add-dashboards, slice 1): reads ride
+		// read:* (viewer); writes carry dashboards:write (the editor bundle,
+		// same lane as filters:write — personal dashboards for everyone who
+		// can save a filter; project dashboards are maintainer-gated at the
+		// service seam). The widget-data plane is a READ surface (POST body,
+		// batched queries).
+		spSegs(http.MethodGet, Scope{"dashboards", "read"}, KindProject, proj("dashboards")),
+		spSegs(http.MethodPost, Scope{"dashboards", "write"}, KindProject, proj("dashboards")),
+		spSegs(http.MethodGet, Scope{"dashboards", "read"}, KindProject, proj("dashboards", "templates")),
+		spSegs(http.MethodPost, Scope{"dashboards", "read"}, KindProject, proj("dashboards", "data")),
+		spSegs(http.MethodGet, Scope{"dashboards", "read"}, KindProject, proj("dashboards", "{id}")),
+		spSegs(http.MethodPut, Scope{"dashboards", "write"}, KindProject, proj("dashboards", "{id}")),
+		spSegs(http.MethodDelete, Scope{"dashboards", "write"}, KindProject, proj("dashboards", "{id}")),
+
 		// project settings plane (add-project-properties): the surface the
 		// requirements config started, generalized — project KV properties,
 		// the label-kind registry, filter groups, project template vars,

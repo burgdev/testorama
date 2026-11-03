@@ -143,6 +143,20 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/filters/{id}", Summary: "Get one saved filter", Tags: query, RespRef: "SavedFilter"},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/filters/{id}", Summary: "Update a saved filter (partial merge)", Tags: query, BodyRef: "FilterBody", RespRef: "SavedFilter"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/filters/{id}", Summary: "Delete a saved filter", Tags: query, NoBody: true, Status: 204},
+
+		// custom dashboards (openspec add-dashboards, slice 1): scoped
+		// JSON-doc CRUD (project = maintainer-curated, personal = owner),
+		// read-only default templates, and the ONE batched widget-data
+		// surface (verdict-trend / counts-bar / verdict-pie / metric-line /
+		// quality-stack / kpi — every query composed with the caller's
+		// standing filter).
+		{Method: "GET", Path: "/api/v1/projects/{project}/dashboards", Summary: "List dashboards (project dashboards + the caller's personal ones)", Tags: query, RespRef: "DashboardList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/dashboards", Summary: "Create a dashboard (scope project needs maintainer; personal is the caller's own)", Tags: query, BodyRef: "DashboardBody", RespRef: "Dashboard", Status: 201},
+		{Method: "GET", Path: "/api/v1/projects/{project}/dashboards/templates", Summary: "The default templates (Last test runs / Trends / Quality) — read-only code constants, save-as creates a personal copy", Tags: query, RespRef: "DashboardTemplates"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/dashboards/{id}", Summary: "Read one dashboard (a personal dashboard of another user is a 404)", Tags: query, RespRef: "Dashboard"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/dashboards/{id}", Summary: "Update a dashboard (full doc replace; re-scoping needs maintainer; personal = owner edits)", Tags: query, BodyRef: "DashboardUpdate", RespRef: "Dashboard"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/dashboards/{id}", Summary: "Delete a dashboard (owner / maintainer per scope)", Tags: query, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/dashboards/data", Summary: "Batched widget-data queries (≤16): every widget type's chart data through one surface — verdict-trend, counts-bar (registry key or label kind), verdict-pie (latest run), metric-line (metric series), quality-stack, kpi; widget RSQL ANDs with the caller's standing filter; visibility failures fail the whole request closed", Tags: query, BodyRef: "WidgetDataBody", RespRef: "WidgetData"},
 		{Method: "GET", Path: "/api/v1/exports/{id}", Summary: "Async export job status", Tags: query, RespRef: "ExportJob"},
 		{Method: "GET", Path: "/api/v1/exports/{id}/download", Summary: "Download a finished export (CSV)", Tags: query, CSV: true},
 
@@ -917,6 +931,64 @@ func buildSchemas() map[string]any {
 			"createdAt": num(""), "updatedAt": num(""),
 		}),
 		"FilterList": obj("", map[string]any{"data": arr(ref("SavedFilter"))}),
+		"DashboardBody": obj("Create a dashboard", map[string]any{
+			"name":     str("dashboard name (1-128 chars; mirrored into the doc)"),
+			"scope":    str("project | personal (default personal; project needs the maintainer role)"),
+			"position": num("menu order within the scope"),
+			"doc":      ref("DashboardDoc"),
+		}, "name", "doc"),
+		"DashboardUpdate": obj("Update a dashboard (present fields replace; re-scoping needs maintainer)", map[string]any{
+			"name": str(""), "scope": str("project | personal"), "position": num(""), "doc": ref("DashboardDoc"),
+		}),
+		"DashboardDoc": obj("The stored JSON document — a grid of registered widgets (Grafana-model; gridPos on a 12-column grid)", map[string]any{
+			"version": num("document version (currently 1)"),
+			"name":    str("mirrored from the dashboard row at save time"),
+			"widgets": arr(obj("", map[string]any{
+				"id":      str("widget id (unique within the doc)"),
+				"type":    str("verdict-trend | counts-bar | verdict-pie | metric-line | quality-stack | kpi"),
+				"title":   str("display title"),
+				"gridPos": obj("12-column grid cell", map[string]any{"x": num("0-11"), "y": num(">= 0"), "w": num("1-12"), "h": num("1-24")}, "x", "y", "w", "h"),
+				"query": obj("the guided config", map[string]any{
+					"source":  str("runs | results | metric (defaults per type)"),
+					"filters": str("RSQL over the testRun grammar — validated at save; ANDs with the caller's standing filter at read"),
+					"groupBy": str("counts-bar: a registry key (runs) or label kind (results); metric-line: series group key"),
+					"metric":  str("metric-line: the metric name; kpi: pass_rate|new_fails|known_fails|flaky|total|passed|failed"),
+					"dims":    obj("metric-line dimension filters", map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}),
+					"window":  obj("", map[string]any{"from": num("epoch ms, run start lower bound"), "to": num("epoch ms, upper bound"), "limit": num("runs (trends, default 30), buckets (counts-bar, default 20) or points (metric-line)")}),
+				}),
+				"option": obj("raw ECharts option override — merged client-side over the generated chart (advanced lane; opaque JSON, ≤16 KB)", nil),
+			}, "id", "type", "gridPos", "query")),
+		}, "version", "name", "widgets"),
+		"Dashboard": obj("", map[string]any{
+			"id": str(""), "projectId": str(""), "name": str(""),
+			"scope": str("project | personal"), "owner": str("the creating actor (user:<id> | key:<id>)"),
+			"position": num(""), "doc": ref("DashboardDoc"),
+			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"),
+		}),
+		"DashboardList": obj("", map[string]any{"data": arr(ref("Dashboard"))}),
+		"DashboardTemplates": obj("", map[string]any{"data": arr(obj("", map[string]any{
+			"key": str("last-test-runs | trends | quality"), "name": str(""), "description": str(""), "doc": ref("DashboardDoc"),
+		}))}),
+		"WidgetDataBody": obj("Batched widget queries (≤16)", map[string]any{
+			"queries": arr(obj("", map[string]any{
+				"ref":   str("alignment key echoed in the results"),
+				"type":  str("verdict-trend | counts-bar | verdict-pie | metric-line | quality-stack | kpi"),
+				"query": ref("WidgetQuery"),
+			}, "type", "query")),
+		}, "queries"),
+		"WidgetQuery": obj("", map[string]any{
+			"source": str("runs | results | metric"), "filters": str("RSQL over the testRun grammar"),
+			"groupBy": str(""), "metric": str(""),
+			"dims":   obj("", map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}),
+			"window": obj("", map[string]any{"from": num(""), "to": num(""), "limit": num("")}),
+		}),
+		"WidgetData": obj("Per-query outcomes aligned on ref — a bad query answers its own error, never fails the batch; visibility failures fail the whole request", map[string]any{
+			"data": obj("", map[string]any{"results": arr(obj("", map[string]any{
+				"ref": str(""), "type": str(""),
+				"data":  obj("type- and source-specific chart payload (points / buckets / latest-run / kpi / metric series)", nil),
+				"error": obj("", map[string]any{"code": str("400-class machine code"), "message": str("")}),
+			}))}),
+		}),
 		"SettingEntryList": obj("", map[string]any{"data": arr(obj("", map[string]any{
 			"key": str(""), "value": map[string]any{"type": "object", "description": "JSON value"},
 			"updatedAt": num(""), "updatedBy": str(""),

@@ -39,6 +39,7 @@ nav = [
     { "Run the demo suite" = "how-to/demo.md" },
     { "Test Testorama with itself (dogfood)" = "how-to/dogfood.md" },
     { "Collect metric history" = "how-to/metrics.md" },
+    { "Build custom dashboards" = "how-to/dashboards.md" },
     { "Read reports in the UI" = "how-to/reports-ui.md" },
     { "Query the results tree and report URLs" = "how-to/results-tree.md" },
     { "Report styles" = "how-to/report-styles.md" },

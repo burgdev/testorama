@@ -196,7 +196,7 @@ func ValidProjectRole(role string) bool {
 func ProjectRoleScopes(role string) ([]string, bool) {
 	viewer := []string{"read:*"}
 	editor := append(append([]string{}, viewer...),
-		"defects:write", "triage:write", "mutes:write", "filters:write", "requirements:write")
+		"defects:write", "triage:write", "mutes:write", "filters:write", "requirements:write", "dashboards:write")
 	maintainer := append(append([]string{}, editor...),
 		"project-settings:write", "imports:write", "tracker:write")
 	switch role {
@@ -231,7 +231,7 @@ func BypassesStandingFilters(role string) bool {
 // scope sets for API keys) to its normative scope set.
 func RoleScopes(role string) ([]string, bool) {
 	triager := append([]string{"read:*"}, "defects:write", "triage:write", "mutes:write")
-	editor := append(append([]string{}, triager...), "testruns:write", "filters:write", "reruns:write")
+	editor := append(append([]string{}, triager...), "testruns:write", "filters:write", "reruns:write", "dashboards:write")
 	switch role {
 	case RoleViewer:
 		return []string{"read:*"}, true

@@ -576,6 +576,276 @@
         },
         "type": "object"
       },
+      "Dashboard": {
+        "description": "",
+        "properties": {
+          "createdAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "doc": {
+            "$ref": "#/components/schemas/DashboardDoc"
+          },
+          "id": {
+            "description": "",
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "owner": {
+            "description": "the creating actor (user:\u003cid\u003e | key:\u003cid\u003e)",
+            "type": "string"
+          },
+          "position": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "projectId": {
+            "description": "",
+            "type": "string"
+          },
+          "scope": {
+            "description": "project | personal",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DashboardBody": {
+        "description": "Create a dashboard",
+        "properties": {
+          "doc": {
+            "$ref": "#/components/schemas/DashboardDoc"
+          },
+          "name": {
+            "description": "dashboard name (1-128 chars; mirrored into the doc)",
+            "type": "string"
+          },
+          "position": {
+            "description": "menu order within the scope",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "description": "project | personal (default personal; project needs the maintainer role)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "doc"
+        ],
+        "type": "object"
+      },
+      "DashboardDoc": {
+        "description": "The stored JSON document — a grid of registered widgets (Grafana-model; gridPos on a 12-column grid)",
+        "properties": {
+          "name": {
+            "description": "mirrored from the dashboard row at save time",
+            "type": "string"
+          },
+          "version": {
+            "description": "document version (currently 1)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "widgets": {
+            "items": {
+              "description": "",
+              "properties": {
+                "gridPos": {
+                  "description": "12-column grid cell",
+                  "properties": {
+                    "h": {
+                      "description": "1-24",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "w": {
+                      "description": "1-12",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "x": {
+                      "description": "0-11",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "y": {
+                      "description": "\u003e= 0",
+                      "format": "int64",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "w",
+                    "h"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "description": "widget id (unique within the doc)",
+                  "type": "string"
+                },
+                "option": {
+                  "description": "raw ECharts option override — merged client-side over the generated chart (advanced lane; opaque JSON, ≤16 KB)",
+                  "type": "object"
+                },
+                "query": {
+                  "description": "the guided config",
+                  "properties": {
+                    "dims": {
+                      "description": "metric-line dimension filters",
+                      "properties": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "type": "object"
+                      },
+                      "type": "object"
+                    },
+                    "filters": {
+                      "description": "RSQL over the testRun grammar — validated at save; ANDs with the caller's standing filter at read",
+                      "type": "string"
+                    },
+                    "groupBy": {
+                      "description": "counts-bar: a registry key (runs) or label kind (results); metric-line: series group key",
+                      "type": "string"
+                    },
+                    "metric": {
+                      "description": "metric-line: the metric name; kpi: pass_rate|new_fails|known_fails|flaky|total|passed|failed",
+                      "type": "string"
+                    },
+                    "source": {
+                      "description": "runs | results | metric (defaults per type)",
+                      "type": "string"
+                    },
+                    "window": {
+                      "description": "",
+                      "properties": {
+                        "from": {
+                          "description": "epoch ms, run start lower bound",
+                          "format": "int64",
+                          "type": "integer"
+                        },
+                        "limit": {
+                          "description": "runs (trends, default 30), buckets (counts-bar, default 20) or points (metric-line)",
+                          "format": "int64",
+                          "type": "integer"
+                        },
+                        "to": {
+                          "description": "epoch ms, upper bound",
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "title": {
+                  "description": "display title",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "verdict-trend | counts-bar | verdict-pie | metric-line | quality-stack | kpi",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "gridPos",
+                "query"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "version",
+          "name",
+          "widgets"
+        ],
+        "type": "object"
+      },
+      "DashboardList": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Dashboard"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DashboardTemplates": {
+        "description": "",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "description": {
+                  "description": "",
+                  "type": "string"
+                },
+                "doc": {
+                  "$ref": "#/components/schemas/DashboardDoc"
+                },
+                "key": {
+                  "description": "last-test-runs | trends | quality",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DashboardUpdate": {
+        "description": "Update a dashboard (present fields replace; re-scoping needs maintainer)",
+        "properties": {
+          "doc": {
+            "$ref": "#/components/schemas/DashboardDoc"
+          },
+          "name": {
+            "description": "",
+            "type": "string"
+          },
+          "position": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "description": "project | personal",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "DefectBulk": {
         "description": "Bulk defect action",
         "properties": {
@@ -5701,6 +5971,139 @@
           "vars"
         ],
         "type": "object"
+      },
+      "WidgetData": {
+        "description": "Per-query outcomes aligned on ref — a bad query answers its own error, never fails the batch; visibility failures fail the whole request",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "results": {
+                "items": {
+                  "description": "",
+                  "properties": {
+                    "data": {
+                      "description": "type- and source-specific chart payload (points / buckets / latest-run / kpi / metric series)",
+                      "type": "object"
+                    },
+                    "error": {
+                      "description": "",
+                      "properties": {
+                        "code": {
+                          "description": "400-class machine code",
+                          "type": "string"
+                        },
+                        "message": {
+                          "description": "",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "ref": {
+                      "description": "",
+                      "type": "string"
+                    },
+                    "type": {
+                      "description": "",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "WidgetDataBody": {
+        "description": "Batched widget queries (≤16)",
+        "properties": {
+          "queries": {
+            "items": {
+              "description": "",
+              "properties": {
+                "query": {
+                  "$ref": "#/components/schemas/WidgetQuery"
+                },
+                "ref": {
+                  "description": "alignment key echoed in the results",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "verdict-trend | counts-bar | verdict-pie | metric-line | quality-stack | kpi",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "query"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "queries"
+        ],
+        "type": "object"
+      },
+      "WidgetQuery": {
+        "description": "",
+        "properties": {
+          "dims": {
+            "description": "",
+            "properties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "filters": {
+            "description": "RSQL over the testRun grammar",
+            "type": "string"
+          },
+          "groupBy": {
+            "description": "",
+            "type": "string"
+          },
+          "metric": {
+            "description": "",
+            "type": "string"
+          },
+          "source": {
+            "description": "runs | results | metric",
+            "type": "string"
+          },
+          "window": {
+            "description": "",
+            "properties": {
+              "from": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "limit": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "to": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
       }
     }
   },
@@ -8982,6 +9385,357 @@
         "summary": "Delete a project template variable (renders fall back to the global scope)",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/dashboards": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "List dashboards (project dashboards + the caller's personal ones)",
+        "tags": [
+          "query"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a dashboard (scope project needs maintainer; personal is the caller's own)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/dashboards/data": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetDataBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetData"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Batched widget-data queries (≤16): every widget type's chart data through one surface — verdict-trend, counts-bar (registry key or label kind), verdict-pie (latest run), metric-line (metric series), quality-stack, kpi; widget RSQL ANDs with the caller's standing filter; visibility failures fail the whole request closed",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/dashboards/templates": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardTemplates"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "The default templates (Last test runs / Trends / Quality) — read-only code constants, save-as creates a personal copy",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/dashboards/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a dashboard (owner / maintainer per scope)",
+        "tags": [
+          "query"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Read one dashboard (a personal dashboard of another user is a 404)",
+        "tags": [
+          "query"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Update a dashboard (full doc replace; re-scoping needs maintainer; personal = owner edits)",
+        "tags": [
+          "query"
         ]
       }
     },
