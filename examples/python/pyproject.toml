@@ -4,17 +4,16 @@ version = "0.1.0"
 description = "Testorama demo: pytest + allure-pytest suite exercising every result status, retries, and attachment types"
 requires-python = ">=3.10"
 dependencies = [
-    "pytest>=8.0",
-    "allure-pytest>=2.13.5",
-    "pytest-rerunfailures>=14.0",
+  "pytest>=8.0",
+  "allure-pytest>=2.13.5",
+  "pytest-rerunfailures>=14.0",
 ]
 
 [tool.pytest.ini_options]
 # Results land in examples/python/.allure-results (gitignored) — the dir
 # `testorama agent --results-dir` watches in the demo (docs/how-to/demo.md).
-# --clean-alluredir: pytest wipes the dir at session start (adapter-native,
-# not the wrapper), so each session ships ONLY its own results — cross-session
-# stale files never re-upload, and the conftest's retry-ordering hook only
-# ever sees this session's attempts (its design intent).
-addopts = "--alluredir=.allure-results --clean-alluredir"
+# Deliberately NO --clean-alluredir: the dir accumulates across sessions on
+# purpose — the uncleaned re-upload path is exactly what the server-side
+# cross-run content-hash dedup must make harmless (test it for real).
+addopts = "--alluredir=.allure-results"
 testpaths = ["."]
