@@ -14,6 +14,7 @@ import { api } from '@/api/client'
 import type { TestRunDetail, ListEnvelope, ReportStatus, ResultItem } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import { canonicalReportUrl } from '@/lib/reportUrls'
+import { readRunView, rememberRunView, type RunViewMode } from '@/lib/runView'
 import { useToastStore } from '@/stores/toast'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
@@ -50,21 +51,42 @@ const results = ref<ResultItem[]>([])
 const resultsTotal = ref(0)
 const resultsLoading = ref(false)
 const statusFilter = ref<string>('')
+/** flaky toolbar toggle (critic P3-7): composes with the status filter
+ *  via RSQL AND (';') — both apply at once. */
+const flakyOnly = ref(false)
 const visiblePage = ref(1)
 const RESULTS_PAGE = 50
 /** live client-side search over the loaded set (work order item 1) */
 const searchQuery = ref('')
-const groupByMode = ref<'flat' | 'suite' | 'behaviors' | 'package' | 'file'>('flat')
-/** the view mode (redesign E): overview (default landing) vs report (the
- *  browsing view, entered via the Show report button or ?view=report) */
-const viewMode = computed(() => (route.query.view === 'overview' ? 'overview' : 'report'))
 /** the grouping tabs (work order D): 'flat' = no grouping (the list);
  *  the fixed groupers = the tree sidebar's vocabulary */
+const groupByMode = ref<'flat' | 'suite' | 'behaviors' | 'package' | 'file'>('flat')
 /** the tree sidebar's group-by (flat mode → suite as the sensible default) */
 const treeGroupBy = computed(() => {
   const g = groupByMode.value
   return g === 'flat' ? 'suite' : g
 })
+/** the tree sidebar echoes its own dropdown picks here (controlled
+ *  binding, critic P1-2): the tabs and the sidebar stay ONE state. */
+function onTreeGroupBy(g: string) {
+  if (g !== 'flat') groupByMode.value = g as typeof groupByMode.value
+}
+
+/** the view mode (ladder 1): the OVERVIEW is the default landing; an
+ *  explicit ?view= wins for the URL's life, and an explicit switch
+ *  (Show report / Overview) is remembered for the session only. */
+const viewMode = computed<RunViewMode>(() => {
+  const q = route.query.view
+  if (q === 'report') return 'report'
+  if (q === 'overview') return 'overview'
+  return readRunView() === 'report' ? 'report' : 'overview'
+})
+/** explicit switch: persists the choice (session) and puts it in the URL
+ *  (shareable, back-button friendly via replace). */
+function switchView(v: RunViewMode) {
+  rememberRunView(v)
+  void router.replace({ query: { ...route.query, view: v } })
+}
 
 const GROUPING_TABS = [
   { value: 'flat', label: 'Flat' },
@@ -165,7 +187,12 @@ async function fetchResults() {
       limit: visiblePage.value * RESULTS_PAGE,
       order: 'seq:desc',
     }
-    if (statusFilter.value) params.filter = `status==${statusFilter.value}`
+    // status + flaky compose via RSQL AND (';') — both apply at once
+    const clauses = [
+      statusFilter.value ? `status==${statusFilter.value}` : '',
+      flakyOnly.value ? 'flaky==true' : '',
+    ].filter(Boolean)
+    if (clauses.length) params.filter = clauses.join(';')
     if ((route.query.show as string) === 'hidden') params.show = 'hidden'
     const env = await api<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${project.value}/testruns/${testrunId.value}/results`,
@@ -196,6 +223,14 @@ async function fetchReport() {
 
 function setStatusFilter(s: string) {
   statusFilter.value = statusFilter.value === s ? '' : s
+  visiblePage.value = 1
+  void fetchResults()
+}
+
+/** flaky toolbar toggle (critic P3-7): filters the list server-side
+ *  (flaky==true); composes with the active status filter. */
+function toggleFlaky() {
+  flakyOnly.value = !flakyOnly.value
   visiblePage.value = 1
   void fetchResults()
 }
@@ -471,6 +506,18 @@ onMounted(() => {
         :size="12"
       />
       <span class="tor-mono crumb-ref">{{ testrun?.externalRef || testrunId }}</span>
+      <span class="crumbs-spacer" />
+      <!-- one click back to the overview (ladder 1): an explicit switch,
+          remembered for the session -->
+      <button
+        type="button"
+        class="view-switch"
+        data-testid="view-overview-btn"
+        title="Back to the run overview"
+        @click="switchView('overview')"
+      >
+        Overview
+      </button>
     </nav>
 
     <LoadingSkeleton v-if="loading && !testrun" />
@@ -704,7 +751,19 @@ onMounted(() => {
       >
         <div class="results-main">
           <div class="results-head">
-            <h2>Results <span class="tor-nums results-count">{{ resultsTotal.toLocaleString() }}</span></h2>
+            <div class="results-title">
+              <h2>Results <span class="tor-nums results-count">{{ resultsTotal.toLocaleString() }}</span></h2>
+              <!-- the honest counts story (ladder 4): the list carries every
+                   attempt; the run's counters count tests. Reconciled here
+                   instead of two numbers silently disagreeing. -->
+              <p
+                v-if="testrun?.counters && resultsTotal !== testrun.counters.total"
+                class="results-attempts tor-nums"
+                data-testid="results-attempts"
+              >
+                {{ resultsTotal.toLocaleString() }} attempts across {{ testrun.counters.total }} tests — retries included
+              </p>
+            </div>
             <p
               v-if="paneOpen && paneWide"
               class="results-hint"
@@ -785,8 +844,37 @@ onMounted(() => {
                   :class="s"
                   aria-hidden="true"
                 />
-                {{ s }} <span class="tor-nums">{{ statusCounts[s] }}</span>
+                {{ s }} <span class="n tor-nums">{{ statusCounts[s] }}</span>
               </button>
+              <!-- the flaky FILTER toggle (P3-7): Allure's ⟳ icon, filters
+                   server-side; the new-fails chip is run-level only -->
+              <button
+                v-if="testrun?.counters?.flaky"
+                type="button"
+                class="stfilter marker-toggle"
+                :class="{ on: flakyOnly }"
+                :aria-pressed="flakyOnly"
+                data-testid="flaky-toggle"
+                title="Show only flaky results — retries disagreed within this testrun"
+                @click="toggleFlaky"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                />
+                flaky <span class="n tor-nums">{{ testrun.counters.flaky }}</span>
+              </button>
+              <span
+                v-if="testrun?.counters?.newFails"
+                class="stfilter marker-chip-static"
+                title="New failures in this run (no open-defect link). Run-level counter — results do not carry a per-row new flag yet."
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineAlertsNew, size: 'xs' }"
+                />
+                new <span class="n tor-nums">{{ testrun.counters.newFails }}</span>
+              </span>
             </div>
           </div>
 
@@ -799,7 +887,9 @@ onMounted(() => {
               :is="ResultsTree"
               :project="project"
               :testrun-id="testrunId"
-              :default-group-by="treeGroupBy"
+              :group-by="treeGroupBy"
+              :hide-group-by="true"
+              @update:group-by="onTreeGroupBy"
               @select="(node: unknown) => {
                 const n = node as { type?: string; result?: { id?: string } } | null
                 if (n?.type === 'result' && n.result?.id) {
@@ -821,37 +911,10 @@ onMounted(() => {
             </template>
           </p>
 
-          <!-- flaky + new markers (work order F): Allure's own icons -->
-          <div
-            v-if="testrun?.counters?.flaky || testrun?.counters?.newFails"
-            class="marker-row"
-          >
-            <span
-              v-if="testrun?.counters?.flaky"
-              class="marker-chip"
-              title="Flaky results (retries disagreed)"
-            >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
-              />
-              <span class="tor-nums">{{ testrun.counters.flaky }}</span>
-              flaky
-            </span>
-            <span
-              v-if="testrun?.counters?.newFails"
-              class="marker-chip new"
-              title="New failures (no open-defect link)"
-            >
-              <PreactIsland
-                :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineAlertsNew, size: 'xs' }"
-              />
-              <span class="tor-nums">{{ testrun.counters.newFails }}</span>
-              new
-            </span>
-          </div>
-
+          <!-- flaky + new markers (work order F → critic P3-7): toolbar
+               toggles in Allure's spot — flaky FILTERS the list
+               (flaky==true); new is run-level only (no per-result new
+               flag exists server-side), so it stays an honest chip. -->
           <!-- FLAT MODE: hide via CSS class on the section, NOT a wrapper -->
           <p
             v-if="groupByMode === 'flat' && resultsLoading && !results.length"
@@ -862,8 +925,20 @@ onMounted(() => {
           </p>
           <EmptyState
             v-else-if="groupByMode === 'flat' && !results.length"
-            :title="statusFilter ? `No ${statusFilter} results` : 'No results'"
-            :hint="statusFilter ? 'Clear the status filter to see all results.' : 'This testrun has no ingested results.'"
+            :title="
+              statusFilter
+                ? `No ${statusFilter} results`
+                : flakyOnly
+                  ? 'No flaky results'
+                  : 'Nothing here yet'
+            "
+            :hint="
+              statusFilter
+                ? 'Clear the status filter to see every attempt.'
+                : flakyOnly
+                  ? 'No result in this run carries the flaky flag. The run counter counts cases whose retries disagreed — the flag itself rides the results wire, which this run does not set.'
+                  : 'This run has no results yet. Upload a results dir, or keep watching: live runs stream in here as attempts land.'
+            "
           />
           <div
             v-else-if="groupByMode === 'flat'"
@@ -922,8 +997,34 @@ onMounted(() => {
                       @change="toggleCompareSel(r.id)"
                     >
                   </td>
-                  <td>
+                  <td class="rstatus">
                     <StatusLabel :status="r.status" />
+                    <!-- Allure's exact markers next to the status (ladder 3):
+                         ⟳ flaky (retries disagreed) / ⟳ retry (of an
+                         earlier attempt). NEW is run-level only — no
+                         per-result flag ships on the wire yet. -->
+                    <span
+                      v-if="r.flaky"
+                      class="row-marker flaky"
+                      title="Flaky — retries disagreed within this testrun"
+                      :data-testid="`marker-flaky-${r.id}`"
+                    >
+                      <PreactIsland
+                        :comp="SvgIcon"
+                        :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                      />
+                    </span>
+                    <span
+                      v-else-if="r.retryOf"
+                      class="row-marker"
+                      title="Retry of an earlier result"
+                      :data-testid="`marker-retry-${r.id}`"
+                    >
+                      <PreactIsland
+                        :comp="SvgIcon"
+                        :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                      />
+                    </span>
                   </td>
                   <td class="rname">
                     <div class="rname-main">
@@ -945,20 +1046,10 @@ onMounted(() => {
                   </td>
                   <td class="badges">
                     <span
-                      v-if="r.flaky"
-                      class="badge flaky"
-                      title="Retries disagreed within this testrun"
-                    >flaky</span>
-                    <span
-                      v-if="r.retryOf"
-                      class="badge retry"
-                      title="Retry of an earlier result"
-                    >retry</span>
-                    <span
                       v-if="!r.isLatest"
                       class="badge old"
-                      title="Superseded by a later retry"
-                    >latest: no</span>
+                      title="Superseded by a later retry of the same test"
+                    >superseded</span>
                     <span
                       v-if="r.hidden"
                       class="badge old"
@@ -1148,6 +1239,28 @@ onMounted(() => {
 }
 .crumb-ref {
   color: var(--color-text-secondary);
+}
+.crumbs-spacer {
+  flex: 1;
+}
+/* one click back to the overview (ladder 1) */
+.view-switch {
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  padding: 2px 10px;
+  cursor: pointer;
+}
+.view-switch:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.view-switch:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .head {
   display: flex;
@@ -1375,6 +1488,17 @@ onMounted(() => {
   margin: 0;
   font-size: var(--tor-text-sm);
   font-weight: 600;
+}
+.results-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* the attempts-vs-tests reconciliation (ladder 4) */
+.results-attempts {
+  margin: 0;
+  font-size: 11px;
+  color: var(--color-text-muted);
 }
 .results-hint {
   margin: 0;
@@ -1632,6 +1756,59 @@ tr.open .rname-main {
 .stfilter.on.unknown {
   border-color: var(--color-status-unknown-border);
 }
+/* the count badge (critic P2-4): Allure's filled stadium — bold numeral
+ * on the FILLED status color, per status, active or not. */
+.stfilter .n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--tor-radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+}
+.stfilter.failed .n {
+  background: var(--color-status-failed-bg);
+  color: var(--color-status-failed-on-bg);
+}
+.stfilter.broken .n {
+  background: var(--color-status-broken-bg);
+  color: var(--color-status-broken-on-bg);
+}
+.stfilter.passed .n {
+  background: var(--color-status-passed-bg);
+  color: var(--color-status-passed-on-bg);
+}
+.stfilter.skipped .n,
+.stfilter.unknown .n {
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
+}
+/* the flaky toggle + the new-fails chip share the filter anatomy; the
+ * toggle's ON state carries the accent ring like the status filters */
+.stfilter.marker-toggle .n {
+  background: var(--color-status-broken-bg);
+  color: var(--color-status-broken-on-bg);
+}
+.stfilter.marker-toggle.on {
+  border-color: var(--color-status-broken-border);
+}
+.stfilter.marker-chip-static {
+  cursor: default;
+}
+.stfilter.marker-chip-static .n {
+  background: var(--color-status-failed-bg);
+  color: var(--color-status-failed-on-bg);
+}
+.stfilter :deep(.preact-island),
+.stfilter :deep(svg) {
+  display: inline-flex;
+}
 .results-loading {
   margin: 0;
   color: var(--color-text-muted);
@@ -1690,6 +1867,25 @@ tr.open .rname-main {
 .badges {
   white-space: nowrap;
 }
+/* Allure's exact markers next to the status label (ladder 3): ⟳ flaky
+ * (broken-tinted, matching the tree leaves) / ⟳ retry (muted) */
+.rstatus {
+  white-space: nowrap;
+}
+.row-marker {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  color: var(--color-text-muted);
+  vertical-align: middle;
+}
+.row-marker.flaky {
+  color: var(--color-status-broken-text);
+}
+.row-marker :deep(.preact-island),
+.row-marker :deep(svg) {
+  display: inline-flex;
+}
 .badge {
   display: inline-block;
   padding: 0 7px;
@@ -1698,10 +1894,6 @@ tr.open .rname-main {
   font-size: var(--tor-text-xs);
   border: 1px solid var(--tor-chip-border);
   color: var(--color-text-secondary);
-}
-.badge.flaky {
-  color: var(--color-intent-primary-text);
-  border-color: var(--color-intent-primary-text);
 }
 .rmore {
   display: flex;
@@ -1721,9 +1913,10 @@ tr.open .rname-main {
 .more-btn:hover {
   background: var(--color-control-bg-hover);
 }
-</style>
 
-/* live search (work order item 1) */
+/* live search (work order item 1) — NOTE: this tail sat AFTER the
+ * style block's closing tag (a pre-existing SFC bug — every rule below
+ * was dead until the tag moved to the file end, lane ladder round) */
 .search-input {
   height: 28px;
   flex: 1;
@@ -1779,28 +1972,9 @@ tr.open .rname-main {
   padding: var(--tor-space-2) 0;
 }
 
-/* flaky + new markers (work order F): Allure's own icon style */
-.marker-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 8px;
-  border: 1px solid var(--color-border-default);
-  border-radius: 999px;
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--color-text-secondary);
-  background: var(--color-control-bg);
-}
-.marker-chip.new {
-  color: var(--color-status-failed-text);
-  border-color: var(--color-status-failed-border, var(--color-border-default));
-  background: var(--color-status-failed-bg-subtle, var(--color-control-bg));
-}
-.marker-chip :deep(.preact-island),
-.marker-chip :deep(svg) {
-  display: inline-flex;
-}
+/* the flaky + new toolbar chips (work order F → critic P3-7): Allure's
+ * own icons, inline in the status filter row. The old standalone
+ * marker row above the table is gone. */
 
 /* counts reconciliation: one honest story */
 .counts-recon {
@@ -1810,3 +1984,4 @@ tr.open .rname-main {
   color: var(--color-text-muted);
   white-space: nowrap;
 }
+</style>

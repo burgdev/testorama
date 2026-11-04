@@ -15,8 +15,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
 import { absTime, humanDuration } from '@/lib/format'
+import { rememberRunView } from '@/lib/runView'
 import { VChart } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
+import TorIcon from '@/components/TorIcon.vue'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 
 const route = useRoute()
@@ -109,7 +111,11 @@ const displayedProps = computed(() => {
 })
 
 // --- navigation ---
+/** entering the browsing view is an EXPLICIT switch: remembered for
+ *  the session (ladder 1) so every run lands on the overview until the
+ *  user says otherwise. */
 function showReport() {
+  rememberRunView('report')
   router.replace({ query: { ...route.query, view: 'report' } })
 }
 
@@ -137,6 +143,27 @@ const durationText = computed(() => {
       {{ error }}
     </p>
     <template v-else-if="run">
+      <!-- crumbs: same trail as the report view (consistency + a way back
+           to the runs list without the sidebar) -->
+      <nav
+        class="ov-crumbs"
+        aria-label="Breadcrumb"
+      >
+        <router-link
+          class="back"
+          :to="{ name: 'testruns', params: { project } }"
+        >
+          <TorIcon
+            name="back"
+            :size="13"
+          /> Test runs
+        </router-link>
+        <TorIcon
+          name="chevron-right"
+          :size="12"
+        />
+        <span class="tor-mono ov-crumb-ref">{{ run.externalRef || testrunId }}</span>
+      </nav>
       <!-- the header: title + verdict + meta -->
       <header class="ov-head">
         <h1 class="ov-title">
@@ -257,7 +284,7 @@ const durationText = computed(() => {
         </div>
       </div>
 
-      <!-- the BIG Show report button -->
+      <!-- the BIG Show report button: the results list is one click away -->
       <button
         class="show-report"
         type="button"
@@ -285,6 +312,26 @@ const durationText = computed(() => {
 .state.bad { color: var(--color-status-failed-text); }
 
 /* header */
+.ov-crumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.ov-crumbs .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.ov-crumbs .back:hover {
+  color: var(--color-link-text-hover);
+}
+.ov-crumb-ref {
+  color: var(--color-text-secondary);
+}
 .ov-head {
   display: flex;
   align-items: baseline;

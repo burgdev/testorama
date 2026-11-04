@@ -129,8 +129,10 @@
 
   /* dark selection stays NEUTRAL (web-brand review 4.2): the spring
    * accent on a failed row read "passed-ish" — selection is a UI state,
-   * not a verdict; light keeps the teal subtle tint via tokens.css */
-  --tor-row-selected: color-mix(in oklab, var(--color-bg-raised) 88%, var(--color-text-primary) 12%);
+   * not a verdict; light keeps the teal band via tokens.css. Bumped to
+   * a 15% text-primary mix (critic P1-1): 12% was indistinguishable
+   * from the ambient hover tone. */
+  --tor-row-selected: color-mix(in oklab, var(--color-bg-raised) 85%, var(--color-text-primary) 15%);
 
   /* red chroma wall (review 4.6): dark failing rows stack big failed/
    * broken segments — the chart-fills damp to ~75% alpha so the red

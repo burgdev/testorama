@@ -123,6 +123,25 @@ describe('CompareResultsView — deep link pair + run resolution', () => {
     w.unmount()
   })
 
+  it('ladder 3: ⟳ flaky and ⟳ retry markers ride each side’s status row', async () => {
+    // flaky on the left, retry on the right — the same icons the flat
+    // results list and the tree leaves carry
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/results/rA/')) return { ...leftDoc, flaky: true }
+      if (u.includes('/results/rB/')) return { ...rightDoc, isRetry: true }
+      return { data: [] }
+    })
+    const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
+    const markers = w.findAll('.cmp-marker')
+    expect(markers).toHaveLength(2)
+    expect(markers[0]!.classes()).toContain('flaky')
+    expect(markers[1]!.classes()).not.toContain('flaky') // the retry variant
+    expect(markers[0]!.attributes('title')).toContain('Flaky')
+    expect(markers[1]!.attributes('title')).toContain('Retry')
+    w.unmount()
+  })
+
   it('renders the header diff: run refs, environment, and the explicit different-case indicator', async () => {
     const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
     // header section renders both sides' names

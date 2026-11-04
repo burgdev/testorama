@@ -29,11 +29,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, ReportStatus, ResultItem, TreeLevelCap, TreeNode, TreeResult } from '@/api/types'
-import { humanDuration } from '@/lib/format'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
-import StatusChip from '@/components/StatusChip.vue'
+import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
 const route = useRoute()
@@ -241,6 +240,13 @@ async function fetchNodeChildren(node: TreeNode, limit: number): Promise<TreeRes
 }
 
 async function onTreeNode(node: TreeNode | null) {
+  // a RESULT leaf picked from the tree column selects it (same behavior
+  // as picking the row in the list column — hierarchy unification: a
+  // leaf click opens detail, from either surface)
+  if (node?.type === 'result' && node.result) {
+    selectResult(node.result)
+    return
+  }
   treeNode.value = node
   const mySeq = ++lseq
   listError.value = ''
@@ -288,7 +294,33 @@ async function loadMoreChildren() {
 }
 
 const nodeResults = computed(() => nodeChildren.value.filter((n) => n.type === 'result' && n.result))
-const nodeGroups = computed(() => nodeChildren.value.filter((n) => n.type === 'group'))
+
+/** hierarchy unification (ladder 2): the list column renders the SAME
+ *  TreeNodeRow as the tree — one row anatomy, one selection band, one
+ *  keyboard behavior across every grouping surface. The rows never
+ *  expand in place here (a group click NAVIGATES into it), so the state
+ *  maps are shared empties. */
+const LIST_CHILDREN: Map<string, TreeNode[]> = new Map()
+const LIST_CAPS: Map<string, TreeLevelCap> = new Map()
+const LIST_EXPANDED: Set<string> = new Set()
+/** the selected result's row in THIS level ('' when the selection lives
+ *  elsewhere — a deep link, a pick from the tree column) */
+const listSelectedPath = computed(() => {
+  const sel = selected.value
+  if (!sel) return ''
+  return nodeChildren.value.find((n) => n.type === 'result' && n.result?.id === sel.id)?.path ?? ''
+})
+
+/** one row, two behaviors: a GROUP navigates into itself (chevron and
+ *  label alike — the list column is a drill-down, not an inline tree);
+ *  a RESULT selects into the detail pane. */
+function onListRow(node: TreeNode) {
+  if (node.type === 'group') {
+    void onTreeNode(node)
+  } else if (node.result) {
+    selectResult(node.result)
+  }
+}
 
 // --- chrome --------------------------------------------------------------------
 
@@ -397,14 +429,14 @@ const linkMode = computed(() => report.value?.mode === 'link')
             v-if="!treeNode"
             class="col-hint"
           >
-            Pick a group in the tree to list its results.
+            Pick a group on the left — its results land here.
           </p>
           <p
             v-else-if="listLoading"
             class="col-hint"
             aria-busy="true"
           >
-            loading…
+            loading results…
           </p>
           <p
             v-else-if="listError"
@@ -414,50 +446,36 @@ const linkMode = computed(() => report.value?.mode === 'link')
             {{ listError }}
           </p>
           <template v-else>
+            <!-- ONE row component everywhere (ladder 2): groups and
+                 results in this column are TreeNodeRows — same chevrons,
+                 count pills, status icons + markers, selection band and
+                 keyboard behavior as the tree column. -->
             <ul
-              v-if="nodeGroups.length"
-              class="group-rows"
+              v-if="nodeChildren.length"
+              class="list-rows"
             >
               <li
-                v-for="g in nodeGroups"
-                :key="g.path"
+                v-for="n in nodeChildren"
+                :key="n.path"
+                :data-testid="n.type === 'result' ? `style-result-${n.result!.id}` : `style-group-${n.name}`"
               >
-                <button
-                  type="button"
-                  class="group-row"
-                  @click="onTreeNode(g)"
-                >
-                  <span class="group-name">{{ g.name }}</span>
-                  <span class="tor-nums group-count">{{ g.counters.total }}</span>
-                </button>
-              </li>
-            </ul>
-            <ul
-              v-if="nodeResults.length"
-              class="res-rows"
-            >
-              <li
-                v-for="n in nodeResults"
-                :key="n.result!.id"
-              >
-                <button
-                  type="button"
-                  class="res-row"
-                  :class="{ selected: selected?.id === n.result!.id }"
-                  :data-testid="`style-result-${n.result!.id}`"
-                  @click="selectResult(n.result!)"
-                >
-                  <StatusChip :status="n.result!.status" />
-                  <span class="res-name">{{ n.result!.name || n.result!.stableKey }}</span>
-                  <span class="res-meta tor-nums">{{ humanDuration(n.result!.duration) }}</span>
-                </button>
+                <TreeNodeRow
+                  :node="n"
+                  :depth="0"
+                  :children-of="LIST_CHILDREN"
+                  :cap-of="LIST_CAPS"
+                  :expanded="LIST_EXPANDED"
+                  :selected-path="listSelectedPath"
+                  @toggle="onListRow"
+                  @select="onListRow"
+                />
               </li>
             </ul>
             <p
-              v-if="!nodeResults.length && !nodeGroups.length"
+              v-if="!nodeChildren.length"
               class="col-hint"
             >
-              No results at this node.
+              This group is empty — nothing landed under it in this run.
             </p>
             <!-- the selected node's cap state: a >200-children node never
                  truncates silently — honest counts + load-more (review F3) -->
@@ -517,7 +535,7 @@ const linkMode = computed(() => report.value?.mode === 'link')
             v-else
             class="col-hint"
           >
-            Select a result to see its detail.
+            Select a result — steps, errors and attachments render here.
           </p>
         </section>
       </div>
@@ -653,88 +671,12 @@ const linkMode = computed(() => report.value?.mode === 'link')
   font-size: 11px;
 }
 
-/* group rows (mid-level nodes) */
-.group-rows {
+/* the unified list rows (ladder 2): TreeNodeRow carries its own
+ * anatomy; the column just frames them */
+.list-rows {
   list-style: none;
   margin: 0;
-  padding: var(--tor-space-1) 0;
-}
-.group-row {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  width: 100%;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-primary);
-  text-align: left;
-  padding: 5px var(--tor-space-3);
-  cursor: pointer;
-}
-.group-row:hover {
-  background: var(--tor-chip-bg);
-}
-.group-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-.group-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-.group-count {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-}
-
-/* result rows */
-.res-rows {
-  list-style: none;
-  margin: 0;
-  padding: var(--tor-space-1) 0;
-}
-.res-row {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  width: 100%;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  padding: 4px var(--tor-space-3);
-  cursor: pointer;
-}
-.res-row:hover {
-  background: var(--tor-chip-bg);
-}
-.res-row.selected {
-  background: var(--tor-row-selected);
-}
-.res-row:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
-}
-.res-name {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--tor-font-mono);
-}
-.res-meta {
-  flex: none;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
+  padding: var(--tor-space-1) var(--tor-space-1);
 }
 
 /* link-mode card */

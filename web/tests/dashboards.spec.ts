@@ -19,7 +19,7 @@ vi.mock('@/api/client', () => ({
 // jsdom has no canvas — VChart renders as a stub div
 vi.mock('@/lib/echartsCore', async () => {
   const { defineComponent, h } = await import('vue')
-  const VChartStub = defineComponent({ props: ['option', 'autoresize'], setup: () => () => h('div', { class: 'chart-stub' }) })
+  const VChartStub = defineComponent({ props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, required: false, default: false } }, setup: () => () => h('div', { class: 'chart-stub' }) })
   return { VChart: VChartStub, REGISTERED: [] }
 })
 

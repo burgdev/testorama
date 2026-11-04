@@ -16,11 +16,15 @@
   --tor-text-sm: 13px;
   --tor-text-xs: 12px;
 
-  /* spacing: 4px base (4/8 grid) */
+  /* spacing: 4px base (4/8 grid). 20px completes the card rhythm
+     (16 vertical / 20 horizontal): 12 shipped references used
+     --tor-space-5 while the token never existed, silently collapsing
+     to 0 (the glued overview stats — critic P2-6). */
   --tor-space-1: 4px;
   --tor-space-2: 8px;
   --tor-space-3: 12px;
   --tor-space-4: 16px;
+  --tor-space-5: 20px;
   --tor-space-6: 24px;
   --tor-space-8: 32px;
   --tor-space-12: 48px;
@@ -61,8 +65,11 @@
 
   /* selection + chart segments + rail border: neutral-by-theme aliases
    * (web-brand review 4.2/4.6 — dark overrides live in brand.css next to
-   * the other dark slots) */
-  --tor-row-selected: var(--color-accent-bg-subtle);
+   * the other dark slots). Row selection is STRONGER than accent-subtle
+   * (critic P1-1): 20% teal reads as a distinct band against hover and
+   * ambient tints; the 1.5px inset ring + 600 label weight in the row
+   * components complete the treatment. */
+  --tor-row-selected: color-mix(in oklab, var(--tor-teal-600) 20%, transparent);
   --tor-seg-failed: var(--color-status-failed-chart-fill);
   --tor-seg-broken: var(--color-status-broken-chart-fill);
   --tor-seg-passed: var(--color-status-passed-chart-fill);

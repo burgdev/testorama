@@ -20,7 +20,7 @@ import { absTime, humanDuration } from '@/lib/format'
 import { fetchResultDoc } from '@/components/report/resultDoc'
 import { reapplyTheme } from '@/composables/useTheme'
 import { PreactIsland } from '@/lib/preactIsland'
-import { StatusLabel } from '@allurereport/web-components/core'
+import { StatusLabel, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import CompareSection from '@/components/report/CompareSection.vue'
 
 reapplyTheme()
@@ -216,6 +216,13 @@ function capStatus(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+/** Allure's exact markers beside the status (ladder 3): ⟳ flaky
+ *  (retries disagreed) / ⟳ retry (of an earlier attempt) — the same
+ *  icons the flat results list and the tree leaves carry. */
+function markersOf(d: ResultDetail): { flaky: boolean; retry: boolean } {
+  return { flaky: !!d.flaky, retry: !d.flaky && !!(d.isRetry || d.retry) }
+}
+
 /** a run id shortened for display (full id in the title attr) */
 function shortRun(id: string): string {
   return id ? id.slice(0, 14) : '—'
@@ -290,6 +297,26 @@ function shortRun(id: string): string {
                 :island-props="{ status: headerDiff.leftStatus, children: capStatus(headerDiff.leftStatus) }"
               />
               <span
+                v-if="markersOf(leftDoc!).flaky"
+                class="cmp-marker flaky"
+                title="Flaky — retries disagreed"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                />
+              </span>
+              <span
+                v-else-if="markersOf(leftDoc!).retry"
+                class="cmp-marker"
+                title="Retry of an earlier result"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                />
+              </span>
+              <span
                 class="tor-nums"
                 :class="{ changed: headerDiff.durationChanged }"
               >{{ headerDiff.leftDuration }}</span>
@@ -326,6 +353,26 @@ function shortRun(id: string): string {
                 :comp="StatusLabel"
                 :island-props="{ status: headerDiff.rightStatus, children: capStatus(headerDiff.rightStatus) }"
               />
+              <span
+                v-if="markersOf(rightDoc!).flaky"
+                class="cmp-marker flaky"
+                title="Flaky — retries disagreed"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                />
+              </span>
+              <span
+                v-else-if="markersOf(rightDoc!).retry"
+                class="cmp-marker"
+                title="Retry of an earlier result"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                />
+              </span>
               <span
                 class="tor-nums"
                 :class="{ changed: headerDiff.durationChanged }"
@@ -533,6 +580,19 @@ function shortRun(id: string): string {
 .cmp-time {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
+}
+/* ⟳ markers beside each side's status (ladder 3) */
+.cmp-marker {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-muted);
+}
+.cmp-marker.flaky {
+  color: var(--color-status-broken-text);
+}
+.cmp-marker :deep(.preact-island),
+.cmp-marker :deep(svg) {
+  display: inline-flex;
 }
 
 /* changed values get a subtle tint highlight */

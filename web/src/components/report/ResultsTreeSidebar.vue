@@ -28,11 +28,24 @@ const props = defineProps<{
   /** the project-level default group_by (report settings API); the
    *  sidebar's initial grouping falls back to 'suite' when unset */
   defaultGroupBy?: string
+  /** CONTROLLED grouping (critic P1-2): when the parent passes this, it
+   *  is the single source of truth — the sidebar follows it, never
+   * re-derives from report settings (the async settings fetch used to
+   * override the parent's tab mid-session: tab said Suites, tree stayed
+   * Behaviors). The sidebar's own dropdown still works: it emits
+   * update:group-by and the parent echoes it back. */
+  groupBy?: string
+  /** hide the dropdown + label-input chrome when the PARENT renders its
+   *  own grouping tabs (the detail view's tab bar owns the control).
+   *  Positive-hide: an ABSENT boolean prop casts to false in Vue, so a
+   *  'show' spelling would default to hidden everywhere. */
+  hideGroupBy?: boolean
 }>()
 
 const emit = defineEmits<{
   select: [node: TreeNode | null]
   'group-by': [groupBy: string]
+  'update:group-by': [groupBy: string]
   /** the enclosing GROUP of a clicked result leaf — the tree API gives
    *  leaves their parent's path verbatim (no derivable parent), so ONLY
    *  the sidebar (which expanded the level) knows the real context; the
@@ -48,7 +61,14 @@ const GROUPERS = [
   { value: 'file', label: 'Files' },
 ] as const
 
-const groupBy = ref<string>(validGroupBy(props.defaultGroupBy) || 'suite')
+/** controlled = the parent drives grouping (its tabs are the control) */
+const controlled = computed(() => props.groupBy !== undefined)
+
+const groupBy = ref<string>(
+  (props.groupBy !== undefined
+    ? validGroupBy(props.groupBy)
+    : validGroupBy(props.defaultGroupBy)) || 'suite',
+)
 
 /** validate a group_by value against the known groupers (the API
  *  constrains to suite|behaviors|package|file) */
@@ -93,6 +113,8 @@ function pickFixed(value: string) {
   customLabel.value = ''
   groupBy.value = value
   menuOpen.value = false
+  // controlled mode: the parent owns the state — announce, let it echo
+  emit('update:group-by', value)
 }
 
 function pickCustom() {
@@ -180,19 +202,38 @@ function canLoadMore(cap: TreeLevelCap): boolean {
   return cap.loaded < cap.total && cap.limit < TREE_MAX
 }
 
-// the project's default group_by may arrive after mount (async fetch)
+// the project's default group_by may arrive after mount (async fetch) —
+// ignored in controlled mode: the parent's prop IS the default (P1-2)
 watch(
   () => props.defaultGroupBy,
   (v) => {
+    if (controlled.value) return
     const valid = validGroupBy(v)
     if (valid && valid !== groupBy.value) groupBy.value = valid
   },
 )
 
+// the CONTROLLED prop: parent tab switches land here (P1-2). A custom
+// label never applies in controlled mode (the parent vocabulary is the
+// fixed groupers), so switching always clears it.
+watch(
+  () => props.groupBy,
+  (v) => {
+    if (v === undefined) return
+    const valid = validGroupBy(v)
+    if (valid && valid !== groupBy.value) {
+      customLabel.value = ''
+      groupBy.value = valid
+    }
+  },
+)
+
 // fetch the project's report settings (the default group_by) on mount
 // and on project change — the sidebar is self-sufficient, no parent
-// needs to wire the setting through
+// needs to wire the setting through. SKIPPED when controlled: the
+// async answer used to override the parent's explicit choice.
 async function fetchDefaultGroupBy() {
+  if (props.groupBy !== undefined) return
   if (!props.project) return
   try {
     const env = await api<{ data: { defaultGroupBy?: string } }>(
@@ -283,8 +324,11 @@ function select(node: TreeNode) {
     data-testid="results-tree-sidebar"
   >
     <!-- the group-by dropdown (Awesome's sidebar control): button +
-         menu of groupers + the custom-label entry -->
+         menu of groupers + the custom-label entry. HIDDEN when the
+         parent renders its own grouping tabs (showGroupBy=false — the
+         detail view's tab bar is the control, the tree just follows) -->
     <div
+      v-if="!hideGroupBy"
       class="tree-head"
       @keydown="onMenuKey"
     >
@@ -346,7 +390,10 @@ function select(node: TreeNode) {
     </div>
     <!-- the custom label editor (always present — the quick path to any
          label key; the menu's Custom entry focuses the same input) -->
-    <div class="tree-label-row">
+    <div
+      v-if="!hideGroupBy"
+      class="tree-label-row"
+    >
       <input
         v-model="customLabel"
         class="tree-label-input"

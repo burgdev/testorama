@@ -126,11 +126,24 @@ const duration = computed(() => {
         :island-props="{ status: node.result?.status || 'unknown' }"
       />
     </span>
-    <!-- flaky marker (Allure's lineArrowsRefreshCcw1) -->
+    <!-- markers: LEAVES only (Allure's exact anatomy) — ⟳ flaky
+         (retries disagreed, broken-tinted) and ⟳ retry (of an earlier
+         attempt, muted); NEW stays run-level (no per-result flag ships
+         on the wire) -->
     <span
       v-if="isLeaf && node.result?.flaky"
       class="leaf-marker flaky"
       title="Flaky (retries disagreed)"
+    >
+      <PreactIsland
+        :comp="SvgIcon"
+        :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+      />
+    </span>
+    <span
+      v-else-if="isLeaf && node.result?.retryOf"
+      class="leaf-marker retry"
+      title="Retry of an earlier result"
     >
       <PreactIsland
         :comp="SvgIcon"
@@ -220,10 +233,15 @@ const duration = computed(() => {
 .trow:hover {
   background: var(--color-row-bg-hover);
 }
+/* BOLD selection (critic P1-1): a genuinely distinct band — stronger
+ * surface tint than any ambient/hover tone + 1.5px inset ring + 600
+ * label weight. Three signals, no side-stripe (impeccable ban). */
 .trow.selected {
-  /* BOLD selection (impeccable: full-width tinted bg, NOT a side-stripe) */
-  background: var(--color-nav-item-bg-active);
-  box-shadow: inset 0 0 0 1px var(--color-accent-border);
+  background: var(--tor-row-selected);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent-border);
+}
+.trow.selected .label {
+  font-weight: 600;
 }
 .trow:focus-visible {
   box-shadow: inset 0 0 0 2px var(--color-focus-ring);
@@ -280,7 +298,10 @@ const duration = computed(() => {
   flex: 1;
 }
 
-/* count pills: stadium (rounded-full), design-system status colors, non-zero only */
+/* count pills: stadium (rounded-full), design-system status colors,
+ * non-zero only. FAILED/BROKEN/PASSED carry the FILLED status pair
+ * (critic P2-5 — the severity mix reads at a glance, Allure's own
+ * treatment); skipped/unknown stay neutral fills. */
 .pills {
   display: inline-flex;
   gap: 4px;
@@ -299,16 +320,16 @@ const duration = computed(() => {
   line-height: 1;
 }
 .pill.failed {
-  background: var(--color-status-failed-bg-subtle);
-  color: var(--color-status-failed-text);
+  background: var(--color-status-failed-bg);
+  color: var(--color-status-failed-on-bg);
 }
 .pill.broken {
-  background: var(--color-status-broken-bg-subtle);
-  color: var(--color-status-broken-text);
+  background: var(--color-status-broken-bg);
+  color: var(--color-status-broken-on-bg);
 }
 .pill.passed {
-  background: var(--color-status-passed-bg-subtle);
-  color: var(--color-status-passed-text);
+  background: var(--color-status-passed-bg);
+  color: var(--color-status-passed-on-bg);
 }
 .pill.skipped {
   background: var(--color-control-bg);
