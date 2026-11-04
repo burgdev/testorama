@@ -118,6 +118,13 @@ export const routes: RouteRecordRaw[] = [
   // the login door (M2): bare-route mounted (own centered panel, no
   // sidenav/topbar chrome — the shell renders the embed shell for it)
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { bare: true } },
+  // bare attachment viewer (attachment batch item 4): shareable, no shell
+  {
+    path: '/testruns/:testrunId/attachments/:hash',
+    name: 'bare-attachment',
+    component: () => import('@/views/BareAttachmentView.vue'),
+    meta: { bare: true },
+  },
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',

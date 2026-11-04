@@ -20,7 +20,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { h as ph } from 'preact'
-import { apiBlob } from '@/api/client'
+import { api, apiBlob } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -327,6 +327,48 @@ const sourceIslandProps = computed(() => {
 /** the mime type badge (Awesome shows it beside every attachment) */
 const mime = computed(() => (props.link.contentType || '').trim())
 
+/** per-project 'allow scripts in HTML attachments' setting (attachment
+ *  batch item 5): module-cached — one fetch per project, shared by every
+ *  chip. Default OFF (scripts stay blocked in the sandbox). */
+const scriptsAllowedCache = new Map<string, boolean>()
+async function scriptsAllowedFor(project: string): Promise<boolean> {
+  if (scriptsAllowedCache.has(project)) return scriptsAllowedCache.get(project)!
+  try {
+    const res = await api<{ data?: { key: string; value?: unknown }[] }>(
+      `/api/v1/projects/${encodeURIComponent(project)}/settings`,
+    )
+    const row = (res.data ?? []).find((e: { key: string }) => e.key === 'allow_html_scripts')
+    const val = row?.value === true
+    scriptsAllowedCache.set(project, val)
+    return val
+  } catch {
+    scriptsAllowedCache.set(project, false)
+    return false
+  }
+}
+
+/** the chip's project context (from the URL — chips render on scoped pages) */
+function projectFromUrl(): string {
+  const m = window.location.pathname.match(/^\/projects\/([^/]+)/)
+  return m ? m[1] : ''
+}
+
+/** reactive scripts-allowed state (lazily resolved) */
+const scriptsAllowed = ref(false)
+const scriptsResolved = ref(false)
+
+onMounted(async () => {
+  const p = projectFromUrl()
+  if (p && kind.value === 'html') {
+    scriptsAllowed.value = await scriptsAllowedFor(p)
+  }
+  scriptsResolved.value = true
+})
+
+/** the sandbox attribute: '' = everything blocked; allow-scripts when the
+ *  setting is on (STILL no same-origin — scripts run in the sandbox) */
+const sandboxAttr = computed(() => (scriptsAllowed.value ? 'allow-scripts' : ''))
+
 /** human-readable size — binary units like Awesome's filesize(base:2) */
 const sizeText = computed(() =>
   kind.value === 'missed' ? '-' : humanBytes(props.link.contentLength ?? 0),
@@ -505,6 +547,17 @@ function prettyHtml(src: string): string {
           />
         </span>
         <span
+          v-if="kind === 'html' && scriptsResolved"
+          :title="scriptsAllowed ? 'Scripts ENABLED in this project — interactive HTML can run' : 'Scripts blocked — the sandbox disables them (enable per-project in Settings)'"
+          class="scripts-disclosure"
+          :class="{ allowed: scriptsAllowed }"
+        >
+          <TorIcon
+            :name="scriptsAllowed ? 'terminal' : 'shield'"
+            :size="11"
+          />
+        </span>
+        <span
           v-if="kind !== 'download'"
           ref="expandBtn"
           :title="`Open ${name} fullscreen`"
@@ -643,7 +696,7 @@ function prettyHtml(src: string): string {
         v-else-if="objectUrl || text"
         :src="objectUrl || undefined"
         :srcdoc="objectUrl ? undefined : htmlSrcDoc"
-        sandbox=""
+        :sandbox="sandboxAttr"
         :title="name"
         class="att-html-frame"
       />
@@ -787,7 +840,7 @@ function prettyHtml(src: string): string {
               v-else-if="kind === 'html' && !sourceMode && (objectUrl || text)"
               :src="objectUrl || undefined"
               :srcdoc="objectUrl ? undefined : htmlSrcDoc"
-              sandbox=""
+              :sandbox="sandboxAttr"
               :title="name"
               class="att-html-frame att-modal-html"
             />
@@ -1135,3 +1188,14 @@ function prettyHtml(src: string): string {
   display: block;
 }
 </style>
+
+/* scripts-blocked/enabled disclosure (attachment batch item 5) */
+.scripts-disclosure {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  color: var(--color-text-muted);
+}
+.scripts-disclosure.allowed {
+  color: var(--color-intent-primary-text);
+}
