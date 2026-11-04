@@ -77,6 +77,47 @@ reports read identically to upstream Allure.
 - The viewer inside the frame is fully keyboard-navigable, as any Allure
   report is.
 
+## Serving and caching
+
+The report viewer serves two classes of content with different cache
+contracts (the boundary is content-addressing, not media type):
+
+- **Attachments** (`/testruns/{id}/report/*/data/attachments/{hash}` and
+  comment attachments) are **content-addressed**: the URL id *is* the
+  blob's sha256, and the same hash always means the same bytes. They
+  serve `Cache-Control: private, immutable, max-age=31536000` with the
+  content hash as the `ETag` — a revalidation (`If-None-Match`) is a free
+  `304`, and there is no upload window to worry about. The inline
+  rendering set covers png, jpeg, gif, webp, **bmp, tiff, svg** (via
+  `<img>`) and mp4, webm, **ogg** (via `<video>`), each served with its
+  natural content type; inline SVG additionally carries a script-blocking
+  CSP (scripts never run in an `<img>` context, and a direct navigation
+  is blocked too).
+- **Synthesized report JSON** (widgets, tree, result details, history)
+  is rebuilt from the database on demand and always carries a validator;
+  the freshness window switches on the run's lifecycle, which the server
+  knows exactly:
+
+  | lifecycle | `Cache-Control` | semantics |
+  |---|---|---|
+  | live | `private, no-cache` | mutable-while-live — store, but revalidate every fetch (`304`s are free; the stamp moves with every ingest) |
+  | finished | `private, max-age=300` | bounded-after-finish — the run is frozen; a five-minute freshness window, then revalidation |
+
+  The `ETag` hashes every synthesis input — counters, result sequence,
+  case-stats version, history policy, **the run's properties** (so a
+  `report.url` or `report.mode` edit moves the stamp immediately), the
+  vendored version, and the attachment stamp.
+
+**CDN fronting (opt-in):** by default *every* response is `private` —
+shared caches must not retain test artifacts (attachments can be
+sensitive). If you front Testorama with an operator-controlled **private**
+CDN that should cache and serve attachment bytes, set
+`server.public_attachments = true` (or `TESTORAMA_PUBLIC_ATTACHMENTS=1`).
+This flips exactly the attachment class to `public, immutable,
+max-age=31536000`; synthesized report JSON stays private in both
+positions, and authentication applies to every route either way — the
+flag is a cache-visibility choice, never an access-control one.
+
 ## Troubleshooting
 
 - **"No report available yet"** — the run is still live or has no

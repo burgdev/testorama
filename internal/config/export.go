@@ -316,6 +316,7 @@ func ExportTOML(c *Config) []byte {
 	line("sse_poll_interval = %s", tomlQuote(c.SSEPollInterval.String()))
 	line("event_window = %d", c.EventWindow)
 	line("rate_read_per_min = %d", c.RateReadPerMin)
+	line("public_attachments = %t", c.PublicAttachments)
 	line("trusted_proxies = %s", tomlArray(c.TrustedProxies))
 	// TLS section only when configured: an always-on empty section would
 	// trip the not-empty-boot-value contract (cert_file = "" fails boot).
@@ -373,8 +374,9 @@ func ExportJSON(c *Config) []byte {
 			"roles": c.Roles, "config_dir": c.ConfigDir,
 			"sse_poll_interval": c.SSEPollInterval.String(),
 			"event_window":      c.EventWindow, "rate_read_per_min": c.RateReadPerMin,
-			"trusted_proxies": c.TrustedProxies,
-			"tls":             tlsJSON(c),
+			"public_attachments": c.PublicAttachments,
+			"trusted_proxies":    c.TrustedProxies,
+			"tls":                tlsJSON(c),
 		},
 		"db":      map[string]any{"url": RedactURL(c.DBURL)},
 		"storage": map[string]any{"url": RedactURL(c.StorageURL), "disk_cap": c.DiskCapRatio},

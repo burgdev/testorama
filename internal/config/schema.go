@@ -300,6 +300,7 @@ var schemaDefaults = map[string]any{
 	"server.sse_poll_interval":         durDefault(fileDefaults.SSEPollInterval),
 	"server.event_window":              fileDefaults.EventWindow,
 	"server.rate_read_per_min":         fileDefaults.RateReadPerMin,
+	"server.public_attachments":        fileDefaults.PublicAttachments,
 	"server.tls.redirect_http":         fileDefaults.TLSRedirectHTTP,
 	"db.url":                           fileDefaults.DBURL,
 	"storage.url":                      fileDefaults.StorageURL,

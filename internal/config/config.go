@@ -132,6 +132,17 @@ type Config struct {
 	// 100 / 600; 0 disables).
 	RateIngestPerMin int
 	RateReadPerMin   int
+	// PublicAttachments marks ONLY the attachment serving class as
+	// CDN-public (server.public_attachments in the config file /
+	// TESTORAMA_PUBLIC_ATTACHMENTS env; default false). Attachment
+	// responses are content-addressed and immutable either way; this flips
+	// their Cache-Control visibility from private to public — for
+	// deployments fronted by an operator-controlled PRIVATE CDN that
+	// should retain and serve the bytes. Attachments can be sensitive, so
+	// the default stays private everywhere; synthesized report JSON is
+	// NEVER publicized by this flag. Boot-time only (immutable responses
+	// keep their headers); access control is unaffected in both positions.
+	PublicAttachments bool
 	// MetricsToken is the global Prometheus scrape token
 	// (TESTORAMA_METRICS_TOKEN; spec 11: /metrics accepts this token or the
 	// admin token — never a project-scoped key). Empty = admin-only scrape.
@@ -515,6 +526,7 @@ func applyEnv(c *Config) error {
 	c.DBURL = envOr("TESTORAMA_DB", c.DBURL)
 	c.StorageURL = envOr("TESTORAMA_STORAGE", c.StorageURL)
 	c.AutoCreateProjects = envBool("TESTORAMA_AUTO_CREATE_PROJECTS", c.AutoCreateProjects)
+	c.PublicAttachments = envBool("TESTORAMA_PUBLIC_ATTACHMENTS", c.PublicAttachments)
 	c.InsecureBind = envBool("TESTORAMA_AUTH_INSECURE_BIND", c.InsecureBind)
 	// Proxy trust (add-tls): validated here so a typo fails at boot, not
 	// at the first spoofed header. Unset keeps the file layer's list.

@@ -322,12 +322,42 @@ func hasAttachments(rows []ResultRow) bool {
 	return false
 }
 
+// etagFor hashes every synthesis input: the vendored version, testRun
+// counters, result seq, case-stats freshness, history policy, the
+// attachment stamp — and the PROPERTIES DIGEST (propsStamp). The props
+// digest closes the SnapshotFor memo-staleness gap: report.mode,
+// report.url, report.links, build.*, executor.* — any testrun_properties
+// edit — moves the stamp, so the memoized snapshot rebuilds instead of
+// serving the pre-edit bytes until restart.
 func etagFor(m *TestRunMeta, statsV int64, policy HistoryPolicy, version string, attCount, attMax int64) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d",
+	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d|props:%s",
 		version, m.Total, m.Passed, m.Failed, m.Broken, m.Skipped, m.Unknown,
-		m.Flaky, m.ResultSeq, statsV, m.CreatedAt, m.FinishedAt, policy, m.ID, attCount, attMax)
+		m.Flaky, m.ResultSeq, statsV, m.CreatedAt, m.FinishedAt, policy, m.ID, attCount, attMax,
+		propsStamp(m.Props))
 	return hex.EncodeToString(h.Sum(nil))[:20]
+}
+
+// propsStamp canonicalizes the testRun properties map into a stable
+// digest: keys sorted, key and value length-prefixed so no delimiter
+// collision inside one pair can forge another (a value containing
+// "=1;" cannot impersonate the next key). Hashed — the stamp is an
+// etag input, never rendered.
+func propsStamp(props map[string]string) string {
+	if len(props) == 0 {
+		return "-"
+	}
+	keys := make([]string, 0, len(props))
+	for k := range props {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	h := sha256.New()
+	for _, k := range keys {
+		v := props[k]
+		fmt.Fprintf(h, "%d:%s=%d:%s;", len(k), k, len(v), v)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 // Status is the report-status answer for the API (spec 06 API surface — the

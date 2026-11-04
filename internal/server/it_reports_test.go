@@ -296,8 +296,8 @@ func TestReportViewerDataFiles(t *testing.T) {
 	if etag == "" {
 		t.Fatal("synthesized data carries no ETag")
 	}
-	if cc := hdr.Get("Cache-Control"); cc != "private, no-cache" {
-		t.Errorf("finished-testRun cache-control = %q, want private, no-cache", cc)
+	if cc := hdr.Get("Cache-Control"); cc != "private, max-age=300" {
+		t.Errorf("finished-testRun cache-control = %q, want private, max-age=300", cc)
 	}
 
 	// Conditional GET revalidates: matching If-None-Match answers 304.
@@ -364,12 +364,15 @@ func TestReportViewerDataFiles(t *testing.T) {
 		t.Errorf("env group = %d", status)
 	}
 
-	// Live testRuns never cache: data comes straight from the DB, there is
-	// no report build to invalidate (re-synthesized on demand).
+	// Live testRuns revalidate every fetch (mutable-while-live): the
+	// validator always rides, so 304s are free — but no freshness window.
 	liveID := seedEmbedded(t, e, "rep", "live-1", true)
 	_, hdr, _ = getRaw(t, e, "/testruns/"+liveID+"/report/awesome/widgets/statistic.json")
-	if cc := hdr.Get("Cache-Control"); cc != "no-store" {
-		t.Errorf("live-testRun cache-control = %q, want no-store", cc)
+	if cc := hdr.Get("Cache-Control"); cc != "private, no-cache" {
+		t.Errorf("live-testRun cache-control = %q, want private, no-cache", cc)
+	}
+	if hdr.Get("ETag") == "" {
+		t.Error("live synthesized data carries no ETag")
 	}
 }
 
@@ -398,8 +401,11 @@ func TestReportViewerAttachments(t *testing.T) {
 	if cd := hdr.Get("Content-Disposition"); cd != "inline" {
 		t.Errorf("png attachment disposition = %q, want inline (allowlisted type)", cd)
 	}
-	if cc := hdr.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
-		t.Errorf("attachment cache-control = %q", cc)
+	if cc := hdr.Get("Cache-Control"); cc != "private, immutable, max-age=31536000" {
+		t.Errorf("attachment cache-control = %q, want private, immutable, max-age=31536000", cc)
+	}
+	if etag := hdr.Get("ETag"); etag != `"`+hash+`"` {
+		t.Errorf("attachment ETag = %q, want the content hash %q", etag, hash)
 	}
 
 	// The vendored build appends the mime-derived extension client-side

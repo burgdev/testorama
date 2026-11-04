@@ -195,13 +195,13 @@ func TestResultViewerDataFiles(t *testing.T) {
 		t.Error("per-result ETag collides with the testRun viewer ETag")
 	}
 
-	// Live testRun: per-result data files are no-store (re-synthesized on
-	// demand — there is no report build to invalidate).
+	// Live testRun: per-result data files revalidate every fetch
+	// (mutable-while-live) — the validator rides, no freshness window.
 	liveID, liveResults := seedEmbeddedResult(t, e, "res", "run-live", true)
 	lmount := "/testruns/" + liveID + "/results/" + resultID(liveResults[0]) + "/report/"
 	_, lhdrc, _ := getRaw(t, e, lmount+"widgets/statistic.json")
-	if cc := lhdrc.Get("Cache-Control"); cc != "no-store" {
-		t.Errorf("live per-result data cache-control = %q, want no-store", cc)
+	if cc := lhdrc.Get("Cache-Control"); cc != "private, no-cache" {
+		t.Errorf("live per-result data cache-control = %q, want private, no-cache", cc)
 	}
 }
 

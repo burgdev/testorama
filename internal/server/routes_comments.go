@@ -237,13 +237,29 @@ func (s *Server) handleCommentAttachment(w http.ResponseWriter, r *http.Request)
 	defer func() { _ = rc.Close() }()
 	ct, inline := attachmentServeType(ref.Name, ref.Mime)
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	// ATTACHMENT CLASS (the serving/caching policy — same contract as the
+	// report viewer's serveAttachment): content-addressed by construction
+	// (the URL id IS the blob's sha256), so immutable with the content
+	// hash as the ETag and a free 304 on revalidation. Default PRIVATE;
+	// server.public_attachments opts exactly this class into public for
+	// operator-fronted private CDNs.
+	w.Header().Set("ETag", quoteETag(hash))
+	if s.cfg.PublicAttachments {
+		w.Header().Set("Cache-Control", "public, immutable, max-age=31536000")
+	} else {
+		w.Header().Set("Cache-Control", "private, immutable, max-age=31536000")
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if inline {
 		w.Header().Set("Content-Disposition", "inline")
+		attachmentInlineCSP(w, ct)
 	} else {
 		w.Header().Set("Content-Disposition", "attachment")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	}
+	if etagMatch(r.Header.Get("If-None-Match"), hash) {
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 	if _, err := io.Copy(w, rc); err != nil {
 		s.log.Error("serve comment attachment", "hash", hash, "err", err)

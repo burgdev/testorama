@@ -681,15 +681,35 @@ func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, testRun
 	defer func() { _ = rc.Close() }()
 	ct, inline := attachmentServeType(att.Name, att.Mime)
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // content-addressed: bytes never change
+	// ATTACHMENT CLASS (the serving/caching policy): content-addressed by
+	// construction — the URL id IS the blob's sha256, and the same hash
+	// always means the same bytes — so the response is immutable with the
+	// content hash as the ETag (If-None-Match revalidation is a free 304;
+	// no upload window needed). Default visibility is PRIVATE (attachments
+	// can be sensitive; shared caches must not retain them) — the only
+	// opt-out is server.public_attachments, which flips exactly this class
+	// to public for deployments fronted by an operator-controlled private
+	// CDN. Auth still applies to every route either way; the flag is a
+	// cache-visibility choice, never an access-control one.
+	w.Header().Set("ETag", quoteETag(att.Hash))
+	if s.cfg.PublicAttachments {
+		w.Header().Set("Cache-Control", "public, immutable, max-age=31536000")
+	} else {
+		w.Header().Set("Cache-Control", "private, immutable, max-age=31536000")
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if inline {
 		w.Header().Set("Content-Disposition", "inline")
+		attachmentInlineCSP(w, ct)
 	} else {
 		w.Header().Set("Content-Disposition", "attachment")
 		// Defense in depth on the download path: even a disposition
 		// regression could not make this response execute anything.
 		w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	}
+	if etagMatch(r.Header.Get("If-None-Match"), att.Hash) {
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 	if _, err := io.Copy(w, rc); err != nil {
 		s.log.Error("serve report attachment", "ref", id, "err", err)
@@ -697,46 +717,100 @@ func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, testRun
 }
 
 // attachmentServeType resolves one attachment's serving Content-Type and
-// inline-ability from the user-declared mime + file NAME, reusing the
-// files tree's strict allowlist (inlineAllowed + serveType — spec 02/03).
-// The declared mime may only UNLOCK inline for the image/video/zip list;
-// HTML/SVG/XHTML and other text types become inert text/plain (viewable
-// as source after download, impossible to execute from our origin), and
-// unrecognized declarations fall back to the NAME's extension under the
-// same suffix allowlist (SVG stays a download, unknown = octet-stream).
+// inline-ability from the user-declared mime + file NAME, for the REPORT
+// VIEWER surfaces (the testRun mount, the per-result mount, and comment
+// attachments). The declared mime may only UNLOCK inline for the
+// viewer's allowlist (viewerInlineAllowed — the files tree's strict set
+// widened by the attachment-parity batch); HTML/XHTML and other text
+// types become inert text/plain (viewable as source after download,
+// impossible to execute from our origin), and unrecognized declarations
+// fall back to the NAME's extension — the viewer's new-suffix arm first
+// (bmp/tiff/svg/ogg parity), then the files tree's serveType map
+// (unknown = octet-stream).
 func attachmentServeType(name, declared string) (ct string, inline bool) {
 	if d := strings.ToLower(strings.TrimSpace(declared)); d != "" {
-		if inlineAllowed(d) {
+		if viewerInlineAllowed(d) {
 			return d, true
 		}
-		if strings.HasPrefix(d, "text/") || d == "image/svg+xml" || d == "application/xhtml+xml" {
+		if strings.HasPrefix(d, "text/") || d == "application/xhtml+xml" {
 			return "text/plain; charset=utf-8", false
 		}
+	}
+	lower := strings.ToLower(name)
+	switch {
+	case strings.HasSuffix(lower, ".bmp"):
+		return "image/bmp", true
+	case strings.HasSuffix(lower, ".tif"), strings.HasSuffix(lower, ".tiff"):
+		return "image/tiff", true
+	case strings.HasSuffix(lower, ".svg"):
+		return "image/svg+xml", true
+	case strings.HasSuffix(lower, ".ogg"):
+		return "video/ogg", true
 	}
 	return serveType(name, "")
 }
 
-// serveSynthesized writes one synthesized data file with the spec-06 cache
-// semantics: ETag from (testRun counters + case-stats hash); live testRuns
-// are no-store (re-synthesized on demand — data comes straight from the
-// DB, there is no report build to invalidate); finished testRuns
-// revalidate (304 on a matching If-None-Match).
+// viewerInlineAllowed is the report-viewer attachment allowlist: the
+// files tree's strict set (inlineAllowed, spec 02/03) WIDENED by the
+// attachment-parity batch (web lane) — bmp, tiff and svg render via
+// <img>, ogg via <video>, each with its NATURAL content type (an
+// unknown-but-inline-safe declaration must not downgrade or download).
+// SVG is the one widening that carries script risk: <img> contexts never
+// execute scripts, and the inline serve pins a script-blocking CSP
+// (attachmentInlineCSP) so a direct navigation cannot either.
+func viewerInlineAllowed(mime string) bool {
+	switch mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp",
+		"image/bmp", "image/tiff", "image/svg+xml",
+		"video/mp4", "video/webm", "video/ogg", "application/zip": // zip-report (spec 02)
+		return true
+	}
+	return false
+}
+
+// attachmentInlineCSP pins the svg hardening on inline serves: SVG is
+// the one inline-allowed type that can carry script — <img> contexts
+// never execute it, but a DIRECT navigation to the attachment URL would,
+// so the response carries a script-blocking CSP (defense-in-depth; the
+// attachment-parity decision). Internal <style> stays live so the SVG
+// renders faithfully; external references stay blocked.
+func attachmentInlineCSP(w http.ResponseWriter, ct string) {
+	if strings.HasPrefix(ct, "image/svg+xml") {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	}
+}
+
+// serveSynthesized writes one synthesized data file with the two-class
+// serving policy: the response ALWAYS carries the etagFor validator, and
+// the Cache-Control directive switches on the lifecycle the server
+// already knows —
 //
-// DOCUMENTED DEVIATION from spec 06's blanket "no-store" for synthesized
-// data (review F6): finished testRuns answer `private, no-cache` + ETag
-// revalidation instead. The ETag hashes every synthesis input (counters,
-// result seq, case-stats version, policy, vendored version) and the
-// memoized path (SnapshotFor) re-checks those inputs on every request — a
-// 304 is provably byte-identical data, bought for one cheap row read
-// instead of a full rebuild + transfer per file.
+//	LIVE      private, no-cache   mutable-while-live: store-then-
+//	                              revalidate-every-time; 304s are free
+//	                              and correct (the stamp moves with every
+//	                              ingest / property edit)
+//	FINISHED  private, max-age=300  bounded-after-finish: the run is
+//	                              frozen (only property edits move the
+//	                              stamp — the props digest is folded into
+//	                              etagFor), so a short freshness window
+//	                              saves the round-trip entirely and a
+//	                              stale window is capped at 5 minutes
+//
+// This replaces spec 06's blanket no-store for synthesized data (the
+// review-F6 deviation, widened by the serving/caching policy change): the
+// ETag hashes every synthesis input (counters, result seq, case-stats
+// version, policy, props digest, vendored version) and the memoized path
+// (SnapshotFor) re-checks those inputs on every request — a 304 is
+// provably byte-identical data, bought for one cheap row read instead of
+// a full rebuild + transfer per file.
 func (s *Server) serveSynthesized(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot, data json.RawMessage) {
 	etag := snap.ETag()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("ETag", quoteETag(etag))
 	if snap.Meta.Live() {
-		w.Header().Set("Cache-Control", "no-store")
-	} else {
 		w.Header().Set("Cache-Control", "private, no-cache")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=300")
 	}
 	if etagMatch(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)

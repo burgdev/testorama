@@ -66,3 +66,43 @@ func TestFromEnvRejectsMalformedDiskCap(t *testing.T) {
 		t.Fatal("TESTORAMA_DISK_CAP=1.5 accepted, want error")
 	}
 }
+
+// TestPublicAttachmentsFlag pins the server.public_attachments knob: the
+// default is OFF (every response private — attachments can be sensitive),
+// the env var turns it on, and the TOML file key works with env still
+// winning.
+func TestPublicAttachmentsFlag(t *testing.T) {
+	c, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.PublicAttachments {
+		t.Fatal("default PublicAttachments = true, want false (private everywhere)")
+	}
+
+	t.Setenv("TESTORAMA_PUBLIC_ATTACHMENTS", "1")
+	c, err = FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.PublicAttachments {
+		t.Fatal("TESTORAMA_PUBLIC_ATTACHMENTS=1 did not flip the flag")
+	}
+}
+
+// TestPublicAttachmentsFileKey pins the TOML spelling: [server]
+// public_attachments = true reaches the resolved config.
+func TestPublicAttachmentsFileKey(t *testing.T) {
+	path := writeConfigFile(t, "flag.toml", `
+[server]
+public_attachments = true
+`)
+	useConfigFile(t, path)
+	c, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.PublicAttachments {
+		t.Fatal("server.public_attachments = true did not reach the resolved config")
+	}
+}

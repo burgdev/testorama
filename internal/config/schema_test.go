@@ -368,6 +368,7 @@ func TestSchemaDefaultsMirrorDefaultConfig(t *testing.T) {
 		"server.sse_poll_interval":         c.SSEPollInterval,
 		"server.event_window":              c.EventWindow,
 		"server.rate_read_per_min":         c.RateReadPerMin,
+		"server.public_attachments":        c.PublicAttachments,
 		"server.tls.redirect_http":         c.TLSRedirectHTTP,
 		"db.url":                           c.DBURL,
 		"storage.url":                      c.StorageURL,

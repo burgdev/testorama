@@ -71,6 +71,10 @@ config_dir = "/srv/testorama/config"     # config-as-code dir (TESTORAMA_CONFIG_
 sse_poll_interval = "200ms"    # TESTORAMA_SSE_POLL
 event_window = 4096            # TESTORAMA_EVENT_WINDOW
 rate_read_per_min = 600        # TESTORAMA_RATE_READ
+public_attachments = false    # TESTORAMA_PUBLIC_ATTACHMENTS — mark ONLY the
+                               # attachment class CDN-public (Cache-Control: public,
+                               # immutable) for operator-fronted private CDNs;
+                               # default false keeps every response private
 trusted_proxies = ["10.0.0.0/8"]  # TESTORAMA_TRUSTED_PROXIES — CIDRs whose
                                # X-Forwarded-For is honored for client IPs
                                # (rate limits + audit); default [] = never

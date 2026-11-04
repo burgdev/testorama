@@ -544,6 +544,83 @@ func TestETagMovesWithResults(t *testing.T) {
 	}
 }
 
+// TestETagMovesWithProperties pins the properties digest inside etagFor
+// (the serving/caching policy change): a testrun_properties edit —
+// report.url, report.mode, build.*, anything — moves the stamp, so both
+// Build and the memoized SnapshotFor observe it. This closes the
+// SnapshotFor memo-staleness bug (FOLLOWUPS: a report.mode/report.url
+// edit served a stale snapshot until server restart).
+func TestETagMovesWithProperties(t *testing.T) {
+	e := newReportEnv(t)
+	testRun := e.seed("props-etag", "run-1", "", false)
+
+	before := e.build(testRun)
+	// report.url comes from the fixture's executor.json (source executor
+	// — alphabetical last-wins puts it over 'api'), so the edit rides the
+	// SAME source: the re-uploaded executor story.
+	if _, err := e.db.Write.ExecContext(e.ctx,
+		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, 'report.url', 'https://reports.example.com/run-1/', 'executor')
+		 ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value`,
+		testRun); err != nil {
+		t.Fatal(err)
+	}
+	after := e.build(testRun)
+	if before.ETag() == after.ETag() {
+		t.Fatalf("ETag did not move after a report.url edit: %s", after.ETag())
+	}
+	if after.Meta.Prop("report.url") != "https://reports.example.com/run-1/" {
+		t.Fatal("fresh build did not observe the property")
+	}
+
+	// The memoized path must invalidate too: seed the cache with one view,
+	// edit a property, and the next SnapshotFor must be a FRESH snapshot
+	// (pointer identity breaks) that sees the edit.
+	syn := reports.NewSynthesizer(e.db, e.st)
+	cached, err := syn.SnapshotFor(e.ctx, "", testRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := syn.SnapshotFor(e.ctx, "", testRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cached != same {
+		t.Fatal("unchanged props rebuilt the memoized snapshot")
+	}
+	e.setProp(testRun, "report.mode", "embedded")
+	fresh, err := syn.SnapshotFor(e.ctx, "", testRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh == cached {
+		t.Fatal("stale memoized snapshot survived a property edit (the SnapshotFor staleness bug)")
+	}
+	if fresh.Meta.Prop("report.mode") != "embedded" {
+		t.Fatal("memoized path served the pre-edit property value")
+	}
+}
+
+// TestETagPropsStampNoDelimiterCollision pins the canonicalization
+// through the public surface: two testRuns whose properties differ only
+// by a delimiter-collision shape (a value that CONTAINS the pair
+// separator vs the same shape split into two real keys) must not share
+// an ETag — a forged key/value pair inside one value cannot stamp like
+// the real keys.
+func TestETagPropsStampNoDelimiterCollision(t *testing.T) {
+	e := newReportEnv(t)
+	a := e.seed("props-stamp", "a", "", false)
+	b := e.seed("props-stamp", "b", "", false)
+
+	e.setProp(a, "k", "1;z=2")
+	e.setProp(b, "k", "1")
+	e.setProp(b, "z", "2")
+
+	ea, eb := e.build(a).ETag(), e.build(b).ETag()
+	if ea == eb {
+		t.Fatalf("props stamp delimiter collision: %q vs %q share ETag %s", "1;z=2", "1 + separate z", ea)
+	}
+}
+
 // --- memoized snapshots (review F4) --------------------------------------------------
 
 // TestSnapshotForMemoizes pins the viewer's build memoization: unchanged

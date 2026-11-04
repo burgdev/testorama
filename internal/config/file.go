@@ -135,6 +135,10 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 		}
 		setInt(s.EventWindow, "TESTORAMA_EVENT_WINDOW", &c.EventWindow)
 		setInt(s.RateReadPerMin, "TESTORAMA_RATE_READ", &c.RateReadPerMin)
+		if s.PublicAttachments != nil {
+			c.PublicAttachments = *s.PublicAttachments
+			fs["TESTORAMA_PUBLIC_ATTACHMENTS"] = true
+		}
 		if s.TrustedProxies != nil {
 			c.TrustedProxies = s.TrustedProxies
 			fs["TESTORAMA_TRUSTED_PROXIES"] = true

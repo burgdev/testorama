@@ -306,6 +306,11 @@
           "description": "Event-outbox retention size (live resume window). Default 4096. Env: TESTORAMA_EVENT_WINDOW.",
           "type": "integer"
         },
+        "public_attachments": {
+          "default": false,
+          "description": "Marks ONLY the attachment serving class CDN-public: attachment responses (report viewer + comment attachments — content-addressed, immutable) answer `Cache-Control: public, immutable, max-age=31536000` instead of private, so an operator-fronted PRIVATE CDN may retain and serve the bytes. Attachments can be sensitive — default false keeps every response private; synthesized report JSON is never publicized by this flag, and access control is unaffected either way. Boot-time only. Env: TESTORAMA_PUBLIC_ATTACHMENTS.",
+          "type": "boolean"
+        },
         "rate_read_per_min": {
           "default": 600,
           "description": "Per-key read rate cap per minute; 0 disables. Default 600. Env: TESTORAMA_RATE_READ.",

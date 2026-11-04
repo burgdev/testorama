@@ -235,6 +235,15 @@ type Server struct {
 	// Per-key read rate cap per minute; 0 disables. Default 600. Env:
 	// TESTORAMA_RATE_READ.
 	RateReadPerMin *int `toml:"rate_read_per_min"`
+	// Marks ONLY the attachment serving class CDN-public: attachment
+	// responses (report viewer + comment attachments — content-addressed,
+	// immutable) answer `Cache-Control: public, immutable, max-age=31536000`
+	// instead of private, so an operator-fronted PRIVATE CDN may retain and
+	// serve the bytes. Attachments can be sensitive — default false keeps
+	// every response private; synthesized report JSON is never publicized
+	// by this flag, and access control is unaffected either way. Boot-time
+	// only. Env: TESTORAMA_PUBLIC_ATTACHMENTS.
+	PublicAttachments *bool `toml:"public_attachments"`
 	// Reverse-proxy CIDRs whose X-Forwarded-For is honored when
 	// resolving client IPs (rate limits + audit). Default empty = the
 	// header is never trusted. Env: TESTORAMA_TRUSTED_PROXIES
@@ -404,7 +413,7 @@ type Gates struct {
 // KeySet is the closed key set: section -> leaf keys. Drives
 // unknown-key suggestions and doubles as the schema documentation.
 var KeySet = map[string][]string{
-	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "trusted_proxies"},
+	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "public_attachments", "trusted_proxies"},
 	"server.tls":    {"cert_file", "key_file", "redirect_http"},
 	"db":            {"url"},
 	"storage":       {"url", "disk_cap"},

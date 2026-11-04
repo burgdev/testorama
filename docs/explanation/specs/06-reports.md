@@ -20,10 +20,15 @@ build). CI-step rendering and a renderer sidecar are REMOVED from scope; render 
 a future plugin concern only.
 
 **Serving surface (normative):** `/r/{testrunId}/…` = report viewer mount (this spec);
-`/files/{ref}` = raw blobs/attachments (spec 03). Cache semantics per mode: **artifact** =
-`Cache-Control: immutable` + content-hash ETag (byte-identical until re-render); **dynamic** =
-shell immutable, synthesized data files `no-store` with ETag from test run counters-hash;
-**link** = not served by us at all.
+`/files/{ref}` = raw blobs/attachments (spec 03). Cache semantics are the two-class
+serving/caching policy: **attachments + raw blob serves** = content-addressed by
+construction, `Cache-Control: private, immutable, max-age=31536000` + the content hash as
+ETag (304 revalidation; `public` only via the `server.public_attachments` opt-in for
+operator-fronted private CDNs); **synthesized data files** = validator always, lifecycle-
+switched freshness — live runs `private, no-cache` (revalidate every fetch, 304s free),
+finished runs `private, max-age=300` — with the ETag hashing counters, case-stats version,
+policy, the properties digest and the vendored version; **shell** = immutable assets +
+no-cache HTML (per-request nonce); **link** = not served by us at all.
 
 ### link (PoC mode, forever)
 
@@ -55,7 +60,11 @@ per vendored version) and mounted inside our web UI (iframe; route
   trends work cross-branch/baseline/merged without any CI-side history juggling.
 * Attachments served by ref from storage (decompress-on-get); missing/pruned → explicit
   placeholder objects, never fabricated.
-* Caching: ETag from (test run counters + case stats hash); live test runs re-synthesize on
+* Caching: ETag from (test run counters + case stats hash + history policy + the run's
+  properties digest + vendored version); the Cache-Control directive switches on the
+  lifecycle (live = `private, no-cache`, finished = `private, max-age=300`) — the ETag
+  always rides so revalidation is a free 304, and any `testrun_properties` edit moves the
+  stamp immediately (no restart-window staleness). Live test runs re-synthesize on
   demand (data comes straight from the DB — no report build to invalidate).
 * Guardrails (unchanged from the former dynamic mode): **pin & vendor** one Awesome build per
   Testorama release; **golden contract test** records every fetch of that exact build
