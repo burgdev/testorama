@@ -63,8 +63,8 @@
 
 ## Remaining (other lanes)
 
-- [ ] Web: light the RequirementsSourcesSection gap cards against the
+- [x] Web: light the RequirementsSourcesSection gap cards against the
       sources API (named sources, global base list, hide/unhide,
       default-empty affordances); history badge render from
       HistoryItem.labels; drag-and-drop ordering via position PATCH
-- [ ] Web: functional fixes + settings IA (M1/M2, separate wave)
+- [x] Web: functional fixes + settings IA (M1/M2, separate wave)

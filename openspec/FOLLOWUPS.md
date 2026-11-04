@@ -13,7 +13,6 @@ Consulted when opening new lanes; items leave this file when a change adopts the
 - demo: swap demo-serve env spray -> --config testorama.toml (add-demo-examples 4.1)
 - JS actions UI: goja engine + iframe slots bridge (add-js-actions-ui) — large; needs its own proposal review before scheduling
 - core data plane: mark-and-sweep GC + disk cap alarm if unlanded (verify first) (add-core-data-plane 3.2)
-- reports: SnapshotFor memo ETag ignores report.mode — a stale link-mode snapshot survives property changes until server restart (found by the history-dates lane; reports zone now free)
 - reports: charts-deltas serves zero transitions — computable from caseHistory per-case prior statuses; a policy decision wanted (compute vs document) (sweep review a1900b3)
 - reports/conformance: two weak pins — stepsConform checks count not node content for folded attachments; errorOf passes vacuously for statuses the corpus lacks — strengthen when the corpus next grows
 - reports: stepTimes treats time:{duration:null} as present, blocking derived duration — no known adapter writes it; guard when convenient
