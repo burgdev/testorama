@@ -595,7 +595,11 @@ func (s *Server) fireScheduleImport(ctx context.Context, sc *schedule.Schedule) 
 	if eerr := s.jobs.EnsureJob(s.imports.ctx, ops.Job{
 		Name:     job,
 		Interval: time.Hour, // the enqueue goroutine's RunOnce executes; the loop only re-claims after a crash
-		Run:      s.runRemoteImport(st, body, view, view.MaxAttachmentBytes, cred),
+		// Scheduled fires carry no per-run max_files override (the schedule
+		// Action shape has no such field, same as the attachment gate
+		// above) — the deployment default applies, same as before this
+		// change.
+		Run: s.runRemoteImport(st, body, view, view.MaxAttachmentBytes, view.MaxFiles, cred),
 	}); eerr != nil {
 		return "", eerr
 	}

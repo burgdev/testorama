@@ -31,6 +31,16 @@ type fakeJobServer struct {
 	finalRef  string                          // the done frame's ref
 	jobErr    *struct{ Code, Message string } // when set, the job ends error
 	runView   map[string]any
+
+	// Progress-surfacing fields (openspec add-remote-import fix): when
+	// runningFiles > 0 the one "running" frame carries them. NOTE: the fake
+	// labels them phase "fetch" to pin the renderer; the real status route
+	// answers these counters under phase "import" (the fetch walk and the
+	// emit loop are one phase server-side).
+	runningFiles         int64
+	runningBytes         int64
+	runningEstimateFiles int64
+	runningEstimateExact bool
 }
 
 func newFakeJobServer(t *testing.T) *fakeJobServer {
@@ -65,8 +75,14 @@ func newFakeJobServer(t *testing.T) *fakeJobServer {
 		n := f.polls
 		f.mu.Unlock()
 		if n == 1 || f.stuck { // one running frame, then the terminal one (or never, when stuck)
-			writeJSON(w, map[string]any{"data": map[string]any{
-				"id": "j-1", "status": "running", "phase": "fetch"}})
+			running := map[string]any{"id": "j-1", "status": "running", "phase": "fetch"}
+			if f.runningFiles > 0 {
+				running["filesFetched"] = f.runningFiles
+				running["bytesFetched"] = f.runningBytes
+				running["estimate"] = map[string]any{
+					"files": f.runningEstimateFiles, "filesExact": f.runningEstimateExact}
+			}
+			writeJSON(w, map[string]any{"data": running})
 			return
 		}
 		if f.jobErr != nil {
@@ -362,6 +378,75 @@ func TestUploadResultsDirRefStillRequired(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "--testrun-ref is required") {
 		t.Fatalf("err = %v, want the required-ref error", err)
+	}
+}
+
+// TestUploadURLServerLaneMaxFilesOverride pins the bug fix: --max-files
+// on the ref-less server lane must reach the enqueue body as max_files
+// (previously it was parsed but silently dropped — the flag had no
+// effect on this lane at all, server config.max_files always won).
+// --max-files 0 (the flag default, "no override") must send no
+// max_files key at all — the server's own default applies, same
+// absent-key convention the ref field already uses on this lane.
+func TestUploadURLServerLaneMaxFilesOverride(t *testing.T) {
+	stubFatSeam(t)
+	f := newFakeJobServer(t)
+
+	if err := Upload([]string{
+		"--api-url", f.srv.URL, "--project", "p1",
+		"--max-files", "50000", "--format", "text", "--retries", "1", "http://src.test/report.zip",
+	}); err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	f.mu.Lock()
+	enqueued := append([]string(nil), f.enqueued...)
+	f.mu.Unlock()
+	if len(enqueued) != 1 {
+		t.Fatalf("enqueue POSTs = %d, want exactly 1", len(enqueued))
+	}
+	if !strings.Contains(enqueued[0], `"max_files":50000`) {
+		t.Fatalf("enqueue body missing max_files override: %s", enqueued[0])
+	}
+
+	f2 := newFakeJobServer(t)
+	if err := Upload([]string{
+		"--api-url", f2.srv.URL, "--project", "p1",
+		"--format", "text", "--retries", "1", "http://src.test/report.zip",
+	}); err != nil {
+		t.Fatalf("upload (no override): %v", err)
+	}
+	f2.mu.Lock()
+	defer f2.mu.Unlock()
+	if len(f2.enqueued) != 1 {
+		t.Fatalf("enqueue POSTs = %d, want exactly 1", len(f2.enqueued))
+	}
+	if strings.Contains(f2.enqueued[0], "max_files") {
+		t.Fatalf("--max-files 0 (default) must send no max_files key — the deployment default applies: %s", f2.enqueued[0])
+	}
+}
+
+// TestUploadURLServerLaneProgressLine pins the silence fix: the poll
+// loop must render the job's live phase/counters instead of saying
+// nothing between the enqueue line and the terminal outcome. The fake
+// server's one "running" frame carries filesFetched/estimate (labeled
+// "fetch" here to pin the renderer — the real route reports these
+// counters under phase "import"); on a non-TTY (every test run)
+// jobProgressLine logs once per phase, so the running frame's "fetch"
+// phase must produce a visible line naming the counts.
+func TestUploadURLServerLaneProgressLine(t *testing.T) {
+	stubFatSeam(t)
+	f := newFakeJobServer(t)
+	f.runningFiles, f.runningBytes = 7, 12345
+	f.runningEstimateFiles, f.runningEstimateExact = 20, true
+
+	_, errOut := captureOutput(t, func() error {
+		return Upload([]string{
+			"--api-url", f.srv.URL, "--project", "p1",
+			"--format", "text", "--retries", "1", "http://src.test/report.zip",
+		})
+	})
+	if !strings.Contains(errOut, "fetch: ↓ 7/20 files") {
+		t.Fatalf("stderr missing the live fetch-progress line:\n%s", errOut)
 	}
 }
 

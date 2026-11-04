@@ -12,7 +12,7 @@ Two lanes, same formats:
 |---|---|---|
 | Who fetches | the machine running `testo` | the Testorama server |
 | Works when CI network is private | yes — `testo` fetches locally (`--allow-private-hosts` makes the opt-in explicit) | only with `allow_private_hosts` | There is deliberately **no env-var form**: a sticky environment opt-in would erode the per-invocation say-so the flag exists to capture.
-| Progress | stderr / JSON events | SSE `import.progress` + status route |
+| Progress | stderr / JSON events | SSE `import.progress` + status route (the CLI's poll loop renders it as a live stderr line too — see below) |
 | Report snapshot (`--include-report`) | uploaded after the batch | stored by the job |
 
 ## Source shapes
@@ -86,7 +86,12 @@ backoff (500 ms → 2 s) and bounds the overall wait at `--job-timeout`
 (default 30 m, `0` = no bound; env `TESTORAMA_IMPORT_JOB_TIMEOUT`) —
 past the bound it exits naming the job id and how to re-check, while
 the server job keeps running (re-running the same command converges on
-the same run; Ctrl-C is the same: the job continues server-side).
+the same run; Ctrl-C is the same: the job continues server-side). While
+it polls, stderr renders the job's live phase and counters instead of
+sitting silent until the job finishes — one in-place line on a TTY
+(`import: ↓ 1,234/~5,000 files (12.3 MB)` while the walk runs, then the
+terminal `imported 230, deduped 12, quarantined 0` from the outcome), one
+sparse line per phase transition on a non-TTY (CI logs).
 Three constraints on the ref-less lane:
 `--header` and `TESTORAMA_IMPORT_HEADER_<NAME>` are client-held and
 cannot ride it (secrets never cross the
@@ -115,7 +120,7 @@ moment its POST lands). No server-side fetch happens. Flags:
 |---|---|
 | `--import-format F` | force `allure-results` \| `allure2-report` \| `allure3-report` \| `junit` (skip sniffing); env `TESTORAMA_IMPORT_FORMAT` |
 | `--max-attachment 512kb` | attachment cap in human units (`b/kb/mb/gb`, bare number = MB). Oversized attachments are **skipped and recorded**, never fatal; env `TESTORAMA_IMPORT_MAX_ATTACHMENT` |
-| `--max-files N` / `--max-total 8gb` | import caps (default 200000 files / 8 GiB): the preflight refuses an over-cap source **before any report body is fetched**, with the projected numbers |
+| `--max-files N` / `--max-total 8gb` | import caps: the preflight refuses an over-cap source **before any report body is fetched**, with the projected numbers. `--max-files` means two different defaults depending on lane — see below |
 | `--batch-files 256` / `--batch-bytes 64mb` | streaming batch bounds (files / bytes per batch, human units). Keep `--batch-bytes` under the server's `max_body_mb` (default 100 MB) |
 | `--resume` | keep the per-source resume journal (default true; `--resume=false` re-imports everything — server idempotency makes re-uploads harmless) |
 | `--header "NAME: VALUE"` | request header for private artifact hosts (repeatable); env `TESTORAMA_IMPORT_HEADER_<NAME>` adds more |
@@ -169,16 +174,40 @@ Phases: `fetch` → `preflight` (the sizing estimate below) → `classify`
 → `batch` (one frame per landed batch, with cumulative counts — the run
 grows live in the UI during the import) → `import` (totals) → `finish` →
 `snapshot` (when requested) → `done`. Failures surface as `phase:
-failed` with the full error envelope.
+failed` with the full error envelope. The fetch carries live `filesFetched`/`bytesFetched` counters (throttled — at
+most one frame per 500 files or 2s, never one per file): on the SSE
+stream as `fetch`-labeled `import.progress` frames; on the job status
+route the same counters answer under the `import` phase (the fetch walk
+and the emit loop are one phase server-side — a `fetch`-phase frame
+with file counters never co-occurs there). The status route also carries the
+`preflight` phase's size estimate once computed, so a poller sees
+"discovered ~N / downloaded M" progress without subscribing to SSE at
+all.
 
 Body fields: `url`, `format`, `ref` (explicit identity override,
 project-scoped route), `include_report`, `max_attachment_bytes`,
-`credential`, `finish`. Unknown fields are a pointed 400 — never a
-silent drop — and secret-shaped keys (`headers`, `token`,
+`max_files`, `credential`, `finish`. Unknown fields are a pointed 400 —
+never a silent drop — and secret-shaped keys (`headers`, `token`,
 `authorization`, `x-api-key`, …) are refused at **any** nesting depth.
 URLs carrying user info (`user:pass@host`) are refused outright: Go's
 HTTP client would send that as Basic auth on every fetch, and the URL
 is persisted with the job (state, events, audit).
+
+**`max_files` — a per-job override, not just a lower gate.**
+`[imports] max_files` (default 10000) is the *deployment default* every
+job inherits when the body carries no override. Unlike
+`max_attachment_bytes` (a soft per-attachment skip gate, where a
+request may only **lower** the deployment ceiling — the server owns
+that cap), `max_files` governs a hard all-or-nothing refusal of the
+*whole* import: a legitimate large source must not need a permanent
+config change just to land once. A job's `max_files` therefore MAY
+**raise** the effective cap for that job alone — bounded by a hard
+ceiling (200000, importfmt's own generous fetch-cap default) that no
+request can exceed, refused honestly (never silently clamped) when it
+tries. `0` or absent means "use the deployment default." The CLI's
+`testo upload <URL>` (no `--testrun-ref`) maps `--max-files N` onto
+this field the same way; `--max-files 0` (its default) sends no
+override at all.
 
 **Finish semantics.** A URL import is a complete snapshot of the source,
 so the job finishes the target run by default (`finish_reason:
@@ -362,8 +391,12 @@ nesting depth — and so is any URL with embedded user info
 `max_total_mb` (512), `max_files` (10000), `request_timeout` (`"30s"`),
 `max_attachment_mb` (0 = no attachment gate). Requests may **lower** the
 attachment gate (`max_attachment_bytes`), never raise it above the
-deployment ceiling. Over-cap files fail the import with a typed error —
-never a silent truncation.
+deployment ceiling. `max_files` is the one exception: the server-lane
+body's `max_files` may **raise** the effective cap for that job alone
+(bounded by a hard ceiling — see the server-lane section above), since
+it is a hard refusal of the whole import rather than a soft per-file
+skip gate. Over-cap files fail the import with a typed error — never a
+silent truncation.
 
 ## Preflight sizing (fail fast, transport-honest)
 

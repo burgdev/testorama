@@ -67,7 +67,9 @@ func Upload(args []string) error {
 	maxAttachment := fs.String("max-attachment", os.Getenv("TESTORAMA_IMPORT_MAX_ATTACHMENT"),
 		"with a URL source: attachment size cap in human units (b/kb/mb/gb; a bare number = MB). Oversized attachments skip + record, never fatal (env TESTORAMA_IMPORT_MAX_ATTACHMENT)")
 	maxFiles := fs.Int("max-files", 0,
-		"with a URL source: cap on emitted files (0 = default 200000; the import refuses beyond the cap)")
+		"with a URL source: cap on emitted files (0 = the lane's default — 200000 client-side with --testrun-ref, "+
+			"the server's [imports] max_files on the ref-less server lane; a non-zero value overrides either, "+
+			"the ref-less lane's override bounded by the server's hard ceiling)")
 	maxTotal := fs.String("max-total", "",
 		"with a URL source: total-byte cap in human units (b/kb/mb/gb; a bare number = MB; 0 = default 8GiB). The import refuses beyond the cap")
 	headers := fs.StringArray("header", nil,
@@ -270,6 +272,7 @@ func Upload(args []string) error {
 			}
 			return publishServerImport(ctx, cl, serverImportArgs{
 				srcURL: srcURL, project: proj, formatID: *importFormat, gate: gate,
+				maxFiles:      *maxFiles,
 				includeReport: *includeReport, retries: *retries, format: *format,
 				timeout: *jobTimeout,
 			})
@@ -636,6 +639,7 @@ type serverImportArgs struct {
 	project       string
 	formatID      string
 	gate          int64
+	maxFiles      int // 0 = the deployment default (--max-files 0, or unset)
 	includeReport bool
 	retries       int
 	format        string
@@ -683,6 +687,14 @@ func publishServerImport(ctx context.Context, cl *client, a serverImportArgs) er
 	if a.gate > 0 {
 		body["max_attachment_bytes"] = a.gate
 	}
+	if a.maxFiles > 0 {
+		// 0 means "no override" (--max-files default) — the server applies
+		// its own deployment default; a positive value asks for a per-job
+		// override, which the server may raise past its config default (up
+		// to its hard ceiling) or lower, same as this flag already does on
+		// the client-fetch (--testrun-ref) lane.
+		body["max_files"] = a.maxFiles
+	}
 	raw, _ := json.Marshal(body)
 	var acc struct {
 		Data struct {
@@ -714,6 +726,13 @@ func publishServerImport(ctx context.Context, cl *client, a serverImportArgs) er
 	if a.timeout > 0 {
 		deadline = time.Now().Add(a.timeout)
 	}
+	// The poll loop previously sat silent between the enqueue line and
+	// the terminal outcome, however long the server took to fetch — the
+	// status response already carries the live phase/counts (the server
+	// now also feeds it fetch progress; see routes_remoteimport.go), this
+	// just renders what was already there to see.
+	jp := newJobProgressLine(os.Stderr)
+	defer jp.end() // every exit path (timeout, interrupt, poll failure) clears the in-place line too
 	interval := serverImportPollInterval
 	for {
 		if err := ctx.Err(); err != nil {
@@ -727,13 +746,19 @@ func publishServerImport(ctx context.Context, cl *client, a serverImportArgs) er
 		}
 		var st struct {
 			Data struct {
-				Status    string         `json:"status"`
-				Phase     string         `json:"phase"`
-				Ref       string         `json:"ref"`
-				TestRunID string         `json:"testrunId"`
-				Finished  bool           `json:"finished"`
-				Counts    map[string]int `json:"counts"`
-				Error     *struct {
+				Status       string         `json:"status"`
+				Phase        string         `json:"phase"`
+				Ref          string         `json:"ref"`
+				TestRunID    string         `json:"testrunId"`
+				Finished     bool           `json:"finished"`
+				Counts       map[string]int `json:"counts"`
+				FilesFetched int64          `json:"filesFetched"`
+				BytesFetched int64          `json:"bytesFetched"`
+				Estimate     *struct {
+					Files      int64 `json:"files"`
+					FilesExact bool  `json:"filesExact"`
+				} `json:"estimate"`
+				Error *struct {
 					Code    string `json:"code"`
 					Message string `json:"message"`
 				} `json:"error"`
@@ -749,16 +774,24 @@ func publishServerImport(ctx context.Context, cl *client, a serverImportArgs) er
 		}
 		switch st.Data.Status {
 		case "done":
+			jp.end()
 			return printServerImportOutcome(ctx, cl, a, jobID, st.Data.Ref, st.Data.TestRunID,
 				st.Data.Finished, st.Data.Counts)
 		case "error":
+			jp.end()
 			if e := st.Data.Error; e != nil {
 				return fmt.Errorf("upload: remote import failed: %s (code %s)", e.Message, e.Code)
 			}
 			return fmt.Errorf("upload: remote import failed")
 		case "interrupted":
+			jp.end()
 			return fmt.Errorf("upload: remote import was interrupted server-side — re-run the command; the idempotent pipeline dedupes already-landed files")
 		}
+		estimateFiles, estimateExact := int64(-1), false
+		if st.Data.Estimate != nil {
+			estimateFiles, estimateExact = st.Data.Estimate.Files, st.Data.Estimate.FilesExact
+		}
+		jp.update(st.Data.Phase, st.Data.FilesFetched, st.Data.BytesFetched, estimateFiles, estimateExact, st.Data.Counts)
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("upload: remote import interrupted (the server job %s continues; re-running the same command converges on the same run): %w", jobID, ctx.Err())

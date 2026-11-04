@@ -184,6 +184,84 @@ func humanCount(n int) string {
 	return b.String()
 }
 
+// jobProgressLine renders the ref-less server lane's poll loop as ONE
+// in-place line (TTY) instead of the prior silence between the enqueue
+// print and the terminal outcome — the server fetches, so there is no
+// client-side upload segment to meter; the job's own phase + live fetch
+// counters (polled from GET .../remote-import/{id}, themselves fed by
+// the server's throttled Options.Progress hook) and ingest counts are
+// all there is to show:
+//
+//	⠋ 12s  import: ↓ 1,234/~5,000 files (12.3 MB)
+//	⠋ 34s  import: imported 230, deduped 12, quarantined 0   (terminal outcome)
+//
+// On a non-TTY it logs sparsely — one line per PHASE transition, never
+// per poll tick — so CI logs stay readable instead of a line every
+// 500ms.
+type jobProgressLine struct {
+	w       io.Writer
+	isTTY   bool
+	start   time.Time
+	active  bool
+	lastLog string // last phase sparse-logged (non-TTY)
+}
+
+func newJobProgressLine(w io.Writer) *jobProgressLine {
+	f, ok := w.(*os.File)
+	isTTY := false
+	if ok {
+		if st, err := f.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
+			isTTY = true
+		}
+	}
+	return &jobProgressLine{w: w, isTTY: isTTY, start: time.Now()}
+}
+
+// update renders the current poll's snapshot. estimateFiles -1 = unknown
+// (the preflight estimate did not land yet, or the transport could not
+// measure it).
+func (p *jobProgressLine) update(phase string, filesFetched, bytesFetched, estimateFiles int64, estimateExact bool, counts map[string]int) {
+	if !p.isTTY {
+		if phase == p.lastLog {
+			return
+		}
+		p.lastLog = phase
+		fmt.Fprintf(p.w, "testorama upload: remote import — %s\n", p.detail(phase, filesFetched, bytesFetched, estimateFiles, estimateExact, counts))
+		return
+	}
+	fmt.Fprint(p.w, "\r\x1b[2K⠋ "+elapsed(p.start)+"  "+p.detail(phase, filesFetched, bytesFetched, estimateFiles, estimateExact, counts))
+	p.active = true
+}
+
+func (p *jobProgressLine) detail(phase string, filesFetched, bytesFetched, estimateFiles int64, estimateExact bool, counts map[string]int) string {
+	switch {
+	case filesFetched > 0:
+		total := "?"
+		if estimateFiles > 0 {
+			tilde := "~"
+			if estimateExact {
+				tilde = ""
+			}
+			total = tilde + humanCount(int(estimateFiles))
+		}
+		return fmt.Sprintf("%s: ↓ %s/%s files (%s)", phase, humanCount(int(filesFetched)), total, units.Format(bytesFetched))
+	case len(counts) > 0:
+		return fmt.Sprintf("%s: imported %d, deduped %d, quarantined %d",
+			phase, counts["imported"], counts["deduped"], counts["quarantined"])
+	default:
+		return phase
+	}
+}
+
+// end clears the in-place line (TTY only) so following output starts
+// fresh.
+func (p *jobProgressLine) end() {
+	if p.isTTY && p.active {
+		fmt.Fprint(p.w, "\r\x1b[2K")
+		p.active = false
+	}
+}
+
 // dirBytes sums regular-file sizes under root (the spool/upload total).
 func dirBytes(root string) int64 {
 	var total int64

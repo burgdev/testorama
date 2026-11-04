@@ -92,6 +92,23 @@ const importJobRowRetention = 24 * time.Hour
 // remoteImportBodyCap bounds the enqueue request body (a small JSON doc).
 const remoteImportBodyCap = 1 << 20
 
+// remoteImportMaxFilesCeiling is the hard ceiling a per-job max_files
+// override may not exceed (see acceptRemoteImport's D7 comment for the
+// reasoning). Matches importfmt's own zero-value fetch default — the
+// same generous headroom already proven safe for the client-side lane.
+const remoteImportMaxFilesCeiling = 200_000
+
+// progressEmitFiles / progressEmitInterval throttle the live fetch
+// progress SSE frame (each one is an event_outbox row): emitted at most
+// once per this many newly fetched files, or once per this interval,
+// whichever comes first. The in-memory importState fields update on
+// every fetched file regardless (no DB write, a status poller always
+// sees the freshest count); only the persisted SSE frame is throttled.
+const (
+	progressEmitFiles    = 500
+	progressEmitInterval = 2 * time.Second
+)
+
 // credSecretishKeys are request-body key names that mean "raw secret
 // value in the body" — refused with the pointed guidance (D3: server-held
 // named credentials only). secretishKey adds separator-normalized token
@@ -127,6 +144,20 @@ type importState struct {
 	CreatedAt int64  `json:"createdAt"`
 	StartedAt int64  `json:"startedAt,omitempty"`
 	EndedAt   int64  `json:"endedAt,omitempty"`
+
+	// Live fetch progress (openspec add-remote-import, progress-surfacing
+	// fix): Estimate is the preflight projection (the "discovered" figure
+	// — set once, before any file is fetched); FilesFetched/BytesFetched
+	// are the running totals as importfmt.Options.Progress reports them
+	// during the walk (the "downloaded" figure). Both are live-updated
+	// in-memory on every fetched file — cheap, no DB write — while the
+	// periodic import.progress SSE frame (importEvent) is throttled
+	// separately. A poller (GET .../remote-import/{id}) sees them update
+	// between terminal states, which is what turns CLI silence into a
+	// live line (status polling already exists; it had nothing to show).
+	Estimate     *importfmt.Estimate `json:"estimate,omitempty"`
+	FilesFetched int64               `json:"filesFetched,omitempty"`
+	BytesFetched int64               `json:"bytesFetched,omitempty"`
 
 	// Terminal payloads.
 	Report *importfmt.ImportReport `json:"report,omitempty"`
@@ -292,8 +323,11 @@ type remoteImportBody struct {
 	Ref                string `json:"ref,omitempty"`
 	IncludeReport      bool   `json:"include_report,omitempty"`
 	MaxAttachmentBytes int64  `json:"max_attachment_bytes,omitempty"`
-	Credential         string `json:"credential,omitempty"`
-	Finish             *bool  `json:"finish,omitempty"`
+	// MaxFiles overrides imports.max_files for THIS job only (0/absent =
+	// the deployment default) — see acceptRemoteImport's D7 comment.
+	MaxFiles   int    `json:"max_files,omitempty"`
+	Credential string `json:"credential,omitempty"`
+	Finish     *bool  `json:"finish,omitempty"`
 }
 
 // importMaxRefLen bounds an explicit body ref (tier-1 override): refs
@@ -308,23 +342,23 @@ const importMaxRefLen = 200
 // gate, and the cheap destination pre-check. On failure the response is
 // already written and ok is false.
 func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (project string, body remoteImportBody,
-	view config.Imports, creds map[string]config.ImportCredential, gate int64, u *url.URL, ok bool) {
+	view config.Imports, creds map[string]config.ImportCredential, gate int64, maxFiles int, u *url.URL, ok bool) {
 	if s.imports == nil || s.jobs == nil {
 		s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{
 			Status: 503, Code: "imports-unavailable",
 			Message: "the remote-import plane is not running on this process " +
 				"(worker role required — TESTORAMA_ROLES=api serves HTTP only)"})
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
 	project = r.PathValue("project")
 	if aerr := s.requireProject(r, project); aerr != nil {
 		s.writeErr(w, aerr)
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, remoteImportBodyCap))
 	if err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-body", Message: err.Error()})
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
 	// Raw secret values in the body: pointed refusal (spec scenario). The
 	// scan runs FIRST and recurses to any depth — a secret nested under
@@ -335,7 +369,7 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (pro
 			Status: 400, Code: "credential-values-refused",
 			Message:  "field " + bad + " carries raw credential material — secrets never cross the API",
 			Guidance: "define the credential in imports.yaml (config dir) and reference it by name: {\"credential\": \"<name>\"}"})
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
 	// Strict decode: unknown fields are a pointed bad-body (typo guard;
 	// also keeps smuggling-by-unknown-field off the lane) — never a
@@ -344,18 +378,18 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (pro
 	dec.DisallowUnknownFields()
 	if derr := dec.Decode(&body); derr != nil {
 		s.writeErr(w, s.importBodyError(raw, derr))
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
 	if dec.More() { // trailing data after the object: refused like Unmarshal did
 		s.writeErr(w, &ingest.APIError{Status: 400, Code: "bad-body",
 			Message: "request body must hold exactly one remote-import JSON object"})
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
 	u, uerr := url.Parse(body.URL)
 	if uerr != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-url",
 			Message: "url must be an absolute http(s) URL", Guidance: "e.g. https://ci.example.test/artifacts/42/"})
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
 	// Credentials smuggled in the URL itself (user:pass@host): Go's HTTP
 	// client auto-sends URL user info as a Basic auth header on every
@@ -369,7 +403,7 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (pro
 				"would send it as Basic auth on every fetch, and the URL is persisted with the job",
 			Guidance: "remove the user info from the URL; private artifact hosts use named credentials: " +
 				"define them in imports.yaml (config dir) and pass {\"credential\": \"<name>\"}"})
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
 	view, creds = s.importsView()
 	if body.Credential != "" {
@@ -378,7 +412,7 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (pro
 				Status: 400, Code: "unknown-credential",
 				Message:  "credential " + body.Credential + " is not defined",
 				Guidance: "add it to imports.yaml in the config dir (credentials.<name>.bearer or .headers)"})
-			return "", body, view, creds, 0, nil, false
+			return "", body, view, creds, 0, 0, nil, false
 		}
 	}
 	// Attachment gate: a request may LOWER the gate, never raise it above
@@ -387,16 +421,42 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (pro
 	if body.MaxAttachmentBytes < 0 {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-max-attachment",
 			Message: fmt.Sprintf("max_attachment_bytes must be a positive byte count, got %d", body.MaxAttachmentBytes)})
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
 	if body.MaxAttachmentBytes > 0 {
 		if gate > 0 && body.MaxAttachmentBytes > gate {
 			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "cap-exceeded",
 				Message: fmt.Sprintf("max_attachment_bytes %s exceeds the deployment cap %s",
 					units.Format(body.MaxAttachmentBytes), units.Format(gate))})
-			return "", body, view, creds, 0, nil, false
+			return "", body, view, creds, 0, 0, nil, false
 		}
 		gate = body.MaxAttachmentBytes
+	}
+	// File-count cap (D7 — the per-job override the attachment gate does
+	// NOT get): config imports.max_files is the DEPLOYMENT DEFAULT a job
+	// inherits when it asks for no override. Unlike MaxAttachmentBytes —
+	// a soft per-attachment skip gate where a request may only LOWER the
+	// deployment ceiling (D4) — MaxFiles is a hard all-or-nothing refusal
+	// of the WHOLE import; a legitimate large source (a first real
+	// deployment already died importing 10,001 files against the 10,000
+	// default, see importfmt/location.go) must not need a permanent
+	// config change just to land once. A job MAY raise it, bounded by one
+	// hard ceiling every deployment shares (remoteImportMaxFilesCeiling)
+	// — never unbounded, and refused honestly (never silently clamped)
+	// when the request asks past it. 0/absent = the deployment default.
+	maxFiles = view.MaxFiles
+	if body.MaxFiles < 0 {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-max-files",
+			Message: fmt.Sprintf("max_files must be a positive file count, got %d", body.MaxFiles)})
+		return "", body, view, creds, 0, 0, nil, false
+	}
+	if body.MaxFiles > 0 {
+		if body.MaxFiles > remoteImportMaxFilesCeiling {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "cap-exceeded",
+				Message: fmt.Sprintf("max_files %d exceeds the hard ceiling %d", body.MaxFiles, remoteImportMaxFilesCeiling)})
+			return "", body, view, creds, 0, 0, nil, false
+		}
+		maxFiles = body.MaxFiles
 	}
 	// Cheap destination pre-check (DNS/shape only — no connection): a
 	// default-denied private destination fails HERE, visible, before any
@@ -404,9 +464,9 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (pro
 	guard := netguard.New(netguard.Options{AllowPrivate: view.AllowPrivateHosts})
 	if gerr := guard.CheckHost(r.Context(), u.Host); gerr != nil {
 		s.writeErr(w, s.ssrfEnvelope(gerr))
-		return "", body, view, creds, 0, nil, false
+		return "", body, view, creds, 0, 0, nil, false
 	}
-	return project, body, view, creds, gate, u, true
+	return project, body, view, creds, gate, maxFiles, u, true
 }
 
 // handleRemoteImport validates, resolves the target run by external ref,
@@ -414,7 +474,7 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (pro
 // enqueues the import as a jobs-registry job. Answers 202 with the job id
 // and the SSE topics the progress events ride on.
 func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
-	project, body, view, creds, gate, _, ok := s.acceptRemoteImport(w, r)
+	project, body, view, creds, gate, maxFiles, _, ok := s.acceptRemoteImport(w, r)
 	if !ok {
 		return
 	}
@@ -437,7 +497,7 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 		TestRunID: testRunID, Ref: r.PathValue("testRun"), CreatedAt: now}
 	jobAfter := map[string]any{"url": body.URL, "testrun": testRunID, "project": project,
 		"ref": r.PathValue("testRun"), "include_report": body.IncludeReport, "format": body.Format}
-	if !s.enqueueImportJob(w, r, st, body, view, gate, creds[body.Credential], jobAfter) {
+	if !s.enqueueImportJob(w, r, st, body, view, gate, maxFiles, creds[body.Credential], jobAfter) {
 		return
 	}
 	s.writeJSON(w, http.StatusAccepted, map[string]any{"data": map[string]any{
@@ -457,7 +517,7 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 // normalized URL (tier 3). The run binds LATE: the first ingest batch
 // resolves-or-creates it, so TestRunID stays empty here.
 func (s *Server) handleProjectImport(w http.ResponseWriter, r *http.Request) {
-	project, body, view, creds, gate, _, ok := s.acceptRemoteImport(w, r)
+	project, body, view, creds, gate, maxFiles, _, ok := s.acceptRemoteImport(w, r)
 	if !ok {
 		return
 	}
@@ -475,7 +535,7 @@ func (s *Server) handleProjectImport(w http.ResponseWriter, r *http.Request) {
 		Ref: ref, CreatedAt: now}
 	jobAfter := map[string]any{"url": body.URL, "project": project,
 		"ref": ref, "include_report": body.IncludeReport, "format": body.Format}
-	if !s.enqueueImportJob(w, r, st, body, view, gate, creds[body.Credential], jobAfter) {
+	if !s.enqueueImportJob(w, r, st, body, view, gate, maxFiles, creds[body.Credential], jobAfter) {
 		return
 	}
 	resp := map[string]any{"jobId": id, "status": "queued", "url": body.URL,
@@ -493,14 +553,14 @@ func (s *Server) handleProjectImport(w http.ResponseWriter, r *http.Request) {
 // off-request RunOnce goroutine. Returns false when the response was
 // already written (enqueue failure).
 func (s *Server) enqueueImportJob(w http.ResponseWriter, r *http.Request, st *importState, body remoteImportBody,
-	view config.Imports, gate int64, cred config.ImportCredential, auditAfter map[string]any) bool {
+	view config.Imports, gate int64, maxFiles int, cred config.ImportCredential, auditAfter map[string]any) bool {
 	s.imports.put(st)
 	job := importJobName(st.ID)
 	s.pruneImportJobRows(r.Context())
 	if eerr := s.jobs.EnsureJob(s.imports.ctx, ops.Job{
 		Name:     job,
 		Interval: time.Hour, // the enqueue goroutine's RunOnce executes; the loop only re-claims after a crash
-		Run:      s.runRemoteImport(st, body, view, gate, cred),
+		Run:      s.runRemoteImport(st, body, view, gate, maxFiles, cred),
 	}); eerr != nil {
 		s.writeJSON(w, 500, &ingest.APIError{Status: 500, Code: "import-enqueue-failed", Message: eerr.Error()})
 		return false
@@ -589,7 +649,7 @@ func (s *Server) importBodyError(raw []byte, derr error) error {
 	msg := derr.Error()
 	if strings.Contains(msg, "unknown field") {
 		return &ingest.APIError{Status: 400, Code: "bad-body",
-			Message:  msg + " (known: url, format, ref, include_report, max_attachment_bytes, credential, finish)",
+			Message:  msg + " (known: url, format, ref, include_report, max_attachment_bytes, max_files, credential, finish)",
 			Guidance: "credentials are referenced by NAME only — define values in imports.yaml"}
 	}
 	return &ingest.APIError{Status: 400, Code: "bad-body", Message: "request body must be a remote-import JSON object: " + msg}
@@ -632,7 +692,7 @@ func (s *Server) ssrfEnvelope(err error) *ingest.APIError {
 // D6) → optional report snapshot → terminal state + events. The returned
 // summary lands in the job.run audit row and the job.finished event.
 func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view config.Imports,
-	gate int64, cred config.ImportCredential) func(ctx context.Context) (map[string]any, error) {
+	gate int64, maxFiles int, cred config.ImportCredential) func(ctx context.Context) (map[string]any, error) {
 	return func(ctx context.Context) (map[string]any, error) {
 		now := time.Now().UnixMilli()
 		s.imports.mutate(st, func(x *importState) { x.Status, x.Phase, x.StartedAt = "running", "fetch", now })
@@ -657,7 +717,7 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			RequestTimeout:     view.RequestTimeout,
 			MaxFileBytes:       view.MaxFileBytes,
 			MaxTotalBytes:      view.MaxTotalBytes,
-			MaxFiles:           view.MaxFiles,
+			MaxFiles:           maxFiles,
 			MaxAttachmentBytes: gate,
 		}
 
@@ -676,9 +736,31 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			}
 			return fail(eerr, 502, "fetch-failed")
 		}
+		s.imports.mutate(st, func(x *importState) { x.Estimate = est })
 		s.importEvent(ctx, st, map[string]any{"phase": "preflight", "estimate": est})
 		if over := est.OverCap(opts.MaxFiles, opts.MaxTotalBytes); over != nil {
 			return fail(over, 413, "cap-exceeded")
+		}
+
+		// Live download progress (progress-surfacing fix): the budget
+		// already calls back after every fetched file (Options.Progress —
+		// the same hook the client-fetch lane's progressLine renders); the
+		// in-memory state updates on every call (cheap, no DB write), so a
+		// status poller sees it move between terminal states. The
+		// import.progress SSE frame is the expensive half (one event_outbox
+		// row), so it is throttled — at most once per progressEmitInterval
+		// or every progressEmitFiles files, whichever comes first — a
+		// 200,000-file import must not write 200,000 event rows.
+		var lastEmit time.Time
+		var lastEmitFiles int
+		opts.Progress = func(files int, bytes int64, _ string) {
+			s.imports.mutate(st, func(x *importState) { x.FilesFetched, x.BytesFetched = int64(files), bytes })
+			now := time.Now()
+			if files-lastEmitFiles < progressEmitFiles && now.Sub(lastEmit) < progressEmitInterval {
+				return
+			}
+			lastEmit, lastEmitFiles = now, files
+			s.importEvent(ctx, st, map[string]any{"phase": "fetch", "filesFetched": files, "bytesFetched": bytes})
 		}
 
 		// Open the location once; classify/import and (optionally) the

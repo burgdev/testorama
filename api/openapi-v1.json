@@ -1969,6 +1969,171 @@
         },
         "type": "object"
       },
+      "HideBody": {
+        "description": "Hide/delete body (optional)",
+        "properties": {
+          "purge": {
+            "description": "mark purge intent — DELETE aliases set it implicitly; the retention GC removes raw and rows after the grace window",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "why (audited; max 2000 chars)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "HideOutcome": {
+        "description": "Hide/unhide result",
+        "properties": {
+          "after": {
+            "description": "hidden state after the action",
+            "properties": {
+              "hidden": {
+                "description": "",
+                "type": "boolean"
+              },
+              "hiddenAt": {
+                "description": "unix ms",
+                "format": "int64",
+                "type": "integer"
+              },
+              "hiddenBy": {
+                "description": "",
+                "type": "string"
+              },
+              "hiddenReason": {
+                "description": "",
+                "type": "string"
+              },
+              "purge": {
+                "description": "",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "countersAfter": {
+            "description": "TestRun counters",
+            "properties": {
+              "broken": {
+                "description": "broken results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "failed": {
+                "description": "failed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "flaky": {
+                "description": "cases whose retries disagreed within the testRun",
+                "format": "int64",
+                "type": "integer"
+              },
+              "knownFails": {
+                "description": "fails linked to OPEN defects at the finish snapshot (defect-aware verdict)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "newFails": {
+                "description": "fails with no open-defect link at the finish snapshot",
+                "format": "int64",
+                "type": "integer"
+              },
+              "passed": {
+                "description": "passed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "skipped": {
+                "description": "skipped results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "total results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "unknown": {
+                "description": "unknown results",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "countersBefore": {
+            "description": "TestRun counters",
+            "properties": {
+              "broken": {
+                "description": "broken results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "failed": {
+                "description": "failed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "flaky": {
+                "description": "cases whose retries disagreed within the testRun",
+                "format": "int64",
+                "type": "integer"
+              },
+              "knownFails": {
+                "description": "fails linked to OPEN defects at the finish snapshot (defect-aware verdict)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "newFails": {
+                "description": "fails with no open-defect link at the finish snapshot",
+                "format": "int64",
+                "type": "integer"
+              },
+              "passed": {
+                "description": "passed results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "skipped": {
+                "description": "skipped results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "total": {
+                "description": "total results",
+                "format": "int64",
+                "type": "integer"
+              },
+              "unknown": {
+                "description": "unknown results",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "description": "entity id",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "owning project",
+            "type": "string"
+          },
+          "target": {
+            "description": "testrun | result | testcase",
+            "type": "string"
+          },
+          "testRunId": {
+            "description": "parent run (result actions)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ImportBody": {
         "description": "",
         "properties": {
@@ -15392,6 +15557,64 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testcases/{case}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HideOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a case = hide with purge intent (202; the row hard-deletes on the GC pass once its results died first)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testcases/{case}/changelog": {
       "get": {
         "parameters": [
@@ -15814,6 +16037,74 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testcases/{case}/hide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HideOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Hide a case (editor+; a case is a triage object). A hidden case seen again in a NEW ingest auto-unhides (resurrection, actor=system)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testcases/{case}/members": {
       "get": {
         "parameters": [
@@ -16177,6 +16468,74 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testcases/{case}/unhide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HideOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Unhide a case (editor+)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testruns": {
       "get": {
         "parameters": [
@@ -16361,6 +16720,62 @@
       }
     },
     "/api/v1/projects/{project}/testruns/{testRun}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HideOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a testRun = hide with purge intent (202; the retention GC completes it after the grace window)",
+        "tags": [
+          "ingest"
+        ]
+      },
       "get": {
         "parameters": [
           {
@@ -17076,6 +17491,74 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testruns/{testRun}/hide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HideOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Hide a testRun (body {reason?, purge?}; it exits every list/statistic/dashboard/report — the ?show=hidden maintainer view still lists it)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testruns/{testRun}/remote-import": {
       "post": {
         "parameters": [
@@ -17629,6 +18112,72 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testruns/{testRun}/results/{result}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HideOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete one result = hide with purge intent (202; the retention GC completes it)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments": {
       "get": {
         "parameters": [
@@ -17695,6 +18244,158 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/hide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HideOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Hide one result (body {reason?, purge?}); the parent run's stored counters re-derive — the audited human-action exception to the snapshot law",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/unhide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HideOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Unhide a result (counters re-derive back)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testruns/{testRun}/storage": {
       "delete": {
         "parameters": [
@@ -17748,6 +18449,74 @@
           }
         },
         "summary": "Manually delete the testRun's stored objects (disk hygiene; content-addressed blobs are shared and kept)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/unhide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HideOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Unhide a testRun (purge intent clears with it)",
         "tags": [
           "ingest"
         ]
