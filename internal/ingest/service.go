@@ -125,6 +125,15 @@ type BatchRequest struct {
 	// "volume:<mapping>" (spec 05); the HTTP transports leave it empty —
 	// the request itself is the provenance there.
 	Source string
+	// Executor is the WRAPPER-provided executor context (the create-body
+	// executor field or the X-Testrun-Executor upload header): it lands on
+	// the testRun at arrival — before any test results import — so the run
+	// is never blank mid-flight and every finish path (explicit, implicit
+	// batch, heartbeat timeout) inherits it. File-only transports (volume
+	// watcher, tus) leave it empty: their executor.json/environment.properties
+	// ride as files. Precedence: the wrapper executor wins on its keys; the
+	// file-derived props fill the rest.
+	Executor json.RawMessage
 	// AutoCreateProject is a per-caller opt-in independent of the
 	// service-wide AutoCreateProjects flag: the volume mapping's own
 	// decision (spec 02 failure table — "dir mapping config decides").
@@ -294,6 +303,12 @@ func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (res *Batch
 	if len(req.Files) == 0 {
 		return nil, apiErr(400, "empty-batch", "upload contains no files", "")
 	}
+	// Wrapper executor context validates up front (mirrors the finish
+	// body's bad-executor 400): it attaches on arrival in ANY batch.
+	executorProps, xerr := executorPropsFromRaw(req.Executor)
+	if xerr != nil {
+		return nil, xerr
+	}
 	for _, f := range req.Files {
 		if err := sanitizeName(f.Name); err != nil {
 			return nil, apiErr(400, "bad-filename", err.Error(), "")
@@ -341,6 +356,7 @@ func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (res *Batch
 	res, aerr = s.process(ctx, processParams{
 		projectID: req.Project, projectNew: projectNew,
 		testRun: testRun, testRunNew: testRunNew, autoFinish: autoFinish, req: req,
+		executorProps: executorProps,
 	})
 	if aerr != nil && aerr.retryTestRun {
 		// Concurrent first sighting won a unique index (Postgres path —
@@ -358,6 +374,7 @@ func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (res *Batch
 		res, aerr = s.process(ctx, processParams{
 			projectID: req.Project, projectNew: projectNew,
 			testRun: testRun, testRunNew: testRunNew, autoFinish: autoFinish, req: req,
+			executorProps: executorProps,
 		})
 	}
 	return res, aerr
@@ -370,6 +387,11 @@ type processParams struct {
 	testRunNew bool
 	autoFinish bool
 	req        BatchRequest
+	// executorProps is the WRAPPER executor context (BatchRequest.Executor),
+	// parsed once at IngestBatch entry: stored on the testRun at arrival in
+	// ANY batch — before any results import — so every finish path inherits
+	// it (never blank mid-flight).
+	executorProps []model.Property
 }
 
 // resolveTestRun implements the normative testRun resolution: explicit testRun
@@ -517,7 +539,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		projectID: p.projectID, projectNew: p.projectNew,
 		testRun: p.testRun, testRunNew: p.testRunNew, autoFinish: p.autoFinish,
 		batchID: batchID, files: p.req.Files, parsed: parsed, now: now,
-		source: p.req.Source,
+		source: p.req.Source, executorProps: p.executorProps,
 	})
 	// Quarantine events queue during the transaction (the standalone outbox
 	// write would deadlock on the single SQLite writer): emit them now,
@@ -702,6 +724,10 @@ type commitParams struct {
 	// source is the transport provenance (BatchRequest.Source) — the
 	// quarantine events inside this commit name it (spec 02).
 	source string
+	// executorProps is the WRAPPER executor context (BatchRequest.Executor):
+	// stored on the testRun at arrival in ANY batch, first in the props
+	// section so the file-derived upserts below see the claimed keys.
+	executorProps []model.Property
 }
 
 // batchCommit carries the commit's outputs back to process: per-file
@@ -964,14 +990,46 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		}
 	}
 
-	// TestRun properties (file/executor provenance; known keys stay).
-	// source=file rows UPDATE in place: environment.properties re-uploads
-	// carry the testRun's current state (a CI retry reusing the ref must not
-	// keep attempt 1's ci.exit_code forever); every other source keeps its
-	// first value.
+	// TestRun properties. Two provenance lanes, one precedence law:
+	// the WRAPPER executor context wins on its keys (it knows the real CI
+	// context — stored FIRST, claiming its keys from source=file rows);
+	// file-derived props (executor.json, environment.properties) fill the
+	// rest. executor-source rows keep their FIRST value (ON CONFLICT DO
+	// NOTHING — the wrapper context from run creation beats a later
+	// executor.json); source=file rows UPDATE in place: environment.properties
+	// re-uploads carry the testRun's current state (a CI retry reusing the
+	// ref must not keep attempt 1's ci.exit_code forever). A file row is
+	// never written for a key an executor row owns — whatever the arrival
+	// order, executor context wins on its keys at every read surface.
+	if err := upsertExecutorProps(ctx, tx, q, p.testRun.ID, p.executorProps, true); err != nil {
+		return out, err
+	}
+	execOwned := map[string]bool{}
+	if len(testRunProps) > 0 {
+		rows, derr := tx.QueryContext(ctx, q(
+			`SELECT key FROM testrun_properties WHERE testrun_id = ? AND source = 'executor'`),
+			p.testRun.ID)
+		if derr != nil {
+			return out, fmt.Errorf("select executor-owned props: %w", derr)
+		}
+		for rows.Next() {
+			var k string
+			if err := rows.Scan(&k); err != nil {
+				_ = rows.Close()
+				return out, fmt.Errorf("scan executor-owned prop: %w", err)
+			}
+			execOwned[k] = true
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			return out, fmt.Errorf("executor-owned props: %w", err)
+		}
+	}
 	for _, prop := range testRunProps {
-		const conflictNothing = `ON CONFLICT (testrun_id, key, source) DO NOTHING`
-		conflict := conflictNothing
+		if prop.Source == "file" && execOwned[prop.Key] {
+			continue // executor context owns this key; file props fill the rest
+		}
+		conflict := `ON CONFLICT (testrun_id, key, source) DO NOTHING`
 		if prop.Source == "file" {
 			conflict = `ON CONFLICT (testrun_id, key, source) DO UPDATE SET value = excluded.value`
 		}
@@ -1748,13 +1806,21 @@ func (s *Service) BatchView(ctx context.Context, id string) (*BatchView, error) 
 // CreateTestRun is the explicit testRun-create API (POST …/testruns).
 // external_ref is normative: omitted → 400 with guidance (spec 02). The
 // bool reports whether the testRun was newly created (idempotent re-create
-// returns the existing view with false → 200, not 201).
-func (s *Service) CreateTestRun(ctx context.Context, projectID, externalRef, title string) (*TestRunView, bool, *APIError) {
+// returns the existing view with false → 200, not 201). executor is the
+// WRAPPER's context (create-body executor field): it lands on the testRun
+// AT CREATION — before any test results import — so the run is never
+// blank mid-flight and every finish path inherits it; on an idempotent
+// re-create it stores the same way (known keys keep their first value).
+func (s *Service) CreateTestRun(ctx context.Context, projectID, externalRef, title string, executor json.RawMessage) (*TestRunView, bool, *APIError) {
 	externalRef = strings.TrimSpace(externalRef)
 	if externalRef == "" {
 		return nil, false, apiErr(400, "external-ref-required",
 			"testRun creation requires external_ref",
 			"pass external_ref (CI job + build order, e.g. ci-tests#42); it is the testRun identity (project, external_ref)")
+	}
+	executorProps, xerr := executorPropsFromRaw(executor)
+	if xerr != nil {
+		return nil, false, xerr
 	}
 	if exists, err := s.projectExists(ctx, projectID); err != nil {
 		return nil, false, s.internalErr(err)
@@ -1763,6 +1829,10 @@ func (s *Service) CreateTestRun(ctx context.Context, projectID, externalRef, tit
 			fmt.Sprintf("project %q does not exist", projectID), "")
 	}
 	if l, err := s.loadTestRunByRef(ctx, projectID, externalRef); err == nil {
+		// Idempotent create: the wrapper re-prepared (CI retry) — land the
+		// executor context the same way (claiming semantics; known keys
+		// keep their first value when this attempt sends less).
+		s.storeExecutorProps(ctx, l.ID, executorProps)
 		v, verr := s.loadTestRunView(ctx, l.ID)
 		if verr != nil {
 			return nil, false, s.internalErr(verr)
@@ -1823,6 +1893,12 @@ func (s *Service) CreateTestRun(ctx context.Context, projectID, externalRef, tit
 		map[string]any{"externalRef": l.ExternalRef, "title": l.Title})); err != nil {
 		return nil, false, s.internalErr(err)
 	}
+	// Wrapper executor context lands AT CREATION, in the create
+	// transaction: the run is never blank mid-flight — any finish path
+	// (explicit, implicit batch, heartbeat timeout) inherits it.
+	if err := upsertExecutorProps(ctx, tx, q, l.ID, executorProps, true); err != nil {
+		return nil, false, s.internalErr(err)
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, false, s.internalErr(err)
 	}
@@ -1849,12 +1925,9 @@ func (s *Service) FinishTestRun(ctx context.Context, projectID, testRunID, finis
 		return nil, apiErr(400, "invalid-finish-reason",
 			fmt.Sprintf("finish_reason must be one of explicit|implicit-batch|heartbeat|timeout, got %q", finishReason), "")
 	}
-	var props []model.Property
-	if len(executor) > 0 {
-		if !json.Valid(executor) {
-			return nil, apiErr(400, "bad-executor", "executor must be a JSON object", "")
-		}
-		_, _, props = ParseExecutor(executor)
+	props, perr := executorPropsFromRaw(executor)
+	if perr != nil {
+		return nil, perr
 	}
 	l, err := s.loadTestRun(ctx, testRunID)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && l.ProjectID != projectID) {
@@ -1920,6 +1993,9 @@ func (s *Service) FinishTestRun(ctx context.Context, projectID, testRunID, finis
 		s.SnapshotRequirementCoverage(ctx, projectID, testRunID)
 	}
 	if len(props) > 0 {
+		// Same context the wrapper pinned at creation: idempotent (known
+		// keys keep their first value), so an explicit finish NEVER
+		// duplicates or rewrites the arrival-time props.
 		s.storeExecutorProps(ctx, testRunID, props)
 	}
 	v, verr := s.loadTestRunView(ctx, testRunID)
@@ -1972,17 +2048,65 @@ func (s *Service) maintainTestRunCases(ctx context.Context, projectID, testRunID
 	}
 }
 
-// storeExecutorProps persists finish-body executor context as testRun
-// properties (idempotent; known keys keep their first value).
-func (s *Service) storeExecutorProps(ctx context.Context, testRunID string, props []model.Property) {
+// executorPropsFromRaw validates and parses wrapper-provided executor
+// context (create body, X-Testrun-Executor header, finish body): invalid
+// JSON → 400 bad-executor (mirrors the finish endpoint); valid JSON → the
+// executor-source props; empty → none.
+func executorPropsFromRaw(executor json.RawMessage) ([]model.Property, *APIError) {
+	if len(executor) == 0 {
+		return nil, nil
+	}
+	if !json.Valid(executor) {
+		return nil, apiErr(400, "bad-executor", "executor must be a JSON object", "")
+	}
+	_, _, props := ParseExecutor(executor)
+	return props, nil
+}
+
+// sqlExecer is the write surface *sql.DB and *sql.Tx share, so the
+// executor-prop attach runs inside the batch/create transactions and
+// standalone at the explicit finish alike.
+type sqlExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// upsertExecutorProps stores executor-source props: INSERT ON CONFLICT DO
+// NOTHING — the FIRST executor write wins (the wrapper context pinned at
+// run creation beats a later executor.json riding a batch). claim=true
+// (wrapper context: create body, upload header, finish body) first deletes
+// source=file rows for the same keys: the wrapper knows the real CI
+// context, so file props fill the REST — never the wrapper's own keys —
+// whatever the arrival order.
+func upsertExecutorProps(ctx context.Context, ex sqlExecer, rebind func(string) string,
+	testRunID string, props []model.Property, claim bool) error {
 	for _, prop := range props {
-		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(`
+		if claim {
+			if _, err := ex.ExecContext(ctx, rebind(
+				`DELETE FROM testrun_properties WHERE testrun_id = ? AND key = ? AND source = 'file'`),
+				testRunID, prop.Key); err != nil {
+				return fmt.Errorf("claim executor prop %s: %w", prop.Key, err)
+			}
+		}
+		if _, err := ex.ExecContext(ctx, rebind(`
 			INSERT INTO testrun_properties (testrun_id, key, value, source)
 			VALUES (?, ?, ?, ?) ON CONFLICT (testrun_id, key, source) DO NOTHING`),
 			testRunID, prop.Key, prop.Value, prop.Source); err != nil {
-			s.log.Error("store executor props", "testrun", testRunID, "err", err.Error())
-			return
+			return fmt.Errorf("insert executor prop %s: %w", prop.Key, err)
 		}
+	}
+	return nil
+}
+
+// storeExecutorProps persists wrapper executor context (explicit finish
+// body, idempotent re-create) as testRun properties, standalone:
+// idempotent, first value wins, claims its keys from file rows (see
+// upsertExecutorProps).
+func (s *Service) storeExecutorProps(ctx context.Context, testRunID string, props []model.Property) {
+	if len(props) == 0 {
+		return
+	}
+	if err := upsertExecutorProps(ctx, s.db.Write, s.db.Rebind, testRunID, props, true); err != nil {
+		s.log.Error("store executor props", "testrun", testRunID, "err", err.Error())
 	}
 }
 

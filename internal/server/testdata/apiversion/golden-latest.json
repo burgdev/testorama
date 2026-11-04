@@ -83,6 +83,20 @@
             "fullName": "AuthTests.user can log in",
             "id": "<scrubbed:id>",
             "isLatest": true,
+            "labels": [
+              {
+                "name": "epic",
+                "value": "auth"
+              },
+              {
+                "name": "severity",
+                "value": "critical"
+              },
+              {
+                "name": "suite",
+                "value": "Auth tests"
+              }
+            ],
             "name": "user can log in",
             "seq": 1,
             "stableKey": "tc:tc-login-1",

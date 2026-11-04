@@ -98,8 +98,12 @@ func (z *ZipStream) Finish(reqErr error) {
 // (auto-resolving the testRun by external ref). live=true adds
 // ?live=1, suppressing the server's auto-finish — the streaming lane
 // keeps the run open until the FINAL batch posts with live=false
-// (existing implicit-batch finish semantics).
-func (c *Client) PostUploadBatch(ctx context.Context, project, ref, title string, live bool, body io.Reader) (BatchResult, error) {
+// (existing implicit-batch finish semantics). executor is the wrapper's
+// JSON executor context ("" = none): it rides X-Testrun-Executor on EVERY
+// batch — the first batch may be the run-create (X-Testrun-Ref
+// auto-resolution), and any batch can be the first one that lands — and
+// attaches idempotently server-side.
+func (c *Client) PostUploadBatch(ctx context.Context, project, ref, title string, live bool, executor string, body io.Reader) (BatchResult, error) {
 	var res BatchResult
 	q := url.Values{}
 	if title != "" {
@@ -112,8 +116,11 @@ func (c *Client) PostUploadBatch(ctx context.Context, project, ref, title string
 	if enc := q.Encode(); enc != "" {
 		path += "?" + enc
 	}
-	if err := c.Call(ctx, http.MethodPost, path, "application/zip", body, &res,
-		map[string]string{"X-Testrun-Ref": ref}); err != nil {
+	hdrs := map[string]string{"X-Testrun-Ref": ref}
+	if executor != "" {
+		hdrs["X-Testrun-Executor"] = executor
+	}
+	if err := c.Call(ctx, http.MethodPost, path, "application/zip", body, &res, hdrs); err != nil {
 		return res, fmt.Errorf("upload batch: %w", err)
 	}
 	return res, nil

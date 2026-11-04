@@ -66,10 +66,10 @@ func TestZipFilesRoundTrip(t *testing.T) {
 }
 
 func TestPostUploadBatchWire(t *testing.T) {
-	var gotPath, gotRef, gotLive, gotCT string
+	var gotPath, gotRef, gotLive, gotCT, gotExec string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotRef, gotLive = r.URL.Path, r.Header.Get("X-Testrun-Ref"), r.URL.Query().Get("live")
-		gotCT = r.Header.Get("Content-Type")
+		gotCT, gotExec = r.Header.Get("Content-Type"), r.Header.Get("X-Testrun-Executor")
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"batchId": "b1", "testrunId": "t1", "lifecycle": "live", "verdict": "unknown",
@@ -79,7 +79,7 @@ func TestPostUploadBatchWire(t *testing.T) {
 
 	c := New(srv.URL, "", 5*time.Second)
 	res, err := c.PostUploadBatch(context.Background(), "acme", "ci#42", "a title", true,
-		strings.NewReader("zip-bytes"))
+		`{"name":"testorama-agent"}`, strings.NewReader("zip-bytes"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,14 +89,21 @@ func TestPostUploadBatchWire(t *testing.T) {
 	if gotPath != "/api/v1/projects/acme/uploads" || gotRef != "ci#42" || gotLive != "1" || gotCT != "application/zip" {
 		t.Fatalf("wire shape wrong: path=%s ref=%s live=%s ct=%s", gotPath, gotRef, gotLive, gotCT)
 	}
+	if gotExec != `{"name":"testorama-agent"}` {
+		t.Fatalf("X-Testrun-Executor = %q, want the executor JSON", gotExec)
+	}
 
-	// The final batch (live=false) leaves the run open server-side.
+	// The final batch (live=false) leaves the run open server-side; an
+	// empty executor sends no header at all.
 	if _, err := c.PostUploadBatch(context.Background(), "acme", "ci#42", "", false,
-		strings.NewReader("zip-bytes")); err != nil {
+		"", strings.NewReader("zip-bytes")); err != nil {
 		t.Fatal(err)
 	}
 	if gotLive != "" {
 		t.Fatalf("live= present on the final batch: %q", gotLive)
+	}
+	if gotExec != "" {
+		t.Fatalf("empty executor still sent a header: %q", gotExec)
 	}
 }
 
@@ -110,7 +117,7 @@ func TestPostUploadBatchSurfacesAPIError(t *testing.T) {
 	t.Cleanup(srv.Close)
 	c := New(srv.URL, "", 5*time.Second)
 	_, err := c.PostUploadBatch(context.Background(), "acme", "ci#42", "", false,
-		strings.NewReader("zip-bytes"))
+		"", strings.NewReader("zip-bytes"))
 	var ae *APIError
 	if !errors.As(err, &ae) || ae.Status != 409 || ae.Code != "testrun-closed" {
 		t.Fatalf("err = %v, want the APIError envelope", err)

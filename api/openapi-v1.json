@@ -6066,6 +6066,10 @@
       "TestRunCreate": {
         "description": "Create-testRun body",
         "properties": {
+          "executor": {
+            "description": "wrapper executor context stored on the testRun at creation (build.*, report.url) — every finish path inherits it",
+            "type": "object"
+          },
           "external_ref": {
             "description": "required testRun identity (project, external_ref)",
             "type": "string"
@@ -17767,6 +17771,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "wrapper executor context (JSON executor object) stored on the testRun at arrival",
+            "in": "header",
+            "name": "X-Testrun-Executor",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -18237,6 +18249,14 @@
             "description": "external_ref of the testRun to resolve (also multipart form field or ?testrun_ref=)",
             "in": "header",
             "name": "X-Testrun-Ref",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "wrapper executor context (JSON executor object) stored on the testRun at arrival — the first batch may create the run",
+            "in": "header",
+            "name": "X-Testrun-Executor",
             "schema": {
               "type": "string"
             }

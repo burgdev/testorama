@@ -332,13 +332,17 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 	}
 
 	var res batchResult
+	// Wrapper executor context rides EVERY batch (idempotent server-side):
+	// the first batch that lands creates the run, and it must never be
+	// blank — even a zip with no environment.properties carries the CI
+	// context here (X-Testrun-Ref auto-resolution + X-Testrun-Executor).
 	err := Retry(ctx, retries, time.Second, func() error {
 		body, errBody := zipDirStream(ctx, root, reportURL, envProps)
 		if errBody != nil {
 			return errBody
 		}
 		return cl.Call(ctx, "POST", path, "application/zip", body, &res,
-			map[string]string{"X-Testrun-Ref": ref})
+			map[string]string{"X-Testrun-Ref": ref, "X-Testrun-Executor": executorHeaderJSON()})
 	})
 	if format != "json" {
 		if err != nil {
@@ -497,7 +501,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 			var res batchResult
 			perr := Retry(ctx, a.retries, time.Second, func() error {
 				body := apiclient.ZipFiles(ctx, b.Dir, b.Files)
-				r, perr := cl.PostUploadBatch(ctx, a.project, a.ref, a.title, !b.Last, body)
+				r, perr := cl.PostUploadBatch(ctx, a.project, a.ref, a.title, !b.Last, executorHeaderJSON(), body)
 				body.Finish(perr)
 				if perr == nil {
 					res = r
@@ -580,7 +584,7 @@ func publishURLStream(ctx context.Context, cl *client, pl *progressLine, a urlSt
 // finished run; closed runs keep their stored finish snapshot). Returns
 // the batchResult-shaped view the lane prints.
 func finishStreamedRun(ctx context.Context, cl *client, a urlStreamArgs) (batchResult, error) {
-	lv, status, rerr := resolveTestRun(ctx, cl, a.project, a.ref, a.title)
+	lv, status, rerr := resolveTestRun(ctx, cl, a.project, a.ref, a.title, executorFromEnv())
 	if rerr != nil {
 		return batchResult{}, uploadLaneFail("resolve testrun", rerr)
 	}
@@ -1145,8 +1149,9 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	}
 
 	// 1. Idempotent testrun create (201 fresh / 200 reuse — the wire call
-	// the watch lane's prepare uses).
-	lv, status, rerr := resolveTestRun(ctx, cl, project, ref, title)
+	// the watch lane's prepare uses) with the wrapper executor context
+	// pinned at creation.
+	lv, status, rerr := resolveTestRun(ctx, cl, project, ref, title, executorFromEnv())
 	if rerr != nil {
 		return fail("resolve testrun", rerr)
 	}

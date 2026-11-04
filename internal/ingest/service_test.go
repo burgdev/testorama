@@ -298,7 +298,7 @@ func TestReservedProjectPrefixRefused(t *testing.T) {
 			return aerr
 		}},
 		{"live create", func() *APIError {
-			_, _, aerr := s.CreateTestRun(ctx, "vp_shadow", "ci#1", "")
+			_, _, aerr := s.CreateTestRun(ctx, "vp_shadow", "ci#1", "", nil)
 			return aerr
 		}},
 	} {
@@ -308,7 +308,7 @@ func TestReservedProjectPrefixRefused(t *testing.T) {
 		}
 	}
 	// An ordinary new project still auto-creates (the guard is prefix-only).
-	if _, _, aerr := s.CreateTestRun(ctx, "fresh-proj", "ci#1", ""); aerr != nil {
+	if _, _, aerr := s.CreateTestRun(ctx, "fresh-proj", "ci#1", "", nil); aerr != nil {
 		t.Fatalf("ordinary auto-create: %v", aerr)
 	}
 }

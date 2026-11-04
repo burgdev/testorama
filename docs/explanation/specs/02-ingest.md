@@ -88,7 +88,9 @@ per-file ≤ 50 MB default, zip entry paths sanitized (no `../`, no absolute), z
 Watches `--results-dir` (chokidar-style: fsnotify + **polling fallback** on network mounts),
 debounce 500 ms, batch ≤ 50 files / 2 s; `POST /uploads` batches with `X-Testrun-Ref` header
 (or explicit test run create first); ack contains per-file status; agent retries with backoff;
-on finish (CI step end) sends `POST …/finish` with `executor` context. Agent pins its API
+the create body (and every upload) carries the wrapper `executor` context — it pins at
+creation, before any results (see the executor/props law below); on finish (CI step end)
+sends `POST …/finish` with the same `executor` context (idempotent). Agent pins its API
 version (spec 10). Heartbeat every 60 s while watching (keeps test run `live`).
 
 ## API (v1, canonical paths; versioning per spec 10)
@@ -116,6 +118,19 @@ canonical default path; the explicit `…/testruns/{l}/uploads` variant serves l
 **Batch finish:** project-level `/uploads` **auto-finishes** the resolved test run when the
 request completes successfully, unless `?live=1` — live modes (agent/watcher) finish
 explicitly and heartbeat (05).
+
+**Executor / run properties (normative):** the wrapper's executor context attaches
+**at run creation / first batch — before any test results import** — so a run is never
+blank mid-flight and **every finish path** (explicit, implicit-batch, heartbeat timeout)
+inherits it. Carriers: the create-body `executor` field (`POST …/testruns`), the
+`X-Testrun-Executor` header on any upload (zip POSTs have no form fields; the first
+batch may itself create the run), `executor.json` in the batch, and the finish body
+(same context, idempotent). `environment.properties` lands as source=`file` props on
+the arrival of whatever batch carries it. Precedence: the **wrapper executor wins on
+its keys** (it knows the real CI context; first executor write wins, and it claims its
+keys from file rows whatever the arrival order); **file props fill the rest**, with
+source=`file` rows updating in place on re-upload (a CI retry reusing the ref must not
+keep attempt 1's `ci.exit_code`).
 
 ## Failure modes
 

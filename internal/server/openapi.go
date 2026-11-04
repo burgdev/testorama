@@ -54,7 +54,8 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns", Summary: "Create a testRun (external_ref required; idempotent re-create answers 200)",
 			Tags: ingest, BodyRef: "TestRunCreate", RespRef: "TestRun", Status: 201},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/uploads", Summary: "Upload results/attachments to an explicit live testRun (zip | multipart | JSON)",
-			Tags: ingest, Binary: true, RespRef: "BatchResult"},
+			Tags: ingest, Binary: true, RespRef: "BatchResult",
+			Headers: []apiParam{{"X-Testrun-Executor", "wrapper executor context (JSON executor object) stored on the testRun at arrival"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/results", Summary: "Post one or many result JSONs to a live testRun (per-result lane)",
 			Tags: ingest, BodyRef: "ResultPost", RespRef: "BatchResult"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/finish", Summary: "Explicitly finish a testRun (body {executor?, status?, finish_reason?})",
@@ -65,8 +66,9 @@ func apiRoutes() []apiRoute {
 			Tags: ingest, RespRef: "StorageDeleted"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/uploads", Summary: "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1",
 			Tags: ingest, Binary: true, RespRef: "BatchResult",
-			Query:   []apiParam{{"live", "1 = keep the testRun live for streaming agents"}, {"title", "testRun title when the testRun is auto-created"}},
-			Headers: []apiParam{{"X-Testrun-Ref", "external_ref of the testRun to resolve (also multipart form field or ?testrun_ref=)"}}},
+			Query: []apiParam{{"live", "1 = keep the testRun live for streaming agents"}, {"title", "testRun title when the testRun is auto-created"}},
+			Headers: []apiParam{{"X-Testrun-Ref", "external_ref of the testRun to resolve (also multipart form field or ?testrun_ref=)"},
+				{"X-Testrun-Executor", "wrapper executor context (JSON executor object) stored on the testRun at arrival — the first batch may create the run"}}},
 		{Method: "GET", Path: "/api/v1/uploads/{id}", Summary: "Upload batch status with per-file outcomes (agent acks)",
 			Tags: ingest, RespRef: "BatchView"},
 
@@ -858,6 +860,7 @@ func buildSchemas() map[string]any {
 		"TestRunCreate": obj("Create-testRun body", map[string]any{
 			"external_ref": str("required testRun identity (project, external_ref)"),
 			"title":        str("optional title"),
+			"executor":     map[string]any{"type": "object", "description": "wrapper executor context stored on the testRun at creation (build.*, report.url) — every finish path inherits it"},
 		}, "external_ref"),
 		"FinishBody": obj("Finish body", map[string]any{
 			"executor":      map[string]any{"type": "object", "description": "executor.json context stored on the testRun"},

@@ -28,6 +28,7 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 			Title:       form.title,
 			Live:        r.URL.Query().Get("live") == "1",
 			Files:       files,
+			Executor:    executorHeader(r),
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -50,6 +51,7 @@ func (s *Server) handleTestRunUpload(w http.ResponseWriter, r *http.Request) {
 			Project:   project,
 			TestRunID: testRun,
 			Files:     files,
+			Executor:  executorHeader(r),
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -60,6 +62,8 @@ func (s *Server) handleTestRunUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleResultPost is the per-result lane (live): one/many result JSONs.
+// The executor header rides the same way — a result-only lane can be a
+// wrapper's only transport, and any batch may be its first.
 func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 	s.limited(func(w http.ResponseWriter, r *http.Request) {
 		project := r.PathValue("project")
@@ -72,6 +76,7 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 			Project:   project,
 			TestRunID: testRun,
 			Files:     files,
+			Executor:  executorHeader(r),
 		})
 		if err != nil {
 			s.writeErr(w, err)
@@ -83,17 +88,20 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 
 // handleTestRunCreate is the explicit testRun create (external_ref required).
 // Idempotent: a re-create of the same (project, external_ref) answers 200
-// with the existing testRun, not 201.
+// with the existing testRun, not 201. The body may carry the WRAPPER's
+// executor context — it lands on the testRun AT CREATION, before any test
+// results import, so every finish path inherits it.
 func (s *Server) handleTestRunCreate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ExternalRef string `json:"external_ref"`
-		Title       string `json:"title"`
+		ExternalRef string          `json:"external_ref"`
+		Title       string          `json:"title"`
+		Executor    json.RawMessage `json:"executor"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
-	view, created, err := s.svc.CreateTestRun(r.Context(), r.PathValue("project"), body.ExternalRef, body.Title)
+	view, created, err := s.svc.CreateTestRun(r.Context(), r.PathValue("project"), body.ExternalRef, body.Title, body.Executor)
 	if err != nil {
 		s.writeErr(w, err)
 		return
@@ -103,6 +111,15 @@ func (s *Server) handleTestRunCreate(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.writeJSON(w, http.StatusOK, view)
 	}
+}
+
+// executorHeader reads the wrapper's executor context off an upload
+// request: zip POSTs carry no form fields, so X-Testrun-Executor (the JSON
+// executor object) is the transport-independent carrier — it lands on the
+// testRun at arrival in ANY batch (first batch included, where the batch
+// itself creates the run).
+func executorHeader(r *http.Request) json.RawMessage {
+	return json.RawMessage(r.Header.Get("X-Testrun-Executor"))
 }
 
 // handleFinish is the explicit finish (agents finish on CI step end). The

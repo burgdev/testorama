@@ -640,10 +640,11 @@ func scanResultRefs(root, rel string) []string {
 
 // resolveTestRun is the idempotent testrun create both watch (prepare) and
 // the tus-routed upload lane use: 201 fresh / 200 existing (the status is
-// the reuse signal).
-func resolveTestRun(ctx context.Context, cl *client, project, ref, title string) (testRunView, int, error) {
+// the reuse signal). executor is the wrapper's context: it pins AT RUN
+// CREATION — before any results import — so every finish path inherits it.
+func resolveTestRun(ctx context.Context, cl *client, project, ref, title string, executor map[string]any) (testRunView, int, error) {
 	var lv testRunView
-	body, _ := json.Marshal(map[string]string{"external_ref": ref, "title": title})
+	body, _ := json.Marshal(map[string]any{"external_ref": ref, "title": title, "executor": executor})
 	status := 0
 	err := Retry(ctx, 5, time.Second, func() error {
 		var data []byte

@@ -290,9 +290,15 @@ func (a *agent) closeWatch() {
 func (a *agent) prepare(ctx context.Context) error {
 	// Idempotent testrun create: answers 200 with the existing testrun when
 	// the (project, external_ref) pair is already known, 201 for a fresh
-	// one — the status is the reuse signal the notice below keys on.
+	// one — the status is the reuse signal the notice below keys on. The
+	// wrapper's executor context rides the create body: executor props pin
+	// AT RUN CREATION, before any test results import, so the run is never
+	// blank mid-flight and EVERY finish path (explicit, implicit batch,
+	// heartbeat timeout) inherits them.
 	var lv testRunView
-	body, _ := json.Marshal(map[string]string{"external_ref": a.ref, "title": a.title})
+	body, _ := json.Marshal(map[string]any{
+		"external_ref": a.ref, "title": a.title, "executor": a.creationExecutor(),
+	})
 	status := 0
 	if err := Retry(ctx, 5, time.Second, func() error {
 		var data []byte
@@ -851,6 +857,9 @@ func (a *agent) postJournalBatch(ctx context.Context, files []string) (*batchRes
 // finishWith sends the explicit finish. exec is the executor context
 // stored as testrun properties (spec 02); statusHint is the informational
 // agent hint (never finish_reason). finish() keeps the watch-lane shape.
+// The same context was already pinned at run creation (prepare): storing
+// it again here is idempotent — same source, first value wins — so the
+// explicit finish neither duplicates nor rewrites the arrival-time props.
 func (a *agent) finishWith(ctx context.Context, exec map[string]any, statusHint string) error {
 	body, _ := json.Marshal(map[string]any{"executor": exec, "status": statusHint})
 	var lv testRunView
@@ -872,6 +881,21 @@ func (a *agent) finishWith(ctx context.Context, exec map[string]any, statusHint 
 
 func (a *agent) finish(ctx context.Context) error {
 	return a.finishWith(ctx, executorFromEnv(), "")
+}
+
+// creationExecutor is the executor context the wrapper pins at run
+// creation (and, for the batch-created lanes, on every batch request):
+// executorFromEnv knows the real CI context, so it wins on its keys over
+// file-derived props (environment.properties fills the rest). Embedded
+// runners (testo run) label themselves testorama-run, mirroring the
+// executor their finish body sends.
+func (a *agent) creationExecutor() map[string]any {
+	exec := executorFromEnv()
+	if a.embedded {
+		exec["name"] = "testorama-run"
+		exec["type"] = "testorama-run"
+	}
+	return exec
 }
 
 // executorFromEnv builds the executor context stored as testrun properties
@@ -906,6 +930,20 @@ func FirstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+// executorHeaderJSON renders the wrapper executor context (executorFromEnv)
+// for the X-Testrun-Executor upload header: the batch-created lanes
+// (project-level uploads) pin the CI context on EVERY batch — any batch
+// can be the first that lands, and the first one creates the run. Empty
+// string only on a marshal failure (never in practice; the map is plain
+// strings/int64s).
+func executorHeaderJSON() string {
+	b, err := json.Marshal(executorFromEnv())
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // zipFiles builds an in-memory zip of the given files (relative names as

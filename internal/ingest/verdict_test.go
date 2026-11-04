@@ -233,7 +233,7 @@ func TestVerdictSnapshotBranches(t *testing.T) {
 			s := newBareService(t)
 			var testRunID string
 			if tc.files == nil {
-				v, created, aerr := s.CreateTestRun(context.Background(), "proj", "empty#1", "")
+				v, created, aerr := s.CreateTestRun(context.Background(), "proj", "empty#1", "", nil)
 				if aerr != nil || !created {
 					t.Fatalf("CreateTestRun: %v %v", aerr, created)
 				}

@@ -170,6 +170,40 @@ only `closed` test runs reject — close one with `POST …/testruns/{l}/close`
 and see [Inspect uploads and health](seed-and-inspect.md) for what the
 rejection does.
 
+## Executor context at creation
+
+Executor context and `environment.properties` land on the test run **at run
+creation / first batch** — before any test results import — so a run is never
+blank mid-flight and **every** finish path (explicit, implicit batch, the
+heartbeat timeout) keeps them. You do not have to wait for the finish call:
+
+- The **create body** carries `executor` next to `external_ref`:
+
+  ```console
+  $ curl -s -X POST http://localhost:8080/api/v1/projects/demo/testruns \
+      -H 'Content-Type: application/json' \
+      -d '{"external_ref":"ci-tests#43","executor":{"name":"gha","type":"github","buildName":"ci-tests","buildOrder":43}}'
+  ```
+
+- Any **upload** may carry the wrapper executor as the `X-Testrun-Executor`
+  header (a JSON executor object) — zip POSTs have no form fields, and the
+  first batch may itself create the run:
+
+  ```console
+  $ curl -s -X POST 'http://localhost:8080/api/v1/projects/demo/uploads?testrun_ref=ci-tests%2343' \
+      -H 'Content-Type: application/zip' \
+      -H 'X-Testrun-Executor: {"name":"gha","type":"github","buildName":"ci-tests","buildOrder":43}' \
+      --data-binary @/tmp/results.zip
+  ```
+
+- `executor.json` in the batch and the finish body keep working (the finish
+  is idempotent — same context, no duplicates).
+
+Precedence: the **wrapper executor wins on its keys** (`executor.*`,
+`build.*`, `report.url` — it knows the real CI context); `environment.properties`
+props fill the rest and update in place on re-upload (a CI retry reusing the
+ref replaces `ci.exit_code`).
+
 ## Handle a rejected upload
 
 The API answers errors as `{"status":…, "error":"<code>", "message":…,
