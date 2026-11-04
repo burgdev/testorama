@@ -17,3 +17,5 @@ Consulted when opening new lanes; items leave this file when a change adopts the
 - reports: charts-deltas serves zero transitions — computable from caseHistory per-case prior statuses; a policy decision wanted (compute vs document) (sweep review a1900b3)
 - reports/conformance: two weak pins — stepsConform checks count not node content for folded attachments; errorOf passes vacuously for statuses the corpus lacks — strengthen when the corpus next grows
 - reports: stepTimes treats time:{duration:null} as present, blocking derived duration — no known adapter writes it; guard when convenient
+- case-collab: owner-race second PUT can 500 instead of 409 case-owner-exists (map UNIQUE via the internalQ precedent — 5-line fix); changelog target arm unindexed (audit_log target scan x2 per request); ops blob-ref tests unpinned for case_comment_attachments; edit-comment TOCTOU cosmetic (check RowsAffected)
+- gates: per-key baseline queries inside the finish tx (2/metric key — batch into one run-level query at scale)
