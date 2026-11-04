@@ -46,6 +46,8 @@ const resultsLoading = ref(false)
 const statusFilter = ref<string>('')
 const visiblePage = ref(1)
 const RESULTS_PAGE = 50
+/** live client-side search over the loaded set (work order item 1) */
+const searchQuery = ref('')
 
 // report
 const report = ref<ReportStatus | null>(null)
@@ -213,8 +215,19 @@ const durationText = computed(() => {
   return humanDuration(end - testrun.value.startedAt)
 })
 
-const shownResults = computed(() => results.value.slice(0, visiblePage.value * RESULTS_PAGE))
-const canShowMore = computed(() => shownResults.value.length < results.value.length)
+const searchedResults = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return results.value
+  return results.value.filter(
+    (r) =>
+      (r.name ?? '').toLowerCase().includes(q) ||
+      (r.fullName ?? '').toLowerCase().includes(q) ||
+      (r.caseId ?? '').toLowerCase().includes(q) ||
+      (r.stableKey ?? '').toLowerCase().includes(q),
+  )
+})
+const shownResults = computed(() => searchedResults.value.slice(0, visiblePage.value * RESULTS_PAGE))
+const canShowMore = computed(() => shownResults.value.length < searchedResults.value.length)
 
 const reportHref = computed(() => {
   if (!report.value) return ''
@@ -244,6 +257,29 @@ function openReportDialog() {
 function openResultDialog(t: { testrunId: string; resultId: string; title: string; externalHref: string }) {
   reportDialog.value = { ...t, layout: 'single' }
 }
+
+// --- infinite scroll (work order item 1): the sentinel triggers the
+// next page when it enters the viewport ------------------------------------
+const loadMoreSentinel = ref<HTMLElement | null>(null)
+let loadMoreObserver: IntersectionObserver | null = null
+
+onMounted(() => {
+  // jsdom (tests) lacks IntersectionObserver — guard, don't crash
+  if (typeof IntersectionObserver === 'undefined') return
+  loadMoreObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries[0]?.isIntersecting && canShowMore.value && !resultsLoading.value) {
+        visiblePage.value++
+      }
+    },
+    { rootMargin: '200px' },
+  )
+  watch(loadMoreSentinel, (el) => {
+    loadMoreObserver?.disconnect()
+    if (el) loadMoreObserver?.observe(el)
+  })
+})
+onBeforeUnmount(() => loadMoreObserver?.disconnect())
 
 // --- per-result viewer pane (add-ui-refactor: one viewer, single-test
 // route) ------------------------------------------------------------
@@ -585,6 +621,15 @@ onMounted(() => {
               role="group"
               aria-label="Filter results by status"
             >
+              <input
+                v-model="searchQuery"
+                class="search-input"
+                type="text"
+                placeholder="Search…"
+                aria-label="Search results"
+                data-testid="results-search"
+                spellcheck="false"
+              >
               <button
                 v-for="s in STATUSES"
                 :key="s"
@@ -1147,7 +1192,21 @@ onMounted(() => {
    * the focus surface (steps/errors/attachments), the list only picks. */
   grid-template-columns: minmax(0, 1fr) minmax(480px, 46%);
   gap: var(--tor-space-4);
-  align-items: start;
+  align-items: stretch;
+  /* PER-PANE SCROLLING (work order): each side gets its own scroll
+   * container — no scroll chaining, the panes never fight the page.
+   * The grid fills the viewport minus the header; children overflow. */
+  height: calc(100vh - 120px);
+  overflow: hidden;
+}
+.results.with-pane > * {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* the detail pane's sticky elements stay within ITS scroll container */
+.results.with-pane > .viewer-pane {
+  position: relative;
 }
 /* Reflow under the pane: the list gives up its widest discretionary column
  * (When — relative time is recoverable from the pane/context) instead of
@@ -1414,3 +1473,27 @@ tr.open .rname-main {
   background: var(--color-control-bg-hover);
 }
 </style>
+
+/* live search (work order item 1) */
+.search-input {
+  height: 28px;
+  flex: 1;
+  min-width: 160px;
+  max-width: 280px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.search-input:focus {
+  border-color: var(--color-focus-ring);
+  outline: none;
+}
+/* infinite scroll sentinel: invisible, just tall enough to trigger */
+.load-more-sentinel {
+  height: 1px;
+  width: 100%;
+}

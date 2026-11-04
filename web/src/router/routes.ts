@@ -76,6 +76,10 @@ export const routes: RouteRecordRaw[] = [
     path: '/projects/:project/testruns/:testrunId',
     name: 'testrun-detail',
     component: () => import('@/views/TestRunDetailView.vue'),
+    // the run-detail view uses FULL WIDTH (work order: long tracebacks,
+    // the matrix, wide tables need it — a sensible cap comes from the
+    // design system's content-width, not the default 1440px centering)
+    meta: { wide: true },
   },
   // The report style namespace (add-ui-refactor D0.4) is DEEP-ROUTE
   // mounted: the server serves the SAME SPA shell at these paths

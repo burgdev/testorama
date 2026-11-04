@@ -498,6 +498,10 @@ export interface LabelKindPatch {
   useMetadata?: boolean
   useFacet?: boolean
   hidden?: boolean
+  /** PLANNED (API gap flagged): per-kind regex hiding matching values
+   *  from pickers/lists + collapsing to pattern entries in suggest. The
+   *  server's LabelKind model does not carry this field yet. */
+  valuePattern?: string
 }
 
 /** GET/POST/PATCH /projects/{p}/settings/filter-groups */

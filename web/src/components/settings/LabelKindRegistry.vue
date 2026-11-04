@@ -202,6 +202,10 @@ async function onDrop(i: number) {
         <p class="hint">
           The property registry: which result label kinds exist and where each is offered.
           Drafts were discovered in recent results — confirm the ones that stay.
+          Per-kind <strong>value patterns</strong> (hiding matching values from pickers,
+          collapsing to pattern entries in suggest) land when the kind-registry API
+          carries a <code class="tor-mono">valuePattern</code> field — flagged for the
+          settings-backend lane.
         </p>
       </div>
       <button

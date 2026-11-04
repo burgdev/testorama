@@ -461,6 +461,7 @@ function initials(name: string): string {
       <main
         id="main"
         class="content"
+        :class="{ wide: route.meta.wide === true }"
       >
         <router-view />
       </main>
@@ -705,6 +706,11 @@ function initials(name: string): string {
   /* per-pane scroll law: the content region is THE scroll pane */
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* wide views (test-run detail): full width, capped at 1920px for very
+ * large screens (the design system's content-width upper bound) */
+.content.wide {
+  max-width: 1920px;
 }
 
 

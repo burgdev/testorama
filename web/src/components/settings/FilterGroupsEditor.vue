@@ -8,12 +8,14 @@ import { onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
-import type { FilterGroup } from '@/api/types'
+import { NSelect } from 'naive-ui'
+import type { FilterGroup, SavedFilter } from '@/api/types'
 
 const props = defineProps<{ project: string }>()
 
 const toast = useToastStore()
 const groups = ref<FilterGroup[]>([])
+const filters = ref<SavedFilter[]>([])
 const loading = ref(false)
 const newName = ref('')
 const creating = ref(false)
@@ -26,12 +28,59 @@ async function load() {
   if (!props.project) return
   loading.value = true
   try {
-    const res = await api<{ data: FilterGroup[] }>(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/filter-groups`)
-    groups.value = res.data ?? []
+    const [gr, fl] = await Promise.all([
+      api<{ data: FilterGroup[] }>(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/filter-groups`),
+      api<{ data?: SavedFilter[] }>(`/api/v1/projects/${encodeURIComponent(props.project)}/filters`),
+    ])
+    groups.value = gr.data ?? []
+    filters.value = fl.data ?? []
   } catch {
     groups.value = []
+    filters.value = []
   } finally {
     loading.value = false
+  }
+}
+
+/** filters in one group (by groupId) */
+function groupFilters(gid: string): SavedFilter[] {
+  return filters.value.filter((f) => (f as SavedFilter & { groupId?: string }).groupId === gid)
+}
+
+/** ungrouped filters (no groupId) */
+const ungrouped = () => filters.value.filter((f) => !(f as SavedFilter & { groupId?: string }).groupId)
+
+/** assign a filter to a group (PUT the saved filter with groupId) */
+async function assignToGroup(filterId: string, groupId: string) {
+  const f = filters.value.find((x) => x.id === filterId)
+  if (!f) return
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/filters/${encodeURIComponent(filterId)}`, {
+      method: 'PUT',
+      body: { name: f.name, filter: f.filter, groupId },
+    })
+    const i = filters.value.findIndex((x) => x.id === filterId)
+    if (i >= 0) (filters.value[i] as SavedFilter & { groupId?: string }).groupId = groupId
+    toast.success(`"${f.name}" assigned`)
+  } catch (err) {
+    toast.error(`Not assigned: ${(err as Error).message}`)
+  }
+}
+
+/** unassign a filter from its group (PUT with groupId='') */
+async function unassign(filterId: string) {
+  const f = filters.value.find((x) => x.id === filterId)
+  if (!f) return
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/filters/${encodeURIComponent(filterId)}`, {
+      method: 'PUT',
+      body: { name: f.name, filter: f.filter, groupId: '' },
+    })
+    const i = filters.value.findIndex((x) => x.id === filterId)
+    if (i >= 0) delete (filters.value[i] as SavedFilter & { groupId?: string }).groupId
+    toast.success(`"${f.name}" unassigned`)
+  } catch (err) {
+    toast.error(`Not unassigned: ${(err as Error).message}`)
   }
 }
 
@@ -203,6 +252,22 @@ async function commitRename(g: FilterGroup) {
         >
           {{ g.name }}
         </button>
+        <span class="group-members">
+          <span
+            v-for="mf in groupFilters(g.id)"
+            :key="mf.id"
+            class="member-chip"
+            :title="mf.filter"
+          >
+            {{ mf.name }}
+            <button
+              class="member-x"
+              type="button"
+              :aria-label="`Remove ${mf.name} from ${g.name}`"
+              @click.stop="unassign(mf.id)"
+            >×</button>
+          </span>
+        </span>
         <span class="spacer" />
         <button
           class="iconbtn"
@@ -242,6 +307,32 @@ async function commitRename(g: FilterGroup) {
         </button>
       </li>
     </ul>
+
+    <!-- ungrouped saved filters: assign to a group -->
+    <div
+      v-if="ungrouped().length"
+      class="ungrouped"
+    >
+      <p class="ung-hint">
+        Ungrouped filters — pick a group for each:
+      </p>
+      <div
+        v-for="uf in ungrouped()"
+        :key="uf.id"
+        class="ung-row"
+      >
+        <span class="ung-name">{{ uf.name }}</span>
+        <NSelect
+          :value="null"
+          :options="sorted().map((g) => ({ label: g.name, value: g.id }))"
+          size="small"
+          placeholder="Choose a group…"
+          style="width: 180px"
+          :data-testid="`assign-${uf.id}`"
+          @update:value="(v: string) => assignToGroup(uf.id, v)"
+        />
+      </div>
+    </div>
 
     <div class="addrow">
       <input
@@ -416,3 +507,68 @@ li[draggable='true']:active {
   cursor: default;
 }
 </style>
+
+/* group member chips */
+.group-members {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 7px;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.member-x {
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+.member-x:hover {
+  color: var(--color-status-failed-text);
+}
+/* ungrouped section */
+/* (the NSelect for assignment is themed by naive-ui's provider) */
+.ungrouped {
+  padding: var(--tor-space-3) 0;
+  border-top: 1px dashed var(--color-border-subtle);
+}
+.ung-hint {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.ung-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.ung-name {
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+  min-width: 140px;
+}
+.ung-sel {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+}
