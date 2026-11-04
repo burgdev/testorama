@@ -568,7 +568,7 @@ func (s *Server) previewRun(ctx context.Context, id string) (*query.TestRunItem,
 		it = item
 	} else {
 		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
-			`SELECT id FROM testruns ORDER BY created_at DESC LIMIT 1`))
+			`SELECT id FROM testruns WHERE hidden = 0 ORDER BY created_at DESC LIMIT 1`))
 		if err != nil {
 			return nil, nil, false
 		}
@@ -660,7 +660,7 @@ func (s *Server) linkConditionMatch(ctx context.Context, cond, testRunID string)
 		return false
 	}
 	var one int
-	q := s.db.Rebind("SELECT 1 FROM testruns l WHERE l.id = ? AND (" + where + ")")
+	q := s.db.Rebind("SELECT 1 FROM testruns l WHERE l.id = ? AND l.hidden = 0 AND (" + where + ")")
 	scanArgs := append([]any{testRunID}, args...)
 	err = s.db.Read.QueryRowContext(ctx, q, scanArgs...).Scan(&one)
 	return err == nil

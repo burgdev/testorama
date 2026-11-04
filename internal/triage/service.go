@@ -278,6 +278,15 @@ const defectTie = `(l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE
 // triggering result's run.
 const suggestionTie = `l.id IN (SELECT vr.testrun_id FROM test_results vr WHERE vr.id = triage_suggestions.result_id)`
 
+// hiddenSuggestionTie is the UNCONDITIONAL hidden-entity gate on the
+// triage queue (openspec add-deletion-hiding): a suggestion whose
+// triggering result is hidden — or whose run is hidden — never surfaces.
+// Hidden results do not mint suggestions (the consumer skips them); this
+// is the read-side half for suggestions minted BEFORE the flag flipped.
+const hiddenSuggestionTie = `NOT EXISTS (
+	SELECT 1 FROM test_results vr WHERE vr.id = triage_suggestions.result_id
+	AND (vr.hidden = 1 OR EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = vr.testrun_id AND lh.hidden = 1)))`
+
 // --- suggestions: queue views ---------------------------------------------------
 
 // ListSuggestions returns queue entries filtered by project, state, kind,
@@ -286,7 +295,7 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 	if state == "" {
 		state = SuggOpen
 	}
-	where := []string{"project_id = ?"}
+	where := []string{"project_id = ?", hiddenSuggestionTie}
 	args := []any{project}
 	if state != "all" {
 		where = append(where, "state = ?")
@@ -364,7 +373,7 @@ func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Sugge
 		category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
 		COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
 		resolved_at, COALESCE(resolved_by,'')
-		FROM triage_suggestions WHERE project_id = ? AND id = ?`
+		FROM triage_suggestions WHERE project_id = ? AND id = ? AND ` + hiddenSuggestionTie
 	args := []any{project, id}
 	if frag, vargs, aerr := s.visFragment(ctx, project, suggestionTie); aerr != nil {
 		return nil, aerr

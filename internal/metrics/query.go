@@ -34,21 +34,53 @@ type QueryService struct {
 
 // visGate renders the AND-able visible-runs gate for a column holding a
 // testrun id: every metric row and summary rides a run, so the boundary
-// (run-keyed) maps cleanly onto "the row's run is visible". Returns
-// ("", nil) when no boundary applies.
+// (run-keyed) maps cleanly onto "the row's run is visible". The gate is
+// UNCONDITIONAL in one respect (openspec add-deletion-hiding): hidden
+// runs never feed metric history — there is no show-hidden view here,
+// statistics exclude hidden entities full stop. Returns ("", nil) only
+// when no boundary applies AND ... which never happens post-hiding: the
+// hidden predicate alone always renders a fragment.
 func (s *QueryService) visGate(ctx context.Context, project, col string) (string, []any, error) {
-	if s.StandingFilter == nil {
-		return "", nil, nil
+	inner := "l.project_id = ? AND l.hidden = 0"
+	args := []any{project}
+	if s.StandingFilter != nil {
+		frag, fargs, err := s.StandingFilter(ctx, project)
+		if err != nil {
+			return "", nil, fmt.Errorf("%w: %v", ErrVisibilityUnavailable, err)
+		}
+		if frag != "" {
+			inner += " AND (" + frag + ")"
+			args = append(args, fargs...)
+		}
 	}
-	frag, args, err := s.StandingFilter(ctx, project)
-	if err != nil {
-		return "", nil, fmt.Errorf("%w: %v", ErrVisibilityUnavailable, err)
+	return " AND " + col + " IN (SELECT l.id FROM testruns l WHERE " + inner + ")", args, nil
+}
+
+// hiddenRowGate is the RESULT+CASE half of the hidden-entity seam
+// (add-deletion-hiding), applied beside the run-keyed visGate: metric_rows
+// carry result_id and case_id, so a hidden RESULT (of a visible run) and
+// a hidden CASE drop out of samples, registry counts and charts. Empty
+// ids are run-anchored rows (the perf/coverage population, migration
+// 00018) — no result/case to hide, they stay (their RUN gate governs).
+func hiddenRowGate(alias string) string {
+	c := func(col string) string {
+		if alias == "" {
+			return col
+		}
+		return alias + "." + col
 	}
-	if frag == "" {
-		return "", nil, nil
+	return " AND (" + c("result_id") + " = '' OR NOT EXISTS (SELECT 1 FROM test_results hr WHERE hr.id = " + c("result_id") + " AND hr.hidden = 1))" +
+		" AND (" + c("case_id") + " = '' OR NOT EXISTS (SELECT 1 FROM test_cases hc WHERE hc.id = " + c("case_id") + " AND hc.hidden = 1))"
+}
+
+// hiddenCaseGate is hiddenRowGate's case half for metric_run_summaries
+// (no result_id column — summaries aggregate a run's points per case).
+func hiddenCaseGate(alias string) string {
+	c := "case_id"
+	if alias != "" {
+		c = alias + "." + c
 	}
-	return " AND " + col + " IN (SELECT l.id FROM testruns l WHERE l.project_id = ? AND " + frag + ")",
-		append([]any{project}, args...), nil
+	return " AND (" + c + " = '' OR NOT EXISTS (SELECT 1 FROM test_cases hc WHERE hc.id = " + c + " AND hc.hidden = 1))"
 }
 
 // NewQueryService builds the read service over the shared DB handle.
@@ -84,7 +116,7 @@ func (s *QueryService) Registry(ctx context.Context, projectID string) ([]Regist
 		SELECT name, type, unit, COUNT(*),
 			COUNT(DISTINCT CASE WHEN scope = 'case' THEN case_id END),
 			SUM(quarantine), MAX(dense), MIN(dense), MIN(captured_at), MAX(captured_at)
-		FROM metric_rows WHERE project_id = ?`+gate+`
+		FROM metric_rows WHERE project_id = ?`+gate+hiddenRowGate("")+`
 		GROUP BY name, type, unit`), append([]any{projectID}, gargs...)...)
 	if err != nil {
 		return nil, err
@@ -239,6 +271,7 @@ func (s *QueryService) Series(ctx context.Context, projectID string, o SeriesOpt
 		WHERE m.project_id = ? AND m.name = ?`)
 	args := append([]any{projectID, o.Name}, gargs...)
 	sb.WriteString(gate)
+	sb.WriteString(hiddenRowGate("m"))
 	if o.Case != "" {
 		sb.WriteString(" AND m.case_id = ?")
 		args = append(args, o.Case)
@@ -383,6 +416,7 @@ func (s *QueryService) runSummaries(ctx context.Context, projectID string, o Ser
 		FROM metric_run_summaries WHERE project_id = ? AND name = ?`)
 	args := append([]any{projectID, o.Name}, gargs...)
 	sb.WriteString(gate)
+	sb.WriteString(hiddenCaseGate(""))
 	if o.Case != "" {
 		sb.WriteString(" AND case_id = ?")
 		args = append(args, o.Case)
@@ -691,7 +725,7 @@ func (s *QueryService) Chart(ctx context.Context, projectID, name string) (*Char
 	var typ sql.NullString
 	var maxDense, minDense sql.NullFloat64
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT type, MAX(dense), MIN(dense) FROM metric_rows WHERE project_id = ? AND name = ?`+gate),
+		`SELECT type, MAX(dense), MIN(dense) FROM metric_rows WHERE project_id = ? AND name = ?`+gate+hiddenRowGate("")),
 		append([]any{projectID, name}, gargs...)...).Scan(&typ, &maxDense, &minDense)
 	if err == sql.ErrNoRows || (err == nil && !typ.Valid) {
 		return nil, false, nil
@@ -997,7 +1031,7 @@ func (s *QueryService) previousRunKey(ctx context.Context, projectID, testRunID,
 		SELECT s.testrun_id FROM metric_run_summaries s
 		JOIN testruns t ON t.id = s.testrun_id
 		WHERE s.project_id = ? AND s.scope = 'run' AND s.name = ?
-		  AND s.testrun_id != ? AND t.created_at < ?`+prevGate+`
+		  AND s.testrun_id != ? AND t.created_at < ?`+prevGate+hiddenCaseGate("s")+`
 		ORDER BY t.created_at DESC, t.id DESC
 		LIMIT 1`), append([]any{projectID, name, testRunID, thisCreated}, pgargs...)...).Scan(&prevID)
 	if err == sql.ErrNoRows {

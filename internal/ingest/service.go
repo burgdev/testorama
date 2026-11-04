@@ -79,6 +79,45 @@ type Service struct {
 	transformSrc PluginHooks
 	cases        *testcase.Maintainer // per-case aggregate maintenance (add-case-layer)
 	metricx      *mh.Extractor        // post-store metric extraction (add-metric-history)
+	// Audit bridges hide/unhide + resurrection into the audit writer
+	// (openspec add-deletion-hiding); nil = unaudited (bare-constructor
+	// tests). Wired post-construction like triage's Audit field.
+	Audit func(ctx context.Context, actor, action, target string, before, after any)
+	// auditMu + auditQueue carry audits queued INSIDE a transaction
+	// (resurrections fire from the batch tx): the single-connection write
+	// pool forbids recording in-tx, so the commit path flushes them after
+	// Commit and drops them on rollback.
+	auditMu    sync.Mutex
+	auditQueue []func()
+}
+
+// queueAudit appends one deferred audit action (runs post-commit).
+func (s *Service) queueAudit(f func()) {
+	s.auditMu.Lock()
+	s.auditQueue = append(s.auditQueue, f)
+	s.auditMu.Unlock()
+}
+
+// dropAuditsFrom discards queued audits from a mark (rolled-back tx).
+func (s *Service) dropAuditsFrom(mark int) {
+	s.auditMu.Lock()
+	if mark <= len(s.auditQueue) {
+		s.auditQueue = s.auditQueue[:mark]
+	}
+	s.auditMu.Unlock()
+}
+
+// flushAuditsFrom records queued audits from a mark (committed tx), then
+// drops them. Best-effort by design: the audit writer never fails the
+// caller (it logs loudly on its own).
+func (s *Service) flushAuditsFrom(ctx context.Context, mark int) {
+	s.auditMu.Lock()
+	pending := append([]func(){}, s.auditQueue[mark:]...)
+	s.auditQueue = s.auditQueue[:mark]
+	s.auditMu.Unlock()
+	for _, f := range pending {
+		f()
+	}
 }
 
 // NewService builds a Service.
@@ -785,11 +824,23 @@ func retryOnBusy[T any](ctx context.Context, attempts int, pause time.Duration, 
 // content-addressed and idempotent, but the standalone events are not).
 func (s *Service) commitBatchRetryBusy(ctx context.Context, p commitParams) (batchCommit, error) {
 	return retryOnBusy(ctx, busyRetryAttempts, busyRetryPause, func() (batchCommit, error) {
+		// Deferred audits (resurrections queue theirs inside the tx — the
+		// single-connection write pool forbids recording in-tx): a rolled-
+		// back attempt drops its queued entries (the actions never
+		// happened), a committed one flushes them after the commit.
+		s.auditMu.Lock()
+		mark := len(s.auditQueue)
+		s.auditMu.Unlock()
 		out, err := s.commitBatch(ctx, p)
-		if err != nil && db.IsSQLiteBusy(err) {
-			s.log.Warn("sqlite lock contention on batch commit — restarting the batch",
-				"batchId", p.batchID, "testrunId", p.testRun.ID, "err", err.Error())
+		if err != nil {
+			s.dropAuditsFrom(mark)
+			if db.IsSQLiteBusy(err) {
+				s.log.Warn("sqlite lock contention on batch commit — restarting the batch",
+					"batchId", p.batchID, "testrunId", p.testRun.ID, "err", err.Error())
+			}
+			return out, err
 		}
+		s.flushAuditsFrom(ctx, mark)
 		return out, err
 	})
 }
@@ -1275,10 +1326,22 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 func (s *Service) ensureCase(ctx context.Context, tx *sql.Tx, emit func(events.Event) error,
 	projectID, testRunID string, r *model.Result, key, kind string, now int64) (string, error) {
 	var id string
+	var hidden int
 	err := tx.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT id FROM test_cases WHERE project_id = ? AND stable_key = ?`),
-		projectID, key).Scan(&id)
+		`SELECT id, hidden FROM test_cases WHERE project_id = ? AND stable_key = ?`),
+		projectID, key).Scan(&id, &hidden)
 	if err == nil {
+		// Resurrection (openspec add-deletion-hiding): a hidden case seen
+		// again in a NEW ingest result auto-unhides — "added again if it is
+		// still there in future". Audited with actor=system; runs/results
+		// never resurrect (historical facts stay hidden until a human
+		// unhides). Same transaction: the resurrected case and its result
+		// commit together.
+		if hidden == 1 {
+			if rerr := s.ResurrectCase(ctx, tx, projectID, id, testRunID, now); rerr != nil {
+				return "", rerr
+			}
+		}
 		return id, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -1323,11 +1386,17 @@ func (s *Service) currentSeq(ctx context.Context, tx *sql.Tx, testRunID string) 
 // case wins, flaky when a case's retries disagreed (or a parser flaky
 // hint). The verdict itself is derived from these counters + defect
 // knowledge in RefreshVerdict (add-run-verdict-known-fails).
+// Hidden results are excluded (openspec add-deletion-hiding): a hidden
+// attempt never happened — the previous attempt of its case becomes the
+// latest, the exact semantics a re-ingest of the file without the result
+// would have produced. The same exclusion serves RefreshVerdict,
+// RefreshCounters and every rebuild replay, so the deterministic replay
+// (re-ingest → re-apply flags) lands on identical counters.
 func recountTx(ctx context.Context, rebind func(string) string, tx *sql.Tx, testRunID string) (model.Counts, int64, int64, error) {
 	var counts model.Counts
 	rows, err := tx.QueryContext(ctx, rebind(
 		`SELECT case_id, status, flaky_hint, start_ms, stop_ms
-		 FROM test_results WHERE testrun_id = ? ORDER BY seq`), testRunID)
+		 FROM test_results WHERE testrun_id = ? AND hidden = 0 ORDER BY seq`), testRunID)
 	if err != nil {
 		return counts, 0, 0, err
 	}

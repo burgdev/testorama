@@ -64,6 +64,33 @@ func apiRoutes() []apiRoute {
 			Tags: ingest, RespRef: "TestRun"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/testruns/{testRun}/storage", Summary: "Manually delete the testRun's stored objects (disk hygiene; content-addressed blobs are shared and kept)",
 			Tags: ingest, RespRef: "StorageDeleted"},
+		// Deletion & hiding (openspec add-deletion-hiding): hide is the
+		// reversible flag (the entity vanishes from lists, statistics, report
+		// synthesis, SSE and exports; maintainers see it under ?show=hidden);
+		// DELETE = hide + purge intent — the retention GC removes raw and rows
+		// after the grace window anchored at hidden_at (irreversible).
+		// Hiding a RESULT re-derives the parent run's stored counters (the
+		// audited Option A exception); hiding a RUN touches nothing else.
+		// Scopes: testruns:hide = maintainer+admin roles; testcases:hide =
+		// editor+ (a case is a triage object).
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/hide", Summary: "Hide a testRun (body {reason?, purge?}; it exits every list/statistic/dashboard/report — the ?show=hidden maintainer view still lists it)",
+			Tags: ingest, BodyRef: "HideBody", RespRef: "HideOutcome"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/unhide", Summary: "Unhide a testRun (purge intent clears with it)",
+			Tags: ingest, BodyRef: "HideBody", RespRef: "HideOutcome"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/testruns/{testRun}", Summary: "Delete a testRun = hide with purge intent (202; the retention GC completes it after the grace window)",
+			Tags: ingest, RespRef: "HideOutcome", Status: 202},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/hide", Summary: "Hide one result (body {reason?, purge?}); the parent run's stored counters re-derive — the audited human-action exception to the snapshot law",
+			Tags: ingest, BodyRef: "HideBody", RespRef: "HideOutcome"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/unhide", Summary: "Unhide a result (counters re-derive back)",
+			Tags: ingest, BodyRef: "HideBody", RespRef: "HideOutcome"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}", Summary: "Delete one result = hide with purge intent (202; the retention GC completes it)",
+			Tags: ingest, RespRef: "HideOutcome", Status: 202},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testcases/{case}/hide", Summary: "Hide a case (editor+; a case is a triage object). A hidden case seen again in a NEW ingest auto-unhides (resurrection, actor=system)",
+			Tags: query, BodyRef: "HideBody", RespRef: "HideOutcome"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testcases/{case}/unhide", Summary: "Unhide a case (editor+)",
+			Tags: query, BodyRef: "HideBody", RespRef: "HideOutcome"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/testcases/{case}", Summary: "Delete a case = hide with purge intent (202; the row hard-deletes on the GC pass once its results died first)",
+			Tags: query, RespRef: "HideOutcome", Status: 202},
 		{Method: "POST", Path: "/api/v1/projects/{project}/uploads", Summary: "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1",
 			Tags: ingest, Binary: true, RespRef: "BatchResult",
 			Query: []apiParam{{"live", "1 = keep the testRun live for streaming agents"}, {"title", "testRun title when the testRun is auto-created"}},
@@ -870,6 +897,18 @@ func buildSchemas() map[string]any {
 		"ResultPost": obj("One result JSON, or an array of them (per-result lane)", map[string]any{
 			"uuid": str("result uuid"), "name": str("test name"), "status": str("passed | failed | broken | skipped | unknown"),
 			"stage": str("finished | interrupted | …"), "start": num("epoch ms"), "stop": num("epoch ms"),
+		}),
+		"HideBody": obj("Hide/delete body (optional)", map[string]any{
+			"reason": str("why (audited; max 2000 chars)"),
+			"purge":  boo("mark purge intent — DELETE aliases set it implicitly; the retention GC removes raw and rows after the grace window"),
+		}),
+		"HideOutcome": obj("Hide/unhide result", map[string]any{
+			"target":         str("testrun | result | testcase"),
+			"id":             str("entity id"),
+			"projectId":      str("owning project"),
+			"testRunId":      str("parent run (result actions)"),
+			"after":          obj("hidden state after the action", map[string]any{"hidden": boo(""), "hiddenBy": str(""), "hiddenAt": num("unix ms"), "hiddenReason": str(""), "purge": boo("")}),
+			"countersBefore": counts(), "countersAfter": counts(),
 		}),
 		"Counts": counts(),
 		"ReportStatus": obj("Report routing/status (spec 06)", map[string]any{

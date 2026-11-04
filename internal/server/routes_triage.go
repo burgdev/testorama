@@ -453,7 +453,7 @@ func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError)
 	// results were pruned/retention-swept still renders — empty fields and
 	// raw placeholders, never a 404.
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT full_name, name, COALESCE(stable_key,'') FROM test_cases WHERE id = ? AND project_id = ?`),
+		`SELECT full_name, name, COALESCE(stable_key,'') FROM test_cases WHERE id = ? AND project_id = ? AND hidden = 0`),
 		caseID, project).Scan(&ns.Test.FullName, &ns.Test.Name, &ns.Test.StableKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &ingest.APIError{Status: 404, Code: "case-not-found", Message: "no such case: " + caseID}
@@ -466,7 +466,8 @@ func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError)
 	var resultID, status, message, resultTestRun string
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT r.id, r.status, r.message, r.testrun_id FROM test_results r
-			 WHERE r.case_id = ? AND r.is_latest = 1
+			 WHERE r.case_id = ? AND r.is_latest = 1 AND r.hidden = 0
+				 AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = r.testrun_id AND lh.hidden = 1)
 			 ORDER BY COALESCE(r.created_at, 0) DESC LIMIT 1`),
 		caseID).Scan(&resultID, &status, &message, &resultTestRun); err == nil {
 		_ = resultID // namespaces only need status/message here
@@ -487,7 +488,7 @@ func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError)
 			Title       string
 		}{ID: testRunID, URL: s.testRunURL(testRunID)}
 		_ = s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT COALESCE(external_ref,''), COALESCE(title,'') FROM testruns WHERE id = ?`),
+			`SELECT COALESCE(external_ref,''), COALESCE(title,'') FROM testruns WHERE id = ? AND hidden = 0`),
 			testRunID).Scan(&l.ExternalRef, &l.Title)
 		ns.TestRun = &l
 		ns.Props = triage.TestRunProps(ctx, s.db.Read, s.db.Rebind, testRunID)

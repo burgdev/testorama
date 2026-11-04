@@ -926,7 +926,7 @@ func (s *Service) widgetWhere(ctx context.Context, project string, q WidgetQuery
 	if aerr != nil {
 		return "", nil, aerr
 	}
-	return s.compileTestRunWhere(ctx, project, ast)
+	return s.compileTestRunWhere(ctx, project, ast, false)
 }
 
 // runWindowLimit bounds trend series length (default 30, cap 200).
@@ -1165,7 +1165,7 @@ func (s *Service) widgetCountsByLabel(ctx context.Context, project string, q Wid
 			COUNT(*)
 		FROM test_results r
 		JOIN test_labels lb ON lb.result_id = r.id AND lb.name = ?
-		WHERE r.project_id = ? AND r.is_latest = 1
+		WHERE r.project_id = ? AND r.is_latest = 1 AND r.hidden = 0
 		  AND r.testrun_id IN (SELECT l.id FROM testruns l WHERE ` + where + `)
 		GROUP BY lb.value ORDER BY 2 DESC, 1 LIMIT ?`
 	args = append([]any{kind, project}, args...)

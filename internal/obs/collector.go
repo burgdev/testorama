@@ -76,7 +76,7 @@ func (c *testRunCollector) Collect(ch chan<- prometheus.Metric) {
 
 func (c *testRunCollector) collectActive(ctx context.Context) {
 	rows, err := c.db.Read.QueryContext(ctx,
-		`SELECT project_id, COUNT(*) FROM testruns WHERE lifecycle = 'live' GROUP BY project_id`)
+		`SELECT project_id, COUNT(*) FROM testruns WHERE lifecycle = 'live' AND hidden = 0 GROUP BY project_id`)
 	if err != nil {
 		return
 	}
@@ -104,10 +104,10 @@ func (c *testRunCollector) collectRatio(ctx context.Context) {
 		       CAST(l.cnt_passed AS REAL) / CASE WHEN l.cnt_total > 0 THEN l.cnt_total ELSE 1 END
 		FROM testruns l
 		JOIN (SELECT project_id, MAX(finished_at) AS mf FROM testruns
-		      WHERE lifecycle IN ('finished','closed') AND finished_at IS NOT NULL
+		      WHERE lifecycle IN ('finished','closed') AND finished_at IS NOT NULL AND hidden = 0
 		      GROUP BY project_id) f
 		  ON f.project_id = l.project_id AND f.mf = l.finished_at
-		WHERE l.lifecycle IN ('finished','closed')`)
+		WHERE l.lifecycle IN ('finished','closed') AND l.hidden = 0`)
 	if err != nil {
 		return
 	}

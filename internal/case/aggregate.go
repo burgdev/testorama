@@ -72,7 +72,7 @@ func (m *Maintainer) computeCase(ctx context.Context, q queryer, caseID string, 
 		SELECT r.id, r.testrun_id, r.status, r.flaky_hint, r.duration_ms,
 		       r.created_at, r.seq, l.created_at, COALESCE(l.external_ref, '')
 		FROM test_results r JOIN testruns l ON l.id = r.testrun_id
-		WHERE r.case_id = ?
+		WHERE r.case_id = ? AND r.hidden = 0 AND l.hidden = 0
 		ORDER BY l.created_at, COALESCE(l.external_ref, ''), r.seq, r.id`), caseID)
 	if err != nil {
 		return nil, fmt.Errorf("scan results for case %s: %w", caseID, err)

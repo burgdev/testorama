@@ -226,8 +226,11 @@ func visCaseFragment(v *Visibility, project string) (string, []any, *ingest.APIE
 		return "", nil, nil
 	}
 	all := append([]any{project}, args...)
+	// Hidden runs/results do not make a case visible under a boundary: the
+	// subquery carries the hidden-entity seam (a case seen ONLY through
+	// hidden runs is outside the boundary's honest view).
 	return "c.id IN (SELECT r.case_id FROM test_results r JOIN testruns l ON l.id = r.testrun_id " +
-		"WHERE r.project_id = ? AND (" + sqlStr + "))", all, nil
+		"WHERE r.project_id = ? AND r.hidden = 0 AND l.hidden = 0 AND (" + sqlStr + "))", all, nil
 }
 
 // VisibilityActive reports whether a standing-filter boundary applies to
@@ -290,7 +293,8 @@ func (s *Service) RunVisible(ctx context.Context, project, testRun string) (bool
 	}
 	if sc.virtual != nil {
 		pwhere, pargs := sc.projectWhere("l", "l")
-		q := "SELECT 1 FROM testruns l WHERE l.id = ? AND " + pwhere
+		q := "SELECT 1 FROM testruns l WHERE l.id = ? AND " + pwhere +
+			" AND " + hiddenRunPred
 		args := append([]any{testRun}, pargs...)
 		frag, vargs, aerr := s.scopeBoundary(ctx, sc)
 		if aerr != nil {
@@ -318,7 +322,7 @@ func (s *Service) RunVisible(ctx context.Context, project, testRun string) (bool
 	if aerr != nil {
 		return false, aerr
 	}
-	q := "SELECT 1 FROM testruns l WHERE l.id = ? AND l.project_id = ?"
+	q := "SELECT 1 FROM testruns l WHERE l.id = ? AND l.project_id = ? AND " + hiddenRunPred
 	args := []any{testRun, project}
 	if frag != "" {
 		q += " AND " + frag

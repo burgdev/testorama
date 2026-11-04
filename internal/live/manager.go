@@ -310,13 +310,20 @@ func (m *Manager) pollOnce(ctx context.Context) error {
 
 // tail reads new outbox rows past the high-water mark, broadcasts them,
 // and derives project.activity summaries from testRun lifecycle events.
+// Frames of HIDDEN runs are never broadcast (openspec add-deletion-hiding:
+// hidden entities vanish from SSE): the read itself filters them — the
+// cursor still advances past skipped rows, so an unhide never replays the
+// hidden period (the unhide event itself rides the stream).
 func (m *Manager) tail(ctx context.Context) error {
 	m.mu.Lock()
 	cursor := m.maxID
 	m.mu.Unlock()
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
-		`SELECT id, event_type, project_id, testrun_id, actor, payload
-		 FROM event_outbox WHERE id > ? ORDER BY id LIMIT 1000`), cursor)
+		`SELECT e.id, e.event_type, e.project_id, e.testrun_id, e.actor, e.payload
+		 FROM event_outbox e WHERE e.id > ?
+		 AND (e.testrun_id = '' OR NOT EXISTS
+			(SELECT 1 FROM testruns h WHERE h.id = e.testrun_id AND h.hidden = 1))
+		 ORDER BY e.id LIMIT 1000`), cursor)
 	if err != nil {
 		return err
 	}
@@ -440,7 +447,7 @@ func (m *Manager) emitProgress(ctx context.Context) error {
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
 		`SELECT id, project_id, result_seq, cnt_total, cnt_passed, cnt_failed,
 		        cnt_broken, cnt_skipped, cnt_unknown
-		 FROM testruns WHERE lifecycle = 'live'`))
+		 FROM testruns WHERE lifecycle = 'live' AND hidden = 0`))
 	if err != nil {
 		return err
 	}

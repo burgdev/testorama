@@ -219,6 +219,7 @@ func (s *Server) handleTestRunsList(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
+	o.ShowHidden = s.showHidden(r, project)
 	if o.Format == "csv" {
 		s.exportOrStreamCSV(w, r, "testRuns-"+project+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
 			return s.q.WriteTestRunsCSV(ctx, jw, project, o)
@@ -247,12 +248,30 @@ func (s *Server) handleTestRunsList(w http.ResponseWriter, r *http.Request) {
 	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
 }
 
+// showHidden resolves ?show=hidden for one project (openspec
+// add-deletion-hiding): the maintainer-only view of hidden entities.
+// The gate is the same marker the saved-filter/dashboards planes use
+// (project-settings:write — the maintainer+admin bundles; global admins
+// and none-mode carry it by construction). A viewer passing the param
+// gets the ordinary view — ignored, never an error, the same posture as
+// unknown query params.
+func (s *Server) showHidden(r *http.Request, project string) bool {
+	if r.URL.Query().Get("show") != "hidden" {
+		return false
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	if p == nil {
+		return true // none-mode: the single anonymous admin sees everything
+	}
+	return p.GlobalAdmin || p.GrantsIn(project, auth.Scope{Resource: "project-settings", Action: "write"})
+}
+
 func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 	since := r.URL.Query().Get("since")
 	if since == "" {
 		since = r.Header.Get("If-None-Match")
 	}
-	d, etag, aerr := s.q.GetTestRunDetail(r.Context(), r.PathValue("project"), r.PathValue("testRun"))
+	d, etag, aerr := s.q.GetTestRunDetailForView(r.Context(), r.PathValue("project"), r.PathValue("testRun"), s.showHidden(r, r.PathValue("project")))
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
@@ -283,6 +302,7 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
+	o.ShowHidden = s.showHidden(r, project)
 	if o.Format == "csv" {
 		s.exportOrStreamCSV(w, r, "results-"+testRun+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
 			return s.q.WriteResultsCSV(ctx, jw, project, testRun, o)
@@ -338,6 +358,7 @@ func (s *Server) handleCasesList(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
+	o.ShowHidden = s.showHidden(r, project)
 	if o.Format == "csv" {
 		s.exportOrStreamCSV(w, r, "cases-"+project+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
 			return s.q.WriteCasesCSV(ctx, jw, project, o)
@@ -351,7 +372,23 @@ func (s *Server) handleCasesList(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
-	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+	next := ""
+	if res.NextAfter != "" {
+		next = nextLink(r, res.NextAfter)
+	}
+	page := map[string]any{"limit": res.Limit, "offset": res.Offset, "total": res.Total}
+	if s.visibilityActive(r.Context(), project) {
+		page["visibility_active"] = true
+	}
+	// The stale facet's window rides the envelope (openspec
+	// add-deletion-hiding): the UI labels "not seen in N days" with the
+	// effective setting (0 = the facet is off).
+	page["stale_after_days"] = s.q.StaleAfterDays(r.Context(), project)
+	writeJSONRaw(w, http.StatusOK, map[string]any{
+		"data":  res.Items,
+		"page":  page,
+		"links": map[string]any{"next": next},
+	})
 }
 
 func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {
@@ -360,6 +397,7 @@ func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
+	o.ShowHidden = s.showHidden(r, r.PathValue("project"))
 	res, aerr := s.q.CaseHistory(r.Context(), r.PathValue("project"), r.PathValue("case"), o)
 	if aerr != nil {
 		s.writeErr(w, aerr)

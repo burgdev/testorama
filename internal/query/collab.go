@@ -104,11 +104,16 @@ func (s *Service) caseCheck(ctx context.Context, project string) (string, []any,
 		return "", nil, aerr
 	}
 	if frag == "" {
-		return `SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`, nil, nil
+		// The hidden-entity seam (add-deletion-hiding): a hidden case is a
+		// missing case on every case surface — comments/members/changelog
+		// included ("a hidden case's rows leave the case surfaces").
+		return `SELECT 1 FROM test_cases WHERE id = ? AND project_id = ? AND hidden = 0`, nil, nil
 	}
+	// Boundary CTE mirrors visCaseFragment (query/visibility.go): hidden
+	// runs' results and hidden results never make a case visible.
 	q := "WITH visible_cases AS (SELECT DISTINCT r.case_id FROM test_results r " +
-		"JOIN testruns l ON l.id = r.testrun_id WHERE r.project_id = ? AND " + frag + ") " +
-		"SELECT 1 FROM test_cases WHERE id = ? AND project_id = ? " +
+		"JOIN testruns l ON l.id = r.testrun_id WHERE r.project_id = ? AND r.hidden = 0 AND l.hidden = 0 AND " + frag + ") " +
+		"SELECT 1 FROM test_cases WHERE id = ? AND project_id = ? AND hidden = 0 " +
 		"AND id IN (SELECT case_id FROM visible_cases)"
 	return q, append([]any{project}, vargs...), nil
 }

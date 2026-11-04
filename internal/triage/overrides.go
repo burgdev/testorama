@@ -88,7 +88,9 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 		`SELECT o.result_id, o.case_id, o.testrun_id, r.status, r.message, r.trace,
 		        COALESCE(r.stable_key,''), r.created_at
 		 FROM defect_occurrences o JOIN test_results r ON r.id = o.result_id
-		 WHERE o.defect_id = ? ORDER BY o.created_at`, d.ID)
+		 WHERE o.defect_id = ? AND r.hidden = 0
+		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
+		 ORDER BY o.created_at`, d.ID)
 	if err != nil {
 		return nil, fmt.Errorf("load occurrences for re-match: %w", err)
 	}

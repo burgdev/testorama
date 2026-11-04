@@ -58,14 +58,17 @@ func (s *Store) LoadDefect(ctx context.Context, id string) (*DefectRef, error) {
 func (s *Store) LatestTestRun(ctx context.Context, defectID, baseURL string) (*TestRunRef, error) {
 	var runID string
 	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
-		`SELECT testrun_id FROM defect_occurrences WHERE defect_id = ?
-		 ORDER BY created_at DESC LIMIT 1`), defectID).Scan(&runID)
+		`SELECT o.testrun_id FROM defect_occurrences o
+		 LEFT JOIN test_results r ON r.id = o.result_id
+		 JOIN testruns l ON l.id = o.testrun_id
+		 WHERE o.defect_id = ? AND (r.id IS NULL OR r.hidden = 0) AND l.hidden = 0
+		 ORDER BY o.created_at DESC LIMIT 1`), defectID).Scan(&runID)
 	if err != nil {
 		return nil, nil // no occurrence (or pruned) — renders with defaults
 	}
 	var r TestRunRef
 	err = s.d.Read.QueryRowContext(ctx, s.d.Rebind(
-		`SELECT COALESCE(external_ref,''), COALESCE(title,'') FROM testruns WHERE id = ?`),
+		`SELECT COALESCE(external_ref,''), COALESCE(title,'') FROM testruns WHERE id = ? AND hidden = 0`),
 		runID).Scan(&r.ExternalRef, &r.Title)
 	if err != nil {
 		return nil, nil

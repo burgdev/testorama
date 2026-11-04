@@ -53,6 +53,7 @@ func KnownFailsInRun(ctx context.Context, q RowQuerier, rebind func(string) stri
 	err := q.QueryRowContext(ctx, rebind(
 		`SELECT COUNT(*) FROM test_results r
 		WHERE r.testrun_id = ? AND r.is_latest = 1 AND r.status IN ('failed','broken')
+		AND r.hidden = 0
 		AND (`+knownFailLinkExists+`)`),
 		testRunID, projectID, projectID).Scan(&known)
 	return known, err
@@ -79,6 +80,7 @@ func ResolvedSinceFails(ctx context.Context, q RowQuerier, rebind func(string) s
 	err := q.QueryRowContext(ctx, rebind(
 		`SELECT COUNT(*) FROM test_results r
 		WHERE r.testrun_id = ? AND r.is_latest = 1 AND r.status IN ('failed','broken')
+		AND r.hidden = 0
 		AND NOT (`+knownFailLinkExists+`)
 		AND ((SELECT COUNT(*) FROM defect_occurrences o JOIN defects d ON d.id = o.defect_id
 			WHERE o.result_id = r.id AND d.project_id = ?

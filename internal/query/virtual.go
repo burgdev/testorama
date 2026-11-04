@@ -234,7 +234,7 @@ func virtualCaseFragment(sc *pscope) (string, []any, *ingest.APIError) {
 			args = append(args, m.Project)
 			continue
 		}
-		inner := "r.project_id = ?"
+		inner := "r.project_id = ? AND r.hidden = 0 AND l.hidden = 0"
 		iargs := []any{m.Project}
 		if bounded {
 			fsql, fargs, err := m.Vis.RunWhere()

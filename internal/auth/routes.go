@@ -93,6 +93,21 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("heartbeat")), // agent liveness
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun("report")),     // report viewer status (add-reports)
 
+		// Deletion & hiding (openspec add-deletion-hiding): run/result
+		// actions need testruns:hide (the maintainer+admin bundles; a
+		// viewer/editor key must not rewrite history), case actions
+		// testcases:hide (the editor+ bundles — a case is a triage object).
+		// DELETE aliases are the same scopes: delete = hide + purge intent.
+		spSegs(http.MethodPost, Scope{"testruns", "hide"}, KindProject, testRun("hide")),
+		spSegs(http.MethodPost, Scope{"testruns", "hide"}, KindProject, testRun("unhide")),
+		spSegs(http.MethodDelete, Scope{"testruns", "hide"}, KindProject, testRun()),
+		spSegs(http.MethodPost, Scope{"testruns", "hide"}, KindProject, testRun("results", "{result}", "hide")),
+		spSegs(http.MethodPost, Scope{"testruns", "hide"}, KindProject, testRun("results", "{result}", "unhide")),
+		spSegs(http.MethodDelete, Scope{"testruns", "hide"}, KindProject, testRun("results", "{result}")),
+		spSegs(http.MethodPost, Scope{"testcases", "hide"}, KindProject, proj("testcases", "{case}", "hide")),
+		spSegs(http.MethodPost, Scope{"testcases", "hide"}, KindProject, proj("testcases", "{case}", "unhide")),
+		spSegs(http.MethodDelete, Scope{"testcases", "hide"}, KindProject, proj("testcases", "{case}")),
+
 		// report view settings (report-integration slice 2): the default
 		// group_by for the test-selection hierarchy — reads ride testruns:read
 		// (viewer), writes need testruns:write (project management)

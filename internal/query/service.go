@@ -47,6 +47,12 @@ type ListOpts struct {
 	Format    string
 	StartFrom string
 	StartTo   string
+	// ShowHidden includes hidden entities (openspec add-deletion-hiding):
+	// the maintainer's ?show=hidden view. The SERVER handler sets it after
+	// a role check — the service trusts the flag because only that gate
+	// ever sets it; internal consumers (metrics, dashboards, snapshots,
+	// reports) never do.
+	ShowHidden bool
 }
 
 // ExportOptions tunes CSV exports; zero values take the defaults
@@ -193,6 +199,13 @@ type TestRunItem struct {
 	// Gate is the finish-time quality-gate outcome (add-quality-gates):
 	// nil/omitted when the run finished with no policy.
 	Gate *ingest.GateResult `json:"gate,omitempty"`
+	// Hidden state (openspec add-deletion-hiding): populated on every
+	// read; visible rows answer hidden=false and omit the rest.
+	Hidden       bool   `json:"hidden"`
+	HiddenBy     string `json:"hiddenBy,omitempty"`
+	HiddenAt     int64  `json:"hiddenAt,omitempty"`
+	HiddenReason string `json:"hiddenReason,omitempty"`
+	Purge        bool   `json:"purge,omitempty"`
 }
 
 // TestRunGroup is one group_by bucket.
@@ -207,22 +220,26 @@ const testRunCols = `l.id, l.project_id, l.external_ref, l.title, l.lifecycle, l
 	l.verdict, l.created_at, l.started_at, l.ended_at, l.finished_at,
 	l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
 	l.cnt_total, l.cnt_flaky, l.result_seq, l.cnt_known_fails, l.cnt_new_fails,
-	l.gate_outcome, l.gate_json`
+	l.gate_outcome, l.gate_json,
+	l.hidden, l.hidden_by, l.hidden_at, l.hidden_reason, l.purge`
 
 func scanTestRunInto(scanner interface{ Scan(...any) error }, extra []any) (TestRunItem, error) {
 	var it TestRunItem
 	var ref, reason, verdict sql.NullString
 	var started, ended, finished sql.NullInt64
 	var gateOutcome, gateJSON string
+	var hiddenAt sql.NullInt64
 	targets := []any{&it.ID, &it.ProjectID, &ref, &it.Title, &it.Lifecycle, &reason, &verdict,
 		&it.CreatedAt, &started, &ended, &finished,
 		&it.Counters.Passed, &it.Counters.Failed, &it.Counters.Broken, &it.Counters.Skipped,
 		&it.Counters.Unknown, &it.Counters.Total, &it.Counters.Flaky, &it.ResultSeq,
-		&it.Counters.KnownFails, &it.Counters.NewFails, &gateOutcome, &gateJSON}
+		&it.Counters.KnownFails, &it.Counters.NewFails, &gateOutcome, &gateJSON,
+		&it.Hidden, &it.HiddenBy, &hiddenAt, &it.HiddenReason, &it.Purge}
 	targets = append(targets, extra...)
 	if err := scanner.Scan(targets...); err != nil {
 		return it, err
 	}
+	it.HiddenAt = hiddenAt.Int64
 	it.ExternalRef, it.FinishReason = ref.String, reason.String
 	it.StartedAt, it.EndedAt, it.FinishedAt = started.Int64, ended.Int64, finished.Int64
 	// Presented verdict (failed | unstable | passed) from the stored
@@ -255,12 +272,17 @@ type TestRunListResult struct {
 // per surface — AST-side for real projects, fragment-side for virtual
 // scopes where the boundary is per member). Used by the list, groups,
 // facets, counts and CSV surfaces.
-func (s *Service) compileTestRunWhere(ctx context.Context, project string, ast node) (string, []any, *ingest.APIError) {
+func (s *Service) compileTestRunWhere(ctx context.Context, project string, ast node, showHidden bool) (string, []any, *ingest.APIError) {
 	sc, aerr := s.resolveScope(ctx, project)
 	if aerr != nil {
 		return "", nil, aerr
 	}
 	where, args := sc.projectWhere("l", "l")
+	// The hidden-entity seam (add-deletion-hiding): hidden runs exit every
+	// run-derived surface here — one AND, every list/group/facet/count/
+	// CSV/dashboard consumer inherits it. showHidden is the maintainer's
+	// ?show=hidden view, set (and role-checked) by the handler.
+	where = andHidden(where, showHidden, hiddenRunPred)
 	if ast != nil {
 		fsql, fargs, err := compileFilter(ast, resolveTestRun)
 		if err != nil {
@@ -301,7 +323,7 @@ func (s *Service) ListTestRuns(ctx context.Context, project string, o ListOpts) 
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := s.compileTestRunWhere(ctx, project, ast)
+	where, args, aerr := s.compileTestRunWhere(ctx, project, ast, o.ShowHidden)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -568,7 +590,18 @@ func (s *Service) TestRunETag(ctx context.Context, testRunID string) (string, er
 // If-None-Match quoting, RFC 7232) is applied by the handler. An
 // invisible run answers the same 404 as a missing one — the boundary
 // never leaks existence.
+// GetTestRunDetail loads one testRun. Conditional-GET matching (ETag /
+// ?since=) rides the latest event_outbox id. showHidden=false: a hidden
+// run is a missing run (the maintainer view calls with true).
 func (s *Service) GetTestRunDetail(ctx context.Context, project, testRun string) (*TestRunDetail, string, *ingest.APIError) {
+	return s.GetTestRunDetailForView(ctx, project, testRun, false)
+}
+
+// GetTestRunDetailForView is GetTestRunDetail with the hidden-entity
+// seam's maintainer override (openspec add-deletion-hiding): a hidden
+// run loads only when showHidden is set — the handler role-checks it
+// (maintainer+admin), every internal caller keeps the default.
+func (s *Service) GetTestRunDetailForView(ctx context.Context, project, testRun string, showHidden bool) (*TestRunDetail, string, *ingest.APIError) {
 	sc, aerr := s.resolveScope(ctx, project)
 	if aerr != nil {
 		return nil, "", aerr
@@ -578,7 +611,12 @@ func (s *Service) GetTestRunDetail(ctx context.Context, project, testRun string)
 		return nil, "", aerr
 	}
 	pwhere, pargs := sc.projectWhere("l", "l")
-	q := "SELECT " + testRunCols + " FROM testruns l WHERE l.id = ? AND " + pwhere
+	// Hidden-entity seam: a hidden run is a missing run at the detail
+	// entry point — EXCEPT under the maintainer's show=hidden view (the
+	// handler role-checks the flag), where the row must load so the
+	// unhide button has something to act on.
+	q := "SELECT " + testRunCols + " FROM testruns l WHERE l.id = ? AND " + pwhere +
+		map[bool]string{true: "", false: " AND " + hiddenRunPred}[showHidden]
 	args := append([]any{testRun}, pargs...)
 	if frag != "" {
 		q += " AND " + frag
@@ -663,21 +701,31 @@ type ResultItem struct {
 	Seq       int64  `json:"seq"`
 	Filename  string `json:"filename,omitempty"`
 	CreatedAt int64  `json:"createdAt"`
+	// Hidden state (openspec add-deletion-hiding).
+	Hidden       bool   `json:"hidden"`
+	HiddenBy     string `json:"hiddenBy,omitempty"`
+	HiddenAt     int64  `json:"hiddenAt,omitempty"`
+	HiddenReason string `json:"hiddenReason,omitempty"`
+	Purge        bool   `json:"purge,omitempty"`
 }
 
 const resultCols = `r.id, r.case_id, r.stable_key, r.status, r.name, r.full_name, r.stage, r.message,
 	r.duration_ms, r.start_ms, r.stop_ms, r.retry_of, r.is_latest, r.flaky, r.flaky_hint,
-	r.seq, r.filename, r.created_at`
+	r.seq, r.filename, r.created_at,
+	r.hidden, r.hidden_by, r.hidden_at, r.hidden_reason, r.purge`
 
 func scanResultInto(sc interface{ Scan(...any) error }, extra []any) (ResultItem, error) {
 	var it ResultItem
+	var hiddenAt sql.NullInt64
 	targets := []any{&it.ID, &it.CaseID, &it.StableKey, &it.Status, &it.Name, &it.FullName,
 		&it.Stage, &it.Message, &it.Duration, &it.StartMs, &it.StopMs, &it.RetryOf,
-		&it.IsLatest, &it.Flaky, &it.FlakyHint, &it.Seq, &it.Filename, &it.CreatedAt}
+		&it.IsLatest, &it.Flaky, &it.FlakyHint, &it.Seq, &it.Filename, &it.CreatedAt,
+		&it.Hidden, &it.HiddenBy, &hiddenAt, &it.HiddenReason, &it.Purge}
 	targets = append(targets, extra...)
 	if err := sc.Scan(targets...); err != nil {
 		return it, err
 	}
+	it.HiddenAt = hiddenAt.Int64
 	return it, nil
 }
 
@@ -696,13 +744,17 @@ type ListResult[T any] struct {
 // fragment — the surface grammar is results RSQL, the boundary's is
 // testRun RSQL, but the joined `l` alias keeps the fragment compilable
 // in scope (same security property as the AST composition).
-func (s *Service) resultsWhere(ctx context.Context, project, testRun string, ast node) (string, []any, *ingest.APIError) {
+func (s *Service) resultsWhere(ctx context.Context, project, testRun string, ast node, showHidden bool) (string, []any, *ingest.APIError) {
 	sc, aerr := s.resolveScope(ctx, project)
 	if aerr != nil {
 		return "", nil, aerr
 	}
 	pwhere, pargs := sc.projectWhere("r", "l")
 	where := "r.testrun_id = ? AND " + pwhere
+	// Hidden-entity seam: hidden results AND results of hidden runs both
+	// exit (a hidden run's results are not statistics). showHidden is the
+	// maintainer view, role-checked at the handler.
+	where = andHidden(where, showHidden, hiddenResultPred)
 	args := append([]any{testRun}, pargs...)
 	if ast != nil {
 		fsql, fargs, cerr := compileFilter(ast, resolveResult)
@@ -755,7 +807,8 @@ func (s *Service) ListResults(ctx context.Context, project, testRun string, o Li
 		}
 	} else {
 		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
+			`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`+map[bool]string{true: "", false: " AND hidden = 0"}[o.ShowHidden]),
+			testRun, project).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, notFound("test run", testRun)
 		}
@@ -780,7 +833,7 @@ func (s *Service) ListResults(ctx context.Context, project, testRun string, o Li
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast)
+	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast, o.ShowHidden)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -876,6 +929,20 @@ type CaseItem struct {
 	// Empty = no owner (the empty state stays empty; RSQL owner==x later).
 	OwnerID   string `json:"ownerId,omitempty"`
 	OwnerName string `json:"ownerName,omitempty"`
+	// Hidden state (openspec add-deletion-hiding).
+	Hidden       bool   `json:"hidden"`
+	HiddenBy     string `json:"hiddenBy,omitempty"`
+	HiddenAt     int64  `json:"hiddenAt,omitempty"`
+	HiddenReason string `json:"hiddenReason,omitempty"`
+	Purge        bool   `json:"purge,omitempty"`
+	// Stale (openspec add-deletion-hiding, the removed-tests facet): the
+	// case has not been SEEN (a visible latest result) within the
+	// project's stale_after_days window. A computed facet over the
+	// maintained last_seen — never a state change.
+	Stale bool `json:"stale,omitempty"`
+	// lastSeenAgg feeds the stale facet: the maintained (hidden-aware)
+	// last_seen from case_aggregates; unexported, never serialized.
+	lastSeenAgg int64
 }
 
 const caseCols = `c.id, c.stable_key, c.key_kind, c.name, c.full_name, c.first_seen_testrun_id,
@@ -936,6 +1003,9 @@ func (s *Service) caseWhere(ctx context.Context, nowMs int64, project string, o 
 	}
 	pwhere, pargs := sc.projectWhere("c", "")
 	where := pwhere
+	// Hidden-entity seam: hidden cases exit the cases surface (the
+	// show=hidden maintainer view passes the handler-checked flag).
+	where = andHidden(where, o.ShowHidden, hiddenCasePred)
 	args := append([]any{nowMs}, pargs...) // first arg feeds the n(now) CTE
 	if ast != nil {
 		fsql, fargs, err := compileFilter(ast, resolveCase)
@@ -1010,7 +1080,12 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 		"COALESCE((SELECT a.duration_p50 FROM case_aggregates a WHERE a.case_id = c.id), 0), " +
 		"COALESCE((SELECT a.duration_p95 FROM case_aggregates a WHERE a.case_id = c.id), 0), " +
 		// add-ui-complete: trailing-window flaky share (0..1) for the cases view badge
-		"COALESCE((SELECT a.flaky_pct FROM case_aggregates a WHERE a.case_id = c.id), 0)"
+		"COALESCE((SELECT a.flaky_pct FROM case_aggregates a WHERE a.case_id = c.id), 0), " +
+		// hidden flags (add-deletion-hiding) + the maintained last_seen the
+		// stale facet derives from (last_seen expr again: the item's copy
+		// may be zeroed when no visible results remain).
+		"c.hidden, c.hidden_by, c.hidden_at, c.hidden_reason, c.purge, " +
+		caseFields["last_seen"].expr
 	if len(exprs) > 0 {
 		sel += ", " + strings.Join(exprs, ", ")
 	}
@@ -1035,6 +1110,8 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 		var cur sql.NullString
 		var lastSeen sql.NullInt64
 		var flaky, muted int
+		var hiddenAt sql.NullInt64
+		var lastSeenAgg sql.NullInt64
 		nExtra := len(exprs)
 		extra := make([]any, nExtra)
 		ptrs := make([]any, nExtra)
@@ -1043,11 +1120,14 @@ func (s *Service) caseQuery(ctx context.Context, project string, o ListOpts, pag
 		}
 		targets := []any{&it.ID, &it.StableKey, &it.KeyKind, &it.Name, &it.FullName,
 			&it.FirstSeenTestRunID, &it.FirstSeen, &cur, &lastSeen, &it.Runs, &flaky, &muted,
-			&it.P50, &it.P95, &it.FlakyPct}
+			&it.P50, &it.P95, &it.FlakyPct,
+			&it.Hidden, &it.HiddenBy, &hiddenAt, &it.HiddenReason, &it.Purge, &lastSeenAgg}
 		targets = append(targets, ptrs...)
 		if err := rows.Scan(targets...); err != nil {
 			return nil, nil, "", s.internalQ(err)
 		}
+		it.HiddenAt = hiddenAt.Int64
+		it.lastSeenAgg = lastSeenAgg.Int64
 		it.CurrentStatus, it.LastSeen, it.Flaky, it.Muted = cur.String, lastSeen.Int64, flaky == 1, muted == 1
 		if paging && len(items) == o.Limit {
 			hasMore = true
@@ -1089,6 +1169,7 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 		return nil, aerr
 	} else if sc.virtual != nil {
 		twhere, targs := sc.projectWhere("c", "")
+		twhere = andHidden(twhere, o.ShowHidden, hiddenCasePred)
 		if cfrag, cargs, caerr := virtualCaseFragment(sc); caerr != nil {
 			return nil, caerr
 		} else if cfrag != "" {
@@ -1100,12 +1181,22 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 			return nil, s.internalQ(err)
 		}
 	} else if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT COUNT(*) FROM test_cases WHERE project_id = ?`), project).Scan(&total); err != nil {
+		`SELECT COUNT(*) FROM test_cases WHERE project_id = ?`+map[bool]string{true: "", false: " AND hidden = 0"}[o.ShowHidden]), project).Scan(&total); err != nil {
 		return nil, s.internalQ(err)
 	}
 	items, _, next, aerr := s.caseQuery(ctx, project, o, true)
 	if aerr != nil {
 		return nil, aerr
+	}
+	// Stale facet (openspec add-deletion-hiding): "not seen in N days"
+	// over the maintained last_seen — the removed-tests surface, a facet
+	// per the proposal (never a state change). Computed here, Go-side,
+	// from the project's stale_after_days setting (default 30).
+	staleCutoff := s.staleCutoffMs(ctx, project)
+	if staleCutoff > 0 {
+		for i := range items {
+			items[i].Stale = items[i].lastSeenAgg > 0 && items[i].lastSeenAgg < staleCutoff
+		}
 	}
 	// Owner enrichment (add-case-collaboration): one IN-list probe for
 	// the page's owners — the membership seam on the case payload.
@@ -1156,7 +1247,7 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 		return nil, aerr
 	}
 	pwhere, pargs := sc.projectWhere("c", "")
-	cq := `SELECT 1 FROM test_cases c WHERE c.id = ? AND ` + pwhere
+	cq := `SELECT 1 FROM test_cases c WHERE c.id = ? AND ` + pwhere + map[bool]string{true: "", false: " AND c.hidden = 0"}[o.ShowHidden]
 	cargs := append([]any{caseID}, pargs...)
 	// A case outside the boundary is a missing case (slice 3): visible
 	// iff it appears in at least one run inside the caller's boundary —
@@ -1202,6 +1293,10 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 	}
 	rwhere, rargs := sc.projectWhere("r", "l")
 	where := "r.case_id = ? AND " + rwhere
+	// Hidden-entity seam: hidden runs'/results' rows never render in a
+	// case's history (they are not statistics); the show=hidden maintainer
+	// view overrides, handler role-checked.
+	where = andHidden(where, o.ShowHidden, hiddenResultPred)
 	args := append([]any{caseID}, rargs...)
 	if ast != nil {
 		fsql, fargs, cerr := compileFilter(ast, resolveHistoryField)
@@ -1273,15 +1368,18 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 		for i := range extra {
 			ptrs[i] = &extra[i]
 		}
+		var hiddenAt sql.NullInt64
 		rscan := []any{&it.ID, &it.CaseID, &it.StableKey, &it.Status, &it.Name, &it.FullName,
 			&it.Stage, &it.Message, &it.Duration, &it.StartMs, &it.StopMs, &it.RetryOf,
 			&it.IsLatest, &it.Flaky, &it.FlakyHint, &it.Seq, &it.Filename, &it.CreatedAt,
+			&it.Hidden, &it.HiddenBy, &hiddenAt, &it.HiddenReason, &it.Purge,
 			&it.TestRun.ID, &it.TestRun.ExternalRef, &it.TestRun.Title, &it.TestRun.Lifecycle,
 			&it.TestRun.Verdict, &it.TestRun.CreatedAt}
 		rscan = append(rscan, ptrs...)
 		if err := rows.Scan(rscan...); err != nil {
 			return nil, s.internalQ(err)
 		}
+		it.HiddenAt = hiddenAt.Int64
 		if len(res.Items) == o.Limit {
 			hasMore = true
 			break
@@ -1375,10 +1473,10 @@ func (s *Service) Properties(ctx context.Context, project string) ([]PropKeyInfo
 		return nil, aerr
 	}
 	kwhere, kargs := sc.projectWhere("l2", "l2")
-	perKeyWhere := kwhere + " AND p2.key NOT LIKE '\\_%' ESCAPE '\\'"
+	perKeyWhere := kwhere + " AND l2.hidden = 0 AND p2.key NOT LIKE '\\_%' ESCAPE '\\'"
 	perKeyArgs := kargs
 	mwhere, margs := sc.projectWhere("l", "l")
-	mainWhere := mwhere + " AND p.key NOT LIKE '\\_%' ESCAPE '\\'"
+	mainWhere := mwhere + " AND " + hiddenRunPred + " AND p.key NOT LIKE '\\_%' ESCAPE '\\'"
 	mainArgs := margs
 	if frag != "" {
 		// The CTE walks testruns as l2 — rebind the fragment's `l.` alias
@@ -1462,7 +1560,7 @@ func (s *Service) Facets(ctx context.Context, project, facet string, o ListOpts)
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := s.compileTestRunWhere(ctx, project, ast)
+	where, args, aerr := s.compileTestRunWhere(ctx, project, ast, o.ShowHidden)
 	if aerr != nil {
 		return nil, aerr
 	}
@@ -1799,6 +1897,9 @@ func (s *Service) suggestValues(ctx context.Context, project, key string, def fi
 		return nil, aerr
 	}
 	pwhere, pargs := sc.projectWhere("l", "l")
+	// Hidden-entity seam: hidden runs contribute neither property keys nor
+	// value samples — autocomplete never hints at hidden data.
+	pwhere += " AND " + hiddenRunPred
 	var out []Suggestion
 	if def.kind == kProp || def.kind == kPropNum {
 		q := `
@@ -2481,7 +2582,7 @@ func (s *Service) TestRunCount(ctx context.Context, project string, o ListOpts) 
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := s.compileTestRunWhere(ctx, project, ast)
+	where, args, aerr := s.compileTestRunWhere(ctx, project, ast, o.ShowHidden)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -2509,7 +2610,8 @@ func (s *Service) ResultCount(ctx context.Context, project, testRun string, o Li
 		}
 	} else {
 		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
+			`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`+map[bool]string{true: "", false: " AND hidden = 0"}[o.ShowHidden]),
+			testRun, project).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, notFound("test run", testRun)
 		}
@@ -2531,7 +2633,7 @@ func (s *Service) ResultCount(ctx context.Context, project, testRun string, o Li
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast)
+	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast, o.ShowHidden)
 	if aerr != nil {
 		return 0, aerr
 	}
@@ -2565,7 +2667,7 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project str
 	if aerr != nil {
 		return 0, aerr
 	}
-	where, args, aerr := s.compileTestRunWhere(ctx, project, ast)
+	where, args, aerr := s.compileTestRunWhere(ctx, project, ast, o.ShowHidden)
 	if aerr != nil {
 		return 0, aerr
 	}

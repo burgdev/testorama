@@ -54,6 +54,7 @@ nav = [
     { "Gate your runs with quality-gate policies" = "how-to/quality-gates.md" },
     { "Post CI feedback from run verdicts" = "how-to/ci-feedback.md" },
     { "Collaborate on test cases (comments, members, changelog)" = "how-to/case-collaboration.md" },
+    { "Hide and delete runs, results and cases" = "how-to/hiding.md" },
     { "Settings planes: project, user, global" = "how-to/settings-planes.md" },
     { "Manage users, groups and roles" = "how-to/users.md" },
     { "Combine projects into a virtual project" = "how-to/virtual-projects.md" },

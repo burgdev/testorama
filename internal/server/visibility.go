@@ -190,7 +190,7 @@ func runInBoundary(ctx context.Context, d *db.DB, v *query.Visibility, project, 
 	if err != nil {
 		return false, err
 	}
-	q := "SELECT 1 FROM testruns l WHERE l.id = ? AND l.project_id = ?"
+	q := "SELECT 1 FROM testruns l WHERE l.id = ? AND l.project_id = ? AND l.hidden = 0"
 	args = append([]any{run, project}, args...)
 	if frag != "" {
 		q += " AND (" + frag + ")"

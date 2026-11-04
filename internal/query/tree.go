@@ -346,7 +346,7 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 		}
 	} else {
 		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT 1 FROM testruns WHERE id = ? AND project_id = ?`), testRun, project).Scan(&one)
+			`SELECT 1 FROM testruns WHERE id = ? AND project_id = ? AND hidden = 0`), testRun, project).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, notFound("test run", testRun)
 		}
@@ -374,7 +374,7 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 	if aerr != nil {
 		return nil, aerr
 	}
-	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast)
+	where, args, aerr := s.resultsWhere(ctx, project, testRun, ast, false)
 	if aerr != nil {
 		return nil, aerr
 	}

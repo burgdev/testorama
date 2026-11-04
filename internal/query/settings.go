@@ -110,6 +110,13 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 				return badReq("bad-settings-value", "table_columns entries must be column id strings")
 			}
 		}
+	case StaleKey:
+		// The removed-tests window (add-deletion-hiding): a non-negative
+		// integer of days; 0 disables the "not seen in N days" facet.
+		n, ok := v.(float64)
+		if !ok || n != float64(int(n)) || n < 0 || n > 3650 {
+			return badReq("bad-settings-value", "%s must be a whole number of days (0-3650; 0 disables the stale facet)", StaleKey)
+		}
 	}
 	return nil
 }

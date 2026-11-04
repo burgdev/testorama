@@ -23,6 +23,7 @@ type Serializer struct {
 	now      func() time.Time
 	maxFilt  int
 	maxDef   int
+	maxHid   int
 }
 
 // Boundary is a per-principal export's row-visibility boundary
@@ -50,12 +51,13 @@ type SerializerOptions struct {
 	Now        func() time.Time
 	MaxFilters int
 	MaxDefects int
+	MaxHidden  int
 }
 
 // NewSerializer binds the section readers. d must be migrated.
 func NewSerializer(d *db.DB, opts SerializerOptions) *Serializer {
 	s := &Serializer{d: d, patterns: opts.Patterns, standing: opts.Standing, now: opts.Now,
-		maxFilt: opts.MaxFilters, maxDef: opts.MaxDefects}
+		maxFilt: opts.MaxFilters, maxDef: opts.MaxDefects, maxHid: opts.MaxHidden}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -64,6 +66,9 @@ func NewSerializer(d *db.DB, opts SerializerOptions) *Serializer {
 	}
 	if s.maxDef <= 0 {
 		s.maxDef = MaxDefects
+	}
+	if s.maxHid <= 0 {
+		s.maxHid = MaxHidden
 	}
 	return s
 }
@@ -116,11 +121,17 @@ func (s *Serializer) Serialize(ctx context.Context, project string) (*Snapshot, 
 	if sec.TrackerIssues, err = s.readTrackerIssues(ctx, project, b, defectIDs); err != nil {
 		return nil, err
 	}
+	if sec.Hidden, err = s.readHidden(ctx, project); err != nil {
+		return nil, err
+	}
 	if n := len(sec.Filters.Filters); n > s.maxFilt {
 		return nil, &ErrTooLarge{Section: "filters", Count: n, Cap: s.maxFilt}
 	}
 	if n := len(sec.Defects.Defects); n > s.maxDef {
 		return nil, &ErrTooLarge{Section: "defects", Count: n, Cap: s.maxDef}
+	}
+	if n := len(sec.Hidden.Runs) + len(sec.Hidden.Results) + len(sec.Hidden.Cases); n > s.maxHid {
+		return nil, &ErrTooLarge{Section: "hidden", Count: n, Cap: s.maxHid}
 	}
 	return &Snapshot{
 		Kind:          Kind,
@@ -465,6 +476,41 @@ func (s *Serializer) readTrackers(ctx context.Context) (TrackersSection, error) 
 		out.Trackers = append(out.Trackers, t)
 	}
 	return out, rows.Err()
+}
+
+// readHidden loads the hidden-flag DECISIONS (add-deletion-hiding):
+// config-plane state, never boundary-gated — a bounded export is a view
+// of RUN-DERIVED rows, and hidden flags are human decisions like
+// filters. Order is id-ascending per table for diffable snapshots.
+func (s *Serializer) readHidden(ctx context.Context, project string) (HiddenSection, error) {
+	var sec HiddenSection
+	read := func(table string, dst *[]HiddenRow) error {
+		rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(`
+			SELECT id, hidden_by, COALESCE(hidden_at, 0), hidden_reason, purge
+			FROM `+table+` WHERE project_id = ? AND hidden = 1 ORDER BY id`), project)
+		if err != nil {
+			return fmt.Errorf("snapshot: read hidden %s: %w", table, err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r HiddenRow
+			if err := rows.Scan(&r.ID, &r.HiddenBy, &r.HiddenAt, &r.HiddenReason, &r.Purge); err != nil {
+				return err
+			}
+			*dst = append(*dst, r)
+		}
+		return rows.Err()
+	}
+	if err := read("testruns", &sec.Runs); err != nil {
+		return sec, err
+	}
+	if err := read("test_results", &sec.Results); err != nil {
+		return sec, err
+	}
+	if err := read("test_cases", &sec.Cases); err != nil {
+		return sec, err
+	}
+	return sec, nil
 }
 
 // readTrackerIssues reads the project's defect↔issue mappings. Under a

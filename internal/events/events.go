@@ -25,6 +25,22 @@ const (
 	StorageDiskAlarm      = "storage.disk_alarm"
 	TestRunClosedEvent    = "testrun.closed"
 	JobFinished           = "job.finished" // background job registry (spec 09); payload carries outcome + duration + summary
+
+	// Deletion & hiding (openspec add-deletion-hiding). Hidden entities
+	// vanish from SSE: the live tail filters every frame of a hidden run.
+	// Honesty note: the testrun.hidden/result.hidden events themselves
+	// carry the now-hidden run's id, so the tail suppresses them too —
+	// live UIs learn a run-hide from the action's HTTP response (or the
+	// next refetch), not from a frame; the UNHIDE events do ride the
+	// stream (their run is visible again). Resurrection is the ingest-
+	// side auto-unhide of a hidden case seen in a NEW run (actor=system).
+	TestRunHidden       = "testrun.hidden"
+	TestRunUnhidden     = "testrun.unhidden"
+	ResultHidden        = "result.hidden"
+	ResultUnhidden      = "result.unhidden"
+	TestCaseHidden      = "testcase.hidden"
+	TestCaseUnhidden    = "testcase.unhidden"
+	TestCaseResurrected = "testcase.resurrected"
 )
 
 // TestRunFinished reasons (normative set).

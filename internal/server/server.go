@@ -183,6 +183,16 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.scrapeLimiter = auth.NewIPRateLimiter(scrapePerMin)
 	s.audit = auth.NewAuditWriter(dbqueries.NewRebind(d.Write, d.Rebind))
 	s.audit.AttachMetrics(metrics) // spec 11: testorama_audit_actions_total
+	// Hide/unhide + resurrection audit bridge (add-deletion-hiding):
+	// ingest-side actions (the flag flips, the Option A counter rewrite,
+	// the case auto-unhide) land in the same audit_log every other plane
+	// writes. [FLAGGED shared-wiring: 5 lines]
+	if svc != nil {
+		w := s.audit
+		svc.Audit = func(ctx context.Context, actor, action, target string, before, after any) {
+			w.Record(ctx, auth.AuditEntry{Actor: actor, Action: action, Target: target, Before: before, After: after})
+		}
+	}
 	s.q = query.NewService(d, query.ExportOptions{
 		Cap:     cfg.ExportCapRows,
 		TTL:     cfg.ExportJobTTL,
@@ -433,6 +443,7 @@ func (s *Server) routes() {
 	s.routesDashboards(m) // add-dashboards slice 1 [FLAGGED shared-wiring mount: 1 line]
 	s.routesMCP(m)        // add-mcp-remote slice 1 [FLAGGED mount line]
 	s.routesVirtual(m)    // add-virtual-projects slice 1 [FLAGGED shared-wiring mount: 1 line]
+	s.routesHiding(m)     // add-deletion-hiding [FLAGGED shared-wiring mount: 1 line]
 }
 
 // storageScheme extracts the backend name for metric labels

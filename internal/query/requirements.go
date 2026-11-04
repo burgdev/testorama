@@ -65,9 +65,12 @@ type RequirementDetail struct {
 }
 
 // Coverage subqueries (shared by select, filter and order projections).
+// The hidden-entity seam (add-deletion-hiding): hidden CASES never count
+// toward a requirement's cases/passed/coverage — a hidden case's rows
+// leave the case surfaces, requirements coverage included.
 const (
-	reqCasesSub  = `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl WHERE rl.requirement_id = q.id)`
-	reqPassedSub = `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl JOIN case_aggregates a ON a.case_id = rl.case_id AND a.current_status = 'passed' WHERE rl.requirement_id = q.id)`
+	reqCasesSub  = `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl JOIN test_cases hc ON hc.id = rl.case_id AND hc.hidden = 0 WHERE rl.requirement_id = q.id)`
+	reqPassedSub = `(SELECT COUNT(DISTINCT rl.case_id) FROM requirement_links rl JOIN test_cases hc ON hc.id = rl.case_id AND hc.hidden = 0 JOIN case_aggregates a ON a.case_id = rl.case_id AND a.current_status = 'passed' WHERE rl.requirement_id = q.id)`
 	reqCoverSub  = `(CASE WHEN ` + reqCasesSub + ` > 0 THEN CAST(` + reqPassedSub + ` AS DOUBLE PRECISION) / ` + reqCasesSub + ` * 100 ELSE NULL END)`
 )
 
@@ -151,8 +154,13 @@ func (s *Service) reqBoundary(ctx context.Context, project string) (*reqBoundary
 		return &reqBoundary{}, nil
 	}
 	b := &reqBoundary{
+		// The hidden-entity seam rides the CTE exactly like visCaseFragment
+		// (query/visibility.go): hidden runs' results and hidden results
+		// never make a case visible — and hidden cases never count (the
+		// per-case predicate below).
 		with: "WITH visible_cases AS (SELECT DISTINCT r.case_id FROM test_results r " +
-			"JOIN testruns l ON l.id = r.testrun_id WHERE r.project_id = ? AND " + frag + ")",
+			"JOIN testruns l ON l.id = r.testrun_id JOIN test_cases vc2 ON vc2.id = r.case_id AND vc2.hidden = 0 " +
+			"WHERE r.project_id = ? AND r.hidden = 0 AND l.hidden = 0 AND " + frag + ")",
 		withArgs: append([]any{project}, vargs...),
 		runFrag:  frag,
 	}
@@ -356,14 +364,20 @@ func (s *Service) requirementCases(ctx context.Context, project, reqID string, b
 		JOIN test_cases c ON c.id = rl.case_id
 		LEFT JOIN case_aggregates a ON a.case_id = c.id`
 	args := []any{reqID}
+	// The hidden-entity seam: hidden cases never list under a requirement.
+	q += ` WHERE c.hidden = 0 AND rl.requirement_id = ?`
 	if b != nil && b.with != "" {
-		q = b.with + q + ` JOIN visible_cases vc ON vc.case_id = c.id
+		q = b.with + ` SELECT c.id, c.stable_key, c.name, c.full_name,
+		       COALESCE(a.current_status, ''), COALESCE(a.last_seen, 0), rl.source
+		FROM requirement_links rl
+		JOIN test_cases c ON c.id = rl.case_id AND c.hidden = 0
+		LEFT JOIN case_aggregates a ON a.case_id = c.id` +
+			` JOIN visible_cases vc ON vc.case_id = c.id
 		WHERE rl.requirement_id = ?
 		ORDER BY c.full_name, c.id, rl.source`
 		args = append(append([]any{}, b.withArgs...), reqID)
 	} else {
 		q += `
-		WHERE rl.requirement_id = ?
 		ORDER BY c.full_name, c.id, rl.source`
 	}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
@@ -783,7 +797,7 @@ func (s *Service) RequirementMatrix(ctx context.Context, project string, o ListO
 		FROM testruns l
 		JOIN test_results r ON r.testrun_id = l.id
 		JOIN requirement_links rl ON rl.case_id = r.case_id
-		WHERE l.project_id = ? AND rl.project_id = ?`
+		WHERE l.project_id = ? AND l.hidden = 0 AND rl.project_id = ?`
 	runArgs := []any{project, project}
 	if b.runFrag != "" {
 		runQ += " AND " + b.runFrag
@@ -834,7 +848,7 @@ func (s *Service) RequirementMatrix(ctx context.Context, project string, o ListO
 			       COUNT(DISTINCT CASE WHEN r.status = 'passed' THEN r.case_id END)
 			FROM test_results r
 			JOIN requirement_links rl ON rl.case_id = r.case_id AND rl.requirement_id = ?
-			WHERE r.is_latest = 1 AND r.project_id = ? AND r.testrun_id IN (`+inList+`)
+			WHERE r.is_latest = 1 AND r.hidden = 0 AND r.project_id = ? AND r.testrun_id IN (`+inList+`)
 			GROUP BY r.testrun_id`), args...)
 		if err != nil {
 			return nil, s.internalQ(err)

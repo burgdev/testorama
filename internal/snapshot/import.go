@@ -8,7 +8,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/burgdev/testorama/internal/case"
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/events"
+	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // Transformer upgrades a snapshot document from schema_version v to v+1,
@@ -211,7 +215,134 @@ func (im *Importer) importSections(ctx context.Context, tx *sql.Tx, project stri
 	if err := im.importTrackers(ctx, tx, snap, sum); err != nil {
 		return err
 	}
-	return im.importTrackerIssues(ctx, tx, project, snap, sum)
+	if err := im.importTrackerIssues(ctx, tx, project, snap, sum); err != nil {
+		return err
+	}
+	return im.importHidden(ctx, tx, project, snap, sum)
+}
+
+// importHidden re-applies the hidden-flag DECISIONS and re-derives the
+// affected aggregates (openspec add-deletion-hiding — the deterministic
+// rebuild replay's second half):
+//
+//  1. clear-then-set per table: the section is the project's FULL hidden
+//     truth (a state restore, not a merge) — ids absent from it unhide;
+//  2. ids are deterministic (spec 03 rebuild parity), so a re-ingested
+//     raw plane lands on identical rows and the section re-binds;
+//  3. every run holding hidden results re-derives its stored counters
+//     (RefreshVerdict live / RefreshCounters frozen — the Option A
+//     split), so the replay lands on the exact post-hide counters;
+//  4. every case holding hidden results/run rows re-runs case-layer
+//     maintenance (hidden-aware computeCase).
+//
+// Entities missing from the target (a snapshot imported before its raw
+// re-ingest) are counted and skipped: the re-ingest creates them with
+// hidden = 0, and a LATER import of the same section binds them.
+func (im *Importer) importHidden(ctx context.Context, tx *sql.Tx, project string, snap *Snapshot, sum *ImportSummary) error {
+	sec := snap.Sections.Hidden
+	sum.Sections["hidden"] = len(sec.Runs) + len(sec.Results) + len(sec.Cases)
+	applied := 0
+	type tbl struct {
+		name  string
+		rows  []HiddenRow
+		count *int
+	}
+	for _, t := range []tbl{{"testruns", sec.Runs, nil}, {"test_results", sec.Results, nil}, {"test_cases", sec.Cases, nil}} {
+		// Clear: the section is the full truth for this table.
+		if _, err := tx.ExecContext(ctx, im.d.Rebind(
+			`UPDATE `+t.name+` SET hidden = 0, hidden_by = '', hidden_at = NULL, hidden_reason = '', purge = 0
+			WHERE project_id = ? AND hidden = 1`), project); err != nil {
+			return fmt.Errorf("snapshot: clear hidden %s: %w", t.name, err)
+		}
+		for _, r := range t.rows {
+			p := 0
+			if r.Purge {
+				p = 1
+			}
+			res, err := tx.ExecContext(ctx, im.d.Rebind(
+				`UPDATE `+t.name+` SET hidden = 1, hidden_by = ?, hidden_at = ?, hidden_reason = ?, purge = ?
+				WHERE id = ? AND project_id = ?`),
+				r.HiddenBy, r.HiddenAt, r.HiddenReason, p, r.ID, project)
+			if err != nil {
+				return fmt.Errorf("snapshot: apply hidden %s %s: %w", t.name, r.ID, err)
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				applied++
+			}
+		}
+	}
+	sum.Counts["hidden_applied"] = applied
+
+	// Counter re-derivation: every run holding hidden results, plus every
+	// hidden run's counters left alone (Option A — hiding a RUN re-derives
+	// nothing); case maintenance covers hidden results and hidden runs.
+	runRows, err := tx.QueryContext(ctx, im.d.Rebind(
+		`SELECT DISTINCT r.testrun_id, l.lifecycle FROM test_results r
+			JOIN testruns l ON l.id = r.testrun_id
+			WHERE r.project_id = ? AND r.hidden = 1`), project)
+	if err != nil {
+		return fmt.Errorf("snapshot: hidden-result runs: %w", err)
+	}
+	var rederive []string
+	for runRows.Next() {
+		var id, lifecycle string
+		if err := runRows.Scan(&id, &lifecycle); err != nil {
+			runRows.Close()
+			return err
+		}
+		rederive = append(rederive, id)
+		var counts model.Counts
+		var derr error
+		if lifecycle == string(model.LifecycleLive) {
+			counts, derr = ingest.RefreshVerdict(ctx, tx, im.d.Rebind, project, id)
+		} else {
+			counts, derr = ingest.RefreshCounters(ctx, tx, im.d.Rebind, id)
+		}
+		if derr != nil {
+			runRows.Close()
+			return fmt.Errorf("snapshot: re-derive counters for %s: %w", id, derr)
+		}
+		_ = counts
+	}
+	if err := runRows.Err(); err != nil {
+		runRows.Close()
+		return err
+	}
+	runRows.Close()
+	sum.Counts["hidden_rederived"] = len(rederive)
+
+	// Case maintenance: cases with hidden results (their aggregates
+	// excluded them) and cases of hidden runs (the run exits aggregates).
+	caseRows, err := tx.QueryContext(ctx, im.d.Rebind(
+		`SELECT DISTINCT r.case_id FROM test_results r
+			LEFT JOIN testruns l ON l.id = r.testrun_id
+			WHERE r.project_id = ? AND (r.hidden = 1 OR l.hidden = 1)`), project)
+	if err != nil {
+		return fmt.Errorf("snapshot: hidden-affected cases: %w", err)
+	}
+	var cases []string
+	for caseRows.Next() {
+		var id string
+		if err := caseRows.Scan(&id); err != nil {
+			caseRows.Close()
+			return err
+		}
+		cases = append(cases, id)
+	}
+	if err := caseRows.Err(); err != nil {
+		caseRows.Close()
+		return err
+	}
+	caseRows.Close()
+	if len(cases) > 0 {
+		m := testcase.NewMaintainer(im.d, nil)
+		if err := m.Maintain(ctx, tx, project, "", cases, im.now().UnixMilli(), testcase.ReasonRepair,
+			func(events.Event) error { return nil }); err != nil {
+			return fmt.Errorf("snapshot: maintain hidden-affected cases: %w", err)
+		}
+	}
+	sum.Counts["hidden_cases_maintained"] = len(cases)
+	return nil
 }
 
 // importSettings upserts non-secret rows and NEVER touches a row that is

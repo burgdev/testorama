@@ -280,12 +280,16 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt) error {
 	// data plane (read-only; this package never writes core tables).
 	var message, trace, stableKey, fullName string
 	var createdAt int64
+	// Signature fields read the data plane (read-only; this package never
+	// writes core tables). A HIDDEN result never mints suggestions
+	// (openspec add-deletion-hiding) — it reads as pruned here: the
+	// permanent skip, same shape as a purged row.
 	err := c.db.Read.QueryRowContext(ctx, c.db.Rebind(
 		`SELECT r.message, r.trace, COALESCE(r.stable_key,''), COALESCE(c.full_name,''), r.created_at
 		 FROM test_results r JOIN test_cases c ON c.id = r.case_id
-		 WHERE r.id = ?`), p.ResultID).Scan(&message, &trace, &stableKey, &fullName, &createdAt)
+		 WHERE r.id = ? AND r.hidden = 0`), p.ResultID).Scan(&message, &trace, &stableKey, &fullName, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil // result pruned/replaced — nothing to match (permanent skip)
+		return nil // result pruned/replaced/hidden — nothing to match (permanent skip)
 	}
 	if err != nil {
 		return err

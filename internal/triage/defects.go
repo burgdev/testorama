@@ -290,7 +290,10 @@ func (s *Service) listOccurrences(ctx context.Context, defectID string, limit in
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT o.result_id, o.case_id, o.testrun_id, COALESCE(r.status,''), o.created_at
 		 FROM defect_occurrences o LEFT JOIN test_results r ON r.id = o.result_id
-		 WHERE o.defect_id = ? ORDER BY o.created_at DESC LIMIT ?`), defectID, limit)
+		 WHERE o.defect_id = ?
+		   AND (r.id IS NULL OR r.hidden = 0)
+		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
+		 ORDER BY o.created_at DESC LIMIT ?`), defectID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list occurrences: %w", err)
 	}

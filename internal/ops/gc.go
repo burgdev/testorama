@@ -58,6 +58,7 @@ type GCSummary struct {
 	RawRowsDeleted        int64 `json:"raw_rows_deleted"`
 	ResultsDeleted        int64 `json:"results_deleted"`
 	TestRunsDeleted       int64 `json:"testruns_deleted"`
+	CasesDeleted          int64 `json:"cases_deleted"` // purge-intent cases whose results died first (add-deletion-hiding)
 	BlobsScanned          int64 `json:"blobs_scanned"`
 	BlobsDeleted          int64 `json:"blobs_deleted"`
 	BlobsOrphanDeleted    int64 `json:"blobs_orphan_deleted"`
@@ -105,6 +106,9 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 		if err := purgeTestRunRows(ctx, d, p, ladder, opts, s); err != nil {
 			return nil, err
 		}
+		if err := purgeCases(ctx, d, p, opts, s); err != nil {
+			return nil, err
+		}
 	}
 	if err := sweepBlobs(ctx, d, store, opts, s); err != nil {
 		return nil, err
@@ -129,9 +133,20 @@ func listProjects(ctx context.Context, d *db.DB) ([]string, error) {
 	return out, rows.Err()
 }
 
+// purgeGraceCutoff is the delete-intent grace window's anchor: hidden_at
+// of a purge-marked entity must predate it before the ladder may remove
+// anything (openspec add-deletion-hiding: hide now, GC later — the grace
+// window is the undo window, the same window the blob sweep uses).
+func purgeGraceCutoff(opts GCOptions) int64 {
+	return daysBefore(opts.Now().UnixMilli(), opts.GraceDays)
+}
+
 // purgeAttachments tombstones expired attachment refs (layer: attachments /
 // attachments.large + pattern rules). Rules first-match wins: keep exempts
 // until the result row expires; purge_after shortens the ladder TTL.
+// DELETE intent (add-deletion-hiding): attachments of results — or of runs
+// — marked hidden+purge expire with the marker once past the grace window,
+// regardless of stored age: the delete lane shortens every tier at once.
 // Live testRuns are exempt (the same guard as purgeRaw / purgeResultRows /
 // purgeTestRunRows): a testRun still ingesting — soak lanes, long manual
 // runs — must not have its refs tombstoned mid-run once stored_at crosses
@@ -193,6 +208,38 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 		return err
 	}
 	rows.Close()
+	// DELETE-intent candidates (add-deletion-hiding): the hidden+purge
+	// marker expires attachments of hidden results (and of hidden runs)
+	// once past the grace window, independent of stored age — the TTL
+	// scan above never sees young rows. They join the same tombstone
+	// pass; the live-run guard keeps ingesting runs untouched.
+	grace := purgeGraceCutoff(opts)
+	purgeRows, perr := d.Read.QueryContext(ctx, d.Rebind(`
+		SELECT a.id, a.hash, a.stored_at FROM attachments a
+		LEFT JOIN test_results r ON r.id = a.result_id
+		WHERE a.project_id = ? AND a.deleted_at IS NULL
+			AND r.id IS NOT NULL
+			AND ((r.hidden = 1 AND r.purge = 1 AND r.hidden_at < ?)
+			 OR EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = r.testrun_id
+				AND lh.hidden = 1 AND lh.purge = 1 AND lh.hidden_at < ?))
+			AND NOT EXISTS (SELECT 1 FROM testruns l2 WHERE l2.id = a.testrun_id AND l2.lifecycle = 'live')`),
+		project, grace, grace)
+	if perr != nil {
+		return fmt.Errorf("gc: attachments purge scan: %w", perr)
+	}
+	for purgeRows.Next() {
+		var c cand
+		if err := purgeRows.Scan(&c.id, &c.hash, &c.storedAt); err != nil {
+			purgeRows.Close()
+			return err
+		}
+		expired = append(expired, c)
+	}
+	if err := purgeRows.Err(); err != nil {
+		purgeRows.Close()
+		return err
+	}
+	purgeRows.Close()
 	for _, c := range expired {
 		if opts.DryRun {
 			s.AttachmentsTombstoned++
@@ -240,11 +287,19 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
 	nowMs := opts.Now().UnixMilli()
 	// Candidate testRuns: anything at least raw.passed old (the earliest
-	// layer); live testRuns are exempt.
+	// layer); live testRuns are exempt. DELETE intent (add-deletion-hiding)
+	// joins the candidate set early: a hidden+purge run — or a run holding
+	// hidden+purge results — past the grace window walks the same raw
+	// tombstone + file-deletion path regardless of age.
+	grace := purgeGraceCutoff(opts)
 	rows, err := d.Read.QueryContext(ctx, d.Rebind(`
 		SELECT id, created_at FROM testruns
-		WHERE project_id = ? AND lifecycle != 'live' AND created_at < ?`),
-		project, daysBefore(nowMs, ladder.RawPassedDays))
+		WHERE project_id = ? AND lifecycle != 'live' AND (
+			created_at < ?
+			OR (hidden = 1 AND purge = 1 AND hidden_at < ?)
+			OR EXISTS (SELECT 1 FROM test_results pr WHERE pr.testrun_id = testruns.id
+				AND pr.hidden = 1 AND pr.purge = 1 AND pr.hidden_at < ?))`),
+		project, daysBefore(nowMs, ladder.RawPassedDays), grace, grace)
 	if err != nil {
 		return fmt.Errorf("gc: testRun scan: %w", err)
 	}
@@ -269,7 +324,7 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 
 	for _, l := range testRuns {
 		resRows, err := d.Read.QueryContext(ctx, d.Rebind(`
-			SELECT id, status, created_at FROM test_results
+			SELECT id, status, created_at, hidden, purge, hidden_at FROM test_results
 			WHERE testrun_id = ? AND raw_deleted_at IS NULL`), l.id)
 		if err != nil {
 			return fmt.Errorf("gc: result scan: %w", err)
@@ -278,11 +333,14 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 			id        string
 			status    string
 			createdAt int64
+			hidden    int
+			purge     int
+			hiddenAt  sql.NullInt64
 		}
 		var results []res
 		for resRows.Next() {
 			var r res
-			if err := resRows.Scan(&r.id, &r.status, &r.createdAt); err != nil {
+			if err := resRows.Scan(&r.id, &r.status, &r.createdAt, &r.hidden, &r.purge, &r.hiddenAt); err != nil {
 				resRows.Close()
 				return err
 			}
@@ -295,6 +353,20 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 		resRows.Close()
 
 		for _, r := range results {
+			// DELETE intent rides ahead of the TTL: a purge-marked result
+			// past grace tombstones now, whatever its age or status.
+			if r.hidden == 1 && r.purge == 1 && r.hiddenAt.Valid && r.hiddenAt.Int64 < grace {
+				if opts.DryRun {
+					continue
+				}
+				if _, err := d.Write.ExecContext(ctx, d.Rebind(
+					`UPDATE test_results SET raw_deleted_at = ? WHERE id = ? AND raw_deleted_at IS NULL`),
+					nowMs, r.id); err != nil {
+					s.Errors++
+					opts.Log.Warn("gc: raw tombstone failed", "result", r.id, "err", err.Error())
+				}
+				continue
+			}
 			ttl := ladder.RawTTLFor(r.status)
 			if r.createdAt >= daysBefore(nowMs, ttl) {
 				continue
@@ -431,12 +503,18 @@ func purgeResultRows(ctx context.Context, d *db.DB, project string, ladder Ladde
 		marks := "?" + strings.Repeat(", ?", len(c.statuses)-1)
 		// lifecycle != 'live' guard, same as purgeRaw (via its testRun scan)
 		// and purgeTestRunRows: a live testRun is still ingesting — its result
-		// rows must survive the ladder purge no matter their age.
+		// rows must survive the ladder purge no matter their age. The
+		// DELETE-intent OR (add-deletion-hiding) hard-deletes purge-marked
+		// results past the grace window whatever their age or status.
 		base := fmt.Sprintf(
-			`%s FROM test_results WHERE project_id = ? AND created_at < ? AND status IN (%s)
-			  AND NOT EXISTS (SELECT 1 FROM testruns l WHERE l.id = test_results.testrun_id AND l.lifecycle = 'live')`,
+			`%s FROM test_results WHERE project_id = ? AND (
+				(created_at < ? AND status IN (%s))
+				OR (hidden = 1 AND purge = 1 AND hidden_at < ?)
+			) AND NOT EXISTS (SELECT 1 FROM testruns l WHERE l.id = test_results.testrun_id AND l.lifecycle = 'live')`,
 			dryVerb, marks)
-		args := append([]any{project, daysBefore(nowMs, c.days)}, toAny(c.statuses)...)
+		// Placeholder order is positional: project, created_at cutoff, the
+		// status marks, then the hidden_at grace cutoff.
+		args := append(append([]any{project, daysBefore(nowMs, c.days)}, toAny(c.statuses)...), purgeGraceCutoff(opts))
 		if opts.DryRun {
 			var n int64
 			if err := d.Read.QueryRowContext(ctx, d.Rebind(base), args...).Scan(&n); err != nil {
@@ -461,23 +539,57 @@ func purgeResultRows(ctx context.Context, d *db.DB, project string, ladder Ladde
 // registry rows all die with their testRun). Aggregates survive forever.
 func purgeTestRunRows(ctx context.Context, d *db.DB, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
 	cutoff := daysBefore(opts.Now().UnixMilli(), ladder.TestRunDays)
+	// The DELETE-intent OR (add-deletion-hiding): purge-marked runs die
+	// past the grace window whatever their age — the irreversible half of
+	// a DELETE (hide now, GC later).
+	const runWhere = `project_id = ? AND lifecycle != 'live' AND (created_at < ? OR (hidden = 1 AND purge = 1 AND hidden_at < ?))`
 	if opts.DryRun {
 		var n int64
 		if err := d.Read.QueryRowContext(ctx, d.Rebind(
-			`SELECT COUNT(*) FROM testruns WHERE project_id = ? AND lifecycle != 'live' AND created_at < ?`),
-			project, cutoff).Scan(&n); err != nil {
+			`SELECT COUNT(*) FROM testruns WHERE `+runWhere),
+			project, cutoff, purgeGraceCutoff(opts)).Scan(&n); err != nil {
 			return fmt.Errorf("gc: testRun count: %w", err)
 		}
 		s.TestRunsDeleted += n
 		return nil
 	}
 	res, err := d.Write.ExecContext(ctx, d.Rebind(
-		`DELETE FROM testruns WHERE project_id = ? AND lifecycle != 'live' AND created_at < ?`), project, cutoff)
+		`DELETE FROM testruns WHERE `+runWhere), project, cutoff, purgeGraceCutoff(opts))
 	if err != nil {
 		return fmt.Errorf("gc: testRun purge: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		s.TestRunsDeleted += n
+	}
+	return nil
+}
+
+// purgeCases is the delete lane's LAST tier (openspec add-deletion-hiding):
+// a purge-marked hidden case hard-deletes once past the grace window AND
+// its results are gone (the result tier above takes them first — the
+// ladder order guarantees a same-sweep delete completes only when the
+// case's every result already died). case_aggregates cascade with the
+// row; a case with ANY remaining result keeps until the ladder clears
+// it, so the FK never dangles.
+func purgeCases(ctx context.Context, d *db.DB, project string, opts GCOptions, s *GCSummary) error {
+	const where = `project_id = ? AND hidden = 1 AND purge = 1 AND hidden_at < ?
+		AND NOT EXISTS (SELECT 1 FROM test_results r WHERE r.case_id = test_cases.id)`
+	if opts.DryRun {
+		var n int64
+		if err := d.Read.QueryRowContext(ctx, d.Rebind(
+			`SELECT COUNT(*) FROM test_cases WHERE `+where), project, purgeGraceCutoff(opts)).Scan(&n); err != nil {
+			return fmt.Errorf("gc: case count: %w", err)
+		}
+		s.CasesDeleted += n
+		return nil
+	}
+	res, err := d.Write.ExecContext(ctx, d.Rebind(
+		`DELETE FROM test_cases WHERE `+where), project, purgeGraceCutoff(opts))
+	if err != nil {
+		return fmt.Errorf("gc: case purge: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		s.CasesDeleted += n
 	}
 	return nil
 }

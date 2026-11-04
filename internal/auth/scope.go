@@ -201,9 +201,11 @@ func ProjectRoleScopes(role string) ([]string, bool) {
 	viewer := []string{"read:*"}
 	editor := append(append([]string{}, viewer...),
 		"defects:write", "triage:write", "mutes:write", "filters:write", "requirements:write", "dashboards:write",
-		"comments:write") // case collaboration (add-case-collaboration): editor+ roles comment
+		"comments:write", // case collaboration (add-case-collaboration): editor+ roles comment
+		"testcases:hide") // case hiding (add-deletion-hiding): a case is a triage object — editor+ may hide one (runs/results stay maintainer)
 	maintainer := append(append([]string{}, editor...),
-		"project-settings:write", "imports:write", "tracker:write", "schedules:write")
+		"project-settings:write", "imports:write", "tracker:write", "schedules:write",
+		"testruns:hide") // run/result hiding (add-deletion-hiding): rewriting which runs count is a maintainer action
 	switch role {
 	case RoleViewer:
 		return viewer, true

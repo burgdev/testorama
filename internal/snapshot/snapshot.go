@@ -45,6 +45,11 @@ const CurrentSchemaVersion = 1
 const (
 	MaxFilters = 1000
 	MaxDefects = 50000
+	// MaxHidden bounds the hidden-flags section (add-deletion-hiding):
+	// hidden DECISIONS across runs + results + cases. A project hiding
+	// more than this is deletion-heavy beyond a state snapshot's remit —
+	// purge (the DELETE lane) is the right tool there.
+	MaxHidden = 50000
 )
 
 // Snapshot is one serialized project state document.
@@ -78,6 +83,32 @@ type Sections struct {
 	// DB, so never here) and the per-project defect↔issue mappings.
 	Trackers      TrackersSection      `json:"trackers"`
 	TrackerIssues TrackerIssuesSection `json:"tracker_issues"`
+	// Hidden flags (add-deletion-hiding) — DECISION state, the whole
+	// point of this section: hidden entities must survive a rebuild
+	// (fresh DB → migrate → re-ingest raw → import snapshot → reconcile
+	// re-applies the flags and re-derives counters; ids are deterministic
+	// so the replay lands on identical rows). Purge-marked rows ride
+	// along — a snapshot taken before the GC pass keeps the delete intent.
+	Hidden HiddenSection `json:"hidden"`
+}
+
+// HiddenSection carries the hidden-flag decisions across the three
+// granularities. It is the FULL truth for its project: import clears
+// hidden state not present here (a state restore, not a merge).
+type HiddenSection struct {
+	Runs    []HiddenRow `json:"runs"`
+	Results []HiddenRow `json:"results"`
+	Cases   []HiddenRow `json:"cases"`
+}
+
+// HiddenRow is one hidden-entity decision (deterministic entity id + the
+// five flag columns; hidden_at anchors the purge grace window).
+type HiddenRow struct {
+	ID           string `json:"id"`
+	HiddenBy     string `json:"hidden_by,omitempty"`
+	HiddenAt     int64  `json:"hidden_at"`
+	HiddenReason string `json:"hidden_reason,omitempty"`
+	Purge        bool   `json:"purge"`
 }
 
 // SettingsSection carries non-secret runtime settings rows (secret rows

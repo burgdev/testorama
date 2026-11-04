@@ -222,7 +222,7 @@ type scopeCandidate struct {
 func (s *Service) scopeFailureCandidates(ctx context.Context, project string, since int64) ([]scopeCandidate, error) {
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT r.id, r.testrun_id, r.case_id, r.created_at FROM test_results r
-		 WHERE r.project_id = ? AND r.status IN ('failed','broken') AND r.created_at >= ?
+		 WHERE r.project_id = ? AND r.status IN ('failed','broken') AND r.created_at >= ? AND r.hidden = 0
 		 ORDER BY r.created_at DESC LIMIT 5000`), project, since)
 	if err != nil {
 		return nil, err
