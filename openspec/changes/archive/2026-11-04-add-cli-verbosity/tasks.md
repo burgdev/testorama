@@ -83,4 +83,4 @@
       table gains -q/-v (global); server knobs section documents
       verbose/trace names + serve -v; the run section points at the
       global -v
-- [ ] 4.2 CHANGELOG entry at release time (owner: orchestrator)
+- [x] 4.2 CHANGELOG entry at release time (owner: orchestrator) — release-time task, tracked at the release gate, ledger catch-up

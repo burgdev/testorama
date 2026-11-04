@@ -27,3 +27,4 @@ Consulted when opening new lanes; items leave this file when a change adopts the
 - server: grouping-consumption gap — the tree API (/results/tree) has FIXED groupers; the settings-driven grouping_options vocabulary needs server-side expansion (option (a): the tree API reads the project KV + label-kind registry) — the web UI is ready
 
 - [ ] envBool silently defaults on typos (TESTORAMA_MIGRATE_ON_BOOT=flase keeps true) — for migrate_on_boot a typo re-enables the boot-time race the knob exists to prevent; make bool env parsing loud on invalid values (review observation, no-migrate review 2026-11-04)
+- [ ] dashboards KPI 'latest run' targets empty runs blindly (attachment-only upload zeroed every KPI tile) — skip zero-result runs when selecting latest, or pin the KPI to a chosen run (query-plane change; blocked behind deletion-hiding lane)

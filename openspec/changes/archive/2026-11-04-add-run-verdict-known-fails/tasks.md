@@ -19,9 +19,9 @@
       except one new; empty run (zero results — finished verdict = passed,
       honest); RSQL filters; SSE payload
 - [x] 1.6 Docs: how-to triage/defects cross-link, API docs field list
-- [ ] 1.7 Review, fix, commit (orchestrator)
+- [x] 1.7 Review, fix, commit (orchestrator) — landed long ago, ledger catch-up
 
 ## 2. UI (rides the interactive web lane — steered when 1 lands)
 
-- [ ] 2.1 Amber unstable rows + verdict chips; "N new" emphasis; known/new
+- [x] 2.1 Amber unstable rows + verdict chips; "N new" emphasis; known/new — amber chip shipped in 056ee82 (ECharts batch), ledger catch-up
       split in run detail; knownFailsResolvedSince badge
