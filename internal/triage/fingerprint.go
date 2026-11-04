@@ -37,28 +37,115 @@ const (
 	defaultTraceLines = 3
 )
 
-// DefaultExclude are the shipped vendor/stdlib heuristics (per language
-// family — none of them assume a specific language; they just drop lines
-// that point outside the project's own code).
+// DefaultExclude are the shipped vendor/stdlib heuristics, sorted by
+// language family. None of them assume a specific language — they drop
+// trace lines that provably point outside the project's own code, in
+// either slash direction. Conservative by construction: any pattern
+// that could ever catch project code stays out (noted per family
+// below); the safe failure is keeping a vendor frame (over-split),
+// never dropping a project one (false merge). testdata/fingerprints.json
+// and TestDefaultExcludeFamilyTable pin the drops and the survivals.
 var DefaultExclude = compileDefaults([]string{
+	// JS/TS: npm dependency trees and Node.js internals.
 	`node_modules`,
+	`node:internal/`,
+
+	// Python: virtualenvs and pip site-packages.
 	`site-packages`,
 	`/\.venv/`,
-	`/vendor/`,
-	`/third_party/`,
-	`/usr/lib/`,
-	`/usr/local/lib/`,
+
+	// JVM: JDK internals and the mainstream test frameworks.
 	`sun\.reflect`,
 	`jdk\.internal`,
 	`java\.base/`,
 	`org\.junit`,
 	`org\.testng`,
-	`nunit\.framework`,
 	`kotlin\.jvm`,
+
+	// Scala/JVM: stdlib frames anchored to the leading `at ` so project
+	// packages like shop.scala.* or com.acme.scalatest_compat survive;
+	// scalatest (word-bounded the same way); sbt's own layouts — the
+	// ~/.sbt boot dir, the classic ~/.ivy2 cache and the coursier cache
+	// (Linux/macOS spellings). A bare `/sbt/` would also catch project
+	// subproject dirs named sbt — deliberately not used.
+	`^\s*at scala\.`,
+	`\borg\.scalatest`,
+	`/\.sbt/`,
+	`/\.ivy2/`,
+	`(?i)[/\\](?:\.cache|caches)[/\\]coursier/`,
+
+	// Go: test-runner/runtime frames and the module cache (go/pkg/mod —
+	// always third-party dependencies, even when GOPATH lives inside
+	// the repo on CI). Toolchain sources under /usr/local/go are not
+	// distinguishable from project paths and stay in.
 	`goroutine \d+ \[`,
 	`^testing\.`,
 	`^runtime\.`,
-	`node:internal/`,
+	`[/\\]go[/\\]pkg[/\\]mod[/\\]`,
+
+	// Rust: the cargo registry cache, the /rustc/<commit-hash>/ sysroot
+	// mirror, and std/core/alloc crate roots at frame start (those
+	// three crate names are reserved). Mid-frame `::core::` is
+	// deliberately not matched — project module paths like
+	// myapp::core::engine would false-drop.
+	`/\.cargo/registry/`,
+	`/rustc/[0-9a-f]{8,}/`,
+	`^\s*(?:\d+:\s*)?(?:std|core|alloc)::`,
+
+	// Swift/ObjC: the Xcode toolchain, Apple system dylibs and the
+	// XCTest framework. SPM `.build/` dirs are deliberately NOT
+	// excluded — a project's own compiled test targets live there too.
+	`/Applications/Xcode\.app/`,
+	`\.xctoolchain/`,
+	`/Library/Developer/`,
+	`\bXCTest\.`,
+	`\bXCTestCore`,
+	`\bXCTAssert`,
+	`libsystem_[a-z_]+\.dylib`,
+
+	// Dart/Flutter: the Flutter SDK packages, dart: core libraries and
+	// pub's dependency cache (Unix and Windows spellings). Requiring a
+	// path after `dart:` keeps <file>.dart:<line> frames of the
+	// project's own .dart files in the signature.
+	`package:flutter/`,
+	`package:flutter_test/`,
+	`\bdart:[a-z-]+/`,
+	`/\.pub-cache/`,
+	`(?i)pub[-./\\]?cache[/\\]hosted`,
+
+	// .NET: NUnit, xUnit (word-bounded so namespaces like XunitShop.*
+	// survive), the VSTest host, the shared runtime directory and the
+	// NuGet global package cache. Bare System.* frames are not
+	// excluded — legacy code does define System.* namespaces.
+	`nunit\.framework`,
+	`\b[Xx]unit\.`,
+	`(?i)microsoft\.visualstudio\.testplatform`,
+	`Microsoft\.NETCore\.App[/\\]`,
+	`[/\\]\.nuget[/\\]packages[/\\]`,
+
+	// Ruby: version-manager layouts — rvm, rbenv, and the lib/ruby/gems
+	// gem-home shape shared by chruby/asdf/system rubies. A bare
+	// `gems/` segment is deliberately not excluded; projects can carry
+	// their own gems/ directory of first-party code.
+	`\.rvm/`,
+	`rbenv/versions/`,
+	`lib/ruby/gems/`,
+
+	// Windows system locations: any drive letter, either slash
+	// direction, case-insensitive (Go stacks on Windows print
+	// backslashes). The drive-letter anchor keeps project paths like
+	// C:\src\windows\app alive.
+	`(?i)[a-z]:[\\/]program files`,
+	`(?i)[a-z]:[\\/]windows[\\/]`,
+
+	// Cross-project vendor trees (Composer's vendor/, Go's vendor/, …)
+	// in either slash direction, including phar:// wrappers built from
+	// a vendor/ install — a project's own .phar stays in. Then the
+	// generic third-party and Unix system trees.
+	`[/\\]vendor[/\\]`,
+	`/third_party/`,
+	`/usr/lib/`,
+	`/usr/local/lib/`,
 	`File "/usr/`,
 })
 
@@ -70,6 +157,7 @@ func compileDefaults(pats []string) []*regexp.Regexp {
 			// Shipped literals: a compile failure is a programmer error,
 			// not a deployment knob — panic loudly, never silently drop
 			// (a dropped default exclusion changes every fingerprint).
+			// pi-lens-ignore: go-no-panic-in-lib
 			panic(fmt.Sprintf("triage: default fingerprint exclude pattern %q does not compile: %v", p, err))
 		}
 		out = append(out, re)

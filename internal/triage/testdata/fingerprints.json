@@ -1,5 +1,5 @@
 {
-  "comment": "Fingerprint normalizer fixtures (spec 12): every group's inputs must hash to the SAME fingerprint (same case+signature under noisy variation); every distinct-group pair for the same stable key must differ. Language-agnostic: js, python, java, go, rust, csharp, generic.",
+  "comment": "Fingerprint normalizer fixtures (spec 12): every group's inputs must hash to the SAME fingerprint (same case+signature under noisy variation); every distinct-group pair for the same stable key must differ. Language-agnostic: js, python, java, go, rust, csharp, swift, dart, scala, php, ruby, generic. Each vendor group interleaves project frames (must survive) with third-party frames that vary structurally across inputs (so only the DefaultExclude dropping, not the number normalizer, can hold the hash steady).",
   "groups": [
     {
       "name": "js assertion, varying values and paths",
@@ -130,6 +130,134 @@
         {
           "message": "GET /api/v1/cart returned 503 at 2025-02-01T19:03:02Z (request 00aa11bb-4321-4d5e-9f01-001122334455)",
           "trace": "GET /api/v1/cart returned 503 at 2025-02-01T19:03:02Z\nrequest=00aa11bb-4321-4d5e-9f01-001122334455 shard=7\nretry budget exhausted after 9 attempts"
+        }
+      ]
+    },
+    {
+      "name": "rust panic, registry and rustc frames vary",
+      "lang": "rust",
+      "stable_key": "hist-rust-poll",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "thread 'main' panicked at 'called `Result::unwrap()` on an `Err` value: TimedOut'",
+          "trace": "stack backtrace:\n   0: std::panicking::begin_panic_handler\n             at /rustc/90c541806f23a127c39d2750b24afeff0daafa65/library/std/src/panicking.rs:652:5\n   1: tokio::runtime::park::Inner::park\n             at /home/runner/.cargo/registry/src/index.crates.io-6f17d22bba15001f/tokio-1.38.0/src/runtime/park.rs:167\n   2: serial::worker::poll\n             at ./src/worker.rs:31\n   3: serial::worker::connect\n             at ./src/worker.rs:88"
+        },
+        {
+          "message": "thread 'main' panicked at 'called `Result::unwrap()` on an `Err` value: TimedOut'",
+          "trace": "stack backtrace:\n   0: std::panicking::rust_panic_with_hook\n             at /rustc/9b00956e56009bdb2b6e7d94bec2e19c28b2c358/library/std/src/panicking.rs:780:17\n   1: tokio::runtime::park::Inner::park\n             at /root/.cargo/registry/src/github.com-1ecc6299db9ec823/tokio/src/runtime/park.rs:201\n   2: serial::worker::poll\n             at ./src/worker.rs:44\n   3: serial::worker::connect\n             at ./src/worker.rs:91"
+        }
+      ]
+    },
+    {
+      "name": "swift xctest failure, toolchain frames vary",
+      "lang": "swift",
+      "stable_key": "hist-swift-search",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "XCTAssertEqual failed: (\"ok\") is not equal to (\"timeout\")",
+          "trace": "frame #0: 0x0000000102d6f7b0 SearchTestsKit`SearchTests.testSearch() + 216 at /Users/dev/app/Tests/SearchTests.swift:55\nframe #1: 0x0000000104092000 XCTestCore`-[XCTestCase invokeTest] + 0\nframe #2: 0x00000001023aa000 SearchTestsKit`specialized static XCTest.XCTAssertEqual<A, B>(_:_:_:file:line:) + 340\nframe #3: 0x0000000182f9a000 libsystem_kernel.dylib`__pthread_kill + 288\nframe #4: 0x0000000102d6e1cc SearchTestsKit`main + 60 at /Users/dev/app/Sources/main.swift:12\nframe #5: 0x0000000180b2ab90 CoreFoundation`__CFRUNLOOP_IS_CALLING_OUT_TO_A_BLOCK__ + 12 in /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
+        },
+        {
+          "message": "XCTAssertEqual failed: (\"ok\") is not equal to (\"timeout\")",
+          "trace": "frame #0: 0x0000000102d6f7b0 SearchTestsKit`SearchTests.testSearch() + 220 at /Users/dev/app/Tests/SearchTests.swift:58\nframe #1: 0x0000000104092340 XCTestCore`__49-[XCTestCase _performTearDown]_block_invoke + 24\nframe #2: 0x00000001023aa000 SearchTestsKit`merged XCTest.XCTFail(_ message:_:file:line:) + 356\nframe #3: 0x0000000182f9a000 libsystem_kernel.dylib`__pthread_kill + 300\nframe #4: 0x0000000102d6e1cc SearchTestsKit`main + 64 at /Users/dev/app/Sources/main.swift:14\nframe #5: 0x0000000180b2ab90 CoreFoundation`__CFRUNLOOP_IS_CALLING_OUT_TO_A_BLOCK__ + 12 in /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator18.2.sdk/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
+        }
+      ]
+    },
+    {
+      "name": "dart flutter test, sdk frames vary",
+      "lang": "dart",
+      "stable_key": "hist-dart-checkout",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "Expected: <ok>\n  Actual: <'timeout'>",
+          "trace": "#0      ShopTests.checkout (package:shop/src/checkout_test.dart:42:9)\n#1      _runMain.<anonymous closure> (dart:ui/hooks.dart:301:11)\n#2      expect (package:flutter_test/src/expect.dart:142:9)\n#3      _MyApp.build (package:shop/src/app.dart:88:5)\n#4      _rootRun (dart:async/zone.dart:1398:13)"
+        },
+        {
+          "message": "Expected: <ok>\n  Actual: <'timeout'>",
+          "trace": "#0      ShopTests.checkout (package:shop/src/checkout_test.dart:57:9)\n#1      _runMainZoned (dart:ui/hooks.dart:1394:19)\n#2      wrapWithFrameworkErrorFor (package:flutter/src/widgets/framework.dart:2624:12)\n#3      _MyApp.build (package:shop/src/app.dart:91:13)\n#4      _rootRunUnary (dart:async/zone.dart:1521:16)"
+        }
+      ]
+    },
+    {
+      "name": "scala scalatest, stdlib frames vary",
+      "lang": "scala",
+      "stable_key": "hist-scala-search",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "org.scalatest.exceptions.TestFailedException: expected ok but was timeout",
+          "trace": "at shop.SearchSpec.$anonfun$new$2(SearchSpec.scala:42)\nat scala.runtime.java8.JFunction0$mcV$sp.apply(JFunction0$mcV$sp.scala:12)\nat org.scalatest.OutcomeOf$class.outcomeOf(OutcomeOf.scala:85)\nat shop.Runner.run(Runner.scala:31)"
+        },
+        {
+          "message": "org.scalatest.exceptions.TestFailedException: expected ok but was timeout",
+          "trace": "at shop.SearchSpec.$anonfun$new$2(SearchSpec.scala:45)\nat scala.collection.immutable.List.foreach(List.scala:237)\nat org.scalatest.SuperEngine.runTestImpl(SuperEngine.scala:73)\nat shop.Runner.run(Runner.scala:31)"
+        }
+      ]
+    },
+    {
+      "name": "csharp xunit, vstest and runtime frames vary",
+      "lang": "csharp",
+      "stable_key": "hist-xunit-cart",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "Expected: OK\nBut was:  TIMEOUT",
+          "trace": "   at ShopTests.CartTests.CheckoutTotal() in /src/ShopTests/CartTests.cs:line 88\n   at System.Uri..ctor(String uriString) in /usr/share/dotnet/shared/Microsoft.NETCore.App/8.0.11/System.Private.Uri.dll:line 0\n   at Xunit.Sdk.ExceptionHelper.Rethrow(Exception exception)\n   at Microsoft.VisualStudio.TestPlatform.CrossPlatEngine.Execution.TestRunExecutor.ExecuteTests()\n   at ShopTests.Runner.Run(String test) in /src/ShopTests/Runner.cs:line 12\n   at System.Runtime.CompilerServices.TaskAwaiter.ThrowForNonSuccess(TaskAwaiter ta)"
+        },
+        {
+          "message": "Expected: OK\nBut was:  TIMEOUT",
+          "trace": "   at ShopTests.CartTests.CheckoutTotal() in /src/ShopTests/CartTests.cs:line 91\n   at System.TimeProvider.GetUtcNow() in /usr/share/dotnet/shared/Microsoft.NETCore.App/9.0.0/System.ComponentModel.TypeConverter.dll:line 0\n   at Xunit.Sdk.TestInvoker`1.Run() in /_/src/xunit.core/Sdk/TestInvoker.cs:line 136\n   at Microsoft.VisualStudio.TestPlatform.Common.Utilities.AssemblyHelper.GetAssemblyPath(Assembly assembly)\n   at ShopTests.Runner.Run(String test) in /src/ShopTests/Runner.cs:line 14\n   at System.Runtime.CompilerServices.TaskAwaiter.ThrowForNonSuccess(TaskAwaiter ta)"
+        }
+      ]
+    },
+    {
+      "name": "go panic on windows, toolchain paths vary",
+      "lang": "go",
+      "stable_key": "hist-go-windows-pay",
+      "status": "broken",
+      "inputs": [
+        {
+          "message": "panic: runtime error: invalid memory address or nil pointer dereference",
+          "trace": "goroutine 6 [running]:\nmain.Shop.pay(0xc0000140a0)\n        C:\\shop\\pay.go:27 +0x1f\ncreated by main.main in goroutine 1\n        C:\\shop\\main.go:12 +0x65\nruntime.gopanic(...)\n        C:\\Program Files\\Go\\src\\runtime\\panic.go:770 +0x65"
+        },
+        {
+          "message": "panic: runtime error: invalid memory address or nil pointer dereference",
+          "trace": "goroutine 6 [running]:\nmain.Shop.pay(0xc0000beef0)\n        C:\\shop\\pay.go:27 +0x1f\ncreated by main.main in goroutine 1\n        C:\\shop\\main.go:12 +0x65\nruntime.gopanic(...)\n        C:/Program Files/Go/src/runtime/panic.go:770 +0x65"
+        }
+      ]
+    },
+    {
+      "name": "php composer, vendor and phar frames vary",
+      "lang": "php",
+      "stable_key": "hist-php-checkout",
+      "status": "failed",
+      "inputs": [
+        {
+          "message": "CheckoutTest::testPay\nFailed asserting that two strings are equal.",
+          "trace": "/var/www/html/vendor/phpunit/phpunit/src/Framework/Constraint/EqualTo.php:99\n/var/www/html/app/src/Shop/Checkout.php:42\n/var/www/html/app/tests/CheckoutTest.php:12\n/var/www/html/vendor/sebastian/comparator/src/Comparator.php:58"
+        },
+        {
+          "message": "CheckoutTest::testPay\nFailed asserting that two strings are equal.",
+          "trace": "phar:///var/www/html/vendor/bin/phpunit.phar/src/Framework/Assert.php:110\n/var/www/html/app/src/Shop/Checkout.php:47\n/var/www/html/app/tests/CheckoutTest.php:12\n/var/www/html/vendor/phpunit/php-code-coverage/src/CodeCoverage.php:201"
+        }
+      ]
+    },
+    {
+      "name": "ruby rspec, version-manager frames vary",
+      "lang": "ruby",
+      "stable_key": "hist-ruby-client",
+      "status": "broken",
+      "inputs": [
+        {
+          "message": "Errno::ECONNREFUSED: Connection refused - connect(2) for \"api.local\" port 8080",
+          "trace": "/opt/rbenv/versions/3.2.2/lib/ruby/3.2.0/net/protocol.rb:46:in `connect_nonblock'\n/var/www/app/lib/shop/client.rb:88:in `connect'\n/home/deploy/.rvm/gems/ruby-3.2.2/gems/rspec-core-3.12.2/lib/rspec/core/example.rb:262:in `instance_exec'\n/var/www/app/spec/shop/client_spec.rb:12:in `block (3 levels) in <top (required)>'"
+        },
+        {
+          "message": "Errno::ECONNREFUSED: Connection refused - connect(2) for \"api.local\" port 8080",
+          "trace": "/home/deploy/.rvm/rubies/ruby-3.2.2/lib/ruby/3.2.0/openssl/buffering.rb:74:in `read'\n/var/www/app/lib/shop/client.rb:88:in `connect'\n/home/deploy/.rvm/gems/ruby-3.2.2/gems/rspec-expectations-3.13.0/lib/rspec/matchers/built_in/eq.rb:39:in `matches?'\n/var/www/app/spec/shop/client_spec.rb:12:in `block (3 levels) in <top (required)>'"
         }
       ]
     }

@@ -181,6 +181,110 @@ func TestDefaultExcludeDropsVendorFrames(t *testing.T) {
 	}
 }
 
+// TestDefaultExcludeFamilyTable pins every shipped vendor-frame family:
+// each drop line must be excluded, each survive line must stay in the
+// signature. The survive rows are the conservative contract — a pattern
+// that catches them false-merges project defects.
+func TestDefaultExcludeFamilyTable(t *testing.T) {
+	cfg := DefaultSettings().Fingerprint
+	for _, tc := range []struct {
+		family string
+		line   string
+		drop   bool
+	}{
+		// Rust: cargo registry cache, /rustc/ sysroot mirror, and
+		// std/core/alloc crate roots at frame start.
+		{"rust", "   0: std::panicking::begin_panic_handler", true},
+		{"rust", "std::backtrace::Backtrace::create", true},
+		{"rust", "   1: core::ops::function::FnOnce::call_once", true},
+		{"rust", "   2: alloc::vec::Vec<T>::push", true},
+		{"rust", "             at /rustc/90c541806f23a127c39d2750b24afeff0daafa65/library/std/src/panicking.rs:652:5", true},
+		{"rust", "             at /home/runner/.cargo/registry/src/index.crates.io-6f17d22bba15001f/tokio-1.38.0/src/runtime/park.rs:167", true},
+		{"rust", "   0: serial::worker::poll", false},
+		{"rust", "myapp::core::engine::run at src/main.rs:12", false}, // mid-path ::core:: is a project namespace — that is why the pattern is anchored
+		{"rust", "core_storage::index::rebuild", false},
+		{"rust", "   1: <alloc::string::String as core::fmt::Display>::fmt", false}, // kept: over-split-safe
+
+		// Swift/ObjC: Xcode toolchain, Apple system dylibs, XCTest.
+		{"swift", "frame #1: 0x0000000104092000 XCTestCore`-[XCTestCase invokeTest] + 0", true},
+		{"swift", "frame #2: 0x00000001023aa000 ShopTestsKit`specialized static XCTest.XCTAssertEqual<A, B>(_:_:_:file:line:) + 340", true},
+		{"swift", "  31  libsystem_kernel.dylib    0x182f9a000 0x182f96000 + 16384 __pthread_kill", true},
+		{"swift", "  8   CoreFoundation  0x180b2ab90 /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", true},
+		{"swift", "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx/libswiftCore.dylib", true},
+		{"swift", "/Library/Developer/CommandLineTools/usr/lib/clang/15.0.0/lib/darwin/libclang_rt.asan_osx_dynamic.dylib", true},
+		{"swift", "frame #0: 0x0000000102d6f7b0 SearchTestsKit`SearchTests.testSearch() + 216 at /Users/dev/app/Tests/SearchTests.swift:55", false},
+		{"swift", "  3   ShopPackageTests  0x0000000102d6f7b0 0x102d6a000 + 219616 specialized ShopTests.testSearch() (ShopTests.swift:55) in .build/debug/ShopPackageTests.xctest", false}, // SPM .build is the project's own artifact
+		{"swift", "MyXCTestCaseTests`MyXCTestCaseTests.testFoo() + 216", false},
+
+		// Dart/Flutter: SDK packages, dart: core libs, pub cache
+		// (Unix + Windows spellings).
+		{"dart", "#1      _runMain.<anonymous closure> (dart:ui/hooks.dart:301:11)", true},
+		{"dart", "#4      _rootRun (dart:async/zone.dart:1398:13)", true},
+		{"dart", "#2      expect (package:flutter_test/src/expect.dart:142:9)", true},
+		{"dart", "package:flutter/src/widgets/framework.dart:2624:12", true},
+		{"dart", "/home/runner/.pub-cache/hosted/pub.dev/http-1.2.0/lib/http.dart 42", true},
+		{"dart", "C:\\Users\\runner\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\http-1.2.0\\lib\\http.dart", true},
+		{"dart", "#0      ShopTests.checkout (package:shop/src/checkout_test.dart:42:9)", false}, // .dart:<digits> must not read as dart:
+		{"dart", "#2      dartShop.checkout (package:dart_shop/src/shop.dart:9:2)", false},
+
+		// Scala/JVM: anchored stdlib frames, scalatest, sbt caches.
+		{"scala", "at scala.Predef$.assert(Predef.scala:277)", true},
+		{"scala", "\tat scala.runtime.java8.JFunction0$mcV$sp.apply(JFunction0$mcV$sp.scala:12)", true},
+		{"scala", "at org.scalatest.OutcomeOf$class.outcomeOf(OutcomeOf.scala:85)", true},
+		{"scala", "[error] \tat sbt.TestFramework.suiteRunner(/home/ci/.sbt/boot/scala-2.13.12/xsbt/boot.loader.jar:unknown)", true},
+		{"scala", "[error] \tat org.scalacheck.commands.Commands.property(/home/ci/.ivy2/cache/org.scalacheck/scalacheck_2.13/jars/scalacheck_2.13-1.17.0.jar:Commands.scala:81)", true},
+		{"scala", "[error] \tat scala.xml.XML.load(/home/runner/.cache/coursier/v1/https/repo1.maven.org/maven2/org/scala-lang/scala-xml_2.13/2.2.0/scala-xml_2.13-2.2.0.jar:XML.scala:120)", true},
+		{"scala", "at shop.scala.Utils.run(Utils.scala:31)", false}, // mid-path scala. survives — the anchor is deliberate
+		{"scala", "at com.acme.scalatest_compat.Helper.run(Helper.scala:12)", false},
+		{"scala", "at my.scala.runner.Main.run(Main.scala:5)", false},
+
+		// .NET: xUnit (word-bounded), VSTest host, shared runtime, NuGet cache.
+		{"dotnet", "   at Xunit.Sdk.ExceptionHelper.Rethrow(Exception exception)", true},
+		{"dotnet", "   at Xunit.Sdk.TestInvoker`1.Run() in /_/src/xunit.core/Sdk/TestInvoker.cs:line 136", true},
+		{"dotnet", "   at Xunit.Runner.VisualStudio.TestRunner.RunTests() in C:\\Users\\runner\\.nuget\\packages\\xunit.runner.visualstudio\\2.5.7\\build\\netcoreapp3.1\\xunit.runner.visualstudio.dotnetcore.testadapter.dll:line 0", true},
+		{"dotnet", "   at Microsoft.VisualStudio.TestPlatform.CrossPlatEngine.Execution.TestRunExecutor.ExecuteTests()", true},
+		{"dotnet", "   at System.Uri..ctor(String uriString) in /usr/share/dotnet/shared/Microsoft.NETCore.App/8.0.11/System.Private.Uri.dll:line 0", true},
+		{"dotnet", "   at System.String.Split(Char separator) in C:\\Program Files\\dotnet\\shared\\Microsoft.NETCore.App\\8.0.11\\System.Private.CoreLib.dll:line 0", true},
+		{"dotnet", "   at ShopTests.CartTests.CheckoutTotal() in /src/ShopTests/CartTests.cs:line 88", false},
+		{"dotnet", "   at XunitShop.Tests.CartTests.Checkout() in /src/XunitShop/CartTests.cs:line 88", false}, // boundary: Xunit. without a following dot is project code
+		{"dotnet", "   at MyCompany.NUnitHelper.AssertExt.Throw() in /src/NUnitHelper/AssertExt.cs:line 9", false},
+
+		// Windows system locations: drive-anchored, both slash directions,
+		// case-insensitive.
+		{"windows", "        C:\\Program Files\\Go\\src\\runtime\\panic.go:770 +0x65", true},
+		{"windows", "        C:/Program Files/Go/src/runtime/panic.go:770 +0x65", true},
+		{"windows", "        c:\\WINDOWS\\system32\\KERNELBASE.dll + 0x12b7", true},
+		{"windows", "  at Microsoft.Win32.RegistryKey.GetValue() in C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\RegistryKey.cs:line 0", true},
+		{"windows", "        C:\\src\\windows\\shop\\pay.go:27 +0x1f", false}, // project windows dir survives the drive anchor
+		{"windows", "        D:\\code\\windows\\app\\main.go:27 +0x1f", false},
+
+		// PHP/Composer: vendor trees in either slash direction, phar
+		// wrappers built from a vendor install. A project's own .phar stays.
+		{"php", "/var/www/html/vendor/phpunit/phpunit/src/Framework/Constraint/EqualTo.php:99", true},
+		{"php", "phar:///var/www/html/vendor/bin/phpunit.phar/src/Framework/Assert.php:110", true},
+		{"php", "C:\\xampp\\htdocs\\app\\vendor\\autoload.php:443", true},
+		{"php", "/var/www/html/app/src/Shop/Checkout.php:42", false},
+		{"php", "phar:///builds/app/shop.phar/src/Shop/Checkout.php:42", false},
+
+		// Ruby: version-manager layouts only.
+		{"ruby", "/opt/rbenv/versions/3.2.2/lib/ruby/gems/3.2.0/gems/rspec-core-3.12.2/lib/rspec/core/example.rb:262:in `instance_exec'", true},
+		{"ruby", "/home/deploy/.rvm/rubies/ruby-3.2.2/lib/ruby/3.2.0/openssl/buffering.rb:74:in `read'", true},
+		{"ruby", "/home/me/.asdf/installs/ruby/3.3.5/lib/ruby/gems/3.3.5/gems/rspec-core-3.13.0/lib/rspec/core/runner.rb:55:in `run'", true},
+		{"ruby", "/var/www/app/gems/shop/lib/shop/client.rb:88:in `connect'", false}, // a project gems/ dir is first-party — bare gems/ stays out
+		{"ruby", "/repo/vendor_gems/shop/lib/client.rb:9:in `connect'", false},
+
+		// Go module cache (dependency cache, either slash direction).
+		{"go", "\t/home/runner/go/pkg/mod/github.com/stretchr/testify@v1.9.0/assert/assertions.go:1165 +0x1a3", true},
+		{"go", "\tC:\\Users\\runner\\go\\pkg\\mod\\github.com\\stretchr\\testify@v1.9.0\\assert\\assertions.go:1165 +0x1a3", true},
+		{"go", "\t/home/dev/repo/internal/shop/pay.go:27 +0x1f", false},
+		{"go", "\tC:\\src\\app\\main.go:12 +0x65", false},
+	} {
+		if got := isExcluded(cfg, tc.line); got != tc.drop {
+			t.Errorf("%s: isExcluded(%q) = %v, want %v", tc.family, tc.line, got, tc.drop)
+		}
+	}
+}
+
 func TestSettingsResolve(t *testing.T) {
 	t.Setenv("TESTORAMA_TRIAGE_FP_LINES", "5")
 	t.Setenv("TESTORAMA_TRIAGE_FP_EXCLUDE", "myvendor\\.internal; /build/ ")
