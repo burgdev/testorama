@@ -23,6 +23,7 @@ import { h as ph } from 'preact'
 import { api, apiBlob } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
+import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES } from '@/lib/attachmentTypes'
 import { PreactIsland } from '@/lib/preactIsland'
 import { allureIcons, IconButton, SvgIcon } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
@@ -44,21 +45,38 @@ const name = computed(() => props.link.name || props.link.originalFileName || 'a
 type Kind = 'image' | 'video' | 'csv' | 'html' | 'text' | 'download' | 'missed'
 const MIME_RE = /^([a-z0-9.+-]+)\/([a-z0-9.+-]+)$/i
 
+/**
+ * The EFFECTIVE attachment classification — the vendored package's type
+ * coverage (extracted from @allurereport/web-components dist) as the BASE,
+ * with OUR security overrides merged on top (attachment parity work order):
+ *
+ * OVERRIDES (ours, never the package's):
+ * - svg: classified as image via <img> (scripts inside SVG don't execute
+ *   in the img context; the server's CSP adds defense in depth)
+ * - html: sandboxed iframe with the object-URL pattern
+ * - the 512KB inline cap (tooBigForInline)
+ * - application/pdf: DOWNLOAD (the vendored package doesn't inline it;
+ *   the browser's native PDF viewer adds surface — honest download)
+ *
+ * EXPORTED for the feature-parity test (tests read the vendored dist
+ * source and assert our map covers it — a package update adding a type
+ * fails the test loudly, the sync becomes a one-liner).
+ */
+// the MIME sets live in @/lib/attachmentTypes (shared with the parity test)
+
 function classify(ct: string, fileName: string): Kind {
   const m = ct.trim().toLowerCase()
-  if (m === 'image/png' || m === 'image/jpeg' || m === 'image/gif' || m === 'image/webp') {
-    return 'image'
-  }
-  if (m === 'video/mp4' || m === 'video/webm') return 'video'
+  if (ATTACHMENT_IMAGE_MIMES.has(m)) return 'image'
+  if (ATTACHMENT_VIDEO_MIMES.has(m)) return 'video'
   // rendered-view kinds (user round 7): CSV gets a TABLE, HTML a sandboxed
   // preview — both with a source(code) switch; everything text-ish stays
   // code-only.
-  if (m === 'text/csv') return 'csv'
+  if (m === 'text/csv' || m === 'text/tab-separated-values') return 'csv'
   if (m === 'text/html') return 'html'
-  // the server normalizes SVG/XHTML to text/plain — they are TEXT here
-  // by construction, never markup.
-  if (m.startsWith('text/') || m === 'application/json' || m.endsWith('+json') ||
-      m.endsWith('+xml') || m.endsWith('+yaml') || m === 'application/yaml') return 'text'
+  // the broad text family: every text/* and the structured formats the
+  // vendored viewer renders as code
+  if (m.startsWith('text/') || ATTACHMENT_TEXT_EXACT.has(m) ||
+      ATTACHMENT_TEXT_SUFFIXES.some((suf) => m.endsWith(suf))) return 'text'
   // unknown declaration: fall back to the NAME like the server does, but
   // only into the text bucket (extensions the server itself would serve
   // as text); anything ambiguous downloads — inert beats clever.
@@ -66,6 +84,9 @@ function classify(ct: string, fileName: string): Kind {
     if (/\.(csv|tsv)$/i.test(fileName)) return 'csv'
     if (/\.x?html?$/i.test(fileName)) return 'html'
     if (/\.(txt|log|json|xml|yaml|yml|md|env|ini|cfg|conf)$/i.test(fileName)) return 'text'
+    // image/video extensions without a declared MIME
+    if (/\.(png|jpe?g|gif|webp|bmp|svg|tiff?)$/i.test(fileName)) return 'image'
+    if (/\.(mp4|webm|ogv|ogg)$/i.test(fileName)) return 'video'
     return 'download'
   }
   return 'download'
