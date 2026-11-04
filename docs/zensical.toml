@@ -51,6 +51,7 @@ nav = [
     { "Route notifications to people" = "how-to/notifications.md" },
     { "Automate defect resolution" = "how-to/defect-automation.md" },
     { "Gate your runs with quality-gate policies" = "how-to/quality-gates.md" },
+    { "Post CI feedback from run verdicts" = "how-to/ci-feedback.md" },
     { "Collaborate on test cases (comments, members, changelog)" = "how-to/case-collaboration.md" },
     { "Settings planes: project, user, global" = "how-to/settings-planes.md" },
     { "Manage users, groups and roles" = "how-to/users.md" },

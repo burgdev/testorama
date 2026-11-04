@@ -1,0 +1,25 @@
+id: testorama.ci-feedback
+name: CI feedback
+description: >
+  First-party CI feedback plugin (openspec: add-ci-feedback). Posts a
+  run's verdict back to the VCS when it finishes — GitHub check runs
+  (violated quality-gate rules become annotations; the summary carries
+  the counters and a deep link to the run view) and GitLab commit
+  statuses. Rides the notification router's event deliveries, reads
+  the run through the public API with a read-only key (report-only,
+  always — a CI post never mutates the run), resolves the commit from
+  conventional run properties (git_sha / GITHUB_SHA / CI_COMMIT_SHA)
+  or per-project repo overrides, and never double-posts: per-target
+  evidence plus an existence probe make at-least-once delivery
+  idempotent even across crashes.
+version: 1.0.0
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./ci-feedback
+capabilities: [events]
+subscriptions:
+  - testrun.finished
+  - gate.outcome
+  - defect.created
+  - defect.updated
+  - defect.state_changed
+  - schedule.failed
