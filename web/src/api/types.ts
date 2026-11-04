@@ -182,6 +182,10 @@ export interface ViewerStep {
   type?: string
   parameters?: { name: string; value: unknown }[]
   steps?: ViewerStep[]
+  /** the step's own failure (allure statusDetails — message + trace;
+   *   carried by the synthesized doc once the reports lane lands the
+   *   pickup; until then step errors stay dark) */
+  statusDetails?: { message?: string; trace?: string }
   /** attachment children ride the same steps array with type 'attachment' */
   link?: ViewerAttachmentLink
 }

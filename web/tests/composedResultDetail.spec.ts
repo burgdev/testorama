@@ -238,22 +238,24 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('error: TrError interaction — message is the toggle, trace opens on click (highlighted when known)', async () => {
+  it('error: TrError interaction — message is the toggle, trace opens on click (highlighted when known, via the shared TracebackView)', async () => {
     const w = await mountDetail()
     const block = w.find('[data-testid="composed-error-block"]')
     expect(block.exists()).toBe(true)
     // the MESSAGE renders immediately (inside the toggle button)
-    const msg = w.find('[data-testid="err-message-toggle"]')
+    const msg = w.find('[data-testid="err-message"]')
     expect(msg.exists()).toBe(true)
     expect(msg.text()).toContain('AssertionError: 5898 != 6797')
     // the trace is COLLAPSED at first (Awesome's TrError interaction)
-    expect(w.findAll('[data-testid="code-block"]')).toHaveLength(0)
+    expect(w.findAll('[data-testid="err-body"]')).toHaveLength(0)
+    // the language strip IS present while collapsed (toggle + download live there)
+    expect(block.text()).toContain('Stack trace · python')
     // clicking the message opens the trace through a CodeViewer island
     await msg.trigger('click')
     await flushPromises()
-    const blocks = w.findAll('[data-testid="code-block"]')
-    expect(blocks).toHaveLength(1)
-    expect(blocks[0].text()).toContain('test_demo.py:42')
+    const body = w.find('[data-testid="err-body"]')
+    expect(body.exists()).toBe(true)
+    expect(body.text()).toContain('test_demo.py:42')
     // CodeViewer's pre is the design system's own markup
     expect(w.html()).toContain('<pre')
     w.unmount()

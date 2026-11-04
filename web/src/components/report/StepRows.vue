@@ -30,6 +30,7 @@ import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { ArrowButton, TreeItemIcon, allureIcons, SvgIcon } from '@allurereport/web-components/core'
 import AttachmentChip from './AttachmentChip.vue'
+import TracebackView from './TracebackView.vue'
 import { expansionOf } from './stepExpansion'
 
 
@@ -190,6 +191,18 @@ function toggleStep(step: ViewerStep, index: number) {
             class="step-param"
           ><span class="step-param-name">{{ p.name }}</span>: {{ paramText(p.value) }}</span>
         </div>
+        <!-- the step's OWN failure (slice 5): the shared TracebackView,
+             inline variant — clamped, toggle + download + fullscreen in
+             the strip. Dark until the synthesized doc carries step
+             statusDetails (reports lane pickup). -->
+        <TracebackView
+          v-if="row.step.statusDetails?.message || row.step.statusDetails?.trace"
+          class="step-error"
+          :message="row.step.statusDetails?.message"
+          :trace="row.step.statusDetails?.trace"
+          variant="inline"
+          :testid="`step-error-${i}`"
+        />
         <div class="step-content">
           <StepRows
             :steps="row.step.steps!"

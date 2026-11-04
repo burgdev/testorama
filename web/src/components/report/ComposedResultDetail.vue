@@ -30,8 +30,7 @@
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { h as ph } from 'preact'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type {
   HistoryItem,
@@ -47,15 +46,14 @@ import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, Heading, IconButton, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
-import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import { fetchResultDoc } from './resultDoc'
 import AttachmentChip from './AttachmentChip.vue'
-import LangIcon from './LangIcon.vue'
 import MetadataSection from './MetadataSection.vue'
 import StepRows from './StepRows.vue'
+import TracebackView from './TracebackView.vue'
 import DescriptionSection from './DescriptionSection.vue'
 import { expansionOf } from './stepExpansion'
 
@@ -301,77 +299,9 @@ const fullDate = computed(() => {
 const errorMessage = computed(() => stripAnsi(doc.value?.error?.message ?? ''))
 const errorTrace = computed(() => stripAnsi(doc.value?.error?.trace ?? ''))
 
-/** ...and one step BETTER than Awesome (user call): when the trace's
- *  language is recognizable AND it carries no markup, prism-highlight it
- *  with its devicon glyph — a python traceback reads as python, a JS
- *  stack as javascript. Structural markers first, then file-extension
- *  frames (LangIcon carries the matching 18-glyph set). */
-const traceOpen = ref(false)
-/** syntax switch for the trace (user round 7: source button only where a
- * rendered view exists — for traces the toggle is highlight on/off) */
-const traceHighlight = ref(true)
-const traceModal = ref(false)
-function openTraceModal() {
-  traceOpen.value = true
-  traceModal.value = true
-}
-async function copyTrace() {
-  try {
-    await navigator.clipboard.writeText(errorTrace.value)
-  } catch {
-    /* clipboard unavailable — silent */
-  }
-}
-function onTraceModalKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && traceModal.value) traceModal.value = false
-}
-onMounted(() => window.addEventListener('keydown', onTraceModalKey))
-onBeforeUnmount(() => window.removeEventListener('keydown', onTraceModalKey))
-const TRACE_STRUCTURAL: [re: RegExp, lang: string][] = [
-  [/^\s*Traceback \(most recent call last\):/m, 'python'],
-  [/^\s+File "[^"]+", line \d+/m, 'python'],
-  [/^E\s+\S/m, 'python'], // pytest E-prefixed assertion lines
-  [/^goroutine \d+ \[running\]:/m, 'go'],
-  [/^thread '[^']+' panicked at/m, 'rust'],
-  [/^\s*Caused by: /m, 'java'],
-  [/^\s*Exception in thread/m, 'java'],
-  [/^Unhandled exception\. .*\.cs:\d+/m, 'csharp'],
-  [/^\s+at .* in .*:line \d+/m, 'csharp'],
-]
-const TRACE_BY_EXT: [re: RegExp, lang: string][] = [
-  [/\.tsx?:\d+(?::\d+)?/m, 'typescript'],
-  [/\.jsx?:\d+(?::\d+)?/m, 'javascript'],
-  [/\.kt\b[^\n]*:\d+/m, 'kotlin'],
-  [/\.swift:\d+:\d+/m, 'swift'],
-  [/\.scala:\d+/m, 'scala'],
-  [/\.rb:\d+:in /m, 'ruby'],
-  [/\.php\(?\d+\)?:/m, 'php'],
-  [/\.cs:line \d+/m, 'csharp'],
-  [/\.go:\d+/m, 'go'],
-  [/\.rs:\d+/m, 'rust'],
-  [/\.py:\d+/m, 'python'],
-  [/\.java:\d+/m, 'java'],
-  [/\.(?:c|cc|cpp|h|hpp):\d+/m, 'cplusplus'],
-  [/\.exs?:\d+/m, 'elixir'],
-  [/\.pl line \d+/m, 'perl'],
-  [/\.[rR]:\d+/m, 'r'],
-  [/\.dart:\d+/m, 'dart'],
-  [/^\s+at [\w$.<>]+\s+\([^)]+:\d+:\d+\)/m, 'javascript'],
-  [/^\s+at [\w$]+\.[\w$.]+\([^)]*\.\w+:\d+\)/m, 'java'],
-]
-const traceLang = computed(() => {
-  const t = errorTrace.value
-  if (!t || /<[a-z!/]/i.test(t)) return '' // markup-ish: plain text only
-  for (const [re, lang] of [...TRACE_STRUCTURAL, ...TRACE_BY_EXT]) if (re.test(t)) return lang
-  return ''
-})
-const traceIslandProps = computed(() => ({
-  children: ph(
-    'code',
-    { class: traceHighlight.value && traceLang.value ? `language-${traceLang.value}` : 'language-text' },
-    errorTrace.value,
-  ),
-}))
+/** the traceback surface itself lives in TracebackView (slice 5): the
+ *  language detection, syntax↔text toggle, fullscreen and download all
+ *  shipped there — one component, every mount point. */
 
 async function copyError() {
   try {
@@ -913,120 +843,19 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', onClick: copyError }"
                 />
               </span>
-              <span
-                v-if="errorTrace"
-                title="Open error fullscreen (message + trace)"
-              >
-                <PreactIsland
-                  :comp="IconButton"
-                  :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', onClick: openTraceModal }"
-                />
-              </span>
             </span>
           </div>
-          <button
-            v-if="errorMessage"
-            type="button"
-            class="err-message"
-            :aria-expanded="traceOpen"
-            data-testid="err-message-toggle"
-            @click="traceOpen = !traceOpen"
-          >
-            <PreactIsland
-              :comp="CodeViewer"
-              :island-props="{ code: errorMessage }"
-            />
-            <span
-              class="err-message-hint"
-              aria-hidden="true"
-            >{{ traceOpen ? '▾ hide trace' : '▸ show trace' }}</span>
-          </button>
-          <!-- the trace: flat on the tint (NO inner box — user round 7:
-               one background only), separated by the compact LANGUAGE
-               header strip carrying the glyph + copy + expand -->
-          <div
-            v-if="errorTrace && (traceOpen || !errorMessage)"
-            class="err-trace"
-            data-testid="code-block"
-          >
-            <div class="err-trace-head">
-              <LangIcon
-                v-if="traceLang"
-                :lang="traceLang"
-                :size="12"
-              />
-              <span class="err-trace-label">Stack trace<template v-if="traceLang">
-                · {{ traceLang }}
-              </template></span>
-              <span
-                class="err-trace-actions"
-              >
-                <span
-                  v-if="traceLang"
-                  :title="traceHighlight ? 'Syntax highlight on — click for plain text' : 'Plain text — click for syntax highlight'"
-                >
-                  <PreactIsland
-                    :comp="IconButton"
-                    :island-props="{ icon: allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', isActive: traceHighlight, onClick: () => (traceHighlight = !traceHighlight) }"
-                  />
-                </span>
-              </span>
-            </div>
-            <PreactIsland
-              :comp="CodeViewer"
-              :island-props="traceIslandProps"
-            />
-          </div>
+          <!-- THE traceback (slice 5): the shared TracebackView — message
+               (highlighted, the toggle) + trace w/ language strip, syntax↔text
+               toggle, download, fullscreen. The old inline machinery
+               (traceOpen/traceHighlight/traceModal/traceIslandProps) retired. -->
+          <TracebackView
+            :message="errorMessage"
+            :trace="errorTrace"
+            variant="block"
+            testid="err"
+          />
         </section>
-
-        <!-- trace fullscreen (same overlay pattern as attachments) -->
-        <Teleport to="body">
-          <div
-            v-if="traceModal"
-            class="att-modal"
-            data-testid="trace-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Stack trace"
-            @click.self="traceModal = false"
-          >
-            <div class="att-modal-panel">
-              <header class="att-modal-head">
-                <LangIcon
-                  v-if="traceLang"
-                  :lang="traceLang"
-                  :size="14"
-                />
-                <span class="att-modal-name">Stack trace · {{ heading }}</span>
-                <span
-                  v-if="traceLang"
-                  class="att-mime"
-                >{{ traceLang }}</span>
-                <span class="att-modal-actions">
-                  <span title="Copy stack trace">
-                    <PreactIsland
-                      :comp="IconButton"
-                      :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', onClick: copyTrace }"
-                    />
-                  </span>
-                  <span title="Close (Esc)">
-                    <PreactIsland
-                      :comp="IconButton"
-                      :island-props="{ icon: allureIcons.lineGeneralXClose, style: 'ghost', size: 's', iconSize: 's', onClick: () => (traceModal = false) }"
-                    />
-                  </span>
-                </span>
-              </header>
-              <div class="att-modal-body">
-                <PreactIsland
-                  class="att-modal-code"
-                  :comp="CodeViewer"
-                  :island-props="traceIslandProps"
-                />
-              </div>
-            </div>
-          </div>
-        </Teleport>
 
         <!-- parameters + labels: collapsible key-value sections -->
         <MetadataSection
@@ -1201,10 +1030,13 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 />
                 <span class="body-error-name">{{ errorMessage || 'Error' }}</span>
               </div>
-              <PreactIsland
-                v-if="errorTrace"
-                :comp="CodeViewer"
-                :island-props="traceIslandProps"
+              <!-- the shared traceback (slice 5): message + trace with the
+                   full strip (toggle/download/fullscreen) -->
+              <TracebackView
+                :message="errorMessage"
+                :trace="errorTrace"
+                variant="block"
+                testid="body-error-trace"
               />
             </div>
           </div>

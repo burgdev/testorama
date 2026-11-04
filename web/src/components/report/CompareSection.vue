@@ -16,7 +16,7 @@ import { computed, ref } from 'vue'
 import type { ResultDetail, ViewerAttachmentLink, ViewerStep } from '@/api/types'
 import { PreactIsland } from '@/lib/preactIsland'
 import { StatusLabel, Tag } from '@allurereport/web-components/core'
-import { CodeViewer } from '@allurereport/web-components/CodeViewer'
+import TracebackView from './TracebackView.vue'
 
 const props = defineProps<{
   title: string
@@ -571,30 +571,22 @@ const changedCount = computed(() => {
       class="sec-body"
     >
       <div class="err-grid">
+        <!-- both sides render through the shared TracebackView (slice 5):
+             highlighted + toggle + clamp + download, one component —
+             identical-detection labels stay in the compare layer -->
         <div class="err-cell">
           <p
-            v-if="errorDiff.leftMessage"
-            class="code-label"
-            :class="{ identical: errorDiff.messageIdentical }"
+            v-if="errorDiff.messageIdentical && errorDiff.leftMessage"
+            class="code-label identical"
           >
-            Message{{ errorDiff.messageIdentical ? ' (identical)' : '' }}
+            Message (identical)
           </p>
-          <PreactIsland
-            v-if="errorDiff.leftMessage"
-            :comp="CodeViewer"
-            :island-props="{ code: errorDiff.leftMessage }"
-          />
-          <p
-            v-if="errorDiff.leftTrace"
-            class="code-label"
-            :class="{ identical: errorDiff.traceIdentical }"
-          >
-            Trace{{ errorDiff.traceIdentical ? ' (identical)' : '' }}
-          </p>
-          <PreactIsland
-            v-if="errorDiff.leftTrace"
-            :comp="CodeViewer"
-            :island-props="{ code: errorDiff.leftTrace }"
+          <TracebackView
+            v-if="errorDiff.leftMessage || errorDiff.leftTrace"
+            :message="errorDiff.leftMessage"
+            :trace="errorDiff.leftTrace"
+            variant="inline"
+            testid="cmp-err-left"
           />
           <p
             v-if="!errorDiff.hasLeft"
@@ -605,28 +597,17 @@ const changedCount = computed(() => {
         </div>
         <div class="err-cell">
           <p
-            v-if="errorDiff.rightMessage"
-            class="code-label"
-            :class="{ identical: errorDiff.messageIdentical }"
+            v-if="errorDiff.messageIdentical && errorDiff.rightMessage"
+            class="code-label identical"
           >
-            Message{{ errorDiff.messageIdentical ? ' (identical)' : '' }}
+            Message (identical)
           </p>
-          <PreactIsland
-            v-if="errorDiff.rightMessage"
-            :comp="CodeViewer"
-            :island-props="{ code: errorDiff.rightMessage }"
-          />
-          <p
-            v-if="errorDiff.rightTrace"
-            class="code-label"
-            :class="{ identical: errorDiff.traceIdentical }"
-          >
-            Trace{{ errorDiff.traceIdentical ? ' (identical)' : '' }}
-          </p>
-          <PreactIsland
-            v-if="errorDiff.rightTrace"
-            :comp="CodeViewer"
-            :island-props="{ code: errorDiff.rightTrace }"
+          <TracebackView
+            v-if="errorDiff.rightMessage || errorDiff.rightTrace"
+            :message="errorDiff.rightMessage"
+            :trace="errorDiff.rightTrace"
+            variant="inline"
+            testid="cmp-err-right"
           />
           <p
             v-if="!errorDiff.hasRight"
