@@ -56,3 +56,7 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
    is reused, never re-invented (thin Vue wrappers fine; custom only
    for different features/behavior); screenshot pairs (ours vs
    awesome, same run) are the evidence.
+9. **Design resources are law** (user law): any web UI (and TUI)
+   design or redesign work USES the impeccable skill plus `DESIGN.md`
+   and `PRODUCT.md` as its references — tokens and product truth come
+   from there, not from memory.
