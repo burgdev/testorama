@@ -41,3 +41,15 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
    no ORM; dev DBs regenerate.
 6. Docs ship with the change: how-to page + `docs/zensical.toml` nav +
    spec deltas; a change archives only with tasks ticked and specs updated.
+7. **Every change has a spec** (user law): before a lane starts, the
+   change exists in `openspec/changes/` (proposal + specs + tasks) —
+   either a new spec for new work, or an UPDATE to the current lane's
+   spec when the work grows or pivots (mid-work updates are fine and
+   expected). No spec, no lane. Explicit user instructions land verbatim
+   in `openspec/USER_REQUIREMENTS.md` and the lane report restates each
+   carried requirement with its delivered state — deferred items come
+   back as BLOCKED with the user's wording, never silently dropped.
+8. **Allure parity** (user law): report/tree/icon/hierarchy surfaces
+   follow `.agents/skills/allure-parity/SKILL.md` — the vendored
+   Allure source is the oracle, our tokens are ours, screenshot pairs
+   (ours vs awesome, same run) are the evidence.

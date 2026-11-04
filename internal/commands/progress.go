@@ -263,6 +263,7 @@ func (p *jobProgressLine) end() {
 }
 
 // dirBytes sums regular-file sizes under root (the spool/upload total).
+// pi-lens-ignore: unused
 func dirBytes(root string) int64 {
 	var total int64
 	_ = filepath.WalkDir(root, func(_ string, d os.DirEntry, err error) error {
