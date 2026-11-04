@@ -378,10 +378,10 @@ _demo-live runs="1": _demo-serve
 # seeded strike hits and a rerun passes; DEMO_SEED defaults to 3 in _demo-live
 # so the default run is deterministic). pytest prints "3 failed" = these
 # failed+broken; allure-pytest separates the vocabularies.
+# NOTE: this just version does not interpolate placeholder braces in
+# parenthesized dependencies — pass the arg positionally via subprocess.
 [group('demo')]
 _demo-all runs="1":
-    # NOTE: this just version does not interpolate placeholder braces in
-    # parenthesized dependencies — pass the arg positionally via subprocess.
     @just _demo-live {{runs}}
     @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
         curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID \
