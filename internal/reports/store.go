@@ -493,3 +493,12 @@ func (st *store) attachmentByHash(ctx context.Context, testRun, hash string) (At
 	return a, true
 }
 
+// sortedKeys is the deterministic map-iteration helper for stable JSON.
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
