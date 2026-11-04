@@ -359,6 +359,10 @@ export interface HistoryItem extends ResultItem {
     verdict?: Verdict
     createdAt: number
   }
+  /** per-entry labels for badge display — dark until the history API
+   *  carries them (item-4 gap: the HistoryItem SQL selects result/testrun
+   *  columns only); renders the moment the wire includes them */
+  labels?: ViewerLabel[]
 }
 
 export interface MetricHistoryPoint {

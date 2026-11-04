@@ -54,6 +54,7 @@ import AttachmentChip from './AttachmentChip.vue'
 import MetadataSection from './MetadataSection.vue'
 import StepRows from './StepRows.vue'
 import TracebackView from './TracebackView.vue'
+import LabelBadges from './LabelBadges.vue'
 import DescriptionSection from './DescriptionSection.vue'
 import { expansionOf } from './stepExpansion'
 
@@ -1204,6 +1205,13 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               >this testrun</span>
             </span>
             <span class="row-meta tor-nums">{{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}</span>
+            <!-- label badges (item 4): only the picked kinds, only when the
+                 entry carries them — HistoryItem.labels is dark until the
+                 history API carries labels (flagged gap, not hacked) -->
+            <LabelBadges
+              :labels="h.labels"
+              :project="project"
+            />
             <router-link
               v-if="h.id !== result.id"
               class="row-compare"

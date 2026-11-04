@@ -26,6 +26,7 @@ import FilterBuilder from '@/components/FilterBuilder.vue'
 import { useTheme } from '@/composables/useTheme'
 import { useProjectsStore } from '@/stores/projects'
 import { useAuthStore } from '@/stores/auth'
+import { useUserPref } from '@/composables/useUserPref'
 import { NAV_ITEMS, FIRST_SECTION, sectionRouteOf } from '@/lib/nav'
 import { storedKey } from '@/api/client'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
@@ -38,6 +39,10 @@ const auth = useAuthStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const hasKey = ref(!!storedKey())
+
+/** the collapsible nav (item 5): mini = logo + icons, persisted per user
+ *  through the user-plane settings seam (nav_collapsed — verified live) */
+const { value: navCollapsed, set: setNavCollapsed } = useUserPref<boolean>('nav_collapsed', false)
 
 /** the topbar filter exists only on routes whose list reads ?filter= */
 const filterable = computed(() => route.meta.filterable === true)
@@ -228,7 +233,7 @@ function initials(name: string): string {
     </div>
     <div
       v-else
-      class="shell"
+      :class="['shell', { 'mini-nav': navCollapsed }]"
     >
       <a
         href="#main"
@@ -236,6 +241,7 @@ function initials(name: string): string {
       >Skip to content</a>
       <nav
         class="sidenav"
+        :class="{ mini: navCollapsed }"
         aria-label="Primary"
       >
         <router-link
@@ -264,6 +270,7 @@ function initials(name: string): string {
               :to="navTarget(item)"
               :class="{ active: isActive(item.name) }"
               :aria-current="isActive(item.name) ? 'page' : undefined"
+              :title="item.label"
             >
               <TorIcon :name="item.icon" />
               <span>{{ item.label }}</span>
@@ -271,11 +278,25 @@ function initials(name: string): string {
           </li>
           <li class="nav-sep" />
           <li>
+            <button
+              class="nav-item collapse-toggle"
+              type="button"
+              :aria-expanded="!navCollapsed"
+              :title="navCollapsed ? 'Expand the navigation' : 'Collapse to icons'"
+              data-testid="nav-collapse-toggle"
+              @click="setNavCollapsed(!navCollapsed)"
+            >
+              <TorIcon :name="navCollapsed ? 'chevron-right' : 'chevron-down'" />
+              <span class="nav-item-label">{{ navCollapsed ? 'Expand' : 'Collapse' }}</span>
+            </button>
+          </li>
+          <li>
             <router-link
               class="nav-item"
               to="/settings"
               :class="{ active: route.name === 'settings' }"
               :aria-current="route.name === 'settings' ? 'page' : undefined"
+              title="Settings"
             >
               <TorIcon name="settings" />
               <span>Settings</span>
@@ -449,6 +470,7 @@ function initials(name: string): string {
 .shell {
   display: grid;
   grid-template-columns: 240px 1fr;
+  transition: grid-template-columns var(--tor-motion-fast) var(--tor-ease-out);
   /* auto topbar: 48px at rest, grows when the filter's chips wrap */
   grid-template-rows: auto 1fr;
   grid-template-areas: 'sidenav topbar' 'sidenav content';
@@ -469,6 +491,9 @@ function initials(name: string): string {
   left: 0;
 }
 
+.shell.mini-nav {
+  grid-template-columns: 56px 1fr;
+}
 .sidenav {
   grid-area: sidenav;
   /* dark rail in BOTH themes: the rail sits on the recessed canvas step
@@ -674,6 +699,32 @@ function initials(name: string): string {
   /* per-pane scroll law: the content region is THE scroll pane */
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+
+/* the COLLAPSIBLE mini view (item 5): logo + icons only — the same
+ * icon-only rules the narrow breakpoint applies, driven by the
+ * per-user nav_collapsed pref; icons carry title tooltips */
+.sidenav.mini {
+  padding: var(--tor-space-3) var(--tor-space-1);
+}
+.sidenav.mini .brand-name,
+.sidenav.mini .nav-item span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.sidenav.mini .nav-item,
+.sidenav.mini .brand {
+  justify-content: center;
+}
+.collapse-toggle {
+  color: var(--color-text-muted);
+}
+.collapse-toggle:hover {
+  color: var(--color-text-primary);
 }
 
 @media (max-width: 860px) {
