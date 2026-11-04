@@ -285,7 +285,7 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 		       c.full_name, c.stable_key, c.name
 		FROM test_results r
 		JOIN test_cases c ON c.id = r.case_id
-		WHERE r.testrun_id = ? AND r.hidden = 0
+		WHERE r.testrun_id = ?
 		ORDER BY r.seq`), testRun)
 	if err != nil {
 		return nil, fmt.Errorf("reports: load results: %w", err)
@@ -380,7 +380,7 @@ func (st *store) priorTestRuns(ctx context.Context, project, excludeID string, l
 		                 WHERE p.testrun_id = l.id AND p.key = 'report.url'
 		                 ORDER BY p.source DESC LIMIT 1), '')
 		FROM testruns l
-		WHERE l.project_id = ? AND l.id != ? AND l.cnt_total > 0 AND l.hidden = 0
+		WHERE l.project_id = ? AND l.id != ? AND l.cnt_total > 0
 		ORDER BY l.created_at DESC
 		LIMIT ?`), project, excludeID, limit)
 	if err != nil {
@@ -421,7 +421,7 @@ func (st *store) caseHistory(ctx context.Context, caseIDs []string, perCase int)
 		       r.created_at, l.created_at
 		FROM test_results r
 		JOIN testruns l ON l.id = r.testrun_id
-		WHERE r.is_latest = 1 AND r.hidden = 0 AND l.hidden = 0 AND r.case_id IN (`+strings.Join(ph, ",")+`)
+		WHERE r.is_latest = 1 AND r.case_id IN (`+strings.Join(ph, ",")+`)
 		ORDER BY r.created_at DESC`), args...)
 	if err != nil {
 		return nil, fmt.Errorf("reports: load case history: %w", err)
