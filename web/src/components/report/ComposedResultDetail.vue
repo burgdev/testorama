@@ -30,7 +30,7 @@
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type {
   HistoryItem,
@@ -225,6 +225,25 @@ const statusLabel = computed(() => {
 /** severity from the labels (Awesome: labels.find(severity) ?? 'normal') */
 const severity = computed(() => doc.value?.groupedLabels?.severity?.[0] ?? '')
 
+/**
+ * The label-kind registry (bug-5 + bug-4f): non-hidden kinds — the SAME
+ * registry the badge picker reads. Hidden kinds vanish from the header
+ * chips AND the Labels section; the promoted set (tag + severity) is
+ * excluded from the Labels section to prevent double-rendering.
+ */
+const registryKinds = ref<Map<string, { hidden?: boolean }>>(new Map())
+onMounted(async () => {
+  try {
+    const { api: apiFn } = await import('@/api/client')
+    const res = await apiFn<{ data?: { kind: string; hidden?: boolean }[] }>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/settings/label-kinds`,
+    )
+    registryKinds.value = new Map((res.data ?? []).map((k) => [k.kind, k]))
+  } catch {
+    registryKinds.value = new Map() // registry unreadable — nothing filtered
+  }
+})
+
 /** TrSeverity parity: glyph + bold capitalized text — no box (the old
  * neutral-light Tag read as a debug marker; sonnet+opus critiques) */
 const SEVERITY_ICONS: Record<string, string> = {
@@ -312,18 +331,30 @@ async function copyError() {
   }
 }
 
-/** the tag-kind labels — extracted from the metadata into TAG CHIPS
- *  near the title (awesome's tags row; user order: tags render as actual
- *  tags, not buried under Labels) */
-const tags = computed(() => doc.value?.groupedLabels?.tag ?? [])
+/** the tag-kind labels — extracted to header CHIPS (bug-4 rework).
+ *  Hidden kinds never chip; long sets collapse to +N with a tooltip. */
+const MAX_TAGS = 5
+const allTags = computed(() => {
+  const tagReg = registryKinds.value.get('tag')
+  if (tagReg?.hidden) return [] // the tag kind itself is hidden — no chips
+  return doc.value?.groupedLabels?.tag ?? []
+})
+const visibleTags = computed(() => allTags.value.slice(0, MAX_TAGS))
+const hiddenTags = computed(() => allTags.value.slice(MAX_TAGS))
+const hiddenTagCount = computed(() => hiddenTags.value.length)
 
 /** TrMetadata parity: grouped labels as key → values rows — minus the
- *  kinds promoted out of the metadata list (tag → chips, severity → its
- *  own header treatment) */
+ *  kinds promoted out of the metadata list (tag + severity → their header
+ *  treatments) AND hidden kinds (bug-5: the registry governs visibility;
+ *  the same non-hidden set the badge picker reads) */
 const labelRows = computed(() => {
   const g = doc.value?.groupedLabels ?? {}
   return Object.entries(g)
     .filter(([name]) => name !== 'tag' && name !== 'severity')
+    .filter(([name]) => {
+      const reg = registryKinds.value.get(name)
+      return !reg?.hidden
+    })
     .map(([name, values]) => ({ name, values }))
 })
 
@@ -720,34 +751,41 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           </span>
           <span
             v-if="severity"
-            class="info-severity"
+            class="hdr-chip severity-chip"
             :title="`Severity: ${severity}`"
+            data-testid="result-severity-chip"
           >
             <PreactIsland
               :comp="SvgIcon"
               :island-props="{ id: severityIcon, size: 's' }"
             />
-            <span class="info-severity-text">{{ severityLabel }}</span>
+            {{ severityLabel }}
           </span>
           <PreactIsland
             v-if="doc.flaky"
             :comp="Tag"
             :island-props="{ skin: 'warning-light', children: 'flaky' }"
           />
-          <!-- tags row (report-UX slice 4): the tag-kind labels as actual
-               tag chips next to the title — awesome's placement, not buried
-               in the metadata list -->
+          <!-- tags row (bug-4 rework): GitHub-label chips — SOLID borders,
+               filled, high contrast, flex-shrink discipline, +N collapse.
+               Hidden kinds never chip (the registry governs). -->
           <span
-            v-if="tags.length"
+            v-if="visibleTags.length"
             class="tags-row"
             data-testid="result-tags"
           >
-            <PreactIsland
-              v-for="t in tags"
+            <span
+              v-for="t in visibleTags"
               :key="t"
-              :comp="Tag"
-              :island-props="{ skin: 'neutral-light', children: t }"
-            />
+              class="hdr-chip tag-chip"
+              :title="t"
+            >{{ t }}</span>
+            <span
+              v-if="hiddenTagCount > 0"
+              class="hdr-chip tag-chip more-chip"
+              :title="hiddenTags.join(', ')"
+              data-testid="tags-more"
+            >+{{ hiddenTagCount }}</span>
           </span>
           <span
             class="info-duration tor-nums"
@@ -1556,7 +1594,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
  * separators = border-left 1px + 12px LEFT pad on non-first items, no
  * right padding — their exact rhythm */
 .info-data {
-  /* round 14 (dual-verifier): ONE compact line — their row never wraps */
+  /* round 14 (dual-verifier): ONE compact line — their row never wraps.
+   * bug-4a: tags-row shrinks FIRST (flex: 0 1 auto + overflow hidden);
+   * the duration and stage times NEVER clip (flex-shrink: 0). */
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -1564,6 +1604,10 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   min-width: 0;
   margin-bottom: 8px;
   overflow: hidden;
+}
+.info-data > .info-duration,
+.info-data > .info-stage {
+  flex-shrink: 0;
 }
 .info-data > * {
   display: inline-flex;
@@ -1576,13 +1620,49 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   border-left: 1px solid var(--color-border-default);
   padding-left: 12px;
 }
-/* tags row: quiet neutral chips beside the title (slice 4) */
+/* tags row: GitHub-label chips — solid borders, filled, high contrast
+ * (bug-4 rework: never dashed, never low-contrast, collapses +N) */
 .tags-row {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex-wrap: wrap;
   min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+/* the unified header chip: severity AND tags share the shape */
+.hdr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: var(--tor-radius-control);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.severity-chip {
+  color: var(--color-status-failed-text);
+  border-color: var(--color-status-failed-border, var(--color-border-default));
+  background: var(--color-status-failed-bg-subtle, var(--color-control-bg));
+  font-weight: 500;
+}
+.tag-chip {
+  background: var(--color-accent-bg-subtle);
+  border-color: var(--color-accent-border);
+  color: var(--color-intent-primary-text);
+}
+.tag-chip.more-chip {
+  background: var(--color-control-bg);
+  border-color: var(--color-border-default);
+  color: var(--color-text-muted);
+  cursor: default;
 }
 
 .info-duration {
@@ -1597,18 +1677,6 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   font-size: var(--tor-text-sm);
 }
 /* TrSeverity parity: glyph + bold capitalized text, no box */
-.info-severity {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.info-severity-text {
-  font-weight: 600;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-primary);
-  white-space: nowrap;
-}
 /* prev-status dots — Awesome's TrPrevStatuses layout (flex items, 8px/2px
  * connector in the padding gap), but CSS-circle dots instead of the
  * lineShapesDotCircle icon: the icon's stroked circle sat radius-3 in a

@@ -50,14 +50,35 @@ onMounted(load)
 watch(() => props.project, load)
 
 /** one-field PUT; failure → toast + refetch (never a lying local state) */
-async function patch(kind: string, body: Record<string, unknown>) {
+/**
+ * The label-kind PUT is a FULL-DOCUMENT upsert (the Go handler decodes
+ * the body as a complete model.LabelKind struct — omitted fields become
+ * zero values: `false` for bools, `0` for position). Every write sends
+ * the CURRENT row with the delta applied, never a partial body.
+ */
+async function patch(kind: string, delta: Record<string, unknown>) {
+  const current = kinds.value.find((k) => k.kind === kind)
+  if (!current) return
+  // the full row + the delta, with the server-enforced constraints
+  const full: Record<string, unknown> = {
+    displayName: current.displayName ?? '',
+    position: current.position,
+    useTree: current.useTree,
+    useMetadata: current.useMetadata,
+    useFacet: current.useFacet,
+    hidden: current.hidden,
+  }
+  // status only for non-default kinds (the server refuses 'default');
+  // the DELTA wins (confirming a draft sends 'confirmed', not the current)
+  if (current.status && current.status !== 'default') full.status = current.status
+  Object.assign(full, delta)
   busy.value.add(kind)
   try {
     // the PUT answers {"data": row} (envelope) — merge the ROW, or the
     // chip never re-renders and the toggle looks dead (user report a)
     const res = await api<{ data?: LabelKind }>(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/label-kinds/${encodeURIComponent(kind)}`, {
       method: 'PUT',
-      body,
+      body: full,
     })
     const row = res.data
     const i = kinds.value.findIndex((k) => k.kind === kind)

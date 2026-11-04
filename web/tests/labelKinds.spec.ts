@@ -87,17 +87,25 @@ describe('LabelKindRegistry', () => {
     expect(rows[3].find('.displayname').text()).toBe('Release band')
   })
 
-  it('usage toggles commit immediately with the exact flipped field', async () => {
+  it('usage toggles commit the FULL row with the flipped field (the PUT is a full-document upsert)', async () => {
     const w = await mountRegistry()
+    const epic = SEED.find((k) => k.kind === 'epic')!
     await w.find('[data-testid="lk-epic-useTree"]').trigger('click')
+    // the body carries the current row + the delta — never a partial
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/settings/label-kinds/epic',
-      expect.objectContaining({ method: 'PUT', body: { useTree: true } }),
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({ useTree: true, useMetadata: epic.useMetadata, useFacet: epic.useFacet, position: epic.position, hidden: epic.hidden }),
+      }),
     )
     await w.find('[data-testid="lk-story-useFacet"]').trigger('click')
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/settings/label-kinds/story',
-      expect.objectContaining({ method: 'PUT', body: { useFacet: false } }),
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({ useFacet: false, useTree: false }),
+      }),
     )
   })
 
@@ -119,7 +127,10 @@ describe('LabelKindRegistry', () => {
     await w.find('[data-testid="lk-suite-hidden"]').trigger('click')
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/settings/label-kinds/suite',
-      expect.objectContaining({ method: 'PUT', body: { hidden: true } }),
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({ hidden: true, useTree: true, position: 0 }),
+      }),
     )
     await flushPromises()
     expect(w.find('tbody tr').classes()).toContain('dim')
@@ -130,7 +141,10 @@ describe('LabelKindRegistry', () => {
     await w.find('[data-testid="lk-confirm-band"]').trigger('click')
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/settings/label-kinds/band',
-      expect.objectContaining({ method: 'PUT', body: { status: 'confirmed' } }),
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({ status: 'confirmed' }),
+      }),
     )
   })
 

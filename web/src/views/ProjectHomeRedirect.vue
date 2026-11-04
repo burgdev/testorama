@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * ProjectHomeRedirect (M5): the project home — when the project's
- * settings carry a `default_dashboard` id (the set-default surface), the
- * home lands there; otherwise Test runs (the historical landing). A real
- * component because vue-router redirects are synchronous and the default
- * check is one fetch; renders nothing but a quiet pending line.
+ * ProjectHomeRedirect (M5, bug-3 fix): the project home — when the
+ * project's settings carry a `default_dashboard` id, the home lands
+ * there; otherwise the dashboards LIST (which carries the template
+ * picker — never a dead error page). The default board is VERIFIED
+ * before the redirect: a stale id (deleted/foreign board) falls back
+ * to the list AND clears the stale KV row so the next visit is clean.
  */
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -21,14 +22,23 @@ onMounted(async () => {
       `/api/v1/projects/${encodeURIComponent(project)}/settings`,
     )
     const row = (res.data ?? []).find((e) => e.key === 'default_dashboard')
-    if (row && typeof row.value === 'string' && row.value) {
-      router.replace({ name: 'board', params: { project, dashboardId: row.value } })
-      return
+    const boardId = typeof row?.value === 'string' ? row.value : ''
+    if (boardId) {
+      try {
+        // VERIFY the board exists before redirecting (a stale id must
+        // never land on "not found")
+        await api(`/api/v1/projects/${encodeURIComponent(project)}/dashboards/${encodeURIComponent(boardId)}`)
+        router.replace({ name: 'board', params: { project, dashboardId: boardId } })
+        return
+      } catch {
+        // stale default: clear the KV row, land on the dashboards list
+        void api(`/api/v1/projects/${encodeURIComponent(project)}/settings/default_dashboard`, { method: 'DELETE' }).catch(() => {})
+      }
     }
   } catch {
-    /* settings unreadable — the plain section landing */
+    /* settings unreadable — the dashboards list still lands helpfully */
   }
-  router.replace({ name: 'testruns', params: { project } })
+  router.replace({ name: 'dashboards', params: { project } })
 })
 </script>
 
