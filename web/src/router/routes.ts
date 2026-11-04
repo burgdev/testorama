@@ -30,7 +30,7 @@ import type { RouteRecordRaw } from 'vue-router'
 
 export const routes: RouteRecordRaw[] = [
   { path: '/', redirect: { name: 'dashboard' } },
-  { path: '/projects', name: 'dashboard', component: () => import('@/views/DashboardBoardView.vue') },
+  { path: '/projects', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
   {
     // project home: the default-dashboard redirect (M5) — a real landing
     // component (vue-router redirects are sync; the default check is a

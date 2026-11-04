@@ -142,6 +142,7 @@ describe('nav contract (add-ui-refactor spine)', () => {
       'Test runs',
       'Test cases',
       'Defects',
+      'Dashboards',
   ])
     expect(NAV_ITEMS[0]).toMatchObject({ name: 'dashboard', global: true })
     expect(NAV_ITEMS.find((i) => i.name === 'testruns')?.icon).toBe('play')

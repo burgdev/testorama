@@ -38,6 +38,10 @@ const order = computed(() => (route.query.order as string) ?? 'created:desc')
 const groupBy = computed(() => (route.query.group_by as string) ?? '')
 const topN = computed(() => (route.query.top as string) ?? '10')
 const savedId = computed(() => (route.query.saved as string) ?? '')
+/** ?show=hidden — the maintainer's hidden-runs view (add-deletion-hiding):
+ *  the server role-gates the flag; everyone else just gets the ordinary view. */
+const showHidden = computed(() => (route.query.show as string) === 'hidden')
+const setShowHidden = (v: boolean) => patchQuery({ show: v ? 'hidden' : undefined })
 
 function patchQuery(patch: Record<string, string | undefined>) {
   const q: Record<string, string> = {}
@@ -119,6 +123,7 @@ async function fetchTestruns(append = false) {
       order: order.value,
     }
     if (filter.value) params.filter = filter.value
+    if (showHidden.value) params.show = 'hidden'
     if (groupBy.value) {
       params.group_by = groupBy.value
       params.top = topN.value
@@ -167,6 +172,7 @@ async function exportCsv() {
   try {
     const params = new URLSearchParams({ format: 'csv', order: order.value })
     if (filter.value) params.set('filter', filter.value)
+    if (showHidden.value) params.set('show', 'hidden')
     if (groupBy.value) {
       params.set('group_by', groupBy.value)
       params.set('top', topN.value)
@@ -324,7 +330,7 @@ watch(project, (p, old) => {
 })
 
 watch(
-  () => [project.value, filter.value, order.value, groupBy.value, topN.value],
+  () => [project.value, filter.value, order.value, groupBy.value, topN.value, showHidden.value],
   () => {
     void fetchTestruns()
   },
@@ -395,6 +401,17 @@ onBeforeUnmount(() => loadSeq++)
               :size="13"
             />
             <span class="tor-sr">Refresh testruns</span>
+          </button>
+          <button
+            class="live-pill"
+            :class="{ on: showHidden }"
+            type="button"
+            :aria-pressed="showHidden"
+            title="Hidden runs stay out of every list and statistic; maintainers can list them here to unhide or inspect (the server role-gates the view)"
+            data-testid="show-hidden"
+            @click="setShowHidden(!showHidden)"
+          >
+            {{ showHidden ? 'Showing hidden' : 'Show hidden' }}
           </button>
         </div>
         <span

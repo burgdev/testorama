@@ -11,11 +11,24 @@ export interface Counts {
   unknown: number
   total: number
   flaky: number
+  /** server-sent quality metrics (the verdict derivation inputs) */
+  knownFails?: number
+  newFails?: number
 }
 
 export type Verdict = 'failed' | 'broken' | 'unknown' | 'passed' | 'skipped'
 export type Status = Verdict
 export type Lifecycle = 'live' | 'finished' | 'closed'
+
+/** Hidden-state block every entity carries (add-deletion-hiding):
+ *  hidden is always present; the rest ride only on hidden rows. */
+export interface HiddenState {
+  hidden: boolean
+  hiddenBy?: string
+  hiddenAt?: number
+  hiddenReason?: string
+  purge?: boolean
+}
 
 export interface TestRunItem {
   id: string
@@ -31,6 +44,12 @@ export interface TestRunItem {
   finishedAt?: number
   counters: Counts
   resultSeq: number
+  hidden?: HiddenState
+  /** flattened flag-block fields as the API ships them */
+  hiddenBy?: string
+  hiddenAt?: number
+  hiddenReason?: string
+  purge?: boolean
 }
 
 export interface TestRunGroup {
@@ -48,6 +67,11 @@ export interface TestRunDetail extends TestRunItem {
 export interface ResultItem {
   id: string
   caseId: string
+  hidden?: boolean
+  hiddenBy?: string
+  hiddenAt?: number
+  hiddenReason?: string
+  purge?: boolean
   stableKey: string
   status: Status
   name?: string
@@ -347,6 +371,13 @@ export interface CaseItem {
   muted: boolean
   durationP50?: number
   durationP95?: number
+  /** removed-tests facet (add-deletion-hiding): not seen within the project's stale_after_days window */
+  stale?: boolean
+  hidden?: boolean
+  hiddenBy?: string
+  hiddenAt?: number
+  hiddenReason?: string
+  purge?: boolean
 }
 
 /** GET /api/v1/projects/{p}/testcases/{c}/results items (history timeline) */

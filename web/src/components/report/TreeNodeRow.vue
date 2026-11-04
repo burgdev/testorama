@@ -13,7 +13,7 @@
  */
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
-import { TreeItemIcon } from '@allurereport/web-components/core'
+import { TreeItemIcon, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import TorIcon from '@/components/TorIcon.vue'
 import type { TreeNode } from '@/api/types'
 
@@ -116,7 +116,7 @@ const duration = computed(() => {
       class="chev-spacer"
     />
 
-    <!-- status icon: LEAVES only (the design system's TreeItemIcon) -->
+    <!-- status icon + markers: LEAVES only (Allure's exact anatomy) -->
     <span
       v-if="isLeaf"
       class="sicon"
@@ -124,6 +124,17 @@ const duration = computed(() => {
       <PreactIsland
         :comp="TreeItemIcon"
         :island-props="{ status: node.result?.status || 'unknown' }"
+      />
+    </span>
+    <!-- flaky marker (Allure's lineArrowsRefreshCcw1) -->
+    <span
+      v-if="isLeaf && node.result?.flaky"
+      class="leaf-marker flaky"
+      title="Flaky (retries disagreed)"
+    >
+      <PreactIsland
+        :comp="SvgIcon"
+        :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
       />
     </span>
 
@@ -180,6 +191,7 @@ const duration = computed(() => {
       v-if="cap && cap.loaded < cap.total"
       class="load-more-row"
       :style="{ paddingLeft: `${(props.depth + 1) * 30 + 8}px` }"
+      :data-testid="`tree-node-cap-${props.depth}`"
     >
       <button
         class="load-more-btn"
@@ -209,13 +221,13 @@ const duration = computed(() => {
   background: var(--color-row-bg-hover);
 }
 .trow.selected {
-  background: var(--color-row-bg-selected, rgba(255, 255, 255, 0.06));
-}
-:root[data-theme='dark'] .trow.selected {
-  background: rgba(255, 255, 255, 0.08);
+  /* BOLD selection (impeccable: full-width tinted bg, NOT a side-stripe) */
+  background: var(--color-nav-item-bg-active);
+  box-shadow: inset 0 0 0 1px var(--color-accent-border);
 }
 .trow:focus-visible {
   box-shadow: inset 0 0 0 2px var(--color-focus-ring);
+  outline: none;
 }
 
 /* chevron: 10px, rotates 90° when expanded */
@@ -341,4 +353,19 @@ const duration = computed(() => {
 }
 .load-more-btn:hover {
   text-decoration: underline;
+}
+
+/* flaky/new markers in tree leaf rows (Allure parity) */
+.leaf-marker {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-left: -2px;
+  color: var(--color-text-muted);
+}
+.leaf-marker.flaky {
+  color: var(--color-status-broken-text);
+}
+.leaf-marker :deep(svg) {
+  display: inline-flex;
 }

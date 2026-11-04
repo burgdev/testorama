@@ -14,6 +14,7 @@ import { api } from '@/api/client'
 import type { TestRunDetail, ListEnvelope, ReportStatus, ResultItem } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import { canonicalReportUrl } from '@/lib/reportUrls'
+import { useToastStore } from '@/stores/toast'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
@@ -21,6 +22,8 @@ import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { PreactIsland } from '@/lib/preactIsland'
 
 // lazy per D3: the viewer components (dialog + pane) chunk separately —
 // the main bundle never grows by the report surfaces
@@ -33,6 +36,7 @@ const ReportDialog = defineAsyncComponent(
 
 const route = useRoute()
 const router = useRouter()
+const toast = useToastStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const testrunId = computed(() => (route.params.testrunId as string) ?? '')
@@ -94,7 +98,12 @@ async function fetchDetail() {
   loading.value = true
   error.value = null
   try {
-    const env = await api<{ data: TestRunDetail }>(`/api/v1/projects/${project.value}/testruns/${testrunId.value}`)
+    // A HIDDEN run loads only under the maintainer view (?show=hidden —
+    // the server role-gates it); the deep link from the hidden-runs
+    // toggle carries it, and the hide/unhide actions preserve it.
+    const params: Record<string, string | number | undefined> = {}
+    if ((route.query.show as string) === 'hidden') params.show = 'hidden'
+    const env = await api<{ data: TestRunDetail }>(`/api/v1/projects/${project.value}/testruns/${testrunId.value}`, { params })
     if (mySeq !== seq) return
     testrun.value = env.data
   } catch (err) {
@@ -102,6 +111,49 @@ async function fetchDetail() {
     error.value = err as Error
   } finally {
     if (mySeq === seq) loading.value = false
+  }
+}
+
+// --- hide / unhide / delete (add-deletion-hiding) --------------------------
+const hideBusy = ref(false)
+
+// hideResult flips ONE result (Option A over the wire: the run's stored
+// counters re-derive; the badge flips in place after refetch).
+async function hideResult(r: ResultItem) {
+  hideBusy.value = true
+  try {
+    await api(`/api/v1/projects/${project.value}/testruns/${testrunId.value}/results/${r.id}/${r.hidden ? 'unhide' : 'hide'}`, {
+      method: 'POST',
+      body: { reason: r.hidden ? 'unhidden from the run view' : 'hidden from the run view' },
+    })
+    toast.success(r.hidden ? 'Result unhidden — counters re-derived' : 'Result hidden — counters re-derived')
+    await Promise.all([fetchDetail(), fetchResults()])
+  } catch (err) {
+    toast.error(((err as Error).message) || 'the action failed')
+  } finally {
+    hideBusy.value = false
+  }
+}
+
+async function hideRun(hidden: boolean, purge = false) {
+  if (!testrun.value) return
+  if (purge && !window.confirm(
+    'Delete this test run? It is hidden immediately; the retention GC removes its raw data and rows after the grace window. You can unhide before then to cancel.',
+  )) return
+  hideBusy.value = true
+  try {
+    await api(`/api/v1/projects/${project.value}/testruns/${testrunId.value}/${hidden ? 'hide' : 'unhide'}`, {
+      method: 'POST',
+      body: { reason: purge ? 'deleted from the run view' : 'hidden from the run view', purge },
+    })
+    toast.success(hidden ? (purge ? 'Run deleted (hidden; purge pending the GC window)' : 'Run hidden') : 'Run unhidden')
+    if (!hidden) await router.replace({ query: { ...route.query, show: undefined } })
+    await fetchDetail()
+    void fetchResults()
+  } catch (err) {
+    toast.error(((err as Error).message) || 'the action failed')
+  } finally {
+    hideBusy.value = false
   }
 }
 
@@ -114,6 +166,7 @@ async function fetchResults() {
       order: 'seq:desc',
     }
     if (statusFilter.value) params.filter = `status==${statusFilter.value}`
+    if ((route.query.show as string) === 'hidden') params.show = 'hidden'
     const env = await api<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${project.value}/testruns/${testrunId.value}/results`,
       { params },
@@ -446,6 +499,41 @@ onMounted(() => {
               v-if="testrun.finishReason"
               class="reason"
             >finished by {{ testrun.finishReason }}</span>
+            <span
+              v-if="testrun.hidden"
+              class="reason"
+              :title="`hidden by ${testrun.hiddenBy || 'unknown'}${testrun.hiddenReason ? ` — ${testrun.hiddenReason}` : ''}`"
+            >{{ testrun.purge ? 'deleted — purge pending' : 'hidden' }}</span>
+            <span
+              v-if="testrun.hidden"
+              class="head-actions"
+            >
+              <button
+                type="button"
+                class="unhide-btn"
+                :disabled="hideBusy"
+                @click="hideRun(false)"
+              >Unhide</button>
+            </span>
+            <span
+              v-else
+              class="head-actions"
+            >
+              <button
+                type="button"
+                class="hide-btn"
+                :disabled="hideBusy"
+                title="Hide this run — it exits every list, statistic, dashboard and report; maintainers can unhide it under ?show=hidden"
+                @click="hideRun(true)"
+              >Hide</button>
+              <button
+                type="button"
+                class="hide-btn danger"
+                :disabled="hideBusy"
+                title="Hide with purge intent — the retention GC removes raw and rows after the grace window"
+                @click="hideRun(true, true)"
+              >Delete</button>
+            </span>
           </div>
           <h1 class="title">
             {{ testrun.title || testrun.externalRef || testrun.id }}
@@ -649,7 +737,11 @@ onMounted(() => {
                 Clear
               </button>
             </div>
-            <div class="grouping-tabs" role="tablist" aria-label="Grouping">
+            <div
+              class="grouping-tabs"
+              role="tablist"
+              aria-label="Grouping"
+            >
               <button
                 v-for="g in GROUPING_TABS"
                 :key="g.value"
@@ -660,7 +752,9 @@ onMounted(() => {
                 :class="{ on: groupByMode === g.value }"
                 :data-testid="`grouping-${g.value}`"
                 @click="groupByMode = g.value"
-              >{{ g.label }}</button>
+              >
+                {{ g.label }}
+              </button>
             </div>
             <div
               class="status-filters"
@@ -697,7 +791,10 @@ onMounted(() => {
           </div>
 
           <!-- TREE MODE (v-if: mounts the lazy tree when toggled) -->
-          <div v-if="groupByMode !== 'flat'" class="tree-container">
+          <div
+            v-if="groupByMode !== 'flat'"
+            class="tree-container"
+          >
             <component
               :is="ResultsTree"
               :project="project"
@@ -710,6 +807,49 @@ onMounted(() => {
                 }
               }"
             />
+          </div>
+
+          <!-- counts reconciliation (work order item 5): one story -->
+          <p
+            v-if="testrun?.counters && statusFilter"
+            class="counts-recon"
+            data-testid="counts-reconciliation"
+          >
+            {{ testrun.counters.total }} total
+            <template v-if="statusFilter">
+              · {{ statusCounts[statusFilter] || 0 }} shown (filtered by {{ statusFilter }})
+            </template>
+          </p>
+
+          <!-- flaky + new markers (work order F): Allure's own icons -->
+          <div
+            v-if="testrun?.counters?.flaky || testrun?.counters?.newFails"
+            class="marker-row"
+          >
+            <span
+              v-if="testrun?.counters?.flaky"
+              class="marker-chip"
+              title="Flaky results (retries disagreed)"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+              />
+              <span class="tor-nums">{{ testrun.counters.flaky }}</span>
+              flaky
+            </span>
+            <span
+              v-if="testrun?.counters?.newFails"
+              class="marker-chip new"
+              title="New failures (no open-defect link)"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineAlertsNew, size: 'xs' }"
+              />
+              <span class="tor-nums">{{ testrun.counters.newFails }}</span>
+              new
+            </span>
           </div>
 
           <!-- FLAT MODE: hide via CSS class on the section, NOT a wrapper -->
@@ -819,6 +959,19 @@ onMounted(() => {
                       class="badge old"
                       title="Superseded by a later retry"
                     >latest: no</span>
+                    <span
+                      v-if="r.hidden"
+                      class="badge old"
+                      :title="`hidden by ${r.hiddenBy || 'unknown'}${r.hiddenReason ? ` — ${r.hiddenReason}` : ''}`"
+                    >{{ r.purge ? 'deleted†' : 'hidden' }}</span>
+                    <button
+                      type="button"
+                      class="badge hide-act"
+                      :title="r.hidden ? 'Unhide this result (the run\u2019s counters re-derive back)' : 'Hide this result — the run\u2019s stored counters re-derive (the audited exception to the frozen snapshot)'"
+                      @click.stop="hideResult(r)"
+                    >
+                      {{ r.hidden ? 'unhide' : 'hide' }}
+                    </button>
                   </td>
                 </tr>
               </tbody>
@@ -977,10 +1130,10 @@ onMounted(() => {
   gap: var(--tor-space-4);
 }
 .crumbs {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--tor-space-2);
-  font-size: var(--tor-text-sm);
+  gap: 6px;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .back {
@@ -1022,6 +1175,31 @@ onMounted(() => {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
 }
+.head-actions {
+  margin-left: 12px;
+  display: inline-flex;
+  gap: 6px;
+}
+.head-actions button {
+  font-size: var(--tor-text-sm);
+  border-radius: var(--tor-radius-control);
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-secondary);
+  padding: 1px 10px;
+  cursor: pointer;
+}
+.head-actions button:hover {
+  color: var(--color-text-primary);
+}
+.head-actions button.danger {
+  border-color: var(--color-status-failed-border);
+  color: var(--color-status-failed-text);
+}
+.hide-act {
+  cursor: pointer;
+  background: transparent;
+}
 .title {
   margin: 0;
   font-size: 24px;
@@ -1043,10 +1221,17 @@ onMounted(() => {
   font-size: var(--tor-text-sm);
 }
 .head-counters {
+  flex: none;
   padding-top: var(--tor-space-2);
 }
 
 .report-card {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  padding: 0;
+  border: none;
+  background: none;
   display: flex;
   align-items: center;
   gap: var(--tor-space-3);
@@ -1592,4 +1777,36 @@ tr.open .rname-main {
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
   padding: var(--tor-space-2) 0;
+}
+
+/* flaky + new markers (work order F): Allure's own icon style */
+.marker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+  background: var(--color-control-bg);
+}
+.marker-chip.new {
+  color: var(--color-status-failed-text);
+  border-color: var(--color-status-failed-border, var(--color-border-default));
+  background: var(--color-status-failed-bg-subtle, var(--color-control-bg));
+}
+.marker-chip :deep(.preact-island),
+.marker-chip :deep(svg) {
+  display: inline-flex;
+}
+
+/* counts reconciliation: one honest story */
+.counts-recon {
+  margin: 0;
+  padding: 0 var(--tor-space-2);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }

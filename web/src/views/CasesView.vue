@@ -28,6 +28,20 @@ const total = ref(0)
 const loading = ref(false)
 const error = ref<Error | null>(null)
 const showMutedOnly = ref(false)
+/** ?show=hidden — the maintainer's hidden-cases view (server role-gated). */
+const showHidden = computed(() => (route.query.show as string) === 'hidden')
+const setShowHidden = (v: boolean) => {
+  const q: Record<string, string> = {}
+  for (const [k, v2] of Object.entries(route.query)) {
+    if (v2 !== undefined && v2 !== '') q[k] = String(v2)
+  }
+  if (v) q.show = 'hidden'
+  else delete q.show
+  router.replace({ query: q })
+}
+/** The removed-tests window from the list envelope ("not seen in N days"). */
+const staleDays = ref(30)
+const staleCount = computed(() => cases.value.filter((c) => c.stale).length)
 let seq = 0
 
 async function fetchCases() {
@@ -35,12 +49,17 @@ async function fetchCases() {
   loading.value = true
   error.value = null
   try {
+    const params: Record<string, string | number | undefined> = { limit: 50, order: order.value }
+    if (filter.value) params.filter = filter.value
+    if (showHidden.value) params.show = 'hidden'
     const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/testcases`, {
-      params: { limit: 50, order: order.value, ...(filter.value ? { filter: filter.value } : {}) },
+      params,
     })
     if (mySeq !== seq) return
     cases.value = env.data
     total.value = env.page?.total ?? env.data.length
+    // The removed-tests window rides the envelope (0 = facet off).
+    staleDays.value = (env.page as { stale_after_days?: number } | undefined)?.stale_after_days ?? 30
   } catch (err) {
     if (mySeq !== seq) return
     error.value = err as Error
@@ -50,7 +69,7 @@ async function fetchCases() {
 }
 
 watch(
-  () => [project.value, filter.value, order.value],
+  () => [project.value, filter.value, order.value, showHidden.value],
   () => void fetchCases(),
   { immediate: true },
 )
@@ -111,9 +130,25 @@ function clearFilter() {
         >
           {{ total.toLocaleString() }} case{{ total === 1 ? '' : 's' }}<template v-if="mutedCount">
             · {{ mutedCount.toLocaleString() }} muted
+          </template><template v-if="staleCount">
+            · {{ staleCount.toLocaleString() }} not seen in {{ staleDays }}d
           </template>
         </p>
       </div>
+      <button
+        class="muted-toggle"
+        :class="{ on: showHidden }"
+        type="button"
+        :aria-pressed="showHidden"
+        title="Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)"
+        @click="setShowHidden(!showHidden)"
+      >
+        <TorIcon
+          name="eye"
+          :size="13"
+        />
+        {{ showHidden ? 'showing hidden' : 'show hidden' }}
+      </button>
       <button
         class="muted-toggle"
         :class="{ on: showMutedOnly }"
@@ -233,6 +268,16 @@ function clearFilter() {
                 class="badge muted"
                 title="An active mute suppresses this case's failures"
               >muted</span>
+              <span
+                v-if="c.stale"
+                class="badge stale"
+                :title="`Not seen in a run within the project's stale window (${staleDays} days) — possibly removed from the suite`"
+              >not seen in {{ staleDays }}d</span>
+              <span
+                v-if="c.hidden"
+                class="badge muted"
+                :title="`hidden by ${c.hiddenBy || 'unknown'}${c.hiddenReason ? ` — ${c.hiddenReason}` : ''}`"
+              >{{ c.purge ? 'deleted†' : 'hidden' }}</span>
             </td>
             <td class="tor-nums clast">
               {{ relTime(c.lastSeen) }}
@@ -404,5 +449,10 @@ function clearFilter() {
 .badge.muted {
   color: var(--color-text-muted);
   background: var(--color-control-bg-hover);
+}
+.badge.stale {
+  color: var(--color-status-failed-text);
+  background: var(--color-control-bg-hover);
+  border: 1px dashed var(--color-status-failed-border);
 }
 </style>

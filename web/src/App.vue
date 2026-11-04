@@ -107,6 +107,7 @@ function isActive(name?: string): boolean {
   if (route.name === name) return true
   if (name === 'testruns') return route.name === 'testrun-detail'
   if (name === 'cases') return route.name === 'case-detail'
+  if (name === 'dashboards') return route.name === 'board'
   return false
 }
 

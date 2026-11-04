@@ -152,7 +152,7 @@ function open(d: Dashboard) {
       <h2>No dashboards yet</h2>
       <p class="empty-hint">
         Start from a default template — it creates <strong>your personal
-        copy</strong> you can rearrange freely.
+          copy</strong> you can rearrange freely.
       </p>
       <div class="tpl-grid">
         <button

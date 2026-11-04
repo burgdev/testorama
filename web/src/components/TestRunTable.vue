@@ -270,7 +270,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
             <div class="refstack">
               <RouterLink
                 class="tor-mono ref"
-                :to="{ name: 'testrun-detail', params: { project: project, testrunId: l.id } }"
+                :to="{ name: 'testrun-detail', params: { project: project, testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
                 :title="`${testrunRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
                 @click.stop
               >{{ testrunRef(l) }}</RouterLink>
@@ -298,6 +298,11 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
               class="lifecycle-flag"
               title="lifecycle says live but an end time is recorded — data inconsistency"
             >ended?</span>
+            <span
+              v-if="l.hidden"
+              class="lifecycle-flag hidden-flag"
+              :title="`hidden by ${l.hiddenBy || 'unknown'}${l.hiddenReason ? ` — ${l.hiddenReason}` : ''}${l.purge ? ' — purge pending (GC after the grace window)' : ''}`"
+            >{{ l.purge ? 'deleted†' : 'hidden' }}</span>
           </td>
           <td class="muted tor-nums">
             {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
@@ -451,6 +456,10 @@ tbody tr:last-child td {
   border-radius: var(--tor-radius-control);
   font-size: 11px;
   color: var(--color-status-failed-text);
+}
+.hidden-flag {
+  border-color: var(--color-border, currentColor);
+  color: var(--color-text-secondary);
   cursor: help;
 }
 .num {

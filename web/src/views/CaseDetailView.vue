@@ -61,8 +61,10 @@ async function loadAll() {
     // the case is (was a last_seen-ordered 200-row scan, which a deep link
     // to an old case could fall off the end of, losing the badges)
     try {
+      // show=hidden lets a maintainer open a HIDDEN case's view (the
+      // server role-gates the flag; everyone else gets the ordinary view).
       const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/testcases`, {
-        params: { filter: `id==${caseId.value}`, limit: 1 },
+        params: { filter: `id==${caseId.value}`, limit: 1, show: 'hidden' },
       })
       if (mySeq !== seq) return
       detail.value = env.data[0] ?? null
@@ -83,6 +85,28 @@ watch(
   { immediate: true },
 )
 onBeforeUnmount(() => seq++)
+
+// --- hide / unhide / delete (add-deletion-hiding; editor+ server-side) ---
+const hideBusy = ref(false)
+
+async function hideCase(hidden: boolean, purge = false) {
+  if (purge && !window.confirm(
+    'Delete this test case? It is hidden immediately; once its results have expired through retention, the GC removes the case row. Unhide before then to cancel.',
+  )) return
+  hideBusy.value = true
+  try {
+    await api(`/api/v1/projects/${project.value}/testcases/${caseId.value}/${hidden ? 'hide' : 'unhide'}`, {
+      method: 'POST',
+      body: { reason: purge ? 'deleted from the case view' : 'hidden from the case view', purge },
+    })
+    toast.success(hidden ? (purge ? 'Case deleted (hidden; purge pending)' : 'Case hidden — a new ingest resurrects it') : 'Case unhidden')
+    await loadAll()
+  } catch (err) {
+    toast.error(((err as Error).message) || 'the action failed')
+  } finally {
+    hideBusy.value = false
+  }
+}
 
 // --- triage: mute / unmute this case (add-ui-complete P3 surface) -----------
 const activeMute = computed(
@@ -216,6 +240,44 @@ function setTab(t: CaseTab) {
           <h1 class="title">
             {{ detail?.name || detail?.fullName || caseId }}
           </h1>
+          <p
+            v-if="detail?.hidden"
+            class="meta"
+            :title="`hidden by ${detail.hiddenBy || 'unknown'}${detail.hiddenReason ? ` — ${detail.hiddenReason}` : ''}`"
+          >
+            {{ detail.purge ? 'deleted — purge pending' : 'hidden — a new ingest resurrects it' }}
+            <button
+              type="button"
+              class="case-hide-btn"
+              :disabled="hideBusy"
+              @click="hideCase(false)"
+            >
+              Unhide
+            </button>
+          </p>
+          <p
+            v-else-if="detail"
+            class="meta"
+          >
+            <button
+              type="button"
+              class="case-hide-btn"
+              :disabled="hideBusy"
+              title="Hide this case — it exits the cases list and its stats; a NEW ingest resurrects it automatically"
+              @click="hideCase(true)"
+            >
+              Hide
+            </button>
+            <button
+              type="button"
+              class="case-hide-btn danger"
+              :disabled="hideBusy"
+              title="Hide with purge intent — the GC removes the case row once its results have expired"
+              @click="hideCase(true, true)"
+            >
+              Delete
+            </button>
+          </p>
           <p class="meta tor-mono">
             {{ detail?.fullName || detail?.stableKey || caseId }}
           </p>

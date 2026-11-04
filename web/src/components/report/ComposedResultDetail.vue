@@ -898,10 +898,12 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :title="expandedTags ? 'Show fewer' : `+${hiddenTagCount} more`"
             data-testid="tags-more"
             @click="expandedTags = !expandedTags"
-          >{{ expandedTags ? '−' : `+${hiddenTagCount}` }}</button>
+          >
+            {{ expandedTags ? '−' : `+${hiddenTagCount}` }}
+          </button>
         </div>
 
-<!-- parameters + labels: collapsible key-value sections -->
+        <!-- parameters + labels: collapsible key-value sections -->
         <MetadataSection
           v-if="paramRows.length"
           title="Parameters"

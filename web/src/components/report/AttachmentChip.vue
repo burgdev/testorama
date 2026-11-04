@@ -28,6 +28,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { VChart } from '@/lib/echartsCore'
 import { allureIcons, IconButton, SvgIcon } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
+import { MarkdownPreview } from '@allurereport/web-components'
 import { humanBytes } from '@/lib/format'
 const props = withDefaults(
   defineProps<{
@@ -43,7 +44,7 @@ const props = withDefaults(
 const href = computed(() => attachmentUrl(props.testrunId, props.resultId, props.link.id))
 const name = computed(() => props.link.name || props.link.originalFileName || 'attachment')
 
-type Kind = 'image' | 'video' | 'csv' | 'html' | 'text' | 'echarts' | 'download' | 'missed'
+type Kind = 'image' | 'video' | 'csv' | 'html' | 'text' | 'markdown' | 'echarts' | 'download' | 'missed'
 const MIME_RE = /^([a-z0-9.+-]+)\/([a-z0-9.+-]+)$/i
 
 /**
@@ -74,6 +75,7 @@ function classify(ct: string, fileName: string): Kind {
   // code-only.
   if (m === 'text/csv' || m === 'text/tab-separated-values') return 'csv'
   if (m === 'text/html') return 'html'
+  if (m === 'text/markdown') return 'markdown'
   // echarts: explicit content-type OR .echarts.json extension
   if (ATTACHMENT_ECHARTS_MIMES.has(m)) return 'echarts'
   if (/\.echarts\.json$/i.test(fileName)) return 'echarts'
@@ -87,6 +89,7 @@ function classify(ct: string, fileName: string): Kind {
   if (!m || !MIME_RE.test(m)) {
     if (/\.(csv|tsv)$/i.test(fileName)) return 'csv'
     if (/\.x?html?$/i.test(fileName)) return 'html'
+    if (/\.ma?rkd?o?w?n$/i.test(fileName)) return 'markdown'
     if (/\.(txt|log|json|xml|yaml|yml|md|env|ini|cfg|conf)$/i.test(fileName)) return 'text'
     // image/video extensions without a declared MIME
     if (/\.(png|jpe?g|gif|webp|bmp|svg|tiff?)$/i.test(fileName)) return 'image'
@@ -106,7 +109,7 @@ let seq = 0
 /** rendered-view vs source for the kinds that HAVE a rendered view
  * (user round 7: the source button only exists when there's a source —
  * csv table / html preview / md render); default = the rendered view */
-const RENDERED_KINDS = new Set(['csv', 'html', 'echarts'])
+const RENDERED_KINDS = new Set(['csv', 'html', 'echarts', 'markdown'])
 const sourceMode = ref(false)
 
 /** CSV → rows for the table view (RFC-4180-ish: quotes, doubled quotes;
@@ -205,17 +208,23 @@ async function loadText() {
     const blob = await apiBlob(href.value)
     if (mySeq !== seq) return
     text.value = await blob.text()
-    // echarts shape-probe: a bare application/json with a series array +
-    // any chart marker reclassifies as echarts (the zero-ceremony path:
-    // adapters just save a JSON definition)
-    if (kind.value === 'text') {
+    // echarts loading (two paths):
+    // 1. kind='echarts': the MIME declared it (vnd.echarts+json) — parse
+    //    and set the option unconditionally (the render needs it)
+    // 2. kind='text': the shape-probe (bare application/json with a series
+    //    array + axis/legend/dataset marker) — the zero-ceremony upgrade
+    if (kind.value === 'echarts' || kind.value === 'text') {
       try {
         const json = JSON.parse(text.value)
-        if (looksLikeEchartsOption(json)) {
+        if (kind.value === 'echarts' || looksLikeEchartsOption(json)) {
           echartsOption.value = json
         }
-      } catch {
-        // malformed JSON stays text
+      } catch (parseErr) {
+        if (kind.value === 'echarts') {
+          // declared echarts but malformed JSON: honest error, never silent hang
+          echartsError.value = `Invalid JSON in echarts attachment: ${(parseErr as Error).message}`
+        }
+        // kind='text': malformed JSON stays text
       }
     }
   } catch (err) {
@@ -260,7 +269,7 @@ const echartsError = ref('')
 
 function toggle() {
   open.value = !open.value
-  if (open.value && ['text', 'csv', 'html'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
+  if (open.value && ['text', 'csv', 'html', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
   // HTML: also fetch the object URL for the iframe src (progressive paint)
   if (open.value && kind.value === 'html' && !objectUrl.value && !textError.value) void loadObjectUrl()
   if (open.value && (kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) {
@@ -281,6 +290,7 @@ const showSyntaxToggle = computed(() => {
   if (kind.value === 'html' && sourceMode.value) return true // markup
   if (kind.value === 'csv' && sourceMode.value) return true // csv source
   if (effectiveKind.value === 'echarts' && sourceMode.value) return true // json source
+  if (kind.value === 'markdown' && sourceMode.value) return true // md source
   return false
 })
 
@@ -294,7 +304,7 @@ function openFullscreen() {
   // BUG FIX: HTML kind also needs loadText (was text-only — the fullscreen
   // appeared after collapse-reopen because the INLINE toggle had already
   // loaded it; opening fullscreen FIRST showed nothing)
-  if (['text', 'html', 'csv'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
+  if (['text', 'html', 'csv', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
   if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) void loadObjectUrl()
   // HTML fullscreen renders via object-URL iframe (progressive paint on
   // multi-MB docs — srcdoc re-serializes the entire string attribute)
@@ -362,6 +372,7 @@ const prismLang = computed(() => {
   // html raw mode should highlight as markup)
   if (kind.value !== 'text' && !(kind.value === 'html' && sourceMode.value) && !(effectiveKind.value === 'echarts' && sourceMode.value)) return ''
   if (effectiveKind.value === 'echarts' && sourceMode.value) return 'json'
+  if (kind.value === 'markdown' && sourceMode.value) return 'markdown'
   if (kind.value === 'html') return 'markup'
   const name = props.link.name || props.link.originalFileName || ''
   const ext = (props.link.ext || '').replace('.', '').toLowerCase()
@@ -776,17 +787,37 @@ function prettyHtml(src: string): string {
       />
     </div>
     <div
-      v-else-if="open && effectiveKind === 'echarts' && themedEchartsOption && !sourceMode"
+      v-else-if="open && effectiveKind === 'echarts' && !sourceMode"
       class="att-preview att-preview-echarts"
       data-testid="att-preview-echarts"
     >
+      <!-- PROPER STATES (work order): never a silent stuck loading -->
       <p
         v-if="echartsError"
         class="att-text-err"
         role="alert"
+        data-testid="echarts-error"
       >
         {{ echartsError }}
       </p>
+      <div
+        v-else-if="!themedEchartsOption"
+        class="att-echarts-loading"
+        data-testid="echarts-loading"
+      >
+        <span
+          class="tor-live-dot"
+          aria-hidden="true"
+        />
+        <span>Rendering chart…</span>
+      </div>
+      <div
+        v-else-if="!themedEchartsOption.series && !themedEchartsOption.xAxis && !themedEchartsOption.yAxis"
+        class="att-echarts-empty"
+        data-testid="echarts-empty"
+      >
+        <p>No chart data in this attachment</p>
+      </div>
       <VChart
         v-else
         :option="themedEchartsOption"
@@ -794,6 +825,35 @@ function prettyHtml(src: string): string {
         class="att-echarts-frame"
         @error="echartsError = 'Invalid chart option'"
       />
+    </div>
+    <div
+      v-else-if="open && kind === 'markdown' && !sourceMode"
+      class="att-preview att-preview-md"
+      data-testid="att-preview-md"
+    >
+      <div
+        v-if="!text && !textError"
+        class="att-echarts-loading"
+      >
+        <span
+          class="tor-live-dot"
+          aria-hidden="true"
+        />
+        <span>Loading…</span>
+      </div>
+      <p
+        v-else-if="textError"
+        class="att-text-err"
+        role="alert"
+      >
+        {{ textError }}
+      </p>
+      <template v-else>
+        <PreactIsland
+          :comp="MarkdownPreview"
+          :island-props="{ attachment: { text: text } }"
+        />
+      </template>
     </div>
     <div
       v-else-if="open && (kind === 'text' || sourceMode)"
@@ -1310,4 +1370,33 @@ function prettyHtml(src: string): string {
   height: 100%;
   display: flex;
   flex-direction: column;
+}
+
+/* markdown attachment preview */
+.att-preview-md {
+  max-height: 400px;
+  overflow-y: auto;
+  padding: var(--tor-space-2) var(--tor-space-3);
+}
+
+/* echarts + markdown loading/empty states */
+.att-echarts-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 120px;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+.att-echarts-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  color: var(--color-text-muted);
+}
+.att-echarts-empty p {
+  margin: 0;
+  font-size: var(--tor-text-sm);
 }

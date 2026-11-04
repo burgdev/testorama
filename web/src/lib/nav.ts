@@ -21,7 +21,8 @@ export interface NavItem {
  *  their section LIST (the stale testrunId/caseId is not the new
  *  project's). Section routes pass through unchanged. */
 /** project-scoped dashboards (M5): the detail-map sends dashboard → its
- *  section list */
+ *  section list; the nav carries the section after Defects — the M5
+ *  builder shipped unreachable (no nav entry): this restores reachability */
 const DASH_SECTIONS: Record<string, string> = { board: 'dashboards' }
 
 const DETAIL_SECTIONS: Record<string, string> = {
@@ -44,5 +45,6 @@ export const NAV_ITEMS: NavItem[] = [
   { name: 'testruns', label: 'Test runs', icon: 'play' },
   { name: 'cases', label: 'Test cases', icon: 'layers' },
   { name: 'defects', label: 'Defects', icon: 'shield' },
+  { name: 'dashboards', label: 'Dashboards', icon: 'projects' },
 ]
 

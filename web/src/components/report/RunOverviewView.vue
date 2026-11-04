@@ -220,7 +220,9 @@ const durationText = computed(() => {
               :key="k"
               class="prop"
             >
-              <dt class="tor-mono">{{ k.replace(/^env\.|^environment\./, '') }}</dt>
+              <dt class="tor-mono">
+                {{ k.replace(/^env\.|^environment\./, '') }}
+              </dt>
               <dd>{{ v }}</dd>
             </div>
           </dl>
@@ -246,7 +248,9 @@ const durationText = computed(() => {
               :key="k"
               class="prop"
             >
-              <dt class="tor-mono">{{ k }}</dt>
+              <dt class="tor-mono">
+                {{ k }}
+              </dt>
               <dd>{{ v }}</dd>
             </div>
           </dl>

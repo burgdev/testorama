@@ -12,6 +12,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -63,6 +64,7 @@ afterEach(() => {
 
 describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     apiMock.mockReset()
     apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined> }) => {
       const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
@@ -130,6 +132,7 @@ describe('TestRunDetailView — two-row compare selection in the results list', 
     ({ ...result, id, name, fullName: name, status })
 
   beforeEach(() => {
+    setActivePinia(createPinia())
     apiMock.mockReset()
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
