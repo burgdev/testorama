@@ -1,8 +1,10 @@
 /**
- * SettingsView tab shell spec (M1): the three-plane surface — tabs
- * Project · User · Admin deep-link via ?tab=, switching swaps the plane
- * component (each plane's data specs live in their own files), and the
- * About footer stays plane-independent.
+ * SettingsView IA spec (add-settings-ux P2 — the GitHub-model rework):
+ * the LEFT settings navbar groups sections by plane (project > user >
+ * global — a LIST, space slots in without redesign), ?section=
+ * deep-links, the legacy ?tab= redirects, placeholders render honest
+ * "soon" cards (no dead links), and the project selector rides the
+ * project-plane sections.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -19,7 +21,7 @@ const routeQuery: Record<string, string> = {}
 const replaceMock = vi.fn()
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: {}, query: routeQuery }),
-  useRouter: () => ({ replace: replaceMock, push: vi.fn(), resolve: vi.fn() }),
+  useRouter: () => ({ replace: replaceMock, push: vi.fn(), resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
 }))
 
 vi.mock('@/composables/useTheme', async () => {
@@ -34,7 +36,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   for (const k of Object.keys(routeQuery)) delete routeQuery[k]
   apiMock.mockImplementation((path: string) => {
-    if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [] })
+    if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [{ id: 'demo', createdAt: 1, testruns: 1 }] })
     if (path === '/api/v1/status') return Promise.resolve({ data: { version: 'v1.2.3' } })
     return Promise.resolve({ data: [] })
   })
@@ -49,57 +51,70 @@ async function mountView() {
   return w
 }
 
-describe('SettingsView — three-plane tab shell', () => {
-  it('renders the three plane tabs with Project active by default', async () => {
+describe('SettingsView — the GitHub-model section IA', () => {
+  it('renders the left nav grouped by plane with all nine headings', async () => {
     const w = await mountView()
-    const tabs = w.findAll('[role="tab"]')
-    expect(tabs.map((t) => t.text())).toEqual(['Project', 'User', 'Admin'])
-    expect(tabs[0].attributes('aria-selected')).toBe('true')
-    expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(true)
+    const groups = w.findAll('.nav-group').map((g) => g.text().replace(/no project|demo/, '').trim())
+    expect(groups).toEqual(['Project', 'User', 'Global'])
+    const labels = w.findAll('.nav-item-label').map((l) => l.text())
+    expect(labels).toEqual([
+      'General', 'Labels and properties', 'Filters', 'Requirements',
+      'My preferences', 'My tokens',
+      'Runtime settings', 'Integrations', 'Members', 'Notifications', 'Gates', 'Danger zone',
+    ])
+    // the growth sections carry an honest soon-chip, no dead links
+    const soon = w.findAll('.nav-soon')
+    expect(soon.length).toBe(4)
+    expect(w.find('a[href*="admin"]').exists()).toBe(false)
   })
 
-  it('deep-links via ?tab=admin', async () => {
+  it('General (default) shows the project selector + the general sections', async () => {
+    const w = await mountView()
+    expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(true)
+    expect(w.text()).toContain('Project defaults')
+    expect(w.text()).toContain('Report defaults')
+    expect(w.text()).toContain('Metrics extraction')
+  })
+
+  it('?section=labels deep-links and switches the pane', async () => {
+    routeQuery.section = 'labels'
+    const w = await mountView()
+    expect(w.find('[data-testid="settings-nav-labels"]').attributes('aria-current')).toBe('page')
+    expect(w.text()).toContain('Label kinds')
+    expect(w.text()).not.toContain('Project defaults')
+  })
+
+  it('the legacy ?tab= redirects to a representative section', async () => {
     routeQuery.tab = 'admin'
     const w = await mountView()
-    const adminTab = w.findAll('[role="tab"]')[2]
-    expect(adminTab.attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-testid="settings-nav-runtime"]').attributes('aria-current')).toBe('page')
     expect(w.text()).toContain('Runtime settings')
-    expect(w.text()).toContain('Template variables')
   })
 
-  it('switching to User renders the user plane (prefs + tokens) and syncs ?tab=', async () => {
+  it('user sections render without the project selector', async () => {
+    routeQuery.section = 'preferences'
     const w = await mountView()
-    await w.findAll('[role="tab"]')[1].trigger('click')
-    await flushPromises()
     expect(w.text()).toContain('My preferences')
-    expect(w.text()).toContain('My tokens')
-    expect(w.text()).toContain('Appearance')
-    // user is not the default → the tab lands in the query
-    expect(replaceMock).toHaveBeenCalled()
-    const lastCall = replaceMock.mock.calls[replaceMock.mock.calls.length - 1][0]
-    expect(lastCall.query.tab).toBe('user')
+    expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(false)
   })
 
-  it('keeps ?project= when the Project tab rewrites ?tab (arriving from a project keeps context)', async () => {
-    routeQuery.project = 'alpha'
+  it('placeholder sections render their honest soon-card', async () => {
+    routeQuery.section = 'members'
     const w = await mountView()
-    await w.findAll('[role="tab"]')[1].trigger('click')
-    const lastCall = replaceMock.mock.calls[replaceMock.mock.calls.length - 1][0]
-    expect(lastCall.query.project).toBe('alpha')
-    expect(lastCall.query.tab).toBe('user')
+    expect(w.find('[data-testid="settings-soon-members"]').exists()).toBe(true)
+    expect(w.text()).toContain('users & groups land with the admin milestone')
   })
 
-  it('the About footer shows the server version independent of the tab', async () => {
+  it('section switches write ?section= to the URL', async () => {
     const w = await mountView()
-    expect(w.text()).toContain('v1.2.3')
-    await w.findAll('[role="tab"]')[2].trigger('click')
+    await w.find('[data-testid="settings-nav-filters"]').trigger('click')
     await flushPromises()
-    expect(w.text()).toContain('v1.2.3')
-  })
-
-  it('an invalid ?tab falls back to Project', async () => {
-    routeQuery.tab = 'nonsense'
-    const w = await mountView()
-    expect(w.findAll('[role="tab"]')[0].attributes('aria-selected')).toBe('true')
+    const lastCall = replaceMock.mock.calls[replaceMock.mock.calls.length - 1][0]
+    expect(lastCall.query.section).toBe('filters')
+    // ?project= survives the section switch (project context kept)
+    routeQuery.project = 'demo'
+    await w.find('[data-testid="settings-nav-general"]').trigger('click')
+    const final = replaceMock.mock.calls[replaceMock.mock.calls.length - 1][0]
+    expect(final.query.project).toBe('demo')
   })
 })

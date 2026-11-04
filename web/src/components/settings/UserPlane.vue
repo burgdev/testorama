@@ -17,7 +17,6 @@ import { relTime } from '@/lib/format'
 import type { ThemeMode } from '@/composables/useTheme'
 import TorIcon from '@/components/TorIcon.vue'
 import { StringEditor, ColumnsEditor } from './KvEditors'
-import MyTokens from './MyTokens.vue'
 import MySessions from './MySessions.vue'
 import ExportImportCard from './ExportImportCard.vue'
 import type { SettingsEntry } from '@/api/types'
@@ -366,8 +365,6 @@ async function testKey() {
     </section>
 
     <!-- my tokens (PATs) -->
-    <MyTokens />
-
     <!-- my sessions (login accounts; auth=none shows the quiet state) -->
     <MySessions />
 

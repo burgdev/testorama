@@ -87,6 +87,35 @@ async function move(index: number, dir: -1 | 1) {
   await patch(b.id, { position: a.position })
 }
 
+// --- drag-and-drop ordering (add-settings-ux P2; native DnD — the arrows
+// stay as the a11y fallback, same PATCH contract) ------------------------
+const dragIndex = ref(-1)
+const dragOverIndex = ref(-1)
+
+function onDragStart(i: number, e: DragEvent) {
+  dragIndex.value = i
+  e.dataTransfer?.setData('text/plain', String(i))
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+
+function onDragOver(i: number, e: DragEvent) {
+  if (dragIndex.value < 0 || dragIndex.value === i) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dragOverIndex.value = i
+}
+
+async function onDrop(i: number) {
+  const from = dragIndex.value
+  dragIndex.value = -1
+  dragOverIndex.value = -1
+  if (from < 0 || from === i) return
+  const dir: -1 | 1 = i > from ? 1 : -1
+  for (let cur = from; cur !== i; cur += dir) {
+    await move(cur, dir)
+  }
+}
+
 function startRename(g: FilterGroup) {
   editingId.value = g.id
   renameDraft.value = g.name
@@ -139,8 +168,20 @@ async function commitRename(g: FilterGroup) {
         v-for="(g, i) in sorted()"
         :key="g.id"
         class="grow"
+        :class="{ dragging: dragIndex === i, 'drag-over': dragOverIndex === i && dragIndex !== i }"
+        draggable="true"
+        data-testid="fg-row"
+        @dragstart="onDragStart(i, $event)"
+        @dragover="onDragOver(i, $event)"
+        @drop.prevent="onDrop(i)"
+        @dragend="dragIndex = -1; dragOverIndex = -1"
       >
         <span class="ord tor-nums">{{ i + 1 }}</span>
+        <TorIcon
+          class="grip"
+          name="grip"
+          :size="13"
+        />
         <template v-if="editingId === g.id">
           <input
             v-model="renameDraft"
@@ -265,10 +306,33 @@ async function commitRename(g: FilterGroup) {
   padding: 6px 0;
   border-bottom: 1px solid var(--color-border-subtle);
 }
+/* native DnD ordering affordances (add-settings-ux P2) */
+tr.dragging,
+li.dragging {
+  opacity: 0.45;
+}
+tr.drag-over,
+li.drag-over {
+  outline: 2px dashed var(--color-focus-ring);
+  outline-offset: -2px;
+}
+tr[draggable='true'],
+li[draggable='true'] {
+  cursor: grab;
+}
+tr[draggable='true']:active,
+li[draggable='true']:active {
+  cursor: grabbing;
+}
 .ord {
   width: 22px;
   color: var(--color-text-muted);
   font-size: 12px;
+}
+.grip {
+  color: var(--color-text-muted);
+  opacity: 0.55;
+  margin-right: 4px;
 }
 .gname {
   border: none;

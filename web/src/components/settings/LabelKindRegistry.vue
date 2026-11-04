@@ -134,6 +134,38 @@ async function move(index: number, dir: -1 | 1) {
     busy.value.delete(b.kind)
   }
 }
+
+// --- drag-and-drop ordering (add-settings-ux P2; native HTML5 DnD, zero
+// deps — the arrow buttons stay as the keyboard/a11y fallback and commit
+// the identical position-swap PUTs) -------------------------------------------
+const dragIndex = ref(-1)
+const dragOverIndex = ref(-1)
+
+function onDragStart(i: number, e: DragEvent) {
+  dragIndex.value = i
+  e.dataTransfer?.setData('text/plain', String(i)) // Firefox requires data
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+
+function onDragOver(i: number, e: DragEvent) {
+  if (dragIndex.value < 0 || dragIndex.value === i) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dragOverIndex.value = i
+}
+
+/** drop = commit the move: the dragged row takes the target's slot (a
+ *  chain of adjacent swaps — the same server contract as the arrows) */
+async function onDrop(i: number) {
+  const from = dragIndex.value
+  dragIndex.value = -1
+  dragOverIndex.value = -1
+  if (from < 0 || from === i) return
+  const dir: -1 | 1 = i > from ? 1 : -1
+  for (let cur = from; cur !== i; cur += dir) {
+    await move(cur, dir)
+  }
+}
 </script>
 
 <template>
@@ -203,9 +235,20 @@ async function move(index: number, dir: -1 | 1) {
         <tr
           v-for="(k, i) in sorted"
           :key="k.kind"
-          :class="{ busy: busy.has(k.kind), dim: k.hidden }"
+          :class="{ busy: busy.has(k.kind), dim: k.hidden, dragging: dragIndex === i, 'drag-over': dragOverIndex === i && dragIndex !== i }"
+          draggable="true"
+          data-testid="lk-row"
+          @dragstart="onDragStart(i, $event)"
+          @dragover="onDragOver(i, $event)"
+          @drop.prevent="onDrop(i)"
+          @dragend="dragIndex = -1; dragOverIndex = -1"
         >
           <td class="ord">
+            <TorIcon
+              class="grip"
+              name="grip"
+              :size="13"
+            />
             <button
               class="iconbtn"
               type="button"
@@ -395,13 +438,37 @@ td {
 tr.busy {
   opacity: 0.55;
 }
+/* native DnD ordering affordances (add-settings-ux P2) */
+tr.dragging,
+li.dragging {
+  opacity: 0.45;
+}
+tr.drag-over,
+li.drag-over {
+  outline: 2px dashed var(--color-focus-ring);
+  outline-offset: -2px;
+}
+tr[draggable='true'],
+li[draggable='true'] {
+  cursor: grab;
+}
+tr[draggable='true']:active,
+li[draggable='true']:active {
+  cursor: grabbing;
+}
 tr.dim .kind,
 tr.dim .displayname {
   opacity: 0.5;
 }
 .ord {
   white-space: nowrap;
-  width: 52px;
+  width: 72px;
+}
+.grip {
+  color: var(--color-text-muted);
+  opacity: 0.55;
+  margin-right: 2px;
+  vertical-align: middle;
 }
 .iconbtn {
   display: inline-flex;

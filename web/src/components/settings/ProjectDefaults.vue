@@ -110,8 +110,18 @@ async function clearKey(key: string) {
   }
 }
 
-function resetTitle(key: string): string {
-  return `Reset ${key} — the next plane down answers`
+/** rows the user unlocked for overriding (no project value yet; the
+ *  inherited global/user value shows LOCKED until Override is clicked) */
+const overrideOpen = ref(new Set<string>())
+
+function unlockOverride(key: string) {
+  overrideOpen.value = new Set([...overrideOpen.value, key])
+  draftId.value++
+}
+
+/** the inherited value that would answer if this project set nothing */
+function inheritedEntry(key: string): { source?: string; value?: unknown } | undefined {
+  return effByKey.value.get(key)
 }
 
 function fmtEff(v: unknown): string {
@@ -158,11 +168,43 @@ function fmtEff(v: unknown): string {
           :class="{ busy: savingKey === row.key }"
         >
           <td class="keycell">
-            <span class="keyname tor-mono">{{ row.key }}</span>
+            <span
+              class="keyname tor-mono"
+              :title="byKey.has(row.key) ? `set ${relTime(byKey.get(row.key)?.updatedAt)} by ${byKey.get(row.key)?.updatedBy || 'unknown'}` : 'not set at this plane'"
+            >{{ row.key }}</span>
           </td>
           <td class="valcell">
+            <!-- the OVERRIDE PATTERN (add-settings-ux P2): no project value +
+                 an inherited global/user value → the inherited value shows
+                 LOCKED with an Override affordance (unlock = set a project
+                 value; the editor appears). A set project value keeps the
+                 editor + Clear override (falls back). -->
+            <div
+              v-if="!byKey.has(row.key) && !overrideOpen.has(row.key) && inheritedEntry(row.key) && ['global', 'user', 'space'].includes(String(inheritedEntry(row.key)?.source))"
+              class="locked-row"
+            >
+              <span
+                class="lockchip"
+                :title="`Inherited from the ${inheritedEntry(row.key)?.source} plane; Override sets a project value`"
+              >
+                <TorIcon
+                  name="eye"
+                  :size="11"
+                />
+                Inherited
+              </span>
+              <code class="locked-val tor-mono">{{ fmtEff(inheritedEntry(row.key)?.value) }}</code>
+              <button
+                class="ovbtn"
+                type="button"
+                :data-testid="`pd-override-${row.key}`"
+                @click="unlockOverride(row.key)"
+              >
+                Override
+              </button>
+            </div>
             <NSelect
-              v-if="row.kind === 'theme'"
+              v-else-if="row.kind === 'theme'"
               :value="(byKey.get(row.key)?.value as string) || null"
               :options="THEME_OPTIONS"
               size="small"
@@ -204,8 +246,8 @@ function fmtEff(v: unknown): string {
               v-if="byKey.has(row.key)"
               class="iconbtn"
               type="button"
-              :title="resetTitle(row.key)"
-              :aria-label="`Reset ${row.key}`"
+              :title="`Clear override — ${row.key} falls back to the ${effByKey.get(row.key)?.source ?? 'next'} plane`"
+              :aria-label="`Clear override ${row.key}`"
               :data-testid="`pd-reset-${row.key}`"
               @click="clearKey(row.key)"
             >
@@ -325,6 +367,46 @@ tr.busy {
   font-size: 12px;
   color: var(--color-text-muted);
 }
+/* the locked inherited value + Override affordance */
+.locked-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lockchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.locked-val {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.ovbtn {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-intent-primary-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ovbtn:hover {
+  background: var(--color-nav-item-bg-active-hover, var(--color-accent-bg-subtle));
+}
+
 .meta :deep(.tor-mono) {
   font-size: 12px;
 }

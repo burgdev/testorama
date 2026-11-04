@@ -144,6 +144,22 @@ describe('LabelKindRegistry', () => {
     expect(puts[1][1]).toEqual(expect.objectContaining({ body: { position: 1 } })) // suite → 1
   })
 
+  it('drag-and-drop reordering commits the same swap PUTs as the arrows (add-settings-ux P2)', async () => {
+    const w = await mountRegistry()
+    const rows = w.findAll('[data-testid="lk-row"]')
+    expect(rows.length).toBe(5)
+    // drag row 1 (epic) onto row 3 (story): adjacent swaps via move()
+    await rows[1].trigger('dragstart', { dataTransfer: null })
+    await rows[3].trigger('dragover', { dataTransfer: null })
+    await rows[3].trigger('drop', { dataTransfer: null })
+    await flushPromises()
+    const puts = apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'PUT')
+    // 2 swaps (1→2, 2→3) = 4 position PUTs across the chain
+    expect(puts.length).toBeGreaterThanOrEqual(4)
+    expect(puts.some(([, o]) => JSON.stringify((o as { body?: unknown }).body) === JSON.stringify({ position: 2 }))).toBe(true)
+    w.unmount()
+  })
+
   it('reset issues DELETE for a non-default row after confirm', async () => {
     const w = await mountRegistry()
     await w.find('[data-testid="lk-reset-band"]').trigger('click')

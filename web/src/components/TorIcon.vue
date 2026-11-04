@@ -49,6 +49,7 @@ import {
   ArrowDown,
   Maximize,
   Minimize,
+  GripVertical,
 } from 'lucide-vue-next'
 
 const REGISTRY: Record<string, Component> = {
@@ -92,6 +93,7 @@ const REGISTRY: Record<string, Component> = {
   'sort-down': ArrowDown,
   fullscreen: Maximize,
   'exit-fullscreen': Minimize,
+  grip: GripVertical,
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })

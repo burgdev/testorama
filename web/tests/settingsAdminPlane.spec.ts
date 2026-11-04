@@ -1,5 +1,5 @@
 /**
- * AdminPlane spec (M1): runtime settings list (secret-typed rows render
+ * Runtime-settings section spec (IA rework, was AdminPlane): list (secret-typed rows render
  * write-only, never their value), upsert + delete via the global API,
  * template vars with locked rows read-only + the env allowlist, the
  * vars-file error notice, and the users-&-groups entry card (M3 fills
@@ -14,7 +14,8 @@ vi.mock('@/api/client', () => ({
   api: (...a: unknown[]) => apiMock(...a),
 }))
 
-const AdminPlane = (await import('@/components/settings/AdminPlane.vue')).default
+const GlobalSettingsSection = (await import('@/components/settings/GlobalSettingsSection.vue')).default
+const TemplateVarsEditor = (await import('@/components/settings/TemplateVarsEditor.vue')).default
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -54,9 +55,9 @@ beforeEach(() => {
   })
 })
 
-describe('AdminPlane — runtime settings', () => {
+describe('GlobalSettingsSection — runtime settings', () => {
   it('lists settings; secret rows show write-only, never the value', async () => {
-    const w = mount(AdminPlane, { attachTo: document.body })
+    const w = mount(GlobalSettingsSection, { attachTo: document.body })
     await flushPromises()
     expect(w.text()).toContain('ui.theme')
     expect(w.text()).toContain('dark')
@@ -66,7 +67,7 @@ describe('AdminPlane — runtime settings', () => {
   })
 
   it('upserts through PUT /api/v1/settings and reloads', async () => {
-    const w = mount(AdminPlane, { attachTo: document.body })
+    const w = mount(GlobalSettingsSection, { attachTo: document.body })
     await flushPromises()
     await w.find('input[aria-label="New setting name"]').setValue('ui.density')
     await w.find('input[aria-label="New setting value"]').setValue('compact')
@@ -79,7 +80,7 @@ describe('AdminPlane — runtime settings', () => {
   })
 
   it('a secret-shaped name forces the write-only checkbox', async () => {
-    const w = mount(AdminPlane, { attachTo: document.body })
+    const w = mount(GlobalSettingsSection, { attachTo: document.body })
     await flushPromises()
     await w.find('input[aria-label="New setting name"]').setValue('notify.token')
     expect(w.text()).toContain('forced — the name looks secret-shaped')
@@ -91,7 +92,7 @@ describe('AdminPlane — runtime settings', () => {
   })
 
   it('deletes a setting after confirm', async () => {
-    const w = mount(AdminPlane, { attachTo: document.body })
+    const w = mount(GlobalSettingsSection, { attachTo: document.body })
     await flushPromises()
     await w.find('[data-testid="global-del-ui.theme"]').trigger('click')
     await flushPromises()
@@ -99,22 +100,19 @@ describe('AdminPlane — runtime settings', () => {
   })
 })
 
-describe('AdminPlane — template variables', () => {
-  it('renders editable + locked rows, the env allowlist chips, and entry card', async () => {
-    const w = mount(AdminPlane, { attachTo: document.body })
+describe('Integrations — template variables (TemplateVarsEditor, mounted directly)', () => {
+  it('renders editable + locked rows, the env allowlist chips', async () => {
+    const w = mount(TemplateVarsEditor, { attachTo: document.body })
     await flushPromises()
     // locked row is visible, read-only, badged
     expect(w.find('[data-testid="var-locked-pinned"]').text()).toBe('locked')
     expect(w.text()).toContain('from-env')
     // the env allowlist renders as {env.*} chips
     expect(w.text()).toContain('{env.HOME}')
-    // users & groups entry names the M3 surface without a dead link
-    expect(w.text()).toContain('Users & groups')
-    expect(w.find('a[href*="admin"]').exists()).toBe(false)
   })
 
   it('saving a var PUTs the full editable set (locked rows ride along server-side)', async () => {
-    const w = mount(AdminPlane, { attachTo: document.body })
+    const w = mount(TemplateVarsEditor, { attachTo: document.body })
     await flushPromises()
     const valueInputs = w.findAll('input[aria-label^="Value of"]')
     await valueInputs[0].setValue('https://qa.example')
@@ -139,7 +137,7 @@ describe('AdminPlane — template variables', () => {
         return Promise.resolve({ data: { vars: [], env: [], vars_file_error: 'TESTORAMA_VARS_FILE: permission denied' } })
       return Promise.resolve(SETTINGS_LIST)
     })
-    const w = mount(AdminPlane, { attachTo: document.body })
+    const w = mount(TemplateVarsEditor, { attachTo: document.body })
     await flushPromises()
     expect(w.find('.fileerr').text()).toContain('permission denied')
   })

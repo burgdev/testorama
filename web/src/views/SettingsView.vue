@@ -1,55 +1,100 @@
 <script setup lang="ts">
 /**
- * Settings — the three-plane surface (M1): Project · User · Admin.
- * The backend has one settings model with precedence user > project >
- * global > built-in; this page is that model made visible. Each tab owns
- * exactly one API plane, each with its own export/import (the API ships
- * one schema-versioned document per plane).
+ * Settings — the GitHub/GitLab-model IA (add-settings-ux P2): a LEFT
+ * settings navbar with section headings, grouped by PLANE (the list is
+ * data: global > [space — future] > project > user — a future space
+ * group slots into PLANES without redesign), and one section pane at a
+ * time (?section= deep-links; the old ?tab= redirects).
  *
- * ?tab= deep-links (the DefectsView ?tab pattern); ?project= scopes the
- * Project tab (arriving from a project keeps its context). The About
- * block stays under the tabs — server facts are plane-independent.
+ * Designed for growth: headings ship now (Notifications, Gates, Members,
+ * Danger zone) as honest placeholders — every section that HAS a surface
+ * is live; placeholders name their milestone and link nothing.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { useProjectsStore } from '@/stores/projects'
 import { useTheme } from '@/composables/useTheme'
 import TorIcon from '@/components/TorIcon.vue'
-import ProjectPlane from '@/components/settings/ProjectPlane.vue'
+
+// section components (the M1 surfaces, re-mounted by section)
+import ProjectDefaults from '@/components/settings/ProjectDefaults.vue'
+import ReportDefaultsForm from '@/components/settings/ReportDefaultsForm.vue'
+import MetricsSettingsForm from '@/components/settings/MetricsSettingsForm.vue'
+import LabelKindRegistry from '@/components/settings/LabelKindRegistry.vue'
+import FilterGroupsEditor from '@/components/settings/FilterGroupsEditor.vue'
+import RequirementsSourcesSection from '@/components/settings/RequirementsSourcesSection.vue'
 import UserPlane from '@/components/settings/UserPlane.vue'
-import AdminPlane from '@/components/settings/AdminPlane.vue'
+import MyTokens from '@/components/settings/MyTokens.vue'
+import GlobalSettingsSection from '@/components/settings/GlobalSettingsSection.vue'
+import TemplateVarsEditor from '@/components/settings/TemplateVarsEditor.vue'
+import ExportImportCard from '@/components/settings/ExportImportCard.vue'
 
-const TABS = [
-  { key: 'project', label: 'Project', hint: 'Label kinds, filter groups, requirements, report and metrics defaults' },
-  { key: 'user', label: 'User', hint: 'My preferences, appearance, connection, personal tokens' },
-  { key: 'admin', label: 'Admin', hint: 'Runtime settings, template variables, users and groups' },
-] as const
+/** the plane list (add-spaces design guard) — drives the nav groups */
+const PLANES = ['project', 'user', 'global'] as const
+type Plane = (typeof PLANES)[number]
 
-type Tab = (typeof TABS)[number]['key']
+interface SectionDef {
+  key: string
+  label: string
+  plane: Plane
+  /** placeholder sections name their milestone; no dead links */
+  soon?: string
+}
+
+const SECTIONS: SectionDef[] = [
+  { key: 'general', label: 'General', plane: 'project' },
+  { key: 'labels', label: 'Labels and properties', plane: 'project' },
+  { key: 'filters', label: 'Filters', plane: 'project' },
+  { key: 'requirements', label: 'Requirements', plane: 'project' },
+  { key: 'preferences', label: 'My preferences', plane: 'user' },
+  { key: 'tokens', label: 'My tokens', plane: 'user' },
+  { key: 'runtime', label: 'Runtime settings', plane: 'global' },
+  { key: 'integrations', label: 'Integrations', plane: 'global' },
+  { key: 'members', label: 'Members', plane: 'global', soon: 'users & groups land with the admin milestone' },
+  { key: 'notifications', label: 'Notifications', plane: 'global', soon: 'subscription settings land with the notifications milestone' },
+  { key: 'gates', label: 'Gates', plane: 'global', soon: 'resolution-policy gates are server-side today; the editor lands with its milestone' },
+  { key: 'danger', label: 'Danger zone', plane: 'global', soon: 'nothing on this server is destructively deletable yet — no API to house here' },
+]
+
+const PLANE_LABEL: Record<Plane, string> = { project: 'Project', user: 'User', global: 'Global' }
 
 const route = useRoute()
 const router = useRouter()
 const { mode, set } = useTheme()
 const projects = useProjectsStore()
 
-const tab = ref<Tab>(validTab(route.query.tab) ?? 'project')
-const projectParam = computed(() => (route.query.project as string) || '')
+const sectionKeys = new Set(SECTIONS.map((s) => s.key))
 
-function validTab(v: unknown): Tab | null {
-  return typeof v === 'string' && TABS.some((t) => t.key === v) ? (v as Tab) : null
+/** old ?tab= plane links map to a representative section (compat) */
+const TAB_FALLBACK: Record<string, string> = {
+  project: 'general',
+  user: 'preferences',
+  admin: 'runtime',
 }
 
-watch(tab, (t) => {
+function initialSection(): string {
+  const q = route.query
+  if (typeof q.section === 'string' && sectionKeys.has(q.section)) return q.section
+  if (typeof q.tab === 'string' && TAB_FALLBACK[q.tab]) return TAB_FALLBACK[q.tab]
+  return 'general'
+}
+
+const section = ref(initialSection())
+const active = computed(() => SECTIONS.find((s) => s.key === section.value) ?? SECTIONS[0])
+const activePlane = computed(() => active.value.plane)
+
+watch(section, (s) => {
   const q: Record<string, string> = {}
   for (const [k, v] of Object.entries(route.query)) {
-    if (v !== undefined && v !== '' && k !== 'tab') q[k] = String(v)
+    if (v !== undefined && v !== '' && k !== 'section' && k !== 'tab') q[k] = String(v)
   }
-  if (t !== 'project') q.tab = t
+  q.section = s
   router.replace({ query: q })
 })
 
-/** the Project tab's project context: ?project= wins, else first project */
+const projectParam = computed(() => (route.query.project as string) || '')
 const initialProject = computed(() => projectParam.value || projects.items[0]?.id || '')
 
 const version = ref('')
@@ -63,6 +108,11 @@ onMounted(async () => {
     /* status needs admin scope; hide silently */
   }
 })
+
+function switchProject(id: string | null) {
+  if (!id) return
+  router.replace({ query: { ...route.query, project: id } })
+}
 </script>
 
 <template>
@@ -72,47 +122,168 @@ onMounted(async () => {
         Settings
       </h1>
       <p class="sub">
-        Three planes, one model: user overrides project, project overrides global.
+        Planes resolve global → [space, coming] → project → user; every control
+        states its plane.
       </p>
     </header>
 
-    <div
-      class="tabbar"
-      role="tablist"
-      aria-label="Settings planes"
-    >
-      <button
-        v-for="t in TABS"
-        :key="t.key"
-        class="tab"
-        type="button"
-        role="tab"
-        :aria-selected="tab === t.key"
-        :class="{ on: tab === t.key }"
-        :data-testid="`settings-tab-${t.key}`"
-        :title="t.hint"
-        @click="tab = t.key"
+    <div class="layout">
+      <!-- the LEFT settings navbar: sections grouped by plane (GitHub model) -->
+      <nav
+        class="settings-nav"
+        aria-label="Settings sections"
       >
-        <TorIcon
-          :name="t.key === 'project' ? 'projects' : t.key === 'user' ? 'user' : 'settings'"
-          :size="14"
-        />
-        {{ t.label }}
-      </button>
-    </div>
+        <template
+          v-for="plane in PLANES"
+          :key="plane"
+        >
+          <div class="nav-group">
+            {{ PLANE_LABEL[plane] }}
+          </div>
+          <ul>
+            <li
+              v-for="s in SECTIONS.filter((x) => x.plane === plane)"
+              :key="s.key"
+            >
+              <button
+                class="nav-item"
+                type="button"
+                :class="{ on: section === s.key, soon: !!s.soon }"
+                :aria-current="section === s.key ? 'page' : undefined"
+                :data-testid="`settings-nav-${s.key}`"
+                @click="section = s.key"
+              >
+                <span class="nav-item-label">{{ s.label }}</span>
+                <span
+                  v-if="s.soon"
+                  class="nav-soon"
+                  title="planned — not yet available"
+                >soon</span>
+              </button>
+            </li>
+          </ul>
+        </template>
+      </nav>
 
-    <ProjectPlane
-      v-if="tab === 'project'"
-      :project="initialProject"
-      :projects="projects.items.map((p) => p.id)"
-      @project="(id: string) => router.replace({ query: { ...route.query, project: id } })"
-    />
-    <UserPlane
-      v-else-if="tab === 'user'"
-      :theme-mode="mode"
-      @set-theme="set"
-    />
-    <AdminPlane v-else />
+      <!-- the section pane -->
+      <div class="settings-body">
+        <!-- PROJECT sections carry the project selector -->
+        <div
+          v-if="activePlane === 'project'"
+          class="projectrow"
+        >
+          <label
+            id="proj-lbl"
+            class="proj-label"
+          >Project</label>
+          <NSelect
+            :value="initialProject || null"
+            :options="projects.items.map((p) => ({ label: p.id, value: p.id }))"
+            :disabled="!projects.items.length"
+            placeholder="No projects yet"
+            data-testid="settings-project-select"
+            style="width: 240px"
+            aria-labelledby="proj-lbl"
+            @update:value="switchProject"
+          />
+        </div>
+
+        <!-- ── General ───────────────────────────────────────── -->
+        <template v-if="active.key === 'general'">
+          <ProjectDefaults
+            v-if="initialProject"
+            :key="`pd-${initialProject}`"
+            :project="initialProject"
+          />
+          <ReportDefaultsForm
+            v-if="initialProject"
+            :key="`rd-${initialProject}`"
+            :project="initialProject"
+          />
+          <MetricsSettingsForm
+            v-if="initialProject"
+            :key="`mx-${initialProject}`"
+            :project="initialProject"
+          />
+          <ExportImportCard
+            v-if="initialProject"
+            :export-path="`/api/v1/projects/${encodeURIComponent(initialProject)}/settings/export`"
+            :import-path="`/api/v1/projects/${encodeURIComponent(initialProject)}/settings/import`"
+            :file-base="initialProject"
+            plane-label="Project"
+          />
+          <p
+            v-else
+            class="noproject"
+          >
+            No projects yet — ingest a first testrun to create one.
+          </p>
+        </template>
+
+        <!-- ── Labels and properties ─────────────────────────── -->
+        <template v-else-if="active.key === 'labels'">
+          <LabelKindRegistry
+            v-if="initialProject"
+            :key="`lk-${initialProject}`"
+            :project="initialProject"
+          />
+        </template>
+
+        <!-- ── Filters ───────────────────────────────────────── -->
+        <template v-else-if="active.key === 'filters'">
+          <FilterGroupsEditor
+            v-if="initialProject"
+            :key="`fg-${initialProject}`"
+            :project="initialProject"
+          />
+        </template>
+
+        <!-- ── Requirements ──────────────────────────────────── -->
+        <template v-else-if="active.key === 'requirements'">
+          <RequirementsSourcesSection
+            v-if="initialProject"
+            :key="`rq-${initialProject}`"
+            :project="initialProject"
+          />
+        </template>
+
+        <!-- ── User plane ────────────────────────────────────── -->
+        <UserPlane
+          v-else-if="active.key === 'preferences'"
+          :theme-mode="mode"
+          @set-theme="set"
+        />
+        <MyTokens v-else-if="active.key === 'tokens'" />
+
+        <!-- ── Global plane ──────────────────────────────────── -->
+        <template v-else-if="active.key === 'runtime'">
+          <GlobalSettingsSection />
+          <ExportImportCard
+            export-path="/api/v1/settings/export"
+            import-path="/api/v1/settings/import"
+            file-base="global"
+            plane-label="Global"
+          />
+        </template>
+        <TemplateVarsEditor v-else-if="active.key === 'integrations'" />
+
+        <!-- placeholders (designed for growth; honest, no dead links) -->
+        <div
+          v-else-if="active.soon"
+          class="sooncard"
+          :data-testid="`settings-soon-${active.key}`"
+        >
+          <TorIcon
+            name="help"
+            :size="16"
+          />
+          <div>
+            <h2>{{ active.label }}</h2>
+            <p>{{ active.soon }}.</p>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <footer class="about">
       <dl>
@@ -137,12 +308,16 @@ onMounted(async () => {
   </section>
 </template>
 
+<script lang="ts">
+export default { name: 'SettingsView' }
+</script>
+
 <style scoped>
 .settings {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-4);
-  max-width: 920px;
+  max-width: 1080px;
 }
 .head {
   display: flex;
@@ -160,33 +335,118 @@ onMounted(async () => {
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
 }
-.tabbar {
-  display: flex;
-  gap: var(--tor-space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
+.layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: var(--tor-space-6);
+  align-items: start;
 }
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 14px 9px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: none;
+
+/* the left nav: plane groups + sections */
+.settings-nav {
+  position: sticky;
+  top: var(--tor-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+}
+.nav-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: var(--tor-space-3) 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--color-text-muted);
+}
+.settings-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
   font: inherit;
-  font-size: var(--tor-text-base);
+  font-size: var(--tor-text-sm);
+  text-align: left;
   cursor: pointer;
 }
-.tab:hover {
+.nav-item:hover {
+  background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
-  background: var(--color-control-bg-hover);
-  border-radius: var(--tor-radius-control) var(--tor-radius-control) 0 0;
 }
-.tab.on {
+.nav-item.on {
+  background: var(--color-nav-item-bg-active);
   color: var(--color-nav-item-text-active);
-  border-bottom-color: var(--color-nav-item-text-active);
+  font-weight: 500;
+}
+.nav-item.soon .nav-item-label {
+  color: var(--color-text-muted);
+}
+.nav-soon {
+  flex: none;
+  padding: 0 6px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--color-text-muted);
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-4);
+  min-width: 0;
+}
+.projectrow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+}
+.proj-label {
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+}
+.noproject {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+  padding: var(--tor-space-6) 0;
+}
+.sooncard {
+  display: flex;
+  gap: 10px;
+  padding: var(--tor-space-6);
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-muted);
+}
+.sooncard h2 {
+  margin: 0 0 4px;
+  font-size: var(--tor-text-base);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.sooncard p {
+  margin: 0;
+  font-size: var(--tor-text-sm);
 }
 .about {
   border-top: 1px solid var(--color-border-subtle);
@@ -204,5 +464,20 @@ onMounted(async () => {
 }
 .about dd {
   margin: 0;
+}
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .settings-nav {
+    position: static;
+    max-height: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .nav-group {
+    width: 100%;
+  }
 }
 </style>

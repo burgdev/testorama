@@ -19,7 +19,7 @@ vi.mock('@/api/client', () => ({
 const ProjectDefaults = (await import('@/components/settings/ProjectDefaults.vue')).default
 const ReportDefaultsForm = (await import('@/components/settings/ReportDefaultsForm.vue')).default
 const MetricsSettingsForm = (await import('@/components/settings/MetricsSettingsForm.vue')).default
-const RequirementsConfigForm = (await import('@/components/settings/RequirementsConfigForm.vue')).default
+const RequirementsSourcesSection = (await import('@/components/settings/RequirementsSourcesSection.vue')).default
 const FilterGroupsEditor = (await import('@/components/settings/FilterGroupsEditor.vue')).default
 
 beforeEach(() => {
@@ -89,6 +89,35 @@ describe('ProjectDefaults — the plane made visible', () => {
       ([p, o]) => p.endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
     )
     expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { theme: 'dark' } } }))
+  })
+
+  it('the OVERRIDE PATTERN: a global-sourced key shows LOCKED until Override; a set project row never locks (add-settings-ux P2)', async () => {
+    stubApi({
+      '/settings/effective': {
+        data: [
+          { key: 'theme', value: 'dark', source: 'project' },
+          { key: 'density', value: 'compact', source: 'global' },
+          { key: 'table_columns', value: null, source: 'default' },
+        ],
+      },
+      '/settings': { data: [{ key: 'theme', value: 'dark', updatedAt: 1, updatedBy: 'ci' }] },
+    })
+    const w = mount(ProjectDefaults, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    // density: no project row + global source → LOCKED with the inherited value + Override
+    expect(w.find('[data-testid="pd-override-density"]').exists()).toBe(true)
+    expect(w.find('[data-testid="pd-override-density"]').text()).toContain('Override')
+    // default-sourced keys are NOT locked (nothing above project to inherit)
+    expect(w.find('[data-testid="pd-override-table_columns"]').exists()).toBe(false)
+    // a SET project row (theme) never locks — the editor is live
+    expect(w.find('[data-testid="pd-override-theme"]').exists()).toBe(false)
+    // Override reveals the editor
+    await w.find('[data-testid="pd-override-density"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="pd-override-density"]').exists()).toBe(false)
+    const selects = w.findAllComponents(NSelect)
+    expect(selects.length).toBeGreaterThanOrEqual(2) // theme + density editors now
+    w.unmount()
   })
 
   it('reset (inherit) issues DELETE for the set key', async () => {
@@ -172,12 +201,12 @@ describe('MetricsSettingsForm', () => {
   })
 })
 
-describe('RequirementsConfigForm', () => {
+describe('RequirementsSourcesSection (the traceability-source rework)', () => {
   it('loads the config and PUTs on save', async () => {
     stubApi({
       '/requirements/config': { data: { label_name: 'requirement', link_type: '', key_pattern: 'REQ-\\d+', url_template: '' } },
     })
-    const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body })
+    const w = mount(RequirementsSourcesSection, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
     expect((w.find('[data-testid="rq-label"]').element as HTMLInputElement).value).toBe('requirement')
     await w.find('[data-testid="rq-url"]').setValue('https://t/req/{g0}')
@@ -194,7 +223,7 @@ describe('RequirementsConfigForm', () => {
 
   it('an unparseable regex blocks Save client-side', async () => {
     stubApi({ '/requirements/config': { data: {} } })
-    const w = mount(RequirementsConfigForm, { props: { project: 'demo' }, attachTo: document.body })
+    const w = mount(RequirementsSourcesSection, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
     await w.find('[data-testid="rq-pattern"]').setValue('REQ-[unclosed')
     await flushPromises()
