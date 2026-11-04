@@ -93,6 +93,18 @@ func ParseAllure2Result(filename string, data []byte) (model.Result, error) {
 	if err := json.Unmarshal(data, &ar); err != nil {
 		return model.Result{}, fmt.Errorf("allure2: parse %s: %w", filename, err)
 	}
+	// Attachments: the result-level refs first, then every step-scoped
+	// ref walked out of the steps tree (allure-pytest attaches inside
+	// `with allure.step(...)` blocks — those refs ride the STEP's own
+	// attachments array and used to be silently dropped at parse).
+	// Deterministic order (top-level first, steps in document order),
+	// dedup by name+source.
+	atts := ar.Attachments
+	seen := make(map[string]bool, len(atts))
+	for _, a := range atts {
+		seen[a.Name+"\x00"+a.Source] = true
+	}
+	atts = collectStepAttachments(ar.Steps, 0, seen, atts)
 	r := model.Result{
 		UUID:        ar.UUID,
 		HistoryID:   ar.HistoryID,
@@ -108,7 +120,7 @@ func ParseAllure2Result(filename string, data []byte) (model.Result, error) {
 		Parameters:  ar.Parameters,
 		Links:       ar.Links,
 		Steps:       ar.Steps,
-		Attachments: ar.Attachments,
+		Attachments: atts,
 		Source:      filename,
 		Normalizer:  Allure2Normalizer,
 	}
@@ -191,6 +203,69 @@ func firstNonEmpty(ss ...string) string {
 		}
 	}
 	return ""
+}
+
+// allure2MaxStepDepth bounds the recursive steps walk. Cycles cannot
+// exist in decoded JSON, but the bound keeps hostile depth linear and
+// the stack small — a rail, not a spec.
+const allure2MaxStepDepth = 32
+
+// allureStep is one node of the steps tree — only the fields the
+// attachment walk consumes (unknown fields tolerated).
+type allureStep struct {
+	Attachments []model.AttachmentInput `json:"attachments"`
+	Steps       json.RawMessage         `json:"steps"`
+}
+
+// allureStagedSteps is the folded steps carrier (docs/how-to/report-styles.md):
+// {"testStage": […], "beforeStages": […], "afterStages": […]} — entries
+// are StageResult-shaped (own attachments + nested steps), so the same
+// walk covers them.
+type allureStagedSteps struct {
+	BeforeStages json.RawMessage `json:"beforeStages"`
+	TestStage    json.RawMessage `json:"testStage"`
+	AfterStages  json.RawMessage `json:"afterStages"`
+}
+
+// collectStepAttachments walks the raw steps JSON collecting every
+// step-scoped attachment ref in document order, appending refs new to
+// `seen` (name+source — the parse-time form of the name+hash identity
+// the attachments table enforces: same source file ⇒ same content
+// hash). Both stored shapes walk: the classic allure2 step ARRAY and the
+// folded staged carrier (stages in execution order: before → test →
+// after, document order within each; an ARRAY never unmarshals into the
+// staged struct and vice versa, so the two probes are exclusive).
+// Refs already declared at the result level stay first (the caller
+// seeds `seen` with them). Non-step JSON (null, scalar, malformed) has
+// nothing to collect — the raw bytes still pass through to the viewer
+// unstripped either way.
+func collectStepAttachments(raw json.RawMessage, depth int, seen map[string]bool, out []model.AttachmentInput) []model.AttachmentInput {
+	if depth > allure2MaxStepDepth || len(raw) == 0 {
+		return out
+	}
+	var staged allureStagedSteps
+	if json.Unmarshal(raw, &staged) == nil &&
+		(staged.BeforeStages != nil || staged.TestStage != nil || staged.AfterStages != nil) {
+		out = collectStepAttachments(staged.BeforeStages, depth+1, seen, out)
+		out = collectStepAttachments(staged.TestStage, depth+1, seen, out)
+		out = collectStepAttachments(staged.AfterStages, depth+1, seen, out)
+		return out
+	}
+	var steps []allureStep
+	if json.Unmarshal(raw, &steps) != nil {
+		return out // not a step list (staged object, scalar, malformed): nothing to collect
+	}
+	for _, st := range steps {
+		for _, a := range st.Attachments {
+			key := a.Name + "\x00" + a.Source
+			if !seen[key] {
+				seen[key] = true
+				out = append(out, a)
+			}
+		}
+		out = collectStepAttachments(st.Steps, depth+1, seen, out)
+	}
+	return out
 }
 
 // stableFileID derives a fallback uuid from the filename (deterministic).
