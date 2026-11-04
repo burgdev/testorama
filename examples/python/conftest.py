@@ -11,6 +11,7 @@ metric carrier (openspec: add-metric-history) — see docs/how-to/metrics.md.
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import hashlib
 import io
@@ -18,6 +19,7 @@ import json
 import os
 import platform
 import random
+import re
 from pathlib import Path
 
 import allure
@@ -250,11 +252,25 @@ def pytest_sessionfinish(session, exitstatus):
                 path.write_text(json.dumps(data), encoding="utf-8")
         key = data.get("historyId") or path.name
         by_history.setdefault(key, []).append((path, data.get("stop") or 0))
+    retry_prefixes = re.compile(r"^(?:-retry-\d{4}-)+")
     for attempts in by_history.values():
         if len(attempts) < 2:
             continue
         attempts.sort(key=lambda pd: pd[1])  # chronological
-        for i, (path, _) in enumerate(attempts[:-1]):  # keep the final name
+        for i, (path, _) in enumerate(attempts):
             # "-" sorts before every uuid hex prefix, so earlier attempts
-            # upload before the final one (see docstring, quirk 2).
-            path.rename(path.with_name(f"-retry-{i:04d}-{path.name}"))
+            # upload before the final one (see docstring, quirk 2). Strip any
+            # prefix a PREVIOUS session prepended first — the results dir
+            # deliberately stays uncleaned (cross-run hash-dedup test bed),
+            # and without stripping, one infix accumulates per session until
+            # the fs 255-byte name limit kills the whole hook (user hit it at
+            # ~18 sessions). The FINAL attempt is restored to its clean
+            # adapter name — a stale prefix would sort it before newer
+            # attempts and break the ordering contract.
+            base = retry_prefixes.sub("", path.name)
+            target = base if i == len(attempts) - 1 else f"-retry-{i:04d}-{base}"
+            if target == path.name:
+                continue
+            # One unruly file must never break the session-finish hook.
+            with contextlib.suppress(OSError):
+                path.rename(path.with_name(target))
