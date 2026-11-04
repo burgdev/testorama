@@ -1,22 +1,29 @@
 ---
 name: allure-parity
-description: Allure parity for Testorama UI work — the vendored @allurereport/web-components source is the behavioral oracle; our tokens are ours. Use when building or reviewing report/tree/list/icon/hierarchy surfaces, or when a screenshot-pair comparison with Allure is needed.
+description: Allure parity for Testorama UI work — the vendored AWESOME report is the parity oracle; @allurereport/web-components is the component library we MUST reuse. Use when building or reviewing report/tree/list/icon/hierarchy surfaces, or when a screenshot-pair comparison with Allure is needed.
 ---
 
 # Allure parity
 
-The vendored real Allure viewer (`node_modules/@allurereport/web-components`,
-served at `/testruns/{id}/report/awesome/`) is **the oracle for behavior
-and anatomy**. Our design tokens (`web/src/styles/tokens.css`,
-`brand.css`), surfaces and extra features are **ours** — parity means
-"acts and looks structurally like Allure, wearing our tokens," never
-"copies their CSS."
+The vendored real Allure report (`/testruns/{id}/report/awesome/`) is
+**the parity oracle** — parity is measured against awesome's behavior
+and anatomy, not against the library's demo pages. The
+`@allurereport/web-components` package is **the component library we
+MUST consume**: if a component exists, use it (directly or behind a
+thin Vue/PreactIsland wrapper) — never re-invent it. Build our own only
+when we genuinely need different features or behavior, and say why in
+the code. Our design tokens (`web/src/styles/tokens.css`,
+`brand.css`) and extra features remain **ours** — parity means "acts
+and looks structurally like awesome, wearing our tokens, built from
+Allure's own components where they exist."
 
 ## The law
 
-1. **Anatomy from their source, not memory.** Before building or
-   reviewing a report surface, read the corresponding upstream files.
-   Known map (verify paths exist at your version, cite what you used):
+1. **Anatomy from awesome, implemented from their components.** Before
+   building or reviewing a report surface: study the awesome report on
+   the same data (that's the spec), then check
+   `@allurereport/web-components` for the pieces (tree items, status
+   icons, badges, tabs, attachments viewer) and consume them.
    - Tree rows / hierarchy: their tree item components — chevron size,
      count-pill treatment, status icon placement, marker icons
      (`lineArrowsRefreshCcw1` = retry/flaky family, `lineAlertsNew` =
@@ -28,26 +35,31 @@ and anatomy**. Our design tokens (`web/src/styles/tokens.css`,
    - Status chips: filled badge + bold numeral per status.
    - Attachments: their kind classification is pinned by our conformance
      test that reads the vendored dist (web/tests) — extend, never fork.
-2. **Screenshot pairs are the evidence.** For any hierarchy/tree/tab/
-   icon change: capture ours (`/testruns/{id}?view=report` and the
-   detail tree) and theirs (`/testruns/{id}/report/awesome/#` suitable
-   view) on the SAME run, same viewport, light+dark. Pair every claim.
-   `compare_testorama_awesome` exists for test details — extend the
-   pattern to hierarchy; a simple script that always grabs both
-   screenshots per view is acceptable and preferred over ad-hoc shots.
-3. **Critic rounds before ship.** Feed the pairs to a vision critic
+2. **Reuse over re-invention (hard rule).** Never hand-roll an existing
+   Allure component. Precedent in our code: `PreactIsland` wrapping
+   `TreeItemIcon`/`SvgIcon`/`allureIcons`. Custom implementations are
+   justified ONLY by different features/behavior — and the wrapper must
+   note what differs and why.
+3. **Screenshot pairs are the evidence — and they are automated.** For
+   any hierarchy/tree/tab/icon change: capture ours and awesome on the
+   SAME run, same viewport, light+dark. `compare_testorama_awesome`
+   exists for test details — extend that pattern; preferred is a simple
+   script that always grabs BOTH screenshots per view (no ad-hoc
+   single shots). Pairs accompany every milestone report.
+4. **Critic rounds before ship.** Feed the pairs to a vision critic
    (ours vs theirs, side by side) with the upstream source citations;
    fold P1/P2 findings before the milestone report.
-4. **Icons: Allure's exact set** via `@allurereport/web-components/core`
+5. **Icons: Allure's exact set** via `@allurereport/web-components/core`
    (`SvgIcon`, `allureIcons`) — never hand-rolled approximations.
-5. **What is deliberately ours** (beyond parity, do not "fix" toward
+6. **What is deliberately ours** (beyond parity, do not "fix" toward
    Allure): our tokens/themes, hide/unhide + verdicts, dashboards,
    ECharts/markdown attachment kinds, settings-driven grouping
    (add-grouping-settings), query/RSQL surfaces.
 
 ## Checklist for a parity-sensitive change
 
-- [ ] Read + cite the upstream files you matched against
+- [ ] Studied awesome on the same data + checked web-components for the pieces; cited what you matched
+- [ ] Reused Allure components where they exist (wrappers note what differs + why, or none were hand-rolled)
 - [ ] Screenshot pairs (ours vs awesome) same run, both themes
 - [ ] No "unknown"-labeled nodes anywhere in either tree
 - [ ] Icons from allureIcons, sizes per their anatomy

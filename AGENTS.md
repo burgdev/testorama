@@ -52,5 +52,7 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
    the user's wording, never silently dropped.
 8. **Allure parity** (user law): report/tree/icon/hierarchy surfaces
    follow `.agents/skills/allure-parity/SKILL.md` — the vendored
-   Allure source is the oracle, our tokens are ours, screenshot pairs
-   (ours vs awesome, same run) are the evidence.
+   AWESOME report is the parity oracle; `@allurereport/web-components`
+   is reused, never re-invented (thin Vue wrappers fine; custom only
+   for different features/behavior); screenshot pairs (ours vs
+   awesome, same run) are the evidence.
