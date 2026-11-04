@@ -1,293 +1,341 @@
 <script setup lang="ts">
 /**
- * TreeNodeRow (milestone 2, Awesome parity rework): one recursive row of
- * the report tree, styled like web-awesome's TreeItem:
- *   group  [chevron] name counter [proportional status bar]
- *   leaf   [TreeItemIcon] name duration
- * — the status icon is the design system's own TreeItemIcon (the exact
- * atom Awesome's tree uses), rows are 32px with hover + selected accent,
- * hairlines between siblings. Truncated levels (capOf) keep the honest
- * "showing N of M" + load-more row under the kids.
+ * TreeNodeRow (tree rebuild, work-order items 1-3): flat Allure-style
+ * rows — ~36px, NO dividers, hierarchy by indentation only (~30px/level).
+ * Row recipe: [chevron 10px, rotates 90° expanded] [status icon 16px on
+ * LEAVES only] [label] [flex-spacer] [count pills: red→green→gray stadium
+ * aggregates] [duration on leaves, right-aligned, dim].
+ *
+ * Selection = full-width lighter band (rgba white .06 light / black .15
+ * dark) — no accent border. Expanded/collapsed SOLELY by chevron rotation.
+ * The tree shares the flat list's visual language (same family, not a
+ * different widget).
  */
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
-import { TreeItemIcon, allureIcons, SvgIcon } from '@allurereport/web-components/core'
-import type { TreeLevelCap, TreeNode } from '@/api/types'
-import { humanDuration } from '@/lib/format'
+import { TreeItemIcon } from '@allurereport/web-components/core'
+import TorIcon from '@/components/TorIcon.vue'
+import type { TreeNode } from '@/api/types'
+
+export interface TreeStateMaps {
+  childrenOf: Map<string, TreeNode[]>
+  capOf: Map<string, { loaded: number; total: number; limit: number }>
+  expanded: Set<string>
+  selectedPath: string
+}
 
 const props = defineProps<{
   node: TreeNode
   depth: number
   childrenOf: Map<string, TreeNode[]>
-  capOf: Map<string, TreeLevelCap>
+  capOf: Map<string, { loaded: number; total: number; limit: number }>
   expanded: Set<string>
   selectedPath: string
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   toggle: [node: TreeNode]
   select: [node: TreeNode]
-  'load-more': [path: string]
+  'load-more': [parent: string]
 }>()
 
-const STATUS_COLORS: { key: keyof TreeNode['counters']; color: string }[] = [
-  { key: 'failed', color: 'var(--color-status-failed-chart-fill)' },
-  { key: 'broken', color: 'var(--color-status-broken-chart-fill)' },
-  { key: 'passed', color: 'var(--color-status-passed-chart-fill)' },
-  { key: 'skipped', color: 'var(--tor-seg-skipped, var(--color-status-skipped-border))' },
-  { key: 'unknown', color: 'var(--color-status-unknown-border)' },
-]
-
-/** this level's cap state, when the API truncated it */
+const isExpanded = computed(() => props.expanded.has(props.node.path))
+const isSelected = computed(() => props.selectedPath === props.node.path)
+const children = computed(() => props.childrenOf.get(props.node.path) ?? [])
 const cap = computed(() => props.capOf.get(props.node.path))
-const canLoadMore = computed(
-  () => !!cap.value && cap.value.loaded < cap.value.total && cap.value.limit < 1000,
-)
+
+function onToggle() {
+  emit('toggle', props.node)
+}
+function onSelect() {
+  emit('select', props.node)
+}
+function onLoadMore(parent: string) {
+  emit('load-more', parent)
+}
+
+const isLeaf = computed(() => props.node.type === 'result')
+const isBranch = computed(() => props.node.expandable)
+
+/** subtree status aggregates (red→green→gray stadium pills; only show non-zero) */
+const counters = computed(() => props.node.counters)
+const pills = computed(() => {
+  const c = counters.value
+  if (!c) return []
+  const out: { cls: string; n: number }[] = []
+  if (c.failed) out.push({ cls: 'failed', n: c.failed })
+  if (c.broken) out.push({ cls: 'broken', n: c.broken })
+  if (c.passed) out.push({ cls: 'passed', n: c.passed })
+  if (c.skipped) out.push({ cls: 'skipped', n: c.skipped })
+  if (c.unknown) out.push({ cls: 'unknown', n: c.unknown })
+  return out
+})
+
+/** duration on leaves: right-aligned, dim */
+function fmtDuration(ms: number): string {
+  if (ms <= 0) return ''
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  const s = ms / 1000
+  if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)}s`
+  const m = Math.floor(s / 60)
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`
+}
+
+const duration = computed(() => {
+  const r = props.node.result
+  return isLeaf.value && r ? fmtDuration(r.duration) : ''
+})
 </script>
 
 <template>
-  <li
-    class="tnode"
-    :aria-expanded="node.expandable ? expanded.has(node.path) : undefined"
+  <div
+    class="trow"
+    :class="{ selected: isSelected, leaf: isLeaf, branch: isBranch }"
+    :style="{ paddingLeft: `${props.depth * 30 + 8}px` }"
+    role="treeitem"
+    :aria-expanded="isBranch ? isExpanded : undefined"
+    :aria-selected="isSelected"
+    :data-testid="`tree-node-${node.name}`"
+    tabindex="0"
+    @keydown.enter.prevent="onSelect(); if (isBranch) onToggle()"
+    @click="onSelect(); if (isBranch) onToggle()"
   >
-    <div
-      class="tnode-row"
-      :class="{ selected: node.path === selectedPath, leaf: !node.expandable }"
-      :style="{ paddingInlineStart: `${6 + depth * 14}px` }"
-      :data-testid="`tree-node-${node.name}`"
+    <!-- chevron: branches only, rotates 90° when expanded -->
+    <span
+      v-if="isBranch"
+      class="chev"
+      :class="{ open: isExpanded }"
     >
-      <!-- group: the caret toggles, the row selects -->
-      <button
-        v-if="node.expandable"
-        class="tnode-caret"
-        type="button"
-        :aria-label="`${expanded.has(node.path) ? 'Collapse' : 'Expand'} ${node.name}`"
-        @click.stop="$emit('toggle', node)"
-      >
-        <PreactIsland
-          :comp="SvgIcon"
-          :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 's' }"
-        />
-      </button>
+      <TorIcon
+        name="chevron-right"
+        :size="10"
+      />
+    </span>
+    <span
+      v-else
+      class="chev-spacer"
+    />
 
-      <!-- result leaf: the design system's own status icon -->
+    <!-- status icon: LEAVES only (the design system's TreeItemIcon) -->
+    <span
+      v-if="isLeaf"
+      class="sicon"
+    >
       <PreactIsland
-        v-if="node.type === 'result'"
-        class="tnode-icon"
         :comp="TreeItemIcon"
-        :island-props="{ status: node.result?.status ?? 'unknown' }"
+        :island-props="{ status: node.result?.status || 'unknown' }"
       />
+    </span>
 
-      <button
-        class="tnode-name"
-        type="button"
-        :title="node.name"
-        @click="$emit('select', node)"
-      >
-        <span class="tnode-label">{{ node.name }}</span>
-        <span
-          v-if="node.expandable"
-          class="tnode-count tor-nums"
-          :title="`${node.counters.total} results · ${node.counters.failed} failed · ${node.counters.broken} broken · ${node.counters.passed} passed`"
-        >{{ node.counters.total }}</span>
-        <span
-          v-else-if="node.result"
-          class="tnode-duration tor-nums"
-        >{{ humanDuration(node.result.duration) }}</span>
-      </button>
-      <span
-        v-if="node.expandable"
-        class="tnode-mix"
-        aria-hidden="true"
-      >
-        <span
-          v-for="s in STATUS_COLORS.filter((c) => Number(node.counters[c.key]) > 0)"
-          :key="s.key"
-          class="tnode-seg"
-          :style="{ backgroundColor: s.color, flexGrow: Number(node.counters[s.key]) }"
-        />
-      </span>
-    </div>
-    <ul
-      v-if="node.expandable && expanded.has(node.path) && childrenOf.get(node.path)?.length"
-      class="tnode-kids"
+    <!-- label -->
+    <span
+      class="label tnode-name"
+      :title="node.name"
+    >{{ node.name }}</span>
+
+    <!-- flex spacer -->
+    <span class="flex-spacer" />
+
+    <!-- count pills: stadium aggregates (branches only, non-zero only) -->
+    <span
+      v-if="isBranch"
+      class="pills"
     >
-      <TreeNodeRow
-        v-for="kid in childrenOf.get(node.path)"
-        :key="kid.path"
-        :node="kid"
-        :depth="depth + 1"
-        :children-of="childrenOf"
-        :cap-of="capOf"
-        :expanded="expanded"
-        :selected-path="selectedPath"
-        @toggle="(n: TreeNode) => $emit('toggle', n)"
-        @select="(n: TreeNode) => $emit('select', n)"
-        @load-more="(p: string) => $emit('load-more', p)"
-      />
-      <li
-        v-if="cap && cap.loaded < cap.total"
-        class="tnode-cap"
-        :data-testid="`tree-node-cap-${depth}`"
+      <span
+        v-for="p in pills"
+        :key="p.cls"
+        class="pill"
+        :class="p.cls"
+      >{{ p.n }}</span>
+    </span>
+
+    <!-- duration: leaves only, right-aligned, dim -->
+    <span
+      v-if="duration"
+      class="dur tor-nums"
+    >{{ duration }}</span>
+  </div>
+
+  <!-- recursive children: the expanded subtree -->
+  <div
+    v-if="isBranch && isExpanded && children.length"
+    class="children"
+    role="group"
+  >
+    <TreeNodeRow
+      v-for="child in children"
+      :key="child.path"
+      :node="child"
+      :depth="props.depth + 1"
+      :children-of="props.childrenOf"
+      :cap-of="props.capOf"
+      :expanded="props.expanded"
+      :selected-path="props.selectedPath"
+      @toggle="(n: TreeNode) => emit('toggle', n)"
+      @select="(n: TreeNode) => emit('select', n)"
+      @load-more="(p: string) => emit('load-more', p)"
+    />
+    <!-- the load-more row for capped levels -->
+    <div
+      v-if="cap && cap.loaded < cap.total"
+      class="load-more-row"
+      :style="{ paddingLeft: `${(props.depth + 1) * 30 + 8}px` }"
+    >
+      <button
+        class="load-more-btn"
+        type="button"
+        @click="onLoadMore(props.node.path)"
       >
-        <span class="tor-nums">showing {{ cap.loaded }} of {{ cap.total }}</span>
-        <button
-          v-if="canLoadMore"
-          class="tnode-cap-btn"
-          type="button"
-          @click.stop="$emit('load-more', node.path)"
-        >
-          load more
-        </button>
-        <span
-          v-else
-          class="tnode-cap-max"
-        >server cap</span>
-      </li>
-    </ul>
-  </li>
+        showing {{ cap.loaded }} of {{ cap.total }} — load more
+      </button>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.tnode {
-  min-width: 0;
-}
-.tnode-row {
+/* Allure tree row: flat, ~36px, no dividers, indentation-only hierarchy */
+.trow {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 32px;
-  border-radius: var(--tor-radius-control);
-  padding-right: 8px;
+  gap: 6px;
+  min-height: 36px;
+  padding-right: 12px;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  /* selection: full-width lighter band — no accent border */
 }
-.tnode-row:hover {
+.trow:hover {
   background: var(--color-row-bg-hover);
 }
-.tnode-row.selected {
-  background: var(--tor-row-selected);
+.trow.selected {
+  background: var(--color-row-bg-selected, rgba(255, 255, 255, 0.06));
 }
-.tnode-caret {
-  flex: none;
-  width: 18px;
-  height: 18px;
+:root[data-theme='dark'] .trow.selected {
+  background: rgba(255, 255, 255, 0.08);
+}
+.trow:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-focus-ring);
+}
+
+/* chevron: 10px, rotates 90° when expanded */
+.chev {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 0;
-  background: none;
+  width: 16px;
+  height: 16px;
   color: var(--color-text-muted);
-  font-size: 10px;
-  cursor: pointer;
-  padding: 0;
-  border-radius: 4px;
-}
-.tnode-caret:hover {
-  background: var(--tor-chip-bg);
-  color: var(--color-text-primary);
-}
-.tnode-caret:focus-visible,
-.tnode-name:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -1px;
-}
-.tnode-caret :deep(.preact-island),
-.tnode-caret :deep(svg) {
-  display: inline-flex;
-  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
-}
-/* closed groups rotate the chevron right (Awesome's tree behavior) */
-.tnode-row:not([aria-expanded='true']) .tnode-caret :deep(svg) {
-  transform: rotate(-90deg);
-}
-/* the result-leaf status icon (the design system's TreeItemIcon) */
-.tnode-icon {
+  transition: transform 120ms ease-out;
   flex: none;
-  display: inline-flex;
-  margin-left: 2px;
 }
-.tnode-icon :deep(.preact-island),
-.tnode-icon :deep(svg) {
+.chev.open {
+  transform: rotate(90deg);
+}
+.chev-spacer {
+  width: 16px;
+  flex: none;
+}
+
+/* status icon: 16px, leaves only */
+.sicon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 20px;
+}
+.sicon :deep(.preact-island),
+.sicon :deep(svg) {
   display: inline-flex;
 }
-.tnode-name {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  border: 0;
-  background: none;
+
+/* label: truncate with tooltip */
+.label {
+  font-size: var(--tor-text-sm);
   color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  text-align: left;
-  cursor: pointer;
-  padding: 3px 4px;
-}
-.tnode-label {
-  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
 }
-/* result-leaf names read mono like the results list; groups stay UI */
-.tnode-count {
+
+/* spacer */
+.flex-spacer {
+  flex: 1;
+}
+
+/* count pills: stadium (rounded-full), design-system status colors, non-zero only */
+.pills {
+  display: inline-flex;
+  gap: 4px;
   flex: none;
-  color: var(--color-text-muted);
-  font-size: 11px;
 }
-.tnode-duration {
-  flex: none;
-  color: var(--color-text-muted);
-  font-size: 11px;
-}
-.tnode-mix {
-  flex: none;
-  display: flex;
-  width: 42px;
-  height: 4px;
-  border-radius: 2px;
-  overflow: hidden;
-  /* opus #5: flush against the row's right padding — the old margin
-   * left a floating sliver reading as a stray rule */
-  margin-left: 8px;
-}
-.tnode-seg {
-  min-width: 2px;
-}
-.tnode-kids {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-/* truncated-level row (TreeLevelCap) */
-.tnode-cap {
-  display: flex;
+.pill {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px 4px;
+  justify-content: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
   font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+.pill.failed {
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
+}
+.pill.broken {
+  background: var(--color-status-broken-bg-subtle);
+  color: var(--color-status-broken-text);
+}
+.pill.passed {
+  background: var(--color-status-passed-bg-subtle);
+  color: var(--color-status-passed-text);
+}
+.pill.skipped {
+  background: var(--color-control-bg);
   color: var(--color-text-muted);
 }
-.tnode-cap-btn {
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 11px;
-  padding: 0 6px;
-  cursor: pointer;
+.pill.unknown {
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
 }
-.tnode-cap-btn:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.tnode-cap-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.tnode-cap-max {
-  font-size: 10px;
+
+/* duration: right-aligned, dim */
+.dur {
+  flex: none;
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  min-width: 40px;
+  text-align: right;
 }
 </style>
+
+/* recursive children container */
+.children {
+  display: flex;
+  flex-direction: column;
+}
+
+/* load-more row */
+.load-more-row {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+.load-more-btn {
+  border: none;
+  background: none;
+  padding: 4px 8px;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.load-more-btn:hover {
+  text-decoration: underline;
+}

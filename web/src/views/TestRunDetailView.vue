@@ -619,8 +619,14 @@ onMounted(() => {
               </button>
             </div>
             <div class="mode-toggle" role="radiogroup" aria-label="Results view mode">
-              <button class="mode-btn" type="button" role="radio" :aria-checked="listMode === 'tree'" :class="{ on: listMode === 'tree' }" data-testid="mode-tree" @click="listMode = 'tree'">Tree</button>
-              <button class="mode-btn" type="button" role="radio" :aria-checked="listMode === 'flat'" :class="{ on: listMode === 'flat' }" data-testid="mode-flat" @click="listMode = 'flat'">List</button>
+              <button class="mode-btn" type="button" role="radio" :aria-checked="listMode === 'tree'" :class="{ on: listMode === 'tree' }" data-testid="mode-tree" title="Tree view (grouped by suites)" @click="listMode = 'tree'">
+                <TorIcon name="list" :size="13" />
+                <span class="tor-sr">Tree view</span>
+              </button>
+              <button class="mode-btn" type="button" role="radio" :aria-checked="listMode === 'flat'" :class="{ on: listMode === 'flat' }" data-testid="mode-flat" title="Flat list" @click="listMode = 'flat'">
+                <TorIcon name="radio" :size="13" />
+                <span class="tor-sr">Flat list</span>
+              </button>
             </div>
             <div
               class="status-filters"
@@ -658,7 +664,17 @@ onMounted(() => {
 
           <!-- TREE MODE (v-if: mounts the lazy tree when toggled) -->
           <div v-if="listMode === 'tree'" class="tree-container">
-            <component :is="ResultsTree" :project="project" :testrun-id="testrunId" @result="(p: { result: { id: string } }) => router.replace({ query: { ...route.query, r: p.result.id } })" />
+            <component
+              :is="ResultsTree"
+              :project="project"
+              :testrun-id="testrunId"
+              @select="(node: unknown) => {
+                const n = node as { type?: string; result?: { id?: string } } | null
+                if (n?.type === 'result' && n.result?.id) {
+                  router.replace({ query: { ...route.query, r: n.result.id } })
+                }
+              }"
+            />
           </div>
 
           <!-- FLAT MODE: hide via CSS class on the section, NOT a wrapper -->
