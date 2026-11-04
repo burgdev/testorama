@@ -14,7 +14,10 @@ findings become spec deltas and tasks as the audit produces them.
   defects, dashboards, settings planes, login/whoami, notifications,
   report surfaces — post-redesign) reviewed against DESIGN.md,
   PRODUCT.md, the impeccable skill, and allure-parity where Allure is
-  the reference. Deliverable: a prioritized P1/P2/P3 findings list,
+  the reference. The audit ALSO checks interaction correctness (hover/focus/active,
+  keyboard, state-reflecting controls) and motion (impeccable-skill
+  animation wherever it aids understanding — missing or gratuitous).
+  Deliverable: a prioritized P1/P2/P3 findings list,
   every item with the exact view, what's wrong, and a concrete
   token/component-level fix. The findings ARE this change's spec deltas.
 - **Phase 2 — batches:** each accepted finding batch runs as a web-zone

@@ -59,4 +59,7 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
 9. **Design resources are law** (user law): any web UI (and TUI)
    design or redesign work USES the impeccable skill plus `DESIGN.md`
    and `PRODUCT.md` as its references — tokens and product truth come
-   from there, not from memory.
+   from there, not from memory. Interactions must work correctly
+   (hover/focus/active, keyboard, real state) and purposeful animation
+   is added wherever it aids understanding (impeccable motion guidance,
+   reduced-motion respected).

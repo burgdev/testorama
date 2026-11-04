@@ -26,7 +26,12 @@
 - [ ] 5.2 External chrome-free standalone route for one test's details
 - [ ] 5.3 Open-in-Allure link; served brand.css kept in sync with web/src/styles/brand.css
 
-## 6. Verification + ship
+## 6. Interactions + motion
+
+- [ ] 6.1 Interaction audit: every control hover/focus/active + keyboard-operable + real state; journey tests pin the critical ones
+- [ ] 6.2 Motion per impeccable: expansion, panel/dialog transitions, tree collapse — purposeful, reduced-motion aware
+
+## 7. Verification + ship
 
 - [ ] 6.1 Screenshot pairs (ours vs awesome, same run) per step; impeccable + DESIGN.md + PRODUCT.md throughout; vue-tsc/eslint strict/vitest + journey steps for the new URL law
 - [ ] 6.2 Review (glm-5.3 max), fix round, commit, push, demo rebuild, archive

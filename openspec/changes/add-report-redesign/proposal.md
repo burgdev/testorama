@@ -126,3 +126,14 @@ this change (user decision supersedes).
       vitest + journey steps for the new URL law
 - [ ] 8. Review (glm-5.3 max), fix round, commit, push, demo rebuild,
       archive
+
+### Interactions and motion (user law, added mid-work per rule 7)
+
+- Every interaction must WORK correctly: hover/focus/active states,
+  keyboard operability (tree, tabs, filters, prev/next, dialogs),
+  correct click targets, toggles that reflect real state, no dead
+  controls. The journey tests assert the critical ones.
+- Motion per the impeccable skill: animation WHEREVER it aids
+  understanding — panel transitions, collapsible-section expansion,
+  dialog open/close, tree expand/collapse, filter application — never
+  decorative-only. Respects reduced-motion.
