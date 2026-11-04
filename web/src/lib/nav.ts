@@ -20,10 +20,15 @@ export interface NavItem {
 /** detail views belong to one project: switching projects maps them to
  *  their section LIST (the stale testrunId/caseId is not the new
  *  project's). Section routes pass through unchanged. */
+/** project-scoped dashboards (M5): the detail-map sends dashboard → its
+ *  section list */
+const DASH_SECTIONS: Record<string, string> = { board: 'dashboards' }
+
 const DETAIL_SECTIONS: Record<string, string> = {
   'testrun-detail': 'testruns',
   'case-detail': 'cases',
   'case-metrics': 'cases',
+  ...DASH_SECTIONS,
 }
 
 export function sectionRouteOf(routeName: string): string {
@@ -40,3 +45,4 @@ export const NAV_ITEMS: NavItem[] = [
   { name: 'cases', label: 'Test cases', icon: 'layers' },
   { name: 'defects', label: 'Defects', icon: 'shield' },
 ]
+

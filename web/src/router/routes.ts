@@ -26,14 +26,29 @@
  * NAME ≠ URL segment (cases → /testcases), so only the router itself can
  * build honest hrefs.
  */
-import type { RouteLocation, RouteRecordRaw } from 'vue-router'
+import type { RouteRecordRaw } from 'vue-router'
 
 export const routes: RouteRecordRaw[] = [
   { path: '/', redirect: { name: 'dashboard' } },
-  { path: '/projects', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
+  { path: '/projects', name: 'dashboard', component: () => import('@/views/DashboardBoardView.vue') },
   {
+    // project home: the default-dashboard redirect (M5) — a real landing
+    // component (vue-router redirects are sync; the default check is a
+    // fetch): ProjectHomeRedirect resolves the settings seam and replaces
     path: '/projects/:project',
-    redirect: (to: RouteLocation) => ({ name: 'testruns', params: to.params }),
+    name: 'project-home',
+    component: () => import('@/views/ProjectHomeRedirect.vue'),
+  },
+  {
+    path: '/projects/:project/dashboards',
+    name: 'dashboards',
+    component: () => import('@/views/DashboardsView.vue'),
+    meta: { filterable: false },
+  },
+  {
+    path: '/projects/:project/dashboards/:dashboardId',
+    name: 'board',
+    component: () => import('@/views/DashboardBoardView.vue'),
   },
   {
     path: '/projects/:project/testcases',

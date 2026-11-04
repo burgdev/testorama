@@ -702,3 +702,128 @@ export interface SessionInfo {
   expires_at?: number
   last_used_at?: number
 }
+
+// ── Dashboards (M5 — the archived add-dashboards web slice) ───────────────
+
+export type WidgetType =
+  | 'verdict-trend'
+  | 'counts-bar'
+  | 'verdict-pie'
+  | 'metric-line'
+  | 'quality-stack'
+  | 'kpi'
+
+export type WidgetSource = 'runs' | 'results' | 'metrics'
+
+export interface WidgetWindow {
+  from?: number
+  to?: number
+  limit?: number
+}
+
+/** the guided query (mirrors internal/query/dashboards.go WidgetQuery) */
+export interface WidgetQuery {
+  source: WidgetSource
+  filters?: string
+  groupBy?: string
+  metric?: string
+  dims?: Record<string, string>
+  window?: WidgetWindow
+}
+
+export interface GridPos {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface Widget {
+  id: string
+  type: WidgetType
+  title?: string
+  gridPos: GridPos
+  query: WidgetQuery
+  option?: unknown
+}
+
+/** the Grafana-model stored doc */
+export interface DashboardDoc {
+  version: number
+  name: string
+  widgets: Widget[]
+}
+
+export interface Dashboard {
+  id: string
+  projectId?: string
+  name: string
+  scope: 'project' | 'personal'
+  owner?: string
+  position: number
+  doc?: DashboardDoc
+  createdAt: number
+  updatedAt: number
+}
+
+export interface DashboardTemplate {
+  key: string
+  name: string
+  description: string
+  doc: DashboardDoc
+}
+
+// widget-data shapes (POST /dashboards/data, results aligned by ref)
+export interface TrendPoint {
+  testrunId: string
+  title?: string
+  createdAt: number
+  counts: Counts
+}
+
+export interface QualityPoint {
+  testrunId: string
+  title?: string
+  createdAt: number
+  knownFails: number
+  newFails: number
+  flaky: number
+}
+
+export interface LatestRun {
+  testrunId: string
+  title?: string
+  createdAt: number
+  counts: Counts
+}
+
+export interface KpiValue {
+  kpi: string
+  value: number
+  unit: 'ratio' | 'count'
+  testrunId: string
+  createdAt: number
+}
+
+export interface CountBucket {
+  key: string
+  testRuns?: number
+  results?: number
+  counts?: Counts
+}
+
+export interface CountsBarData {
+  source: WidgetSource
+  groupBy: string
+  buckets: CountBucket[]
+}
+
+export interface WidgetDataResult {
+  ref: string
+  type: WidgetType
+  data?: TrendPoint[] | QualityPoint[] | LatestRun | KpiValue | CountsBarData | { series?: unknown }
+  error?: { code: string; message: string }
+}
+
+/** the KPI vocabulary (server kpiMetrics) */
+export type KpiMetric = 'pass_rate' | 'new_fails' | 'known_fails' | 'flaky' | 'total' | 'passed' | 'failed'

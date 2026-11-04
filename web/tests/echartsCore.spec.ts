@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { REGISTERED } from '@/lib/echartsCore'
-import { CustomChart, GaugeChart, LineChart } from 'echarts/charts'
+import { BarChart, CustomChart, GaugeChart, LineChart, PieChart } from 'echarts/charts'
 import {
   DataZoomComponent,
   DatasetComponent,
@@ -30,6 +30,8 @@ describe('echartsCore registration (frozen set)', () => {
       LineChart,
       GaugeChart,
       CustomChart,
+      BarChart,
+      PieChart,
       GridComponent,
       TooltipComponent,
       LegendComponent,

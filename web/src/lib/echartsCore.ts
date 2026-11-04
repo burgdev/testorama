@@ -1,10 +1,12 @@
 /**
- * ECharts registration (add-metric-history slice 2) — the ONLY place the
- * chart library is wired. echarts/core + per-feature registration keeps
- * the bundle to what the metrics views actually render:
+ * ECharts registration (add-metric-history slice 2; EXTENDED by M5
+ * dashboards) — the ONLY place the chart library is wired. echarts/core
+ * + per-feature registration keeps the bundle to what the views render:
  *
  *   charts      LineChart (numbers + categorical steps), GaugeChart
- *               (scalar summaries), CustomChart (state timeline lanes)
+ *               (scalar summaries), CustomChart (state timeline lanes),
+ *               BarChart + PieChart (M5 dashboard widgets: stacked verdict
+ *               trends, counts bars, verdict pies)
  *   components  Grid, Tooltip, Legend (grouped series), DataZoom (window
  *               scrubbing), Dataset (encode-bearing stored prefs)
  *   renderer    CanvasRenderer
@@ -19,7 +21,7 @@
  * never join it (it would re-open the HTML/foreignObject surface).
  */
 import { use } from 'echarts/core'
-import { CustomChart, GaugeChart, LineChart } from 'echarts/charts'
+import { BarChart, CustomChart, GaugeChart, LineChart, PieChart } from 'echarts/charts'
 import {
   DataZoomComponent,
   DatasetComponent,
@@ -34,6 +36,8 @@ const REGISTRATION = [
   LineChart,
   GaugeChart,
   CustomChart,
+  BarChart,
+  PieChart,
   GridComponent,
   TooltipComponent,
   LegendComponent,
