@@ -399,7 +399,7 @@ waitLoop:
 	pg.event("exit", "exitCode", exitCode, "signaled", signaled, "signal", sigNum,
 		"durationMs", duration.Milliseconds())
 	if *format == "text" {
-		ui.Line("exit code %d after %s", ui.Bold(strconv.Itoa(exitCode)), duration)
+		ui.Line("exit code %s after %s", ui.Bold(strconv.Itoa(exitCode)), duration)
 	}
 	if exitCode != 0 {
 		// The command's own code propagates: CI gates on the suite, not on
