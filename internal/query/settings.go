@@ -757,17 +757,40 @@ type VarExport struct {
 	Description string `json:"description,omitempty"`
 }
 
+// RequirementSourceExport is one project-plane traceability source in the
+// export doc — portable by NAME (the plane-unique identity), never by id;
+// hidden globals export as names too, resolved against the target's
+// global plane at import.
+type RequirementSourceExport struct {
+	Name        string `json:"name"`
+	LabelName   string `json:"labelName"`
+	LinkType    string `json:"linkType"`
+	KeyPattern  string `json:"keyPattern"`
+	URLTemplate string `json:"urlTemplate"`
+	Enabled     bool   `json:"enabled"`
+	Position    int    `json:"position"`
+}
+
 // SettingsExportDoc is the one schema-versioned JSON document per plane.
 // Sections a plane does not carry stay absent (omitempty) — the import
 // refuses unknown top-level keys, known-absent stays known-absent.
 type SettingsExportDoc struct {
-	SchemaVersion      int                                `json:"schema_version"`
-	Plane              string                             `json:"plane"` // project | global | user
-	Project            string                             `json:"project,omitempty"`
-	Settings           map[string]json.RawMessage         `json:"settings,omitempty"`
-	LabelKinds         []model.LabelKind                  `json:"label_kinds,omitempty"`
-	FilterGroups       []FilterGroup                      `json:"filter_groups,omitempty"`
-	Vars               []VarExport                        `json:"vars,omitempty"`
+	SchemaVersion      int                        `json:"schema_version"`
+	Plane              string                     `json:"plane"` // project | global | user
+	Project            string                     `json:"project,omitempty"`
+	Settings           map[string]json.RawMessage `json:"settings,omitempty"`
+	LabelKinds         []model.LabelKind          `json:"label_kinds,omitempty"`
+	FilterGroups       []FilterGroup              `json:"filter_groups,omitempty"`
+	Vars               []VarExport                `json:"vars,omitempty"`
+	RequirementSources []RequirementSourceExport  `json:"requirement_sources,omitempty"`
+	// RequirementHidden lists GLOBAL source names this project hides
+	// (add-settings-ux G3; names, not ids — the import resolves them
+	// against the target deployment's global plane).
+	RequirementHidden []string `json:"requirement_hidden,omitempty"`
+	// RequirementsConfig is the LEGACY single-config section (pre-named-
+	// sources exports). New exports carry requirement_sources instead;
+	// imports still accept the legacy shape and map it to the project's
+	// 'requirement' source — the 00025 migration's mapping, re-applied.
 	RequirementsConfig *model.RequirementExtractionConfig `json:"requirements_config,omitempty"`
 	MetricsSettings    *metrics.Config                    `json:"metrics_settings,omitempty"`
 	// Gates is the project's quality-gate policy (add-quality-gates;
@@ -777,7 +800,7 @@ type SettingsExportDoc struct {
 
 // ImportChange is one previewed difference: what an import would change.
 type ImportChange struct {
-	Section string `json:"section"` // settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings | gates
+	Section string `json:"section"` // settings | label_kinds | filter_groups | vars | requirement_sources | requirement_hidden | requirements_config (legacy) | metrics_settings | gates
 	Key     string `json:"key,omitempty"`
 	Op      string `json:"op"` // add | update
 	Before  any    `json:"before,omitempty"`
@@ -815,7 +838,8 @@ func ParseSettingsDoc(raw []byte, wantPlane string) (*SettingsExportDoc, error) 
 	}
 	known := map[string]bool{"schema_version": true, "plane": true, "project": true,
 		"settings": true, "label_kinds": true, "filter_groups": true, "vars": true,
-		"requirements_config": true, "metrics_settings": true, "gates": true}
+		"requirement_sources": true, "requirement_hidden": true, "requirements_config": true,
+		"metrics_settings": true, "gates": true}
 	var unknown []string
 	for k := range probe {
 		if !known[k] {
@@ -826,7 +850,7 @@ func ParseSettingsDoc(raw []byte, wantPlane string) (*SettingsExportDoc, error) 
 		sort.Strings(unknown)
 		return nil, fmt.Errorf("unknown document keys %s (schema_version %d knows: %s)",
 			strings.Join(unknown, ", "), SettingsSchemaVersion,
-			"settings, label_kinds, filter_groups, vars, requirements_config, metrics_settings, gates")
+			"settings, label_kinds, filter_groups, vars, requirement_sources, requirement_hidden, requirements_config, metrics_settings, gates")
 	}
 	var doc SettingsExportDoc
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -910,11 +934,56 @@ func (s *Service) ExportProject(ctx context.Context, project string) (*SettingsE
 	if err := rows.Err(); err != nil {
 		return nil, s.internalQ(err)
 	}
-	if cfg, aerr := s.GetRequirementConfig(ctx, project); aerr != nil {
-		return nil, aerr
-	} else {
-		stored := cfg
-		doc.RequirementsConfig = &stored
+	// Traceability sources (project plane) + hidden global names — the
+	// requirements section under the named-sources model. The legacy
+	// single-config section exports only when neither new section has
+	// content (old-build round-trip stays possible for pristine projects).
+	{
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+			SELECT name, label_name, link_type, key_pattern, url_template, enabled, position
+			FROM requirement_sources WHERE project_id = ?
+			ORDER BY position, name, id`), project)
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		for rows.Next() {
+			var src RequirementSourceExport
+			var enabled int
+			if err := rows.Scan(&src.Name, &src.LabelName, &src.LinkType, &src.KeyPattern,
+				&src.URLTemplate, &enabled, &src.Position); err != nil {
+				_ = rows.Close()
+				return nil, s.internalQ(err)
+			}
+			src.Enabled = enabled == 1
+			doc.RequirementSources = append(doc.RequirementSources, src)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, s.internalQ(err)
+		}
+		_ = rows.Close()
+	}
+	{
+		rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+			SELECT g.name FROM requirement_source_hides h
+			JOIN requirement_sources g ON g.id = h.source_id AND g.project_id = ''
+			WHERE h.project_id = ? ORDER BY g.name`), project)
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				_ = rows.Close()
+				return nil, s.internalQ(err)
+			}
+			doc.RequirementHidden = append(doc.RequirementHidden, name)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, s.internalQ(err)
+		}
+		_ = rows.Close()
 	}
 	if mode, dims, ok, err := s.readMetricsConfig(ctx, project); err != nil {
 		return nil, s.internalQ(err)
@@ -1044,6 +1113,31 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			return nil, aerr
 		}
 	}
+	seenSrc := map[string]bool{}
+	for _, src := range doc.RequirementSources {
+		if _, _, aerr := normalizeReqSource(RequirementSourceInput{
+			Name: src.Name, LabelName: src.LabelName, LinkType: src.LinkType,
+			KeyPattern: src.KeyPattern, URLTemplate: src.URLTemplate}); aerr != nil {
+			return nil, aerr
+		}
+		name := strings.TrimSpace(src.Name)
+		if seenSrc[name] {
+			return nil, badReq("bad-import-doc", "requirement_sources: %q listed twice", name)
+		}
+		seenSrc[name] = true
+	}
+	seenHidden := map[string]bool{}
+	for _, name := range doc.RequirementHidden {
+		name = strings.TrimSpace(name)
+		if name == "" || seenHidden[name] {
+			return nil, badReq("bad-import-doc", "requirement_hidden: %q listed twice or empty", name)
+		}
+		seenHidden[name] = true
+	}
+	if doc.RequirementSources != nil && doc.RequirementsConfig != nil {
+		diff.Warnings = append(diff.Warnings,
+			"requirements_config ignored: requirement_sources supersedes it (both sections present)")
+	}
 	if doc.MetricsSettings != nil {
 		if err := doc.MetricsSettings.Validate(); err != nil {
 			return nil, badReq("bad-metrics-settings", "metrics_settings: %v", err)
@@ -1144,12 +1238,50 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 	}
 	if cfg, aerr := s.GetRequirementConfig(ctx, project); aerr != nil {
 		return nil, aerr
-	} else if doc.RequirementsConfig != nil && !reqConfigEqual(cfg, *doc.RequirementsConfig) {
+	} else if doc.RequirementsConfig != nil && doc.RequirementSources == nil && !reqConfigEqual(cfg, *doc.RequirementsConfig) {
 		diff.Changes = append(diff.Changes, ImportChange{Section: "requirements_config", Op: "update",
 			Before: cfg, After: doc.RequirementsConfig})
 		diff.count("requirements_config", "update")
-	} else if doc.RequirementsConfig != nil {
+	} else if doc.RequirementsConfig != nil && doc.RequirementSources == nil {
 		diff.count("requirements_config", "keep")
+	}
+	// Named sources: project-plane adds/updates by name; hidden globals
+	// resolve by name against the target's global plane (unknown names
+	// warn and skip — an export from another deployment is not an error).
+	if len(doc.RequirementSources) > 0 {
+		current := map[string]RequirementSourceExport{}
+		for _, src := range mustReqSourcesForImport(s, ctx, project) {
+			current[src.Name] = src
+		}
+		for _, src := range doc.RequirementSources {
+			src.Name = strings.TrimSpace(src.Name)
+			cur, ok := current[src.Name]
+			switch {
+			case !ok:
+				diff.Changes = append(diff.Changes, ImportChange{Section: "requirement_sources", Key: src.Name, Op: "add", After: src})
+				diff.count("requirement_sources", "add")
+			case cur != src:
+				diff.Changes = append(diff.Changes, ImportChange{Section: "requirement_sources", Key: src.Name, Op: "update", Before: cur, After: src})
+				diff.count("requirement_sources", "update")
+			default:
+				diff.count("requirement_sources", "keep")
+			}
+		}
+	}
+	if len(doc.RequirementHidden) > 0 {
+		hiddenNow := map[string]bool{}
+		for _, name := range mustHiddenGlobalNames(s, ctx, project) {
+			hiddenNow[name] = true
+		}
+		for _, name := range doc.RequirementHidden {
+			name = strings.TrimSpace(name)
+			if hiddenNow[name] {
+				diff.count("requirement_hidden", "keep")
+				continue
+			}
+			diff.Changes = append(diff.Changes, ImportChange{Section: "requirement_hidden", Key: name, Op: "add", After: name})
+			diff.count("requirement_hidden", "add")
+		}
 	}
 	if mode, dims, ok, err := s.readMetricsConfig(ctx, project); err != nil {
 		return nil, s.internalQ(err)
@@ -1254,24 +1386,70 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			return nil, s.internalQ(err)
 		}
 	}
-	if doc.RequirementsConfig != nil {
-		// Store the NORMALIZED (trimmed) config, matching the PUT path —
-		// validation above already proved it normalizes; discarding the
-		// trimmed return would persist raw, untrimmed values the API never
-		// would. (aerr can't fire here; the pre-write pass already ran.)
+	if doc.RequirementsConfig != nil && doc.RequirementSources == nil {
+		// Legacy section: the 00025 migration's mapping, re-applied —
+		// one project source named 'requirement' + hide of the global
+		// default (the old "an explicit row IS the extraction" contract).
+		// (aerr can't fire here; the pre-write pass already normalized.)
 		cfg, aerr := normalizeReqConfig(*doc.RequirementsConfig)
 		if aerr != nil {
 			return nil, aerr
 		}
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO requirement_config (project_id, label_name, link_type, key_pattern, url_template, updated_at, updated_by)
-			VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (project_id) DO UPDATE SET label_name = excluded.label_name,
+			INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+			VALUES (?, ?, 'requirement', ?, ?, ?, ?, 1, 0, ?, ?, ?)
+			ON CONFLICT (project_id, name) DO UPDATE SET label_name = excluded.label_name,
 				link_type = excluded.link_type, key_pattern = excluded.key_pattern,
 				url_template = excluded.url_template, updated_at = excluded.updated_at,
 				updated_by = excluded.updated_by`),
-			project, cfg.LabelName, cfg.LinkType, cfg.KeyPattern, cfg.URLTemplate, now, actor); err != nil {
+			ids.New(), project, cfg.LabelName, cfg.LinkType, cfg.KeyPattern, cfg.URLTemplate, now, now, actor); err != nil {
 			return nil, s.internalQ(err)
+		}
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+			INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
+			SELECT ?, s.id, ?, ? FROM requirement_sources s
+			WHERE s.project_id = '' AND s.name = 'requirement'
+			ON CONFLICT (project_id, source_id) DO NOTHING`),
+			project, now, actor); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	for _, src := range doc.RequirementSources {
+		// (validated above; discard the trimmed returns' error path)
+		name, cfg, _ := normalizeReqSource(RequirementSourceInput{
+			Name: src.Name, LabelName: src.LabelName, LinkType: src.LinkType,
+			KeyPattern: src.KeyPattern, URLTemplate: src.URLTemplate})
+		enabled := 0
+		if src.Enabled {
+			enabled = 1
+		}
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+			INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (project_id, name) DO UPDATE SET label_name = excluded.label_name,
+				link_type = excluded.link_type, key_pattern = excluded.key_pattern,
+				url_template = excluded.url_template, enabled = excluded.enabled,
+				position = excluded.position, updated_at = excluded.updated_at,
+				updated_by = excluded.updated_by`),
+			ids.New(), project, name, cfg.LabelName, cfg.LinkType, cfg.KeyPattern,
+			cfg.URLTemplate, enabled, src.Position, now, now, actor); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	for _, rawName := range doc.RequirementHidden {
+		name := strings.TrimSpace(rawName)
+		res, err := tx.ExecContext(ctx, s.db.Rebind(`
+			INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
+			SELECT ?, s.id, ?, ? FROM requirement_sources s
+			WHERE s.project_id = '' AND s.name = ?
+			ON CONFLICT (project_id, source_id) DO NOTHING`),
+			project, now, actor, name)
+		if err != nil {
+			return nil, s.internalQ(err)
+		}
+		if n, rerr := res.RowsAffected(); rerr == nil && n == 0 {
+			diff.Warnings = append(diff.Warnings,
+				fmt.Sprintf("requirement_hidden: no global source named %q on this deployment — skipped", name))
 		}
 	}
 	if doc.MetricsSettings != nil {
@@ -1365,6 +1543,54 @@ func labelKindEqual(a, b model.LabelKind) bool {
 func reqConfigEqual(a, b model.RequirementExtractionConfig) bool {
 	return a.LabelName == b.LabelName && a.LinkType == b.LinkType &&
 		a.KeyPattern == b.KeyPattern && a.URLTemplate == b.URLTemplate
+}
+
+// mustReqSourcesForImport reads the project's own sources for the import
+// diff (best-effort read: an empty list on error, matching the
+// mustEntries/mustGroups posture — the apply pass still validates).
+func mustReqSourcesForImport(s *Service, ctx context.Context, project string) []RequirementSourceExport {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		SELECT name, label_name, link_type, key_pattern, url_template, enabled, position
+		FROM requirement_sources WHERE project_id = ?
+		ORDER BY position, name, id`), project)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	var out []RequirementSourceExport
+	for rows.Next() {
+		var src RequirementSourceExport
+		var enabled int
+		if err := rows.Scan(&src.Name, &src.LabelName, &src.LinkType, &src.KeyPattern,
+			&src.URLTemplate, &enabled, &src.Position); err != nil {
+			return nil
+		}
+		src.Enabled = enabled == 1
+		out = append(out, src)
+	}
+	return out
+}
+
+// mustHiddenGlobalNames reads the global source names this project hides
+// (best-effort read for the import diff).
+func mustHiddenGlobalNames(s *Service, ctx context.Context, project string) []string {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		SELECT g.name FROM requirement_source_hides h
+		JOIN requirement_sources g ON g.id = h.source_id AND g.project_id = ''
+		WHERE h.project_id = ? ORDER BY g.name`), project)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil
+		}
+		out = append(out, name)
+	}
+	return out
 }
 
 func dimsEqual(a, b []metrics.DimRule) bool {

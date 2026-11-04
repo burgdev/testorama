@@ -1473,3 +1473,51 @@ var (
 	_ = os.ReadFile
 	_ = filepath.Join
 )
+
+// TestCaseHistoryLabels (add-settings-ux item 4): every history row
+// carries its entry's label pairs — the {name, value} shape the result
+// doc uses, name being the label KIND — so the badge render (selected
+// kinds only) lights up. Entries without labels get an empty array, and
+// the pairs sort deterministically.
+func TestCaseHistoryLabels(t *testing.T) {
+	e := newEnv(t, nil)
+	reqUpload(t, e, "acme", "hist#1", "login", "case-login", "passed",
+		[][2]string{{"platform", "Elara900"}, {"requirement", "REQ-1"}}, nil)
+	reqUpload(t, e, "acme", "hist#2", "login", "case-login", "failed", nil, nil)
+
+	// The case id rides the cases list (fresh env: exactly one case).
+	status, _, body := getJSON(t, e, "/api/v1/projects/acme/testcases")
+	if status != 200 || len(listItems(t, body)) != 1 {
+		t.Fatalf("case lookup: %d %v", status, body)
+	}
+	caseID := listItems(t, body)[0]["id"].(string)
+
+	status, _, body = getJSON(t, e, "/api/v1/projects/acme/testcases/"+caseID+"/results")
+	if status != 200 {
+		t.Fatalf("history: %d %v", status, body)
+	}
+	items := listItems(t, body)
+	if len(items) != 2 {
+		t.Fatalf("history rows: %d", len(items))
+	}
+	for _, it := range items {
+		labels, ok := it["labels"].([]any)
+		if !ok {
+			t.Fatalf("every history row must carry a labels array: %v", it)
+		}
+		ref, _ := it["testrun"].(map[string]any)["externalRef"].(string)
+		if ref == "hist#1" {
+			if len(labels) != 2 {
+				t.Fatalf("labeled entry: %v", labels)
+			}
+			first, _ := labels[0].(map[string]any)
+			second, _ := labels[1].(map[string]any)
+			if first["name"] != "platform" || first["value"] != "Elara900" ||
+				second["name"] != "requirement" || second["value"] != "REQ-1" {
+				t.Fatalf("label pairs (kind-ordered): %v", labels)
+			}
+		} else if len(labels) != 0 {
+			t.Fatalf("label-free entry must carry an empty array, got %v", labels)
+		}
+	}
+}

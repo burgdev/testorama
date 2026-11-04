@@ -1196,14 +1196,15 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 
 	// Requirements reconciliation (add-requirements-traceability): per
 	// affected case, align the source='code' case↔requirement links with
-	// the case's LATEST result per the project's extraction config — same
-	// transaction, same outbox sequencer, idempotent by diff (a re-ingest
-	// of unchanged content writes nothing).
-	reqX, rerr := s.loadReqExtractor(ctx, tx, p.projectID)
+	// the case's LATEST result per the project's EFFECTIVE source list
+	// (global base minus hidden + project adds) — same transaction, same
+	// outbox sequencer, idempotent by diff (a re-ingest of unchanged
+	// content writes nothing).
+	reqXs, rerr := s.loadReqExtractors(ctx, tx, p.projectID)
 	if rerr != nil {
 		return out, rerr
 	}
-	if err := s.reconcileRequirements(ctx, tx, p.projectID, p.testRun.ID, affected, reqX, p.now, emit); err != nil {
+	if err := s.reconcileRequirements(ctx, tx, p.projectID, p.testRun.ID, affected, reqXs, p.now, emit); err != nil {
 		return out, err
 	}
 

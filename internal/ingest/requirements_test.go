@@ -112,14 +112,29 @@ func reqEvents(t *testing.T, s *Service, project string) []string {
 func setReqConfig(t *testing.T, s *Service, project, label, linkType, pattern, urlTpl string) {
 	t.Helper()
 	_, err := s.db.Write.ExecContext(context.Background(), s.db.Rebind(`
-		INSERT INTO requirement_config (project_id, label_name, link_type, key_pattern, url_template, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, 1, 'test')
-		ON CONFLICT (project_id) DO UPDATE SET label_name = excluded.label_name,
+		INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+		VALUES ('reqsrc:test:'+?, ?, 'requirement', ?, ?, ?, ?, 1, 0, 1, 1, 'test')
+		ON CONFLICT (project_id, name) DO UPDATE SET label_name = excluded.label_name,
 			link_type = excluded.link_type, key_pattern = excluded.key_pattern,
 			url_template = excluded.url_template`),
-		project, label, linkType, pattern, urlTpl)
+		project, project, label, linkType, pattern, urlTpl)
 	if err != nil {
-		t.Fatalf("set requirement_config: %v", err)
+		t.Fatalf("set requirement source: %v", err)
+	}
+}
+
+// seedGlobalDefaultReqSource recreates what the 00025 upgrade migration
+// leaves behind: the implicit 'requirement' default made explicit on the
+// global plane (projects inherit it unless they hide it). Tests that
+// pinned the old absent-row default behavior run in this world — the
+// migrated-default parity contract.
+func seedGlobalDefaultReqSource(t *testing.T, s *Service) {
+	t.Helper()
+	_, err := s.db.Write.ExecContext(context.Background(), s.db.Rebind(`
+		INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+		VALUES ('reqsrc:global-default', '', 'requirement', 'requirement', 'requirement', '', '', 1, 0, 0, 0, 'system')`))
+	if err != nil {
+		t.Fatalf("seed global default source: %v", err)
 	}
 }
 
@@ -138,6 +153,7 @@ func ingestReqBatch(t *testing.T, s *Service, project, ref string, files ...File
 // (the code no longer claims coverage) while the stub itself survives.
 func TestRequirementLabelExtraction(t *testing.T) {
 	s := newBareService(t)
+	seedGlobalDefaultReqSource(t, s)
 
 	ingestReqBatch(t, s, "proj", "ci#1",
 		reqResultFile("login", "case-login", "passed", []model.Label{{Name: "requirement", Value: "S001"}}, nil))
@@ -183,6 +199,7 @@ func TestRequirementLabelExtraction(t *testing.T) {
 // name-less links extract.
 func TestRequirementLinkSource(t *testing.T) {
 	s := newBareService(t)
+	seedGlobalDefaultReqSource(t, s)
 	ingestReqBatch(t, s, "proj", "ci#1",
 		reqResultFile("checkout", "case-checkout", "failed", nil, []model.Link{
 			{Name: "REQ-42", URL: "https://tms/REQ-42", Type: "requirement"},
@@ -264,6 +281,7 @@ func TestRequirementNonMatchingRecorded(t *testing.T) {
 // source='code' rows; manual and import links on the same pair survive.
 func TestRequirementManualLinkUntouched(t *testing.T) {
 	s := newBareService(t)
+	seedGlobalDefaultReqSource(t, s)
 	ctx := context.Background()
 	ingestReqBatch(t, s, "proj", "ci#1",
 		reqResultFile("x", "case-x", "passed", []model.Label{{Name: "requirement", Value: "S001"}}, nil))
@@ -300,6 +318,7 @@ func TestRequirementManualLinkUntouched(t *testing.T) {
 // no new requirement events.
 func TestRequirementIdempotentReingest(t *testing.T) {
 	s := newBareService(t)
+	seedGlobalDefaultReqSource(t, s)
 	file := reqResultFile("y", "case-y", "passed", []model.Label{{Name: "requirement", Value: "S009"}}, nil)
 	ingestReqBatch(t, s, "proj", "ci#1", file)
 	before := reqLinks(t, s, "proj")
@@ -332,6 +351,7 @@ func TestRequirementConfigToggleOff(t *testing.T) {
 // (deterministic ids) instead of duplicating.
 func TestRequirementCoverageSnapshot(t *testing.T) {
 	s := newBareService(t)
+	seedGlobalDefaultReqSource(t, s)
 	ctx := context.Background()
 	ingestReqBatch(t, s, "proj", "ci#1",
 		reqResultFile("ok", "case-ok", "passed", []model.Label{{Name: "requirement", Value: "S001"}}, nil),
@@ -379,6 +399,7 @@ func TestRequirementCoverageSnapshot(t *testing.T) {
 // ratio once; claim-weighted summing would overcount it.
 func TestRequirementCoverageAggregateDistinct(t *testing.T) {
 	s := newBareService(t)
+	seedGlobalDefaultReqSource(t, s)
 	ctx := context.Background()
 	// case-ok (passed) claims BOTH S001 and S002; case-bad (failed)
 	// claims S002 only.
@@ -448,23 +469,141 @@ func TestReqExtractorKeyOf(t *testing.T) {
 	}
 }
 
-// TestReqExtractorExternalURL: template rendering rules — group vars,
-// incomplete renders, scheme gate.
-func TestReqExtractorExternalURL(t *testing.T) {
+// TestReqClaimExternalURL: template rendering rules — group vars,
+// incomplete renders, scheme gate (the claiming source's template rides
+// the claim itself under the named-sources model).
+func TestReqClaimExternalURL(t *testing.T) {
 	x := &reqExtractor{urlTpl: "https://req.example.test/browse/REQ-{g1}", pattern: regexp.MustCompile(`REQ-(\d+)`)}
 	claim, _ := x.keyOf("REQ-42")
-	if u := x.externalURL(claim); u != "https://req.example.test/browse/REQ-42" {
+	if u := claim.externalURL(); u != "https://req.example.test/browse/REQ-42" {
 		t.Fatalf("group var render: %q", u)
 	}
 	// Template wants a group the pattern does not carry → incomplete → "".
 	x2 := &reqExtractor{urlTpl: "https://x/{g2}", pattern: regexp.MustCompile(`(\d+)`)}
 	c2, _ := x2.keyOf("7")
-	if u := x2.externalURL(c2); u != "" {
+	if u := c2.externalURL(); u != "" {
 		t.Fatalf("incomplete render must yield empty, got %q", u)
 	}
 	// Non-http(s) template is gated like rendered run links.
-	x3 := &reqExtractor{urlTpl: "javascript:{g1}"}
-	if u := x3.externalURL(reqClaim{key: "k", groups: []string{"v", "v"}}); u != "" {
+	if u := (reqClaim{key: "k", groups: []string{"v", "v"}, urlTpl: "javascript:{g1}"}).externalURL(); u != "" {
 		t.Fatalf("scheme gate: %q", u)
+	}
+	// A claim with NO template never renders (source without url_template).
+	if u := (reqClaim{key: "k", groups: []string{"v"}}).externalURL(); u != "" {
+		t.Fatalf("no template must yield empty, got %q", u)
+	}
+}
+
+// insertReqSource seeds one named source row directly (the API path is
+// covered by the server ITs; the engine tests own the effective-list
+// semantics).
+func insertReqSource(t *testing.T, s *Service, plane, id, name, label, linkType, pattern, urlTpl string, enabled bool) {
+	t.Helper()
+	flag := 0
+	if enabled {
+		flag = 1
+	}
+	_, err := s.db.Write.ExecContext(context.Background(), s.db.Rebind(`
+		INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 1, 'test')`),
+		id, plane, name, label, linkType, pattern, urlTpl, flag)
+	if err != nil {
+		t.Fatalf("insert source %s: %v", id, err)
+	}
+}
+
+// TestReqSourcesEffectiveUnion: the engine walks the EFFECTIVE list —
+// global (base) minus hidden + project (adds) — and unions the claims;
+// the FIRST effective source to claim a key owns its URL template.
+func TestReqSourcesEffectiveUnion(t *testing.T) {
+	s := newBareService(t)
+	// Global base: story labels, g1 key, templated URL.
+	insertReqSource(t, s, "", "g1", "stories", "story", "", `S\d+`, "https://stories/{g0}", true)
+	// Project add: PR links, whole-value keys.
+	insertReqSource(t, s, "proj", "p1", "prs", "", "pr", "", "", true)
+	ingestReqBatch(t, s, "proj", "ci#1",
+		reqResultFile("x", "case-x", "passed",
+			[]model.Label{{Name: "story", Value: "S001"}},
+			[]model.Link{{Name: "PR-9", URL: "https://pr/9", Type: "pr"}}))
+	reqs := reqRequirements(t, s, "proj")
+	if len(reqs) != 2 {
+		t.Fatalf("union: want S001 + PR-9, got %+v", reqs)
+	}
+	byKey := map[string]reqRow{}
+	for _, r := range reqs {
+		byKey[r.key] = r
+	}
+	if byKey["S001"].externalURL != "https://stories/S001" {
+		t.Fatalf("claiming source's template must render: %+v", byKey["S001"])
+	}
+	if byKey["PR-9"].externalURL != "" {
+		t.Fatalf("source without template renders nothing: %+v", byKey["PR-9"])
+	}
+}
+
+// TestReqSourcesHideStopsExtraction: hiding a global source removes it
+// from the effective list — and the reconciliation DELETES its stale code
+// links at the next ingest touching the case (the seam's own semantics).
+func TestReqSourcesHideStopsExtraction(t *testing.T) {
+	s := newBareService(t)
+	insertReqSource(t, s, "", "g1", "stories", "story", "", "", "", true)
+	ingestReqBatch(t, s, "proj", "ci#1",
+		reqResultFile("x", "case-x", "passed", []model.Label{{Name: "story", Value: "S001"}}, nil))
+	if links := reqLinks(t, s, "proj"); len(links) != 1 {
+		t.Fatalf("pre-hide link: %v", links)
+	}
+	if _, err := s.db.Write.ExecContext(context.Background(), s.db.Rebind(`
+		INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
+		VALUES ('proj', 'g1', 1, 'op')`)); err != nil {
+		t.Fatalf("hide: %v", err)
+	}
+	// Re-ingest the SAME claiming content: the hidden source no longer
+	// extracts, so its code link reconciles away.
+	ingestReqBatch(t, s, "proj", "ci#2",
+		reqResultFile("x", "case-x", "passed", []model.Label{{Name: "story", Value: "S001"}}, nil))
+	if links := reqLinks(t, s, "proj"); len(links) != 0 {
+		t.Fatalf("hidden source's links must reconcile away: %v", links)
+	}
+}
+
+// TestReqSourcesDisabledSkipped: enabled=0 skips a source entirely (the
+// operator's whole-source off switch, coarser than the empty-toggle pair).
+func TestReqSourcesDisabledSkipped(t *testing.T) {
+	s := newBareService(t)
+	insertReqSource(t, s, "", "g1", "stories", "story", "", "", "", false)
+	ingestReqBatch(t, s, "proj", "ci#1",
+		reqResultFile("x", "case-x", "passed", []model.Label{{Name: "story", Value: "S001"}}, nil))
+	if reqs := reqRequirements(t, s, "proj"); len(reqs) != 0 {
+		t.Fatalf("disabled source must not extract: %+v", reqs)
+	}
+}
+
+// TestReqSourcesUpgradeParity pins the discipline seam: a project with a
+// MIGRATED config row (its own source + a hide of the seeded global
+// default) extracts EXACTLY its row's semantics — never row+default. The
+// same label claim the old config world produced must come out identical.
+func TestReqSourcesUpgradeParity(t *testing.T) {
+	s := newBareService(t)
+	// Warm the project (the hides FK needs its row).
+	ingestReqBatch(t, s, "proj", "ci#0", reqResultFile("warm", "case-warm", "passed", nil, nil))
+	// The 00025 upgrade world: seeded global default + a project whose
+	// config row became its own 'requirement' source + the parity hide.
+	insertReqSource(t, s, "", "reqsrc:global-default", "requirement", "requirement", "requirement", "", "", true)
+	insertReqSource(t, s, "proj", "reqsrcmig:proj", "requirement", "story", "", `S(\d+)`, "https://x/{g1}", true)
+	if _, err := s.db.Write.ExecContext(context.Background(), s.db.Rebind(`
+		INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
+		VALUES ('proj', 'reqsrc:global-default', 1, 'system')`)); err != nil {
+		t.Fatalf("parity hide: %v", err)
+	}
+	// The old world with config {label: story, pattern S(\d+), url}: the
+	// label 'requirement' did NOT extract; S-labels extracted with g1 keys.
+	ingestReqBatch(t, s, "proj", "ci#1",
+		reqResultFile("x", "case-x", "passed", []model.Label{
+			{Name: "requirement", Value: "REQ-42"}, // the hidden default's seam — must stay dark
+			{Name: "story", Value: "S007"},         // the migrated row's seam
+		}, nil))
+	reqs := reqRequirements(t, s, "proj")
+	if len(reqs) != 1 || reqs[0].key != "007" || reqs[0].externalURL != "https://x/007" {
+		t.Fatalf("migrated single-source semantics (g1 is the key, the old world's rule): %+v", reqs)
 	}
 }

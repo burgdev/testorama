@@ -411,8 +411,14 @@ func TestSettingsExportImportProject(t *testing.T) {
 	if len(doc.Vars) != 1 || doc.Vars[0].Value != "https://proj.git" {
 		t.Fatalf("doc vars: %+v", doc.Vars)
 	}
-	if doc.RequirementsConfig == nil || doc.RequirementsConfig.LabelName != "req" {
-		t.Fatalf("doc requirements: %+v", doc.RequirementsConfig)
+	if len(doc.RequirementSources) != 1 || doc.RequirementSources[0].Name != "requirement" ||
+		doc.RequirementSources[0].LabelName != "req" || doc.RequirementSources[0].KeyPattern != `REQ-(\d+)` {
+		t.Fatalf("doc requirement sources: %+v", doc.RequirementSources)
+	}
+	// The legacy single-config section is gone from new exports (the
+	// named-sources model supersedes it; imports still accept it).
+	if doc.RequirementsConfig != nil {
+		t.Fatalf("legacy section must not export: %+v", doc.RequirementsConfig)
 	}
 	// defaults are NOT exported; the custom kind + group are
 	var band *model.LabelKind
@@ -456,15 +462,16 @@ func TestSettingsExportImportProject(t *testing.T) {
 		diff.Counts["label_kinds.add"] != 1 || diff.Counts["filter_groups.add"] != 1 {
 		t.Fatalf("preview counts: %+v", diff.Counts)
 	}
-	// requirements config: fresh project answers defaults; doc differs → update
+	// requirements sources: the doc carries the project source; fresh
+	// project → one add
 	found := false
 	for _, c := range diff.Changes {
-		if c.Section == "requirements_config" {
+		if c.Section == "requirement_sources" && c.Key == "requirement" && c.Op == "add" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("requirements_config change missing: %+v", diff.Changes)
+		t.Fatalf("requirement_sources change missing: %+v", diff.Changes)
 	}
 
 	// nothing applied yet

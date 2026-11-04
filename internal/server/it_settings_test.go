@@ -610,3 +610,126 @@ func mintSettingsKey(t *testing.T, e *authEnv, body string) string {
 	}
 	return token
 }
+
+// TestSettingsExportImportRequirementSources (add-settings-ux): the
+// project export carries the named traceability sources + hidden global
+// NAMES (portable identity); import re-applies both, and the LEGACY
+// requirements_config section still maps to the project 'requirement'
+// source with the global default hidden (the 00025 mapping, re-applied).
+func TestSettingsExportImportRequirementSources(t *testing.T) {
+	e := newEnv(t, nil)
+	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
+
+	// Seed: one global (base list) + one project source + a hide.
+	st, body := reqDo(e, http.MethodPost, "/api/v1/config/requirements-sources", map[string]any{
+		"name": "base", "labelName": "requirement"})
+	if st != 201 {
+		t.Fatalf("seed global: %d %v", st, body)
+	}
+	globalID := body["data"].(map[string]any)["id"].(string)
+	st, body = reqDo(e, http.MethodPost, "/api/v1/projects/proj/requirements/sources", map[string]any{
+		"name": "local", "labelName": "story", "position": 4})
+	if st != 201 {
+		t.Fatalf("seed project source: %d %v", st, body)
+	}
+	st, _ = reqDo(e, http.MethodPost, "/api/v1/projects/proj/requirements/sources/"+globalID+"/hide", nil)
+	if st != 200 {
+		t.Fatalf("seed hide: %d", st)
+	}
+
+	st, body = reqGet(t, e, "/api/v1/projects/proj/settings/export")
+	if st != 200 {
+		t.Fatalf("export: %d", st)
+	}
+	doc := dataMap(t, body)
+	srcs, _ := doc["requirement_sources"].([]any)
+	if len(srcs) != 1 {
+		t.Fatalf("export carries the project source only (globals are not project data): %v", doc)
+	}
+	if s := srcs[0].(map[string]any); s["name"] != "local" || s["labelName"] != "story" || s["position"].(float64) != 4 {
+		t.Fatalf("exported source: %v", s)
+	}
+	hidden, _ := doc["requirement_hidden"].([]any)
+	if len(hidden) != 1 || hidden[0] != "base" {
+		t.Fatalf("hidden globals export as NAMES: %v", hidden)
+	}
+	if _, has := doc["requirements_config"]; has {
+		t.Fatalf("new exports drop the legacy section: %v", doc)
+	}
+
+	// Import into a fresh project on the SAME deployment: the hide
+	// resolves by name against the existing global.
+	reqUpload(t, e, "proj2", "ci#0", "warm", "case-warm2", "passed", nil, nil)
+	st, body = reqDo(e, http.MethodPost, "/api/v1/projects/proj2/settings/import",
+		map[string]any{"apply": false, "doc": doc})
+	if st != 200 {
+		t.Fatalf("preview: %d %v", st, body)
+	}
+	counts := dataMap(t, body)["counts"].(map[string]any)
+	if counts["requirement_sources.add"].(float64) != 1 || counts["requirement_hidden.add"].(float64) != 1 {
+		t.Fatalf("preview counts: %v", counts)
+	}
+	st, body = reqDo(e, http.MethodPost, "/api/v1/projects/proj2/settings/import",
+		map[string]any{"apply": true, "doc": doc})
+	if st != 200 {
+		t.Fatalf("apply: %d %v", st, body)
+	}
+	st, body = reqGet(t, e, "/api/v1/projects/proj2/requirements/sources")
+	if st != 200 {
+		t.Fatalf("list: %d", st)
+	}
+	var sawLocal, sawHiddenBase bool
+	for _, it := range body["data"].([]any) {
+		m := it.(map[string]any)
+		if m["name"] == "local" && m["origin"] == "project" {
+			sawLocal = true
+		}
+		if m["name"] == "base" && m["hidden"] == true {
+			sawHiddenBase = true
+		}
+	}
+	if !sawLocal || !sawHiddenBase {
+		t.Fatalf("imported world: local=%v hiddenBase=%v (%v)", sawLocal, sawHiddenBase, body)
+	}
+
+	// Legacy doc (pre-sources exports): requirements_config maps to the
+	// project 'requirement' source and hides the global DEFAULT.
+	st, body = reqDo(e, http.MethodPost, "/api/v1/projects/proj/requirements/config",
+		map[string]any{"label_name": "story"})
+	_ = st // (warm coverage of PUT outside the assertions)
+	legacy := map[string]any{
+		"schema_version": 1, "plane": "project", "project": "proj2",
+		"requirements_config": map[string]any{"label_name": "legacy", "link_type": ""}}
+	st, body = reqDo(e, http.MethodPost, "/api/v1/projects/proj2/settings/import",
+		map[string]any{"apply": true, "doc": legacy})
+	if st != 200 {
+		t.Fatalf("legacy apply: %d %v", st, body)
+	}
+	st, body = reqGet(t, e, "/api/v1/projects/proj2/requirements/sources")
+	for _, it := range body["data"].([]any) {
+		m := it.(map[string]any)
+		if m["name"] == "requirement" && m["origin"] == "project" && m["labelName"] != "legacy" {
+			t.Fatalf("legacy section must own the 'requirement' source: %v", m)
+		}
+	}
+
+	// Both sections present: sources win, the legacy one warns.
+	both := map[string]any{
+		"schema_version": 1, "plane": "project", "project": "proj2",
+		"requirements_config": map[string]any{"label_name": "x"},
+		"requirement_sources": []map[string]any{{"name": "both", "labelName": "y"}}}
+	st, body = reqDo(e, http.MethodPost, "/api/v1/projects/proj2/settings/import",
+		map[string]any{"apply": false, "doc": both})
+	if st != 200 {
+		t.Fatalf("both preview: %d %v", st, body)
+	}
+	warned := false
+	for _, w := range dataMap(t, body)["warnings"].([]any) {
+		if strings.Contains(w.(string), "requirements_config ignored") {
+			warned = true
+		}
+	}
+	if !warned {
+		t.Fatalf("both-sections doc must warn: %v", body)
+	}
+}

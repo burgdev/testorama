@@ -1125,7 +1125,10 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 	return &ListResult[CaseItem]{Items: items, Total: total, NextAfter: next, Limit: o.Limit, Offset: o.Offset}, nil
 }
 
-// HistoryItem is one result row with its testRun context.
+// HistoryItem is one result row with its testRun context. Labels carries
+// the entry's label pairs ({name, value} — name is the label kind) for
+// badge display; one bounded IN-list read per page, never a fan-out join
+// that would corrupt the LIMIT/cursor paging.
 type HistoryItem struct {
 	ResultItem
 	TestRun struct {
@@ -1136,6 +1139,7 @@ type HistoryItem struct {
 		Verdict     string `json:"verdict,omitempty"`
 		CreatedAt   int64  `json:"createdAt"`
 	} `json:"testrun"`
+	Labels []model.Label `json:"labels"`
 }
 
 // CaseHistory serves GET /projects/{p}/testcases/{id}/results — the full
@@ -1288,10 +1292,56 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 	if err := rows.Err(); err != nil {
 		return nil, s.internalQ(err)
 	}
+	// Per-entry labels (label-badge display, add-settings-ux item 4): one
+	// IN-list read over the page's result ids, deterministic order — the
+	// rows themselves already passed the boundary, so the pairs add no
+	// new surface.
+	if err := s.fillHistoryLabels(ctx, res.Items); err != nil {
+		return nil, s.internalQ(err)
+	}
 	if hasMore && len(res.Items) > 0 {
 		res.NextAfter = encodeCursor(fingerprint, cursorValsFromRow(cols, cursorExtras, res.Items[len(res.Items)-1].ID))
 	}
 	return res, nil
+}
+
+// fillHistoryLabels attaches each item's test_labels pairs (sorted by
+// kind, then value) — the same {name, value} shape the result doc
+// carries. Entries without labels get an empty array, never null.
+func (s *Service) fillHistoryLabels(ctx context.Context, items []HistoryItem) error {
+	for i := range items {
+		items[i].Labels = []model.Label{}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	ph := make([]string, len(items))
+	args := make([]any, 0, len(items))
+	for i, it := range items {
+		ph[i] = "?"
+		args = append(args, it.ID)
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		"SELECT result_id, name, value FROM test_labels WHERE result_id IN ("+strings.Join(ph, ", ")+") ORDER BY result_id, name, value"), args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	byID := make(map[string]int, len(items))
+	for i := range items {
+		byID[items[i].ID] = i
+	}
+	for rows.Next() {
+		var resultID string
+		var l model.Label
+		if err := rows.Scan(&resultID, &l.Name, &l.Value); err != nil {
+			return err
+		}
+		if i, ok := byID[resultID]; ok {
+			items[i].Labels = append(items[i].Labels, l)
+		}
+	}
+	return rows.Err()
 }
 
 // Properties & facets -----------------------------------------------------------

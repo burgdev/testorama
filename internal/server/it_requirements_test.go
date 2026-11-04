@@ -275,11 +275,25 @@ func TestRequirementAPIEndToEnd(t *testing.T) {
 // resurrect the entity. A fresh claim re-provisions — by design.
 func TestRequirementDeleteResurrectGuard(t *testing.T) {
 	e := newEnv(t, nil)
+	// Default-empty (G4): a source must exist before anything extracts —
+	// the compat config PUT provisions the project's 'requirement' source
+	// (unknown project still the honest 404 — the warm upload creates it).
+	code, body := reqDo(e, http.MethodPut, "/api/v1/projects/proj/requirements/config",
+		map[string]any{"label_name": "requirement"})
+	if code != 404 {
+		t.Fatalf("config on unknown project must 404, got %d %v", code, body)
+	}
+	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
+	code, body = reqDo(e, http.MethodPut, "/api/v1/projects/proj/requirements/config",
+		map[string]any{"label_name": "requirement"})
+	if code != 200 {
+		t.Fatalf("config set: %d %v", code, body)
+	}
 	reqUpload(t, e, "proj", "ci#1", "login", "case-login", "passed",
 		[][2]string{{"requirement", "REQ-42"}}, nil)
 
 	// Live code claim → 409, not a silent resurrect-later delete.
-	code, body := reqDo(e, http.MethodDelete, "/api/v1/projects/proj/requirements/REQ-42", nil)
+	code, body = reqDo(e, http.MethodDelete, "/api/v1/projects/proj/requirements/REQ-42", nil)
 	if code != 409 {
 		t.Fatalf("delete with live code claim must 409, got %d %v", code, body)
 	}
@@ -315,9 +329,15 @@ func TestRequirementDeleteResurrectGuard(t *testing.T) {
 // the code claim on the same case.
 func TestRequirementLinkSourceAPI(t *testing.T) {
 	e := newEnv(t, nil)
+	reqUpload(t, e, "proj", "ci#0", "warm", "case-warm", "passed", nil, nil)
+	code, body := reqDo(e, http.MethodPut, "/api/v1/projects/proj/requirements/config",
+		map[string]any{"link_type": "requirement"})
+	if code != 200 {
+		t.Fatalf("config set: %d %v", code, body)
+	}
 	reqUpload(t, e, "proj", "ci#1", "checkout", "case-checkout", "passed", nil,
 		[]map[string]any{{"name": "REQ-7", "url": "https://tms/REQ-7", "type": "requirement"}})
-	code, body := reqDo(e, http.MethodGet, "/api/v1/projects/proj/requirements", nil)
+	code, body = reqDo(e, http.MethodGet, "/api/v1/projects/proj/requirements", nil)
 	if code != 200 || len(body["data"].([]any)) != 1 {
 		t.Fatalf("link source extraction: %d %v", code, body)
 	}

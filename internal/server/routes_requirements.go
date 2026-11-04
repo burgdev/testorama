@@ -26,6 +26,21 @@ import (
 func (s *Server) routesRequirements(m *http.ServeMux) {
 	p := "/api/v1/projects/{project}"
 
+	// Named traceability sources (add-settings-ux G1-G4): the project
+	// view (own adds + inherited globals w/ provenance + hide), then the
+	// single-config compat pair (superseded, still mounted for the
+	// shipped UI). Literal "sources" registers before the {id} shapes —
+	// the auth table matches specs in order.
+	m.HandleFunc("GET "+p+"/requirements/sources", s.handleReqSourcesProjectList)
+	m.HandleFunc("POST "+p+"/requirements/sources", s.handleReqSourceProjectCreate)
+	m.HandleFunc("PATCH "+p+"/requirements/sources/{id}", s.handleReqSourceProjectUpdate)
+	m.HandleFunc("DELETE "+p+"/requirements/sources/{id}", s.handleReqSourceProjectDelete)
+	m.HandleFunc("POST "+p+"/requirements/sources/{id}/hide", s.handleReqSourceHide)
+	m.HandleFunc("POST "+p+"/requirements/sources/{id}/unhide", s.handleReqSourceUnhide)
+	m.HandleFunc("GET /api/v1/config/requirements-sources", s.handleReqSourcesGlobalList)
+	m.HandleFunc("POST /api/v1/config/requirements-sources", s.handleReqSourceGlobalCreate)
+	m.HandleFunc("PATCH /api/v1/config/requirements-sources/{id}", s.handleReqSourceGlobalUpdate)
+	m.HandleFunc("DELETE /api/v1/config/requirements-sources/{id}", s.handleReqSourceGlobalDelete)
 	m.HandleFunc("GET "+p+"/requirements", s.handleRequirementsList)
 	m.HandleFunc("POST "+p+"/requirements", s.handleRequirementCreate)
 	m.HandleFunc("GET "+p+"/requirements/config", s.handleRequirementConfigGet)
@@ -37,6 +52,166 @@ func (s *Server) routesRequirements(m *http.ServeMux) {
 	m.HandleFunc("DELETE "+p+"/requirements/{id}", s.handleRequirementDelete)
 	m.HandleFunc("POST "+p+"/requirements/{id}/links", s.handleRequirementLinkAdd)
 	m.HandleFunc("DELETE "+p+"/requirements/{id}/links/{case}", s.handleRequirementLinkDelete)
+}
+
+// decodeReqSourceBody reads a source create/update body (≤1 MiB).
+func (s *Server) decodeReqSourceBody(w http.ResponseWriter, r *http.Request) (query.RequirementSourceInput, bool) {
+	var body query.RequirementSourceInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return body, false
+	}
+	return body, true
+}
+
+func (s *Server) handleReqSourcesGlobalList(w http.ResponseWriter, r *http.Request) {
+	items, aerr := s.q.ListGlobalRequirementSources(r.Context())
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
+}
+
+func (s *Server) handleReqSourceGlobalCreate(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.decodeReqSourceBody(w, r)
+	if !ok {
+		return
+	}
+	it, aerr := s.q.CreateGlobalRequirementSource(r.Context(), actorOf(r), body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "requirement.source.create", Target: "requirement-source:" + it.Name,
+		After: map[string]any{"plane": "global", "labelName": it.LabelName, "linkType": it.LinkType}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": it})
+}
+
+func (s *Server) handleReqSourceGlobalUpdate(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.decodeReqSourceBody(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	it, aerr := s.q.UpdateGlobalRequirementSource(r.Context(), id, actorOf(r), body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "requirement.source.update", Target: "requirement-source:" + it.Name,
+		After: map[string]any{"plane": "global", "enabled": it.Enabled}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": it})
+}
+
+func (s *Server) handleReqSourceGlobalDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if aerr := s.q.DeleteGlobalRequirementSource(r.Context(), id); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "requirement.source.delete", Target: "requirement-source:" + id,
+		After: map[string]any{"plane": "global"}, SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleReqSourcesProjectList(w http.ResponseWriter, r *http.Request) {
+	items, aerr := s.q.ListProjectRequirementSources(r.Context(), r.PathValue("project"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": items})
+}
+
+func (s *Server) handleReqSourceProjectCreate(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.decodeReqSourceBody(w, r)
+	if !ok {
+		return
+	}
+	project := r.PathValue("project")
+	it, aerr := s.q.CreateProjectRequirementSource(r.Context(), project, actorOf(r), body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "requirement.source.create", Target: "requirement-source:" + it.Name,
+		After: map[string]any{"project": project, "labelName": it.LabelName, "linkType": it.LinkType}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusCreated, map[string]any{"data": it})
+}
+
+func (s *Server) handleReqSourceProjectUpdate(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.decodeReqSourceBody(w, r)
+	if !ok {
+		return
+	}
+	project, id := r.PathValue("project"), r.PathValue("id")
+	it, aerr := s.q.UpdateProjectRequirementSource(r.Context(), project, id, actorOf(r), body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "requirement.source.update", Target: "requirement-source:" + it.Name,
+		After: map[string]any{"project": project, "enabled": it.Enabled}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": it})
+}
+
+func (s *Server) handleReqSourceProjectDelete(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("id")
+	if aerr := s.q.DeleteProjectRequirementSource(r.Context(), project, id); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "requirement.source.delete", Target: "requirement-source:" + id,
+		After: map[string]any{"project": project}, SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleReqSourceHide(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("id")
+	it, aerr := s.q.HideGlobalRequirementSource(r.Context(), project, id, actorOf(r))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "requirement.source.hide", Target: "requirement-source:" + id,
+		After: map[string]any{"project": project}, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": it})
+}
+
+func (s *Server) handleReqSourceUnhide(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("id")
+	if aerr := s.q.UnhideGlobalRequirementSource(r.Context(), project, id); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "requirement.source.unhide", Target: "requirement-source:" + id,
+		After: map[string]any{"project": project}, SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleRequirementsList(w http.ResponseWriter, r *http.Request) {

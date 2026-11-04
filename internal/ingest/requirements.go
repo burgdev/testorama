@@ -43,9 +43,10 @@ func requirementIDFor(projectID, key string) string {
 	return "req" + hash24(projectID+"\x00"+key)
 }
 
-// reqExtractor is the compiled per-project extraction config. A nil
-// label/linkType disables that source; a nil pattern means the whole
-// (trimmed) value is the key.
+// reqExtractor is one COMPILED traceability source (the named-sources
+// model: a project's effective list is its own sources plus the global
+// ones it has not hidden). A nil label/linkType disables that source's
+// seam; a nil pattern means the whole (trimmed) value is the key.
 type reqExtractor struct {
 	label    string
 	linkType string
@@ -53,46 +54,69 @@ type reqExtractor struct {
 	urlTpl   string
 }
 
-// disabled reports whether extraction is fully off (both sources) — the
-// reconciliation still runs (it clears stale code links) but never reads
-// results.
-func (x *reqExtractor) disabled() bool { return x.label == "" && x.linkType == "" }
-
-// loadReqExtractor reads the project's requirement_config row; an absent
-// row is the documented default surface (label + link type
-// "requirement", whole value = key). A stored key_pattern that no longer
-// compiles (hand-edited row, dialect restore) degrades to whole-match —
-// loud, never fatal for the batch.
-func (s *Service) loadReqExtractor(ctx context.Context, q reqQueryer, projectID string) (*reqExtractor, error) {
-	var label, linkType, pat, urlTpl string
-	err := q.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT label_name, link_type, key_pattern, url_template FROM requirement_config WHERE project_id = ?`),
-		projectID).Scan(&label, &linkType, &pat, &urlTpl)
-	if errors.Is(err, sql.ErrNoRows) {
-		d := model.DefaultRequirementExtractionConfig()
-		return &reqExtractor{label: d.LabelName, linkType: d.LinkType}, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("requirement config: %w", err)
-	}
-	x := &reqExtractor{label: strings.TrimSpace(label), linkType: strings.TrimSpace(linkType), urlTpl: strings.TrimSpace(urlTpl)}
-	if p := strings.TrimSpace(pat); p != "" {
-		re, cerr := regexp.Compile(p)
-		if cerr != nil {
-			s.log.Warn("requirement key_pattern invalid; using whole-match keys",
-				"project", projectID, "pattern", p, "err", cerr.Error())
-		} else {
-			x.pattern = re
+// reqExtractorsDisabled reports whether EVERY source is inert (no label
+// seam, no link seam anywhere) — the reconciliation still runs (it clears
+// stale code links) but never reads results.
+func reqExtractorsDisabled(xs []*reqExtractor) bool {
+	for _, x := range xs {
+		if x.label != "" || x.linkType != "" {
+			return false
 		}
 	}
-	return x, nil
+	return true
 }
 
-// reqClaim is one extracted requirement key plus the capture groups that
-// produced it (groups[0] = whole matched value; nil pattern → [value]).
+// loadReqExtractors reads the project's EFFECTIVE source list (G1-G4):
+// the project's own enabled sources plus the enabled global sources the
+// project has NOT hidden, walked global-first then project (the base
+// list, then the project's adds) — within a plane by (position, name,
+// id). A source whose stored key_pattern no longer compiles (hand-edited
+// row, dialect restore) degrades to whole-match — loud, never fatal for
+// the batch. An empty effective list is the documented default-empty
+// world: reconciliation still runs, it just clears stale code links.
+func (s *Service) loadReqExtractors(ctx context.Context, q reqQueryer, projectID string) ([]*reqExtractor, error) {
+	rows, err := q.QueryContext(ctx, s.db.Rebind(`
+		SELECT s.label_name, s.link_type, s.key_pattern, s.url_template
+		FROM requirement_sources s
+		WHERE s.enabled = 1 AND (
+			s.project_id = ?
+			OR (s.project_id = '' AND NOT EXISTS (
+				SELECT 1 FROM requirement_source_hides h
+				WHERE h.project_id = ? AND h.source_id = s.id)))
+		ORDER BY s.project_id = '' DESC, s.position, s.name, s.id`),
+		projectID, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("requirement sources: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var xs []*reqExtractor
+	for rows.Next() {
+		var label, linkType, pat, urlTpl string
+		if err := rows.Scan(&label, &linkType, &pat, &urlTpl); err != nil {
+			return nil, fmt.Errorf("requirement sources: %w", err)
+		}
+		x := &reqExtractor{label: strings.TrimSpace(label), linkType: strings.TrimSpace(linkType), urlTpl: strings.TrimSpace(urlTpl)}
+		if p := strings.TrimSpace(pat); p != "" {
+			re, cerr := regexp.Compile(p)
+			if cerr != nil {
+				s.log.Warn("requirement key_pattern invalid; using whole-match keys",
+					"project", projectID, "pattern", p, "err", cerr.Error())
+			} else {
+				x.pattern = re
+			}
+		}
+		xs = append(xs, x)
+	}
+	return xs, rows.Err()
+}
+
+// reqClaim is one extracted requirement key plus the capture groups and
+// URL template of the FIRST effective source that claimed it (groups[0]
+// = whole matched value; nil pattern → [value]).
 type reqClaim struct {
 	key    string
 	groups []string
+	urlTpl string
 }
 
 // scanNote is one ignored extraction value (recorded, never fatal).
@@ -111,7 +135,7 @@ func (x *reqExtractor) keyOf(value string) (reqClaim, bool) {
 		return reqClaim{}, false
 	}
 	if x.pattern == nil {
-		return reqClaim{key: v, groups: []string{v}}, true
+		return reqClaim{key: v, groups: []string{v}, urlTpl: x.urlTpl}, true
 	}
 	m := x.pattern.FindStringSubmatch(v)
 	if m == nil {
@@ -125,22 +149,23 @@ func (x *reqExtractor) keyOf(value string) (reqClaim, bool) {
 	if key == "" {
 		return reqClaim{}, false
 	}
-	return reqClaim{key: key, groups: m}, true
+	return reqClaim{key: key, groups: m, urlTpl: x.urlTpl}, true
 }
 
 // externalURL renders the stub's external_url for one claim via the
-// link-template engine ({g1}.. group vars). No template, an incomplete
-// render (template wants groups the pattern does not carry) or a
-// non-http(s) result yield "" — the URL is enrichable later, never fatal.
-func (x *reqExtractor) externalURL(c reqClaim) string {
-	if x.urlTpl == "" {
+// link-template engine ({g1}.. group vars) using the claiming source's
+// template. No template, an incomplete render (template wants groups the
+// pattern does not carry) or a non-http(s) result yield "" — the URL is
+// enrichable later, never fatal.
+func (c reqClaim) externalURL() string {
+	if c.urlTpl == "" {
 		return ""
 	}
 	groups := map[string]any{}
 	for i, g := range c.groups {
 		groups[fmt.Sprintf("%d", i)] = g
 	}
-	rendered, err := template.Render(x.urlTpl, template.Context{template.GroupNamespace: groups})
+	rendered, err := template.Render(c.urlTpl, template.Context{template.GroupNamespace: groups})
 	if err != nil || !rendered.Complete() {
 		return ""
 	}
@@ -251,18 +276,18 @@ func (s *Service) recordScanNotes(ctx context.Context, tx *sql.Tx, projectID, ca
 
 // reconcileRequirements is the case-commit hook: for every affected case,
 // align the source='code' links with the case's latest result per the
-// project's extraction config. Emit goes through the batch's outbox
-// sequencer (atomic with the batch). Sorting keeps write order
-// deterministic.
+// project's EFFECTIVE source list (global base minus hidden + project
+// adds). Emit goes through the batch's outbox sequencer (atomic with the
+// batch). Sorting keeps write order deterministic.
 func (s *Service) reconcileRequirements(ctx context.Context, tx *sql.Tx, projectID, testRunID string,
-	caseIDs []string, x *reqExtractor, now int64, emit func(events.Event) error) error {
+	caseIDs []string, xs []*reqExtractor, now int64, emit func(events.Event) error) error {
 	if len(caseIDs) == 0 {
 		return nil
 	}
 	ids := append([]string(nil), caseIDs...)
 	sort.Strings(ids)
 	for _, caseID := range ids {
-		if err := s.reconcileCase(ctx, tx, projectID, testRunID, caseID, x, now, emit); err != nil {
+		if err := s.reconcileCase(ctx, tx, projectID, testRunID, caseID, xs, now, emit); err != nil {
 			return err
 		}
 	}
@@ -271,9 +296,9 @@ func (s *Service) reconcileRequirements(ctx context.Context, tx *sql.Tx, project
 
 // reconcileCase reconciles ONE case (see reconcileRequirements).
 func (s *Service) reconcileCase(ctx context.Context, tx *sql.Tx, projectID, testRunID, caseID string,
-	x *reqExtractor, now int64, emit func(events.Event) error) error {
+	xs []*reqExtractor, now int64, emit func(events.Event) error) error {
 	var claims map[string]reqClaim
-	if !x.disabled() {
+	if !reqExtractorsDisabled(xs) {
 		resultID, linksJSON, err := s.latestRequirementSource(ctx, tx, caseID)
 		if err != nil {
 			return fmt.Errorf("requirement latest result for %s: %w", caseID, err)
@@ -285,13 +310,32 @@ func (s *Service) reconcileCase(ctx context.Context, tx *sql.Tx, projectID, test
 			}
 		}
 		var labels []model.Label
-		if x.label != "" {
+		needLabels := false
+		for _, x := range xs {
+			if x.label != "" {
+				needLabels = true
+				break
+			}
+		}
+		if needLabels {
 			if labels, err = s.latestLabels(ctx, tx, resultID); err != nil {
 				return fmt.Errorf("requirement labels for %s: %w", caseID, err)
 			}
 		}
+		// Union across sources: the FIRST effective source to claim a key
+		// wins it (its capture groups + URL template provision the stub) —
+		// the base-list order, deterministic per project.
+		claims = map[string]reqClaim{}
 		var notes []scanNote
-		claims, notes = x.extract(labels, links)
+		for _, x := range xs {
+			c, n := x.extract(labels, links)
+			for k, v := range c {
+				if _, seen := claims[k]; !seen {
+					claims[k] = v
+				}
+			}
+			notes = append(notes, n...)
+		}
 		if err := s.recordScanNotes(ctx, tx, projectID, caseID, notes, resultID, now); err != nil {
 			return err
 		}
@@ -344,7 +388,7 @@ func (s *Service) reconcileCase(ctx context.Context, tx *sql.Tx, projectID, test
 			continue
 		}
 		claim := claims[key]
-		reqID, err := s.ensureRequirementStub(ctx, tx, projectID, key, claim, x, now, emit)
+		reqID, err := s.ensureRequirementStub(ctx, tx, projectID, key, claim, now, emit)
 		if err != nil {
 			return err
 		}
@@ -369,10 +413,10 @@ func (s *Service) reconcileCase(ctx context.Context, tx *sql.Tx, projectID, test
 // ensureRequirementStub provisions the requirement entity for a code
 // claim. Existing rows are NEVER rewritten (manual edits to stubs are
 // preserved on re-provision); the one enrichment: an empty external_url
-// fills in when the template renders (a stub provisioned before a
-// template was configured catches up).
+// fills in when the claiming source's template renders (a stub
+// provisioned before a template was configured catches up).
 func (s *Service) ensureRequirementStub(ctx context.Context, tx *sql.Tx, projectID, key string,
-	claim reqClaim, x *reqExtractor, now int64, emit func(events.Event) error) (string, error) {
+	claim reqClaim, now int64, emit func(events.Event) error) (string, error) {
 	var id, extURL string
 	err := tx.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT id, external_url FROM requirements WHERE project_id = ? AND key = ?`),
@@ -380,7 +424,7 @@ func (s *Service) ensureRequirementStub(ctx context.Context, tx *sql.Tx, project
 	switch {
 	case err == nil:
 		if extURL == "" {
-			if u := x.externalURL(claim); u != "" {
+			if u := claim.externalURL(); u != "" {
 				if _, err := tx.ExecContext(ctx, s.db.Rebind(
 					`UPDATE requirements SET external_url = ?, updated_at = ? WHERE id = ? AND external_url = ''`),
 					u, now, id); err != nil {
@@ -394,7 +438,7 @@ func (s *Service) ensureRequirementStub(ctx context.Context, tx *sql.Tx, project
 		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
 			INSERT INTO requirements (id, project_id, key, title, description, status, source, external_url, created_at, updated_at, updated_by)
 			VALUES (?, ?, ?, '', '', 'draft', 'code', ?, ?, ?, 'system')`),
-			id, projectID, key, x.externalURL(claim), now, now); err != nil {
+			id, projectID, key, claim.externalURL(), now, now); err != nil {
 			if isUniqueViolation(err) {
 				// Concurrent provision won the unique (project, key):
 				// re-read the winner's id — links must land on it.

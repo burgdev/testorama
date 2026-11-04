@@ -196,6 +196,9 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/scopes", Summary: "Add a scope (label | rsql over testRun props | project; scopes only ever suggest links)",
 			Tags: triage, BodyRef: "ScopeBody", NoBody: true, Status: 204},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/scopes/{sid}", Summary: "Remove a scope", Tags: triage, NoBody: true, Status: 204},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/defects/{id}/pattern", Summary: "Save a pattern override (REPLACES the computed fingerprint; occurrences re-match — split = narrow, merge = broaden; the abandoned fingerprint stays unclaimed)",
+			Tags: triage, BodyRef: "PatternOverrideBody", RespRef: "PatternOverrideResult"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/pattern", Summary: "Clear the pattern override (computed fingerprint matching restored; no silent re-merge)", Tags: triage, BodyRef: "PatternClear", RespRef: "DefectView"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/mutes", Summary: "Mutes with reason/expiry (triage-owned view the UI joins case views on; paginated)",
 			Tags: triage, RespRef: "MuteList",
 			Query: []apiParam{{"case", "filter to one case id"}, {"all", "1 = include expired"}, {"limit", "page size"}, {"offset", "page offset"}}},
@@ -203,15 +206,33 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/mutes/{id}", Summary: "Lift a mute (defect-driven mutes also lift automatically on defect fixed/invalid)", Tags: triage, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/links", Summary: "Prefill-link templates from links.yaml (test/defect scopes)", Tags: triage, RespRef: "LinkList"},
 
-		// requirements & traceability (add-requirements-traceability, slice 1)
+		// requirements & traceability (add-requirements-traceability, slice 1;
+		// the named-sources model is add-settings-ux G1-G4)
+		{Method: "GET", Path: "/api/v1/projects/{project}/requirements/sources", Summary: "Effective traceability sources: the project's own adds plus every global source with provenance (origin global, hidden flags) — the same order the extraction engine walks (globals first, then project adds)",
+			Tags: reqtags, RespRef: "RequirementSourceList"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/requirements/sources", Summary: "Add a project-plane source (appends at the tail; positions order the list)",
+			Tags: reqtags, BodyRef: "RequirementSourceBody", RespRef: "RequirementSourceView", Status: 201},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/requirements/sources/{id}", Summary: "Patch a PROJECT source — full replace of name + extraction fields, enabled/position optional (nil = keep; position is the drag-and-drop order). A global id is refused 409: a project hides or adds, never modifies a global",
+			Tags: reqtags, BodyRef: "RequirementSourceBody", RespRef: "RequirementSourceView"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/requirements/sources/{id}", Summary: "Delete a PROJECT source (a global id is refused 409 with hide guidance)", Tags: reqtags, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/projects/{project}/requirements/sources/{id}/hide", Summary: "Hide a GLOBAL source for this project (idempotent; only global ids — project sources disable/delete instead)",
+			Tags: reqtags, NoBody: true, RespRef: "RequirementSourceView"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/requirements/sources/{id}/unhide", Summary: "Unhide a global source (a missing hide is the honest 404)", Tags: reqtags, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/config/requirements-sources", Summary: "Global-plane traceability sources — the base list every project inherits (admin config surface)",
+			Tags: []string{"config"}, RespRef: "RequirementSourceList"},
+		{Method: "POST", Path: "/api/v1/config/requirements-sources", Summary: "Create a global source (the base list projects inherit unless hidden)",
+			Tags: []string{"config"}, BodyRef: "RequirementSourceBody", RespRef: "RequirementSourceView", Status: 201},
+		{Method: "PATCH", Path: "/api/v1/config/requirements-sources/{id}", Summary: "Patch a global source (full replace of name + extraction fields; enabled/position optional, nil = keep)",
+			Tags: []string{"config"}, BodyRef: "RequirementSourceBody", RespRef: "RequirementSourceView"},
+		{Method: "DELETE", Path: "/api/v1/config/requirements-sources/{id}", Summary: "Delete a global source — every inheriting project loses it from its effective list (extraction changes immediately); per-project hides cascade away with it", Tags: []string{"config"}, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/requirements", Summary: "Requirement list with coverage rollup (RSQL: status==active;untested==true, coverage=lt=50, …; URL-encode the ; as %3B)",
 			Tags: reqtags, RespRef: "RequirementList",
 			Query: []apiParam{{"filter", "RSQL filter"}, {"order", "field:dir (key, status, coverage, cases, …)"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/requirements", Summary: "Create a requirement manually (source=manual; code stubs are auto-provisioned at ingest)",
 			Tags: reqtags, BodyRef: "RequirementCreate", RespRef: "RequirementView", Status: 201},
-		{Method: "GET", Path: "/api/v1/projects/{project}/requirements/config", Summary: "Per-project extraction config (absent row = defaults: label+link type 'requirement', whole value = key)",
+		{Method: "GET", Path: "/api/v1/projects/{project}/requirements/config", Summary: "Compat single-config view (the named-sources surface supersedes it): the first EFFECTIVE source's fields — zero config when the effective list is empty (default-empty: nothing extracts until a source exists)",
 			Tags: reqtags, RespRef: "RequirementConfig"},
-		{Method: "PUT", Path: "/api/v1/projects/{project}/requirements/config", Summary: "Set the extraction config (independent label/link toggles; key_pattern regex with g1 keys; url_template with {gN} group vars)",
+		{Method: "PUT", Path: "/api/v1/projects/{project}/requirements/config", Summary: "Compat single-config set (superseded): upserts the project's 'requirement' source and hides the seeded global default — the old 'an explicit row IS the extraction' contract preserved",
 			Tags: reqtags, BodyRef: "RequirementConfig", RespRef: "RequirementConfig"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/requirements/matrix", Summary: "Traceability matrix: requirement × testRun grid (in-run latest verdicts)",
 			Tags: reqtags, RespRef: "RequirementMatrix", CSV: true,
@@ -1131,7 +1152,12 @@ func buildSchemas() map[string]any {
 			"plane":          str("project | global | user"), "project": str("project-plane docs carry the project id"),
 			"settings":    obj("KV plane contents", map[string]any{"type": "object"}),
 			"label_kinds": arr(ref("LabelKind")), "filter_groups": arr(ref("FilterGroup")),
-			"vars":                arr(obj("", map[string]any{"name": str(""), "value": str(""), "description": str("")})),
+			"vars": arr(obj("", map[string]any{"name": str(""), "value": str(""), "description": str("")})),
+			"requirement_sources": arr(obj("project-plane traceability sources (add-settings-ux); portable by name", map[string]any{
+				"name": str(""), "labelName": str(""), "linkType": str(""), "keyPattern": str(""),
+				"urlTemplate": str(""), "enabled": boo(""), "position": num(""),
+			})),
+			"requirement_hidden":  arr(str("GLOBAL source names this project hides (resolved by name at import)")),
 			"requirements_config": ref("RequirementConfig"), "metrics_settings": map[string]any{"type": "object"},
 			"gates": ref("GatePolicy"),
 		}),
@@ -1164,7 +1190,7 @@ func buildSchemas() map[string]any {
 		"ImportDiff": obj("Preview (and, after apply, receipt) of an import", map[string]any{
 			"plane": str(""), "apply": boo(""),
 			"changes": arr(obj("", map[string]any{
-				"section": str("settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings | gates"),
+				"section": str("settings | label_kinds | filter_groups | vars | requirement_sources | requirement_hidden | requirements_config | metrics_settings | gates"),
 				"key":     str(""), "op": str("add | update"), "before": map[string]any{"type": "object"}, "after": map[string]any{"type": "object"},
 			})),
 			"counts":   obj("per-section add/update/keep counts", map[string]any{"type": "object"}),
@@ -1339,9 +1365,11 @@ func buildSchemas() map[string]any {
 		"Suggestion": obj("One triage-queue entry", map[string]any{
 			"id": str(""), "projectId": str(""), "kind": str("fingerprint | scope"),
 			"fingerprint": str("normalized signature hash (fingerprint kind)"),
-			"defectId":    str("suggested defect (scope kind)"), "caseId": str(""), "resultId": str("sample result"),
+			"defectId":    str("suggested defect (scope kind; message-tier merge candidate)"), "caseId": str(""), "resultId": str("sample result"),
 			"category": str("proposed category"), "state": str("open | confirmed | dismissed"),
 			"sampleStatus": str(""), "sampleMessage": str(""), "sampleTrace": str("bounded sample"),
+			"confidence":  str("match tier: medium = message-only (same normalized message, different trace — merge candidate, never auto-attached); absent = plain miss/scope"),
+			"signature":   ref("SignatureInfo"),
 			"occurrences": num("aggregated while open"), "firstSeenAt": num("epoch ms"), "lastSeenAt": num("epoch ms"),
 		}),
 		"SuggestionList": obj("Paged triage queue", map[string]any{
@@ -1371,11 +1399,39 @@ func buildSchemas() map[string]any {
 			"state": str("new | known | fixed | verified | invalid"), "category": str("product | test | env | known"),
 			"fingerprint": str("normalized failure signature (fingerprint-matched defects)"),
 			"message":     str("first sample message"), "createdBy": str(""),
-			"createdAt": num("epoch ms"), "updatedAt": num("epoch ms"),
+			"signature":        ref("SignatureInfo"),
+			"generatedPattern": ref("SignaturePattern"),
+			"matchSource":      str("computed | override — whether the computed fingerprint or a stored human pattern owns matching"),
+			"patternOverride":  ref("PatternOverride"),
+			"createdAt":        num("epoch ms"), "updatedAt": num("epoch ms"),
 			"fixedAt": num("epoch ms; absent = never fixed"), "verifiedAt": num("epoch ms; absent = not verified"),
 			"occurrences": num("attached failed/broken results"), "lastOccurrenceAt": num("epoch ms"),
 			"caseCount": num("N:M case links"), "scopeCount": num("scope rules"),
 		}),
+		"SignatureInfo": obj("The transparent normalized signature stored alongside the hash", map[string]any{
+			"status":  str("lowercased result status"),
+			"message": arr(str("first M normalized message lines (message_lines knob, default 1)")),
+			"trace":   arr(str("first N distinct surviving normalized trace frames (trace_lines knob, default 3; vendor frames excluded)")),
+		}),
+		"SignaturePattern": obj("Concrete regex pair round-tripped from the signature (tokens expand: <n> numbers, <uuid>, <ts> epoch|ISO, <hex>, <dur> durations)", map[string]any{
+			"message": str("regex over the message; empty = no constraint"),
+			"trace":   str("regex over the ordered trace frames (vendor frames may interleave); empty = no constraint"),
+		}),
+		"PatternOverride": obj("The recorded human pattern edit (owns matching while present)", map[string]any{
+			"message": str("message regex (empty = wildcard)"), "trace": str("trace regex (empty = wildcard)"),
+			"updatedBy": str("actor"), "updatedAt": num("epoch ms"),
+		}),
+		"PatternOverrideBody": obj("Save-override body (either regex may be empty = wildcard, not both; saving re-matches the defect's occurrences)", map[string]any{
+			"message": str("message regex"), "trace": str("trace regex"), "note": str("triage-log note"),
+		}),
+		"PatternOverrideResult": obj("Save-override result", map[string]any{
+			"data": obj("", map[string]any{
+				"defect":   ref("DefectView"),
+				"detached": num("occurrences split off by the narrowed pattern (re-entered triage)"),
+				"absorbed": num("open suggestions the broadened pattern resolved confirmed (would-be merges that already happened)"),
+			}),
+		}),
+		"PatternClear": obj("Clear-override body", map[string]any{"note": str("triage-log note")}),
 		"DefectList": obj("Paged defects", map[string]any{
 			"data": arr(ref("DefectView")), "page": ref("PageInfo"),
 		}),
@@ -1498,11 +1554,33 @@ func buildSchemas() map[string]any {
 		"RequirementUpdate": obj("Patch body (absent fields keep their value)", map[string]any{
 			"title": str(""), "description": str(""), "status": str("draft | active | deprecated"), "external_url": str(""),
 		}),
-		"RequirementConfig": obj("Per-project extraction config (absent row = defaults: label+link type 'requirement')", map[string]any{
+		"RequirementConfig": obj("Compat single-config view (superseded by the named-sources surface; zero values = nothing extracts)", map[string]any{
 			"label_name":   str("which result label kind is a requirement ('' = off)"),
 			"link_type":    str("which result link type is a requirement ('' = off)"),
 			"key_pattern":  str("regex; group 1 when it has capture groups, else whole match; non-matching values are ignored + recorded"),
 			"url_template": str("renders external_url for code stubs; {g0} = whole match, {g1..} = capture groups, {var.*} allowed"),
+		}),
+		"RequirementSourceView": obj("One named traceability source", map[string]any{
+			"id": str("source id"), "name": str("unique within its plane"),
+			"labelName":   str("which result label kind extracts ('' = that seam off)"),
+			"linkType":    str("which result link type extracts ('' = that seam off)"),
+			"keyPattern":  str("regex; g1 with capture groups, else whole match"),
+			"urlTemplate": str("renders stub external_url; {g0}/{g1..} group vars, {var.*} allowed"),
+			"enabled":     boo("false = the whole source is skipped by extraction"),
+			"position":    num("ordering within the plane (drag-and-drop)"),
+			"origin":      str("global | project — provenance in the project view"),
+			"hidden":      boo("globals in a project view: this project hid it"),
+			"updatedAt":   num("epoch ms (0 = migration-seeded)"), "updatedBy": str("last writer (system for migration seeds)"),
+		}),
+		"RequirementSourceBody": obj("Create/patch a source — name + the four extraction fields are a FULL replace on patch ('' is the meaningful off toggle); enabled/position optional (nil = keep)", map[string]any{
+			"name":      str("e.g. requirements, PRs, change-requests"),
+			"labelName": str("'' = label seam off"), "linkType": str("'' = link seam off"),
+			"keyPattern":  str("'' = whole trimmed value is the key"),
+			"urlTemplate": str("'' = no stub URL"),
+			"enabled":     boo("default true"), "position": num("default: appended at the tail"),
+		}, "name"),
+		"RequirementSourceList": obj("Source list (global plane: the base list; project view: own adds + inherited globals with hidden flags)", map[string]any{
+			"data": arr(ref("RequirementSourceView")),
 		}),
 		"RequirementMatrix": obj("Traceability matrix: requirement × testRun grid", map[string]any{
 			"runs": arr(obj("one column: a testRun with results among linked cases", map[string]any{

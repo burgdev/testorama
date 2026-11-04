@@ -15,45 +15,99 @@ pytest-style):
 def test_login(): ...
 ```
 
-Coverage claimed in code is **reconciled at every ingest**: a case's
-latest result decides which `source=code` links exist — drop the label
-from the code and re-run, and the link disappears on its own. Manual and
-import links are never touched by that reconciliation.
+Coverage claimed in code is **reconciled at every ingest**, per the
+project's **effective sources** (global base minus hidden + project
+adds): a case's latest result decides which `source=code` links exist —
+drop the label from the code and re-run, and the link disappears on its
+own. Manual and import links are never touched by that reconciliation.
 
-## 1. Configure extraction (per project)
+## 1. Configure sources (named, two planes)
 
-`GET/PUT /api/v1/projects/{p}/requirements/config` (reads ride
-`read:*`; writes need `requirements:write`):
+Traceability extraction is driven by **named sources** with two planes:
+
+- the **global plane** (`/api/v1/config/requirements-sources`, admin
+  `config:read`/`config:write`) defines the base list every project
+  inherits;
+- each **project** adds its own sources
+  (`/api/v1/projects/{p}/requirements/sources`, `requirements:read`/
+  `write`) and may **hide** an inherited global one — hide + add only,
+  never modify.
+
+A source is one extraction rule set:
 
 ```json
 {
-  "label_name": "requirement",
-  "link_type": "requirement",
-  "key_pattern": "REQ-(\\d+)",
-  "url_template": "https://req.example.test/browse/REQ-{g1}"
+  "name": "requirements",
+  "labelName": "requirement",
+  "linkType": "requirement",
+  "keyPattern": "REQ-(\\d+)",
+  "urlTemplate": "https://req.example.test/browse/REQ-{g1}",
+  "enabled": true,
+  "position": 0
 }
 ```
 
-- `label_name` / `link_type` are **independent toggles** — either, both or
-  neither (empty string = that source off). Defaults (no row): both
-  `requirement`.
-- `key_pattern` normalizes matched values: with capture groups **group 1
+- `name` is unique within its plane (409 on a duplicate); `position`
+  orders the list within the plane (drag-and-drop reorders it; equal
+  positions resolve deterministically by name).
+- `labelName` / `linkType` are **independent toggles** — either, both or
+  neither (empty string = that seam off). `enabled: false` switches the
+  whole source off.
+- `keyPattern` normalizes matched values: with capture groups **group 1
   is the key**, otherwise the **whole match**. Values that do not match
-  are **ignored and recorded** (see scan notes below) — never fatal.
-- `url_template` renders the `external_url` of code-provisioned stubs. It
-  uses the link-template engine plus **group vars**: `{g0}` = the whole
-  match, `{g1}`, `{g2}`, … = capture groups; `{var.*}` works too.
+  are **ignored and recorded** (scan notes below) — never fatal.
+- `urlTemplate` renders the `external_url` of code-provisioned stubs
+  ({g0} = whole match, {g1}… = capture groups, {var.*} works too).
   Absolute http(s) only, like every rendered link.
 
-A config change applies at the **next ingest touching a case** — existing
-links are not retroactively rewritten (a case re-uploaded without its
-requirement label under a new config reconciles immediately).
+**Default-empty**: a fresh installation seeds nothing — a new project
+  extracts **no** requirements until a source exists (global inherited
+  or project-owned). Extraction never runs silently. Upgrading from
+  the single-config world migrates every config row to a project source
+  named `requirement` and materializes the implicit default (label +
+  link `requirement`) as an explicit global source, seeded once — with
+  a hide for every project that had its own row, so extraction behaves
+  identically across the upgrade.
+
+The project view answers the **effective** list — globals first
+  (`origin: "global"`, with a `hidden` flag), then the project's adds
+  (`origin: "project"`):
+
+```sh
+# the effective list for a project
+curl $API/api/v1/projects/shop/requirements/sources -H "Authorization: Bearer $TOKEN"
+
+# add a project source (appends at the tail)
+curl -X POST $API/api/v1/projects/shop/requirements/sources \
+  -d '{"name":"prs","linkType":"pr","keyPattern":"PR-(\\d+)"}'
+
+# hide an inherited global for this project (idempotent; unhide = POST …/unhide)
+curl -X POST $API/api/v1/projects/shop/requirements/sources/<id>/hide
+```
+
+A source change applies at the **next ingest touching a case** —
+existing links are not retroactively rewritten, but a hidden/disabled/
+deleted source's `source=code` links reconcile away on the next run of
+the affected cases (manual and import links are never touched).
+
+> **Compat**: the older single-config endpoint
+> `GET/PUT /projects/{p}/requirements/config` still works — GET answers
+> the first effective source's fields (zero config when the list is
+> empty), PUT writes the project's `requirement` source and hides the
+> seeded global default. The named-sources surface supersedes it.
+
+Sources also ride the project settings export/import
+> (`requirement_sources` + `requirement_hidden` sections; hidden globals
+> export and import **by name**, so docs stay portable across
+> deployments).
 
 ## 2. What ingest does (source=code tier)
 
 At case-commit, per affected case, the **case's latest result** (the same
 case-plane row behind *current status*) reconciles the `source=code`
-links:
+links against the project's **effective sources** (each source extracts
+its own seam; claims union — the first effective source to claim a key
+owns its URL template):
 
 - label/link **present** → upsert the link and auto-provision the
   requirement stub (`source=code`, status `draft`, `external_url` from
@@ -131,7 +185,8 @@ Last-Event-ID resume semantics like every event.
 
 ## Scopes
 
-Reads ride `read:*` (viewer). Writes need `requirements:write` — mint an
-explicit key (`POST /api/v1/admin/keys` with
-`"scopes":["requirements:write"]`); no default role carries it yet, the
-same posture as tracker scopes.
+Reads ride `read:*` (viewer). Project writes need `requirements:write`;
+the **global base list** is the admin config plane — `config:read` /
+`config:write` (the same scopes as link templates and trackers). Mint
+explicit keys (`POST /api/v1/admin/keys`); no default role carries them
+yet, the same posture as tracker scopes.

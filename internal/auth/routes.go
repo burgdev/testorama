@@ -166,6 +166,11 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "links", "{case}")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "scopes")),
 		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "scopes", "{sid}")),
+		// pattern overrides (add-triage-signature-ux): the editable
+		// match pattern — same defect-management scale as the rest of the
+		// defect plane (defects:write; triager role).
+		spSegs(http.MethodPut, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "pattern")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "pattern")),
 		spSegs(http.MethodGet, Scope{"mutes", "read"}, KindProject, proj("mutes")),
 		spSegs(http.MethodPost, Scope{"mutes", "write"}, KindProject, proj("mutes")),
 		spSegs(http.MethodDelete, Scope{"mutes", "write"}, KindProject, proj("mutes", "{id}")),
@@ -173,9 +178,17 @@ func buildSpecs() []routeSpec {
 		// requirements & traceability (add-requirements-traceability):
 		// reads ride read:* (viewer); writes need requirements:write (mint
 		// explicitly — same posture as tracker/snapshots scopes; no default
-		// role carries them yet).
+		// role carries them yet). The named-sources surface (add-settings-ux
+		// G1-G3) registers BEFORE the {id} shapes — ResolveRoute matches
+		// specs in order, and "sources" must not satisfy {id}.
 		spSegs(http.MethodGet, Scope{"requirements", "read"}, KindProject, proj("requirements")),
 		spSegs(http.MethodPost, Scope{"requirements", "write"}, KindProject, proj("requirements")),
+		spSegs(http.MethodGet, Scope{"requirements", "read"}, KindProject, proj("requirements", "sources")),
+		spSegs(http.MethodPost, Scope{"requirements", "write"}, KindProject, proj("requirements", "sources")),
+		spSegs(http.MethodPatch, Scope{"requirements", "write"}, KindProject, proj("requirements", "sources", pID)),
+		spSegs(http.MethodDelete, Scope{"requirements", "write"}, KindProject, proj("requirements", "sources", pID)),
+		spSegs(http.MethodPost, Scope{"requirements", "write"}, KindProject, proj("requirements", "sources", pID, "hide")),
+		spSegs(http.MethodPost, Scope{"requirements", "write"}, KindProject, proj("requirements", "sources", pID, "unhide")),
 		spSegs(http.MethodGet, Scope{"requirements", "read"}, KindProject, proj("requirements", "config")),
 		spSegs(http.MethodPut, Scope{"requirements", "write"}, KindProject, proj("requirements", "config")),
 		spSegs(http.MethodGet, Scope{"requirements", "read"}, KindProject, proj("requirements", "matrix")),
@@ -391,6 +404,14 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodPut, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "links"),
 		sp(http.MethodDelete, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "links", "{name}"),
 		sp(http.MethodPost, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "links", "preview"),
+
+		// global-plane requirement sources (add-settings-ux G2): the base
+		// list projects inherit — the config family's admin surface (same
+		// scopes as config/links, config/trackers; read:* never unlocks it).
+		sp(http.MethodGet, Scope{"config", "read"}, KindGlobal, "api", "v1", "config", "requirements-sources"),
+		sp(http.MethodPost, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "requirements-sources"),
+		sp(http.MethodPatch, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "requirements-sources", pID),
+		sp(http.MethodDelete, Scope{"config", "write"}, KindGlobal, "api", "v1", "config", "requirements-sources", pID),
 
 		// tracker integrations (add-tracker-integrations) — the config
 		// plane mirrors the link-template surface (locked names refuse with

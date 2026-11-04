@@ -899,67 +899,639 @@ func (s *Service) WriteRequirementMatrixCSV(ctx context.Context, w io.Writer, pr
 	return n, nil
 }
 
-// --- extraction config (settings plane) ------------------------------------------
+// --- named traceability sources (add-settings-ux G1-G4) -------------------------
+//
+// The single-config-row world becomes a NAMED, multi-entry sources[]
+// model with two planes: the GLOBAL base list (project_id = '', managed
+// on the global plane) and per-project adds. A project inherits every
+// global source (provenance global) and may HIDE one — hide + add only,
+// never modify. The engine walks the EFFECTIVE list: global minus hidden
+// + project, enabled only. Default-empty: nothing extracts until a
+// source exists (fresh installs seed nothing; the 00025 migration seeds
+// the implicit 'requirement' default as an explicit global source ONCE
+// on upgrading deployments, hiding it for projects that had their own
+// row — bit-identical extraction across the upgrade).
 
-// ReqConfigNamespaces are the namespaces a url_template may reference:
-// group vars ({g0} = whole match, {g1..} = capture groups) plus the
-// deployment's {var.*} layer.
-var ReqConfigNamespaces = []string{template.GroupNamespace, "var"}
+// Requirement source provenance planes.
+const (
+	ReqSourceOriginGlobal  = "global"
+	ReqSourceOriginProject = "project"
+)
 
-// GetRequirementConfig reads the per-project extraction config; an absent
-// row answers the documented defaults. An unknown PROJECT 404s (aligned
-// with PUT, which 404s via the config FK) — defaults are a per-project
-// surface, not an existence oracle.
-func (s *Service) GetRequirementConfig(ctx context.Context, project string) (model.RequirementExtractionConfig, *ingest.APIError) {
-	var one int
-	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT 1 FROM projects WHERE id = ?`), project).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return model.RequirementExtractionConfig{}, notFound("project", project)
-	}
-	if err != nil {
-		return model.RequirementExtractionConfig{}, s.internalQ(err)
-	}
-	cfg := model.DefaultRequirementExtractionConfig()
-	var label, linkType, pat, urlTpl string
-	err = s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-		`SELECT label_name, link_type, key_pattern, url_template FROM requirement_config WHERE project_id = ?`),
-		project).Scan(&label, &linkType, &pat, &urlTpl)
-	if errors.Is(err, sql.ErrNoRows) {
-		return cfg, nil
-	}
-	if err != nil {
-		return cfg, s.internalQ(err)
-	}
-	return model.RequirementExtractionConfig{
-		LabelName: label, LinkType: linkType, KeyPattern: pat, URLTemplate: urlTpl}, nil
+// RequirementSource is one named traceability source. In the project
+// view, origin carries the plane (global sources are inherited, never
+// modifiable there) and hidden marks a global source this project hid.
+type RequirementSource struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	LabelName   string `json:"labelName"`
+	LinkType    string `json:"linkType"`
+	KeyPattern  string `json:"keyPattern"`
+	URLTemplate string `json:"urlTemplate"`
+	Enabled     bool   `json:"enabled"`
+	Position    int    `json:"position"`
+	Origin      string `json:"origin"`           // global | project
+	Hidden      bool   `json:"hidden,omitempty"` // globals in a project view: hidden here
+	UpdatedAt   int64  `json:"updatedAt"`
+	UpdatedBy   string `json:"updatedBy"`
+
+	// plane is the owning project_id ('' = the global plane) as loaded
+	// by getReqSourceRow — internal ownership state for the update/delete
+	// guards, never serialized (Origin is the API-facing projection).
+	plane string
 }
 
-// SetRequirementConfig validates and stores the per-project extraction
-// config (upsert). Validation is at save time — ingest degrades to
-// whole-match if a stored pattern ever stops compiling.
-func (s *Service) SetRequirementConfig(ctx context.Context, project, actor string,
-	cfg model.RequirementExtractionConfig) (*model.RequirementExtractionConfig, *ingest.APIError) {
-	stored, aerr := normalizeReqConfig(cfg)
+// RequirementSourceInput is the create/update body. On update the name
+// and the four extraction fields are a FULL replace ("" is a meaningful
+// value — the off toggle — so merge-patch would be ambiguous); enabled
+// and position are optional (nil = keep current).
+type RequirementSourceInput struct {
+	Name        string `json:"name"`
+	LabelName   string `json:"labelName"`
+	LinkType    string `json:"linkType"`
+	KeyPattern  string `json:"keyPattern"`
+	URLTemplate string `json:"urlTemplate"`
+	Enabled     *bool  `json:"enabled"`
+	Position    *int   `json:"position"`
+}
+
+const maxReqSourceNameLen = 128
+
+// normalizeReqSource validates + normalizes a source body (the
+// normalizeReqConfig rules for the extraction fields, plus the name).
+func normalizeReqSource(in RequirementSourceInput) (name string, cfg model.RequirementExtractionConfig, aerr *ingest.APIError) {
+	name = strings.TrimSpace(in.Name)
+	if name == "" {
+		return "", cfg, badReq("bad-source-name", "a source needs a name (e.g. requirements, PRs, change-requests)")
+	}
+	if len(name) > maxReqSourceNameLen {
+		return "", cfg, badReq("bad-source-name", "name longer than %d chars", maxReqSourceNameLen)
+	}
+	cfg, aerr = normalizeReqConfig(model.RequirementExtractionConfig{
+		LabelName: in.LabelName, LinkType: in.LinkType,
+		KeyPattern: in.KeyPattern, URLTemplate: in.URLTemplate})
+	if aerr != nil {
+		return "", model.RequirementExtractionConfig{}, aerr
+	}
+	return name, cfg, nil
+}
+
+// nextReqSourcePosition appends after the plane's current tail. Read on
+// the WRITE connection INSIDE the caller's create transaction: the write
+// pool holds the write lock from BEGIN (SQLite _txlock=immediate), so the
+// read sees the committed tail and two concurrent creates in one plane
+// cannot mint the same position (Postgres read-committed stays
+// best-effort — equal positions are legal and order deterministically by
+// (position, name, id)).
+func (s *Service) nextReqSourcePosition(ctx context.Context, tx *sql.Tx, plane string) (int, error) {
+	var next int
+	err := tx.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COALESCE(MAX(position) + 1, 0) FROM requirement_sources WHERE project_id = ?`),
+		plane).Scan(&next)
+	return next, err
+}
+
+// getReqSourceRow loads one source by id (any plane) for the internal
+// callers (hide, plane guards).
+func (s *Service) getReqSourceRow(ctx context.Context, id string) (*RequirementSource, error) {
+	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, updated_at, updated_by
+		FROM requirement_sources WHERE id = ?`), id)
+	var src RequirementSource
+	var plane string
+	var enabled int
+	if err := row.Scan(&src.ID, &plane, &src.Name, &src.LabelName, &src.LinkType, &src.KeyPattern,
+		&src.URLTemplate, &enabled, &src.Position, &src.UpdatedAt, &src.UpdatedBy); err != nil {
+		return nil, err
+	}
+	src.Enabled = enabled == 1
+	src.plane = plane
+	if plane == "" {
+		src.Origin = ReqSourceOriginGlobal
+	} else {
+		src.Origin = ReqSourceOriginProject
+	}
+	return &src, nil
+}
+
+// insertReqSource writes one source row; unique name collisions in the
+// same plane answer 409 with rename guidance.
+func (s *Service) insertReqSource(ctx context.Context, tx *sql.Tx, plane, id string, name string,
+	cfg model.RequirementExtractionConfig, enabled bool, position int, actor string) *ingest.APIError {
+	flag := 0
+	if enabled {
+		flag = 1
+	}
+	now := nowMsReq()
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		id, plane, name, cfg.LabelName, cfg.LinkType, cfg.KeyPattern, cfg.URLTemplate,
+		flag, position, now, now, actor); err != nil {
+		if isUniqueViolationReq(err) {
+			return &ingest.APIError{Status: 409, Code: "source-exists",
+				Message:  fmt.Sprintf("source %q already exists in this plane", name),
+				Guidance: "source names are unique within their plane — rename or PATCH the existing source"}
+		}
+		return s.internalQ(err)
+	}
+	return nil
+}
+
+// --- global plane (the base list projects inherit) -------------------------------
+
+// ListGlobalRequirementSources serves GET /config/requirements-sources.
+func (s *Service) ListGlobalRequirementSources(ctx context.Context) ([]RequirementSource, *ingest.APIError) {
+	return s.listReqSources(ctx, "", "")
+}
+
+// CreateGlobalRequirementSource serves POST /config/requirements-sources
+// (appends at the plane's tail).
+func (s *Service) CreateGlobalRequirementSource(ctx context.Context, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
+	name, cfg, aerr := normalizeReqSource(in)
 	if aerr != nil {
 		return nil, aerr
+	}
+	enabled := true
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+	if in.Position != nil && *in.Position < 0 {
+		return nil, badReq("bad-source-position", "position must be >= 0")
 	}
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, s.internalQ(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	now := nowMsReq()
-	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO requirement_config (project_id, label_name, link_type, key_pattern, url_template, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (project_id) DO UPDATE SET label_name = excluded.label_name,
-			link_type = excluded.link_type, key_pattern = excluded.key_pattern,
-			url_template = excluded.url_template, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
-		project, stored.LabelName, stored.LinkType, stored.KeyPattern, stored.URLTemplate, now, actor); err != nil {
-		if isForeignKeyErrReq(err) {
-			return nil, notFound("project", project)
+	position := 0
+	if in.Position != nil {
+		position = *in.Position
+	} else if position, err = s.nextReqSourcePosition(ctx, tx, ""); err != nil {
+		return nil, s.internalQ(err)
+	}
+	id := ids.New()
+	if aerr := s.insertReqSource(ctx, tx, "", id, name, cfg, enabled, position, actor); aerr != nil {
+		return nil, aerr
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	src, gerr := s.getReqSourceRow(ctx, id)
+	if gerr != nil {
+		return nil, s.internalQ(gerr)
+	}
+	return src, nil
+}
+
+// UpdateGlobalRequirementSource serves PATCH /config/requirements-sources/{id}.
+func (s *Service) UpdateGlobalRequirementSource(ctx context.Context, id, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
+	cur, err := s.getReqSourceRow(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("requirement-source", id)
+	}
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	if cur.Origin != ReqSourceOriginGlobal {
+		return nil, badReq("source-not-global", "source %s lives on the project plane — PATCH it under the owning project", id)
+	}
+	return s.updateReqSource(ctx, "", cur, actor, in)
+}
+
+// DeleteGlobalRequirementSource serves DELETE /config/requirements-sources/{id}.
+// Hides of the source cascade away with it.
+func (s *Service) DeleteGlobalRequirementSource(ctx context.Context, id string) *ingest.APIError {
+	cur, err := s.getReqSourceRow(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return notFound("requirement-source", id)
+	}
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if cur.Origin != ReqSourceOriginGlobal {
+		return badReq("source-not-global", "source %s lives on the project plane — DELETE it under the owning project", id)
+	}
+	return s.deleteReqSource(ctx, "", id)
+}
+
+// --- project plane (adds + hides, never modifies a global) ------------------------
+
+// ListProjectRequirementSources serves GET /projects/{p}/requirements/
+// sources: the project's own sources plus every global source (provenance
+// global) with its hidden flag — one list, the order the engine walks
+// (globals first, then the project's adds).
+func (s *Service) ListProjectRequirementSources(ctx context.Context, project string) ([]RequirementSource, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	return s.listReqSources(ctx, project, project)
+}
+
+// listReqSources is the shared lister. hideProject != "" adds the
+// hidden flags of that project's hides (the project view); ordering is
+// the effective walk order: global plane first, then the given plane.
+func (s *Service) listReqSources(ctx context.Context, plane, hideProject string) ([]RequirementSource, *ingest.APIError) {
+	q := `
+		SELECT s.id, s.name, s.label_name, s.link_type, s.key_pattern, s.url_template,
+		       s.enabled, s.position, s.updated_at, s.updated_by,
+		       CASE WHEN s.project_id = '' THEN 1 ELSE 0 END`
+	args := []any{}
+	if hideProject != "" {
+		q += `, EXISTS(SELECT 1 FROM requirement_source_hides h WHERE h.project_id = ? AND h.source_id = s.id)`
+		args = append(args, hideProject)
+	}
+	q += `
+		FROM requirement_sources s
+		WHERE s.project_id = ? OR s.project_id = ''
+		ORDER BY s.project_id = '' DESC, s.position, s.name, s.id`
+	args = append(args, plane)
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), args...)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []RequirementSource{}
+	for rows.Next() {
+		var src RequirementSource
+		var isGlobal, enabled int
+		targets := []any{&src.ID, &src.Name, &src.LabelName, &src.LinkType, &src.KeyPattern,
+			&src.URLTemplate, &enabled, &src.Position, &src.UpdatedAt, &src.UpdatedBy, &isGlobal}
+		if hideProject != "" {
+			targets = append(targets, &src.Hidden)
 		}
+		if err := rows.Scan(targets...); err != nil {
+			return nil, s.internalQ(err)
+		}
+		src.Enabled = enabled == 1
+		if isGlobal == 1 {
+			src.Origin = ReqSourceOriginGlobal
+		} else {
+			src.Origin = ReqSourceOriginProject
+		}
+		out = append(out, src)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return out, nil
+}
+
+// CreateProjectRequirementSource serves POST /projects/{p}/requirements/
+// sources — the project's own add (appends at the tail).
+func (s *Service) CreateProjectRequirementSource(ctx context.Context, project, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	name, cfg, aerr := normalizeReqSource(in)
+	if aerr != nil {
+		return nil, aerr
+	}
+	enabled := true
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+	if in.Position != nil && *in.Position < 0 {
+		return nil, badReq("bad-source-position", "position must be >= 0")
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	position := 0
+	if in.Position != nil {
+		position = *in.Position
+	} else if position, err = s.nextReqSourcePosition(ctx, tx, project); err != nil {
+		return nil, s.internalQ(err)
+	}
+	id := ids.New()
+	if aerr := s.insertReqSource(ctx, tx, project, id, name, cfg, enabled, position, actor); aerr != nil {
+		return nil, aerr
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	src, gerr := s.getReqSourceRow(ctx, id)
+	if gerr != nil {
+		return nil, s.internalQ(gerr)
+	}
+	return src, nil
+}
+
+// UpdateProjectRequirementSource serves PATCH /projects/{p}/requirements/
+// sources/{id}. Only the project's OWN source may be patched — a global
+// id is refused (the decided model: a project hides or adds, never
+// modifies a global).
+func (s *Service) UpdateProjectRequirementSource(ctx context.Context, project, id, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
+	cur, err := s.getReqSourceRow(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("requirement-source", id)
+	}
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	if cur.Origin == ReqSourceOriginGlobal {
+		return nil, &ingest.APIError{Status: 409, Code: "source-not-project-owned",
+			Message:  fmt.Sprintf("source %q is global — a project never modifies it", cur.Name),
+			Guidance: "hide it for this project (POST /requirements/sources/{id}/hide) or manage it on the global plane (/api/v1/config/requirements-sources)"}
+	}
+	// Ownership: the id must live on THIS project's plane. A source
+	// owned by a different project is indistinguishable from a missing
+	// one — 404, never a cross-project read (the WHERE plane guard on
+	// the UPDATE alone would silently match 0 rows and answer the
+	// foreign row with 200).
+	if cur.plane != project {
+		return nil, notFound("requirement-source", id)
+	}
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	return s.updateReqSource(ctx, project, cur, actor, in)
+}
+
+// updateReqSource applies a full-replace patch (name + extraction
+// fields; enabled/position nil = keep current) inside the given plane.
+func (s *Service) updateReqSource(ctx context.Context, plane string, cur *RequirementSource, actor string, in RequirementSourceInput) (*RequirementSource, *ingest.APIError) {
+	name, cfg, aerr := normalizeReqSource(in)
+	if aerr != nil {
+		return nil, aerr
+	}
+	enabled := cur.Enabled
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+	position, hasPosition := 0, false
+	if in.Position != nil {
+		if *in.Position < 0 {
+			return nil, badReq("bad-source-position", "position must be >= 0")
+		}
+		position, hasPosition = *in.Position, true
+	}
+	now := nowMsReq()
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	sets := `name = ?, label_name = ?, link_type = ?, key_pattern = ?, url_template = ?, enabled = ?, updated_at = ?, updated_by = ?`
+	args := []any{name, cfg.LabelName, cfg.LinkType, cfg.KeyPattern, cfg.URLTemplate, enabled, now, actor}
+	if hasPosition {
+		sets += `, position = ?`
+		args = append(args, position)
+	}
+	args = append(args, cur.ID, plane)
+	res, err := tx.ExecContext(ctx, s.db.Rebind(
+		`UPDATE requirement_sources SET `+sets+` WHERE id = ? AND project_id = ?`), args...)
+	if err != nil {
+		if isUniqueViolationReq(err) {
+			return nil, &ingest.APIError{Status: 409, Code: "source-exists",
+				Message:  fmt.Sprintf("source %q already exists in this plane", name),
+				Guidance: "source names are unique within their plane — pick another name"}
+		}
+		return nil, s.internalQ(err)
+	}
+	// The plane-scoped WHERE can legitimately match 0 rows when the row
+	// was deleted (or re-owned) between the load and this write — the
+	// honest answer is 404, not a re-read that answers a foreign row
+	// (mirrors deleteReqSource).
+	if n, rerr := res.RowsAffected(); rerr == nil && n == 0 {
+		return nil, notFound("requirement-source", cur.ID)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	src, gerr := s.getReqSourceRow(ctx, cur.ID)
+	if gerr != nil {
+		return nil, s.internalQ(gerr)
+	}
+	return src, nil
+}
+
+// DeleteProjectRequirementSource serves DELETE /projects/{p}/requirements/
+// sources/{id} — the project's own source only (a global id is refused
+// with the same never-modify guidance; deleting it belongs to the global
+// plane).
+func (s *Service) DeleteProjectRequirementSource(ctx context.Context, project, id string) *ingest.APIError {
+	cur, err := s.getReqSourceRow(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return notFound("requirement-source", id)
+	}
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if cur.Origin == ReqSourceOriginGlobal {
+		return &ingest.APIError{Status: 409, Code: "source-not-project-owned",
+			Message:  fmt.Sprintf("source %q is global — a project never deletes it", cur.Name),
+			Guidance: "hide it for this project (POST /requirements/sources/{id}/hide) or manage it on the global plane (/api/v1/config/requirements-sources)"}
+	}
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return aerr
+	}
+	return s.deleteReqSource(ctx, project, id)
+}
+
+func (s *Service) deleteReqSource(ctx context.Context, plane, id string) *ingest.APIError {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM requirement_sources WHERE id = ? AND project_id = ?`), id, plane)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if n, rerr := res.RowsAffected(); rerr == nil && n == 0 {
+		return notFound("requirement-source", id)
+	}
+	if err := tx.Commit(); err != nil {
+		return s.internalQ(err)
+	}
+	return nil
+}
+
+// HideGlobalRequirementSource serves POST /projects/{p}/requirements/
+// sources/{id}/hide: the project's ONLY say over a global source. Only a
+// global source can be hidden (hiding a project source is a no-op with
+// the source itself — refuse with guidance). Idempotent.
+func (s *Service) HideGlobalRequirementSource(ctx context.Context, project, id, actor string) (*RequirementSource, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	src, err := s.getReqSourceRow(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, notFound("requirement-source", id)
+	}
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	if src.Origin != ReqSourceOriginGlobal {
+		return nil, badReq("source-not-global",
+			"source %s is a project source — disable or delete it instead of hiding it", id)
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+	INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
+	VALUES (?, ?, ?, ?)
+	ON CONFLICT (project_id, source_id) DO NOTHING`),
+		project, id, nowMsReq(), actor); err != nil {
+		// The source's hide-FK fires when the global was deleted between
+		// the load and this write — the honest answer is the same 404 a
+		// fresh load would give (the internalQ/unique-violation mapping
+		// precedent, CreateRequirement's project-FK included).
+		if isForeignKeyErrReq(err) {
+			return nil, notFound("requirement-source", id)
+		}
+		return nil, s.internalQ(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	src.Hidden = true
+	return src, nil
+}
+
+// UnhideGlobalRequirementSource serves DELETE /projects/{p}/requirements/
+// sources/{id}/hide (idempotent-per-GUIDANCE: a missing hide is the
+// honest 404, mirroring the link-delete posture).
+func (s *Service) UnhideGlobalRequirementSource(ctx context.Context, project, id string) *ingest.APIError {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return aerr
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM requirement_source_hides WHERE project_id = ? AND source_id = ?`), project, id)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if n, rerr := res.RowsAffected(); rerr == nil && n == 0 {
+		return notFound("hidden-source", id)
+	}
+	if err := tx.Commit(); err != nil {
+		return s.internalQ(err)
+	}
+	return nil
+}
+
+// --- extraction config (settings plane — single-config compat layer) -------------
+//
+// The named-sources model supersedes the single-config surface; these
+// endpoints stay mounted for the shipped UI and old scripts: GET answers
+// the FIRST EFFECTIVE source's fields (zero config when the effective
+// list is empty — default-empty, G4), PUT writes the project's own
+// source named 'requirement' AND hides the seeded global default when it
+// exists, preserving the old single-config semantics: an explicit config
+// was exactly that config, never config-plus-default.
+
+// ReqConfigNamespaces are the namespaces a url_template may reference:
+// group vars ({g0} = whole match, {g1..} = capture groups) plus the
+// deployment's {var.*} layer.
+var ReqConfigNamespaces = []string{template.GroupNamespace, "var"}
+
+// effectiveReqSources reads the project's effective source rows (the
+// same walk the ingest engine performs: enabled, global minus hidden +
+// project, global-first).
+func (s *Service) effectiveReqSources(ctx context.Context, project string) ([]RequirementSource, *ingest.APIError) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(`
+		SELECT s.id, s.name, s.label_name, s.link_type, s.key_pattern, s.url_template,
+		       s.enabled, s.position, s.updated_at, s.updated_by
+		FROM requirement_sources s
+		WHERE s.enabled = 1 AND (
+			s.project_id = ?
+			OR (s.project_id = '' AND NOT EXISTS (
+				SELECT 1 FROM requirement_source_hides h
+				WHERE h.project_id = ? AND h.source_id = s.id)))
+		ORDER BY s.project_id = '' DESC, s.position, s.name, s.id`),
+		project, project)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []RequirementSource{}
+	for rows.Next() {
+		var src RequirementSource
+		var enabled int
+		if err := rows.Scan(&src.ID, &src.Name, &src.LabelName, &src.LinkType, &src.KeyPattern,
+			&src.URLTemplate, &enabled, &src.Position, &src.UpdatedAt, &src.UpdatedBy); err != nil {
+			return nil, s.internalQ(err)
+		}
+		src.Enabled = enabled == 1
+		out = append(out, src)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return out, nil
+}
+
+// GetRequirementConfig reads the compat single-config view: the first
+// effective source's fields, zero config when the effective list is
+// empty (default-empty — nothing extracts until a source exists). An
+// unknown PROJECT 404s (aligned with PUT) — defaults are a per-project
+// surface, not an existence oracle.
+func (s *Service) GetRequirementConfig(ctx context.Context, project string) (model.RequirementExtractionConfig, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return model.RequirementExtractionConfig{}, aerr
+	}
+	srcs, aerr := s.effectiveReqSources(ctx, project)
+	if aerr != nil {
+		return model.RequirementExtractionConfig{}, aerr
+	}
+	if len(srcs) == 0 {
+		return model.RequirementExtractionConfig{}, nil
+	}
+	return model.RequirementExtractionConfig{
+		LabelName: srcs[0].LabelName, LinkType: srcs[0].LinkType,
+		KeyPattern: srcs[0].KeyPattern, URLTemplate: srcs[0].URLTemplate}, nil
+}
+
+// SetRequirementConfig validates and stores the compat single-config
+// view: upsert the project's own source named 'requirement' (the
+// migration's mapping, inverted) and hide the seeded global 'requirement'
+// default when present — the old contract was "an explicit row IS the
+// extraction", not "row plus inherited default".
+func (s *Service) SetRequirementConfig(ctx context.Context, project, actor string,
+	cfg model.RequirementExtractionConfig) (*model.RequirementExtractionConfig, *ingest.APIError) {
+	if aerr := s.projectExistsRow(ctx, project); aerr != nil {
+		return nil, aerr
+	}
+	stored, aerr := normalizeReqConfig(cfg)
+	if aerr != nil {
+		return nil, aerr
+	}
+	now := nowMsReq()
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO requirement_sources (id, project_id, name, label_name, link_type, key_pattern, url_template, enabled, position, created_at, updated_at, updated_by)
+		VALUES (?, ?, 'requirement', ?, ?, ?, ?, 1, 0, ?, ?, ?)
+		ON CONFLICT (project_id, name) DO UPDATE SET label_name = excluded.label_name,
+			link_type = excluded.link_type, key_pattern = excluded.key_pattern,
+			url_template = excluded.url_template, updated_at = excluded.updated_at,
+			updated_by = excluded.updated_by`),
+		ids.New(), project, stored.LabelName, stored.LinkType, stored.KeyPattern, stored.URLTemplate, now, now, actor); err != nil {
+		return nil, s.internalQ(err)
+	}
+	// Preserve the old single-config semantics against the seeded global
+	// default: the explicit row replaced the implicit default entirely.
+	if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO requirement_source_hides (project_id, source_id, hidden_at, hidden_by)
+		SELECT ?, s.id, ?, ? FROM requirement_sources s
+		WHERE s.project_id = '' AND s.name = 'requirement'
+		ON CONFLICT (project_id, source_id) DO NOTHING`),
+		project, now, actor); err != nil {
 		return nil, s.internalQ(err)
 	}
 	if err := tx.Commit(); err != nil {

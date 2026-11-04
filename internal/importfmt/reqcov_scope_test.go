@@ -37,6 +37,15 @@ func TestRequirementCoverageSnapshotScopeRunRegistryHonest(t *testing.T) {
 	}
 	svc := ingest.NewService(d, st, ingest.Options{AutoCreateProjects: true})
 
+	// G4 default-empty (add-settings-ux): a fresh DB extracts nothing
+	// until a requirement source exists — seed the project's source so
+	// the 'requirement' label extracts (whole-match key: S001).
+	if _, err := d.Write.ExecContext(ctx, d.Rebind(
+		`INSERT INTO requirement_sources (id, project_id, name, label_name, enabled, position, created_at)
+		 VALUES ('reqsrc:test', 'proj', 'requirement', 'requirement', 1, 0, 1)`)); err != nil {
+		t.Fatalf("seed requirement source: %v", err)
+	}
+
 	// One project-level batch (auto-finish) with a requirement-labeled
 	// passed case: the implicit finish snapshots coverage — per-requirement
 	// S001 plus the project aggregate, both run-anchored.

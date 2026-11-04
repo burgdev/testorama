@@ -140,18 +140,35 @@ func TestRequirementConfigValidation(t *testing.T) {
 			t.Errorf("bad config %d must 400, got %v", i, aerr)
 		}
 	}
-	// Absent row reads as the documented defaults.
+	// Default-empty (G4): a fresh service has NO sources — the compat
+	// GET answers the zero config (nothing extracts until a source
+	// exists; the implicit 'requirement' default is an explicit global
+	// source seeded only by the 00025 upgrade migration).
 	s2 := newReqTestService(t)
 	seedReqProject(t, s2)
 	got, aerr := s2.GetRequirementConfig(ctx, "proj")
 	if aerr != nil {
 		t.Fatal(aerr.Message)
 	}
-	if got.LabelName != "requirement" || got.LinkType != "requirement" || got.KeyPattern != "" {
-		t.Fatalf("defaults: %+v", got)
+	if got != (model.RequirementExtractionConfig{}) {
+		t.Fatalf("default-empty: want zero config, got %+v", got)
 	}
-	// Unknown project: 404 aligned with PUT (which 404s via the FK), not
-	// a defaults-200.
+	// A visible source (any plane) becomes the compat view: the FIRST
+	// effective source's fields — the compat seam stays honest about
+	// what extracts.
+	if _, aerr := s2.CreateGlobalRequirementSource(ctx, "system", RequirementSourceInput{
+		Name: "default", LabelName: "req", LinkType: "req"}); aerr != nil {
+		t.Fatal(aerr.Message)
+	}
+	got, aerr = s2.GetRequirementConfig(ctx, "proj")
+	if aerr != nil {
+		t.Fatal(aerr.Message)
+	}
+	if got.LabelName != "req" || got.LinkType != "req" || got.KeyPattern != "" {
+		t.Fatalf("effective primary: %+v", got)
+	}
+	// Unknown project: 404 aligned with PUT (which 404s via its own
+	// project check), not a defaults-200.
 	if _, aerr := s2.GetRequirementConfig(ctx, "ghost"); aerr == nil || aerr.Status != 404 {
 		t.Fatalf("config on unknown project must 404, got %v", aerr)
 	}
@@ -310,5 +327,69 @@ func TestRequirementMatrixBoundedCells(t *testing.T) {
 		if _, ok := cells["l000"]; ok {
 			t.Fatalf("%s: run beyond the cap must not ship a cell", it.Key)
 		}
+	}
+}
+
+// TestReqSourcesPlaneOwnership: a project-plane source belongs to exactly
+// one project — a PATCH or DELETE naming a DIFFERENT project is the
+// honest 404 (indistinguishable from a missing id), never a
+// cross-project read or a lying 200 (fix-round pin: the pre-fix UPDATE
+// skipped the ownership check, matched 0 rows in its plane-guarded
+// WHERE, and re-read + answered the FOREIGN row with 200).
+func TestReqSourcesPlaneOwnership(t *testing.T) {
+	s := newReqTestService(t)
+	ctx := context.Background()
+	for _, p := range []string{"alpha", "beta"} {
+		if _, err := s.db.Write.ExecContext(ctx,
+			`INSERT INTO projects (id, name, created_at) VALUES (?, ?, 1)`, p, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src, aerr := s.CreateProjectRequirementSource(ctx, "beta", "t", RequirementSourceInput{
+		Name: "beta-source", LabelName: "req"})
+	if aerr != nil {
+		t.Fatal(aerr.Message)
+	}
+
+	// Cross-project PATCH → 404, an error body — never the foreign row.
+	got, aerr := s.UpdateProjectRequirementSource(ctx, "alpha", src.ID, "t", RequirementSourceInput{
+		Name: "hijacked", LabelName: "stolen"})
+	if got != nil || aerr == nil || aerr.Status != 404 {
+		t.Fatalf("cross-project patch must 404 without a row, got row=%+v err=%v", got, aerr)
+	}
+	// Cross-project DELETE → 404 (already guarded by the DELETE's
+	// RowsAffected check; pinned so it stays that way).
+	if aerr := s.DeleteProjectRequirementSource(ctx, "alpha", src.ID); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("cross-project delete must 404, got %v", aerr)
+	}
+	var name string
+	if err := s.db.Read.QueryRowContext(ctx,
+		`SELECT name FROM requirement_sources WHERE id = ?`, src.ID).Scan(&name); err != nil || name != "beta-source" {
+		t.Fatalf("the foreign row must be untouched, got %q (%v)", name, err)
+	}
+
+	// The UPDATE's own RowsAffected guard: a cur deleted between the
+	// load and the write matches 0 rows — 404, never the old-code path
+	// of re-reading and answering a ghost (or foreign) row with 200.
+	cur, err := s.getReqSourceRow(ctx, src.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`DELETE FROM requirement_sources WHERE id = ?`, src.ID); err != nil {
+		t.Fatal(err)
+	}
+	if upd, aerr := s.updateReqSource(ctx, "beta", cur, "t", RequirementSourceInput{
+		Name: "gone", LabelName: "x"}); upd != nil || aerr == nil || aerr.Status != 404 {
+		t.Fatalf("stale update must 404 via RowsAffected, got row=%+v err=%v", upd, aerr)
+	}
+
+	// The hide path's FK mapping, raw-layer pin: source_id hides are
+	// FK-enforced on the write pool AND isForeignKeyErrReq recognizes the
+	// driver's actual error text — the guarantee the deleted-between-
+	// read-and-write race maps to 404, not a 500.
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO requirement_source_hides (project_id, source_id) VALUES ('beta', 'nope')`); err == nil || !isForeignKeyErrReq(err) {
+		t.Fatalf("hide FK must be enforced + recognized, got %v", err)
 	}
 }

@@ -1377,6 +1377,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "generatedPattern": {
+            "$ref": "#/components/schemas/SignaturePattern"
+          },
           "id": {
             "description": "",
             "type": "string"
@@ -1385,6 +1388,10 @@
             "description": "epoch ms",
             "format": "int64",
             "type": "integer"
+          },
+          "matchSource": {
+            "description": "computed | override — whether the computed fingerprint or a stored human pattern owns matching",
+            "type": "string"
           },
           "message": {
             "description": "first sample message",
@@ -1395,6 +1402,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "patternOverride": {
+            "$ref": "#/components/schemas/PatternOverride"
+          },
           "projectId": {
             "description": "",
             "type": "string"
@@ -1403,6 +1413,9 @@
             "description": "scope rules",
             "format": "int64",
             "type": "integer"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/SignatureInfo"
           },
           "state": {
             "description": "new | known | fixed | verified | invalid",
@@ -2002,7 +2015,7 @@
                   "type": "string"
                 },
                 "section": {
-                  "description": "settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings | gates",
+                  "description": "settings | label_kinds | filter_groups | vars | requirement_sources | requirement_hidden | requirements_config | metrics_settings | gates",
                   "type": "string"
                 }
               },
@@ -3063,6 +3076,82 @@
         ],
         "type": "object"
       },
+      "PatternClear": {
+        "description": "Clear-override body",
+        "properties": {
+          "note": {
+            "description": "triage-log note",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PatternOverride": {
+        "description": "The recorded human pattern edit (owns matching while present)",
+        "properties": {
+          "message": {
+            "description": "message regex (empty = wildcard)",
+            "type": "string"
+          },
+          "trace": {
+            "description": "trace regex (empty = wildcard)",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedBy": {
+            "description": "actor",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PatternOverrideBody": {
+        "description": "Save-override body (either regex may be empty = wildcard, not both; saving re-matches the defect's occurrences)",
+        "properties": {
+          "message": {
+            "description": "message regex",
+            "type": "string"
+          },
+          "note": {
+            "description": "triage-log note",
+            "type": "string"
+          },
+          "trace": {
+            "description": "trace regex",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PatternOverrideResult": {
+        "description": "Save-override result",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "absorbed": {
+                "description": "open suggestions the broadened pattern resolved confirmed (would-be merges that already happened)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "defect": {
+                "$ref": "#/components/schemas/DefectView"
+              },
+              "detached": {
+                "description": "occurrences split off by the narrowed pattern (re-entered triage)",
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "PluginHealth": {
         "description": "Live health.check result",
         "properties": {
@@ -3862,7 +3951,7 @@
         "type": "object"
       },
       "RequirementConfig": {
-        "description": "Per-project extraction config (absent row = defaults: label+link type 'requirement')",
+        "description": "Compat single-config view (superseded by the named-sources surface; zero values = nothing extracts)",
         "properties": {
           "key_pattern": {
             "description": "regex; group 1 when it has capture groups, else whole match; non-matching values are ignored + recorded",
@@ -4100,6 +4189,112 @@
               "type": "object"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RequirementSourceBody": {
+        "description": "Create/patch a source — name + the four extraction fields are a FULL replace on patch ('' is the meaningful off toggle); enabled/position optional (nil = keep)",
+        "properties": {
+          "enabled": {
+            "description": "default true",
+            "type": "boolean"
+          },
+          "keyPattern": {
+            "description": "'' = whole trimmed value is the key",
+            "type": "string"
+          },
+          "labelName": {
+            "description": "'' = label seam off",
+            "type": "string"
+          },
+          "linkType": {
+            "description": "'' = link seam off",
+            "type": "string"
+          },
+          "name": {
+            "description": "e.g. requirements, PRs, change-requests",
+            "type": "string"
+          },
+          "position": {
+            "description": "default: appended at the tail",
+            "format": "int64",
+            "type": "integer"
+          },
+          "urlTemplate": {
+            "description": "'' = no stub URL",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "RequirementSourceList": {
+        "description": "Source list (global plane: the base list; project view: own adds + inherited globals with hidden flags)",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RequirementSourceView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RequirementSourceView": {
+        "description": "One named traceability source",
+        "properties": {
+          "enabled": {
+            "description": "false = the whole source is skipped by extraction",
+            "type": "boolean"
+          },
+          "hidden": {
+            "description": "globals in a project view: this project hid it",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "source id",
+            "type": "string"
+          },
+          "keyPattern": {
+            "description": "regex; g1 with capture groups, else whole match",
+            "type": "string"
+          },
+          "labelName": {
+            "description": "which result label kind extracts ('' = that seam off)",
+            "type": "string"
+          },
+          "linkType": {
+            "description": "which result link type extracts ('' = that seam off)",
+            "type": "string"
+          },
+          "name": {
+            "description": "unique within its plane",
+            "type": "string"
+          },
+          "origin": {
+            "description": "global | project — provenance in the project view",
+            "type": "string"
+          },
+          "position": {
+            "description": "ordering within the plane (drag-and-drop)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "description": "epoch ms (0 = migration-seeded)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedBy": {
+            "description": "last writer (system for migration seeds)",
+            "type": "string"
+          },
+          "urlTemplate": {
+            "description": "renders stub external_url; {g0}/{g1..} group vars, {var.*} allowed",
+            "type": "string"
           }
         },
         "type": "object"
@@ -5037,6 +5232,51 @@
             "description": "project-plane docs carry the project id",
             "type": "string"
           },
+          "requirement_hidden": {
+            "items": {
+              "description": "GLOBAL source names this project hides (resolved by name at import)",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "requirement_sources": {
+            "items": {
+              "description": "project-plane traceability sources (add-settings-ux); portable by name",
+              "properties": {
+                "enabled": {
+                  "description": "",
+                  "type": "boolean"
+                },
+                "keyPattern": {
+                  "description": "",
+                  "type": "string"
+                },
+                "labelName": {
+                  "description": "",
+                  "type": "string"
+                },
+                "linkType": {
+                  "description": "",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "position": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "urlTemplate": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
           "requirements_config": {
             "$ref": "#/components/schemas/RequirementConfig"
           },
@@ -5090,6 +5330,44 @@
         "required": [
           "values"
         ],
+        "type": "object"
+      },
+      "SignatureInfo": {
+        "description": "The transparent normalized signature stored alongside the hash",
+        "properties": {
+          "message": {
+            "items": {
+              "description": "first M normalized message lines (message_lines knob, default 1)",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "lowercased result status",
+            "type": "string"
+          },
+          "trace": {
+            "items": {
+              "description": "first N distinct surviving normalized trace frames (trace_lines knob, default 3; vendor frames excluded)",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SignaturePattern": {
+        "description": "Concrete regex pair round-tripped from the signature (tokens expand: \u003cn\u003e numbers, \u003cuuid\u003e, \u003cts\u003e epoch|ISO, \u003chex\u003e, \u003cdur\u003e durations)",
+        "properties": {
+          "message": {
+            "description": "regex over the message; empty = no constraint",
+            "type": "string"
+          },
+          "trace": {
+            "description": "regex over the ordered trace frames (vendor frames may interleave); empty = no constraint",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "SnapshotAccepted": {
@@ -5568,8 +5846,12 @@
             "description": "proposed category",
             "type": "string"
           },
+          "confidence": {
+            "description": "match tier: medium = message-only (same normalized message, different trace — merge candidate, never auto-attached); absent = plain miss/scope",
+            "type": "string"
+          },
           "defectId": {
-            "description": "suggested defect (scope kind)",
+            "description": "suggested defect (scope kind; message-tier merge candidate)",
             "type": "string"
           },
           "fingerprint": {
@@ -5618,6 +5900,9 @@
           "sampleTrace": {
             "description": "bounded sample",
             "type": "string"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/SignatureInfo"
           },
           "state": {
             "description": "open | confirmed | dismissed",
@@ -8488,6 +8773,175 @@
         ]
       }
     },
+    "/api/v1/config/requirements-sources": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementSourceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Global-plane traceability sources — the base list every project inherits (admin config surface)",
+        "tags": [
+          "config"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementSourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a global source (the base list projects inherit unless hidden)",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/v1/config/requirements-sources/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a global source — every inheriting project loses it from its effective list (extraction changes immediately); per-project hides cascade away with it",
+        "tags": [
+          "config"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementSourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Patch a global source (full replace of name + extraction fields; enabled/position optional, nil = keep)",
+        "tags": [
+          "config"
+        ]
+      }
+    },
     "/api/v1/config/trackers": {
       "get": {
         "responses": {
@@ -11242,6 +11696,140 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/defects/{id}/pattern": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternClear"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Clear the pattern override (computed fingerprint matching restored; no silent re-merge)",
+        "tags": [
+          "triage"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternOverrideBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternOverrideResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Save a pattern override (REPLACES the computed fingerprint; occurrences re-match — split = narrow, merge = broaden; the abandoned fingerprint stays unclaimed)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/defects/{id}/scopes": {
       "post": {
         "parameters": [
@@ -12803,7 +13391,7 @@
             "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
           }
         },
-        "summary": "Per-project extraction config (absent row = defaults: label+link type 'requirement', whole value = key)",
+        "summary": "Compat single-config view (the named-sources surface supersedes it): the first EFFECTIVE source's fields — zero config when the effective list is empty (default-empty: nothing extracts until a source exists)",
         "tags": [
           "requirements"
         ]
@@ -12851,7 +13439,7 @@
             "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
           }
         },
-        "summary": "Set the extraction config (independent label/link toggles; key_pattern regex with g1 keys; url_template with {gN} group vars)",
+        "summary": "Compat single-config set (superseded): upserts the project's 'requirement' source and hides the seeded global default — the old 'an explicit row IS the extraction' contract preserved",
         "tags": [
           "requirements"
         ]
@@ -12961,6 +13549,313 @@
           }
         },
         "summary": "Extraction values ignored by the key pattern (recorded, never fatal)",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/sources": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementSourceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Effective traceability sources: the project's own adds plus every global source with provenance (origin global, hidden flags) — the same order the extraction engine walks (globals first, then project adds)",
+        "tags": [
+          "requirements"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementSourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Add a project-plane source (appends at the tail; positions order the list)",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/sources/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Delete a PROJECT source (a global id is refused 409 with hide guidance)",
+        "tags": [
+          "requirements"
+        ]
+      },
+      "patch": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementSourceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Patch a PROJECT source — full replace of name + extraction fields, enabled/position optional (nil = keep; position is the drag-and-drop order). A global id is refused 409: a project hides or adds, never modifies a global",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/sources/{id}/hide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Hide a GLOBAL source for this project (idempotent; only global ids — project sources disable/delete instead)",
+        "tags": [
+          "requirements"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/requirements/sources/{id}/unhide": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Unhide a global source (a missing hide is the honest 404)",
         "tags": [
           "requirements"
         ]
