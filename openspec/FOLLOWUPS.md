@@ -19,3 +19,7 @@ Consulted when opening new lanes; items leave this file when a change adopts the
 - reports: stepTimes treats time:{duration:null} as present, blocking derived duration — no known adapter writes it; guard when convenient
 - case-collab: owner-race second PUT can 500 instead of 409 case-owner-exists (map UNIQUE via the internalQ precedent — 5-line fix); changelog target arm unindexed (audit_log target scan x2 per request); ops blob-ref tests unpinned for case_comment_attachments; edit-comment TOCTOU cosmetic (check RowsAffected)
 - gates: per-key baseline queries inside the finish tx (2/metric key — batch into one run-level query at scale)
+- query: history rows carry no labels — one Go column/join in CaseHistory (internal/query/service.go) lights up the (landed) badge render path
+- settings: multi-source requirements config G1-G4 (sources[] storage, global-plane list, project hide-list, default-empty) — the web gap cards await this
+- query: run-level label.* filter matching + label value-suggest (the type-first builder wants both)
+- reports: step statusDetails + description in the synthesized doc (the TracebackView inline mounts + DescriptionSection await them)
