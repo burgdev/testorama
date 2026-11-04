@@ -87,18 +87,18 @@ docs what="" *rest:
 
 # Demo tour: just demo [serve|tests|live|all|clean] [runs=N] (default all, one run)
 [group('demo')]
-demo what="" runs="1":
+demo what="" runs="1" non_clean="":
     #!/usr/bin/env bash
     case "{{what}}" in
-        ""|all)   exec just _demo-all {{runs}} ;;
+        ""|all)   exec just _demo-all {{runs}} {{non_clean}} ;;
         serve)    exec just _demo-serve ;;
         tests)    exec just _demo-tests ;;
-        live)     exec just _demo-live {{runs}} ;;
+        live)     exec just _demo-live {{runs}} {{non_clean}} ;;
         clean)    exec just _demo-clean ;;
         stop)     exec just _demo-stop ;;
         restart)  exec just _demo-restart ;;
         rebuild)  exec just _demo-rebuild ;;
-        *) echo "usage: just demo [serve|tests|live|all|stop|restart|rebuild|clean] [runs=N]" >&2; exit 2 ;;
+        *) echo "usage: just demo [serve|tests|live|all|stop|restart|rebuild|clean] [runs] [non-clean]" >&2; exit 2 ;;
     esac
 
 # The menu: every recipe, grouped. This is what a cold contributor reads.
@@ -341,9 +341,10 @@ _demo-tests:
 # histories are deterministic yet varied. The agent.log holds the LAST
 # cycle (what _demo-all's counter check inspects).
 [group('demo')]
-_demo-live runs="1": _demo-serve
+_demo-live runs="1" non_clean="": _demo-serve
     #!/usr/bin/env bash
     set -euo pipefail
+    NONCLEAN="{{non_clean}}"
     if [ -f .demo/agent.pid ] && kill -0 $(cat .demo/agent.pid) 2>/dev/null; then
         echo "demo: stopping stale watcher (pid $(cat .demo/agent.pid)) from a previous run"
         kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
@@ -353,11 +354,25 @@ _demo-live runs="1": _demo-serve
     rm -rf examples/python/.allure-results && mkdir -p examples/python/.allure-results
     (cd examples/python && uv sync)
     curl -sN --max-time 300 {{demo_base}}/api/v1/events > .demo/sse.log 2>&1 & echo $! > .demo/sse.pid
+    # Default: the dir is wiped before EACH pytest run — one cycle = one clean
+    # run of its own. non-clean (Allure parity, the dir is the launch): never
+    # wipe between cycles AND all cycles share ONE testrun ref — the
+    # accumulated attempts land as retries of that single run, exactly like
+    # allure's Retries tab on an uncleaned results dir.
+    SHARED_REF="${DEMO_TESTRUN_REF:-demo-$(date +%Y%m%d%H%M%S)}"
     for cycle in $(seq 1 {{runs}}); do
-        echo "demo: cycle $cycle/{{runs}} — own testrun ref + watcher"
-        echo "${DEMO_TESTRUN_REF:-demo-$(date +%Y%m%d%H%M%S)}-$cycle" > .demo/testrun-ref
+        if [ -z "$NONCLEAN" ]; then
+            rm -rf examples/python/.allure-results && mkdir -p examples/python/.allure-results
+            echo "demo: cycle $cycle/{{runs}} — clean dir, own testrun ref + watcher"
+            echo "$SHARED_REF-$cycle" > .demo/testrun-ref
+            TITLE="Python demo suite #$cycle"
+        else
+            echo "demo: cycle $cycle/{{runs}} — non-clean (dir keeps accumulating), ONE shared run"
+            echo "$SHARED_REF" > .demo/testrun-ref
+            TITLE="Python demo suite (non-clean, one run)"
+        fi
         ./.demo/testorama watch --api-url {{demo_base}} --project demo \
-            --testrun-ref $(cat .demo/testrun-ref) --title "Python demo suite #$cycle" \
+            --testrun-ref $(cat .demo/testrun-ref) --title "$TITLE" \
             --results-dir examples/python/.allure-results > .demo/agent.log 2>&1 \
             & echo $! > .demo/agent.pid
         (cd examples/python && DEMO_SEED="${DEMO_SEED:-$((2+cycle))}" uv run pytest) || echo "demo: pytest reported failures (the demo suite ships them on purpose)"
@@ -381,8 +396,8 @@ _demo-live runs="1": _demo-serve
 # NOTE: this just version does not interpolate placeholder braces in
 # parenthesized dependencies — pass the arg positionally via subprocess.
 [group('demo')]
-_demo-all runs="1":
-    @just _demo-live {{runs}}
+_demo-all runs="1" non_clean="":
+    @just _demo-live {{runs}} {{non_clean}}
     @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
         curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID \
         | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; c=d["counters"]; print("demo: counters  passed=%d failed=%d broken=%d skipped=%d flaky=%d total=%d (verdict: %s)" % (c["passed"],c["failed"],c["broken"],c["skipped"],c["flaky"],c["total"],d.get("verdict","?")))'
