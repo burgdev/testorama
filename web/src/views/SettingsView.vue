@@ -29,6 +29,7 @@ import UserPlane from '@/components/settings/UserPlane.vue'
 import MyTokens from '@/components/settings/MyTokens.vue'
 import GlobalSettingsSection from '@/components/settings/GlobalSettingsSection.vue'
 import TemplateVarsEditor from '@/components/settings/TemplateVarsEditor.vue'
+import NotificationsSection from '@/components/settings/NotificationsSection.vue'
 import ExportImportCard from '@/components/settings/ExportImportCard.vue'
 
 /** the plane list (add-spaces design guard) — drives the nav groups */
@@ -53,7 +54,7 @@ const SECTIONS: SectionDef[] = [
   { key: 'runtime', label: 'Runtime settings', plane: 'global' },
   { key: 'integrations', label: 'Integrations', plane: 'global' },
   { key: 'members', label: 'Members', plane: 'global', soon: 'users & groups land with the admin milestone' },
-  { key: 'notifications', label: 'Notifications', plane: 'global', soon: 'subscription settings land with the notifications milestone' },
+  { key: 'notifications', label: 'Notifications', plane: 'global' },
   { key: 'gates', label: 'Gates', plane: 'global', soon: 'resolution-policy gates are server-side today; the editor lands with its milestone' },
   { key: 'danger', label: 'Danger zone', plane: 'global', soon: 'nothing on this server is destructively deletable yet — no API to house here' },
 ]
@@ -266,6 +267,7 @@ function switchProject(id: string | null) {
           />
         </template>
         <TemplateVarsEditor v-else-if="active.key === 'integrations'" />
+        <NotificationsSection v-else-if="active.key === 'notifications'" />
 
         <!-- placeholders (designed for growth; honest, no dead links) -->
         <div

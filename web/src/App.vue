@@ -66,7 +66,13 @@ function setFilter(v: string) {
   router.replace({ query: q })
 }
 
-const projectOptions = computed(() => projects.items.map((p) => ({ label: p.id, value: p.id })))
+const projectOptions = computed(() =>
+  projects.items.map((p) => ({
+    // virtual projects (M6): the vp_ prefix marks the read-only views
+    label: p.id.startsWith('vp_') ? `${p.id} (view)` : p.id,
+    value: p.id,
+  })),
+)
 
 function switchProject(id: string | null) {
   if (!id) return

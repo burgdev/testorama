@@ -827,3 +827,50 @@ export interface WidgetDataResult {
 
 /** the KPI vocabulary (server kpiMetrics) */
 export type KpiMetric = 'pass_rate' | 'new_fails' | 'known_fails' | 'flaky' | 'total' | 'passed' | 'failed'
+
+// ── Notifications + virtual projects (M6) ─────────────────────────────────
+
+export type NotificationEventType =
+  | 'testrun.finished'
+  | 'defect.created'
+  | 'defect.updated'
+  | 'defect.state_changed'
+  | 'schedule.failed'
+  | 'gate.outcome'
+  | '*'
+
+export type DigestMode = 'immediate' | 'per-run' | 'daily'
+
+export interface NotificationSubscription {
+  id: string
+  audience: string
+  projectId?: string
+  eventType: NotificationEventType
+  channel: string
+  recipient?: string
+  predicate?: string
+  digest?: DigestMode
+  quietStart?: number
+  quietEnd?: number
+  muted?: boolean
+  createdBy?: string
+  createdAt?: number
+  updatedAt?: number
+}
+
+export interface NotificationChannel {
+  id: string
+  name?: string
+  eventTypes?: string[]
+}
+
+export interface VirtualProject {
+  id: string
+  name: string
+  predicate?: string
+  position: number
+  members: string[]
+  createdAt?: number
+  updatedAt?: number
+  createdBy?: string
+}

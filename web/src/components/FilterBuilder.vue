@@ -759,7 +759,7 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
           spellcheck="false"
           data-testid="filter-input"
           @keydown="onKeydown"
-          @focus="inputFocused = true; setEditing(true)"
+          @focus="inputFocused = true; setEditing(true); if (!input.trim() && !popKind) openFieldPicker()"
           @blur="inputFocused = false; blurClose(); if (!popKind) setEditing(false)"
         >
         <ul

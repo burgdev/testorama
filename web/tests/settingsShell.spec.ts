@@ -64,7 +64,7 @@ describe('SettingsView — the GitHub-model section IA', () => {
     ])
     // the growth sections carry an honest soon-chip, no dead links
     const soon = w.findAll('.nav-soon')
-    expect(soon.length).toBe(4)
+    expect(soon.length).toBe(3)  // Members, Gates, Danger zone (Notifications went live in M6)
     expect(w.find('a[href*="admin"]').exists()).toBe(false)
   })
 
