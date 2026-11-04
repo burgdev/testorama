@@ -43,6 +43,19 @@ Empty-trace results simply match on the message tier.
   broaden it or hand-link). The computed fingerprint remains the
   automatic default; overrides are explicit, audited, and visible.
 
+#### Override ownership (the no-resurrection rule)
+
+An override REPLACES the computed fingerprint for that defect — never
+  supplements it. Matching order: manual overrides first (by regex),
+  computed fingerprints after. A defect with `match_source: override`
+  is never touched by the default fingerprint matcher, and its old
+  fingerprint becomes UNCLAIMED — failures matching the abandoned
+  shape produce fresh suggestions (never auto-attached back to the
+  overridden defect). On overlap, override precedence wins: the human
+  edit is authoritative. This makes split and merge both safe:
+  narrowing cannot be resurrected by the automatic runner; broadening
+  absorbs future would-be suggestions without duplicates.
+
 ### 4. External-failure stance (documented, no code change)
 
 External errors (db connection lost): noise normalizes and vendor
