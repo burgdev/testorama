@@ -32,6 +32,8 @@ override and a computed fingerprint, the override SHALL win.
 - **THEN** occurrences the pattern no longer matches are detached and re-enter the matching order as fresh suggestions
 - **AND** future failures of the abandoned fingerprint shape produce suggestions instead of re-attaching
 
+## ADDED Requirements
+
 ### Requirement: Signature transparency and editable patterns
 Defects and triage suggestions SHALL store the normalized signature lines
 (status, message lines, ordered trace frames) alongside the hash, and the API
