@@ -49,6 +49,7 @@ nav = [
     { "Ingest from mounted volumes" = "how-to/volume-mount.md" },
     { "Configure link templates" = "how-to/link-templates.md" },
     { "Route notifications to people" = "how-to/notifications.md" },
+    { "Automate defect resolution" = "how-to/defect-automation.md" },
     { "Settings planes: project, user, global" = "how-to/settings-planes.md" },
     { "Manage users, groups and roles" = "how-to/users.md" },
     { "Combine projects into a virtual project" = "how-to/virtual-projects.md" },

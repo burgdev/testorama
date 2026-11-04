@@ -1,0 +1,22 @@
+id: testorama.defect-automation
+name: Defect automation
+description: >
+  First-party automation plugin (openspec: add-defect-automation).
+  Auto-resolves defects once their linked cases are green in N
+  consecutive finished runs, and when a linked tracker issue closes.
+  Rides the notification router's event deliveries and acts through the
+  public API with its own key (a named credential in plugins.yaml — the
+  email-channel pattern). Never fights a human: a defect a human
+  re-opened stays exempt from auto-resolve for its lifetime, every
+  counter resets on any failure, and every action's resolution note
+  names the rule and its evidence.
+version: 1.0.0
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./defect-automation
+capabilities: [events]
+subscriptions:
+  - testrun.finished
+  - defect.created
+  - defect.updated
+  - defect.state_changed
+  - schedule.failed
