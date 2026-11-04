@@ -40,14 +40,15 @@ type fpDistinct struct {
 }
 
 type fpConfigCase struct {
-	Comment    string   `json:"comment"`
-	TraceLines int      `json:"trace_lines"`
-	Exclude    []string `json:"exclude"`
-	StableKey  string   `json:"stable_key"`
-	Status     string   `json:"status"`
-	A          fpInput  `json:"a"`
-	B          fpInput  `json:"b"`
-	Match      bool     `json:"match"`
+	Comment      string   `json:"comment"`
+	TraceLines   int      `json:"trace_lines"`
+	MessageLines int      `json:"message_lines"`
+	Exclude      []string `json:"exclude"`
+	StableKey    string   `json:"stable_key"`
+	Status       string   `json:"status"`
+	A            fpInput  `json:"a"`
+	B            fpInput  `json:"b"`
+	Match        bool     `json:"match"`
 }
 
 type fpFixtures struct {
@@ -112,7 +113,7 @@ func TestFingerprintDistinctPairsDiffer(t *testing.T) {
 func TestFingerprintConfigKnobs(t *testing.T) {
 	f := loadFixtures(t)
 	for _, c := range f.ConfigCases {
-		cfg := FingerprintConfig{TraceLines: c.TraceLines}
+		cfg := FingerprintConfig{TraceLines: c.TraceLines, MessageLines: c.MessageLines}
 		if len(c.Exclude) > 0 {
 			var pats []*regexp.Regexp
 			for _, p := range c.Exclude {
@@ -287,6 +288,7 @@ func TestDefaultExcludeFamilyTable(t *testing.T) {
 
 func TestSettingsResolve(t *testing.T) {
 	t.Setenv("TESTORAMA_TRIAGE_FP_LINES", "5")
+	t.Setenv("TESTORAMA_TRIAGE_FP_MESSAGE_LINES", "2")
 	t.Setenv("TESTORAMA_TRIAGE_FP_EXCLUDE", "myvendor\\.internal; /build/ ")
 	t.Setenv("TESTORAMA_TRIAGE_VERIFY_DAYS", "3")
 	t.Setenv("TESTORAMA_TRIAGE_AUTO_MUTE", "0")
@@ -297,6 +299,9 @@ func TestSettingsResolve(t *testing.T) {
 	}
 	if s.Fingerprint.TraceLines != 5 {
 		t.Errorf("trace lines = %d, want 5", s.Fingerprint.TraceLines)
+	}
+	if s.Fingerprint.MessageLines != 2 {
+		t.Errorf("message lines = %d, want 2", s.Fingerprint.MessageLines)
 	}
 	if len(s.Fingerprint.Exclude) != 2 {
 		t.Errorf("exclude = %v, want 2 compiled patterns", s.Fingerprint.Exclude)
@@ -316,6 +321,59 @@ func TestSettingsValidateRejectsHugeN(t *testing.T) {
 	t.Setenv("TESTORAMA_TRIAGE_FP_LINES", "99")
 	if _, err := LoadSettings(""); err == nil {
 		t.Fatal("expected validation error for trace_lines > 32")
+	}
+	t.Setenv("TESTORAMA_TRIAGE_FP_LINES", "")
+	t.Setenv("TESTORAMA_TRIAGE_FP_MESSAGE_LINES", "99")
+	if _, err := LoadSettings(""); err == nil {
+		t.Fatal("expected validation error for message_lines > 32")
+	}
+}
+
+// Frozen v1 golden hashes — LITERAL sha256 constants computed once and
+// pinned (2026-01, generator: the same code at review-time HEAD). Every
+// other fingerprint test is self-referential (want computed by the code
+// under change); these four are the tripwire: any normalizer edit —
+// token shape or order, line selection, join framing, hashing domain
+// string — must fail here loudly instead of silently reshuffling every
+// stored fingerprint. Changing one on purpose is a migration event:
+// recompute, replace the constant, and ship a defect re-signing path.
+const (
+	goldenDefaultShape    = "ccdf73e2750c1985caf9200c20ff49fa710d14e19f03a6346e3c55f353c9f87d" // default 1/3 shape, message + trace
+	goldenEmptyMessage    = "762b9d10213d0057d1b818bce0ef212bdc19dd94af2e80d20b66e9fc22b03ab1" // empty message keeps its place in the hash input
+	goldenMessageOnly     = "8d2a58340671291156c81715758d0df2703a9af9761ff8485188715d4e6f2ef4" // message-only, no surviving trace
+	goldenTwoMessageLines = "6a18ede7fcc64a322193cd1a11746df0df6613104c3c7ee2083b2afd87d8b6e8" // MessageLines=2 config
+)
+
+func TestFingerprintGoldenV1(t *testing.T) {
+	def := DefaultSettings().Fingerprint
+	cases := []struct {
+		name      string
+		cfg       FingerprintConfig
+		stableKey string
+		status    string
+		message   string
+		trace     string
+		want      string
+	}{
+		{"default 1/3 shape, message + trace", def, "tc-golden-1", "failed",
+			"expected 'OK' got 'CARD_DECLINED'",
+			"AssertionError: expected 'OK' got 'CARD_DECLINED'\n    at ShopTests.checkout (shop.spec.ts:42)\n    at ShopTests.cart (cart.spec.ts:7)\n    at Runner.run (runner.js:9)",
+			goldenDefaultShape},
+		{"empty message", def, "tc-golden-2", "failed",
+			"", "at ShopTests.checkout (shop.spec.ts:42)",
+			goldenEmptyMessage},
+		{"message only, no trace", def, "tc-golden-3", "failed",
+			"expected 'OK' got 'CARD_DECLINED'", "",
+			goldenMessageOnly},
+		{"message-lines 2 config", FingerprintConfig{MessageLines: 2}, "tc-golden-4", "failed",
+			"expected 'OK' got 'CARD_DECLINED'\nretry 3 of 5", "at ShopTests.checkout (shop.spec.ts:42)",
+			goldenTwoMessageLines},
+	}
+	for _, tc := range cases {
+		got := Fingerprint(tc.cfg, tc.stableKey, tc.status, tc.message, tc.trace)
+		if got != tc.want {
+			t.Errorf("%s: fingerprint = %s, want frozen %s — the v1 normalizer changed; recompute the goldens deliberately and ship the re-signing migration, never silently", tc.name, got, tc.want)
+		}
 	}
 }
 

@@ -351,6 +351,51 @@
         "trace": "at own.A (a.ts:1)\nat own.B (b.ts:22)\nat own.C (c.ts:3)"
       },
       "match": true
+    },
+    {
+      "comment": "M=2 (message_lines): differing second message line must split when included",
+      "message_lines": 2,
+      "stable_key": "tc-m2",
+      "status": "failed",
+      "a": {
+        "message": "assertion failed\nleft: first attempt",
+        "trace": "at own.A (a.ts:1)"
+      },
+      "b": {
+        "message": "assertion failed\nleft: second attempt",
+        "trace": "at own.A (a.ts:1)"
+      },
+      "match": false
+    },
+    {
+      "comment": "M=1 (default): the same pair matches — only the first message line is signed",
+      "message_lines": 0,
+      "stable_key": "tc-m1",
+      "status": "failed",
+      "a": {
+        "message": "assertion failed\nleft: first attempt",
+        "trace": "at own.A (a.ts:1)"
+      },
+      "b": {
+        "message": "assertion failed\nleft: second attempt",
+        "trace": "at own.A (a.ts:1)"
+      },
+      "match": true
+    },
+    {
+      "comment": "M=2: noisy values on either message line normalize away — multi-line assertion styles match",
+      "message_lines": 2,
+      "stable_key": "tc-m2n",
+      "status": "failed",
+      "a": {
+        "message": "assertion failed\nvalues: 1 vs 2",
+        "trace": "at own.A (a.ts:1)"
+      },
+      "b": {
+        "message": "assertion failed\nvalues: 3 vs 4",
+        "trace": "at own.A (a.ts:1)"
+      },
+      "match": true
     }
   ]
 }

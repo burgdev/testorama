@@ -38,8 +38,9 @@ type Settings struct {
 // loud, same posture as the shared config loader).
 type triageYAML struct {
 	Fingerprint struct {
-		TraceLines int      `yaml:"trace_lines"`
-		Exclude    []string `yaml:"exclude"`
+		TraceLines   int      `yaml:"trace_lines"`
+		MessageLines int      `yaml:"message_lines"`
+		Exclude      []string `yaml:"exclude"`
 	} `yaml:"fingerprint"`
 	VerifyWindowDays *float64 `yaml:"verify_window_days"`
 	AutoMute         *bool    `yaml:"auto_mute_known"`
@@ -57,7 +58,7 @@ const (
 // DefaultSettings returns the shipped, conservative defaults.
 func DefaultSettings() Settings {
 	return Settings{
-		Fingerprint:          FingerprintConfig{TraceLines: defaultTraceLines},
+		Fingerprint:          FingerprintConfig{TraceLines: defaultTraceLines, MessageLines: defaultMessageLines},
 		VerifyWindow:         defaultVerifyWindow,
 		AutoMuteKnown:        true,
 		PollInterval:         defaultPoll,
@@ -100,6 +101,9 @@ func (s *Settings) applyFile(f triageYAML) error {
 	if f.Fingerprint.TraceLines > 0 {
 		s.Fingerprint.TraceLines = f.Fingerprint.TraceLines
 	}
+	if f.Fingerprint.MessageLines > 0 {
+		s.Fingerprint.MessageLines = f.Fingerprint.MessageLines
+	}
 	if len(f.Fingerprint.Exclude) > 0 {
 		pats, err := compilePatterns(f.Fingerprint.Exclude)
 		if err != nil {
@@ -132,6 +136,13 @@ func (s *Settings) applyEnv() error {
 	}
 	if v > 0 {
 		s.Fingerprint.TraceLines = v
+	}
+	v, err = envInt("TESTORAMA_TRIAGE_FP_MESSAGE_LINES")
+	if err != nil {
+		return err
+	}
+	if v > 0 {
+		s.Fingerprint.MessageLines = v
 	}
 	if raw := os.Getenv("TESTORAMA_TRIAGE_FP_EXCLUDE"); raw != "" {
 		pats := strings.Split(raw, ";")
@@ -176,6 +187,9 @@ func (s *Settings) applyEnv() error {
 func (s *Settings) validate() error {
 	if s.Fingerprint.TraceLines > 32 {
 		return fmt.Errorf("triage: fingerprint.trace_lines must be <= 32, got %d", s.Fingerprint.TraceLines)
+	}
+	if s.Fingerprint.MessageLines > 32 {
+		return fmt.Errorf("triage: fingerprint.message_lines must be <= 32, got %d", s.Fingerprint.MessageLines)
 	}
 	for _, re := range s.Fingerprint.exclude() {
 		if re == nil {

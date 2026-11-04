@@ -265,8 +265,8 @@ type resultPayload struct {
 	Normalizer string `json:"normalizer"`
 }
 
-// processResult runs the matching order for one failed/broken result:
-// fingerprint → attach-or-suggest; then scope suggestions.
+// processResult runs the matching order for one failed/broken result
+// (see matchResultTx for the order).
 func (c *Consumer) processResult(ctx context.Context, e outboxEvt) error {
 	var p resultPayload
 	if err := json.Unmarshal([]byte(e.payload), &p); err != nil {
@@ -291,70 +291,18 @@ func (c *Consumer) processResult(ctx context.Context, e outboxEvt) error {
 		return err
 	}
 
-	fp := Fingerprint(c.cfg.Fingerprint, stableKey, p.Status, message, trace)
-
-	// 1. Fingerprint hit → attach (suppress re-triage).
 	tx, err := c.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	d, err := c.svc.activeDefectByFingerprintTx(ctx, tx, e.project, fp)
-	if err != nil {
+	seq := ids.NewEventSequencer()
+	if err := c.svc.matchResultTx(ctx, tx, seq, matchInput{
+		project: e.project, testRunID: e.testRun, resultID: p.ResultID, caseID: p.CaseID,
+		status: p.Status, message: message, trace: trace, stableKey: stableKey,
+		resultCreatedAt: createdAt,
+	}); err != nil {
 		return err
-	}
-	if d != nil {
-		seq := ids.NewEventSequencer()
-		if err := c.svc.attachTx(ctx, tx, seq, d, p.ResultID, p.CaseID, e.project, e.testRun, ActorSystem); err != nil {
-			return err
-		}
-		return tx.Commit()
-	}
-
-	// 2. Miss → fingerprint suggestion (aggregated while open). The
-	// conditional DO UPDATE makes the occurrence count idempotent under
-	// double-consume: a replayed event carries the same result id, so the
-	// suppressed UPDATE leaves occurrences/last_seen untouched.
-	if _, err := tx.ExecContext(ctx, c.db.Rebind(
-		`INSERT INTO triage_suggestions (id, project_id, kind, fingerprint, defect_id, case_id, result_id,
-			 category, state, sample_status, sample_message, sample_trace, occurrences, last_result_id,
-			 first_seen_at, last_seen_at, updated_at)
-		 VALUES (?, ?, 'fingerprint', ?, NULL, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?)
-		 ON CONFLICT (project_id, fingerprint) WHERE kind = 'fingerprint' AND state = 'open'
-		 DO UPDATE SET occurrences = occurrences + 1, last_seen_at = excluded.last_seen_at,
-			updated_at = excluded.updated_at, last_result_id = excluded.result_id
-		 WHERE triage_suggestions.last_result_id <> excluded.result_id`),
-		ids.New(), e.project, fp, p.CaseID, p.ResultID, p.Status,
-		boundText(message, 2000), boundText(trace, c.cfg.SuggestionTraceBound),
-		p.ResultID, nowMillis(), createdAt, nowMillis()); err != nil {
-		return err
-	}
-
-	// 3. Scopes: open defects with scopes that cover this failure →
-	// suggest a link ONLY (never silent auto-attach; spec 12 step 2).
-	scoped, err := c.scopedDefects(ctx, e.project)
-	if err != nil {
-		return err
-	}
-	for _, sd := range scoped {
-		match, err := c.scopeMatchesResult(ctx, sd.scopes, e.project, e.testRun, p.ResultID)
-		if err != nil || !match {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx, c.db.Rebind(
-			`INSERT INTO triage_suggestions (id, project_id, kind, fingerprint, defect_id, case_id, result_id,
-				 category, state, sample_status, sample_message, sample_trace, occurrences, last_result_id,
-				 first_seen_at, last_seen_at, updated_at)
-			 VALUES (?, ?, 'scope', '', ?, ?, ?, 'product', 'open', ?, ?, ?, 1, ?, ?, ?, ?)
-			 ON CONFLICT (project_id, defect_id, case_id) WHERE kind = 'scope' AND state = 'open'
-			 DO UPDATE SET occurrences = occurrences + 1, last_seen_at = excluded.last_seen_at,
-				updated_at = excluded.updated_at, last_result_id = excluded.result_id
-			 WHERE triage_suggestions.last_result_id <> excluded.result_id`),
-			ids.New(), e.project, sd.defect.ID, p.CaseID, p.ResultID, p.Status,
-			boundText(message, 2000), boundText(trace, c.cfg.SuggestionTraceBound),
-			p.ResultID, nowMillis(), createdAt, nowMillis()); err != nil {
-			return err
-		}
 	}
 	return tx.Commit()
 }
@@ -364,12 +312,13 @@ type scopedDefect struct {
 	scopes []*DefectScope
 }
 
-// scopedDefects loads new/known defects that carry at least one scope.
-func (c *Consumer) scopedDefects(ctx context.Context, project string) ([]scopedDefect, error) {
-	rows, err := c.db.Read.QueryContext(ctx, c.db.Rebind(
+// scopedDefectsTx loads new/known defects that carry at least one scope
+// (inside the matcher transaction — same connection, same snapshot).
+func (s *Service) scopedDefectsTx(ctx context.Context, tx *sql.Tx, project string) ([]scopedDefect, error) {
+	rows, err := tx.QueryContext(ctx,
 		`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND state IN ('new','known') AND fingerprint = ''
-		 AND EXISTS (SELECT 1 FROM defect_scopes ds WHERE ds.defect_id = defects.id)`), project)
+		 AND EXISTS (SELECT 1 FROM defect_scopes ds WHERE ds.defect_id = defects.id)`, project)
 	if err != nil {
 		return nil, err
 	}
@@ -386,7 +335,7 @@ func (c *Consumer) scopedDefects(ctx context.Context, project string) ([]scopedD
 		return nil, err
 	}
 	for i := range out {
-		scopes, err := c.svc.listScopes(ctx, out[i].defect.ID)
+		scopes, err := s.listScopes(ctx, out[i].defect.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -397,7 +346,7 @@ func (c *Consumer) scopedDefects(ctx context.Context, project string) ([]scopedD
 
 // scopeMatchesResult evaluates one defect's scopes against a failed
 // result (label on the result, RSQL over the testRun props, project).
-func (c *Consumer) scopeMatchesResult(ctx context.Context, scopes []*DefectScope, project, testRunID, resultID string) (bool, error) {
+func (s *Service) scopeMatchesResult(ctx context.Context, tx *sql.Tx, scopes []*DefectScope, project, testRunID, resultID string) (bool, error) {
 	propsLoaded := false
 	var props map[string]string
 	for _, sc := range scopes {
@@ -407,12 +356,12 @@ func (c *Consumer) scopeMatchesResult(ctx context.Context, scopes []*DefectScope
 				return true, nil
 			}
 		case ScopeLabel:
-			if labelMatchesResult(ctx, c.db.Read, c.db.Rebind, sc.ScopeValue, resultID) {
+			if labelMatchesResult(ctx, tx, s.db.Rebind, sc.ScopeValue, resultID) {
 				return true, nil
 			}
 		case ScopeRSQL:
 			if !propsLoaded {
-				props = loadTestRunProps(ctx, c.db.Read, c.db.Rebind, testRunID)
+				props = loadTestRunProps(ctx, tx, s.db.Rebind, testRunID)
 				propsLoaded = true
 			}
 			ok, err := MatchProps(sc.ScopeValue, props)

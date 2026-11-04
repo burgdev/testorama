@@ -42,6 +42,8 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 	m.HandleFunc("DELETE "+p+"/defects/{id}/links/{case}", s.handleDefectLinkDelete)
 	m.HandleFunc("POST "+p+"/defects/{id}/scopes", s.handleDefectScopeAdd)
 	m.HandleFunc("DELETE "+p+"/defects/{id}/scopes/{sid}", s.handleDefectScopeDelete)
+	m.HandleFunc("PUT "+p+"/defects/{id}/pattern", s.handleDefectPatternPut)
+	m.HandleFunc("DELETE "+p+"/defects/{id}/pattern", s.handleDefectPatternDelete)
 
 	m.HandleFunc("GET "+p+"/mutes", s.handleMutesList)
 	m.HandleFunc("POST "+p+"/mutes", s.handleMutesCreate)
@@ -295,6 +297,54 @@ func (s *Server) handleDefectScopeDelete(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- pattern overrides (add-triage-signature-ux) -------------------------
+
+// handleDefectPatternPut saves a human pattern override: the regex pair
+// REPLACES the defect's computed fingerprint, occurrences re-match
+// (split off the ones it no longer claims), the abandoned fingerprint
+// stays unclaimed. Body: {message?, trace?, note?} — either regex may be
+// empty (wildcard), not both.
+func (s *Server) handleDefectPatternPut(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Message string `json:"message"`
+		Trace   string `json:"trace"`
+		Note    string `json:"note"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	out, err := s.tri.SavePatternOverride(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), body.Message, body.Trace, body.Note)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": out})
+}
+
+// handleDefectPatternDelete restores computed fingerprint matching (the
+// override is cleared; detached occurrences are never silently merged
+// back — humans merge).
+func (s *Server) handleDefectPatternDelete(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Note string `json:"note"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+			s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+			return
+		}
+	}
+	d, err := s.tri.ClearPatternOverride(r.Context(), actorOf(r), r.PathValue("project"),
+		r.PathValue("id"), body.Note)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": d})
 }
 
 // --- mutes ----------------------------------------------------------------------

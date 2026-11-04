@@ -168,6 +168,21 @@ func (e *triageEnv) del(t *testing.T, url string) (int, map[string]any) {
 	return e.do(t, req)
 }
 
+// put sends one JSON PUT (the pattern-override lane).
+func (e *triageEnv) put(t *testing.T, url string, body any) (int, map[string]any) {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPut, e.ts.URL+url, bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return e.do(t, req)
+}
+
 // uploadResult POSTs one allure2-shaped result JSON to the batch lane
 // (a unique X-Testrun-Ref makes each upload its own testRun).
 func (e *triageEnv) uploadResult(t *testing.T, result map[string]any, hdr map[string]string) (int, map[string]any) {

@@ -87,9 +87,22 @@ type Defect struct {
 	VerifiedAt       *int64 `json:"verifiedAt,omitempty"`
 	Occurrences      int64  `json:"occurrences"`
 	LastOccurrenceAt *int64 `json:"lastOccurrenceAt,omitempty"`
-	Tracker          string `json:"-"` // projection fields (add-tracker-integrations)
-	CaseCount        int64  `json:"caseCount,omitempty"`
-	ScopeCount       int64  `json:"scopeCount,omitempty"`
+	// Signature transparency (add-triage-signature-ux): the stored
+	// normalized signature, its generated regex pair, and the editable
+	// override. MessageKey/Override*/Overridden* are storage fields
+	// (json:"-"); the API renders PatternOverride + MatchSource.
+	Signature        *SignatureInfo    `json:"signature,omitempty"`
+	GeneratedPattern *SignaturePattern `json:"generatedPattern,omitempty"`
+	MatchSource      string            `json:"matchSource"` // computed | override
+	PatternOverride  *PatternOverride  `json:"patternOverride,omitempty"`
+	MessageKey       string            `json:"-"`
+	OverrideMessage  string            `json:"-"`
+	OverrideTrace    string            `json:"-"`
+	OverriddenBy     string            `json:"-"`
+	OverriddenAt     *int64            `json:"-"`
+	Tracker          string            `json:"-"` // projection fields (add-tracker-integrations)
+	CaseCount        int64             `json:"caseCount,omitempty"`
+	ScopeCount       int64             `json:"scopeCount,omitempty"`
 }
 
 // Suggestion is one triage-queue entry.
@@ -98,7 +111,7 @@ type Suggestion struct {
 	ProjectID     string `json:"projectId"`
 	Kind          string `json:"kind"` // fingerprint | scope
 	Fingerprint   string `json:"fingerprint,omitempty"`
-	DefectID      string `json:"defectId,omitempty"` // scope suggestions: the defect to link
+	DefectID      string `json:"defectId,omitempty"` // scope suggestions + message-tier merge candidate
 	CaseID        string `json:"caseId"`
 	ResultID      string `json:"resultId"`
 	Category      string `json:"category"`
@@ -106,11 +119,16 @@ type Suggestion struct {
 	SampleStatus  string `json:"sampleStatus"`
 	SampleMessage string `json:"sampleMessage"`
 	SampleTrace   string `json:"sampleTrace,omitempty"`
-	Occurrences   int64  `json:"occurrences"`
-	FirstSeenAt   int64  `json:"firstSeenAt"`
-	LastSeenAt    int64  `json:"lastSeenAt"`
-	ResolvedAt    *int64 `json:"resolvedAt,omitempty"`
-	ResolvedBy    string `json:"resolvedBy,omitempty"`
+	// Confidence marks the match tier: "medium" = message-only (same
+	// normalized message, different surviving trace — a merge candidate,
+	// never auto-attached); "" = plain fingerprint miss / scope link.
+	Confidence  string         `json:"confidence,omitempty"`
+	Signature   *SignatureInfo `json:"signature,omitempty"`
+	Occurrences int64          `json:"occurrences"`
+	FirstSeenAt int64          `json:"firstSeenAt"`
+	LastSeenAt  int64          `json:"lastSeenAt"`
+	ResolvedAt  *int64         `json:"resolvedAt,omitempty"`
+	ResolvedBy  string         `json:"resolvedBy,omitempty"`
 }
 
 // Mute is one suppression row.
@@ -305,7 +323,8 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 		offset = 0
 	}
 	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), case_id, result_id,
-		category, state, sample_status, sample_message, sample_trace, occurrences, first_seen_at, last_seen_at,
+		category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
+		COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
 		resolved_at, COALESCE(resolved_by,'')
 		FROM triage_suggestions WHERE ` + w + `
 		ORDER BY last_seen_at DESC, id LIMIT ? OFFSET ?`
@@ -318,11 +337,13 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 	for rows.Next() {
 		var sg Suggestion
 		var resolved sql.NullInt64
+		var rawSignature string
 		if err := rows.Scan(&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID,
 			&sg.ResultID, &sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
-			&sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy); err != nil {
+			&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy); err != nil {
 			return nil, 0, fmt.Errorf("scan suggestion: %w", err)
 		}
+		sg.Signature = signatureOf(rawSignature)
 		if resolved.Valid {
 			v := resolved.Int64
 			sg.ResolvedAt = &v
@@ -338,8 +359,10 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Suggestion, error) {
 	var sg Suggestion
 	var resolved sql.NullInt64
+	var rawSignature string
 	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), case_id, result_id,
-		category, state, sample_status, sample_message, sample_trace, occurrences, first_seen_at, last_seen_at,
+		category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
+		COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
 		resolved_at, COALESCE(resolved_by,'')
 		FROM triage_suggestions WHERE project_id = ? AND id = ?`
 	args := []any{project, id}
@@ -352,13 +375,14 @@ func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Sugge
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...).Scan(
 		&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID, &sg.ResultID,
 		&sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
-		&sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy)
+		&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("suggestion", id)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get suggestion: %w", err)
 	}
+	sg.Signature = signatureOf(rawSignature)
 	if resolved.Valid {
 		v := resolved.Int64
 		sg.ResolvedAt = &v
@@ -410,6 +434,34 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			return nil, err
 		}
 		out.Defect = d
+	} else if sg.DefectID != "" {
+		// Message-tier suggestion (confidence medium): one-click MERGE into
+		// the candidate defect — attach + link, never a new defect and
+		// never a fingerprint rewrite (broadening the defect's match is an
+		// explicit pattern override; this path only records the human's
+		// same-failure call).
+		d, err := s.defectTx(ctx, tx, project, sg.DefectID)
+		if err != nil {
+			return nil, err
+		}
+		// Candidate state re-check: the suggestion may have sat in the
+		// queue while its candidate was voided — confirming onto an
+		// invalid defect would attach an occurrence that never matches
+		// again and mute the case for it. Fixed/verified candidates stay
+		// eligible: attachTx reopens them (recurrence semantics).
+		if d.State == StateInvalid {
+			return nil, conflict("defect %s is invalid — the merge candidate is gone; dismiss this suggestion or re-open the defect", d.ID)
+		}
+		if err := s.attachTx(ctx, tx, seq, d, sg.ResultID, sg.CaseID, sg.ProjectID, testRunOfResult(ctx, tx, sg.ResultID), actor); err != nil {
+			return nil, err
+		}
+		if err := s.linkCaseTx(ctx, tx, seq, project, d.ID, sg.CaseID, actor); err != nil {
+			return nil, err
+		}
+		out.Attached, out.DefectID, out.Defect = true, d.ID, d
+		if err := s.muteCaseForDefectTx(ctx, tx, project, out.DefectID, sg.CaseID, actor); err != nil {
+			return nil, err
+		}
 	} else {
 		if category == "" {
 			category = sg.Category
@@ -434,13 +486,24 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 			}
 			out.Attached, out.DefectID, out.Defect = true, existing.ID, existing
 		} else {
+			// Signature transparency: the defect stores the normalized
+			// signature (recomputed from the sample under the CURRENT config)
+			// and the message-tier key alongside the hash.
+			sig := SignatureParts(s.cfg.Fingerprint, sg.SampleStatus, sg.SampleMessage, sg.SampleTrace)
+			sigJSON, serr := jsonMarshal(sig)
+			if serr != nil {
+				return nil, fmt.Errorf("marshal signature: %w", serr)
+			}
+			mk := MessageKey(s.cfg.Fingerprint, sg.SampleStatus, sg.SampleMessage)
 			d := &Defect{ID: ids.New(), ProjectID: project, Title: title, State: StateKnown,
 				Category: category, Fingerprint: sg.Fingerprint, Message: sg.SampleMessage,
-				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0}
+				CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Occurrences: 0,
+				Signature: &sig, MatchSource: MatchComputed}
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, created_by, created_at, updated_at, occurrences)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-				d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, boundText(d.Message, 2000), d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
+				`INSERT INTO defects (id, project_id, title, state, category, fingerprint, message, signature, message_key, match_source, created_by, created_at, updated_at, occurrences)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'computed', ?, ?, ?, 0)`,
+				d.ID, d.ProjectID, d.Title, d.State, d.Category, d.Fingerprint, boundText(d.Message, 2000),
+				sigJSON, mk, d.CreatedBy, d.CreatedAt, d.UpdatedAt); err != nil {
 				return nil, fmt.Errorf("create defect: %w", err)
 			}
 			if err := emit(tx, seq, EventDefectCreated, project, "", actor, map[string]any{

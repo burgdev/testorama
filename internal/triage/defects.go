@@ -20,13 +20,42 @@ import (
 var activeDefectStates = "('" + StateNew + "','" + StateKnown + "','" + StateFixed + "','" + StateVerified + "')"
 
 const defectCols = `id, project_id, title, state, category, COALESCE(fingerprint,''), COALESCE(message,''),
-	COALESCE(created_by,''), created_at, updated_at, fixed_at, verified_at, occurrences, last_occurrence_at`
+	COALESCE(created_by,''), created_at, updated_at, fixed_at, verified_at, occurrences, last_occurrence_at,
+	COALESCE(signature,''), COALESCE(message_key,''), COALESCE(match_source,'computed'),
+	COALESCE(override_message,''), COALESCE(override_trace,''), COALESCE(overridden_by,''), overridden_at`
+
+// applySignature decodes the stored signature column into the API view
+// fields: the transparent signature, its generated regex pair, and the
+// recorded pattern override when one exists (match_source override).
+func (d *Defect) applySignature(rawSignature string, overriddenAt sql.NullInt64) {
+	d.Signature = signatureOf(rawSignature)
+	if d.Signature != nil {
+		p := GeneratePatterns(*d.Signature)
+		d.GeneratedPattern = &p
+	}
+	d.MatchSource = MatchComputed
+	if d.OverrideMessage != "" || d.OverrideTrace != "" || d.OverriddenBy != "" {
+		d.MatchSource = MatchOverride
+		d.PatternOverride = &PatternOverride{
+			Message: d.OverrideMessage, Trace: d.OverrideTrace,
+			UpdatedBy: d.OverriddenBy,
+		}
+		if overriddenAt.Valid {
+			v := overriddenAt.Int64
+			d.PatternOverride.UpdatedAt = v
+			d.OverriddenAt = &v
+		}
+	}
+}
 
 func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 	var d Defect
-	var fixedAt, verifiedAt, lastOcc sql.NullInt64
+	var fixedAt, verifiedAt, lastOcc, overriddenAt sql.NullInt64
+	var rawSignature string
 	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.Message,
-		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc); err != nil {
+		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc,
+		&rawSignature, &d.MessageKey, &d.MatchSource, &d.OverrideMessage, &d.OverrideTrace, &d.OverriddenBy,
+		&overriddenAt); err != nil {
 		return nil, err
 	}
 	if fixedAt.Valid {
@@ -41,6 +70,7 @@ func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 		v := lastOcc.Int64
 		d.LastOccurrenceAt = &v
 	}
+	d.applySignature(rawSignature, overriddenAt)
 	return &d, nil
 }
 
@@ -48,9 +78,12 @@ func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 // counts of the list SELECT (Scan is once-per-row).
 func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 	var d Defect
-	var fixedAt, verifiedAt, lastOcc sql.NullInt64
+	var fixedAt, verifiedAt, lastOcc, overriddenAt sql.NullInt64
+	var rawSignature string
 	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.Message,
 		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc,
+		&rawSignature, &d.MessageKey, &d.MatchSource, &d.OverrideMessage, &d.OverrideTrace, &d.OverriddenBy,
+		&overriddenAt,
 		&d.CaseCount, &d.ScopeCount); err != nil {
 		return nil, err
 	}
@@ -66,6 +99,7 @@ func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 		v := lastOcc.Int64
 		d.LastOccurrenceAt = &v
 	}
+	d.applySignature(rawSignature, overriddenAt)
 	return &d, nil
 }
 
@@ -310,10 +344,14 @@ func (s *Service) defectTx(ctx context.Context, tx *sql.Tx, project, id string) 
 // activeDefectByFingerprintTx finds the defect a failure signature should
 // attach to (oldest active one wins; known preferred over fixed so a
 // known defect keeps receiving while an older fixed one waits to verify).
+// Overridden defects are excluded: their computed fingerprint is
+// abandoned, not claimed — failures of that shape fall through to
+// suggestions (the no-resurrection rule).
 func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint string) (*Defect, error) {
 	row := tx.QueryRowContext(ctx,
 		`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND fingerprint = ? AND state IN `+activeDefectStates+`
+		   AND match_source = 'computed'
 		 ORDER BY CASE state WHEN 'known' THEN 0 WHEN 'new' THEN 1 WHEN 'fixed' THEN 2 ELSE 3 END, created_at
 		 LIMIT 1`, project, fingerprint)
 	d, err := scanDefect(row)

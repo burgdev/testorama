@@ -11,8 +11,9 @@ import (
 // Fingerprint normalization (spec 12 "Matching order", authoritative):
 //
 //	fingerprint = hash(case stable key + failure signature)
-//	signature   = status + first line of message + the first N DISTINCT
-//	              normalized trace lines (N configurable, default 3)
+//	signature   = status + first M message lines + the first N DISTINCT
+//	              normalized trace lines (N configurable, default 3;
+//	              M configurable, default 1 — add-triage-signature-ux)
 //
 // Normalization is language-agnostic by design: lowercase, collapse
 // whitespace, strip hex/uuids/numbers/quotes/timestamps. Frames belonging
@@ -27,6 +28,10 @@ type FingerprintConfig struct {
 	// TraceLines is N, the number of distinct normalized trace lines kept
 	// in the signature (default 3; 0 = defaults).
 	TraceLines int
+	// MessageLines is M, the number of leading message lines kept in the
+	// signature (default 1 — the historical behavior; raise for
+	// multi-line assertion styles). 0 = defaults.
+	MessageLines int
 	// Exclude drops trace lines matching any pattern (vendor/stdlib
 	// heuristics: node_modules, site-packages, vendor dirs, JDK internals).
 	// Nil = DefaultExclude.
@@ -34,7 +39,8 @@ type FingerprintConfig struct {
 }
 
 const (
-	defaultTraceLines = 3
+	defaultTraceLines   = 3
+	defaultMessageLines = 1
 )
 
 // DefaultExclude are the shipped vendor/stdlib heuristics, sorted by
@@ -172,6 +178,13 @@ func (c FingerprintConfig) lines() int {
 	return c.TraceLines
 }
 
+func (c FingerprintConfig) messageLines() int {
+	if c.MessageLines <= 0 {
+		return defaultMessageLines
+	}
+	return c.MessageLines
+}
+
 func (c FingerprintConfig) exclude() []*regexp.Regexp {
 	if c.Exclude == nil {
 		return DefaultExclude
@@ -215,15 +228,31 @@ func NormalizeLine(line string) string {
 	return s
 }
 
-// Signature builds the normalized failure signature lines of a result:
-// status, the first line of the message, then the first N DISTINCT
-// normalized trace lines that survive the exclusion regexes. N and the
-// exclusions come from the config (defaults: 3, DefaultExclude).
-func Signature(cfg FingerprintConfig, status, message, trace string) []string {
-	lines := []string{strings.ToLower(strings.TrimSpace(status)), NormalizeLine(firstLine(message))}
+// messageLinesOf returns the first M normalized message lines (M =
+// MessageLines; empty lines keep their place — the hash input of the
+// historical single-line signature is unchanged at M=1).
+func messageLinesOf(cfg FingerprintConfig, message string) []string {
+	m := cfg.messageLines()
+	out := make([]string, 0, min(m, 8))
+	for i, raw := range strings.Split(message, "\n") {
+		if i >= m {
+			break
+		}
+		out = append(out, NormalizeLine(raw))
+	}
+	return out
+}
+
+// SignatureParts builds the transparent signature of a result: status,
+// the first M normalized message lines, then the first N DISTINCT
+// normalized trace lines that survive the exclusion regexes. Stored on
+// defects and suggestions (add-triage-signature-ux: no mystic — the
+// hash has a visible shape) and the input of GeneratePatterns.
+func SignatureParts(cfg FingerprintConfig, status, message, trace string) SignatureInfo {
+	sig := SignatureInfo{Status: strings.ToLower(strings.TrimSpace(status)), Message: messageLinesOf(cfg, message)}
 	seen := map[string]bool{}
 	for _, raw := range strings.Split(trace, "\n") {
-		if len(lines)-2 >= cfg.lines() {
+		if len(sig.Trace) >= cfg.lines() {
 			break
 		}
 		norm := NormalizeLine(raw)
@@ -234,9 +263,40 @@ func Signature(cfg FingerprintConfig, status, message, trace string) []string {
 			continue
 		}
 		seen[norm] = true
-		lines = append(lines, norm)
+		sig.Trace = append(sig.Trace, norm)
 	}
+	return sig
+}
+
+// Signature builds the normalized failure signature lines of a result:
+// status, the first M normalized message lines, then the first N
+// DISTINCT normalized trace lines that survive the exclusion regexes.
+// M, N and the exclusions come from the config (defaults: 1, 3,
+// DefaultExclude — identical to the historical shape at those values).
+func Signature(cfg FingerprintConfig, status, message, trace string) []string {
+	p := SignatureParts(cfg, status, message, trace)
+	lines := make([]string, 0, 1+len(p.Message)+len(p.Trace))
+	lines = append(lines, p.Status)
+	lines = append(lines, p.Message...)
+	lines = append(lines, p.Trace...)
 	return lines
+}
+
+// MessageKey hashes the message-tier identity: status + the first M
+// normalized message lines. Deliberately WITHOUT the case stable key —
+// the message tier only ever SUGGESTS (never auto-attaches), and the
+// same failure message across cases is precisely the human merge the
+// tier surfaces. Empty message lines hash like the signature does.
+func MessageKey(cfg FingerprintConfig, status, message string) string {
+	h := sha256.New()
+	h.Write([]byte("m1\n"))
+	h.Write([]byte(strings.ToLower(strings.TrimSpace(status))))
+	h.Write([]byte("\n"))
+	for _, l := range messageLinesOf(cfg, message) {
+		h.Write([]byte(l))
+		h.Write([]byte("\n"))
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Fingerprint hashes the case stable key together with the signature
@@ -263,11 +323,4 @@ func isExcluded(cfg FingerprintConfig, rawLine string) bool {
 		}
 	}
 	return false
-}
-
-func firstLine(s string) string {
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
-	}
-	return s
 }
