@@ -222,6 +222,9 @@ export interface ResultDetail {
   /** fixture teardown stages */
   teardown?: ViewerStep[]
   error: { message?: string; trace?: string }
+  /** allure description field — free markdown (report-UX slice 3; the
+   * synthesized doc carries it once the reports lane lands the pickup) */
+  description?: string
   testCase?: { id: string; name?: string; fullName?: string }
   history: { id: string; name?: string; status: string; timestamp: number; duration: number }[]
   retries: { id: string; name?: string; status: string; start: number; duration: number }[]

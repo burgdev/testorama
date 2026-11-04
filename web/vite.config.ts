@@ -22,6 +22,11 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // the vendored @allurereport/web-components dist imports node:crypto
+      // (node-conditional code, dead in the browser). Without an alias Vite
+      // externalizes it and spams every dev/build log; the shim serves the
+      // browser-safe primitives and throws clearly for node-only APIs.
+      'node:crypto': fileURLToPath(new URL('./src/lib/nodeShims/crypto.ts', import.meta.url)),
     },
   },
   server: {

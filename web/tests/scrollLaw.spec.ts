@@ -96,7 +96,12 @@ describe('per-pane scroll law — the document never scrolls', () => {
 })
 
 describe('per-pane scroll law — DOM structure', () => {
-  it('the dialog mounts at body level (never inside a scrolling pane)', async () => {
+  // this mount pulls the full allure viewer chain (ReportStyleView →
+  // @allurereport/web-components) — on a shared box with parallel Go
+  // race suites, that init alone can exceed the 20s default (verified
+  // failing with HEAD App.vue AND without the node:crypto alias — pure
+  // contention, not a regression). 90s keeps the pin intact.
+  it('the dialog mounts at body level (never inside a scrolling pane)', { timeout: 90_000 }, async () => {
     const ReportDialog = (await import('@/components/report/ReportDialog.vue')).default
     const { createRouter, createMemoryHistory } = await import('vue-router')
     const { routes } = await import('@/router/routes')

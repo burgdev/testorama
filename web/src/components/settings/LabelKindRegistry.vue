@@ -53,12 +53,16 @@ watch(() => props.project, load)
 async function patch(kind: string, body: Record<string, unknown>) {
   busy.value.add(kind)
   try {
-    const res = await api<LabelKind>(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/label-kinds/${encodeURIComponent(kind)}`, {
+    // the PUT answers {"data": row} (envelope) — merge the ROW, or the
+    // chip never re-renders and the toggle looks dead (user report a)
+    const res = await api<{ data?: LabelKind }>(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/label-kinds/${encodeURIComponent(kind)}`, {
       method: 'PUT',
       body,
     })
+    const row = res.data
     const i = kinds.value.findIndex((k) => k.kind === kind)
-    if (i >= 0) kinds.value[i] = { ...kinds.value[i], ...res }
+    if (i >= 0 && row) kinds.value[i] = { ...kinds.value[i], ...row }
+    else await load()
   } catch (err) {
     toast.error(`Label kind "${kind}" not saved: ${(err as Error).message}`)
     await load()

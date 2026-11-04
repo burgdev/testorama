@@ -60,6 +60,12 @@ async function mountBuilder(filter = '') {
 async function openVerdictCondition(wrapper: Awaited<ReturnType<typeof mountBuilder>>) {
   await wrapper.find('[data-testid="filter-add"]').trigger('click')
   await flushPromises()
+  // TYPE-FIRST (add-settings-ux): step 1 = groups; verdict lives in
+  // Status & quality → step 2 → the field
+  const group = wrapper.findAll('[data-testid="filter-type-list"] .pop-row').find((b) => b.text().includes('Status'))
+  if (!group) throw new Error('status group not offered')
+  await group.trigger('click')
+  await flushPromises()
   const fieldBtn = wrapper.findAll('.pop-row').find((b) => b.text().includes('verdict'))
   if (!fieldBtn) throw new Error('verdict field not offered')
   await fieldBtn.trigger('click')
@@ -90,6 +96,56 @@ afterEach(() => {
 })
 
 describe('FilterBuilder chip flows', () => {
+  it('TYPE-FIRST: label kinds (from the registry) and env properties are selectable (user report: cannot select label.platform / env.*)', async () => {
+    // the label-kind registry scopes to the URL's project
+    window.history.replaceState({}, '', '/projects/p1/testruns')
+    // registry offers platform as a facet kind; suggest offers the env.branch property
+    apiMock.mockImplementation((_path: string, opts?: { params?: { q?: string } }) => {
+      const q = opts?.params?.q ?? ''
+      if (_path.includes('label-kinds'))
+        return Promise.resolve({ data: [
+          { kind: 'platform', displayName: 'Platform', useFacet: true, hidden: false, status: 'confirmed' },
+          { kind: 'hidden_kind', useFacet: true, hidden: true },
+          { kind: 'nofacet_kind', useFacet: false, hidden: false },
+        ] })
+      if (q === '')
+        return Promise.resolve(suggestResponse([
+          { kind: 'key', value: 'verdict' },
+          { kind: 'key', value: 'env.branch', label: 'env.branch (property)' },
+        ]))
+      return Promise.resolve(suggestResponse([]))
+    })
+    const wrapper = await mountBuilder()
+    await wrapper.find('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+    // step 1: the groups — Labels AND Properties & env both present
+    const groups = wrapper.findAll('[data-testid="filter-type-list"] .pop-row').map((r) => r.text())
+    expect(groups.join(' ')).toContain('Labels')
+    expect(groups.join(' ')).toContain('Properties & env')
+    // step 2 (Labels): every non-hidden kind (drafts marked; useFacet no
+    // longer gates — the user's platform kind is a fresh draft)
+    const labelsGroup = wrapper.findAll('[data-testid="filter-type-list"] .pop-row').find((r) => r.text().includes('Labels'))!
+    await labelsGroup.trigger('click')
+    await flushPromises()
+    const labelFields = wrapper.findAll('.pop-row').map((r) => r.text())
+    expect(labelFields.join(' ')).toContain('label.platform')
+    expect(labelFields.join(' ')).toContain('Platform')
+    expect(labelFields.join(' ')).not.toContain('label.hidden_kind')
+    expect(labelFields.join(' ')).toContain('label.nofacet_kind')
+    // back → Properties & env group shows the env property
+    await wrapper.find('[data-testid="filter-type-back"]').trigger('click')
+    await flushPromises()
+    const propsGroup = wrapper.findAll('[data-testid="filter-type-list"] .pop-row').find((r) => r.text().includes('Properties'))!
+    await propsGroup.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.pop-row').map((r) => r.text()).join(' ')).toContain('env.branch')
+    // flat search still jumps straight across ALL fields (the old speedrun)
+    await wrapper.find('#filter-field-search').setValue('platform')
+    await new Promise((r) => setTimeout(r, 300))
+    await flushPromises()
+    expect(wrapper.findAll('.pop-row').map((r) => r.text()).join(' ')).toContain('label.platform')
+  })
+
   it('+ → field → value emits ONE update:filter with the RSQL and renders the chip pair', async () => {
     const wrapper = await mountBuilder()
     await openVerdictCondition(wrapper)
@@ -213,6 +269,12 @@ describe('FilterBuilder operator menu (teleported) guard', () => {
     await flushPromises()
     await wrapper.find('[data-testid="filter-add"]').trigger('click')
     await flushPromises()
+    // cases context is type-first too: groups → Status → the fields
+    const fields0 = wrapper.findAll('.pop-row').map((r) => r.text())
+    expect(fields0.join(' ')).toContain('Status')
+    const statusGroup = wrapper.findAll('.pop-row').find((r) => r.text().includes('Status'))!
+    await statusGroup.trigger('click')
+    await flushPromises()
     const fields = wrapper.findAll('.pop-row').map((r) => r.text())
     expect(fields.join(' ')).toContain('current_status')
     expect(fields.join(' ')).not.toContain('verdict') // not a case field
@@ -242,6 +304,10 @@ describe('FilterBuilder operator menu (teleported) guard', () => {
     await flushPromises()
     apiMock.mockClear() // picker + popover must make ZERO suggest calls
     await wrapper.find('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+    // type-first: runs lives in the Activity group
+    const activity = wrapper.findAll('.pop-row').find((r) => r.text().includes('Activity'))!
+    await activity.trigger('click')
     await flushPromises()
     const row = wrapper.findAll('.pop-row').find((r) => r.text().includes('runs'))!
     await row.trigger('click')

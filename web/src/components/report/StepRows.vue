@@ -19,21 +19,27 @@
  * link) and render AttachmentChip's row form (inline open via the served
  * mount).
  *
- * Collapse heuristic (carried from the retired hand-built pane, web-brand
- * review): everything up to and including the first failed/broken step
- * starts OPEN — the cause is visible without a wall of expanded noise.
+ * Expansion (stepExpansion.ts, the awesome port): the vendored report's
+ * default policy `expand_failed_only` — every step on the path to a
+ * failed/broken step starts OPEN; user toggles are remembered PER RESULT
+ * and survive switching results and back (user order: exactly as in
+ * allure awesome, read from their stepTreeExpansion.ts).
  */
 import type { ViewerStep } from '@/api/types'
-import { computed, reactive } from 'vue'
+import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { ArrowButton, TreeItemIcon, allureIcons, SvgIcon } from '@allurereport/web-components/core'
 import AttachmentChip from './AttachmentChip.vue'
+import { expansionOf } from './stepExpansion'
 
 
 const props = defineProps<{
   steps: ViewerStep[]
   testrunId: string
   resultId: string
+  /** the stable identity the per-result expansion state keys on —
+   *  switching results and back KEEPS the user's place (awesome parity) */
+  resultUid: string
 }>()
 
 function isAttachment(s: ViewerStep): boolean {
@@ -77,20 +83,19 @@ function stepDuration(step: ViewerStep): string {
 }
 
 
-/** persistent open/closed state per step — collapsed by default
- * (user round 20), survives section header toggles */
-const expandedSteps = reactive(new Map<string, boolean>())
+/** per-result expansion (stepExpansion.ts): the awesome policy
+ * (expand_failed_only — the full path to a failed step starts open) with
+ * user toggles remembered PER RESULT, surviving result switches */
+const expansion = computed(() => expansionOf(props.resultUid))
 
 const rows = computed(() => {
-  return props.steps.map((step) => {
-    const key = step.stepId || step.name
-    return { step, open: expandedSteps.get(key) ?? false }
+  return props.steps.map((step, i) => {
+    return { step, open: expansion.value.isOpen(step, i) }
   })
 })
 
-function toggleStep(step: ViewerStep) {
-  const key = step.stepId || step.name
-  expandedSteps.set(key, !(expandedSteps.get(key) ?? false))
+function toggleStep(step: ViewerStep, index: number) {
+  expansion.value.toggle(step, index)
 }
 </script>
 
@@ -119,7 +124,7 @@ function toggleStep(step: ViewerStep) {
       >
         <summary
           class="step-head"
-          @click.prevent="toggleStep(row.step)"
+          @click.prevent="toggleStep(row.step, i)"
         >
           <span
             class="step-caret"
@@ -190,6 +195,7 @@ function toggleStep(step: ViewerStep) {
             :steps="row.step.steps!"
             :testrun-id="testrunId"
             :result-id="resultId"
+            :result-uid="resultUid"
           />
         </div>
       </details>

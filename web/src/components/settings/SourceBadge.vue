@@ -1,21 +1,29 @@
 <script setup lang="ts">
 /**
  * SourceBadge: the settings-plane provenance chip (M1). The three-plane
- * model (user > project > global > default) states its source on every
+ * model (user > project > global > built-in) states its source on every
  * effective key — this badge makes the plane VISIBLE inside editors.
+ *
+ * PLANES is a LIST, not a hardcoded trio (add-spaces design guard): the
+ * resolution order global > [space — future] > project > user drives the
+ * quiet→loud ramp, and a future 'space' plane slots in without redesign.
  *
  * Shape (critic round 2): a radius-6 CHIP, never the pill (999) — DESIGN
  * reserves the pill for status dots and toggles. One uniform rule: always
- * outline, never filled; the source codes by TEXT/BORDER color only,
- * quiet→loud as precedence rises (default → global → project → user).
+ * outline, never filled; the source codes by TEXT/BORDER color only.
  */
 import { computed } from 'vue'
 
+/** resolution order, outermost first — the badge ramp follows this */
+const PLANES = ['global', 'space', 'project', 'user'] as const
+type Plane = (typeof PLANES)[number]
+
 const props = defineProps<{ source?: string }>()
 
-const KNOWN = new Set(['user', 'project', 'global', 'default'])
-
-const label = computed(() => (props.source && KNOWN.has(props.source) ? props.source : 'default'))
+const label = computed<Plane | 'default'>(() => {
+  const s = props.source ?? ''
+  return (PLANES as readonly string[]).includes(s) ? (s as Plane) : 'default'
+})
 </script>
 
 <template>
@@ -41,8 +49,9 @@ const label = computed(() => (props.source && KNOWN.has(props.source) ? props.so
   text-transform: capitalize;
   white-space: nowrap;
 }
-/* one fill rule (none), color per source — reads as a legend, not noise */
-.src-global {
+/* one fill rule (none), color per plane — quiet→loud as precedence rises */
+.src-global,
+.src-space {
   color: var(--color-text-secondary);
 }
 .src-project {

@@ -56,6 +56,8 @@ import AttachmentChip from './AttachmentChip.vue'
 import LangIcon from './LangIcon.vue'
 import MetadataSection from './MetadataSection.vue'
 import StepRows from './StepRows.vue'
+import DescriptionSection from './DescriptionSection.vue'
+import { expansionOf } from './stepExpansion'
 
 // The /core import above evaluates the design system's theme module,
 // which writes data-theme on <html> at import time (its own storage key,
@@ -379,10 +381,19 @@ async function copyError() {
   }
 }
 
-/** TrMetadata parity: grouped labels as key → values rows */
+/** the tag-kind labels — extracted from the metadata into TAG CHIPS
+ *  near the title (awesome's tags row; user order: tags render as actual
+ *  tags, not buried under Labels) */
+const tags = computed(() => doc.value?.groupedLabels?.tag ?? [])
+
+/** TrMetadata parity: grouped labels as key → values rows — minus the
+ *  kinds promoted out of the metadata list (tag → chips, severity → its
+ *  own header treatment) */
 const labelRows = computed(() => {
   const g = doc.value?.groupedLabels ?? {}
-  return Object.entries(g).map(([name, values]) => ({ name, values }))
+  return Object.entries(g)
+    .filter(([name]) => name !== 'tag' && name !== 'severity')
+    .map(([name, values]) => ({ name, values }))
 })
 
 /** TrParameters parity: parameters as key → value rows */
@@ -397,6 +408,28 @@ function isHttpUrl(u: string): boolean {
 }
 
 // --- the three stage groups (D0.4: first-class, collapsible sections) ----------
+
+/** the per-result expansion store (stepExpansion.ts — the awesome port):
+ *  keyed by the RESULT's identity so state survives switching results */
+const resultUid = computed(() => `${props.testrunId}:${props.result.id}`)
+const expansion = computed(() => expansionOf(resultUid.value))
+
+/** the stage-header TRI-STATE (awesome's getNextSubtreeToggleState):
+ *  collapsed → first-level-only → all|none (alternating, remembered) → …
+ *  'none' closes the section; roots honor their failed-path defaults on 'first'.
+ *  The SECTION is the stage root: while it is hidden the subtree reads
+ *  collapsed-all, whatever the store remembers. */
+function stageToggle(stageId: string, steps: ViewerStep[], sectionOpen: boolean): boolean {
+  if (!sectionOpen) {
+    expansion.value.applyStage(stageId, steps, 'first')
+    return true
+  }
+  const next = expansion.value.nextStageState(stageId, steps)
+  expansion.value.applyStage(stageId, steps, next)
+  // the section stays open unless the cycle landed on 'none' (their
+  // collapse-all includes the stage root)
+  return next !== 'none'
+}
 
 const setupOpen = ref(false)
 const testOpen = ref(false)
@@ -770,6 +803,21 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :comp="Tag"
             :island-props="{ skin: 'warning-light', children: 'flaky' }"
           />
+          <!-- tags row (report-UX slice 4): the tag-kind labels as actual
+               tag chips next to the title — awesome's placement, not buried
+               in the metadata list -->
+          <span
+            v-if="tags.length"
+            class="tags-row"
+            data-testid="result-tags"
+          >
+            <PreactIsland
+              v-for="t in tags"
+              :key="t"
+              :comp="Tag"
+              :island-props="{ skin: 'neutral-light', children: t }"
+            />
+          </span>
           <span
             class="info-duration tor-nums"
             :title="fullDate"
@@ -799,6 +847,11 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             />{{ teardownDuration }}
           </span>
         </div>
+
+        <!-- the description (report-UX slice 3): free markdown under the
+             title; clamp + fullscreen for long docs. Dark until the
+             synthesized doc carries `description` (reports lane pickup). -->
+        <DescriptionSection :description="doc?.description" />
 
         <!-- tab bar (D0.4) with Counter badges (TrTabs parity) -->
         <div
@@ -1027,7 +1080,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             type="button"
             class="steps-head"
             :aria-expanded="setupOpen"
-            @click="setupOpen = !setupOpen"
+            @click="setupOpen = stageToggle('setup', setupSteps, setupOpen)"
           >
             <span
               class="steps-caret"
@@ -1067,6 +1120,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               :steps="setupSteps"
               :testrun-id="testrunId"
               :result-id="result.id"
+              :result-uid="resultUid"
             />
           </div>
         </section>
@@ -1087,7 +1141,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             type="button"
             class="steps-head"
             :aria-expanded="testOpen"
-            @click="testOpen = !testOpen"
+            @click="testOpen = stageToggle('body', testSteps, testOpen)"
           >
             <span
               class="steps-caret"
@@ -1129,6 +1183,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               :steps="testSteps"
               :testrun-id="testrunId"
               :result-id="result.id"
+              :result-uid="resultUid"
             />
             <!-- Awesome's TestLevelErrorItem (user round 9: a failed test
                  with no steps still shows Test body 1 — the error AS the
@@ -1183,7 +1238,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             type="button"
             class="steps-head"
             :aria-expanded="teardownOpen"
-            @click="teardownOpen = !teardownOpen"
+            @click="teardownOpen = stageToggle('teardown', teardownSteps, teardownOpen)"
           >
             <span
               class="steps-caret"
@@ -1223,6 +1278,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               :steps="teardownSteps"
               :testrun-id="testrunId"
               :result-id="result.id"
+              :result-uid="resultUid"
             />
           </div>
         </section>
@@ -1680,6 +1736,15 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   border-left: 1px solid var(--color-border-default);
   padding-left: 12px;
 }
+/* tags row: quiet neutral chips beside the title (slice 4) */
+.tags-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
 .info-duration {
   color: var(--color-text-secondary);
   font-weight: 600;

@@ -31,7 +31,7 @@ const ComposedResultDetail = (await import('@/components/report/ComposedResultDe
 import MetricPlot from '@/components/MetricPlot.vue'
 void MetricPlot
 
-import type { ResultDetail, ResultItem } from '@/api/types'
+import type { ResultDetail, ResultItem, ViewerStep } from '@/api/types'
 
 const apiMock = vi.mocked((await import('@/api/client')).api)
 const apiBlobMock = vi.mocked((await import('@/api/client')).apiBlob)
@@ -213,8 +213,10 @@ describe('ComposedResultDetail — composed sections', () => {
     const text = props.text()
     expect(text).toContain('epic')
     expect(text).toContain('Demo')
-    expect(text).toContain('severity')
-    expect(text).toContain('critical')
+    // severity + tag are PROMOTED out of the metadata list (slice 4 /
+    // awesome parity): severity renders in the header, tags as chips
+    expect(text).not.toContain('severity')
+    expect(text).not.toContain('critical')
     expect(text).toContain('suite')
     expect(text).toContain('test_demo')
     // parameters render as their own key-value section
@@ -257,25 +259,145 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('steps: collapsed by default; expand shows the recursive rows', async () => {
+  it('steps: the awesome expand_failed_only policy — the failed path starts OPEN, passed branches closed (user order: steps open exactly as in allure awesome)', async () => {
     const w = await mountDetail()
     const steps = w.find('[data-testid="composed-steps"]')
     expect(steps.exists()).toBe(true)
-    // collapsed by default (user round 20) — open the section, then
-    // expand the first step branch
+    // open the stage section (tri-state: collapsed → first-level)
     await steps.find('.steps-head').trigger('click')
     await flushPromises()
-    await steps.find('details.step summary').trigger('click')
-    await flushPromises()
-    // nested recursion: the failed branch renders its child step row
+    // THE POLICY: the failed branch (assert total → read summary, failed)
+    // is already expanded — no click needed; its nested rows + params +
+    // the attachment chip render immediately
     expect(steps.text()).toContain('assert total')
     expect(steps.text()).toContain('read summary')
     expect(steps.text()).toContain('expected: 6797') // step parameter row
-    // the nested attachment child renders as a chip
-    expect(steps.text()).toContain('checkout-debug.log')
-    // per-step islands render real design-system DOM
+    expect(steps.text()).toContain('checkout-debug.log') // inline attachment chip
     expect(steps.findAll('[data-testid="step-branch"]').length).toBeGreaterThan(0)
     expect(steps.findAll('[data-testid="step-leaf"]').length).toBeGreaterThan(0)
+    // the per-result store: the failed branch's details element is open
+    const openDetails = steps.findAll('details.step').filter((d) => (d.element as HTMLDetailsElement).open)
+    expect(openDetails.length).toBeGreaterThan(0)
+    expect(openDetails.some((d) => d.text().includes('assert total'))).toBe(true)
+    w.unmount()
+  })
+
+  it('tags: the tag-kind labels render as chips near the title, NOT under Labels (slice 4)', async () => {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/'))
+        return { ...doc, groupedLabels: { ...(doc.groupedLabels ?? {}), tag: ['smoke', 'regression'], suite: ['checkout'] } }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    // the chips exist near the title
+    const row = w.find('[data-testid="result-tags"]')
+    expect(row.exists()).toBe(true)
+    expect(row.text()).toContain('smoke')
+    expect(row.text()).toContain('regression')
+    // the Labels metadata section keeps the OTHER kinds, drops tag + severity
+    const labelsSection = w.find('[data-testid="composed-properties"]')
+    const labelsText = labelsSection.text()
+    expect(labelsText).toContain('suite')
+    expect(labelsText).not.toContain('smoke')
+    w.unmount()
+  })
+
+  it('description: renders markdown; long docs clamp with Show more + open the fullscreen dialog', async () => {
+    // SHORT: renders inline, no clamp affordances
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return { ...doc, description: 'Verifies the **cart total** math.' }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    let w = await mountDetail()
+    const short = w.find('[data-testid="result-description"]')
+    expect(short.exists()).toBe(true)
+    expect(short.html()).toContain('cart total')
+    expect(w.find('[data-testid="description-show-more"]').exists()).toBe(false)
+    w.unmount()
+
+    // LONG: clamp + Show more + Fullscreen dialog
+    const longDesc = ('A long description.\n\nIt has many paragraphs about the scenario.\n\n' + 'Details accumulate here. '.repeat(60))
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return { ...doc, description: longDesc }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    w = await mountDetail()
+    const long = w.find('[data-testid="result-description"]')
+    expect(long.find('.desc-body.clamped').exists()).toBe(true)
+    expect(long.find('[data-testid="description-show-more"]').exists()).toBe(true)
+    // show more unclamps
+    await long.find('[data-testid="description-show-more"]').trigger('click')
+    await flushPromises()
+    expect(w.find('.desc-body.clamped').exists()).toBe(false)
+    // fullscreen opens the dialog (teleported to body)
+    await w.find('[data-testid="description-fullscreen"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="description-dialog"]')).toBeTruthy()
+    w.unmount()
+  })
+
+  it('stage durations render compactly next to the total when the doc carries step timings (only non-zero stages)', async () => {
+    // the synthesized doc drops step timings today (server pickup in
+    // flight); when convStepList carries start/stop, the header lights up —
+    // pin the render path with a timed doc
+    const timedDoc: ResultDetail = JSON.parse(JSON.stringify(doc))
+    const sb0 = (timedDoc.setup ?? [])[0] as ViewerStep & { start?: number; stop?: number }
+    sb0.start = 1000; sb0.stop = 1800 // setup 0.8s
+    const sa0 = (timedDoc.teardown ?? [])[0] as ViewerStep & { start?: number; stop?: number }
+    sa0.start = 2000; sa0.stop = 2200 // teardown 0.2s
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return timedDoc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    const header = w.find('.info')
+    expect(header.text()).toContain('800ms') // humanDuration(0.8s) sub-second form
+    expect(header.text()).toContain('200ms')
+    const stages = w.findAll('.info-stage')
+    expect(stages).toHaveLength(2)
+    w.unmount()
+  })
+
+  it('steps: the stage header cycles the awesome tri-state (collapsed → first → all → first → …)', async () => {
+    // a NESTED expandable subtree (the shared fixture's branches are all
+    // single-node — onlyLeaves subtrees just toggle all↔none)
+    const deepDoc: ResultDetail = JSON.parse(JSON.stringify(doc))
+    const s1 = (deepDoc.steps ?? []).find((s) => s.stepId === 's1')!
+    const s11 = (s1.steps ?? []).find((s) => s.stepId === 's1-1')!
+    s11.steps = [{ stepId: 's1-1-1', name: 'inner leaf', status: 'passed', type: 'step', parameters: [], steps: [] }]
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return deepDoc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    const sec = w.find('[data-testid="composed-steps"]')
+    expect(sec.exists()).toBe(true)
+    const openCount = () => sec.findAll('details.step').filter((d) => (d.element as HTMLDetailsElement).open).length
+    await sec.find('.steps-head').trigger('click') // collapsed → first
+    await flushPromises()
+    const afterFirst = openCount()
+    expect(afterFirst).toBeGreaterThanOrEqual(1) // roots open (s1's failed default), nested closed
+    await sec.find('.steps-head').trigger('click') // first → all (lastToggle memory: null → 'all')
+    await flushPromises()
+    expect(openCount()).toBeGreaterThan(afterFirst)
+    await sec.find('.steps-head').trigger('click') // all → first
+    await flushPromises()
+    expect(openCount()).toBe(afterFirst)
     w.unmount()
   })
 

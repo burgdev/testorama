@@ -2,7 +2,7 @@
  * LabelKindRegistry spec (M1 — the property management ask): defaults +
  * drafts render with status chips, usage toggles and the hidden switch
  * commit PUT immediately with the exact field, confirming a draft sends
- * status=confirmed, reorder swaps two positions, reset DELETEs, and a
+ * status=confirmed, reorder swaps two positions, reset issues DELETE, and a
  * failed write rolls back via refetch (never a lying local state).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -47,13 +47,16 @@ beforeEach(() => {
   confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
   apiMock.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
     if (path.endsWith('/settings/label-kinds') && (!opts || opts.method === undefined)) {
-      return Promise.resolve({ data: SEED })
+      // clone like the wire: a JSON round-trip never shares identity —
+      // returning the live SEED array let patch() mutate it across tests
+      return Promise.resolve({ data: SEED.map((k) => ({ ...k })) })
     }
-    // single-kind PUT returns the merged row
+    // single-kind PUT answers {"data": merged-row} (the envelope — a
+    // bare-row mock once hid the real patch() bug, user report a)
     if (/\/settings\/label-kinds\/[^/]+$/.test(path) && opts?.method === 'PUT') {
       const kindMatch = decodeURIComponent(path.split('/label-kinds/')[1] ?? '')
       const existing = SEED.find((k) => k.kind === kindMatch) ?? { kind: kindMatch }
-      return Promise.resolve({ ...existing, ...(opts.body as Record<string, unknown>) })
+      return Promise.resolve({ data: { ...existing, ...(opts.body as Record<string, unknown>) } })
     }
     return Promise.resolve({})
   })
@@ -96,6 +99,19 @@ describe('LabelKindRegistry', () => {
       '/api/v1/projects/demo/settings/label-kinds/story',
       expect.objectContaining({ method: 'PUT', body: { useFacet: false } }),
     )
+  })
+
+  it('the chip RE-RENDERS from the PUT response — a dead-looking toggle was the envelope bug (user report a)', async () => {
+    const w = await mountRegistry()
+    const chip = w.find('[data-testid="lk-epic-useTree"]')
+    expect(chip.attributes('aria-pressed')).toBe('false')
+    await chip.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="lk-epic-useTree"]').attributes('aria-pressed')).toBe('true')
+    // and the hidden switch restyles its row the same way
+    await w.find('[data-testid="lk-suite-hidden"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="lk-suite-hidden"]').attributes('aria-checked')).toBe('true')
   })
 
   it('the hidden kill-switch commits and restyles the row', async () => {

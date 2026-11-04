@@ -135,6 +135,108 @@ const fieldSearch = ref('')
 const fields = ref<Suggestion[]>([])
 const fieldsLoading = ref(false)
 
+// --- type-first picker (add-settings-ux P1: step 1 = groups/types, step 2
+// = that type's fields — fixes label.*/env.* selection). Typing in the
+// search box bypasses the two-step and filters a FLAT list (the old
+// speedrun path stays).
+const pickStep = ref<0 | 1>(0)
+const pickType = ref('')
+
+interface FieldGroup {
+  key: string
+  label: string
+  hint: string
+  fields: Suggestion[]
+}
+
+/** builtin testrun fields by family (the suggest keys not marked
+ *  "(property)"; classification mirrors internal/query/fields.go) */
+const BUILTIN_FAMILY: Record<string, string> = {
+  verdict: 'status', broken: 'status', flaky: 'status', known_fails: 'status', new_fails: 'status',
+  created: 'run', start: 'run', ended: 'run', duration: 'run', lifecycle: 'run', external_ref: 'run', title: 'run', group: 'run',
+  build_name: 'build', build_order: 'build',
+}
+
+const GROUP_META: Record<string, { label: string; hint: string }> = {
+  status: { label: 'Status & quality', hint: 'verdict, flaky, known fails' },
+  run: { label: 'Test run', hint: 'lifecycle, timing, identity' },
+  build: { label: 'Build', hint: 'build.name / build.order' },
+  labels: { label: 'Labels', hint: 'result label kinds' },
+  props: { label: 'Properties & env', hint: 'testrun properties' },
+  other: { label: 'Other fields', hint: '' },
+  caseStatus: { label: 'Status', hint: 'latest result, muted, flaky' },
+  caseActivity: { label: 'Activity', hint: 'runs seen, first/last seen' },
+  caseIdentity: { label: 'Identity', hint: 'ids and stable keys' },
+  caseName: { label: 'Name', hint: 'case name and full name' },
+}
+
+/** the label-kind registry rows (useFacet kinds become label.* fields) */
+const labelKindRows = ref<{ kind: string; displayName?: string; useFacet?: boolean; hidden?: boolean; status?: string }[]>([])
+
+async function loadLabelKinds() {
+  const p = projectForSuggest()
+  if (!p) return
+  try {
+    const res = await api<{ data: typeof labelKindRows.value }>(`/api/v1/projects/${encodeURIComponent(p)}/settings/label-kinds`)
+    // every non-hidden kind is offered — drafts included, marked: hiding a
+    // draft behind useFacet made freshly-discovered kinds (the user's
+    // label.platform) unselectable until registry confirmation
+    labelKindRows.value = (res.data ?? []).filter((k) => !k.hidden)
+  } catch {
+    labelKindRows.value = [] // registry unreadable (scope/none) — Labels group stays absent
+  }
+}
+
+/** all fields (flat) + the grouped view the picker renders */
+const allFields = computed<Suggestion[]>(() => {
+  const labelFields: Suggestion[] = labelKindRows.value.map((k) => ({
+    kind: 'key' as const,
+    value: `label.${k.kind}`,
+    label: (k.displayName || k.kind) + (k.status === 'draft' ? ' (draft)' : ''),
+  }))
+  return [...fields.value, ...labelFields]
+})
+
+const fieldGroups = computed<FieldGroup[]>(() => {
+  if (onCases.value) {
+    const g = (key: string, keys: string[]): FieldGroup => ({
+      key,
+      label: GROUP_META[key]?.label ?? key,
+      hint: GROUP_META[key]?.hint ?? '',
+      fields: CASE_FIELDS.filter((f) => keys.includes(f.value)).map((f) => ({ kind: 'key', value: f.value, label: f.label })),
+    })
+    return [
+      g('caseStatus', ['current_status', 'muted', 'flaky']),
+      g('caseActivity', ['runs', 'first_seen', 'last_seen']),
+      g('caseIdentity', ['id', 'stable_key', 'key_kind']),
+      g('caseName', ['name', 'full_name']),
+    ].filter((x) => x.fields.length)
+  }
+  const groups = new Map<string, Suggestion[]>()
+  const labelKeys = new Set(labelKindRows.value.map((k) => `label.${k.kind}`))
+  for (const f of allFields.value) {
+    let fam: string
+    if (labelKeys.has(f.value)) fam = 'labels'
+    else if ((f.label ?? '').endsWith('(property)')) fam = 'props'
+    else fam = BUILTIN_FAMILY[f.value] ?? 'other'
+    const arr = groups.get(fam) ?? []
+    arr.push(fam === 'labels' ? f : { ...f, label: f.label?.replace(/ \(property\)$/, '') ?? f.label })
+    groups.set(fam, arr)
+  }
+ return ['status', 'run', 'build', 'labels', 'props', 'other']
+    .filter((k) => groups.has(k))
+    .map((k) => ({ key: k, label: GROUP_META[k]?.label ?? k, hint: GROUP_META[k]?.hint ?? '', fields: groups.get(k)! }))
+})
+
+const shownFields = computed(() => {
+  const q = fieldSearch.value.trim().toLowerCase()
+  if (q) return allFields.value.filter(
+    (f) => f.value.toLowerCase().includes(q) || (f.label ?? '').toLowerCase().includes(q),
+  )
+  if (pickStep.value === 1) return fieldGroups.value.find((g) => g.key === pickType.value)?.fields ?? []
+  return [] // step 0 renders groups, not fields
+})
+
 const valueSearch = ref('')
 const values = ref<Suggestion[]>([])
 const valuesLoading = ref(false)
@@ -152,8 +254,11 @@ function openFieldPicker() {
   closePopovers(true)
   popKind.value = 'fields'
   fieldSearch.value = ''
+  pickStep.value = 0
+  pickType.value = ''
   setEditing(true)
   void loadFields('')
+  void loadLabelKinds()
   void nextTick(() => document.getElementById('filter-field-search')?.focus())
 }
 
@@ -285,14 +390,6 @@ function commitWork() {
     update((list) => list.push(chip))
   }
 }
-
-const shownFields = computed(() => {
-  const q = fieldSearch.value.trim().toLowerCase()
-  if (!q) return fields.value
-  return fields.value.filter(
-    (f) => f.value.toLowerCase().includes(q) || (f.label ?? '').toLowerCase().includes(q),
-  )
-})
 
 const shownValues = computed(() => {
   const q = valueSearch.value.trim().toLowerCase()
@@ -752,9 +849,9 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
         v-model="fieldSearch"
         class="pop-search"
         type="text"
-        placeholder="Search fields…"
+        placeholder="Search all fields…"
         spellcheck="false"
-        @keydown.esc="closePopovers()"
+        @keydown.esc="pickStep === 1 && !fieldSearch ? (pickStep = 0) : closePopovers()"
       >
       <p
         v-if="fieldsLoading"
@@ -762,32 +859,84 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
       >
         loading fields…
       </p>
+
+      <!-- TYPE-FIRST (add-settings-ux): step 1 = the groups/types; typing
+           in the search jumps straight to a flat field list (the old path) -->
       <ul
-        v-else
+        v-else-if="!fieldSearch.trim() && pickStep === 0"
         class="pop-list"
+        data-testid="filter-type-list"
       >
         <li
-          v-for="f in shownFields"
-          :key="f.value"
+          v-for="g in fieldGroups"
+          :key="g.key"
         >
           <button
-            class="pop-row"
+            class="pop-row group-row"
             type="button"
-            @click="chooseField(f)"
+            @click="pickType = g.key; pickStep = 1"
           >
-            <span class="tor-mono">{{ f.value }}</span>
+            <span class="group-name">{{ g.label }}</span>
             <span
-              v-if="f.label && f.label !== f.value"
+              v-if="g.hint"
               class="pop-row-label"
-            >{{ f.label }}</span>
+            >{{ g.hint }}</span>
+            <span class="group-count tor-nums">{{ g.fields.length }}</span>
+            <TorIcon
+              name="chevron-right"
+              :size="13"
+            />
           </button>
         </li>
-        <li v-if="!shownFields.length">
+        <li v-if="!fieldGroups.length">
           <p class="pop-note">
-            No matching field.
+            No fields available for this context.
           </p>
         </li>
       </ul>
+
+      <!-- step 2: the chosen type's fields (search overrides to flat) -->
+      <template v-else>
+        <button
+          v-if="pickStep === 1 && !fieldSearch.trim()"
+          class="pop-back"
+          type="button"
+          data-testid="filter-type-back"
+          @click="pickStep = 0"
+        >
+          <TorIcon
+            name="back"
+            :size="13"
+          />
+          {{ fieldGroups.find(g => g.key === pickType)?.label ?? 'Types' }}
+        </button>
+        <ul
+          v-if="!fieldsLoading"
+          class="pop-list"
+        >
+          <li
+            v-for="f in shownFields"
+            :key="f.value"
+          >
+            <button
+              class="pop-row"
+              type="button"
+              @click="chooseField(f)"
+            >
+              <span class="tor-mono">{{ f.value }}</span>
+              <span
+                v-if="f.label && f.label !== f.value"
+                class="pop-row-label"
+              >{{ f.label }}</span>
+            </button>
+          </li>
+          <li v-if="!shownFields.length">
+            <p class="pop-note">
+              No matching field.
+            </p>
+          </li>
+        </ul>
+      </template>
     </div>
 
     <!-- condition popover: operator submenu + values + No value -->
@@ -1240,6 +1389,46 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* type-first picker rows (add-settings-ux): group entries + the back button */
+.group-row {
+  align-items: center;
+}
+.group-name {
+  font-weight: 500;
+}
+.group-row .pop-row-label {
+  margin-left: 0;
+  flex: 1;
+}
+.group-count {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  padding: 0 7px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 999px;
+  line-height: 16px;
+}
+.group-row :deep(svg) {
+  color: var(--color-text-muted);
+}
+.pop-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 0 4px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.pop-back:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
 }
 .pop-check {
   display: flex;
