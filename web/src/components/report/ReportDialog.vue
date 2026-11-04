@@ -79,9 +79,6 @@ onBeforeUnmount(() => {
   restoreFocus?.focus()
 })
 
-function onBackdrop(e: MouseEvent) {
-  if (e.target === e.currentTarget) emit('close')
-}
 </script>
 
 <template>
@@ -156,19 +153,20 @@ function onBackdrop(e: MouseEvent) {
         </div>
       </div>
     </div>
-    <div
-      v-else
-      class="rd-backdrop"
+    <!-- FULLSCREEN (overhaul item 5): the composed detail as an NModal —
+         the description/traceback fullscreen pattern, replacing the old
+         custom CSS overlay. Focus trap, Esc, backdrop via naive-ui. -->
+    <NModal
+      :show="fullscreen"
       data-testid="report-dialog"
-      @mousedown="onBackdrop"
+      @update:show="(v: boolean) => { if (!v) { fullscreen = false; emit('close') } }"
     >
       <div
-        class="rd-card"
-        :class="{ fullscreen }"
+        v-if="fullscreen"
+        class="rd-card rd-fullscreen"
         role="dialog"
         aria-modal="true"
         :aria-label="props.title"
-        @keydown="onKeydown"
       >
         <header class="rd-bar">
           <span class="rd-title">{{ props.title }}</span>
@@ -225,7 +223,7 @@ function onBackdrop(e: MouseEvent) {
           />
         </div>
       </div>
-    </div>
+    </NModal>
   </Teleport>
 </template>
 
@@ -272,11 +270,12 @@ function onBackdrop(e: MouseEvent) {
   box-shadow: var(--tor-shadow-overlay);
   overflow: hidden;
 }
-.rd-card.fullscreen {
-  width: 100vw;
-  height: 100dvh;
-  border-radius: 0;
-  border-width: 0;
+/* the NModal fullscreen: fills the overlay with a small margin —
+ * the NModal provides the backdrop; this card fills it */
+.rd-fullscreen {
+  width: calc(100vw - 32px);
+  height: calc(100dvh - 32px);
+  max-width: 1600px;
 }
 .rd-bar {
   display: flex;
