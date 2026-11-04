@@ -380,8 +380,8 @@ _demo-live runs="1": _demo-serve
 # failed+broken; allure-pytest separates the vocabularies.
 [group('demo')]
 _demo-all runs="1":
-    # NOTE: this just version does not interpolate {{}} in parenthesized
-    # dependencies — pass the arg through a positional subprocess call.
+    # NOTE: this just version does not interpolate placeholder braces in
+    # parenthesized dependencies — pass the arg positionally via subprocess.
     @just _demo-live {{runs}}
     @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
         curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID \
