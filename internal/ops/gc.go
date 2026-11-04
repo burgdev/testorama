@@ -483,31 +483,37 @@ func purgeTestRunRows(ctx context.Context, d *db.DB, project string, ladder Ladd
 }
 
 // sweepBlobs is the mark-and-sweep GC: mark the referenced set from live
-// attachment rows, list blobs/, delete unreferenced blobs older than the
-// grace window — re-checking the reference set immediately before each
-// delete (a concurrent ingest that put-if-absent-rewrote an old blob and
-// just inserted its ref row keeps the blob alive; spec 03 "No live blob
-// deletion").
+// attachment rows AND comment attachment refs (add-case-collaboration:
+// a comment's blobs are live refs too — missing them here would strand
+// comments by reaping their screenshots), list blobs/, delete
+// unreferenced blobs older than the grace window — re-checking the
+// reference set immediately before each delete (a concurrent ingest that
+// put-if-absent-rewrote an old blob and just inserted its ref row keeps
+// the blob alive; spec 03 "No live blob deletion").
 func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOptions, s *GCSummary) error {
 	mark := map[string]bool{}
-	rows, err := d.Read.QueryContext(ctx,
-		`SELECT DISTINCT hash FROM attachments WHERE deleted_at IS NULL`)
-	if err != nil {
-		return fmt.Errorf("gc: mark scan: %w", err)
-	}
-	for rows.Next() {
-		var h string
-		if err := rows.Scan(&h); err != nil {
+	for _, markQ := range []string{
+		`SELECT DISTINCT hash FROM attachments WHERE deleted_at IS NULL`,
+		`SELECT DISTINCT hash FROM case_comment_attachments`,
+	} {
+		rows, err := d.Read.QueryContext(ctx, markQ)
+		if err != nil {
+			return fmt.Errorf("gc: mark scan: %w", err)
+		}
+		for rows.Next() {
+			var h string
+			if err := rows.Scan(&h); err != nil {
+				rows.Close()
+				return err
+			}
+			mark[h] = true
+		}
+		if err := rows.Err(); err != nil {
 			rows.Close()
 			return err
 		}
-		mark[h] = true
-	}
-	if err := rows.Err(); err != nil {
 		rows.Close()
-		return err
 	}
-	rows.Close()
 
 	objs, err := store.List(ctx, "blobs/")
 	if err != nil {
@@ -530,8 +536,9 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		// Pre-delete re-check: the mark set is stale by design — the
 		// reference may have appeared since (concurrent upload).
 		var live int
-		if err := d.Read.QueryRowContext(ctx, d.Rebind(
-			`SELECT COUNT(*) FROM attachments WHERE hash = ? AND deleted_at IS NULL`), hash).Scan(&live); err != nil {
+		if err := d.Read.QueryRowContext(ctx, d.Rebind(`
+			SELECT (SELECT COUNT(*) FROM attachments WHERE hash = ? AND deleted_at IS NULL)
+			     + (SELECT COUNT(*) FROM case_comment_attachments WHERE hash = ?)`), hash, hash).Scan(&live); err != nil {
 			s.Errors++
 			opts.Log.Warn("gc: recheck failed", "hash", hash, "err", err.Error())
 			continue
@@ -579,12 +586,14 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 	return nil
 }
 
-// orphaned reports whether no attachment row (live or tombstoned) exists
-// for the hash — a blob stranded by a crashed ingest.
+// orphaned reports whether no referrer of any kind — result attachment
+// rows (live or tombstoned) or comment attachment refs — exists for the
+// hash: a blob stranded by a crashed ingest.
 func orphaned(ctx context.Context, d *db.DB, hash string) bool {
 	var n int
-	if err := d.Read.QueryRowContext(ctx, d.Rebind(
-		`SELECT COUNT(*) FROM attachments WHERE hash = ?`), hash).Scan(&n); err != nil {
+	if err := d.Read.QueryRowContext(ctx, d.Rebind(`
+		SELECT (SELECT COUNT(*) FROM attachments WHERE hash = ?)
+		     + (SELECT COUNT(*) FROM case_comment_attachments WHERE hash = ?)`), hash, hash).Scan(&n); err != nil {
 		return false
 	}
 	return n == 0

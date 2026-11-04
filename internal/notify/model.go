@@ -22,6 +22,11 @@ var SubscribableEvents = []string{
 	// consecutive-failure streak reached the alert threshold (payload
 	// carries the schedule, the action and the streak).
 	"schedule.failed",
+	// gate.outcome joins with add-quality-gates: a gate policy evaluated
+	// at a run's finish (passed or violated — payload carries outcome,
+	// verdict, violatedCount and the full result; predicates like
+	// "outcome != passed" filter it).
+	"gate.outcome",
 }
 
 // WildcardEvent in a subscription's EventType matches every subscribable type.

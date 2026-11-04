@@ -231,6 +231,32 @@ func apiRoutes() []apiRoute {
 			Tags: triage, RespRef: "Prefill",
 			Query: []apiParam{{"template", "links.yaml entry name (required)"}, {"defect", "defect id when the template has defect scope"}, {"testrun", "test run id (default: the case's latest)"}}},
 
+		// case collaboration (openspec add-case-collaboration): comments,
+		// membership/responsibility, the changelog view over audit rows.
+		// Reads ride read:* (viewer); writes need comments:write (editor
+		// bundle). The UI slice rides the web wave — these are the typed
+		// API shapes.
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/comments", Summary: "Comment thread on one test case (chronological, oldest first; deleted rows render as honest placeholders)",
+			Tags: query, RespRef: "CommentList",
+			Query: []apiParam{{"order", "asc (default, oldest first) | desc (newest first)"}, {"limit", "page size"}, {"offset", "page offset"}}},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testcases/{case}/comments", Summary: "Comment on a test case (markdown body, optional base64 attachments riding the blob plane)",
+			Tags: query, BodyRef: "CommentCreate", RespRef: "CommentView", Status: 201},
+		{Method: "PATCH", Path: "/api/v1/projects/{project}/testcases/{case}/comments/{id}", Summary: "Edit a comment's body (author only)",
+			Tags: query, BodyRef: "CommentEdit", RespRef: "CommentView"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/testcases/{case}/comments/{id}", Summary: "Soft-delete a comment (author or maintainer+; stays visible as 'deleted', attachments dropped)",
+			Tags: query, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/comments/{id}/attachments/{hash}", Summary: "Stream one comment attachment's bytes from the blob store (content-addressed, immutable)",
+			Tags: query},
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/members", Summary: "Case membership: the owner/reviewer/watcher rows with captured display names",
+			Tags: query, RespRef: "CaseMemberList"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/testcases/{case}/members/{user}", Summary: "Upsert one membership row (owner is exactly-one-per-case — a second owner 409s)",
+			Tags: query, BodyRef: "CaseMemberPut", RespRef: "CaseMemberView", Status: 201},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/testcases/{case}/members/{user}", Summary: "Remove one membership row (a case may go owner-less — the empty state stays empty)",
+			Tags: query, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/changelog", Summary: "Per-case change log: the audit rows (comments, membership, defect/requirement link changes), newest-first — a view, never editable",
+			Tags: query, RespRef: "ChangelogList",
+			Query: []apiParam{{"limit", "page size"}, {"offset", "page offset"}}},
+
 		// settings planes & project properties (add-project-properties, backend slice)
 		{Method: "GET", Path: "/api/v1/projects/{project}/settings", Summary: "Project-plane settings KV (properties: default_group_by, theme/density defaults, …)", Tags: settags, RespRef: "SettingEntryList"},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/settings", Summary: "Merge project settings keys (validated shapes for the overlapping keys; deletion is the DELETE route)", Tags: settags, BodyRef: "SettingsSet", RespRef: "SettingEntryList"},
@@ -243,8 +269,15 @@ func apiRoutes() []apiRoute {
 		{Method: "PATCH", Path: "/api/v1/projects/{project}/settings/filter-groups/{id}", Summary: "Rename / reorder a group (rename follows the saved filters carrying it)", Tags: settags, BodyRef: "FilterGroupBody", RespRef: "FilterGroup"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/settings/filter-groups/{id}", Summary: "Delete a group (its filters keep existing, ungrouped)", Tags: settags, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/settings/effective", Summary: "Effective settings for the caller: user > project > global > built-in, every value stating its source", Tags: settags, RespRef: "EffectiveSettings"},
-		{Method: "GET", Path: "/api/v1/projects/{project}/settings/export", Summary: "Project-plane export: one schema-versioned JSON document (settings, label kinds, filter groups, vars, requirements + metrics config)", Tags: settags, RespRef: "SettingsDoc"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/settings/export", Summary: "Project-plane export: one schema-versioned JSON document (settings, label kinds, filter groups, vars, requirements + metrics config, gate policy)", Tags: settags, RespRef: "SettingsDoc"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/settings/import", Summary: "Import a project-plane document: apply=false previews the diff, apply=true applies (upsert-by-key, never deletes; unknown shapes refused)", Tags: settags, BodyRef: "ImportBody", RespRef: "ImportDiff"},
+
+		// gate policy (openspec add-quality-gates): one ordered rule list per
+		// project, evaluated at every run finish inside the verdict-snapshot
+		// transaction (report-only by default; downgrade is the opt-in).
+		{Method: "GET", Path: "/api/v1/projects/{project}/gates", Summary: "The project's gate policy (404 when none — no policy ≠ empty policy)", Tags: settags, RespRef: "GatePolicy"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/gates", Summary: "Replace the gate policy (whole ordered rule list + downgrade opt-in; 1..max_rules rules, whole-list replace)", Tags: settags, BodyRef: "GatePolicyBody", RespRef: "GatePolicy"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/gates", Summary: "Remove the gate policy (runs finish ungated from now on; history keeps its outcomes)", Tags: settags, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/results/group-by", Summary: "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)", Tags: query, RespRef: "GroupByOptions"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/config/vars", Summary: "Project template variables: project rows, global fallback rows, and the merged effective set", Tags: settags, RespRef: "ProjectVars"},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/config/vars", Summary: "Upsert project template variables (global fallback applies at render; locked names refuse with 409)", Tags: settags, BodyRef: "VarsSet", RespRef: "ProjectVars"},
@@ -694,6 +727,13 @@ func buildSchemas() map[string]any {
 		"counters":     counts(), "createdAt": num("epoch ms"),
 		"startedAt": num("epoch ms, first result start"), "endedAt": num("epoch ms, last result stop"),
 		"finishedAt": num("epoch ms"),
+		"gate": obj("finish-time quality-gate outcome (absent when the run finished with no policy): outcome + the evaluated rule snapshot + violated rules with reasons + skipped rules", map[string]any{
+			"outcome":   str("passed | violated"),
+			"downgrade": boo("whether the policy opted into verdict downgrade"),
+			"rules":     arr(ref("GateRule")),
+			"violated":  arr(ref("GateViolation")),
+			"skipped":   arr(ref("GateViolation")),
+		}),
 	}
 	return map[string]any{
 		"APIError": obj("Error envelope", map[string]any{
@@ -754,7 +794,7 @@ func buildSchemas() map[string]any {
 			"id":         str("subscription id"),
 			"audience":   str("user:<id> | group:<name> | project:<id>"),
 			"projectId":  str("project scope ('' = all projects)"),
-			"eventType":  str("testrun.finished | defect.created | defect.updated | defect.state_changed | * (all)"),
+			"eventType":  str("testrun.finished | defect.created | defect.updated | defect.state_changed | schedule.failed | gate.outcome | * (all)"),
 			"channel":    str("channel plugin id (e.g. testorama.email)"),
 			"recipient":  str("channel address the plugin interprets (e.g. an email address); control characters and whitespace are refused (injection gate)"),
 			"predicate":  str("one comparison 'field op value' over the event payload (field resolves into the counters sub-map); '' = match all — e.g. 'verdict != passed', 'newFails > 0'"),
@@ -1093,15 +1133,38 @@ func buildSchemas() map[string]any {
 			"label_kinds": arr(ref("LabelKind")), "filter_groups": arr(ref("FilterGroup")),
 			"vars":                arr(obj("", map[string]any{"name": str(""), "value": str(""), "description": str("")})),
 			"requirements_config": ref("RequirementConfig"), "metrics_settings": map[string]any{"type": "object"},
+			"gates": ref("GatePolicy"),
 		}),
 		"ImportBody": obj("", map[string]any{
 			"apply": boo("false (default) = preview the diff; true = apply"),
 			"doc":   obj("the export document (strictly validated; unknown shapes refused)", map[string]any{"type": "object"}),
 		}, "doc"),
+		"GatePolicy": obj("The project's gate policy: one ordered rule list + the downgrade opt-in (openspec add-quality-gates)", map[string]any{
+			"projectId": str("owning project"),
+			"rules":     arr(ref("GateRule")),
+			"downgrade": boo("opt-in: a violated gate downgrades a passed verdict to failed at finish (default false = report-only)"),
+			"updatedAt": num("epoch ms"), "updatedBy": str("last writer principal"),
+		}, "rules"),
+		"GatePolicyBody": obj("Replace-policy body (whole list; order IS the policy)", map[string]any{
+			"rules":     arr(ref("GateRule")),
+			"downgrade": boo("default false — report-only; true lets a violated gate downgrade passed→failed"),
+		}, "rules"),
+		"GateRule": obj("One gate rule: a named quantity compared against a threshold", map[string]any{
+			"kind":   str("newFails | knownFails | failed | broken (finish-snapshot counters) | duration (run wall ms) | metricMax | metricMaxDeltaPercent (the run's per-key metric mean)"),
+			"metric": str("metric key — required for metricMax / metricMaxDeltaPercent"),
+			"op":     str("gt (default) | gte"),
+			"value":  num("threshold: count, milliseconds, max value, or worse-direction percent"),
+		}, "kind", "value"),
+		"GateViolation": obj("One violated or skipped rule with its reason", map[string]any{
+			"index":  num("rule position in the policy (0-based)"),
+			"rule":   ref("GateRule"),
+			"actual": num("observed value (absent when the input was missing)"),
+			"reason": str("human-readable why"),
+		}),
 		"ImportDiff": obj("Preview (and, after apply, receipt) of an import", map[string]any{
 			"plane": str(""), "apply": boo(""),
 			"changes": arr(obj("", map[string]any{
-				"section": str("settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings"),
+				"section": str("settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings | gates"),
 				"key":     str(""), "op": str("add | update"), "before": map[string]any{"type": "object"}, "after": map[string]any{"type": "object"},
 			})),
 			"counts":   obj("per-section add/update/keep counts", map[string]any{"type": "object"}),
@@ -1356,6 +1419,55 @@ func buildSchemas() map[string]any {
 			"name": str(""), "scope": str("test | defect"), "title": str("title template"), "body": str("body template"), "url": str("url template"),
 		}),
 		"LinkList": obj("", map[string]any{"data": arr(ref("LinkTemplateView"))}),
+
+		// case collaboration (openspec add-case-collaboration)
+		"CommentView": obj("One comment on a test case", map[string]any{
+			"id": str("comment id"), "caseId": str("owning case"),
+			"author":     str("principal actor: user:<id> | key:<id> | admin | system"),
+			"authorName": str("display name captured at write (renders when the user row is gone)"),
+			"body":       str("markdown; withheld ('') on a deleted row"),
+			"createdAt":  num("epoch ms"), "editedAt": num("epoch ms of the last edit"), "edited": boo("edited at least once"),
+			"deleted":   boo("soft-deleted: the honest placeholder, body + attachments gone"),
+			"deletedAt": num("epoch ms"), "deletedBy": str("actor of the deletion"),
+			"attachments": arr(obj("one attachment ref (bytes in the blob plane)", map[string]any{
+				"name": str(""), "mime": str("declared mime"), "size": num("bytes"),
+				"hash":    str("sha256 hex — also the byte-stream URL segment"),
+				"ref":     str("blobs/{hash}; '' when missing"),
+				"missing": boo("the blob is pruned or missing — never fabricated bytes"),
+			})),
+		}),
+		"CommentList": obj("Paged comment thread", map[string]any{
+			"data": arr(ref("CommentView")),
+			"page": obj("paging envelope", map[string]any{"limit": num(""), "offset": num(""), "total": num("live + deleted — the feed is honest about deletions")}),
+		}),
+		"CommentCreate": obj("Create-comment body", map[string]any{
+			"body": str("markdown, ≤ 16 KiB"),
+			"attachments": arr(obj("inline attachment (base64; ≤ 5 per comment, ≤ 4 MiB each pre-encoding)", map[string]any{
+				"name": str("file name"), "mime": str("declared mime"), "data": str("base64 bytes"),
+			})),
+		}, "body"),
+		"CommentEdit": obj("Edit body (author only; attachments are set at create)", map[string]any{
+			"body": str("markdown, ≤ 16 KiB"),
+		}, "body"),
+		"CaseMemberView": obj("One membership row", map[string]any{
+			"caseId": str(""), "userId": str("users table id"), "role": str("owner | reviewer | watcher"),
+			"displayName": str("captured at write (auth=none deployments still render)"), "login": str("resolved at read when the user still exists"),
+			"addedAt": num("epoch ms"), "addedBy": str(""), "updatedAt": num("epoch ms"), "updatedBy": str(""),
+		}),
+		"CaseMemberList": obj("Case membership", map[string]any{"data": arr(ref("CaseMemberView"))}),
+		"CaseMemberPut": obj("Upsert-membership body", map[string]any{
+			"role": str("owner | reviewer | watcher"),
+		}, "role"),
+		"ChangelogList": obj("Per-case change log (a view over the append-only audit plane)", map[string]any{
+			"data": arr(obj("one change", map[string]any{
+				"id": str("audit row id"), "actor": str("user:<id> | key:<id> | admin | system"),
+				"action":   str("case.comment.* | case.member.* | requirement.link/unlink | defect.link/unlink | …"),
+				"before":   obj("bounded JSON snapshot (field-level before)", map[string]any{"type": "object"}),
+				"after":    obj("bounded JSON snapshot (field-level after)", map[string]any{"type": "object"}),
+				"sourceIp": str(""), "createdAt": num("epoch ms"),
+			})),
+			"page": obj("paging envelope", map[string]any{"limit": num(""), "offset": num(""), "total": num("")}),
+		}),
 
 		// requirements & traceability (add-requirements-traceability, slice 1)
 		"RequirementView": obj("One requirement with its coverage rollup", map[string]any{

@@ -78,6 +78,17 @@
       },
       "type": "object"
     },
+    "gates": {
+      "additionalProperties": false,
+      "description": "Quality-gate deployment bound (openspec add-quality-gates): the per-policy rule cap. Policy definitions are per-project data (the gates API) — never here.",
+      "properties": {
+        "max_rules": {
+          "description": "Cap on one project's gate-policy rule count. Positive integer, 1..10000. Default 100. Env: TESTORAMA_GATE_MAX_RULES.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "imports": {
       "additionalProperties": false,
       "description": "Remote-import server-side knobs (add-remote-import D3): SSRF posture and per-import caps. Credentials never live here — the [imports] section has no credential fields and imports.yaml in the config dir owns the secret store.",
@@ -382,7 +393,7 @@
       "type": "object"
     }
   },
-  "schema_version": "1.2.0",
+  "schema_version": "1.3.0",
   "title": "Testorama configuration",
   "type": "object"
 }

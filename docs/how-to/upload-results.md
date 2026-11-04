@@ -126,6 +126,19 @@ Uploads are keyed by `(test run, filename)` and content-hashed:
   result with the same `uuid` hits the same registry row and the same rules
   apply.
 
+- **The results directory is the boundary (Allure parity).** Files with
+  the same historyId inside one directory are attempts of the same case:
+  a later attempt chains onto the earlier via `retry_of` within the run,
+  counters are deduplicated per case (the latest attempt counts), and a
+  case whose attempts disagree is flagged flaky. Uploading an uncleaned,
+  accumulated `allure-results` directory into a fresh run therefore lands
+  its accumulated attempts as retries — the same chaining Allure's
+  Retries tab shows. There is deliberately NO cross-run content dedup:
+  clean the directory between runs (the demo's default mode) to keep runs
+  isolated, or keep one shared run (same ref) and let the dir accumulate
+  (the demo's `non-clean` mode). Within one run, identical re-uploads of
+  the same file still noop per the registry rule above.
+
 ## Keep a test run open: `?live=1`
 
 By default a project-level upload **auto-finishes** its test run when the

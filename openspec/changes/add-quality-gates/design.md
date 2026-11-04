@@ -54,7 +54,15 @@ implicit batch finish, heartbeat-timeout finisher). It:
    `gate_json`) — atomic with the verdict snapshot by construction
    (one transaction), and frozen by the same snapshot law: a straggler
    batch (RefreshCounters path) never re-evaluates, an idempotent
-   re-finish never re-evaluates;
+   re-finish never re-evaluates. The stored document stays bounded:
+   the rule snapshot inherits the policy's 64KB PUT bound, and the
+   per-rule detail lists (violated/skipped with reasons) are capped at
+   100 entries — beyond the cap every rule is still evaluated and
+   counted, the dropped counts are noted in the JSON
+   (`violatedTruncated`/`skippedTruncated`) and the event's
+   `violatedCount`/`skippedCount` stay true (the operator-raised
+   `max_rules = 10000` posture must not serialize megabytes of
+   reasons onto every finished run row and event);
 4. applies the opt-in downgrade: when the policy says `downgrade: true`
    AND the outcome is violated AND the presented verdict at the
    snapshot is `passed`, the stored coarse verdict is written `failed`

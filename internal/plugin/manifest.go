@@ -51,16 +51,14 @@ var knownCapabilities = map[string]bool{
 // subscribe to (add-notifications). The names come from the canonical
 // event registry (internal/events + triage's defect events): the set
 // deliberately re-declares them so internal/plugin stays the wire
-// contract authority without importing the data plane. gate.outcome and
-// friends join when their change lands — until then a manifest naming
-// them fails load, loudly (a typo'd subscription that silently never
-// fires is the worse failure).
+// contract authority without importing the data plane.
 var SubscribableEvents = map[string]bool{
 	"testrun.finished":     true, // payload carries reason + presented verdict + counters
 	"defect.created":       true,
 	"defect.updated":       true,
 	"defect.state_changed": true, // payload from/to — "resolved" is a state change
 	"schedule.failed":      true, // add-scheduling: consecutive-failure alert (schedule, action, streak)
+	"gate.outcome":         true, // add-quality-gates: policy evaluated at finish (outcome, verdict, violatedCount)
 }
 
 // FailPolicy mirrors ingest.Policy (spec 02/07): what a transform failure

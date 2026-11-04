@@ -770,11 +770,14 @@ type SettingsExportDoc struct {
 	Vars               []VarExport                        `json:"vars,omitempty"`
 	RequirementsConfig *model.RequirementExtractionConfig `json:"requirements_config,omitempty"`
 	MetricsSettings    *metrics.Config                    `json:"metrics_settings,omitempty"`
+	// Gates is the project's quality-gate policy (add-quality-gates;
+	// absent = no policy, matching the 404 of the policy endpoint).
+	Gates *ingest.GatePolicyView `json:"gates,omitempty"`
 }
 
 // ImportChange is one previewed difference: what an import would change.
 type ImportChange struct {
-	Section string `json:"section"` // settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings
+	Section string `json:"section"` // settings | label_kinds | filter_groups | vars | requirements_config | metrics_settings | gates
 	Key     string `json:"key,omitempty"`
 	Op      string `json:"op"` // add | update
 	Before  any    `json:"before,omitempty"`
@@ -812,7 +815,7 @@ func ParseSettingsDoc(raw []byte, wantPlane string) (*SettingsExportDoc, error) 
 	}
 	known := map[string]bool{"schema_version": true, "plane": true, "project": true,
 		"settings": true, "label_kinds": true, "filter_groups": true, "vars": true,
-		"requirements_config": true, "metrics_settings": true}
+		"requirements_config": true, "metrics_settings": true, "gates": true}
 	var unknown []string
 	for k := range probe {
 		if !known[k] {
@@ -823,7 +826,7 @@ func ParseSettingsDoc(raw []byte, wantPlane string) (*SettingsExportDoc, error) 
 		sort.Strings(unknown)
 		return nil, fmt.Errorf("unknown document keys %s (schema_version %d knows: %s)",
 			strings.Join(unknown, ", "), SettingsSchemaVersion,
-			"settings, label_kinds, filter_groups, vars, requirements_config, metrics_settings")
+			"settings, label_kinds, filter_groups, vars, requirements_config, metrics_settings, gates")
 	}
 	var doc SettingsExportDoc
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -918,7 +921,35 @@ func (s *Service) ExportProject(ctx context.Context, project string) (*SettingsE
 	} else if ok {
 		doc.MetricsSettings = &metrics.Config{Mode: metrics.Mode(mode), Dims: dims}
 	}
+	if gates, ok, err := s.readGatePolicyRow(ctx, project); err != nil {
+		return nil, s.internalQ(err)
+	} else if ok {
+		doc.Gates = gates
+	}
 	return doc, nil
+}
+
+// readGatePolicyRow reads a project's gate_policies row (present flag;
+// absent = not in the doc — a project without a policy exports no
+// gates section, exactly like an unset metrics config).
+func (s *Service) readGatePolicyRow(ctx context.Context, project string) (*ingest.GatePolicyView, bool, error) {
+	var raw, updatedBy string
+	var updatedAt int64
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT policy_json, updated_at, updated_by FROM gate_policies WHERE project_id = ?`),
+		project).Scan(&raw, &updatedAt, &updatedBy)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	var p ingest.GatePolicy
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		return nil, false, err
+	}
+	return &ingest.GatePolicyView{ProjectID: project, Rules: p.Rules,
+		Downgrade: p.Downgrade, UpdatedAt: updatedAt, UpdatedBy: updatedBy}, true, nil
 }
 
 // readMetricsConfig reads a project's metrics_config row (present flag;
@@ -1016,6 +1047,15 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 	if doc.MetricsSettings != nil {
 		if err := doc.MetricsSettings.Validate(); err != nil {
 			return nil, badReq("bad-metrics-settings", "metrics_settings: %v", err)
+		}
+	}
+	if doc.Gates != nil {
+		// The import validates against the package default cap (a restore
+		// surface, not a live policy edit — the API's [gates] max_rules
+		// knob governs PUTs, not rehydrating an exported policy).
+		policy := ingest.GatePolicy{Rules: doc.Gates.Rules, Downgrade: doc.Gates.Downgrade}
+		if aerr := ingest.ValidateGatePolicy(&policy, ingest.DefaultGateMaxRules); aerr != nil {
+			return nil, badReq("bad-gate-policy", "gates: %s", aerr.Message)
 		}
 	}
 
@@ -1126,6 +1166,21 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			diff.count("metrics_settings", "keep")
 		}
 	}
+	if curGates, ok, err := s.readGatePolicyRow(ctx, project); err != nil {
+		return nil, s.internalQ(err)
+	} else if doc.Gates != nil {
+		switch {
+		case !ok:
+			diff.Changes = append(diff.Changes, ImportChange{Section: "gates", Op: "add", After: doc.Gates})
+			diff.count("gates", "add")
+		case !gatePolicyEqual(curGates, doc.Gates):
+			diff.Changes = append(diff.Changes, ImportChange{Section: "gates", Op: "update",
+				Before: curGates, After: doc.Gates})
+			diff.count("gates", "update")
+		default:
+			diff.count("gates", "keep")
+		}
+	}
 
 	if !apply {
 		return diff, nil
@@ -1229,8 +1284,20 @@ func (s *Service) ImportProject(ctx context.Context, project, actor string,
 			`INSERT INTO metrics_config (project_id, mode, dims_json, updated_at)
 			 VALUES (?, ?, ?, ?)
 			 ON CONFLICT (project_id) DO UPDATE SET mode = excluded.mode,
-			 dims_json = excluded.dims_json, updated_at = excluded.updated_at`),
+				dims_json = excluded.dims_json, updated_at = excluded.updated_at`),
 			project, string(doc.MetricsSettings.Mode), dimsJSON, now); err != nil {
+			return nil, s.internalQ(err)
+		}
+	}
+	if doc.Gates != nil {
+		policy := ingest.GatePolicy{Rules: doc.Gates.Rules, Downgrade: doc.Gates.Downgrade}
+		raw, _ := json.Marshal(policy)
+		if _, err := tx.ExecContext(ctx, s.db.Rebind(`
+			INSERT INTO gate_policies (project_id, policy_json, updated_at, updated_by)
+			VALUES (?, ?, ?, ?)
+			ON CONFLICT(project_id) DO UPDATE SET policy_json = excluded.policy_json,
+				updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+			project, string(raw), now, actor); err != nil {
 			return nil, s.internalQ(err)
 		}
 	}
@@ -1306,6 +1373,20 @@ func dimsEqual(a, b []metrics.DimRule) bool {
 	}
 	for i := range a {
 		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// gatePolicyEqual compares the policy SUBSTANCE (rules + downgrade);
+// bookkeeping (updatedAt/By) never counts as a change.
+func gatePolicyEqual(a, b *ingest.GatePolicyView) bool {
+	if a.Downgrade != b.Downgrade || len(a.Rules) != len(b.Rules) {
+		return false
+	}
+	for i := range a.Rules {
+		if a.Rules[i] != b.Rules[i] {
 			return false
 		}
 	}

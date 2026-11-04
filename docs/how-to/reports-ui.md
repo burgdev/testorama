@@ -40,6 +40,19 @@ and the external-link button opens it standalone in a new tab.
 On narrow screens the pane opens as a modal dialog instead of a side
 panel.
 
+### History tab
+
+The single-test view's **History** tab lists the case's attempts across
+the project's prior runs (per the run's history policy — see
+[report styles](report-styles.md)). Each entry carries the prior
+attempt's status, duration and a date derived from its `stop` time
+(start+duration fallback, run start fallback for timestamp-less
+results) — the same fields the vendored viewer renders dates from, so an
+entry never shows *Unknown date*. The synthesized mount also serves
+`data/history-trend.json` (the Allure-2 trend-point shape: one point per
+prior run, counters + time window, current run last) for trend consumers
+that fetch it.
+
 ## Metrics inside the report
 
 If the project extracts [metric history](metrics.md), results that

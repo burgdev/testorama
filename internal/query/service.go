@@ -190,6 +190,9 @@ type TestRunItem struct {
 	// (add-run-verdict-known-fails). 0/omitted otherwise.
 	KnownFailsResolvedSince int64 `json:"knownFailsResolvedSince,omitempty"`
 	ResultSeq               int64 `json:"resultSeq"`
+	// Gate is the finish-time quality-gate outcome (add-quality-gates):
+	// nil/omitted when the run finished with no policy.
+	Gate *ingest.GateResult `json:"gate,omitempty"`
 }
 
 // TestRunGroup is one group_by bucket.
@@ -203,17 +206,19 @@ type TestRunGroup struct {
 const testRunCols = `l.id, l.project_id, l.external_ref, l.title, l.lifecycle, l.finish_reason,
 	l.verdict, l.created_at, l.started_at, l.ended_at, l.finished_at,
 	l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
-	l.cnt_total, l.cnt_flaky, l.result_seq, l.cnt_known_fails, l.cnt_new_fails`
+	l.cnt_total, l.cnt_flaky, l.result_seq, l.cnt_known_fails, l.cnt_new_fails,
+	l.gate_outcome, l.gate_json`
 
 func scanTestRunInto(scanner interface{ Scan(...any) error }, extra []any) (TestRunItem, error) {
 	var it TestRunItem
 	var ref, reason, verdict sql.NullString
 	var started, ended, finished sql.NullInt64
+	var gateOutcome, gateJSON string
 	targets := []any{&it.ID, &it.ProjectID, &ref, &it.Title, &it.Lifecycle, &reason, &verdict,
 		&it.CreatedAt, &started, &ended, &finished,
 		&it.Counters.Passed, &it.Counters.Failed, &it.Counters.Broken, &it.Counters.Skipped,
 		&it.Counters.Unknown, &it.Counters.Total, &it.Counters.Flaky, &it.ResultSeq,
-		&it.Counters.KnownFails, &it.Counters.NewFails}
+		&it.Counters.KnownFails, &it.Counters.NewFails, &gateOutcome, &gateJSON}
 	targets = append(targets, extra...)
 	if err := scanner.Scan(targets...); err != nil {
 		return it, err
@@ -224,6 +229,13 @@ func scanTestRunInto(scanner interface{ Scan(...any) error }, extra []any) (Test
 	// coarse verdict + fail counters — same mapping as the RSQL `verdict`
 	// expression and model.PresentedVerdict (add-run-verdict-known-fails).
 	it.Verdict = model.PresentedVerdict(verdict.String, it.Counters.NewFails, it.Counters.KnownFails)
+	if gateOutcome != "" {
+		if res := ingest.ParseGateResult(gateJSON); res != nil {
+			it.Gate = res
+		} else {
+			it.Gate = &ingest.GateResult{Outcome: gateOutcome, Rules: []ingest.GateRule{}}
+		}
+	}
 	return it, nil
 }
 
@@ -859,6 +871,11 @@ type CaseItem struct {
 	Muted    bool    `json:"muted"`
 	P50      int64   `json:"durationP50,omitempty"`
 	P95      int64   `json:"durationP95,omitempty"`
+	// Owner (add-case-collaboration): the case's owner member, enriched
+	// per page (minimal seam — one IN-list probe, no per-row subqueries).
+	// Empty = no owner (the empty state stays empty; RSQL owner==x later).
+	OwnerID   string `json:"ownerId,omitempty"`
+	OwnerName string `json:"ownerName,omitempty"`
 }
 
 const caseCols = `c.id, c.stable_key, c.key_kind, c.name, c.full_name, c.first_seen_testrun_id,
@@ -1089,6 +1106,21 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 	items, _, next, aerr := s.caseQuery(ctx, project, o, true)
 	if aerr != nil {
 		return nil, aerr
+	}
+	// Owner enrichment (add-case-collaboration): one IN-list probe for
+	// the page's owners — the membership seam on the case payload.
+	if len(items) > 0 {
+		ids := make([]string, len(items))
+		for i := range items {
+			ids[i] = items[i].ID
+		}
+		if owners, err := s.CaseOwner(ctx, ids); err == nil {
+			for i := range items {
+				if m, ok := owners[items[i].ID]; ok {
+					items[i].OwnerID, items[i].OwnerName = m.UserID, m.DisplayName
+				}
+			}
+		}
 	}
 	return &ListResult[CaseItem]{Items: items, Total: total, NextAfter: next, Limit: o.Limit, Offset: o.Offset}, nil
 }
@@ -2504,7 +2536,7 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project str
 	_ = cw.Write([]string{"id", "external_ref", "title", "lifecycle", "verdict", "finish_reason",
 		"created_at", "started_at", "ended_at", "finished_at",
 		"passed", "failed", "broken", "skipped", "unknown", "total", "flaky",
-		"known_fails", "new_fails", "result_seq"})
+		"known_fails", "new_fails", "result_seq", "gate"})
 	n := 0
 	for rows.Next() {
 		if n >= s.exportCap {
@@ -2514,6 +2546,10 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project str
 		if err != nil {
 			return n, s.internalQ(err)
 		}
+		gate := "" // '' = finished with no policy (never conflated with passed)
+		if it.Gate != nil {
+			gate = it.Gate.Outcome
+		}
 		_ = cw.Write([]string{it.ID, it.ExternalRef, it.Title, it.Lifecycle, it.Verdict, it.FinishReason,
 			iso(it.CreatedAt), iso(it.StartedAt), iso(it.EndedAt), iso(it.FinishedAt),
 			strconv.FormatInt(it.Counters.Passed, 10), strconv.FormatInt(it.Counters.Failed, 10),
@@ -2521,7 +2557,7 @@ func (s *Service) WriteTestRunsCSV(ctx context.Context, w io.Writer, project str
 			strconv.FormatInt(it.Counters.Unknown, 10), strconv.FormatInt(it.Counters.Total, 10),
 			strconv.FormatInt(it.Counters.Flaky, 10),
 			strconv.FormatInt(it.Counters.KnownFails, 10), strconv.FormatInt(it.Counters.NewFails, 10),
-			strconv.FormatInt(it.ResultSeq, 10)})
+			strconv.FormatInt(it.ResultSeq, 10), gate})
 		n++
 	}
 	cw.Flush()

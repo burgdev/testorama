@@ -188,6 +188,22 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"links", "read"}, KindProject, proj("links")),
 		spSegs(http.MethodGet, Scope{"links", "read"}, KindProject, proj("testcases", "{case}", "prefill")),
 
+		// case collaboration (openspec add-case-collaboration): reads
+		// ride read:* (viewer — comments/members/changelog are case-plane
+		// reads, not the admin audit surface); writes need comments:write
+		// (the editor bundle — editor+ roles comment; membership rides the
+		// same bundle). Attachment bytes ride comments:read like the
+		// listing they hang off.
+		spSegs(http.MethodGet, Scope{"comments", "read"}, KindProject, proj("testcases", "{case}", "comments")),
+		spSegs(http.MethodPost, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "comments")),
+		spSegs(http.MethodPatch, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "comments", "{id}")),
+		spSegs(http.MethodDelete, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "comments", "{id}")),
+		spSegs(http.MethodGet, Scope{"comments", "read"}, KindProject, proj("testcases", "{case}", "comments", "{id}", "attachments", "{hash}")),
+		spSegs(http.MethodGet, Scope{"comments", "read"}, KindProject, proj("testcases", "{case}", "members")),
+		spSegs(http.MethodPut, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "members", "{user}")),
+		spSegs(http.MethodDelete, Scope{"comments", "write"}, KindProject, proj("testcases", "{case}", "members", "{user}")),
+		spSegs(http.MethodGet, Scope{"comments", "read"}, KindProject, proj("testcases", "{case}", "changelog")),
+
 		spSegs(http.MethodGet, Scope{"filters", "read"}, KindProject, proj("filters")),
 		spSegs(http.MethodPost, Scope{"filters", "write"}, KindProject, proj("filters")),
 		spSegs(http.MethodGet, Scope{"filters", "read"}, KindProject, proj("filters", "{fid}")),
@@ -241,6 +257,13 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("settings", "effective")),
 		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("settings", "export")),
 		spSegs(http.MethodPost, Scope{"project-settings", "write"}, KindProject, proj("settings", "import")),
+
+		// gate policy (openspec add-quality-gates): a project setting —
+		// reads ride project-settings:read (read:* for viewers), writes
+		// the explicit project-settings:write class (maintainer bundle).
+		spSegs(http.MethodGet, Scope{"project-settings", "read"}, KindProject, proj("gates")),
+		spSegs(http.MethodPut, Scope{"project-settings", "write"}, KindProject, proj("gates")),
+		spSegs(http.MethodDelete, Scope{"project-settings", "write"}, KindProject, proj("gates")),
 
 		// results-tree group_by options (registry-backed; the query plane's
 		// helper for the tree tabs — viewer-readable like the tree itself).
@@ -426,7 +449,7 @@ func ResolveRoute(method, path string) (Route, string, bool) {
 				switch want {
 				case pProject:
 					project = segs[i]
-				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", "{kind}", "{key}", "{member}", pID, "{name}":
+				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", "{kind}", "{key}", "{member}", "{user}", "{hash}", pID, "{name}":
 					// opaque ids — matched, not captured here
 				default:
 					if want != segs[i] {

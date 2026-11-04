@@ -445,7 +445,7 @@ func TestVerdictFrozenOnStragglerBatch(t *testing.T) {
 // included).
 func TestFinishEventPayloadShape(t *testing.T) {
 	counts := model.Counts{Passed: 1, Failed: 2, Total: 3, KnownFails: 2}
-	payload := FinishEventPayload("implicit-batch", counts)
+	payload := FinishEventPayload("implicit-batch", counts, nil)
 	if payload["reason"] != "implicit-batch" {
 		t.Errorf("reason = %v", payload["reason"])
 	}

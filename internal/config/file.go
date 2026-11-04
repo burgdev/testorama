@@ -253,6 +253,10 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 		// Sources["trackers.netguard"] = "file" from it.
 		fs["trackers.netguard"] = true
 	}
+	if g := f.Gates; g != nil && g.MaxRules != nil {
+		c.Gates.MaxRules = *g.MaxRules
+		fs["TESTORAMA_GATE_MAX_RULES"] = true
+	}
 	c.FileSet = fs
 	return nil
 }

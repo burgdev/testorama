@@ -157,6 +157,11 @@ type Config struct {
 	// config dir overlays allow_private_hosts hot and owns the credential
 	// store (credentials never live in testorama.toml — refused there).
 	Imports Imports
+	// Gates carries the quality-gate deployment bound (add-quality-
+	// gates): the per-policy rule cap. Zero values mean the code default
+	// (100) — hand-built configs get the safe baseline without filling it
+	// in. The TOML [gates] section sets it at boot.
+	Gates Gates
 	// Trackers carries the issue-tracker plane's hardening knobs
 	// (catch-up review #4 F2). The base_url scheme gate (absolute
 	// http(s) only) is ALWAYS on — enforced in the tracker package at
@@ -302,6 +307,7 @@ func defaultConfig() *Config {
 		OTelEndpoint:       obs.OTelOff,
 		Roles:              RoleAll,
 		Imports:            DefaultImports(),
+		Gates:              DefaultGates(),
 		Limits: Limits{
 			MaxBodyBytes:      int64(defaultMaxBodyMB) << 20,
 			MaxFileBytes:      int64(defaultMaxFileMB) << 20,
@@ -346,6 +352,28 @@ type Imports struct {
 	// (imports.ref_salt_url, read through the settings GET seam) wins
 	// over this global value.
 	RefSaltURL bool
+}
+
+// Gates is the quality-gate knob set (openspec add-quality-gates).
+// Policy DEFINITIONS live per project (gate_policies, the API plane);
+// this is the deployment-wide shape bound only.
+type Gates struct {
+	// MaxRules caps one project's gate-policy rule count
+	// (TESTORAMA_GATE_MAX_RULES, default 100). A policy write above the
+	// cap refuses with 400; existing policies are never truncated.
+	MaxRules int
+}
+
+// DefaultGates returns the gate-policy baseline.
+func DefaultGates() Gates { return Gates{MaxRules: 100} }
+
+// WithDefaults floors a zero MaxRules onto the default (hand-built
+// configs and partial file sections normalize to the safe baseline).
+func (g Gates) WithDefaults() Gates {
+	if g.MaxRules <= 0 {
+		return DefaultGates()
+	}
+	return g
 }
 
 // DefaultImports returns the safe remote-import baseline: private hosts
@@ -417,6 +445,15 @@ func applyEnv(c *Config) error {
 	zipFactor, err := envInt("TESTORAMA_ZIP_FACTOR", int(c.Limits.ZipBombFactor))
 	if err != nil {
 		return err
+	}
+	// Quality-gate rule cap (add-quality-gates): validated here so a typo
+	// fails at boot, not at the first policy PUT.
+	gateMaxRules, err := envInt("TESTORAMA_GATE_MAX_RULES", c.Gates.MaxRules)
+	if err != nil {
+		return err
+	}
+	if gateMaxRules < 1 || gateMaxRules > 10000 {
+		return fmt.Errorf("config: TESTORAMA_GATE_MAX_RULES must be in 1..10000, got %d", gateMaxRules)
 	}
 	eventWindow, err := envInt("TESTORAMA_EVENT_WINDOW", c.EventWindow)
 	if err != nil {
@@ -528,6 +565,7 @@ func applyEnv(c *Config) error {
 		MaxMultipartParts: int64(maxParts),
 		ZipBombFactor:     int64(zipFactor),
 	}
+	c.Gates = Gates{MaxRules: gateMaxRules}
 	if v := os.Getenv("TESTORAMA_DISK_CAP"); v != "" {
 		r, perr := strconv.ParseFloat(v, 64)
 		if perr != nil || r <= 0 || r > 1 {

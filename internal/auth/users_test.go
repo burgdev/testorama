@@ -44,6 +44,21 @@ func TestRoleBundleShapes(t *testing.T) {
 			t.Errorf("maintainer missing editor scope %q", sc)
 		}
 	}
+	// Case collaboration (add-case-collaboration): editor+ roles comment
+	// — the bundle carries comments:write; the viewer's read:* covers
+	// comments:read only (comments is NOT an admin resource).
+	if !es["comments:write"] || !ms["comments:write"] {
+		t.Error("editor/maintainer bundle missing comments:write")
+	}
+	if vs["comments:write"] {
+		t.Error("viewer bundle must not carry comments:write")
+	}
+	if !(&ScopeSet{Scope{Resource: "read", Action: "*"}}).Grants(Scope{Resource: "comments", Action: "read"}) {
+		t.Error("read:* must cover comments:read")
+	}
+	if (&ScopeSet{Scope{Resource: "read", Action: "*"}}).Grants(Scope{Resource: "comments", Action: "write"}) {
+		t.Error("read:* must never cover comments:write")
+	}
 	if !set(admin)["*"] {
 		t.Errorf("admin role must carry the full wildcard, got %v", admin)
 	}

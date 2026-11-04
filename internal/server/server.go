@@ -414,6 +414,7 @@ func (s *Server) routes() {
 	s.routesTemplates(m)
 	s.routesTriage(m)
 	s.routesRequirements(m)   // add-requirements-traceability [FLAGGED shared-wiring mount: 1 line]
+	s.routesComments(m)       // add-case-collaboration [FLAGGED shared-wiring mount: 1 line]
 	s.routesSettings(m)       // add-project-properties [FLAGGED shared-wiring mount: 1 line]
 	s.routesReportSettings(m) // add-report-settings [FLAGGED shared-wiring mount: 1 line]
 	s.routesNotify(m)         // add-notifications [FLAGGED shared-wiring mount: 1 line]
@@ -423,6 +424,7 @@ func (s *Server) routes() {
 	s.routesReports(m)
 	s.routesUI(m)
 	s.routesMetrics(m)
+	s.routesGates(m) // add-quality-gates [FLAGGED shared-wiring mount: 1 line]
 	s.routesTus(m)
 	s.routesSnapshot(m)
 	s.routesRemoteImport(m)

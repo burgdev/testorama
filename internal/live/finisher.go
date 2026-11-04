@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/events"
+	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
 )
 
@@ -111,8 +112,39 @@ func (m *Manager) finishTestRun(ctx context.Context, projectID, testRunID string
 	if verr != nil {
 		return verr
 	}
+	// Outbox ids are monotonic WITHIN this transaction (ids.EventSequencer),
+	// exactly like the explicit and implicit finish paths: gate.outcome and
+	// testrun.finished are minted in the same millisecond, and plain
+	// time-ordered ids would order them 50/50 on their random suffixes —
+	// consumers replaying by id (SSE resume, webhooks) must see the
+	// emission order, gate.outcome first.
+	evSeq := ids.NewEventSequencer()
+	// Quality gates (add-quality-gates): same transaction as the
+	// snapshot, same seam as the explicit and implicit finish paths.
+	var finishedAt int64
+	if err := tx.QueryRowContext(ctx, m.db.Rebind(
+		`SELECT finished_at FROM testruns WHERE id = ?`), testRunID).Scan(&finishedAt); err != nil {
+		return err
+	}
+	gate, gerr := ingest.EvaluateGatesAtFinish(ctx, tx, m.db.Rebind, projectID, testRunID,
+		counts, finishedAt, func(e events.Event) error {
+			e.ID = evSeq.Next()
+			payload, err := json.Marshal(e.Payload)
+			if err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, m.db.Rebind(`
+				INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?)`),
+				e.ID, e.Type, e.ProjectID, e.TestRunID, e.Actor, payload, e.CreatedAt)
+			return err
+		})
+	if gerr != nil {
+		return gerr
+	}
 	e := events.New(events.TestRunFinished, projectID, testRunID,
-		ingest.FinishEventPayload(events.ReasonTimeout, counts))
+		ingest.FinishEventPayload(events.ReasonTimeout, counts, gate))
+	e.ID = evSeq.Next()
 	payload, err := json.Marshal(e.Payload)
 	if err != nil {
 		return err

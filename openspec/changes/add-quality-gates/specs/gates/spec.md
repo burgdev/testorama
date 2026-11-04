@@ -37,7 +37,12 @@ computed. The outcome SHALL be stored on the run — `passed` or
 snapshot — atomically with the lifecycle transition. Runs finished
 with no policy SHALL store no outcome. A straggler batch on a finished
 run and an idempotent re-finish SHALL NOT re-evaluate or rewrite the
-stored outcome (the snapshot law).
+stored outcome (the snapshot law). The stored result SHALL stay
+bounded: the violated and skipped detail lists SHALL carry at most 100
+entries each; when more rules matched, the dropped counts SHALL be
+noted in the result (`violatedTruncated`, `skippedTruncated`) and the
+outcome and the event's count fields SHALL reflect the full
+evaluation.
 
 #### Scenario: Report-only outcome lands with the snapshot
 
@@ -53,6 +58,11 @@ stored outcome (the snapshot law).
 
 - **WHEN** a late batch lands on the finished run or the finish endpoint is called again
 - **THEN** the stored gate outcome and verdict are unchanged
+
+#### Scenario: Detail lists are bounded at a raised cap
+
+- **WHEN** a policy at an operator-raised `max_rules` produces more than 100 violated or skipped rules at finish
+- **THEN** the stored result carries the first 100 detail entries of each list and notes the dropped counts, and the `gate.outcome` event's `violatedCount`/`skippedCount` are the true totals
 
 ### Requirement: Metric rules read the run-anchored aggregates
 

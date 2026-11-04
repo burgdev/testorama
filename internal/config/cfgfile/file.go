@@ -171,6 +171,10 @@ type Root struct {
 	// opt-in netguard for private tracker destinations. Definitions
 	// live in trackers.yaml (config dir) or the API — never here.
 	Trackers *Trackers `toml:"trackers"`
+	// Quality-gate deployment bound (openspec add-quality-gates): the
+	// per-policy rule cap. Policy definitions are per-project data (the
+	// gates API) — never here.
+	Gates *Gates `toml:"gates"`
 	// Client-side defaults for the CLI family (run/watch/upload).
 	// Server-ignored: these knobs steer the CLIENT commands a repo runs
 	// (project, api_url, discovery_root, env_file) — the team-shared
@@ -389,6 +393,14 @@ type Trackers struct {
 	Netguard *bool `toml:"netguard"`
 }
 
+// Gates is the [gates] section: the quality-gate deployment bound
+// (openspec add-quality-gates).
+type Gates struct {
+	// Cap on one project's gate-policy rule count. Positive integer,
+	// 1..10000. Default 100. Env: TESTORAMA_GATE_MAX_RULES.
+	MaxRules *int `toml:"max_rules"`
+}
+
 // KeySet is the closed key set: section -> leaf keys. Drives
 // unknown-key suggestions and doubles as the schema documentation.
 var KeySet = map[string][]string{
@@ -403,6 +415,7 @@ var KeySet = map[string][]string{
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
 	"imports":       {"allow_private_hosts", "ref_salt_url", "max_attachment_mb", "max_file_mb", "max_total_mb", "max_files", "request_timeout"},
 	"trackers":      {"netguard"},
+	"gates":         {"max_rules"},
 	"cli":           {"project", "api_url", "discovery_root", "env_file"},
 }
 
@@ -648,6 +661,12 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 			if err := dur("imports", "request_timeout", *im.RequestTimeout); err != nil {
 				return err
 			}
+		}
+	}
+	if g := root.Gates; g != nil && g.MaxRules != nil {
+		if *g.MaxRules < 1 || *g.MaxRules > 10000 {
+			return fmt.Errorf("config: %s: gates.max_rules must be in 1..10000 (the rule cap per project policy), got %d",
+				path, *g.MaxRules)
 		}
 	}
 	if cli := root.CLI; cli != nil {

@@ -239,10 +239,17 @@ func ReconcileLedger(ctx context.Context, d *db.DB, log *slog.Logger) (fixes, dr
 		log = slog.Default()
 	}
 	// Drift report first (refcount ≠ live-refs), then the set-based fixes.
+	// Live refs = result attachment rows + comment attachment refs
+	// (add-case-collaboration: the comment row holds refs — both planes
+	// count, or the reconcile would strand comment blobs).
 	rows, qerr := d.Read.QueryContext(ctx, `
 		SELECT b.hash, b.refcount, COALESCE(live.n, 0)
 		FROM blobs b
-		LEFT JOIN (SELECT hash, COUNT(*) n FROM attachments WHERE deleted_at IS NULL GROUP BY hash) live
+		LEFT JOIN (SELECT hash, SUM(n) n FROM (
+			SELECT hash, COUNT(*) n FROM attachments WHERE deleted_at IS NULL GROUP BY hash
+			UNION ALL
+			SELECT hash, COUNT(*) n FROM case_comment_attachments GROUP BY hash
+		) u GROUP BY hash) live
 			ON live.hash = b.hash
 		WHERE b.refcount <> COALESCE(live.n, 0)`)
 	if qerr != nil {
@@ -282,17 +289,23 @@ func ReconcileLedger(ctx context.Context, d *db.DB, log *slog.Logger) (fixes, dr
 	if _, err := d.Write.ExecContext(ctx, `
 		UPDATE blobs SET refcount =
 			(SELECT COUNT(*) FROM attachments a WHERE a.hash = blobs.hash AND a.deleted_at IS NULL)
+			+ (SELECT COUNT(*) FROM case_comment_attachments c WHERE c.hash = blobs.hash)
 		WHERE refcount <>
-			(SELECT COUNT(*) FROM attachments a WHERE a.hash = blobs.hash AND a.deleted_at IS NULL)`); err != nil {
+			(SELECT COUNT(*) FROM attachments a WHERE a.hash = blobs.hash AND a.deleted_at IS NULL)
+			+ (SELECT COUNT(*) FROM case_comment_attachments c WHERE c.hash = blobs.hash)`); err != nil {
 		return fixes, drifted, fmt.Errorf("quota: reconcile refcounts: %w", err)
 	}
 	// (2) missing rows for live hashes (legacy puts, crashed writes).
 	res, err := d.Write.ExecContext(ctx, `
 		INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at)
-		SELECT a.hash, MAX(a.size), 0, COUNT(*), MIN(a.stored_at)
-		FROM attachments a
-		WHERE a.deleted_at IS NULL AND a.hash NOT IN (SELECT hash FROM blobs)
-		GROUP BY a.hash`)
+		SELECT hash, MAX(size), 0, SUM(n), MIN(stored_at) FROM (
+			SELECT hash, size, stored_at, COUNT(*) n FROM attachments
+			WHERE deleted_at IS NULL AND hash NOT IN (SELECT hash FROM blobs) GROUP BY hash, size, stored_at
+			UNION ALL
+			SELECT c.hash, c.size, cc.created_at, COUNT(*) n FROM case_comment_attachments c
+			JOIN case_comments cc ON cc.id = c.comment_id
+			WHERE c.hash NOT IN (SELECT hash FROM blobs) GROUP BY c.hash, c.size, cc.created_at
+		) live GROUP BY hash`)
 	if err != nil {
 		return fixes, drifted, fmt.Errorf("quota: reconcile inserts: %w", err)
 	}
@@ -303,9 +316,12 @@ func ReconcileLedger(ctx context.Context, d *db.DB, log *slog.Logger) (fixes, dr
 	// (3) rows nothing references anymore (their object died with the last
 	// referrer's cascade; a refcount=0 row with only tombstoned refs is
 	// kept until those rows cascade away — it counts toward nothing).
+	// Comment attachment refs count as live referrers too.
 	res, err = d.Write.ExecContext(ctx, `
 		DELETE FROM blobs WHERE NOT EXISTS
-			(SELECT 1 FROM attachments a WHERE a.hash = blobs.hash)`)
+			(SELECT 1 FROM attachments a WHERE a.hash = blobs.hash)
+			AND NOT EXISTS
+			(SELECT 1 FROM case_comment_attachments c WHERE c.hash = blobs.hash)`)
 	if err != nil {
 		return fixes, drifted, fmt.Errorf("quota: reconcile deletes: %w", err)
 	}

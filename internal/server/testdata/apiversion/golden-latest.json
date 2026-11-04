@@ -731,7 +731,8 @@
           "flaky",
           "known_fails",
           "new_fails",
-          "result_seq"
+          "result_seq",
+          "gate"
         ],
         "dataRows": 1
       }

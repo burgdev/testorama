@@ -121,6 +121,10 @@ max_file_mb = 50               # TESTORAMA_MAX_FILE
 max_multipart_parts = 20000    # TESTORAMA_MAX_PARTS
 zip_bomb_factor = 10           # TESTORAMA_ZIP_FACTOR
 
+[gates]
+max_rules = 100                # TESTORAMA_GATE_MAX_RULES — per-project gate-policy
+                               # rule cap (1..10000); see how-to/quality-gates.md
+
 [cli]
 # Client-side defaults for `testo run` / `watch` / `upload` — the
 # team-shared baseline a repository can COMMIT next to its tests. The

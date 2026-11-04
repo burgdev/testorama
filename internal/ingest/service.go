@@ -161,6 +161,9 @@ type BatchResult struct {
 	Counts       model.Counts  `json:"counters"`
 	Created      bool          `json:"created"` // testRun newly created by this batch
 	Files        []FileOutcome `json:"files"`
+	// Gate is the finish-time outcome when THIS batch finished the run
+	// (add-quality-gates; nil on live responses).
+	Gate *GateResult `json:"gate,omitempty"`
 }
 
 // APIError is an HTTP-mappable ingest error.
@@ -594,6 +597,7 @@ func (s *Service) process(ctx context.Context, p processParams) (*BatchResult, *
 		TestRunTitle: view.Title, ExternalRef: p.testRun.ExternalRef,
 		Lifecycle: view.Lifecycle, Verdict: view.Verdict,
 		Counts: view.Counts, Created: p.testRunNew, Files: commit.outcomes,
+		Gate: view.Gate,
 	}, nil
 }
 
@@ -1155,8 +1159,16 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			events.ReasonImplicitBatch, p.now, p.testRun.ID); err != nil {
 			return out, fmt.Errorf("implicit finish: %w", err)
 		}
+		// Quality gates (add-quality-gates): evaluated INSIDE the finish
+		// transaction — the outcome is stored atomically with the snapshot
+		// and rides the finished payload. No policy → nil gate, no block.
+		gate, gerr := EvaluateGatesAtFinish(ctx, tx, q, p.projectID, p.testRun.ID,
+			counts, p.now, emit)
+		if gerr != nil {
+			return out, gerr
+		}
 		if err := emit(events.New(events.TestRunFinished, p.projectID, p.testRun.ID,
-			FinishEventPayload(events.ReasonImplicitBatch, counts))); err != nil {
+			FinishEventPayload(events.ReasonImplicitBatch, counts, gate))); err != nil {
 			return out, err
 		}
 	}
@@ -1331,6 +1343,9 @@ type TestRunView struct {
 	StartedAt    int64        `json:"startedAt,omitempty"`
 	EndedAt      int64        `json:"endedAt,omitempty"`
 	FinishedAt   int64        `json:"finishedAt,omitempty"`
+	// Gate is the finish-time quality-gate outcome (add-quality-gates):
+	// nil/omitted when the run finished with no policy.
+	Gate *GateResult `json:"gate,omitempty"`
 }
 
 // loadTestRunView loads one testRun for display (the method name diverges
@@ -1339,17 +1354,18 @@ func (s *Service) loadTestRunView(ctx context.Context, id string) (*TestRunView,
 	var v TestRunView
 	var ref, reason, verdict sql.NullString
 	var started, ended, finished sql.NullInt64
+	var gateOutcome, gateJSON string
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
 		SELECT id, project_id, external_ref, title, lifecycle, verdict, finish_reason,
 			created_at, started_at, ended_at, finished_at,
 			cnt_passed, cnt_failed, cnt_broken, cnt_skipped, cnt_unknown, cnt_total, cnt_flaky,
-			cnt_known_fails, cnt_new_fails
+			cnt_known_fails, cnt_new_fails, gate_outcome, gate_json
 		FROM testruns WHERE id = ?`), id).
 		Scan(&v.ID, &v.ProjectID, &ref, &v.Title, &v.Lifecycle, &verdict, &reason,
 			&v.CreatedAt, &started, &ended, &finished,
 			&v.Counts.Passed, &v.Counts.Failed, &v.Counts.Broken, &v.Counts.Skipped,
 			&v.Counts.Unknown, &v.Counts.Total, &v.Counts.Flaky,
-			&v.Counts.KnownFails, &v.Counts.NewFails)
+			&v.Counts.KnownFails, &v.Counts.NewFails, &gateOutcome, &gateJSON)
 	if err != nil {
 		return nil, err
 	}
@@ -1359,6 +1375,16 @@ func (s *Service) loadTestRunView(ctx context.Context, id string) (*TestRunView,
 	// coarse verdict + fail counters — same mapping every read surface
 	// uses (model.PresentedVerdict, add-run-verdict-known-fails).
 	v.Verdict = model.PresentedVerdict(verdict.String, v.Counts.NewFails, v.Counts.KnownFails)
+	// Gate outcome (add-quality-gates): the stored snapshot; a downgraded
+	// run carries the rewritten coarse verdict, so the presented verdict
+	// above already reads failed — no re-derivation needed here.
+	if gateOutcome != "" {
+		if res := ParseGateResult(gateJSON); res != nil {
+			v.Gate = res
+		} else {
+			v.Gate = &GateResult{Outcome: gateOutcome, Rules: []GateRule{}}
+		}
+	}
 	return &v, nil
 }
 
@@ -1864,8 +1890,17 @@ func (s *Service) FinishTestRun(ctx context.Context, projectID, testRunID, finis
 			_ = tx.Rollback()
 			return nil, s.internalErr(err)
 		}
+		// Quality gates (add-quality-gates): same transaction as the
+		// snapshot — the outcome lands atomically with the verdict and
+		// rides the finished payload. No policy → nil gate, no block.
+		gate, gerr := EvaluateGatesAtFinish(ctx, tx, s.db.Rebind, projectID,
+			testRunID, counts, now, func(e events.Event) error { return s.emit(ctx, tx, e) })
+		if gerr != nil {
+			_ = tx.Rollback()
+			return nil, s.internalErr(gerr)
+		}
 		if err := s.emit(ctx, tx, events.New(events.TestRunFinished, projectID, testRunID,
-			FinishEventPayload(finishReason, counts))); err != nil {
+			FinishEventPayload(finishReason, counts, gate))); err != nil {
 			_ = tx.Rollback()
 			return nil, s.internalErr(err)
 		}

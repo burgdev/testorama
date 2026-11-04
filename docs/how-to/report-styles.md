@@ -141,3 +141,19 @@ design.
 - Traversal probes below the mount (incl. `%2e%2e`-escaped forms) are
   rejected with 400 before any style-dependent branch, exactly as
   before.
+
+## The data contract (Allure spec conformance)
+
+Every data file both styles serve is pinned against the OFFICIAL
+generator: a frozen corpus of real allure-pytest output plus a JUnit XML
+sample lives under `internal/reports/testdata/conformance/`, together
+with a reference report generated from that corpus by `allure@<vendored
+version> awesome` (`conformance/reference/`). The conformance tests
+(`internal/reports/conformance_test.go`) ingest the corpus and assert
+our synthesized files match the reference structurally — every
+difference must appear in the test's DOCUMENTED DEVIATION LIST (ids are
+our DB row ids, attachment links carry our blob hashes with a `missed`
+flag, the `testorama` block, synthesized history, and a few more). Run
+`TestConformanceAgainstReferenceReport` after any synthesis change; on a
+re-vendor, regenerate the reference with the matching CLI version
+(VENDORED.md step 2 records the fetch contract the same way).

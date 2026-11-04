@@ -200,7 +200,8 @@ func ValidProjectRole(role string) bool {
 func ProjectRoleScopes(role string) ([]string, bool) {
 	viewer := []string{"read:*"}
 	editor := append(append([]string{}, viewer...),
-		"defects:write", "triage:write", "mutes:write", "filters:write", "requirements:write", "dashboards:write")
+		"defects:write", "triage:write", "mutes:write", "filters:write", "requirements:write", "dashboards:write",
+		"comments:write") // case collaboration (add-case-collaboration): editor+ roles comment
 	maintainer := append(append([]string{}, editor...),
 		"project-settings:write", "imports:write", "tracker:write", "schedules:write")
 	switch role {

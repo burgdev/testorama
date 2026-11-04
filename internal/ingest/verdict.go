@@ -166,9 +166,11 @@ func RefreshVerdict(ctx context.Context, tx *sql.Tx, rebind func(string) string,
 
 // FinishEventPayload builds the testrun.finished event payload: reason
 // plus the snapshot verdict (presented vocabulary) + counters, so SSE
-// consumers get the finish-time facts with the transition itself.
-func FinishEventPayload(reason string, c model.Counts) map[string]any {
-	return map[string]any{
+// consumers get the finish-time facts with the transition itself. The
+// gate block (add-quality-gates) rides along when a policy evaluated in
+// the same transaction (nil = no policy; omitted, never null).
+func FinishEventPayload(reason string, c model.Counts, gate *GateResult) map[string]any {
+	payload := map[string]any{
 		"reason":  reason,
 		"verdict": model.PresentedVerdict(string(c.CoarseVerdict()), c.NewFails, c.KnownFails),
 		"counters": map[string]any{
@@ -177,4 +179,16 @@ func FinishEventPayload(reason string, c model.Counts) map[string]any {
 			"knownFails": c.KnownFails, "newFails": c.NewFails,
 		},
 	}
+	// A downgraded run (opt-in) presents failed in this payload: the
+	// coarse verdict was rewritten in the same transaction, so derive
+	// from the stored state, not the pre-gate counts.
+	if gate != nil {
+		g := *gate
+		if g.Downgrade && g.Outcome == GateOutcomeViolated &&
+			payload["verdict"] == string(model.VerdictPassed) && c.Fails() == 0 {
+			payload["verdict"] = string(model.VerdictFailed)
+		}
+		payload["gate"] = g
+	}
+	return payload
 }

@@ -165,6 +165,18 @@ semantics as the volume watcher's env file.
   `batch`, `tus`, `finish`, `exit`) for CI logging; every upload event
   carries its lane (`"via":"batch"` / `"via":"tus"`).
 
+**Output volume**: per-batch upload lines are pipeline debugging, not
+user-facing narration, so the default is quiet — on a terminal, ONE
+in-place status line tracks the uploads
+(`↷ uploading 34/45 · batch 3 · run total=14 verdict=failed`, redrawn in
+place), and on pipes/CI the batch lines are replaced by a single final
+`uploaded 45 files in 3 batches` summary next to the finish and exit
+lines. Warnings, errors, offline-queue notices and the finish + exit
+contract lines always print. Pass `--verbose` (or set
+`TESTORAMA_VERBOSE=1`) for today's full per-batch lines in both modes —
+the debugging mode. `--format json` is unaffected: its event stream is
+byte-stable.
+
 Batch tuning (`--debounce`, `--settle`, `--batch-files`, `--batch-wait`,
 `--poll`) and `--heartbeat` mirror `watch`.
 
