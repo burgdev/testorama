@@ -113,6 +113,15 @@ func (c *Client) Base() string { return c.base }
 // APIKey returns the configured bearer token ("" in auth mode none).
 func (c *Client) APIKey() string { return c.apiKey }
 
+// SetTransport swaps the HTTP transport (add-cli-verbosity: the CLI
+// debug lane wraps it with a logging RoundTripper; nil restores the
+// default). The client keeps its own timeout wrapper either way.
+func (c *Client) SetTransport(rt http.RoundTripper) {
+	if rt != nil {
+		c.hc.Transport = rt
+	}
+}
+
 // CallRaw performs one request and returns the response body bytes. The
 // --json flag paths pass these bytes through verbatim so machine output is
 // the API's own schema, never a re-encoding. body may be nil; a streaming

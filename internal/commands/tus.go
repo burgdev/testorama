@@ -174,11 +174,22 @@ func (t *tusLane) attemptBudget() int {
 // black-holed connection never trips the context). Body streaming stays
 // unbounded — the transport is per-LANE so connections persist across
 // the run's files. auth rides tusgo's ExtraHeaders.
-func (t *tusLane) client(ctx context.Context) *tusgo.Client {
+// transport builds the lane transport once and wraps it in
+// DebugTransport (review fix — the lane previously passed the bare
+// clone straight into the http.Client, bypassing the debug wrapping
+// newClient gives every other client: -vv/-vvv never saw tus traffic,
+// the one place wire debugging matters most — PATCH chains, offsets,
+// retries). The underlying *http.Transport persists on the lane so
+// connections survive across the run's files.
+func (t *tusLane) transport() http.RoundTripper {
 	if t.tr == nil {
 		t.tr = tusTransport()
 	}
-	hc := &http.Client{Transport: t.tr}
+	return DebugTransport{Base: t.tr}
+}
+
+func (t *tusLane) client(ctx context.Context) *tusgo.Client {
+	hc := &http.Client{Transport: t.transport()}
 	mount, err := url.Parse(strings.TrimRight(t.base, "/") +
 		"/api/v1/projects/" + url.PathEscape(t.project) +
 		"/testruns/" + url.PathEscape(t.testRunID) + "/attachments/upload")
@@ -222,7 +233,8 @@ func (t *tusLane) emit(rel string, offset, total int64, extra ...any) {
 	t.pg.event("tus", kv...)
 }
 
-// progressLine paints an in-place \r line on a TTY (text mode only).
+// progressLine paints an in-place \r line on a TTY (text mode only; the
+// text lane lives on stderr since add-cli-verbosity).
 func (t *tusLane) progressLine(rel string, offset, total int64) {
 	if !t.tty || t.pg == nil || t.pg.format == "json" {
 		return
@@ -231,10 +243,10 @@ func (t *tusLane) progressLine(rel string, offset, total int64) {
 	if total > 0 {
 		pct = float64(offset) / float64(total) * 100
 	}
-	fmt.Fprintf(t.pg.w, "\r%s: tus %s %s/%s (%.0f%%)", t.pg.prefix, path.Base(rel),
+	fmt.Fprintf(t.pg.textw(), "\r%s: tus %s %s/%s (%.0f%%)", t.pg.prefix, path.Base(rel),
 		humanBytes(offset), humanBytes(total), pct)
 	if offset >= total {
-		fmt.Fprint(t.pg.w, "\n")
+		fmt.Fprint(t.pg.textw(), "\n")
 	}
 }
 

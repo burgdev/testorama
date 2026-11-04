@@ -959,10 +959,13 @@ func TestE2ETestResultsAndDefectDetail(t *testing.T) {
 	if !strings.Contains(out, `"id":"`+rid+`"`) {
 		t.Fatalf("test results --json missing the row: %s", out)
 	}
-	// pinned form + the TTY render carries the report deep-link.
-	out = run(append([]string{"test", "results", rid, "--testrun", runID}, conn...)...)
-	if !strings.Contains(out, "/testruns/"+runID+"/report/") {
-		t.Fatalf("test results render missing report link:\n%s", out)
+	// pinned form + the TTY render carries the report deep-link. Since
+	// add-cli-verbosity the deep-link (a Meta line) prints on STDERR —
+	// data on stdout, narration on stderr — so the pin reads the error
+	// stream too.
+	_, errOut, _ := e2eRun(t, bin, append([]string{"test", "results", rid, "--testrun", runID}, conn...)...)
+	if !strings.Contains(errOut, "/testruns/"+runID+"/report/") {
+		t.Fatalf("test results render missing report link:\nstderr:\n%s", errOut)
 	}
 	// unknown id: clear error, exit 1 — exercised via e2eRun err above.
 	if _, _, err := e2eRun(t, bin, append([]string{"test", "results", "nope-nope", "--testrun", runID}, conn...)...); err == nil {

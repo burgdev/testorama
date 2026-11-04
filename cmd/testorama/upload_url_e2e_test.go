@@ -329,11 +329,12 @@ func TestE2EUploadURLNoRefUPAssigned(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ref-less upload: %v\nstdout:%s\nstderr:\n%s", err, stdout, stderr)
 	}
-	// The completion line with the assigned UP- ref and the reuse hint.
+	// The completion line with the assigned UP- ref and the reuse hint —
+	// a CONTRACT line: stderr since add-cli-verbosity (stdout stays data).
 	re := regexp.MustCompile(`Imported as ref (UP-[0-9a-f]{8}) — reuse --testrun-ref (UP-[0-9a-f]{8}) to add further imports to the same testrun\.`)
-	m := re.FindStringSubmatch(stdout)
+	m := re.FindStringSubmatch(stderr)
 	if m == nil {
-		t.Fatalf("stdout missing the completion line:\n%s\nstderr:\n%s", stdout, stderr)
+		t.Fatalf("stderr missing the completion line:\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
 	if m[1] != m[2] {
 		t.Fatalf("completion line refs disagree: %s vs %s", m[1], m[2])

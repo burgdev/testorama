@@ -56,6 +56,7 @@ func reconcileFlags(fs *pflag.FlagSet) *reconcileOpts {
 
 func reconcileCmd(args []string) error {
 	fs := pflag.NewFlagSet("admin reconcile", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	o := reconcileFlags(fs)
 	fs.Usage = commands.SubUsage(fs, "testorama admin reconcile [--repair] [--watch] [flags]",
 		"testorama admin reconcile --json",

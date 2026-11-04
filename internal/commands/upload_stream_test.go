@@ -157,14 +157,19 @@ func TestUploadURLStreamingBatches(t *testing.T) {
 	fs := &fakeStream{}
 	fs.install(t)
 
-	out := captureStdout(t, func() error {
+	out, errOut := captureOutput(t, func() error {
 		return Upload([]string{
 			"--api-url", f.srv.URL, "--project", "p1", "--testrun-ref", "ci#1",
 			"--format", "text", "--retries", "1", "http://src.test/report.zip",
 		})
 	})
-	if !strings.Contains(out, "testrun tr-1") {
-		t.Fatalf("stdout missing the outcome line:\n%s", out)
+	// Stream discipline (add-cli-verbosity): the outcome line is a
+	// CONTRACT line — stderr — and stdout stays clean for data.
+	if !strings.Contains(errOut, "testrun tr-1") {
+		t.Fatalf("stderr missing the outcome line:\n%s", errOut)
+	}
+	if strings.Contains(out, "testrun tr-1") {
+		t.Fatalf("outcome line leaked to stdout:\n%s", out)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -200,14 +205,17 @@ func TestUploadURLStreamingZeroBatchFinish(t *testing.T) {
 	}
 	t.Cleanup(func() { StreamURLSource = prev })
 
-	out := captureStdout(t, func() error {
+	out, errOut := captureOutput(t, func() error {
 		return Upload([]string{
 			"--api-url", f.srv.URL, "--project", "p1", "--testrun-ref", "ci#1",
 			"--format", "text", "--retries", "1", "http://src.test/report.zip",
 		})
 	})
-	if !strings.Contains(out, "finished") {
-		t.Fatalf("stdout missing the finished outcome:\n%s", out)
+	if !strings.Contains(errOut, "finished") {
+		t.Fatalf("stderr missing the finished outcome:\n%s", errOut)
+	}
+	if strings.Contains(out, "finished") {
+		t.Fatalf("outcome leaked to stdout:\n%s", out)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -322,6 +330,36 @@ func TestUploadURLThinRefusal(t *testing.T) {
 	if !strings.Contains(err.Error(), "full testorama binary") {
 		t.Fatalf("refusal does not point at the fat binary: %v", err)
 	}
+}
+
+// captureOutput runs fn with BOTH os.Stdout and os.Stderr swapped for
+// pipes and returns what each collected (stdout, stderr) — the stream
+// discipline pin since add-cli-verbosity: results/data on stdout,
+// narration and contract lines on stderr.
+func captureOutput(t *testing.T, fn func() error) (string, string) {
+	t.Helper()
+	oldOut, oldErr := os.Stdout, os.Stderr
+	ro, wo, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	re, we, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout, os.Stderr = wo, we
+	outCh, errCh := make(chan string), make(chan string)
+	go func() { raw, _ := io.ReadAll(ro); outCh <- string(raw) }()
+	go func() { raw, _ := io.ReadAll(re); errCh <- string(raw) }()
+	ferr := fn()
+	_ = wo.Close()
+	_ = we.Close()
+	os.Stdout, os.Stderr = oldOut, oldErr
+	out, errs := <-outCh, <-errCh
+	if ferr != nil {
+		t.Fatalf("Upload failed: %v\nstdout:\n%s\nstderr:\n%s", ferr, out, errs)
+	}
+	return out, errs
 }
 
 // captureStdout swaps os.Stdout for a pipe, runs fn, restores.

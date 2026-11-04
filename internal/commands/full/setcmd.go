@@ -213,8 +213,11 @@ type setProjectOpts struct {
 
 func setProjectFlags(fs *pflag.FlagSet) *setProjectOpts {
 	o := &setProjectOpts{}
-	fs.StringVarP(&o.quota, "quota", "q", "",
-		"per-project storage quota, binary units — 10gb = 10 GiB (also gib/gi, mb/mib/mi, kb, tb or plain bytes; 'off' removes the ceiling)")
+	// --quota is long-form-only since add-cli-verbosity: -q belongs to
+	// the global quiet flag on every command (one grammar).
+	fs.StringVar(&o.quota, "quota",
+		"", "per-project storage quota, binary units — 10gb = 10 GiB (also gib/gi, mb/mib/mi, kb, tb or plain bytes; 'off' removes the ceiling)")
+	commands.RegisterVerbosityFlags(fs)
 	fs.IntVar(&o.retentionDays, "retention-days", 0, "per-project retention override in days (positive; 0 clears the override back to unset)")
 	fs.BoolVar(&o.force, "force", false,
 		"normalize a project YAML that carries fields the loader does not know: they are DROPPED from the rewritten file")

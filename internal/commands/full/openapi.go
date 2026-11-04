@@ -15,6 +15,7 @@ import (
 // redirects it into api/openapi-v1.json.
 func openapiCmd(args []string) error {
 	fs := pflag.NewFlagSet("admin openapi", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	fs.Usage = commands.SubUsage(fs, "testorama admin openapi [flags]",
 		"testorama admin openapi > openapi-v1.json")
 	if commands.WantsHelp(args) {

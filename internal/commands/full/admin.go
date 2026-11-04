@@ -69,6 +69,7 @@ func jobRunFlags(fs *pflag.FlagSet) *jobRunOpts {
 // jobRunCmd is the pflag-based `admin job run <name>`.
 func jobRunCmd(args []string) error {
 	fs := pflag.NewFlagSet("testo admin job run", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	o := jobRunFlags(fs)
 	args = commands.ReorderPositionals(fs, args)
 	fs.Usage = commands.SubUsage(fs, "testorama admin job run <name> [--dry-run] [flags]",

@@ -70,6 +70,7 @@ type patWire struct {
 // Login is the runner for `testo login`.
 func Login(args []string) error {
 	fs := pflag.NewFlagSet("testo login", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"),
 		"server base URL (env TESTORAMA_API_URL; when unset you are prompted)")
 	patName := fs.String("pat", "",
@@ -334,6 +335,7 @@ func promptPassword() (string, error) {
 // Logout is the runner for `testo logout`.
 func Logout(args []string) error {
 	fs := pflag.NewFlagSet("testo logout", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	fs.Usage = commands.SubUsage(fs, "testo logout", "testo logout")
 	if commands.WantsHelp(args) {
 		fs.Usage()
@@ -386,6 +388,7 @@ func runLogout(out io.Writer) error {
 // Whoami is the runner for `testo whoami`.
 func Whoami(args []string) error {
 	fs := pflag.NewFlagSet("testo whoami", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"),
 		"server base URL (env TESTORAMA_API_URL; falls back to the stored login)")
 	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),

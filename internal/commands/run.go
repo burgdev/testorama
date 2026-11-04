@@ -57,8 +57,6 @@ func Run(args []string) error {
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	live := fs.Bool("live", true, "upload batches while the command runs (default on; off = one tail batch at the end)")
 	format := fs.String("format", "text", "progress output: text | json (machine-readable, one object per line)")
-	verbose := fs.Bool("verbose", envTruthy("TESTORAMA_VERBOSE"),
-		"full per-batch upload narration (default: one status line on a TTY, a summary line on pipes; env TESTORAMA_VERBOSE=1)")
 	debounce := fs.Duration("debounce", 500*time.Millisecond, "quiet window before a batch flushes")
 	settle := fs.Duration("settle", 300*time.Millisecond, "per-file stability window (half-written tolerance)")
 	batchFiles := fs.Int("batch-files", 50, "max files per upload batch")
@@ -70,6 +68,11 @@ func Run(args []string) error {
 		"window after a forwarded signal before the command is SIGKILLed (the tail flush + finish have their own 2min budget)")
 	tusThreshold := fs.String("tus-threshold", FirstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
+	// The global grammar owns verbosity (add-cli-verbosity): -q/-v[vv]/
+	// --log-level, inherited from the root and also accepted here; the
+	// run command's legacy --verbose IS the global -v (one grammar, no
+	// per-command escape hatch). TESTORAMA_VERBOSE rides the env layer.
+	RegisterVerbosityFlags(fs)
 	// The `--` terminator is the child-argv contract: everything after it
 	// is opaque. ReorderPositionals preserves the token (pflag stops flag
 	// parsing at it); additionally disabling interspersed parsing once a
@@ -117,7 +120,8 @@ func Run(args []string) error {
 	// [cli] in the discovered testorama.toml (either spelling) is the
 	// team-shared baseline; flags (whose defaults already carry the env
 	// fallbacks) always win. The child never waits on any of this.
-	pg := &progress{format: *format, w: os.Stdout, prefix: "testorama run", verbose: *verbose}
+	level := ResolveVerbosity()
+	pg := &progress{format: *format, w: os.Stdout, tw: os.Stderr, level: level, prefix: "testorama run"}
 	warnf := func(format string, a ...any) {
 		fmt.Fprintf(os.Stderr, "testorama run: "+format+"\n", a...)
 	}
@@ -178,7 +182,7 @@ func Run(args []string) error {
 		}
 	}
 
-	ui := cli.New(os.Stdout)
+	ui := cli.NewNarrated(os.Stdout, os.Stderr, level)
 	if *format == "text" {
 		ui.Header("testorama run", strings.Join(cmdArgs, " "))
 		if autodiscover {
@@ -211,12 +215,13 @@ func Run(args []string) error {
 		changed: map[string]time.Time{}, pendingSet: map[string]bool{},
 	}
 	// Text mode's default narration is the one-line status renderer
-	// (runstatus.go); --verbose keeps today's per-batch lines, and json
-	// never sets it (the machine lane is byte-stable). end() is the error-
-	// path broom: on the happy path the finish event already resolved the
-	// line and end() no-ops (os.Exit at the tail skips defers).
-	if *format == "text" && !*verbose {
-		pg.status = newUploadStatus(os.Stdout, "testorama run", func() (seen, uploaded int) {
+	// (runstatus.go); -v and up keep today's per-batch lines, quiet hides
+	// the status line entirely, and json never sets it (the machine lane
+	// is byte-stable). end() is the error-path broom: on the happy path
+	// the finish event already resolved the line and end() no-ops
+	// (os.Exit at the tail skips defers).
+	if *format == "text" && level == cli.LevelInfo {
+		pg.status = newUploadStatus(os.Stderr, "testorama run", func() (seen, uploaded int) {
 			return len(a.last), len(a.uploaded)
 		})
 		defer pg.status.end()
@@ -412,7 +417,9 @@ waitLoop:
 	pg.event("exit", "exitCode", exitCode, "signaled", signaled, "signal", sigNum,
 		"durationMs", duration.Milliseconds())
 	if *format == "text" {
-		ui.Line("exit code %s after %s", ui.Bold(strconv.Itoa(exitCode)), duration)
+		// The exit contract line: prints at EVERY level (quiet keeps it —
+		// it is the contract), on stderr so the child's stdout stays clean.
+		ui.Contract("exit code %s after %s", ui.Bold(strconv.Itoa(exitCode)), duration)
 	}
 	if exitCode != 0 {
 		// The command's own code propagates: CI gates on the suite, not on

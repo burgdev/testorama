@@ -151,10 +151,14 @@ func TestThinHelpAndVersion(t *testing.T) {
 	if strings.TrimSpace(out) != strings.TrimSpace(fatOut) {
 		t.Fatalf("version drift: thin %q fat %q", out, fatOut)
 	}
-	for _, a := range []string{"--version", "-v"} {
-		if out2, _, code := run(t, bin, a); code != 0 || strings.TrimSpace(out2) != strings.TrimSpace(out) {
-			t.Fatalf("%s: exit %d out %q", a, code, out2)
-		}
+	// --version keeps printing the version; -v belongs to the verbosity
+	// ladder since add-cli-verbosity — a bare -v is a flag with no
+	// command: usage error (exit 2), never the version output.
+	if out2, _, code := run(t, bin, "--version"); code != 0 || strings.TrimSpace(out2) != strings.TrimSpace(out) {
+		t.Fatalf("--version: exit %d out %q", code, out2)
+	}
+	if out2, _, code := run(t, bin, "-v"); code != 2 || strings.TrimSpace(out2) == strings.TrimSpace(out) {
+		t.Fatalf("-v is verbosity now: exit %d out %q (want usage 2, not the version)", code, out2)
 	}
 }
 

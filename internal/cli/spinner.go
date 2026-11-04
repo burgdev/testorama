@@ -23,18 +23,32 @@ type Spinner struct {
 }
 
 // Spinner starts an animated label on styled output; on plain output it
-// returns the no-op (Stop still prints final).
+// returns the no-op (Stop still prints final). Info-class narration
+// (add-cli-verbosity): quiet suppresses animation and Stop's final
+// line — use StopFail for failures, which print at every level. The
+// animation and final line render on the UI's narration writer
+// (stderr in production) so pipes keep stdout clean.
 func (u *UI) Spinner(label string) *Spinner {
 	s := &Spinner{ui: u, done: make(chan struct{})}
-	if u.styled {
-		go u.sb.spinnerLoop(u.w, label, s.done, &s.stopMu)
+	if u.styled && u.level >= LevelInfo {
+		go u.sb.spinnerLoop(u.logw, label, s.done, &s.stopMu)
 	}
 	return s
 }
 
 // Stop finalizes the spinner: the animated line is overwritten by final.
-// Safe to call more than once.
+// Safe to call more than once. Hidden below info (quiet).
 func (s *Spinner) Stop(final string) {
+	s.finish(final, false)
+}
+
+// StopFail finalizes the spinner with a FAILURE — error-class: prints
+// at every level so a failed operation is never swallowed by -q.
+func (s *Spinner) StopFail(final string) {
+	s.finish(final, true)
+}
+
+func (s *Spinner) finish(final string, always bool) {
 	if s == nil {
 		return
 	}
@@ -42,13 +56,16 @@ func (s *Spinner) Stop(final string) {
 		if s.done != nil {
 			close(s.done)
 		}
+		if !always && s.ui.level < LevelInfo {
+			return // quiet: the narration lane is closed
+		}
 		if s.ui.styled {
 			s.stopMu.Lock()
 			// overwrite the animation line, then newline
-			fmt.Fprintf(s.ui.w, "\r\033[K%s\n", final)
+			fmt.Fprintf(s.ui.logw, "\r\033[K%s\n", final)
 			s.stopMu.Unlock()
 		} else {
-			s.ui.Line("%s", final)
+			fmt.Fprintf(s.ui.logw, "%s\n", final)
 		}
 		// give the goroutine a beat to observe done before the caller
 		// potentially exits the process

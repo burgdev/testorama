@@ -172,7 +172,7 @@ in-place status line tracks the uploads
 place), and on pipes/CI the batch lines are replaced by a single final
 `uploaded 45 files in 3 batches` summary next to the finish and exit
 lines. Warnings, errors, offline-queue notices and the finish + exit
-contract lines always print. Pass `--verbose` (or set
+contract lines always print. Pass `-v` / `--verbose` (or set
 `TESTORAMA_VERBOSE=1`) for today's full per-batch lines in both modes —
 the debugging mode. `--format json` is unaffected: its event stream is
 byte-stable.
@@ -318,6 +318,8 @@ API:
 | `-c` | `--category` | `defect list` |
 | `-e` | `--effective` | `config export` |
 | `-1` | `--once` | `watch` |
+| `-q` | `--quiet` | **every command** (global) |
+| `-v` | `--verbose` (repeatable: `-v`, `-vv`, `-vvv`) | **every command** (global) |
 
 `--name=value` works everywhere, `--` is preserved verbatim (`testo run --
 <command…>` depends on it), and exit codes + `--json` behavior are
@@ -336,14 +338,51 @@ unchanged from the flat-flag era.
   unknown group subcommand prints the group help, exit 2). `testo run`
   instead exits with the wrapped command's code.
 
+## Verbosity and log levels — one grammar, every command
+
+Every command accepts the same three verbosity flags, before or after
+the subcommand (`testorama -q test runs list` and
+`testorama test runs list -q` are the same word):
+
+| Flag | Meaning |
+| --- | --- |
+| `-q` / `--quiet` | warnings + errors only — the narration (headers, status lines, per-batch chatter) goes silent; **results still print** and `testo run`'s finish + exit contract lines stay (they are the contract) |
+| `-v` / `--verbose` | the detail ladder, repeatable: `-v` per-batch upload lines + journal detail, `-vv` request/response summaries + retry decisions, `-vvv` wire payloads (truncated at 4 KB) |
+| `--log-level NAME` | the explicit form: `error` \| `warn` \| `info` \| `verbose` \| `debug` \| `trace` |
+
+Default (no flags, no env): `info` — today's output. Precedence when
+several spellings collide:
+
+```
+--log-level  >  -v count  >  -q  >  TESTORAMA_LOG_LEVEL  >  TESTORAMA_VERBOSE  >  info
+```
+
+`TESTORAMA_VERBOSE` is a count (`2` = `-vv`; the truthy spellings `1`/
+`true`/`yes` = `-v`) — the run command's old boolean env keeps working.
+The run command's legacy `--verbose` flag **is** the global `-v` — one
+grammar, no per-command escape hatch. `testo run -- pytest -v` still
+hands `-v` to pytest: everything after `--` is the wrapped command's
+argv, never ours to parse.
+
+**Streams**: narration and log lines go to **stderr**; results (tables,
+detail lines) and `--json` documents stay on **stdout** — pipes stay
+clean, `testo run -- cmd | jq` never sees testo chatter. The one-line
+TTY status line follows the level: quiet hides it entirely, `-v`
+replaces it with the full per-batch lines. `testo set project --quota`
+lost its `-q` shorthand to this grammar — spell the quota flag long
+(`set project acme --quota 10gb`), `-q` is quiet everywhere.
+
 ## Server-side logging knobs (serve and friends)
 
-The server and one-shot commands log through one central slog setup:
+The server and one-shot commands log through one central slog setup,
+and the verbosity flags above drive it too — `testorama serve -v` flips
+the server to verbose after parse (verbose shares slog's `info` rung;
+`-vv` and `-vvv` map to slog `debug`):
 
 | Env | Values | Default |
 | --- | --- | --- |
 | `TESTORAMA_LOG_FORMAT` | `auto` \| `pretty` \| `json` | `auto` (pretty on a TTY, json otherwise) |
-| `TESTORAMA_LOG_LEVEL` | `debug` \| `info` \| `warn` \| `error` | `info` |
+| `TESTORAMA_LOG_LEVEL` | `error` \| `warn` \| `info` \| `verbose` \| `debug` \| `trace` | `info` |
 
 `pretty` colors levels with the same status palette as the CLI
 (passed=green, warn=amber, error=red) and honors `NO_COLOR`/`TERM=dumb`.

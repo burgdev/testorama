@@ -57,6 +57,8 @@ func Upload(args []string) error {
 	timeout := fs.Duration("timeout", 5*time.Minute, "per-attempt HTTP timeout")
 	tusThreshold := fs.String("tus-threshold", FirstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
+	// Global verbosity grammar (add-cli-verbosity): -q/-v[vv]/--log-level.
+	RegisterVerbosityFlags(fs)
 	// URL-source flags (add-remote-import): the positional URL form.
 	// NOTE --format is already the OUTPUT format, so the import format is
 	// --import-format (spec naming kept distinct on purpose).
@@ -320,7 +322,7 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 		path += "?" + enc
 	}
 
-	ui := cli.New(os.Stdout)
+	ui := cli.NewNarrated(os.Stdout, os.Stderr, ResolveVerbosity())
 	var spin *cli.Spinner
 	if format != "json" {
 		// The long-op spinner the design promised (task 2.1): zipping +
@@ -340,7 +342,7 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 	})
 	if format != "json" {
 		if err != nil {
-			spin.Stop("upload failed: " + err.Error())
+			spin.StopFail("upload failed: " + err.Error())
 		} else {
 			spin.Stop("uploaded batch " + res.BatchID)
 		}
@@ -365,17 +367,20 @@ func publishBatchLane(ctx context.Context, cl *client, root, proj, ref, title, r
 
 // printUploadOutcome renders the final counters line(s) (TTY-colored
 // via cli, plain when piped — CI greps stay stable). Shared by the
-// batch lane and the streaming URL lane.
+// batch lane and the streaming URL lane. Stream discipline
+// (add-cli-verbosity): the testrun outcome line is the invocation's
+// CONTRACT — stderr, printed at every level — while the per-batch line
+// is verbose-class narration; json stays on stdout, untouched.
 func printUploadOutcome(res batchResult) {
-	ui := cli.New(os.Stdout)
+	ui := cli.NewNarrated(os.Stdout, os.Stderr, ResolveVerbosity())
 	if ui.Styled() {
-		fmt.Printf("testrun %s (%s) %s/%s — %s\n", ui.Dim(res.TestRunID), res.ExternalRef,
+		ui.Contract("testrun %s (%s) %s/%s — %s", ui.Dim(res.TestRunID), res.ExternalRef,
 			ui.Status(res.Lifecycle), ui.Status(res.Verdict), ui.CountsLine(CliCounts(res.Counts)))
-		fmt.Printf("batch %s: %s\n", ui.Dim(res.BatchID), ui.CountsLine(CliCounts(res.Counts)))
+		ui.Note(cli.LevelVerbose, "batch %s: %s", ui.Dim(res.BatchID), ui.CountsLine(CliCounts(res.Counts)))
 	} else {
-		fmt.Printf("testrun %s (%s) %s/%s — %s\n", res.TestRunID, res.ExternalRef,
+		ui.Contract("testrun %s (%s) %s/%s — %s", res.TestRunID, res.ExternalRef,
 			res.Lifecycle, res.Verdict, res.Counts)
-		fmt.Printf("batch %s: %s\n", res.BatchID, res.Counts)
+		ui.Note(cli.LevelVerbose, "batch %s: %s", res.BatchID, res.Counts)
 	}
 }
 
@@ -783,23 +788,24 @@ func printServerImportOutcome(ctx context.Context, cl *client, a serverImportArg
 		_ = json.NewEncoder(os.Stdout).Encode(out)
 		return nil
 	}
-	ui := cli.New(os.Stdout)
+	ui := cli.NewNarrated(os.Stdout, os.Stderr, ResolveVerbosity())
 	lifecycle, verdict := out.Lifecycle, FirstNonEmpty(out.Verdict, "unknown")
 	countLine := fmt.Sprintf("imported %d, deduped %d, quarantined %d",
 		out.Counts["imported"], out.Counts["deduped"], out.Counts["quarantined"])
 	if ui.Styled() {
-		fmt.Printf("testrun %s (%s) %s/%s — %s\n", ui.Dim(out.TestRunID), out.Ref,
+		ui.Contract("testrun %s (%s) %s/%s — %s", ui.Dim(out.TestRunID), out.Ref,
 			ui.Status(lifecycle), ui.Status(verdict), countLine)
 	} else {
-		fmt.Printf("testrun %s (%s) %s/%s — %s\n", out.TestRunID, out.Ref, lifecycle, verdict, countLine)
+		ui.Contract("testrun %s (%s) %s/%s — %s", out.TestRunID, out.Ref, lifecycle, verdict, countLine)
 	}
 	if out.Ref != "" {
 		// The returned-ref contract: tell the caller the identity the
-		// import converged on and how to reuse it.
-		fmt.Printf("Imported as ref %s — reuse --testrun-ref %s to add further imports to the same testrun.\n",
+		// import converged on and how to reuse it. A contract line: any
+		// level, stderr (add-cli-verbosity).
+		ui.Contract("Imported as ref %s — reuse --testrun-ref %s to add further imports to the same testrun.",
 			out.Ref, out.Ref)
 	} else {
-		fmt.Printf("Imported as testrun %s — pass --testrun-ref with its external ref to add further imports to the same testrun.\n", out.TestRunID)
+		ui.Contract("Imported as testrun %s — pass --testrun-ref with its external ref to add further imports to the same testrun.", out.TestRunID)
 	}
 	return nil
 }
@@ -1119,15 +1125,15 @@ func partitionByThreshold(root string, threshold int64) (big, small []string, er
 // upload/finish failure, 2 server-unreachable).
 func publishTUS(ctx context.Context, cl *client, root, project, ref, title, reportURL,
 	format string, retries int, big, small []string, envProps map[string]string) error {
-	ui := cli.New(os.Stdout)
-	pg := &progress{format: format, w: os.Stdout, prefix: "testorama upload"}
+	ui := cli.NewNarrated(os.Stdout, os.Stderr, ResolveVerbosity())
+	pg := &progress{format: format, w: os.Stdout, tw: os.Stderr, level: ResolveVerbosity(), prefix: "testorama upload"}
 	var spin *cli.Spinner
 	if format != "json" {
 		spin = ui.Spinner("uploading " + root + " (tus lane)")
 	}
 	fail := func(stage string, err error) error {
 		if format != "json" {
-			spin.Stop("upload failed: " + err.Error())
+			spin.StopFail("upload failed: " + err.Error())
 		}
 		var ae *apiError
 		if errors.As(err, &ae) {
@@ -1154,7 +1160,7 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 	}
 	lane := &tusLane{
 		base: cl.Base(), apiKey: cl.APIKey(), project: project, testRunID: lv.ID,
-		pg: pg, journal: jr, tty: format != "json" && cliTTY(os.Stdout),
+		pg: pg, journal: jr, tty: format != "json" && pg.verbose() && cliTTY(os.Stdout),
 		retries: retries, // --retries governs the tus attempt budget too (review fix)
 	}
 
@@ -1268,17 +1274,17 @@ func publishTUS(ctx context.Context, cl *client, root, project, ref, title, repo
 		return nil
 	}
 	if ui.Styled() {
-		fmt.Printf("testrun %s (%s) %s/%s — %s\n", ui.Dim(out.TestRunID), out.ExternalRef,
+		ui.Contract("testrun %s (%s) %s/%s — %s", ui.Dim(out.TestRunID), out.ExternalRef,
 			ui.Status(out.Lifecycle), ui.Status(out.Verdict), ui.CountsLine(CliCounts(out.Counts)))
 	} else {
-		fmt.Printf("testrun %s (%s) %s/%s — %s\n", out.TestRunID, out.ExternalRef,
+		ui.Contract("testrun %s (%s) %s/%s — %s", out.TestRunID, out.ExternalRef,
 			out.Lifecycle, out.Verdict, out.Counts)
 	}
 	if haveBatch {
 		if ui.Styled() {
-			fmt.Printf("batch %s: %s\n", ui.Dim(out.BatchID), ui.CountsLine(CliCounts(out.Counts)))
+			ui.Note(cli.LevelVerbose, "batch %s: %s", ui.Dim(out.BatchID), ui.CountsLine(CliCounts(out.Counts)))
 		} else {
-			fmt.Printf("batch %s: %s\n", out.BatchID, out.Counts)
+			ui.Note(cli.LevelVerbose, "batch %s: %s", out.BatchID, out.Counts)
 		}
 	}
 	return nil

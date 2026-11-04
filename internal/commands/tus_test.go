@@ -69,6 +69,31 @@ func TestTusThresholdFromFlag(t *testing.T) {
 	}
 }
 
+// TestTusLaneTransportRidesDebugTransport (review fix): the tus lane
+// cloned http.DefaultTransport and passed it straight into its http.Client,
+// bypassing the debug wrapping every other client gets — -vv/-vvv never
+// saw tus upload traffic. The lane's round tripper must BE a
+// DebugTransport wrapping the lane's deadline transport (and the
+// underlying *http.Transport persists on the lane for connection reuse).
+func TestTusLaneTransportRidesDebugTransport(t *testing.T) {
+	l := &tusLane{}
+	tr := l.transport()
+	dt, ok := tr.(DebugTransport)
+	if !ok {
+		t.Fatalf("tus lane transport = %T, want commands.DebugTransport (the debug lane must ride the upload wire)", tr)
+	}
+	if l.tr == nil {
+		t.Fatal("transport() must build and keep the lane transport (connections persist across the run's files)")
+	}
+	if inner, ok := dt.Base.(*http.Transport); !ok || inner == http.DefaultTransport {
+		t.Fatalf("DebugTransport.Base = %T — must wrap the lane's deadline transport, not the bare default", dt.Base)
+	}
+	// Idempotent: a second ask reuses the same lane transport.
+	if dt2 := l.transport(); dt2.(DebugTransport).Base != http.RoundTripper(l.tr) {
+		t.Fatal("transport() rebuilt the lane transport — connection reuse broken")
+	}
+}
+
 func TestScanResultRefs(t *testing.T) {
 	dir := t.TempDir()
 	video := filepath.Join(dir, "video-1-attachment.mp4")

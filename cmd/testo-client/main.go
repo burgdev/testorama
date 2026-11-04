@@ -41,6 +41,15 @@ func main() {
 		fmt.Fprintf(os.Stderr, "testo-client: %v\n", err)
 		os.Exit(1)
 	}
+	// Global verbosity grammar (add-cli-verbosity): -q/-v/-vv/-vvv/
+	// --log-level before the subcommand — same accumulator, same laws as
+	// the fat main (-- and everything after is the wrapped command's).
+	args, verr := commands.SplitVerbosityFlags(args)
+	if verr != nil {
+		fmt.Fprintf(os.Stderr, "testo-client: %v\n\n", verr)
+		usage()
+		os.Exit(2)
+	}
 	if len(args) == 0 {
 		usage()
 		os.Exit(2)
@@ -58,7 +67,7 @@ func main() {
 		err = commands.Watch(args[1:])
 	case "upload":
 		err = commands.Upload(args[1:])
-	case "version", "--version", "-v":
+	case "version", "--version": // -v belongs to the verbosity ladder (add-cli-verbosity)
 		fmt.Println(version.String())
 	case "help", "-h", "--help":
 		usage()
@@ -113,6 +122,10 @@ func usageText() string {
 usage:
   testo-client [--config FILE] <command> [flags]
   testo-client <command> -h                 full flags + examples
+
+global flags (every command): -q quiet · -v/-vv/-vvv detail ladder ·
+  --log-level error|warn|info|verbose|debug|trace — env TESTORAMA_LOG_LEVEL /
+  TESTORAMA_VERBOSE; log lines go to stderr, data and --json stay on stdout
 
 section ci — wrap a test command
   run [--testrun-ref REF] -- <command...>   create a test run, upload live while the command runs,

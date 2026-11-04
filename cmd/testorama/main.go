@@ -45,6 +45,16 @@ func main() {
 		fmt.Fprintf(os.Stderr, "testorama: %v\n", err)
 		os.Exit(1)
 	}
+	// Global verbosity grammar (add-cli-verbosity): -q / -v / -vv / -vvv /
+	// --log-level before the subcommand feed the same accumulator the
+	// commands' own flag sets use; everything from a `--` terminator on is
+	// the wrapped command's argv, never ours to strip.
+	args, verr := commands.SplitVerbosityFlags(args)
+	if verr != nil {
+		fmt.Fprintf(os.Stderr, "testorama: %v\n\n", verr)
+		usage()
+		os.Exit(2)
+	}
 	if len(args) == 0 {
 		usage()
 		os.Exit(2)
@@ -91,7 +101,7 @@ func main() {
 		err = full.Init(args[1:])
 	case "admin":
 		err = full.AdminGroup(args[1:])
-	case "version", "--version", "-v":
+	case "version", "--version": // -v belongs to the verbosity ladder (add-cli-verbosity)
 		fmt.Println(version.String())
 	case "help", "-h", "--help":
 		if len(args) > 1 {
@@ -188,6 +198,11 @@ func usageText() string {
 usage:
   testorama [--config FILE] <command> [flags]
   testorama <group> -h                  full flags + examples for one group
+
+global flags (every command): -q quiet · -v/-vv/-vvv detail ladder ·
+  --log-level error|warn|info|verbose|debug|trace — env TESTORAMA_LOG_LEVEL /
+  TESTORAMA_VERBOSE; precedence --log-level > -v count > -q > env; log lines go
+  to stderr, data and --json stay on stdout (docs/how-to/cli.md)
 
 section ci — wrap a test command
   run [--testrun-ref REF] -- <command...>   create a test run, upload live while the command runs,

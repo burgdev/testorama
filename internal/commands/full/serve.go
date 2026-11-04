@@ -37,6 +37,7 @@ import (
 
 func Serve(args []string) error {
 	fs := pflag.NewFlagSet("Serve", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs) // -v re-levels slog live (verbosity.go)
 	addr := fs.String("addr", "", "listen address (overrides TESTORAMA_ADDR)")
 	insecure := fs.Bool("insecure", false,
 		"allow auth=none on non-loopback binds (intranet/proxy-fronted; you own the consequences)")

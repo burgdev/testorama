@@ -25,6 +25,7 @@ import (
 // TUI is the runner for `testorama tui`.
 func TUI(args []string) error {
 	fs := pflag.NewFlagSet("tui", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"),
 		"server base URL (env TESTORAMA_API_URL)")
 	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"),

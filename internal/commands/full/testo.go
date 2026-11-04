@@ -87,7 +87,11 @@ func testoCommon(fs *pflag.FlagSet, env *testoEnv) *cli.UI {
 		"API key (env TESTORAMA_API_KEY); unset for auth mode none")
 	fs.DurationVar(&env.timeout, "timeout", 30*time.Second, "per-request HTTP timeout")
 	fs.BoolVarP(&env.jsonOut, "json", "j", false, "machine output: the API's own JSON, verbatim")
-	env.ui = cli.New(os.Stdout)
+	// Every testo family member also accepts the global verbosity
+	// grammar (add-cli-verbosity) — flags after the subcommand parse
+	// through the same accumulator the root segment feeds.
+	commands.RegisterVerbosityFlags(fs)
+	env.ui = commands.NewUI(os.Stdout)
 	return env.ui
 }
 

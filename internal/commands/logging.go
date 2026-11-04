@@ -27,13 +27,16 @@ import (
 
 // setupLogging installs slog.Default from the environment and returns the
 // effective handler name ("pretty" | "json") for tests and startup lines.
+// The LEVEL comes from the shared verbosity ladder (add-cli-verbosity):
+// flags + env resolve once (ResolveVerbosity) into the shared slogLevel
+// LevelVar the handler reads, so command-level -v re-levels the server
+// logs too (see verbosity.go).
 func SetupLogging(w io.Writer) string {
 	format := strings.ToLower(os.Getenv("TESTORAMA_LOG_FORMAT"))
 	if format == "" {
 		format = "auto"
 	}
-	level := parseLogLevel(os.Getenv("TESTORAMA_LOG_LEVEL"))
-
+	applySlogLevel(ResolveVerbosity())
 	ui := cli.New(w)
 	switch format {
 	case "json":
@@ -55,9 +58,9 @@ func SetupLogging(w io.Writer) string {
 
 	var h slog.Handler
 	if format == "json" {
-		h = slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})
+		h = slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slogLevel})
 	} else {
-		h = prettyHandler(w, level, ui)
+		h = prettyHandler(w, ui)
 	}
 	slog.SetDefault(slog.New(h))
 	return format
@@ -80,9 +83,9 @@ func parseLogLevel(s string) slog.Level {
 // prettyHandler is a TextHandler with colored levels (and dimmed keys) on
 // styled output; plain text otherwise — same fields, same order, so a
 // forced-pretty run in CI still parses like the default.
-func prettyHandler(w io.Writer, level slog.Level, ui *cli.UI) slog.Handler {
+func prettyHandler(w io.Writer, ui *cli.UI) slog.Handler {
 	return slog.NewTextHandler(w, &slog.HandlerOptions{
-		Level: level,
+		Level: slogLevel,
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
 			if len(groups) > 0 {
 				return a

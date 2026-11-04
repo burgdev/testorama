@@ -54,6 +54,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"github.com/spf13/pflag"
 
+	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/config/cfgfile"
 )
 
@@ -79,6 +80,7 @@ func Watch(args []string) error {
 	timeout := fs.Duration("timeout", 60*time.Second, "per-request HTTP timeout")
 	tusThreshold := fs.String("tus-threshold", FirstNonEmpty(os.Getenv("TESTORAMA_TUS_THRESHOLD"), tusDefaultThreshold),
 		"files above this size upload via resumable tus instead of the batch POST (e.g. 10MB; 0 = never, env TESTORAMA_TUS_THRESHOLD)")
+	RegisterVerbosityFlags(fs)
 	fs.Usage = SubUsage(fs, "testorama watch --api-url URL --project P --testrun-ref REF [--results-dir DIR] [flags]",
 		"testorama watch --api-url http://testorama:8080 --project acme --testrun-ref ci#42 --results-dir allure-results",
 		"(CI tip: `testo run -- <cmd>` wraps this lane around your command)")
@@ -144,7 +146,7 @@ func Watch(args []string) error {
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return fmt.Errorf("watch: results dir %s is not a directory", root)
 	}
-	pg := &progress{format: *format, w: os.Stdout, prefix: "testorama watch"}
+	pg := &progress{format: *format, w: os.Stdout, tw: os.Stderr, level: ResolveVerbosity(), prefix: "testorama watch"}
 	pg.event("project", "project", proj, "source", projSource)
 	// API key precedence (add-cli-login): flag > env > [cli] > the
 	// stored login — and a stored token only rides to its own server.
@@ -206,6 +208,9 @@ func Retry(ctx context.Context, attempts int, baseDelay time.Duration, fn func()
 	delay := baseDelay
 	for attempt := 0; attempt < attempts; attempt++ {
 		if attempt > 0 {
+			// -vv (add-cli-verbosity): retry decisions are debug-class — a
+			// silent backoff is invisible in CI exactly when it matters.
+			Debugf("retry attempt %d/%d in %s: %v", attempt+1, attempts, delay, err)
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -331,8 +336,8 @@ func (a *agent) prepare(ctx context.Context) error {
 			testRunID: lv.ID, pg: a.pg, journal: a.journal,
 			// The run lane's status line owns the TTY when it is active
 			// (runstatus.go): two \r renderers would overwrite each other.
-			// Verbose keeps the byte-level tus line of today.
-			tty: a.pg.format != "json" && (a.pg.verbose || a.pg.status == nil) && cliTTY(os.Stdout),
+			// The byte-level tus \r line is verbose-class detail (-v+).
+			tty: a.pg.format != "json" && a.pg.verbose() && cliTTY(os.Stdout),
 		}
 	}
 	return nil
@@ -951,17 +956,67 @@ func zipFiles(root string, rels []string) (data []byte, zipped []string, err err
 
 // progress prints agent events as text lines or JSON lines (--format json).
 // prefix names the lane ("testorama watch" / "testorama run").
+//
+// Verbosity (add-cli-verbosity): the JSON lane (w, stdout) is the machine
+// contract — byte-stable, never level-gated. The TEXT lane renders on tw
+// (stderr in production; nil = w, the pre-existing single-writer behavior
+// tests rely on) and filters through the level ladder: per-batch/tus/
+// heartbeat detail needs -v, byte-level tus internals -vv, while warn/
+// error lines and the finish + exit CONTRACT lines always print.
 type progress struct {
 	format    string
 	prefix    string
 	w         io.Writer
+	tw        io.Writer // text lane; nil = w
+	level     cli.Level
 	testRunID string
-	// verbose (--verbose / TESTORAMA_VERBOSE=1): today's full per-batch
-	// narration in both text modes.
-	verbose bool
-	// status, when set (testo run, text, non-verbose), reroutes the batch
-	// narration through the one-line status renderer — see runstatus.go.
+	// status, when set (testo run at the default info level), reroutes
+	// the batch narration through the one-line status renderer — see
+	// runstatus.go.
 	status *uploadStatus
+}
+
+// textw is the text-lane writer (w when no narration split was wired).
+func (p *progress) textw() io.Writer {
+	if p.tw != nil {
+		return p.tw
+	}
+	return p.w
+}
+
+// verbose reports whether per-batch detail renders at this level (a
+// zero-value level reads as info — same default law as cli.NewNarrated).
+func (p *progress) verbose() bool { return p.lvl() >= cli.LevelVerbose }
+
+// lvl is the effective level: an unset (zero) level is info, so a
+// hand-built progress (tests, embedded callers) keeps today's output.
+func (p *progress) lvl() cli.Level {
+	if p.level == cli.Level(0) { // levelUnset
+		return cli.LevelInfo
+	}
+	return p.level
+}
+
+// eventClass maps one event name onto the ladder: (class, contract).
+// Contract events (finish, exit) print at EVERY level — they are the run
+// command's exit contract, not narration. Unknown names default to info:
+// a new event starts visible and opts into a class deliberately.
+func eventClass(name string) (cli.Level, bool) {
+	switch name {
+	case "finish", "exit":
+		return cli.LevelError, true
+	case "warn":
+		return cli.LevelWarn, false
+	case "error":
+		return cli.LevelError, false
+	case "batch", "tus.done", "heartbeat":
+		return cli.LevelVerbose, false
+	case "queue": // a batch FAILED and was journaled — a warning, not chatter
+		return cli.LevelWarn, false
+	case "tus":
+		return cli.LevelDebug, false
+	}
+	return cli.LevelInfo, false // project, testrun, reuse, signal, discovery, notice, envfile
 }
 
 func (p *progress) event(name string, kv ...any) {
@@ -976,8 +1031,13 @@ func (p *progress) event(name string, kv ...any) {
 		_ = enc.Encode(obj)
 		return
 	}
+	// The status lane consumes first (frame updates / deliberate
+	// silence); the class gate then filters the lines that would print.
 	if p.status != nil && p.status.route(name, kv...) {
-		return // consumed by the status lane (frame update or silence)
+		return
+	}
+	if class, contract := eventClass(name); !contract && class > p.lvl() {
+		return
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: %s", p.prefix, name)
@@ -994,7 +1054,7 @@ func (p *progress) event(name string, kv ...any) {
 		p.status.emit(b.String())
 		return
 	}
-	fmt.Fprintln(p.w, b.String())
+	fmt.Fprintln(p.textw(), b.String())
 }
 
 // --- offline queue (JSONL journal) ---------------------------------------------

@@ -114,6 +114,7 @@ func starterConfig() string {
 
 func Init(args []string) error {
 	fs := pflag.NewFlagSet("init", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	force := fs.Bool("force", false, "overwrite an existing testorama.toml / .testorama.toml")
 	printOnly := fs.Bool("print", false, "write the starter config to stdout instead of a file (pipeable)")
 	fs.Usage = commands.SubUsage(fs, "testorama init [--force] [--print]",

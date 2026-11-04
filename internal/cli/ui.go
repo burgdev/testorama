@@ -105,48 +105,121 @@ func (plainBackend) spinnerLoop(io.Writer, string, <-chan struct{}, *sync.Mutex)
 
 // UI renders one command's output. Construct with New; zero values are
 // not usable.
+//
+// Verbosity + stream split (change add-cli-verbosity): the UI owns TWO
+// writers — w carries RESULTS (tables, detail lines, --json documents:
+// stdout, always shown) and logw carries NARRATION (headers, meta
+// lines, status narration: stderr by default, gated by the level
+// ladder in level.go). New(w) keeps the single-writer legacy behavior
+// (logw = w, level info) so direct constructors — tests above all —
+// see today's bytes; production commands build through NewNarrated so
+// pipes stay clean: data on stdout, telling on stderr.
 type UI struct {
 	w      io.Writer
+	logw   io.Writer
+	level  Level
 	styled bool
 	sb     styleBackend
 }
 
 // New builds a UI over w. Styled output requires the styled build
 // (no `nostyle` tag), a terminal writer and colors enabled (no NO_COLOR,
-// TERM != dumb); everything else gets the plain backend.
+// TERM != dumb); everything else gets the plain backend. Narration
+// defaults to w itself at level info (the single-writer legacy lane).
 func New(w io.Writer) *UI {
 	sb := newStyleBackend(w)
-	return &UI{w: w, styled: sb.styled(), sb: sb}
+	return &UI{w: w, logw: w, level: LevelInfo, styled: sb.styled(), sb: sb}
+}
+
+// NewNarrated builds the production UI: results on w (stdout),
+// narration on logw (stderr) filtered at level. A nil logw falls back
+// to w; a zero level defaults to info so a hand-built UI never goes
+// silent by accident.
+func NewNarrated(w, logw io.Writer, level Level) *UI {
+	u := New(w)
+	if logw != nil {
+		u.logw = logw
+	}
+	if level == levelUnset {
+		level = LevelInfo
+	}
+	u.level = level
+	return u
 }
 
 // Styled reports whether the styled path is active.
 func (u *UI) Styled() bool { return u.styled }
 
-// Writer exposes the underlying writer.
+// Writer exposes the underlying results writer.
 func (u *UI) Writer() io.Writer { return u.w }
 
-// Line prints one plain line (styled callers should wrap pieces in the
-// *Style helpers first).
+// NarrationWriter exposes the narration writer (headers, meta lines).
+func (u *UI) NarrationWriter() io.Writer { return u.logw }
+
+// Level reports the effective narration level.
+func (u *UI) Level() Level { return u.level }
+
+// SetLevel retargets the narration level (nil-safe default: info).
+func (u *UI) SetLevel(l Level) {
+	if l == levelUnset {
+		l = LevelInfo
+	}
+	u.level = l
+}
+
+// At reports whether narration of class l renders at the current level
+// (call-site gate for blocks that are cheaper to skip than to render).
+func (u *UI) At(l Level) bool { return u.level >= l }
+
+// Line prints one plain RESULT line on the results writer (stdout in
+// production): tables' detail lines, query output, action outcomes.
+// Results are never level-gated — -q quiets narration, not data.
+// Narration callers use Note/Contract/Header/Meta instead.
 func (u *UI) Line(format string, a ...any) {
 	fmt.Fprintf(u.w, format+"\n", a...)
 }
 
-// Header prints a bold section header; sub rides along dim.
+// Note prints one narration line of class l on the narration writer
+// (stderr in production); hidden when the level is below l.
+func (u *UI) Note(l Level, format string, a ...any) {
+	if u.level < l {
+		return
+	}
+	fmt.Fprintf(u.logw, format+"\n", a...)
+}
+
+// Contract prints a contract line on the narration writer at ANY
+// level: the run command's finish + exit lines (and upload's outcome
+// lines) are the invocation's contract, not narration — quiet keeps
+// them (spec: add-cli-verbosity).
+func (u *UI) Contract(format string, a ...any) {
+	fmt.Fprintf(u.logw, format+"\n", a...)
+}
+
+// Header prints a bold section header; sub rides along dim. Headers
+// are narration: stderr lane, hidden below info (quiet drops them).
 func (u *UI) Header(title, sub string) {
+	if u.level < LevelInfo {
+		return
+	}
 	if sub != "" {
 		if u.styled {
-			u.Line("%s %s", u.sb.header(title), u.sb.meta(sub))
+			u.Note(LevelInfo, "%s %s", u.sb.header(title), u.sb.meta(sub))
 		} else {
-			u.Line("%s — %s", title, sub)
+			u.Note(LevelInfo, "%s — %s", title, sub)
 		}
 		return
 	}
-	u.Line("%s", u.sb.header(title))
+	u.Note(LevelInfo, "%s", u.sb.header(title))
 }
 
-// Meta prints a dim metadata line.
+// Meta prints a dim metadata line — narration: stderr lane, hidden
+// below info.
 func (u *UI) Meta(format string, a ...any) {
-	u.Line("%s", u.sb.meta(fmt.Sprintf(format, a...)))
+	if u.level < LevelInfo {
+		return
+	}
+	u.Note(LevelInfo, "%s", u.sb.meta(fmt.Sprintf(format, a...)))
 }
 
 // Status colors one status word (result status, verdict, or lifecycle).

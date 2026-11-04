@@ -22,9 +22,13 @@ type (
 
 const maxResponseBytes = apiclient.MaxResponseBytes
 
-// newClient builds the shared client for one server origin.
+// newClient builds the shared client for one server origin. The
+// DebugTransport rides every client (add-cli-verbosity): below -vv its
+// RoundTrip cost is one level check per request.
 func newClient(base, apiKey string, timeout time.Duration) *client {
-	return apiclient.New(base, apiKey, timeout)
+	c := apiclient.New(base, apiKey, timeout)
+	c.SetTransport(DebugTransport{})
+	return c
 }
 
 // Exported spellings for the fat-only command package (the query family
@@ -41,5 +45,7 @@ type (
 
 // NewClient is the exported factory (see newClient).
 func NewClient(base, apiKey string, timeout time.Duration) *Client {
-	return apiclient.New(base, apiKey, timeout)
+	c := apiclient.New(base, apiKey, timeout)
+	c.SetTransport(DebugTransport{})
+	return c
 }

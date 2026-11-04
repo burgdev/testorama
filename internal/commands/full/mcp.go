@@ -25,6 +25,7 @@ import (
 
 func MCP(args []string) error {
 	fs := pflag.NewFlagSet("testo mcp", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	// The URL default stays env-only so the stored login (add-cli-login)
 	// can slot in BELOW env and ABOVE the loopback default:
 	// flag > env > `testo login` > http://127.0.0.1:8080.

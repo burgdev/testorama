@@ -115,18 +115,23 @@ func TestUploadURLServerLaneCompletion(t *testing.T) {
 	stubFatSeam(t)
 	f := newFakeJobServer(t)
 
-	out := captureStdout(t, func() error {
+	out, errOut := captureOutput(t, func() error {
 		return Upload([]string{
 			"--api-url", f.srv.URL, "--project", "p1",
 			"--format", "text", "--retries", "1", "http://src.test/report.zip",
 		})
 	})
-	if !strings.Contains(out, "testrun tr-9 (UP-aa11bb22)") {
-		t.Fatalf("stdout missing the outcome line with the ref:\n%s", out)
+	// The returned-ref contract lines print on stderr (add-cli-verbosity:
+	// contracts are log-lane citizens); stdout carries only data.
+	if !strings.Contains(errOut, "testrun tr-9 (UP-aa11bb22)") {
+		t.Fatalf("stderr missing the outcome line with the ref:\n%s", errOut)
 	}
 	want := "Imported as ref UP-aa11bb22 — reuse --testrun-ref UP-aa11bb22 to add further imports to the same testrun."
-	if !strings.Contains(out, want) {
-		t.Fatalf("stdout missing the completion line %q:\n%s", want, out)
+	if !strings.Contains(errOut, want) {
+		t.Fatalf("stderr missing the completion line %q:\n%s", want, errOut)
+	}
+	if strings.Contains(out, "Imported as ref") {
+		t.Fatalf("contract line leaked to stdout:\n%s", out)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()

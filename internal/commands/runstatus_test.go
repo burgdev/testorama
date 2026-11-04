@@ -192,9 +192,9 @@ func TestProgressRunTextModes(t *testing.T) {
 		t.Fatalf("summary must precede the finish line: %q", out)
 	}
 
-	// --verbose: today's full narration, both modes.
+	// -v: today's full narration, both modes.
 	buf.Reset()
-	pg = &progress{format: "text", w: &buf, prefix: "testorama run", verbose: true}
+	pg = &progress{format: "text", w: &buf, prefix: "testorama run", level: cli.LevelVerbose}
 	pg.event("batch", "files", 45, "batchId", "B1", "counters", testCounts(14, 2),
 		"lifecycle", "live", "verdict", "failed", "via", "batch")
 	pg.event("heartbeat", "at", int64(1730889220314))

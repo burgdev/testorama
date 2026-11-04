@@ -42,6 +42,7 @@ func Config(args []string) error {
 
 func configExportCmd(args []string) error {
 	fs := pflag.NewFlagSet("config export", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	effective := fs.BoolP("effective", "e", false, "include DB runtime overrides (marked '# overridden:db')")
 	format := fs.String("format", "yaml", "output format: yaml (config dir) | toml (config file) | json | env (shell exports)")
 	fs.Usage = commands.SubUsage(fs, "testorama config export [--effective] [--format yaml] [flags]",

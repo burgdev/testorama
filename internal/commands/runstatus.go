@@ -11,8 +11,11 @@
 //     notices, warnings, errors and the finish + exit contract lines
 //     print as before, plus ONE `uploaded N files in B batches`
 //     summary replacing the batch narration.
-//   - --verbose (TESTORAMA_VERBOSE=1): today's full per-batch lines in
-//     BOTH modes.
+//   - -v / --verbose / TESTORAMA_VERBOSE=1 (add-cli-verbosity: the
+//     global ladder): full per-batch lines in BOTH modes — the lane is
+//     NOT installed at verbose or above, nor at quiet (-q hides the
+//     status line entirely; warnings, errors and the contract lines
+//     remain).
 //
 // The machine-readable lane is untouched: --format json keeps emitting
 // the same event objects — only this text rendering changed.

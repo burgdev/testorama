@@ -38,6 +38,7 @@ func doctorFlags(fs *pflag.FlagSet) *doctorOpts {
 
 func doctorCmd(args []string) error {
 	fs := pflag.NewFlagSet("admin doctor", pflag.ContinueOnError)
+	commands.RegisterVerbosityFlags(fs)
 	o := doctorFlags(fs)
 	fs.Usage = commands.SubUsage(fs, "testorama admin doctor [--json] [flags]",
 		"testorama admin doctor --json")
