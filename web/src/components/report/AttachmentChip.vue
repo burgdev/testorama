@@ -23,8 +23,9 @@ import { h as ph } from 'preact'
 import { api, apiBlob } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
-import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES } from '@/lib/attachmentTypes'
+import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, looksLikeEchartsOption } from '@/lib/attachmentTypes'
 import { PreactIsland } from '@/lib/preactIsland'
+import { VChart } from '@/lib/echartsCore'
 import { allureIcons, IconButton, SvgIcon } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { humanBytes } from '@/lib/format'
@@ -42,7 +43,7 @@ const props = withDefaults(
 const href = computed(() => attachmentUrl(props.testrunId, props.resultId, props.link.id))
 const name = computed(() => props.link.name || props.link.originalFileName || 'attachment')
 
-type Kind = 'image' | 'video' | 'csv' | 'html' | 'text' | 'download' | 'missed'
+type Kind = 'image' | 'video' | 'csv' | 'html' | 'text' | 'echarts' | 'download' | 'missed'
 const MIME_RE = /^([a-z0-9.+-]+)\/([a-z0-9.+-]+)$/i
 
 /**
@@ -73,6 +74,9 @@ function classify(ct: string, fileName: string): Kind {
   // code-only.
   if (m === 'text/csv' || m === 'text/tab-separated-values') return 'csv'
   if (m === 'text/html') return 'html'
+  // echarts: explicit content-type OR .echarts.json extension
+  if (ATTACHMENT_ECHARTS_MIMES.has(m)) return 'echarts'
+  if (/\.echarts\.json$/i.test(fileName)) return 'echarts'
   // the broad text family: every text/* and the structured formats the
   // vendored viewer renders as code
   if (m.startsWith('text/') || ATTACHMENT_TEXT_EXACT.has(m) ||
@@ -102,7 +106,7 @@ let seq = 0
 /** rendered-view vs source for the kinds that HAVE a rendered view
  * (user round 7: the source button only exists when there's a source —
  * csv table / html preview / md render); default = the rendered view */
-const RENDERED_KINDS = new Set(['csv', 'html'])
+const RENDERED_KINDS = new Set(['csv', 'html', 'echarts'])
 const sourceMode = ref(false)
 
 /** CSV → rows for the table view (RFC-4180-ish: quotes, doubled quotes;
@@ -201,11 +205,58 @@ async function loadText() {
     const blob = await apiBlob(href.value)
     if (mySeq !== seq) return
     text.value = await blob.text()
+    // echarts shape-probe: a bare application/json with a series array +
+    // any chart marker reclassifies as echarts (the zero-ceremony path:
+    // adapters just save a JSON definition)
+    if (kind.value === 'text') {
+      try {
+        const json = JSON.parse(text.value)
+        if (looksLikeEchartsOption(json)) {
+          echartsOption.value = json
+        }
+      } catch {
+        // malformed JSON stays text
+      }
+    }
   } catch (err) {
     if (mySeq !== seq) return
     textError.value = (err as Error).message
   }
 }
+
+/** the parsed echarts option (set by the shape-probe OR by the explicit
+ *  echarts kind after text loads); rendered by VChart */
+const echartsOption = ref<Record<string, unknown> | null>(null)
+
+/** inject OUR design tokens where the option leaves them unset (the token
+ *  bridge: textStyle/color defaults — user-specified values ALWAYS win) */
+const themedEchartsOption = computed(() => {
+  const opt = echartsOption.value
+  if (!opt) return null
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark'
+  const tokens: Record<string, unknown> = {
+    textStyle: { color: dark ? '#e8eeed' : '#15201f' },
+    color: dark
+      ? ['#27ca85', '#5b8def', '#e6a23c', '#e05252', '#9b59b6', '#1abc9c', '#f39c12', '#e74c3c']
+      : ['#046c73', '#3498db', '#e6a23c', '#e74c3c', '#9b59b6', '#1abc9c', '#f39c12', '#c0392b'],
+  }
+  // deep-merge: user wins for any explicitly-set value
+  const merged: Record<string, unknown> = { ...tokens, ...opt }
+  if (opt.textStyle && typeof opt.textStyle === 'object') {
+    merged.textStyle = { ...(tokens.textStyle as object), ...(opt.textStyle as object) }
+  }
+  return merged
+})
+
+/** the EFFECTIVE kind: the MIME-based classify, upgraded to echarts when
+ *  the shape-probe found a chart option in the loaded text */
+const effectiveKind = computed<Kind>(() => {
+  if (echartsOption.value) return 'echarts'
+  return kind.value
+})
+
+/** echarts render error: a series-bearing option that fails to render */
+const echartsError = ref('')
 
 function toggle() {
   open.value = !open.value
@@ -229,6 +280,7 @@ const showSyntaxToggle = computed(() => {
   if (kind.value === 'text') return true // json, python, etc
   if (kind.value === 'html' && sourceMode.value) return true // markup
   if (kind.value === 'csv' && sourceMode.value) return true // csv source
+  if (effectiveKind.value === 'echarts' && sourceMode.value) return true // json source
   return false
 })
 
@@ -308,7 +360,8 @@ const LANG_BY_MIME: Record<string, string> = {
 const prismLang = computed(() => {
   // text AND html-in-source-mode get language detection (user round 19:
   // html raw mode should highlight as markup)
-  if (kind.value !== 'text' && !(kind.value === 'html' && sourceMode.value)) return ''
+  if (kind.value !== 'text' && !(kind.value === 'html' && sourceMode.value) && !(effectiveKind.value === 'echarts' && sourceMode.value)) return ''
+  if (effectiveKind.value === 'echarts' && sourceMode.value) return 'json'
   if (kind.value === 'html') return 'markup'
   const name = props.link.name || props.link.originalFileName || ''
   const ext = (props.link.ext || '').replace('.', '').toLowerCase()
@@ -720,6 +773,26 @@ function prettyHtml(src: string): string {
         :sandbox="sandboxAttr"
         :title="name"
         class="att-html-frame"
+      />
+    </div>
+    <div
+      v-else-if="open && effectiveKind === 'echarts' && themedEchartsOption && !sourceMode"
+      class="att-preview att-preview-echarts"
+      data-testid="att-preview-echarts"
+    >
+      <p
+        v-if="echartsError"
+        class="att-text-err"
+        role="alert"
+      >
+        {{ echartsError }}
+      </p>
+      <VChart
+        v-else
+        :option="themedEchartsOption"
+        autoresize
+        class="att-echarts-frame"
+        @error="echartsError = 'Invalid chart option'"
       />
     </div>
     <div
@@ -1219,4 +1292,22 @@ function prettyHtml(src: string): string {
 }
 .scripts-disclosure.allowed {
   color: var(--color-intent-primary-text);
+}
+
+/* echarts attachment frames */
+.att-echarts-frame {
+  width: 100%;
+  min-height: 200px;
+  height: 300px;
+  border: 0;
+}
+.att-modal-echarts-frame {
+  height: 100%;
+  min-height: 400px;
+}
+.att-modal-echarts {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }

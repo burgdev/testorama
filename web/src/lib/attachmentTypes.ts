@@ -32,3 +32,20 @@ export const ATTACHMENT_TEXT_EXACT = new Set([
   'application/typescript', 'application/x-yaml', 'application/yaml',
 ])
 export const ATTACHMENT_TEXT_SUFFIXES = ['+json', '+xml', '+yaml']
+
+/** the explicit echarts content-type (the convention: adapters emit this
+ *  OR just save the option JSON with a .echarts.json extension) */
+export const ATTACHMENT_ECHARTS_MIMES = new Set([
+  'application/vnd.echarts+json',
+])
+
+/** shape-probe: a bare application/json that LOOKS like an echarts option
+ *  (series array + any axis/dataset/legend) classifies as echarts —
+ *  adapters can just save a JSON definition with zero ceremony */
+export function looksLikeEchartsOption(json: unknown): boolean {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return false
+  const obj = json as Record<string, unknown>
+  if (!Array.isArray(obj.series)) return false
+  const hasChartMarker = 'xAxis' in obj || 'yAxis' in obj || 'dataset' in obj || 'legend' in obj
+  return hasChartMarker
+}

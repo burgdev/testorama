@@ -201,34 +201,52 @@ describe('MetricsSettingsForm', () => {
   })
 })
 
-describe('RequirementsSourcesSection (the traceability-source rework)', () => {
-  it('loads the config and PUTs on save', async () => {
-    stubApi({
-      '/requirements/config': { data: { label_name: 'requirement', link_type: '', key_pattern: 'REQ-\\d+', url_template: '' } },
-    })
+describe('RequirementsSourcesSection (LIVE against the sources API)', () => {
+  const SOURCES = {
+    data: [
+      { id: 's1', name: 'Requirements', labelName: 'requirement', linkType: '', keyPattern: 'REQ-\\d+', urlTemplate: '', enabled: true, position: 0, origin: 'global', updatedAt: 1, updatedBy: 'admin' },
+      { id: 's2', name: 'PRs', labelName: 'pr', linkType: 'issue', keyPattern: '#\\d+', urlTemplate: 'https://git/pr/{g0}', enabled: true, position: 1, origin: 'project', updatedAt: 2, updatedBy: 'me' },
+    ],
+  }
+
+  it('loads the effective source list (global + project) with origin chips', async () => {
+    stubApi({ '/requirements/sources': SOURCES })
     const w = mount(RequirementsSourcesSection, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
-    expect((w.find('[data-testid="rq-label"]').element as HTMLInputElement).value).toBe('requirement')
-    await w.find('[data-testid="rq-url"]').setValue('https://t/req/{g0}')
-    await w.find('[data-testid="rq-save"]').trigger('click')
-    await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith(
-      '/api/v1/projects/demo/requirements/config',
-      expect.objectContaining({
-        method: 'PUT',
-        body: { label_name: 'requirement', link_type: '', key_pattern: 'REQ-\\d+', url_template: 'https://t/req/{g0}' },
-      }),
-    )
+    expect(w.text()).toContain('Requirements')
+    expect(w.text()).toContain('PRs')
+    expect(w.text()).toContain('REQ-')
+    // origin chips distinguish global from project
+    const chips = w.findAll('.origin-chip')
+    expect(chips.length).toBe(2)
+    expect(chips.some((c) => c.classes().includes('project'))).toBe(true)
+    w.unmount()
   })
 
-  it('an unparseable regex blocks Save client-side', async () => {
-    stubApi({ '/requirements/config': { data: {} } })
+  it('Add source opens the form and POSTs the new source', async () => {
+    stubApi({ '/requirements/sources': SOURCES })
     const w = mount(RequirementsSourcesSection, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
-    await w.find('[data-testid="rq-pattern"]').setValue('REQ-[unclosed')
+    await w.find('[data-testid="req-source-add"]').trigger('click')
     await flushPromises()
-    expect(w.text()).toContain('Invalid regex')
-    expect((w.find('[data-testid="rq-save"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect(w.find('[data-testid="req-source-form"]').exists()).toBe(true)
+    await w.find('[data-testid="req-source-name"]').setValue('Change requests')
+    await w.find('[data-testid="req-source-create"]').trigger('click')
+    await flushPromises()
+    const post = apiMock.mock.calls.find(([p, o]) => p.includes('/requirements/sources') && (o as { method?: string })?.method === 'POST')
+    expect(post?.[1]).toEqual(expect.objectContaining({
+      body: expect.objectContaining({ name: 'Change requests', labelName: 'requirement' }),
+    }))
+    w.unmount()
+  })
+
+  it('empty state: no sources — the honest guidance', async () => {
+    stubApi({ '/requirements/sources': { data: [] } })
+    const w = mount(RequirementsSourcesSection, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    expect(w.text()).toContain('No sources')
+    expect(w.text()).toContain('extracts nothing')
+    w.unmount()
   })
 })
 

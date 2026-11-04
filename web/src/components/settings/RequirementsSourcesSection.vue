@@ -1,76 +1,55 @@
 <script setup lang="ts">
 /**
- * RequirementsSourcesSection (add-settings-ux P3): the traceability-source
- * rework. TARGET MODEL: default empty; MULTIPLE named sources (a source
- * has a name — requirements, PRs, change requests, anything); GLOBAL
- * plane defines the base list; PROJECT adds entries and HIDES global ones
- * — never modifies them.
+ * RequirementsSourcesSection (add-settings-ux G1-G4 — NOW LIVE against
+ * the requirements-sources API): named traceability sources — the global
+ * plane defines the base list; the project plane ADDS sources and HIDES
+ * global ones (never modifies them).
  *
- * API REALITY (flagged, not hacked around): the server stores ONE config
- * per project (label/link type + key pattern + URL template — no names,
- * no global list, no hide-of-global; absent row = the implicit
- * 'requirement' extraction default). The UI therefore renders the model
- * it can honestly back today — the primary source, fully editable — and
- * names each unsupported affordance as an explicit API gap for dispatch.
+ * The API (10 routes, internal/server/routes_requirements.go):
+ *   GET    /projects/{p}/requirements/sources          — effective list
+ *   POST   /projects/{p}/requirements/sources          — add project source
+ *   PATCH  /projects/{p}/requirements/sources/{id}      — update (own adds)
+ *   DELETE /projects/{p}/requirements/sources/{id}      — delete (own adds)
+ *   POST   /projects/{p}/requirements/sources/{id}/hide  — hide a global
+ *   POST   /projects/{p}/requirements/sources/{id}/unhide — unhide
+ *   + 4 global-plane CRUD routes at /config/requirements-sources
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
-import type { RequirementsConfig } from '@/api/types'
 
 const props = defineProps<{ project: string }>()
 
 const toast = useToastStore()
-const cfg = ref<RequirementsConfig>({})
-const loaded = ref<RequirementsConfig>({})
-const loading = ref(false)
-const saving = ref(false)
+const sources = ref<ReqSourceRow[]>([])
+const loading = ref(true)
+const loadError = ref('')
 
-/** whether the server returned an EXPLICIT row (absent row = the implicit
- *  'requirement' default — extraction still runs; surfaced as such) */
-const explicit = computed(() => Object.keys(loaded.value).length > 0)
-
-const labelName = ref('')
-const linkType = ref('')
-const keyPattern = ref('')
-const urlTemplate = ref('')
-
-const dirty = computed(() => JSON.stringify(form()) !== JSON.stringify(loaded.value))
-
-function form(): RequirementsConfig {
-  return {
-    label_name: labelName.value.trim(),
-    link_type: linkType.value.trim(),
-    key_pattern: keyPattern.value,
-    url_template: urlTemplate.value,
-  }
+interface ReqSourceRow {
+  id: string
+  name: string
+  labelName: string
+  linkType: string
+  keyPattern: string
+  urlTemplate: string
+  enabled: boolean
+  position: number
+  origin: 'global' | 'project'
+  hidden?: boolean
+  updatedAt?: number
+  updatedBy?: string
 }
-
-/** client-side regex check — an unparseable pattern must not reach Save */
-const patternError = computed(() => {
-  const p = keyPattern.value.trim()
-  if (!p) return ''
-  try {
-    void new RegExp(p)
-    return ''
-  } catch (err) {
-    return `Invalid regex: ${(err as Error).message}`
-  }
-})
 
 async function load() {
   if (!props.project) return
   loading.value = true
+  loadError.value = ''
   try {
-    const res = await api<{ data?: RequirementsConfig }>(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/config`)
-    const c = res.data ?? {}
-    cfg.value = { ...c }
-    loaded.value = { ...c }
-    labelName.value = c.label_name ?? ''
-    linkType.value = c.link_type ?? ''
-    keyPattern.value = c.key_pattern ?? ''
-    urlTemplate.value = c.url_template ?? ''
+    const res = await api<{ data?: ReqSourceRow[] }>(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/sources`)
+    sources.value = (res.data ?? []).sort((a, b) => a.position - b.position)
+  } catch (err) {
+    loadError.value = (err as Error).message
   } finally {
     loading.value = false
   }
@@ -79,23 +58,87 @@ async function load() {
 onMounted(load)
 watch(() => props.project, load)
 
-async function save() {
-  if (patternError.value) return
-  saving.value = true
+const visible = computed(() => sources.value.filter((s) => !s.hidden))
+const hiddenGlobals = computed(() => sources.value.filter((s) => s.hidden))
+
+// --- create form ---
+const showForm = ref(false)
+const newName = ref('')
+const newLabel = ref('requirement')
+const newLink = ref('')
+const newPattern = ref('')
+const newUrl = ref('')
+const creating = ref(false)
+
+async function create() {
+  const name = newName.value.trim()
+  if (!name) {
+    toast.error('Name is required')
+    return
+  }
+  creating.value = true
   try {
-    const res = await api<{ data?: RequirementsConfig }>(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/config`, {
-      method: 'PUT',
-      body: form(),
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/sources`, {
+      method: 'POST',
+      body: {
+        name,
+        labelName: newLabel.value.trim(),
+        linkType: newLink.value.trim(),
+        keyPattern: newPattern.value,
+        urlTemplate: newUrl.value,
+      },
     })
-    const c = res.data ?? form()
-    loaded.value = { ...c }
-    toast.success('Primary source saved')
+    showForm.value = false
+    newName.value = ''
+    newLabel.value = 'requirement'
+    newLink.value = ''
+    newPattern.value = ''
+    newUrl.value = ''
+    await load()
+    toast.success(`"${name}" added`)
   } catch (err) {
-    toast.error(`Not saved: ${(err as Error).message}`)
+    toast.error(`Not added: ${(err as Error).message}`)
   } finally {
-    saving.value = false
+    creating.value = false
   }
 }
+
+async function toggleEnabled(s: ReqSourceRow) {
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/sources/${encodeURIComponent(s.id)}`, {
+      method: 'PATCH',
+      body: { name: s.name, labelName: s.labelName, linkType: s.linkType, keyPattern: s.keyPattern, urlTemplate: s.urlTemplate, enabled: !s.enabled },
+    })
+    await load()
+  } catch (err) {
+    toast.error(`Not saved: ${(err as Error).message}`)
+  }
+}
+
+async function toggleHidden(s: ReqSourceRow) {
+  const action = s.hidden ? 'unhide' : 'hide'
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/sources/${encodeURIComponent(s.id)}/${action}`, { method: 'POST' })
+    await load()
+    toast.success(s.hidden ? `"${s.name}" unhidden` : `"${s.name}" hidden`)
+  } catch (err) {
+    toast.error(`Not saved: ${(err as Error).message}`)
+  }
+}
+
+async function remove(s: ReqSourceRow) {
+  if (!window.confirm(`Delete "${s.name}"?`)) return
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/requirements/sources/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
+    await load()
+    toast.success(`"${s.name}" deleted`)
+  } catch (err) {
+    toast.error(`Not deleted: ${(err as Error).message}`)
+  }
+}
+
+/** project sources can be edited; globals can only be hidden/unhidden */
+const canEdit = (s: ReqSourceRow) => s.origin === 'project'
 </script>
 
 <template>
@@ -111,321 +154,288 @@ async function save() {
           </h2>
           <p class="hint">
             Where traceable IDs come from: result labels and links that carry
-            requirement keys (requirements today — pull requests, change
-            requests, anything with a stable key, as sources are added).
+            requirement keys. Global sources are the shared base; this project
+            adds its own and hides globals it doesn't use.
           </p>
         </div>
-      </header>
-
-      <!-- the sources list: today exactly ONE server-backed source -->
-      <div class="srclist">
-        <div
-          class="srcrow"
-          data-testid="req-source-primary"
-        >
-          <span class="srcname">Primary</span>
-          <span class="srcmeta">
-            <template v-if="explicit">configured</template>
-            <template v-else>implicit default — label &amp; link type “requirement”</template>
-            · project plane
-          </span>
-          <span class="spacer" />
-          <span
-            v-if="!explicit"
-            class="impl-note"
-          >the server extracts by default; emptying the fields below opts out</span>
-        </div>
-      </div>
-
-      <!-- the primary source editor (the existing single config) -->
-      <div class="grid">
-        <label class="field">
-          <span>Label name</span>
-          <input
-            v-model="labelName"
-            class="in tor-mono"
-            type="text"
-            placeholder="requirement (empty = off)"
-            data-testid="rq-label"
-          >
-          <small>Which result label kind carries keys. Empty disables the label source.</small>
-        </label>
-        <label class="field">
-          <span>Link type</span>
-          <input
-            v-model="linkType"
-            class="in tor-mono"
-            type="text"
-            placeholder="requirement (empty = off)"
-            data-testid="rq-link"
-          >
-          <small>Which result link type carries keys. Empty disables the link source.</small>
-        </label>
-        <label class="field wide">
-          <span>Key pattern</span>
-          <input
-            v-model="keyPattern"
-            class="in tor-mono"
-            type="text"
-            placeholder="REQ-\d+ (regex)"
-            data-testid="rq-pattern"
-            :aria-invalid="!!patternError"
-          >
-          <small :class="{ bad: !!patternError }">{{ patternError || 'Regex over the value; group 1 when it has capture groups, else the whole match. Non-matching values are ignored and recorded.' }}</small>
-        </label>
-        <label class="field wide">
-          <span>URL template</span>
-          <input
-            v-model="urlTemplate"
-            class="in tor-mono"
-            type="text"
-            placeholder="https://tracker.example/req/{g0}"
-            data-testid="rq-url"
-          >
-          <small>{g0} whole match, {g1..} capture groups, {var.*} template variables.</small>
-        </label>
-      </div>
-
-      <div class="actions">
         <button
           class="primary"
           type="button"
-          :disabled="saving || !dirty || !!patternError"
-          data-testid="rq-save"
-          @click="save"
+          data-testid="req-source-add"
+          @click="showForm = !showForm"
         >
-          {{ saving ? 'Saving…' : 'Save' }}
+          <TorIcon
+            name="plus"
+            :size="13"
+          />
+          Add source
         </button>
-        <button
-          class="ghost"
-          type="button"
-          :disabled="!dirty"
-          @click="() => { labelName = loaded.label_name ?? ''; linkType = loaded.link_type ?? ''; keyPattern = loaded.key_pattern ?? ''; urlTemplate = loaded.url_template ?? '' }"
-        >
-          Discard
-        </button>
-      </div>
-    </section>
+      </header>
 
-    <!-- the target model's missing affordances — named as API gaps, never
-         dead buttons -->
-    <section
-      class="card gapscard"
-      aria-labelledby="rs-gaps-h"
-    >
-      <h3 id="rs-gaps-h">
-        Multiple named sources — needs API
-      </h3>
-      <ul class="gaps">
-        <li>
-          <TorIcon
-            name="alert"
-            :size="13"
-          />
-          <span><strong>Named sources</strong>: the server stores one config
-            per project — a sources[] table with names is required before
-            more sources can exist.</span>
-        </li>
-        <li>
-          <TorIcon
-            name="alert"
-            :size="13"
-          />
-          <span><strong>Global base list</strong>: no global-plane
-            requirements storage exists; projects cannot inherit sources.</span>
-        </li>
-        <li>
-          <TorIcon
-            name="alert"
-            :size="13"
-          />
-          <span><strong>Project add + hide (never modify)</strong>: hiding a
-            global source needs a per-project hidden-refs list; the API has
-            no such surface.</span>
-        </li>
-        <li>
-          <TorIcon
-            name="alert"
-            :size="13"
-          />
-          <span><strong>Default-empty</strong>: an absent config row means
-            the implicit “requirement” extraction — an explicit empty default
-            is a server-side change.</span>
-        </li>
-      </ul>
+      <!-- the create form -->
+      <div
+        v-if="showForm"
+        class="form"
+        data-testid="req-source-form"
+      >
+        <label class="f">
+          <span>Name <em>(required)</em></span>
+          <input
+            v-model="newName"
+            class="in"
+            type="text"
+            maxlength="128"
+            placeholder="Requirements, PRs, change requests…"
+            data-testid="req-source-name"
+          >
+        </label>
+        <label class="f">
+          <span>Label name</span>
+          <input
+            v-model="newLabel"
+            class="in tor-mono"
+            type="text"
+            placeholder="requirement"
+          >
+        </label>
+        <label class="f">
+          <span>Link type</span>
+          <input
+            v-model="newLink"
+            class="in tor-mono"
+            type="text"
+            placeholder="issue"
+          >
+        </label>
+        <label class="f">
+          <span>Key pattern <em>(regex)</em></span>
+          <input
+            v-model="newPattern"
+            class="in tor-mono"
+            type="text"
+            placeholder="REQ-\d+"
+          >
+        </label>
+        <label class="f">
+          <span>URL template</span>
+          <input
+            v-model="newUrl"
+            class="in tor-mono"
+            type="text"
+            placeholder="https://tracker/req/{g0}"
+          >
+        </label>
+        <div class="form-actions">
+          <button
+            class="primary"
+            type="button"
+            :disabled="creating || !newName.trim()"
+            data-testid="req-source-create"
+            @click="create"
+          >
+            {{ creating ? 'Adding…' : 'Add source' }}
+          </button>
+        </div>
+      </div>
+
+      <p
+        v-if="loading"
+        class="state"
+      >
+        Loading sources…
+      </p>
+      <p
+        v-else-if="loadError"
+        class="state bad"
+        role="alert"
+      >
+        {{ loadError }}
+      </p>
+      <p
+        v-else-if="!visible.length"
+        class="state"
+      >
+        No sources — this project extracts nothing. Add one above or ask an
+        admin to define global sources.
+      </p>
+
+      <table
+        v-else
+        class="tbl"
+      >
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Label</th>
+            <th>Link</th>
+            <th>Pattern</th>
+            <th>Origin</th>
+            <th>Enabled</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="s in visible"
+            :key="s.id"
+            :class="{ disabled: !s.enabled }"
+          >
+            <td class="name">
+              {{ s.name }}
+            </td>
+            <td class="tor-mono meta">
+              {{ s.labelName || '—' }}
+            </td>
+            <td class="tor-mono meta">
+              {{ s.linkType || '—' }}
+            </td>
+            <td class="tor-mono meta">
+              {{ s.keyPattern || '—' }}
+            </td>
+            <td>
+              <span
+                class="origin-chip"
+                :class="s.origin"
+              >{{ s.origin }}</span>
+            </td>
+            <td>
+              <button
+                class="ghost small"
+                type="button"
+                :data-testid="`req-source-toggle-${s.id}`"
+                @click="toggleEnabled(s)"
+              >
+                {{ s.enabled ? 'On' : 'Off' }}
+              </button>
+            </td>
+            <td class="acts">
+              <button
+                class="ghost small"
+                type="button"
+                :title="s.origin === 'global' ? 'Hide this global source for this project' : ''"
+                @click="toggleHidden(s)"
+              >
+                Hide
+              </button>
+              <button
+                v-if="canEdit(s)"
+                class="iconbtn"
+                type="button"
+                :aria-label="`Delete ${s.name}`"
+                @click="remove(s)"
+              >
+                <TorIcon
+                  name="trash"
+                  :size="13"
+                />
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- hidden globals (unhide affordances) -->
+      <div
+        v-if="hiddenGlobals.length"
+        class="hidden-section"
+      >
+        <p class="hidden-hint">
+          Hidden global sources:
+        </p>
+        <span
+          v-for="s in hiddenGlobals"
+          :key="s.id"
+          class="hidden-chip"
+        >
+          {{ s.name }}
+          <button
+            class="unhide"
+            type="button"
+            @click="toggleHidden(s)"
+          >unhide</button>
+        </span>
+      </div>
     </section>
   </div>
 </template>
 
 <style scoped>
-.sources {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-4);
-}
+.sources { display: flex; flex-direction: column; gap: var(--tor-space-4); }
 .card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  padding: var(--tor-space-4) var(--tor-space-5);
+  display: flex; flex-direction: column; gap: var(--tor-space-3);
+  border: 1px solid var(--color-border-subtle); border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary); padding: var(--tor-space-4) var(--tor-space-5);
 }
-.head h2 {
-  margin: 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
+.head { display: flex; align-items: flex-start; gap: var(--tor-space-3); }
+.head > div { flex: 1; }
+.head h2 { margin: 0; font-size: var(--tor-text-base); font-weight: 600; }
+.hint { margin: 4px 0 0; font-size: var(--tor-text-sm); color: var(--color-text-muted); max-width: 68ch; }
+.state { margin: 0; font-size: var(--tor-text-sm); color: var(--color-text-muted); }
+.state.bad { color: var(--color-status-failed-text); }
+
+.form {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--tor-space-3); padding: var(--tor-space-4);
+  border: 1px dashed var(--color-border-default); border-radius: var(--tor-radius-card);
+  background: var(--color-control-bg);
 }
-.hint {
-  margin: 4px 0 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
-  max-width: 68ch;
-}
-.srclist {
-  display: flex;
-  flex-direction: column;
-}
-.srcrow {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  padding: 8px 0;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.srcname {
-  font-weight: 500;
-}
-.srcmeta {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
-.spacer {
-  flex: 1;
-}
-.impl-note {
-  font-size: 12px;
-  color: var(--color-text-muted);
-  max-width: 40ch;
-  text-align: right;
-}
-.grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--tor-space-3) var(--tor-space-4);
-}
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.field > span {
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-secondary);
-}
-.field.wide {
-  grid-column: 1 / -1;
-}
+.f { display: flex; flex-direction: column; gap: 4px; }
+.f > span { font-size: var(--tor-text-xs); color: var(--color-text-muted); }
+.f em { font-style: normal; opacity: 0.7; }
 .in {
-  height: 30px;
-  padding: 0 9px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-bg-primary);
-  color: var(--color-text-primary);
-  font-size: 13px;
+  height: 28px; padding: 0 8px;
+  border: 1px solid var(--color-border-default); border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary); color: var(--color-text-primary);
+  font: inherit; font-size: var(--tor-text-xs);
 }
-.in:focus {
-  border-color: var(--color-focus-ring);
-  outline: none;
+.form-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--tor-text-sm); }
+th {
+  text-align: left; font-weight: 500; font-size: 12px; color: var(--color-text-muted);
+  padding: 4px 8px 6px 0; border-bottom: 1px solid var(--color-border-subtle);
 }
-.in[aria-invalid='true'] {
-  border-color: var(--color-status-failed-text);
+td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--color-border-subtle); vertical-align: top; }
+tr.disabled { opacity: 0.5; }
+.name { font-weight: 500; }
+.meta { font-size: 12px; color: var(--color-text-secondary); }
+
+.origin-chip {
+  padding: 0 7px; border: 1px solid var(--color-border-default); border-radius: 999px;
+  font-size: 10px; line-height: 16px; color: var(--color-text-muted); text-transform: uppercase;
 }
-small {
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-small.bad {
-  color: var(--color-status-failed-text);
-}
-.actions {
-  display: flex;
-  gap: var(--tor-space-2);
-}
-.primary,
-.ghost {
-  height: 30px;
-  padding: 0 14px;
-  border-radius: var(--tor-radius-control);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
+.origin-chip.project { border-color: var(--color-accent-border); background: var(--color-accent-bg-subtle); color: var(--color-intent-primary-text); }
+
+.acts { text-align: right; white-space: nowrap; }
+.primary, .ghost {
+  height: 28px; padding: 0 12px; border-radius: var(--tor-radius-control);
+  font: inherit; font-size: var(--tor-text-sm); cursor: pointer;
 }
 .primary {
-  border: 1px solid var(--color-intent-primary-bg);
-  background: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-on-bg);
-  font-weight: 500;
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--color-intent-primary-bg); background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg); font-weight: 500;
 }
-.primary:hover:not(:disabled) {
-  background: var(--color-intent-primary-bg-hover);
+.primary:hover:not(:disabled) { background: var(--color-intent-primary-bg-hover); }
+.primary:disabled { opacity: 0.55; cursor: default; }
+.ghost { border: 1px solid var(--color-border-default); background: var(--color-control-bg); color: var(--color-text-secondary); }
+.ghost:hover:not(:disabled) { background: var(--color-control-bg-hover); color: var(--color-text-primary); }
+.ghost.small { height: 24px; padding: 0 10px; font-size: 12px; }
+.iconbtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; margin-left: 6px; border: none;
+  border-radius: var(--tor-radius-control); background: none;
+  color: var(--color-text-muted); cursor: pointer; vertical-align: middle;
 }
-.primary:disabled {
-  opacity: 0.55;
-  cursor: default;
+.iconbtn:hover { background: var(--color-control-bg-hover); color: var(--color-text-primary); }
+
+.hidden-section { padding-top: var(--tor-space-2); border-top: 1px dashed var(--color-border-subtle); }
+.hidden-hint { margin: 0 0 6px; font-size: 12px; color: var(--color-text-muted); }
+.hidden-chip {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 4px 0;
+  padding: 2px 8px; border: 1px dashed var(--color-border-default); border-radius: 999px;
+  font-size: 11px; color: var(--color-text-muted);
 }
-.ghost {
-  border: 1px solid var(--color-border-default);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-}
-.ghost:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.ghost:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-/* the gaps card: dashed — the placeholder convention */
-.gapscard {
-  border-style: dashed;
-  background: var(--color-bg-canvas);
-}
-.gapscard h3 {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
-.gaps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.gaps li {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
-}
-.gaps li :deep(svg) {
-  flex: none;
-  margin-top: 2px;
-  color: var(--color-status-broken-text);
-}
-@media (max-width: 700px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
-  .impl-note {
-    display: none;
-  }
-}
+.unhide { border: none; background: none; color: var(--color-link-text); font-size: 11px; cursor: pointer; padding: 0; }
+.unhide:hover { text-decoration: underline; }
 </style>
