@@ -36,6 +36,28 @@ That recipe composes the same steps you would run by hand:
 
 The demo port defaults to 8670; override with `DEMO_PORT=18080 just demo all`.
 
+## Rebuilding and migrations
+
+The server **migrates the database automatically at every boot** — there is
+no separate step to forget. `just demo rebuild` (or `restart`) stops the
+server, rebuilds the binary + web bundle, and starts it again; the new boot
+applies any new migrations to `.demo/testorama.db`.
+
+To run migrations explicitly (e.g. against a copied database, or before a
+manual `serve`):
+
+```console
+$ ./.demo/testorama migrate
+```
+
+**If you ever see `SQL logic error: no such column: …` on detail loads**,
+the running binary and the database are from different tree states — the
+binary references a column whose migration is not in the tree it was built
+from. This happens when building a worktree with uncommitted in-flight
+changes. Fix: rebuild from a clean committed state (`git stash` or
+`git archive HEAD`), or run `testorama migrate` from a binary whose tree
+contains the migration.
+
 ## What you should see
 
 The pytest run ends with a summary like:
