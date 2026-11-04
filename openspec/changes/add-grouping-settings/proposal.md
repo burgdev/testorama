@@ -21,6 +21,10 @@ This change makes both law. Status: **speced — implementation queued.**
   `@allurereport/web-components` tree builder — cite the exact upstream
   behavior in the implementation comment (single-child chain collapse is
   explicitly out of scope here; tracked separately if wanted).
+  The user's standing verdict — "hierarchy is still much better in
+  Allure" — makes this change a parity deep-dive: tree anatomy
+  (chevrons, pills, icons, spacing, indentation rhythm) is reviewed
+  against the vendored source via screenshot pairs, not assumed.
 - The tree API's fixed groupers read the project's `grouping_options`
   (server-side); `?show=` semantics unchanged.
 

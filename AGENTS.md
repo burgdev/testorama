@@ -45,10 +45,11 @@ recipes carry the TMPDIR/disk-cap and toolchain conventions.
    change exists in `openspec/changes/` (proposal + specs + tasks) —
    either a new spec for new work, or an UPDATE to the current lane's
    spec when the work grows or pivots (mid-work updates are fine and
-   expected). No spec, no lane. Explicit user instructions land verbatim
-   in `openspec/USER_REQUIREMENTS.md` and the lane report restates each
-   carried requirement with its delivered state — deferred items come
-   back as BLOCKED with the user's wording, never silently dropped.
+   expected). No spec, no lane. Explicit user instructions ARE spec
+   content: they land verbatim in the change's proposal/specs (never in
+   side files), and the lane report restates each carried requirement
+   with its delivered state — deferred items come back as BLOCKED with
+   the user's wording, never silently dropped.
 8. **Allure parity** (user law): report/tree/icon/hierarchy surfaces
    follow `.agents/skills/allure-parity/SKILL.md` — the vendored
    Allure source is the oracle, our tokens are ours, screenshot pairs
