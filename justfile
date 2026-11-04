@@ -379,7 +379,10 @@ _demo-live runs="1": _demo-serve
 # so the default run is deterministic). pytest prints "3 failed" = these
 # failed+broken; allure-pytest separates the vocabularies.
 [group('demo')]
-_demo-all runs="1": (_demo-live "{{runs}}")
+_demo-all runs="1":
+    # NOTE: this just version does not interpolate {{}} in parenthesized
+    # dependencies — pass the arg through a positional subprocess call.
+    @just _demo-live {{runs}}
     @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
         curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID \
         | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; c=d["counters"]; print("demo: counters  passed=%d failed=%d broken=%d skipped=%d flaky=%d total=%d (verdict: %s)" % (c["passed"],c["failed"],c["broken"],c["skipped"],c["flaky"],c["total"],d.get("verdict","?")))'
