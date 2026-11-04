@@ -151,6 +151,14 @@ a:hover {
 .tor-status-label.unknown {
   color: var(--color-status-unknown-text);
 }
+/* unstable (Testorama verdict): amber — distinct from failed (red) and
+ * broken (salmon); the warning family per the design system */
+.tor-status-label.unstable {
+  color: var(--tor-status-unstable-text, #b45309);
+}
+:root[data-theme='dark'] .tor-status-label.unstable {
+  color: var(--tor-status-unstable-text, #f59e0b);
+}
 
 .tor-status-dot {
   display: inline-block;
@@ -170,6 +178,9 @@ a:hover {
 }
 .tor-status-dot.skipped {
   background: var(--color-status-skipped-text);
+}
+.tor-status-dot.unstable {
+  background: var(--tor-status-unstable-text, #f59e0b);
 }
 .tor-status-dot.unknown {
   background: var(--color-status-unknown-text);

@@ -7,6 +7,7 @@
  */
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 const ResultsTree = defineAsyncComponent(() => import('@/components/report/ResultsTreeSidebar.vue'))
+const RunOverview = defineAsyncComponent(() => import('@/components/report/RunOverviewView.vue'))
 import { useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
@@ -50,6 +51,9 @@ const RESULTS_PAGE = 50
 /** live client-side search over the loaded set (work order item 1) */
 const searchQuery = ref('')
 const groupByMode = ref<'flat' | 'suite' | 'behaviors' | 'package' | 'file'>('flat')
+/** the view mode (redesign E): overview (default landing) vs report (the
+ *  browsing view, entered via the Show report button or ?view=report) */
+const viewMode = computed(() => (route.query.view === 'overview' ? 'overview' : 'report'))
 /** the grouping tabs (work order D): 'flat' = no grouping (the list);
  *  the fixed groupers = the tree sidebar's vocabulary */
 /** the tree sidebar's group-by (flat mode → suite as the sensible default) */
@@ -383,7 +387,19 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="detail">
+  <!-- the RUN OVERVIEW (redesign E): the default landing for a testrun;
+       ?view=report enters the browsing view -->
+  <RunOverview
+    v-if="viewMode === 'overview'"
+    :key="testrunId"
+    :project="project"
+    :testrun-id="testrunId"
+  />
+
+  <section
+    v-if="viewMode === 'report'"
+    class="detail"
+  >
     <nav
       class="crumbs"
       aria-label="Breadcrumb"

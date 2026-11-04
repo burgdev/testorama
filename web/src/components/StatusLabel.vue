@@ -12,6 +12,7 @@ const LABEL: Record<string, string> = {
   passed: 'passed',
   skipped: 'skipped',
   unknown: 'unknown',
+  unstable: 'unstable', // Testorama-derived verdict: fails exist AND every fail links to an open defect
 }
 </script>
 
