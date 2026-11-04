@@ -189,6 +189,8 @@ async function loadText() {
 function toggle() {
   open.value = !open.value
   if (open.value && ['text', 'csv', 'html'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
+  // HTML: also fetch the object URL for the iframe src (progressive paint)
+  if (open.value && kind.value === 'html' && !objectUrl.value && !textError.value) void loadObjectUrl()
   if (open.value && (kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) {
     void loadObjectUrl()
   }
@@ -216,8 +218,14 @@ const fullscreen = ref(false)
 const expandBtn = ref<HTMLSpanElement | null>(null)
 function openFullscreen() {
   fullscreen.value = true
-  if (kind.value === 'text' && !tooBigForInline.value && !text.value && !textError.value) void loadText()
+  // BUG FIX: HTML kind also needs loadText (was text-only — the fullscreen
+  // appeared after collapse-reopen because the INLINE toggle had already
+  // loaded it; opening fullscreen FIRST showed nothing)
+  if (['text', 'html', 'csv'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
   if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) void loadObjectUrl()
+  // HTML fullscreen renders via object-URL iframe (progressive paint on
+  // multi-MB docs — srcdoc re-serializes the entire string attribute)
+  if (kind.value === 'html' && !objectUrl.value && !textError.value) void loadObjectUrl()
 }
 function closeFullscreen() {
   fullscreen.value = false
@@ -627,10 +635,14 @@ function prettyHtml(src: string): string {
         {{ sizeText }} is too large for inline preview — use the download button.
       </p>
       <!-- sandbox with NO allow-* flags: no scripts, no same-origin, no
-           navigation — inert by construction while still rendering -->
+           navigation — inert by construction while still rendering.
+           OBJECT-URL src (not srcdoc): progressive paint on multi-MB
+           documents; srcdoc re-serializes the entire HTML as a string
+           attribute — slow and blocking -->
       <iframe
-        v-else-if="text"
-        :srcdoc="htmlSrcDoc"
+        v-else-if="objectUrl || text"
+        :src="objectUrl || undefined"
+        :srcdoc="objectUrl ? undefined : htmlSrcDoc"
         sandbox=""
         :title="name"
         class="att-html-frame"
@@ -769,10 +781,12 @@ function prettyHtml(src: string): string {
                 </tr>
               </tbody>
             </table>
-            <!-- html: the sandboxed RENDER in the dialog too -->
+            <!-- html: the sandboxed RENDER in the dialog too (object-URL
+                 src for progressive paint) -->
             <iframe
-              v-else-if="kind === 'html' && !sourceMode && text"
-              :srcdoc="htmlSrcDoc"
+              v-else-if="kind === 'html' && !sourceMode && (objectUrl || text)"
+              :src="objectUrl || undefined"
+              :srcdoc="objectUrl ? undefined : htmlSrcDoc"
               sandbox=""
               :title="name"
               class="att-html-frame att-modal-html"
@@ -1019,6 +1033,7 @@ function prettyHtml(src: string): string {
 .att-modal-body {
   flex: 1;
   min-height: 0;
+  max-height: calc(100vh - 140px);
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--tor-space-3);
@@ -1026,6 +1041,22 @@ function prettyHtml(src: string): string {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* the design system's scrollbar (not the raw browser bar) */
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+.att-modal-body::-webkit-scrollbar {
+  width: 8px;
+}
+.att-modal-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.att-modal-body::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 4px;
+}
+.att-modal-body::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-muted);
 }
 .att-modal-body img,
 .att-modal-body video {
