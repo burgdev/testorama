@@ -456,6 +456,8 @@ func (s *Snapshot) Data(p string) (json.RawMessage, error) {
 		return s.widgetFile(base)
 	case dir == "widgets/default/":
 		return s.tabWidgetFile(base)
+	case dir == "data/" && base == "history-trend.json":
+		return marshal(s.historyTrend())
 	case dir == "data/test-results/":
 		return s.testResult(strings.TrimSuffix(base, ".json"))
 	case dir == "data/test-env-groups/":
@@ -1012,6 +1014,67 @@ func (s *Snapshot) trendSeries() []map[string]any {
 	return series
 }
 
+// historyTrend synthesizes data/history-trend.json: one point per prior
+// testRun (the SAME policy-filtered Trend the dynamics chart reads), the
+// current run last — the Allure-2 history-trend contract (buildOrder /
+// reportName / statistic{...} / time{start,stop,duration}), the cross-
+// version shape trend consumers key on. Every value stays a sanctioned
+// aggregate: run counters, run window timestamps (created_at fallback),
+// run refs/titles. The current vendored Awesome build does not fetch this
+// path (verified 3.16.0 — click-through + bundle grep); it is served as a
+// user-observed defensive contract so the mount stays self-contained for
+// any Allure-2-style consumer, and pinned in the golden fetch set.
+func (s *Snapshot) historyTrend() []map[string]any {
+	out := make([]map[string]any, 0, len(s.Trend)+1)
+	for i, p := range s.Trend {
+		start := p.StartedAt
+		if start == 0 {
+			start = p.CreatedAt
+		}
+		stop := p.EndedAt
+		if stop == 0 {
+			stop = start
+		}
+		duration := stop - start
+		if duration < 0 {
+			duration = 0
+		}
+		entry := map[string]any{
+			"buildOrder": i + 1, // ordinal, oldest first (newest = highest before current)
+			"name":       firstNonEmpty(p.ExternalRef, p.Title, p.TestRunID),
+			"reportName": firstNonEmpty(p.Title, p.ExternalRef, p.TestRunID),
+			"statistic":  pointStat(p.Total, p.Passed, p.Failed, p.Broken, p.Skipped, p.Unknown),
+			"time":       map[string]any{"start": start, "stop": stop, "duration": duration},
+		}
+		if p.ReportURL != "" {
+			entry["reportUrl"] = p.ReportURL
+		}
+		out = append(out, entry)
+	}
+	// The current run closes the series (Allure-2 semantics: the report
+	// itself is the final trend point).
+	start := s.Meta.StartedAt
+	if start == 0 {
+		start = s.Meta.CreatedAt
+	}
+	stop := s.Meta.EndedAt
+	if stop == 0 {
+		stop = s.FinishedOrCreated()
+	}
+	duration := stop - start
+	if duration < 0 {
+		duration = 0
+	}
+	out = append(out, map[string]any{
+		"buildOrder": len(s.Trend) + 1,
+		"name":       "current",
+		"reportName": s.ReportName(),
+		"statistic":  s.statistic(),
+		"time":       map[string]any{"start": start, "stop": stop, "duration": duration},
+	})
+	return out
+}
+
 func pointStat(total, passed, failed, broken, skipped, unknown int64) statistic {
 	m := statistic{"total": total}
 	for k, v := range map[string]int64{"passed": passed, "failed": failed, "broken": broken, "skipped": skipped, "unknown": unknown} {
@@ -1244,6 +1307,13 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 	}
 	attachments := s.attachmentLinks(r, false)
 	bodySteps, setup, teardown := bodyStages(s, r, r.Steps)
+	// CLI parity (pinned by the conformance corpus): the official build
+	// folds the result-level attachments into the Test body AFTER the last
+	// top-level step, so they render inline — the attachments array keeps
+	// them for the Attachments tab too.
+	for _, a := range attachments {
+		bodySteps = append(bodySteps, a)
+	}
 	retries := []map[string]any{}
 	for i := range s.Results {
 		att := &s.Results[i]
@@ -1260,9 +1330,23 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 		if h.TestRunID == s.Meta.ID {
 			continue
 		}
+		// Time fields the vendored viewer's History tab derives its date
+		// from (TrHistoryItem.getDate): stop first, then start+duration —
+		// without either the entry renders "Unknown date". Results that
+		// carry no start at all fall back to the owning run's created_at
+		// (run-level timestamp: always present, monotonic per run).
+		start := h.StartMs
+		if start == 0 {
+			start = h.RunCreatedAt
+		}
+		stop := h.StopMs
+		if stop == 0 {
+			stop = start + h.DurationMs
+		}
 		history = append(history, map[string]any{
 			"id": h.TestRunID, "name": h.TestRunID, "status": h.Status,
 			"timestamp": h.CreatedAt, "duration": h.DurationMs,
+			"start": start, "stop": stop,
 		})
 	}
 	detail := map[string]any{
@@ -1325,28 +1409,33 @@ func metricRefs(refs []MetricRef) []MetricRef {
 }
 
 func errorOf(r *ResultRow) map[string]any {
-	if r.Status != "failed" && r.Status != "broken" {
+	// CLI parity (conformance corpus): the official build surfaces
+	// statusDetails as the error block for EVERY status that carries them
+	// — a skip's reason ("Skipped: flaky infra") renders like a failure
+	// message. Message-less results keep the empty object.
+	if r.Message == "" && r.Trace == "" {
 		return map[string]any{}
 	}
 	return map[string]any{"message": r.Message, "trace": r.Trace}
 }
 
-// attachmentLinks maps a result's attachment rows to the viewer's link shape
-// (id = blob hash; the shell fetches data/attachments/<hash>). Pruned blobs
-// carry missed: true — explicit placeholders, never fabricated.
-// attachmentLinks maps a result's attachment rows to the viewer's result-
-// level attachment item shape: {used, link: {…}} — the link fields live
-// UNDER a `link` key. A previous flat shape (link fields at the top level)
-// crashed the vendored viewer's test-detail view the moment a result
-// carried attachments ("Cannot read properties of undefined (reading
-// 'contentType')" — every consumer reads item.link.contentType; verified
-// against the modal gallery filter and the playwright-trace filter).
+// attachmentLinks maps a result's attachment rows to the viewer's link
+// shape (id = blob hash; the shell fetches data/attachments/<hash>).
+// Conformance (pinned against the official allure@3 CLI build by
+// TestConformanceAgainstReferenceReport): the item is {type:attachment,
+// link: {…}} with `used` and `missed` INSIDE the link object (the CLI's
+// AttachmentLink shape) — a previous flat shape crashed the vendored
+// viewer's test-detail view ("Cannot read properties of undefined
+// (reading 'contentType')" — every consumer reads item.link.contentType).
+// Pruned blobs carry missed: true — explicit placeholders, never
+// fabricated bytes.
 func (s *Snapshot) attachmentLinks(r *ResultRow, _ bool) []map[string]any {
 	out := []map[string]any{}
 	for _, a := range r.Attachments {
 		out = append(out, map[string]any{
-			"used": true,
+			"type": "attachment",
 			"link": map[string]any{
+				"used":             true,
 				"missed":           a.Missing,
 				"id":               a.Hash,
 				"originalFileName": a.Name,
@@ -1437,11 +1526,13 @@ func convStageList(s *Snapshot, r *ResultRow, stages []map[string]any, group str
 				}
 			}
 		}
-		out = append(out, map[string]any{
+		node := map[string]any{
 			"stepId": stepID, "name": name, "status": status,
 			"steps": conv, "parameters": []paramView{}, "type": "step",
 			"hasSimilarErrorInSubSteps": false,
-		})
+		}
+		stepTimes(stage, node)
+		out = append(out, node)
 	}
 	return out
 }
@@ -1498,13 +1589,76 @@ func convStepList(s *Snapshot, r *ResultRow, in []map[string]any, prefix string)
 				}
 			}
 		}
-		out = append(out, map[string]any{
+		node := map[string]any{
 			"stepId": stepID, "name": name, "status": status,
 			"steps": conv2, "parameters": params, "type": "step",
 			"hasSimilarErrorInSubSteps": false,
-		})
+		}
+		stepTimes(st, node)
+		out = append(out, node)
 	}
 	return out
+}
+
+// stepTimes carries a raw allure2 step's timing onto the converted node
+// (user-reported fix: synthesis dropped step timings, so no viewer ever
+// saw step durations even though adapters write them). The allure2
+// carrier is the nested `time` object {start, stop, duration}; some
+// adapters also write the three fields at the top level. Emission covers
+// both consumers' shapes:
+//   - `start`/`stop` top-level — the composed detail's stageDuration()
+//     sums exactly these (the web lane's "server pickup" contract);
+//   - `duration` top-level — the vendored viewer's TrStepInfo formats it
+//     per step;
+//   - `time` verbatim — the raw object kept byte-for-byte for any
+//     consumer keying on it (the CLI build spreads raw steps verbatim,
+//     `...tsr`, so its steps keep whatever the adapter wrote).
+//
+// Only fields actually present are set: a timing-less step adds nothing
+// (the viewers' honest "unknown" rendering stays).
+func stepTimes(raw map[string]any, node map[string]any) {
+	if t, ok := raw["time"].(map[string]any); ok {
+		node["time"] = t
+		for k := range t {
+			node[k] = t[k]
+		}
+	}
+	// Top-level fields fill only what the nested object did not set (an
+	// adapter writing both shapes is self-consistent either way).
+	for _, k := range []string{"start", "stop", "duration"} {
+		if v, ok := raw[k]; ok {
+			if _, done := node[k]; !done {
+				node[k] = v
+			}
+		}
+	}
+	// Derived duration, CLI parity: adapters that write bare start/stop
+	// (allure-pytest) get duration = stop-start, clamped at 0 — the
+	// official build emits the computed zero too.
+	if _, has := node["duration"]; !has {
+		start, sok := numAny(node["start"])
+		stop, opok := numAny(node["stop"])
+		if sok && opok {
+			d := stop - start
+			if d < 0 {
+				d = 0
+			}
+			node["duration"] = d
+		}
+	}
+}
+
+// numAny reads a JSON number as int64 regardless of float decoding.
+func numAny(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return int64(n), true
+	case int64:
+		return n, true
+	case int:
+		return int64(n), true
+	}
+	return 0, false
 }
 
 func (s *Snapshot) stepAttachmentLink(r *ResultRow, name string) map[string]any {

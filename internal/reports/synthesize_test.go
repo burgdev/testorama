@@ -385,8 +385,10 @@ func TestGoldenTreeShapes(t *testing.T) {
 			t.Errorf("valueless story label leaked: %q", r.Label("story"))
 		}
 		steps, _ := detail["steps"].([]any)
-		if r.Name == "user can log in" && len(steps) != 2 {
-			t.Errorf("login steps = %d, want 2 (converted from raw JSON)", len(steps))
+		if r.Name == "user can log in" && len(steps) != 3 {
+			// 2 converted steps + the folded screenshot attachment node (CLI
+			// parity — the official build folds result attachments into the body)
+			t.Errorf("login steps = %d, want 3 (2 converted + folded attachment)", len(steps))
 		}
 		if r.Name == "user can log in" {
 			if links, _ := detail["links"].([]any); len(links) != 1 {

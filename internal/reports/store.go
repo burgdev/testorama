@@ -117,13 +117,19 @@ func (r *ResultRow) Label(name string) string {
 
 // TrendPoint is one prior testRun in the synthesized history (spec 06
 // "history synthesis": aggregates are the sanctioned input — counters only,
-// nothing fabricated).
+// nothing fabricated). StartedAt/EndedAt carry the run window for the
+// synthesized history-trend points (created_at fallback applied by the
+// synthesizer); ReportURL is the run's report.url property when present
+// (trend points link out to prior builds' reports, Allure-2 parity).
 type TrendPoint struct {
 	TestRunID   string
 	ExternalRef string
 	Title       string
 	Branch      string
 	CreatedAt   int64
+	StartedAt   int64
+	EndedAt     int64
+	ReportURL   string
 	Total       int64
 	Passed      int64
 	Failed      int64
@@ -169,15 +175,20 @@ func (st *store) metricsForTestRun(ctx context.Context, testRun string) (map[str
 }
 
 // CaseHistoryItem is a case's latest result in some testRun (drives the
-// per-result history view).
+// per-result history view). RunCreatedAt is the owning run's created_at —
+// the run-level fallback timestamp for entries whose result rows carry no
+// start (the vendored viewer's History tab derives every date from
+// stop/start+duration and renders "Unknown date" without them).
 type CaseHistoryItem struct {
-	CaseID     string
-	ResultID   string
-	TestRunID  string
-	Status     string
-	DurationMs int64
-	StartMs    int64
-	CreatedAt  int64
+	CaseID       string
+	ResultID     string
+	TestRunID    string
+	Status       string
+	DurationMs   int64
+	StartMs      int64
+	StopMs       int64
+	CreatedAt    int64
+	RunCreatedAt int64
 }
 
 // store is the read-only data plane of the synthesizer (queries mirror the
@@ -360,9 +371,13 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 func (st *store) priorTestRuns(ctx context.Context, project, excludeID string, limit int) ([]TrendPoint, error) {
 	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
 		SELECT l.id, COALESCE(l.external_ref, ''), COALESCE(l.title, ''), l.created_at,
+		       COALESCE(l.started_at, 0), COALESCE(l.ended_at, 0),
 		       l.cnt_total, l.cnt_passed, l.cnt_failed, l.cnt_broken, l.cnt_skipped, l.cnt_unknown,
 		       COALESCE((SELECT p.value FROM testrun_properties p
 		                 WHERE p.testrun_id = l.id AND p.key = 'branch'
+		                 ORDER BY p.source DESC LIMIT 1), ''),
+		       COALESCE((SELECT p.value FROM testrun_properties p
+		                 WHERE p.testrun_id = l.id AND p.key = 'report.url'
 		                 ORDER BY p.source DESC LIMIT 1), '')
 		FROM testruns l
 		WHERE l.project_id = ? AND l.id != ? AND l.cnt_total > 0
@@ -376,7 +391,8 @@ func (st *store) priorTestRuns(ctx context.Context, project, excludeID string, l
 	for rows.Next() {
 		var t TrendPoint
 		if err := rows.Scan(&t.TestRunID, &t.ExternalRef, &t.Title, &t.CreatedAt,
-			&t.Total, &t.Passed, &t.Failed, &t.Broken, &t.Skipped, &t.Unknown, &t.Branch); err != nil {
+			&t.StartedAt, &t.EndedAt,
+			&t.Total, &t.Passed, &t.Failed, &t.Broken, &t.Skipped, &t.Unknown, &t.Branch, &t.ReportURL); err != nil {
 			return nil, fmt.Errorf("reports: scan prior testRun: %w", err)
 		}
 		out = append(out, t)
@@ -401,10 +417,12 @@ func (st *store) caseHistory(ctx context.Context, caseIDs []string, perCase int)
 		args[i] = id
 	}
 	rows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
-		SELECT case_id, id, testrun_id, status, duration_ms, start_ms, created_at
-		FROM test_results
-		WHERE is_latest = 1 AND case_id IN (`+strings.Join(ph, ",")+`)
-		ORDER BY created_at DESC`), args...)
+		SELECT r.case_id, r.id, r.testrun_id, r.status, r.duration_ms, r.start_ms, r.stop_ms,
+		       r.created_at, l.created_at
+		FROM test_results r
+		JOIN testruns l ON l.id = r.testrun_id
+		WHERE r.is_latest = 1 AND r.case_id IN (`+strings.Join(ph, ",")+`)
+		ORDER BY r.created_at DESC`), args...)
 	if err != nil {
 		return nil, fmt.Errorf("reports: load case history: %w", err)
 	}
@@ -412,7 +430,7 @@ func (st *store) caseHistory(ctx context.Context, caseIDs []string, perCase int)
 	for rows.Next() {
 		var it CaseHistoryItem
 		if err := rows.Scan(&it.CaseID, &it.ResultID, &it.TestRunID, &it.Status,
-			&it.DurationMs, &it.StartMs, &it.CreatedAt); err != nil {
+			&it.DurationMs, &it.StartMs, &it.StopMs, &it.CreatedAt, &it.RunCreatedAt); err != nil {
 			return nil, fmt.Errorf("reports: scan case history: %w", err)
 		}
 		if len(out[it.CaseID]) < perCase {

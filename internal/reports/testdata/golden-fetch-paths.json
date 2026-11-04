@@ -1,7 +1,7 @@
 {
   "vendored_version": "3.16.0",
   "recorded_at": "2026-10-31",
-  "method": "Headless chromium (chrome-devtools CDP) click-through of the vendored build against a real `allure@3.16.0 generate` report built from internal/ingest/testdata/allure2: initial load, tree expand, test-result detail (latest + retry), history/attachments tabs, attachment preview, search, graphs, timeline, categories, quality-gate / global-attachments / global-errors nav tabs. Every fetched path recorded, testrun-specific ids normalized to {id}. Re-record on every re-vendor (vendor/awesome/VENDORED.md checklist, step 2).",
+  "method": "Headless chromium (chrome-devtools CDP) click-through of the vendored build against a real `allure@3.16.0 generate` report built from internal/ingest/testdata/allure2: initial load, tree expand, test-result detail (latest + retry), history/attachments tabs, attachment preview, search, graphs, timeline, categories, quality-gate / global-attachments / global-errors nav tabs. Every fetched path recorded, testrun-specific ids normalized to {id}. Re-record on every re-vendor (vendor/awesome/VENDORED.md checklist, step 2). The 3.16.0 click-through set does NOT include data/history-trend.json (verified again at fix time: bundle grep + live click-through of graphs/history) — that path is pinned from a user-reported 404 (an Allure-2-style consumer against the mount) and is served as a defensive synthesized contract file.",
   "shell_assets": "Not listed: the shell's JS/CSS/font assets are content-hashed webpack outputs enumerated from the vendored manifest.json at test time (the contract test walks the vendored directory instead). index.html itself is synthesized per test run (internal/reports/shell.go) — deliberately WITHOUT the CLI template's Google Analytics tags.",
   "data_paths": [
     { "path": "widgets/globals.json", "source": "runtime" },
@@ -18,6 +18,7 @@
     { "path": "widgets/default/statistic.json", "source": "runtime" },
     { "path": "widgets/default/search-index.json", "source": "runtime" },
     { "path": "data/test-results/{id}.json", "source": "runtime", "param": "result id (every attempt, retries included)" },
+    { "path": "data/history-trend.json", "source": "user-reported-defensive", "param": "not fetched by the 3.16.0 awesome build; served for Allure-2-style consumers (user-observed 404)" },
     { "path": "data/test-env-groups/{id}.json", "source": "runtime", "param": "case id (testCases.id in result details)" },
     { "path": "data/attachments/{id}", "source": "runtime", "param": "attachment blob hash" },
 

@@ -1,0 +1,9 @@
+{
+  "name": "jenkins",
+  "type": "jenkins",
+  "buildName": "conformance-corpus#7",
+  "buildOrder": 7,
+  "reportName": "conformance corpus",
+  "reportUrl": "https://ci.example.com/job/conformance/7/",
+  "buildUrl": "https://ci.example.com/job/conformance/7/"
+}

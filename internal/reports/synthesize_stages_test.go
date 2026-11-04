@@ -98,14 +98,18 @@ func TestStagedBodySplitsStageGroups(t *testing.T) {
 	}
 
 	steps, ok := doc["steps"].([]any)
-	if !ok || len(steps) != 2 {
-		t.Fatalf("steps = %#v, want the two test-stage steps", doc["steps"])
+	if !ok || len(steps) != 3 { // two test-stage steps + the folded result attachment (CLI parity)
+		t.Fatalf("steps = %#v, want the two test-stage steps + the folded attachment", doc["steps"])
+	}
+	if steps[2].(map[string]any)["type"] != "attachment" {
+		t.Errorf("folded tail node = %#v, want the attachment node", steps[2])
 	}
 
 	// Step-id discipline: the three groups never collide (group-prefixed
-	// hashes) and the test-stage ids keep the classic prefix shape.
+	// hashes) and the test-stage ids keep the classic prefix shape. The
+	// folded attachment node has no stepId (it is a link, not a step).
 	ids := map[string]bool{}
-	for _, group := range [][]any{setup, steps, teardown} {
+	for _, group := range [][]any{setup, steps[:2], teardown} {
 		for _, n := range group {
 			sid := n.(map[string]any)["stepId"].(string)
 			if ids[sid] {
@@ -169,5 +173,90 @@ func TestStagedBodySurvivesDimsFilter(t *testing.T) {
 	}
 	if s, _ := doc["setup"].([]any); len(s) != 1 {
 		t.Errorf("filtered setup = %#v, want the one stage", doc["setup"])
+	}
+}
+
+// stepTimesFiles is a one-result batch whose classic allure2 step array
+// exercises every timing shape: a step with the nested allure2 `time`
+// object (carrying a nested sub-step with its own), a step with
+// top-level start/stop/duration fields, and a timing-less step that must
+// gain nothing (the viewers' honest "unknown" stays).
+func stepTimesFiles() []ingest.FileInput {
+	steps := `[
+  {"name":"open app","status":"passed",
+   "time":{"start":100,"stop":250,"duration":150},
+   "steps":[{"name":"load shell","status":"passed",
+             "time":{"start":110,"stop":200,"duration":90}}]},
+  {"name":"assert title","status":"passed","start":260,"stop":300,"duration":40},
+  {"name":"no timing","status":"passed"}
+]`
+	res := `{"uuid":"times-1","historyId":"h-times","name":"timed test","fullName":"demo#timed",` +
+		`"status":"passed","stage":"finished","start":90,"stop":310,` +
+		`"labels":[{"name":"suite","value":"Timed"}],"steps":` + steps + `}`
+	return []ingest.FileInput{{Name: "timed-result.json", Content: []byte(res)}}
+}
+
+// TestStepTimesCarryThroughSynthesis pins the user-reported fix: step
+// timings survive synthesis. The nested `time` object flows through
+// verbatim AND its start/stop/duration land top-level (the composed
+// detail's stageDuration() sums top-level start/stop; the vendored
+// viewer's TrStepInfo formats top-level duration). Nested sub-steps carry
+// their own; timing-less steps add no fields.
+func TestStepTimesCarryThroughSynthesis(t *testing.T) {
+	e := newReportEnv(t)
+	res, aerr := e.svc.IngestBatch(e.ctx, ingest.BatchRequest{
+		Project: "p", ExternalRef: "timed-run", Files: stepTimesFiles()})
+	if aerr != nil {
+		t.Fatalf("ingest: %d %s", aerr.Status, aerr.Message)
+	}
+	snap := e.build(res.TestRunID)
+	data, err := snap.Data("data/test-results/" + snap.Latest[0].ID + ".json")
+	if err != nil {
+		t.Fatalf("per-result doc: %v", err)
+	}
+	var doc struct {
+		Steps []map[string]any `json:"steps"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("decode doc: %v", err)
+	}
+	if len(doc.Steps) != 3 {
+		t.Fatalf("steps = %d, want 3", len(doc.Steps))
+	}
+
+	// Step 1: nested time object — verbatim AND flattened.
+	s1 := doc.Steps[0]
+	timeObj, _ := s1["time"].(map[string]any)
+	if timeObj == nil || timeObj["start"].(float64) != 100 || timeObj["stop"].(float64) != 250 ||
+		timeObj["duration"].(float64) != 150 {
+		t.Errorf("step 1 time = %#v, want the raw {start:100, stop:250, duration:150} verbatim", s1["time"])
+	}
+	if s1["start"].(float64) != 100 || s1["stop"].(float64) != 250 || s1["duration"].(float64) != 150 {
+		t.Errorf("step 1 flattened timing = start:%v stop:%v duration:%v, want 100/250/150 top-level",
+			s1["start"], s1["stop"], s1["duration"])
+	}
+	// The nested sub-step carries its own timing.
+	sub, _ := s1["steps"].([]any)
+	if len(sub) != 1 {
+		t.Fatalf("step 1 sub-steps = %d, want 1", len(sub))
+	}
+	subMap, _ := sub[0].(map[string]any)
+	if subMap["start"].(float64) != 110 || subMap["stop"].(float64) != 200 || subMap["duration"].(float64) != 90 {
+		t.Errorf("nested step timing = start:%v stop:%v duration:%v, want 110/200/90",
+			subMap["start"], subMap["stop"], subMap["duration"])
+	}
+
+	// Step 2: top-level fields carried as-is.
+	s2 := doc.Steps[1]
+	if s2["start"].(float64) != 260 || s2["stop"].(float64) != 300 || s2["duration"].(float64) != 40 {
+		t.Errorf("step 2 timing = start:%v stop:%v duration:%v, want 260/300/40", s2["start"], s2["stop"], s2["duration"])
+	}
+
+	// Step 3: timing-less — no fabricated fields.
+	s3 := doc.Steps[2]
+	for _, k := range []string{"time", "start", "stop", "duration"} {
+		if _, has := s3[k]; has {
+			t.Errorf("timing-less step gained a fabricated %q field", k)
+		}
 	}
 }
