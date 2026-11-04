@@ -342,6 +342,7 @@ const allTags = computed(() => {
 const visibleTags = computed(() => allTags.value.slice(0, MAX_TAGS))
 const hiddenTags = computed(() => allTags.value.slice(MAX_TAGS))
 const hiddenTagCount = computed(() => hiddenTags.value.length)
+const expandedTags = ref(false)
 
 /** TrMetadata parity: grouped labels as key → values rows — minus the
  *  kinds promoted out of the metadata list (tag + severity → their header
@@ -766,27 +767,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :comp="Tag"
             :island-props="{ skin: 'warning-light', children: 'flaky' }"
           />
-          <!-- tags row (bug-4 rework): GitHub-label chips — SOLID borders,
-               filled, high contrast, flex-shrink discipline, +N collapse.
-               Hidden kinds never chip (the registry governs). -->
-          <span
-            v-if="visibleTags.length"
-            class="tags-row"
-            data-testid="result-tags"
-          >
-            <span
-              v-for="t in visibleTags"
-              :key="t"
-              class="hdr-chip tag-chip"
-              :title="t"
-            >{{ t }}</span>
-            <span
-              v-if="hiddenTagCount > 0"
-              class="hdr-chip tag-chip more-chip"
-              :title="hiddenTags.join(', ')"
-              data-testid="tags-more"
-            >+{{ hiddenTagCount }}</span>
-          </span>
+          <!-- tags moved below the title (work order A) -->
           <span
             class="info-duration tor-nums"
             :title="fullDate"
@@ -896,7 +877,31 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           />
         </section>
 
-        <!-- parameters + labels: collapsible key-value sections -->
+        
+        <!-- TAGS (work order A): below the title, above the labels —
+             the +N chip opens the full list as an inline expansion -->
+        <div
+          v-if="allTags.length"
+          class="tags-below"
+          data-testid="result-tags"
+        >
+          <span
+            v-for="t in expandedTags ? allTags : visibleTags"
+            :key="t"
+            class="hdr-chip tag-chip"
+            :title="t"
+          >{{ t }}</span>
+          <button
+            v-if="hiddenTagCount > 0 || expandedTags"
+            class="hdr-chip tag-chip more-chip"
+            type="button"
+            :title="expandedTags ? 'Show fewer' : `+${hiddenTagCount} more`"
+            data-testid="tags-more"
+            @click="expandedTags = !expandedTags"
+          >{{ expandedTags ? '−' : `+${hiddenTagCount}` }}</button>
+        </div>
+
+<!-- parameters + labels: collapsible key-value sections -->
         <MetadataSection
           v-if="paramRows.length"
           title="Parameters"
@@ -2286,3 +2291,12 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   background: var(--tor-chip-bg);
 }
 </style>
+
+/* tags below the title (work order A) */
+.tags-below {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 24px;
+  min-height: 22px;
+}

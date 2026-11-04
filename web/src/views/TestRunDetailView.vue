@@ -49,7 +49,22 @@ const visiblePage = ref(1)
 const RESULTS_PAGE = 50
 /** live client-side search over the loaded set (work order item 1) */
 const searchQuery = ref('')
-const listMode = ref<'tree' | 'flat'>('flat')
+const groupByMode = ref<'flat' | 'suite' | 'behaviors' | 'package' | 'file'>('flat')
+/** the grouping tabs (work order D): 'flat' = no grouping (the list);
+ *  the fixed groupers = the tree sidebar's vocabulary */
+/** the tree sidebar's group-by (flat mode → suite as the sensible default) */
+const treeGroupBy = computed(() => {
+  const g = groupByMode.value
+  return g === 'flat' ? 'suite' : g
+})
+
+const GROUPING_TABS = [
+  { value: 'flat', label: 'Flat' },
+  { value: 'suite', label: 'Suites' },
+  { value: 'behaviors', label: 'Behaviors' },
+  { value: 'package', label: 'Packages' },
+  { value: 'file', label: 'Files' },
+] as const
 
 // report
 const report = ref<ReportStatus | null>(null)
@@ -618,15 +633,18 @@ onMounted(() => {
                 Clear
               </button>
             </div>
-            <div class="mode-toggle" role="radiogroup" aria-label="Results view mode">
-              <button class="mode-btn" type="button" role="radio" :aria-checked="listMode === 'tree'" :class="{ on: listMode === 'tree' }" data-testid="mode-tree" title="Tree view (grouped by suites)" @click="listMode = 'tree'">
-                <TorIcon name="list" :size="13" />
-                <span class="tor-sr">Tree view</span>
-              </button>
-              <button class="mode-btn" type="button" role="radio" :aria-checked="listMode === 'flat'" :class="{ on: listMode === 'flat' }" data-testid="mode-flat" title="Flat list" @click="listMode = 'flat'">
-                <TorIcon name="radio" :size="13" />
-                <span class="tor-sr">Flat list</span>
-              </button>
+            <div class="grouping-tabs" role="tablist" aria-label="Grouping">
+              <button
+                v-for="g in GROUPING_TABS"
+                :key="g.value"
+                class="gtab"
+                type="button"
+                role="tab"
+                :aria-selected="groupByMode === g.value"
+                :class="{ on: groupByMode === g.value }"
+                :data-testid="`grouping-${g.value}`"
+                @click="groupByMode = g.value"
+              >{{ g.label }}</button>
             </div>
             <div
               class="status-filters"
@@ -663,11 +681,12 @@ onMounted(() => {
           </div>
 
           <!-- TREE MODE (v-if: mounts the lazy tree when toggled) -->
-          <div v-if="listMode === 'tree'" class="tree-container">
+          <div v-if="groupByMode !== 'flat'" class="tree-container">
             <component
               :is="ResultsTree"
               :project="project"
               :testrun-id="testrunId"
+              :default-group-by="treeGroupBy"
               @select="(node: unknown) => {
                 const n = node as { type?: string; result?: { id?: string } } | null
                 if (n?.type === 'result' && n.result?.id) {
@@ -679,19 +698,19 @@ onMounted(() => {
 
           <!-- FLAT MODE: hide via CSS class on the section, NOT a wrapper -->
           <p
-            v-if="listMode === 'flat' && resultsLoading && !results.length"
+            v-if="groupByMode === 'flat' && resultsLoading && !results.length"
             class="results-loading"
             aria-busy="true"
           >
             Loading results…
           </p>
           <EmptyState
-            v-else-if="listMode === 'flat' && !results.length"
+            v-else-if="groupByMode === 'flat' && !results.length"
             :title="statusFilter ? `No ${statusFilter} results` : 'No results'"
             :hint="statusFilter ? 'Clear the status filter to see all results.' : 'This testrun has no ingested results.'"
           />
           <div
-            v-else-if="listMode === 'flat'"
+            v-else-if="groupByMode === 'flat'"
             class="rtablewrap"
           >
             <table
@@ -1219,7 +1238,7 @@ onMounted(() => {
   display: grid;
   /* User feedback: the pane needs MORE width, the list less — the pane is
    * the focus surface (steps/errors/attachments), the list only picks. */
-  grid-template-columns: minmax(0, 1fr) minmax(480px, 46%);
+  grid-template-columns: minmax(0, 1fr) minmax(480px, min(46%, 720px));
   gap: var(--tor-space-4);
   align-items: stretch;
   /* PER-PANE SCROLLING (work order): each side gets its own scroll
@@ -1527,26 +1546,26 @@ tr.open .rname-main {
   width: 100%;
 }
 
-.mode-toggle {
+.grouping-tabs {
   display: inline-flex;
-  gap: 1px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  overflow: hidden;
+  gap: 2px;
+  border-bottom: 1px solid var(--color-border-subtle);
 }
-.mode-btn {
-  padding: 4px 12px;
+.gtab {
+  padding: 6px 14px 8px;
   border: 0;
-  background: var(--color-control-bg);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
   color: var(--color-text-muted);
   font: inherit;
   font-size: var(--tor-text-xs);
   cursor: pointer;
 }
-.mode-btn:hover { color: var(--color-text-primary); }
-.mode-btn.on {
-  background: var(--color-nav-item-bg-active);
+.gtab:hover { color: var(--color-text-primary); }
+.gtab.on {
   color: var(--color-nav-item-text-active);
+  border-bottom-color: var(--color-nav-item-text-active);
   font-weight: 500;
 }
 .tree-container {

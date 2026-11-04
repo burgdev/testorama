@@ -108,7 +108,7 @@ const duration = computed(() => {
     >
       <TorIcon
         name="chevron-right"
-        :size="10"
+        :size="14"
       />
     </span>
     <span
@@ -223,11 +223,14 @@ const duration = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   color: var(--color-text-muted);
   transition: transform 120ms ease-out;
   flex: none;
+  /* work order B: larger, thicker chevrons */
+  font-weight: 600;
+  font-size: 14px;
 }
 .chev.open {
   transform: rotate(90deg);
