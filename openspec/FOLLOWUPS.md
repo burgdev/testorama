@@ -24,3 +24,4 @@ Consulted when opening new lanes; items leave this file when a change adopts the
 - reports: step statusDetails + description in the synthesized doc (the TracebackView inline mounts + DescriptionSection await them)
 - query: group_by + latest_per_group list-query params (the query-builder-v2 proposal backend line — the web builder awaits them for result grouping)
 - reports: sync the served brand.css (internal/reports/assets/, 94 lines/19 props) from the app\x27s web/src/styles/brand.css (174 lines/75 props) — the vendored viewer\x27s theme lags the app brand
+- server: grouping-consumption gap — the tree API (/results/tree) has FIXED groupers; the settings-driven grouping_options vocabulary needs server-side expansion (option (a): the tree API reads the project KV + label-kind registry) — the web UI is ready
