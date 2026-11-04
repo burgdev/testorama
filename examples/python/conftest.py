@@ -71,7 +71,8 @@ def _unit_for(name: str) -> str:
 
 
 def allure_metrics(
-    values: dict[str, float | int | str], dims: dict[str, str] | None = None
+    values: dict[str, float | int | str],
+    dims: dict[str, str | float | int] | None = None,
 ) -> None:
     """Attach scalar metrics as Testorama's long-CSV metric carrier.
 
@@ -90,7 +91,7 @@ def allure_metrics(
     for name, value in values.items():
         row = [name, str(value), _unit_for(name)]
         if dims:
-            row += list(dims.values())
+            row += [str(v) for v in dims.values()]
         writer.writerow(row)
     allure.attach(
         body.getvalue(), name="metrics", attachment_type=allure.attachment_type.CSV
