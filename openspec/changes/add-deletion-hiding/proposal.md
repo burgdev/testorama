@@ -67,3 +67,22 @@ Zones: migrations, query plane (the visibility seam), ingest
 the case reconcile, web (the buttons + the ?show=hidden view), docs.
 Sequenced after the current lanes; snapshot-law exception needs the
 user's gate (default above).
+
+## Decisions recorded
+
+- **USER-GATED: Option A (re-derive on result-hide)** — matches the
+industry: ReportPortal recomputes aggregated launch counters on any
+item change; Allure TestOps allows launch deletion but steers toward
+retention policies because mass deletes are heavy DB ops (our
+hide-now + purge-via-retention matches exactly that pattern).
+- **THE REBUILD FIT (why A is the only consistent option)**: the
+architecture rebuilds everything from raw artifacts (fresh DB →
+migrate → re-ingest raw → import snapshot → reconcile). A rebuild
+RECOMPUTES counters from raw by construction — a frozen-but-hidden
+counter (option B) would be unreproducible state. Therefore: hidden
+flags are DECISIONS, carried in the state-snapshot/backup plane
+(survive rebuilds); the rebuild replay is deterministic: re-ingest →
+re-apply hidden flags → re-derive counters. PURGE removes the raw
+artifacts too, so purged entities are gone from any future rebuild
+(irreversible — that is why purge rides the retention ladder with a
+grace window).
