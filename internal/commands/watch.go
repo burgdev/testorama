@@ -329,7 +329,10 @@ func (a *agent) prepare(ctx context.Context) error {
 		a.tus = &tusLane{
 			base: a.cl.Base(), apiKey: a.cl.APIKey(), project: a.project,
 			testRunID: lv.ID, pg: a.pg, journal: a.journal,
-			tty: a.pg.format != "json" && cliTTY(os.Stdout),
+			// The run lane's status line owns the TTY when it is active
+			// (runstatus.go): two \r renderers would overwrite each other.
+			// Verbose keeps the byte-level tus line of today.
+			tty: a.pg.format != "json" && (a.pg.verbose || a.pg.status == nil) && cliTTY(os.Stdout),
 		}
 	}
 	return nil
@@ -953,6 +956,12 @@ type progress struct {
 	prefix    string
 	w         io.Writer
 	testRunID string
+	// verbose (--verbose / TESTORAMA_VERBOSE=1): today's full per-batch
+	// narration in both text modes.
+	verbose bool
+	// status, when set (testo run, text, non-verbose), reroutes the batch
+	// narration through the one-line status renderer — see runstatus.go.
+	status *uploadStatus
 }
 
 func (p *progress) event(name string, kv ...any) {
@@ -967,12 +976,23 @@ func (p *progress) event(name string, kv ...any) {
 		_ = enc.Encode(obj)
 		return
 	}
+	if p.status != nil && p.status.route(name, kv...) {
+		return // consumed by the status lane (frame update or silence)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: %s", p.prefix, name)
 	for i := 0; i+1 < len(kv); i += 2 {
 		if k, ok := kv[i].(string); ok {
 			fmt.Fprintf(&b, " %s=%v", k, kv[i+1])
 		}
+	}
+	if p.status != nil {
+		// The line prints THROUGH the status lane (runstatus.go emit):
+		// the frame lift and the line land in one critical section, so a
+		// concurrent frame repaint (tus.done from another goroutine) can
+		// never glue onto the lifted line.
+		p.status.emit(b.String())
+		return
 	}
 	fmt.Fprintln(p.w, b.String())
 }
