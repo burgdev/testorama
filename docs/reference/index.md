@@ -4,34 +4,144 @@ Dry facts, tables, and shapes — no narratives. What exists today:
 
 - [Result formats](formats.md) — Allure2 and JUnit field mapping, status
   mapping, test run resolution
-- [HTTP API](#http-api) — endpoints that exist today, inline below
+- [HTTP API](#http-api) — every endpoint group, inline below
 - [Configuration](#configuration) — pointer to the env-knob table
+- [CLI](#cli) — the command map
 
-Sections marked *lands with …* do not exist yet; they arrive with the named
-OpenSpec change and get their page then.
+The full machine-readable surface is the OpenAPI artifact
+`api/openapi-v1.json` (regenerate with `just openapi`; `testo admin
+openapi` prints it). The golden test `internal/server/openapi_test.go`
+fails CI on drift, so the tables below are checked against it.
 
 ## HTTP API
 
 All endpoints below are live in the current binary and are the ones the
-guides use. Paths are `/api/v1`; bodies and responses are JSON. There is no
-authentication yet (lands with the `add-auth-config` change — do not expose
-the server beyond your CI network until then).
+guides use. Paths are `/api/v1`; bodies and responses are JSON. Auth
+posture: the default `auth = "none"` mode is refused on non-loopback
+binds — beyond your own machine, enable `keys` or `single-admin` and send
+`Authorization: Bearer <key>`; every surface is scoped (`testruns:read`,
+`requirements:write`, …). See
+[Manage users, groups and roles](../how-to/users.md) and
+[Configure the server](../how-to/configure-server.md).
+
+### Ingest and testruns
 
 | Method & path | Purpose |
 | --- | --- |
-| `POST /api/v1/projects/{p}/testruns` | Create test run (`{external_ref, title?}`); idempotent re-create → 200 |
+| `GET,POST /api/v1/projects/{p}/testruns` | List (RSQL filters, `order=verdict` sorts by severity) / create (`{external_ref, title?}`); idempotent re-create → 200 |
+| `GET /api/v1/projects/{p}/testruns/{l}` | One test run (the view below) |
 | `POST /api/v1/projects/{p}/uploads` | Batch upload: zip \| multipart \| result JSON; auto-resolve test run, auto-finish (unless `?live=1`) |
 | `POST /api/v1/projects/{p}/testruns/{l}/uploads` | Upload into an explicit test run (live transports) |
-| `POST /api/v1/projects/{p}/testruns/{l}/results` | Per-result lane: one result object or an array |
+| `GET,POST /api/v1/projects/{p}/testruns/{l}/results` | List results / per-result lane (one object or an array) |
+| `GET /api/v1/projects/{p}/testruns/{l}/results/tree` | The synthesized results tree (Allure-parity markers) |
+| `GET /api/v1/projects/{p}/testruns/{l}/results/{r}/attachments` | A result's attachments |
+| `POST /api/v1/projects/{p}/testruns/{l}/attachments/upload` | Attachment upload (`DELETE,PATCH …/attachments/upload/{id}` manage it) |
 | `POST /api/v1/projects/{p}/testruns/{l}/finish` | Explicit finish (`{executor?, finish_reason?}`); idempotent |
+| `POST /api/v1/projects/{p}/testruns/{l}/heartbeat` | Keep a live run alive (watchers) |
 | `POST /api/v1/projects/{p}/testruns/{l}/close` | finished → closed (uploads then 409 + quarantine) |
 | `DELETE /api/v1/projects/{p}/testruns/{l}/storage` | Drop the test run's stored objects (blobs survive); index keeps history |
 | `GET /api/v1/uploads/{id}` | Batch status: per-file outcomes (`stored`/`noop`/`quarantined`) |
+| `GET /api/v1/projects/{p}/properties` | Discovered test run property keys (filter building) |
 | `GET /api/v1/health` | Liveness, DB reachability, disk-cap alarm state |
 | `GET /files/{ref…}` | Stream stored bytes (ref = storage key) |
 
-How to drive each endpoint: [Upload results](../how-to/upload-results.md) ·
-[Inspect uploads and health](../how-to/seed-and-inspect.md).
+### Query, results and reports
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /api/v1/projects/{p}/testruns/{l}/report` | Report-status JSON (`verdict`, `knownFails`, `newFails`, `knownFailsResolvedSince`) and the synthesized report data |
+| `GET /api/v1/projects/{p}/results/group-by` | Results grouped by label/suite dimension |
+| `GET /api/v1/projects/{p}/facets` | Facet counts over the RSQL filter grammar |
+| `GET /api/v1/projects/{p}/testcases` | Case list (`GET …/testcases/{case}/results`, `/prefill` drill in) |
+| `GET /api/v1/exports/{id}` | CSV export status (`GET …/download` fetches it) |
+| `GET /api/v1/projects/{p}/snapshot` | Project snapshot (portable zip; `POST …/snapshot/import` restores) |
+| `GET,PUT /api/v1/projects/{p}/report/settings` | Report-view settings plane |
+
+### Remote import (URL sources)
+
+| Method & path | Purpose |
+| --- | --- |
+| `POST /api/v1/projects/{p}/remote-import` | Project-scoped: the server fetches a URL; **no test run needed** — identity resolves during the import |
+| `GET /api/v1/projects/{p}/remote-import/{id}` | Job status (202 → poll; project-bound) |
+| `POST /api/v1/projects/{p}/testruns/{l}/remote-import` | Run-scoped variant (pre-201-shape, kept compat; `POST …/remote-import/snapshot` snapshots the fetched location) |
+| `GET /api/v1/projects/{p}/testruns/{l}/remote-import/{id}` | Run-scoped job status |
+
+**Import identity** (remote-import-identity tiers): an explicit
+`testrun_ref` wins; otherwise the fetched report's **executor build
+identity** derives the ref (`ci-tests#42`); with neither, the server
+assigns **`UP-<8hex>`** — the first 8 hex of `sha256(normalized-url)` —
+stable per (project, URL), so re-importing converges on the same test
+run. Server-side fetches run the SSRF netguard: private destinations are
+refused until `allow_private_hosts` is opted in (`[imports]` /
+`imports.yaml`). Caps: `max_files` / `max_total_bytes` /
+`max_attachment_bytes`; `include_report` snapshots the URL as the test
+run's report artifact. Details: [Import from a URL](../how-to/remote-import.md).
+
+### Requirements and traceability
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET,POST /api/v1/projects/{p}/requirements` | List with coverage rollup (`cases`, `passed`, `coveragePct`) / create (`source=manual`) |
+| `GET,PATCH,DELETE /api/v1/projects/{p}/requirements/{id}` | Detail (id or key) / enrich / delete (409 while `source=code` claims live) |
+| `POST /api/v1/projects/{p}/requirements/{id}/links` | Link cases (`source=manual` \| `import`; `DELETE …/links/{case}` unlinks) |
+| `GET /api/v1/projects/{p}/requirements/matrix` | Traceability grid requirements × testruns (`?format=csv` streams it) |
+| `GET /api/v1/projects/{p}/requirements/scan-notes` | Extraction values `keyPattern` ignored, with counts |
+| `GET,PUT /api/v1/projects/{p}/requirements/config` | Compat single-config view of the first effective source |
+| `GET,POST /api/v1/projects/{p}/requirements/sources` | Named extraction sources, project plane (`DELETE,PATCH …/sources/{id}`; `POST …/sources/{id}/hide` / `/unhide` for inherited globals) |
+| `GET,POST /api/v1/config/requirements-sources` | The global base list every project inherits (admin `config:read`/`write`; `DELETE,PATCH …/sources/{id}`) |
+
+### Testcases and collaboration
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /api/v1/projects/{p}/testcases/{case}/comments` | Case comments (`POST` adds; `DELETE,PATCH …/comments/{id}` manage; `GET …/comments/{id}/attachments/{hash}` fetches) |
+| `GET,POST /api/v1/projects/{p}/testcases/{case}/members` | Case membership (`DELETE,PUT …/members/{user}`) |
+| `GET /api/v1/projects/{p}/testcases/{case}/changelog` | Case history |
+
+### Defects, mutes and triage
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET,POST /api/v1/projects/{p}/defects` | The defect register / create (`POST …/defects/bulk` bulk) |
+| `GET /api/v1/projects/{p}/defects/{id}` | One defect (`POST …/{id}/issues` tracker issues; `links`, `pattern`, `scopes`, `transition` manage it) |
+| `GET,POST /api/v1/projects/{p}/mutes` | Case mutes (`DELETE …/mutes/{id}` lifts) |
+| `GET /api/v1/projects/{p}/triage/queue` | The suggestion queue (`POST …/queue/bulk`; `POST …/queue/{id}/confirm` / `/dismiss` act) |
+
+### Metrics, dashboards and settings
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /api/v1/projects/{p}/metrics` | Discovered metric names (`GET …/metrics/series` plots them) |
+| `GET,PUT /api/v1/projects/{p}/metrics/settings` | Extraction toggle + retention |
+| `GET,PUT /api/v1/projects/{p}/metrics/{name}/chart` | Chart prefs per metric |
+| `GET,POST /api/v1/projects/{p}/dashboards` | Custom dashboards (`GET …/templates`, `POST …/dashboards/data` runs widgets, `DELETE,GET,PUT …/dashboards/{id}`) |
+| `GET,PUT /api/v1/projects/{p}/settings` | Project settings plane (`/effective`, `/export`, `/import`, `DELETE …/settings/{key}`, `label-kinds`, `filter-groups`) |
+| `GET,POST /api/v1/projects/{p}/filters` | Saved filters (`DELETE,GET,PUT …/filters/{id}`) |
+| `DELETE,GET,PUT /api/v1/projects/{p}/gates` | Quality-gate policies |
+| `GET /api/v1/projects/{p}/links` | Link templates in effect (`GET,PUT /config/links` global; `POST /config/links/preview` renders) |
+| `GET /api/v1/projects/{p}/trackers` | Issue trackers (`GET …/{name}/jobs` sync state; `GET,PUT /config/trackers` global plane, `/preview`) |
+| `GET,PUT /api/v1/config/vars` | Config variables (global plane; per-project: `GET,PUT /projects/{p}/config/vars`) |
+| `GET,POST /api/v1/projects/{p}/schedules` | Recurring imports (`DELETE,GET,PUT …/schedules/{id}`; `POST …/schedules/{id}/enable` / `/disable`) |
+
+### Admin, auth and identity
+
+| Method & path | Purpose |
+| --- | --- |
+| `POST /api/v1/auth/login` | Session login (`POST /auth/logout`; `GET /auth/sessions`, `DELETE …/sessions/{id}`) |
+| `GET /api/v1/me` | Resolved identity + roles (`GET,POST /me/notifications`; `GET /me/notifications/channels`) |
+| `GET,POST /api/v1/admin/users` | Users (`DELETE,GET,PUT …/admin/users/{id}`; `DELETE,PUT …/users/{id}/roles/{project}`) |
+| `GET,POST /api/v1/admin/groups` | Groups (`DELETE,GET,PUT …/groups/{id}`; members, roles per project) |
+| `GET,POST /api/v1/admin/keys` | API keys (`DELETE,GET …/admin/keys/{id}`) |
+| `GET,POST /api/v1/admin/virtual-projects` | Virtual projects (`DELETE,GET,PUT …/{id}`; `GET …/{id}/visibility`) |
+| `GET /api/v1/admin/audit` | Audit log |
+| `GET /api/v1/admin/config/export` | Effective configuration (`GET …/config/status`; `POST …/config/reload` hot overlay) |
+
+### Events, exports and plugins
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /api/v1/events` | SSE stream (`?topics=project.<id>,testRun.<id>`; Last-Event-ID resume) |
+| `POST /api/v1/plugins/{id}/token` | Plugin token mint (`DELETE` revokes) |
 
 **Test run view** (returned by create/finish/close and embedded in batch
 responses):
@@ -87,30 +197,22 @@ How defects drive it: [Connect issue trackers](../how-to/trackers.md#7-defect-st
 `error` is a stable code, `guidance` the fix, `batchId` present when files
 were quarantined. Internal errors are opaque with a correlation id.
 
-### Landing later
-
-- Query API (list test runs/results, RSQL filters, facets, CSV export) — lands
-  with the `add-query-live-api` change
-- Live SSE stream (test run events) — lands with the `add-query-live-api` change
-- API versioning (OpenAPI artifacts, generated pages) — lands with the
-  `add-api-versioning` change
-
 ## Configuration
 
 Every `TESTORAMA_*` environment knob — name, default, effect — lives in
 [Configure the server](../how-to/configure-server.md) (single table, kept in
-sync with `internal/config`).
+sync with `internal/config`). The JSON Schema artifacts for
+`testorama.toml` are `schemas/config.v1.json` + `schemas/config.latest.json`
+(served at `/schemas/` on the docs site; regenerate with
+`just config-schema`).
 
 ## CLI
 
-The binary has three subcommands today — `serve [--addr]`, `migrate`,
-`version` (see `testorama help`). Full CLI reference pages land with the
-`add-agent-publishing` change (`agent`, `publish`, `rebuild`, `doctor`).
-
-## Coming with their changes
-
-- Metrics reference — `add-observability`
-- Plugin contract & JS Actions — `add-plugin-system`, `add-js-actions-ui`
-- Auth & scopes — `add-auth-config`
-- Glossary (lifecycle/verdict/status/state, test run ≠ run ≠ job) — with the
-  first generated reference batch
+One binary, grouped subcommands (`testo help` prints the map, `<group> -h`
+the full flags + examples): `run` / `watch` / `upload` (the CI lanes),
+`test runs|cases|results|properties` (reads over the v1 API), `defect`,
+`triage`, `set`, `admin migrate|doctor|reconcile|openapi|job`, `serve`,
+`login` / `logout` / `whoami`, `init`, `mcp` (the stdio MCP server, 12
+tools + the failure-analysis prompt), `config export|import`, `tui`
+(the terminal dashboard), `version`. Reference pages:
+[Use the CLI](../how-to/cli.md).

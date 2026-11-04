@@ -32,6 +32,38 @@ same knobs — see [Configure with testorama.toml](configuration.md)
 Malformed numeric values (e.g. `TESTORAMA_MAX_BODY=big`) fail loudly at boot;
 a `TESTORAMA_DISK_CAP` outside `(0,1]` does too. Never a silent fallback.
 
+### Retention and maintenance jobs
+
+The retention ladder (spec 03) purges old data nightly — attachments.large
+→ attachments → raw.passed → raw.failed → result rows → testRun rows;
+aggregates live forever. Env overrides (days; `0` = that layer keeps
+forever):
+
+| Env | Default | Meaning |
+| --- | --- | --- |
+| `TESTORAMA_RETENTION_ATTACHMENTS_LARGE_DAYS` | `7` | Attachment blobs over the large size (below) |
+| `TESTORAMA_RETENTION_ATTACHMENTS_DAYS` | `30` | All attachment blobs |
+| `TESTORAMA_RETENTION_RAW_PASSED_DAYS` | `14` | Raw of passed/skipped results |
+| `TESTORAMA_RETENTION_RAW_FAILED_DAYS` | `180` | Raw of failed/broken/unknown results |
+| `TESTORAMA_RETENTION_RESULT_GRACE_DAYS` | `30` | Result rows outlive their raw TTL by this grace |
+| `TESTORAMA_RETENTION_TESTRUN_DAYS` | `365` | Test run metadata rows |
+| `TESTORAMA_RETENTION_LARGE_SIZE_MB` | `10` (MB) | The "large attachment" threshold |
+
+The job set (registry: `gc`, `audit-prune`, `quota`; per-run overrides
+below, all durations Go-style, `0` disables the in-process schedule —
+`testorama admin job run <name> [--dry-run]` stays first-class for
+central scheduling):
+
+| Env | Default | Meaning |
+| --- | --- | --- |
+| `TESTORAMA_GC_INTERVAL` | `24h` | GC cadence (ladder purge + blob sweep) |
+| `TESTORAMA_GC_AT` | `02:00` | Wall-clock anchor, `HH:MM` local; `off` = plain interval from boot |
+| `TESTORAMA_QUOTA_INTERVAL` | `1h` | Per-project quota check cadence |
+
+`audit-prune` has no env knobs — audit-log retention (180 d default,
+1 h cadence) rides the registry defaults. Per-project keep rules (config
+dir) protect attachments through the GC walk.
+
 ## Run with a different address and database
 
 ```console

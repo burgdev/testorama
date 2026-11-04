@@ -246,8 +246,10 @@ WASM lane would handle anyway).
 Same Go codebase builds: `testorama serve` (the server), `testorama watch` (**standalone live
 push** for CI agents — watch a results dir and stream per-file, single ~15 MB static binary,
 `GOOS/GOARCH` cross-compiled, no node/python runtime needed on the CI box), `testorama upload`
-(batch upload + optional report render wrapper), `testorama rebuild` (S3 → fresh DB),
-`testorama config export`. One artifact family, zero shared-runtime assumptions.
+(batch upload + optional report render wrapper), `testorama admin job run gc` (retention ladder
+purge + blob sweep), `testorama config export`. One artifact family, zero shared-runtime
+assumptions. (The `testorama rebuild` S3 → fresh-DB command is planned — see
+[Storage and rebuild](storage-and-rebuild.md).)
 
 ---
 

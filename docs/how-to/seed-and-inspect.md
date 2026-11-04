@@ -55,9 +55,11 @@ Quarantine is Testorama's *never silently drop, never half-index* answer:
   ```
 
 Quarantined files stay in storage (find them under
-`p/<project>/l/<testrunId>/quarantine/…`) until you delete the test run storage —
-nothing auto-purges them in this change; garbage collection lands with the
-`add-storage-ops` change.
+`p/<project>/l/<testrunId>/quarantine/…`) until you delete the test run
+storage — or until the nightly GC job ages them out at the run's
+`TESTORAMA_RETENTION_RAW_FAILED_DAYS` TTL (quarantine and context files
+follow raw-failed, so the evidence window is the failed-raw window; 180 d
+by default).
 
 ## Download stored files
 
@@ -116,5 +118,6 @@ $ curl -s -X DELETE http://localhost:8080/api/v1/projects/demo/testruns/lda32ac7
 ```
 
 Attachments under `blobs/` are content-addressed and shared across test runs —
-they are never deleted by this endpoint. This is the M0 manual valve; TTL
-retention and garbage collection land with the `add-storage-ops` change.
+they are never deleted by this endpoint. This is the manual valve; the
+nightly GC job (retention ladder, `TESTORAMA_RETENTION_*`) handles age-based
+cleanup — see [Configure the server](configure-server.md#retention-and-maintenance-jobs).

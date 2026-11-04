@@ -127,7 +127,10 @@ curl -X POST $API/api/v1/projects/shop/requirements \
   -H "Authorization: Bearer $TOKEN" -d '{"key":"S009","title":"Search","status":"active"}'
 
 # enrich a code stub — edits survive re-provisioning
-curl -X PATCH $API/api/v1/projects/shop/requirements/REQ-42 \
+# (the detail path takes the requirement's KEY — what the source's
+# keyPattern captured. With the section-1 example pattern `REQ-(\d+)`
+# the key is `42`; with no keyPattern the key is the whole value, `REQ-42`)
+curl -X PATCH $API/api/v1/projects/shop/requirements/42 \
   -d '{"title":"Login","status":"active"}'
 
 # link cases manually (or "import" for plugin/script tier)

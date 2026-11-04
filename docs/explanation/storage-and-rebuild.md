@@ -94,8 +94,8 @@ What exists today versus what the promise still owes you:
 | Content-addressed attachment blobs | shipped |
 | Disk-cap alarm + manual deletes | shipped |
 | `testorama rebuild` command (walk raw, replay, report) | lands with the `add-storage-ops` change |
-| Nightly state snapshots + restore | lands with the `add-storage-ops` change |
-| Reference-aware GC and TTLs | lands with the `add-storage-ops` change |
+| Nightly state snapshots + restore | shipped — the debounced snapshot job writes `meta/{project}/state-v{n}.json`; [Back up and restore](../how-to/backup-restore.md) |
+| Reference-aware GC and TTLs | shipped — the nightly `gc` job walks the retention ladder (`TESTORAMA_RETENTION_*`, [Configure the server](../how-to/configure-server.md#retention-and-maintenance-jobs)); `testorama admin job run gc --dry-run` previews it |
 
 Until `rebuild` ships, treat your backups ([Self-host](../tutorials/self-host.md),
 step 5) as the recovery path: DB + raw together is always sufficient.
