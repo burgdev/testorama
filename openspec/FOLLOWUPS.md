@@ -23,3 +23,4 @@ Consulted when opening new lanes; items leave this file when a change adopts the
 - settings: multi-source requirements config G1-G4 (sources[] storage, global-plane list, project hide-list, default-empty) — the web gap cards await this
 - query: run-level label.* filter matching + label value-suggest (the type-first builder wants both)
 - reports: step statusDetails + description in the synthesized doc (the TracebackView inline mounts + DescriptionSection await them)
+- query: group_by + latest_per_group list-query params (the query-builder-v2 proposal backend line — the web builder awaits them for result grouping)
