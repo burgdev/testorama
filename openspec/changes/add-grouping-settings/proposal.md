@@ -1,0 +1,54 @@
+# Grouping defined in settings; unknown levels dropped (Allure parity)
+
+## Why
+
+The user has required (three times, verbatim): "Hierarchy grouping need to
+be defined in the settings. Per default only Suites." and "Do not show
+levels which are unknown (same as allure does it, check the source code)."
+This change makes both law. Status: **speced — implementation queued.**
+
+## What Changes
+
+- **`grouping_options` project setting** (settings plane, project scope):
+  the ordered list of grouping tabs the report/tree surfaces offer
+  (e.g. `["suites","behaviors"]`). Default when unset: `["suites"]` —
+  Suites only. The web renders exactly these tabs, in this order; the
+  tab choice persists per user (session). No hard-coded tab set anywhere.
+- **Unknown-level dropping**: tree building skips parent levels whose
+  label is unknown/absent (a result with only `story` labels must not
+  produce an "Unknown feature" node — it nests under its known
+  ancestors, or the top). Source of truth: the vendored
+  `@allurereport/web-components` tree builder — cite the exact upstream
+  behavior in the implementation comment (single-child chain collapse is
+  explicitly out of scope here; tracked separately if wanted).
+- The tree API's fixed groupers read the project's `grouping_options`
+  (server-side); `?show=` semantics unchanged.
+
+## Capability: report-grouping
+
+### ADD scenario: Settings-driven grouping tabs
+
+- **WHEN** a project sets `grouping_options = ["behaviors","suites"]`
+- **THEN** the report + run-detail tree offers exactly Behaviors and
+  Suites tabs, in that order, and no other grouping tabs render
+- **WHEN** the setting is absent
+- **THEN** exactly one tab renders: Suites
+
+### ADD scenario: Unknown levels never render
+
+- **WHEN** a result lacks labels for an intermediate level of the active
+  grouping (e.g. Behaviors with only a story, no feature)
+- **THEN** no node labeled "unknown" (any casing) is produced; the result
+  attaches to its nearest known ancestor
+- **AND** a test pins a fixture with missing intermediate labels
+  asserting zero unknown-named nodes across every grouping kind
+
+## Tasks
+
+- [ ] 1. Settings: `grouping_options` key (validation: subset of known
+      groupers, order preserved), settings-plane surface + docs row
+- [ ] 2. Tree API: groupers driven by the setting; web tabs derive from
+      the same list (single source — no hard-coded tab arrays in web/)
+- [ ] 3. Unknown-level skipping per the vendored Allure source (cite it)
+- [ ] 4. Tests: both scenarios above (server + web) + E2E journey step
+- [ ] 5. Review, fix round, commit, archive
