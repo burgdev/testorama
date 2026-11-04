@@ -27,6 +27,13 @@ const editing = ref(false)
 const saving = ref(false)
 
 async function load() {
+  // HOT BUG GUARD: empty params never fetch (the URL would 404 on a
+  // collapsed double-slash; better to show the honest not-found state)
+  if (!project.value || !dashboardId.value) {
+    dashboard.value = null
+    loading.value = false
+    return
+  }
   loading.value = true
   try {
     const res = await api<{ data?: Dashboard }>(`/api/v1/projects/${encodeURIComponent(project.value)}/dashboards/${encodeURIComponent(dashboardId.value)}`)

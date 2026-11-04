@@ -91,7 +91,13 @@ async function createFromTemplate(t: DashboardTemplate) {
       body: { name: t.name, scope: 'personal', doc: t.doc },
     })
     toast.success(`"${t.name}" created (your personal copy)`)
-    router.push({ name: 'board', params: { project: project.value, dashboardId: res.data?.id ?? '' } })
+    const boardId = res.data?.id ?? ''
+    if (project.value && boardId) {
+      router.push({ name: 'board', params: { project: project.value, dashboardId: boardId } })
+    } else {
+      // empty project or id — land on the list (never a broken URL)
+      void load()
+    }
   } catch (err) {
     toast.error(`Not created: ${(err as Error).message}`)
   } finally {
@@ -112,6 +118,8 @@ async function remove(d: Dashboard) {
 }
 
 function open(d: Dashboard) {
+  // HOT BUG GUARD: never build a board URL without both params
+  if (!project.value || !d.id) return
   router.push({ name: 'board', params: { project: project.value, dashboardId: d.id } })
 }
 </script>

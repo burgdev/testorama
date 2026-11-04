@@ -17,6 +17,15 @@ const failed = ref(false)
 
 onMounted(async () => {
   const project = String(route.params.project ?? '')
+  // HOT BUG GUARD: an empty project param (a stale link, a redirect from
+  // a page that lost its project, a trailing-slash route match) must
+  // never build a board/dashboard URL — it collapses to
+  // /projects//dashboards which the router mis-parses as
+  // {project:'dashboards'}. Land on the overview instead.
+  if (!project) {
+    router.replace({ name: 'dashboard' })
+    return
+  }
   try {
     const res = await api<{ data?: { key: string; value?: unknown }[] }>(
       `/api/v1/projects/${encodeURIComponent(project)}/settings`,

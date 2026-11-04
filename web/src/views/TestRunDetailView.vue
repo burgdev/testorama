@@ -6,6 +6,7 @@
  * never navigates away — the runs context survives dialog open/close).
  */
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+const ResultsTree = defineAsyncComponent(() => import('@/components/report/ResultsTreeSidebar.vue'))
 import { useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
@@ -48,6 +49,7 @@ const visiblePage = ref(1)
 const RESULTS_PAGE = 50
 /** live client-side search over the loaded set (work order item 1) */
 const searchQuery = ref('')
+const listMode = ref<'tree' | 'flat'>('flat')
 
 // report
 const report = ref<ReportStatus | null>(null)
@@ -616,6 +618,10 @@ onMounted(() => {
                 Clear
               </button>
             </div>
+            <div class="mode-toggle" role="radiogroup" aria-label="Results view mode">
+              <button class="mode-btn" type="button" role="radio" :aria-checked="listMode === 'tree'" :class="{ on: listMode === 'tree' }" data-testid="mode-tree" @click="listMode = 'tree'">Tree</button>
+              <button class="mode-btn" type="button" role="radio" :aria-checked="listMode === 'flat'" :class="{ on: listMode === 'flat' }" data-testid="mode-flat" @click="listMode = 'flat'">List</button>
+            </div>
             <div
               class="status-filters"
               role="group"
@@ -649,20 +655,27 @@ onMounted(() => {
               </button>
             </div>
           </div>
+
+          <!-- TREE MODE (v-if: mounts the lazy tree when toggled) -->
+          <div v-if="listMode === 'tree'" class="tree-container">
+            <component :is="ResultsTree" :project="project" :testrun-id="testrunId" @result="(p: { result: { id: string } }) => router.replace({ query: { ...route.query, r: p.result.id } })" />
+          </div>
+
+          <!-- FLAT MODE: hide via CSS class on the section, NOT a wrapper -->
           <p
-            v-if="resultsLoading && !results.length"
+            v-if="listMode === 'flat' && resultsLoading && !results.length"
             class="results-loading"
             aria-busy="true"
           >
             Loading results…
           </p>
           <EmptyState
-            v-else-if="!results.length"
+            v-else-if="listMode === 'flat' && !results.length"
             :title="statusFilter ? `No ${statusFilter} results` : 'No results'"
             :hint="statusFilter ? 'Clear the status filter to see all results.' : 'This testrun has no ingested results.'"
           />
           <div
-            v-else
+            v-else-if="listMode === 'flat'"
             class="rtablewrap"
           >
             <table
@@ -1496,4 +1509,36 @@ tr.open .rname-main {
 .load-more-sentinel {
   height: 1px;
   width: 100%;
+}
+
+.mode-toggle {
+  display: inline-flex;
+  gap: 1px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  overflow: hidden;
+}
+.mode-btn {
+  padding: 4px 12px;
+  border: 0;
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.mode-btn:hover { color: var(--color-text-primary); }
+.mode-btn.on {
+  background: var(--color-nav-item-bg-active);
+  color: var(--color-nav-item-text-active);
+  font-weight: 500;
+}
+.tree-container {
+  min-height: 300px;
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+  padding: var(--tor-space-2) 0;
 }
