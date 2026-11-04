@@ -75,6 +75,13 @@ public_attachments = false    # TESTORAMA_PUBLIC_ATTACHMENTS — mark ONLY the
                                # attachment class CDN-public (Cache-Control: public,
                                # immutable) for operator-fronted private CDNs;
                                # default false keeps every response private
+migrate_on_boot = true        # TESTORAMA_MIGRATE_ON_BOOT / `serve --no-migrate` —
+                               # run the embedded DB migrations at boot (the
+                               # zero-ops default). false = controlled migrations:
+                               # `testorama migrate` runs out-of-band (migrate Job /
+                               # InitContainer) and replicas boot without migrating;
+                               # a behind DB still boots — queries on missing columns
+                               # fail at runtime. See how-to/configure-server.md
 trusted_proxies = ["10.0.0.0/8"]  # TESTORAMA_TRUSTED_PROXIES — CIDRs whose
                                # X-Forwarded-For is honored for client IPs
                                # (rate limits + audit); default [] = never

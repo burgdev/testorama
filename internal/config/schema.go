@@ -43,7 +43,7 @@ import (
 // under the alpha two-file policy).
 const (
 	SchemaMajor = 1
-	SchemaMinor = 3
+	SchemaMinor = 4
 	SchemaPatch = 0
 )
 
@@ -301,6 +301,7 @@ var schemaDefaults = map[string]any{
 	"server.event_window":              fileDefaults.EventWindow,
 	"server.rate_read_per_min":         fileDefaults.RateReadPerMin,
 	"server.public_attachments":        fileDefaults.PublicAttachments,
+	"server.migrate_on_boot":           fileDefaults.MigrateOnBoot,
 	"server.tls.redirect_http":         fileDefaults.TLSRedirectHTTP,
 	"db.url":                           fileDefaults.DBURL,
 	"storage.url":                      fileDefaults.StorageURL,

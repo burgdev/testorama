@@ -27,6 +27,7 @@ same knobs — see [Configure with testorama.toml](configuration.md)
 | `TESTORAMA_ZIP_FACTOR` | `10` | Zip-bomb guard: total uncompressed content ≤ factor × body cap |
 | `TESTORAMA_DISK_CAP` | `0.9` | Disk alarm ratio for the storage volume, in `(0,1]`; at/over → ingest pauses with `507 disk-full` |
 | `TESTORAMA_AUTO_CREATE_PROJECTS` | `true` | Create the project row on first ingest; `false` → unknown project is `404 project-not-found` |
+| `TESTORAMA_MIGRATE_ON_BOOT` | `true` | Run DB migrations at boot (the zero-ops default). `0`/`false` opts out for controlled-migration deploys — run `testorama migrate` out-of-band (migrate Job / InitContainer) and boot replicas with `serve --no-migrate`; a behind database still boots, queries on missing columns fail at runtime (see [below](#controlled-migrations)) |
 
 Malformed numeric values (e.g. `TESTORAMA_MAX_BODY=big`) fail loudly at boot;
 a `TESTORAMA_DISK_CAP` outside `(0,1]` does too. Never a silent fallback.
@@ -87,6 +88,73 @@ You can apply them ahead of deploys without serving:
 ```console
 $ TESTORAMA_DB='postgres://…' ./bin/testorama migrate
 ```
+
+To make that ahead-of-deploy step the *default posture* for a fleet — so
+replicas never migrate at all — see [controlled migrations](#controlled-migrations)
+below.
+
+## Controlled migrations
+
+By default every `serve` boot migrates its own database — the zero-ops
+single-binary contract. In cloud and rolling deploys that default cuts the
+other way: N replicas racing one migration, and a version-skew window while
+old and new images roll. Turn it off and own the migration as an explicit
+deploy step — `server.migrate_on_boot = false` in `testorama.toml`, or
+`TESTORAMA_MIGRATE_ON_BOOT=0`, or `serve --no-migrate` (the flag wins over
+env/TOML, like `--addr`):
+
+```toml
+[server]
+migrate_on_boot = false   # TESTORAMA_MIGRATE_ON_BOOT=0 · `serve --no-migrate`
+```
+
+The deploy recipe: run the migration **once, ahead of the replicas** — a
+Kubernetes Job (gated before the rollout) or an InitContainer on every pod;
+pick one, not both:
+
+```yaml
+# 1) The migrate step — once per release, same image version as the rollout.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: testorama-migrate-1-8-0
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: testorama:1.8.0    # your registry/image, same version as the rollout
+          args: ["migrate"]        # the standalone admin command
+          env:                     # TESTORAMA_DB (the Postgres DSN) — same as serve
+            - name: TESTORAMA_DB
+              value: postgres://…
+---
+# 2) The replicas — same image, booting WITHOUT migrating: no N-replica
+#    migration race, no version-skew window during the roll.
+#    (Deployment → containers → args: ["serve", "--no-migrate"])
+```
+
+Every opt-out boot logs the skip loudly, carrying the schema the database
+is on and the schema the binary ships — grep any replica log to see the
+posture (and any skew) in log review:
+
+```text
+WARN migration skipped (server.migrate_on_boot=false) — schema must be migrated
+     out-of-band via 'testorama migrate' … schema_version=26 binary_version=27
+```
+
+**The failure mode is honest, not guarded.** If the migrate Job never ran
+(or ran an older image) and the database is behind, the server *still boots*;
+the first queries touching missing columns fail with the migrator's own
+`no such column` errors. There is deliberately no version guard at boot: the
+migrator already owns versions, [`doctor`](../reference/index.md) and the
+readiness probe [GET /readyz](../explanation/specs/11-observability.md)
+already report `migrations-behind-binary` drift (a behind replica fails
+`/readyz` — exactly the mechanism a k8s rollout uses to keep it out of
+rotation), and a second guard in `serve` would duplicate that job — and
+could refuse a boot over a schema gap no query actually touches. Alert on
+the WARN line or `/readyz` instead.
 
 ## Store files in S3 (or MinIO, R2, B2…)
 

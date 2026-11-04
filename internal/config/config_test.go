@@ -106,3 +106,61 @@ public_attachments = true
 		t.Fatal("server.public_attachments = true did not reach the resolved config")
 	}
 }
+
+// TestMigrateOnBootKnob pins the server.migrate_on_boot knob (controlled
+// migrations): the default is TRUE — serve migrates at boot, the zero-ops
+// single-binary contract — and the env spelling accepts the
+// strconv.ParseBool forms in both directions (0/false opts out, 1/true
+// back on).
+func TestMigrateOnBootKnob(t *testing.T) {
+	c, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.MigrateOnBoot {
+		t.Fatal("default MigrateOnBoot = false, want true (the zero-ops boot migrates)")
+	}
+	for env, want := range map[string]bool{
+		"0": false, "false": false,
+		"1": true, "true": true,
+	} {
+		t.Setenv("TESTORAMA_MIGRATE_ON_BOOT", env)
+		c, err := FromEnv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.MigrateOnBoot != want {
+			t.Errorf("TESTORAMA_MIGRATE_ON_BOOT=%s: MigrateOnBoot = %v, want %v", env, c.MigrateOnBoot, want)
+		}
+	}
+}
+
+// TestMigrateOnBootFileKey pins the TOML spelling: [server]
+// migrate_on_boot = false reaches the resolved config with FileSet
+// attribution, and env still wins over the file (the layering contract).
+func TestMigrateOnBootFileKey(t *testing.T) {
+	path := writeConfigFile(t, "flag.toml", `
+[server]
+migrate_on_boot = false
+`)
+	useConfigFile(t, path)
+	c, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.MigrateOnBoot {
+		t.Fatal("server.migrate_on_boot = false did not reach the resolved config")
+	}
+	if !c.FileSet["TESTORAMA_MIGRATE_ON_BOOT"] {
+		t.Fatal("server.migrate_on_boot not attributed in FileSet")
+	}
+	// Env beats the file (12-factor layering).
+	t.Setenv("TESTORAMA_MIGRATE_ON_BOOT", "1")
+	c, err = FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.MigrateOnBoot {
+		t.Fatal("TESTORAMA_MIGRATE_ON_BOOT=1 must win over server.migrate_on_boot = false")
+	}
+}

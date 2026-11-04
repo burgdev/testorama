@@ -244,6 +244,17 @@ type Server struct {
 	// by this flag, and access control is unaffected either way. Boot-time
 	// only. Env: TESTORAMA_PUBLIC_ATTACHMENTS.
 	PublicAttachments *bool `toml:"public_attachments"`
+	// Run the embedded DB migrations at boot. Default true — the
+	// zero-ops single-binary contract. Opting out (false) is the
+	// controlled-migration posture for cloud/rolling deploys: a migrate
+	// Job or InitContainer runs `testorama migrate`, and the replicas
+	// boot without migrating (no N-replica migration race, no
+	// version-skew window). A behind database is not guarded — queries
+	// on missing columns fail at runtime with the migrator's own
+	// errors; the skip is logged loudly at boot with the applied schema
+	// version. Env: TESTORAMA_MIGRATE_ON_BOOT (0/false opts out);
+	// `serve --no-migrate` is the CLI spelling.
+	MigrateOnBoot *bool `toml:"migrate_on_boot"`
 	// Reverse-proxy CIDRs whose X-Forwarded-For is honored when
 	// resolving client IPs (rate limits + audit). Default empty = the
 	// header is never trusted. Env: TESTORAMA_TRUSTED_PROXIES
@@ -413,7 +424,7 @@ type Gates struct {
 // KeySet is the closed key set: section -> leaf keys. Drives
 // unknown-key suggestions and doubles as the schema documentation.
 var KeySet = map[string][]string{
-	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "public_attachments", "trusted_proxies"},
+	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "public_attachments", "migrate_on_boot", "trusted_proxies"},
 	"server.tls":    {"cert_file", "key_file", "redirect_http"},
 	"db":            {"url"},
 	"storage":       {"url", "disk_cap"},

@@ -151,6 +151,12 @@ things to know:
   not supported (the schema is ahead of it). Keep the step-5 backup until the
   new version has served real traffic.
 
+Cloud and rolling deployments can flip the auto-migration off and run the
+migration as an explicit deploy step instead (`serve --no-migrate` /
+`TESTORAMA_MIGRATE_ON_BOOT=0` — a migrate Job or InitContainer, then replicas
+that boot without migrating): see
+[Configure the server: controlled migrations](../how-to/configure-server.md).
+
 ## Where to go next
 
 - Put uploads in CI: [Upload results](../how-to/upload-results.md)

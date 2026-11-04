@@ -306,6 +306,11 @@
           "description": "Event-outbox retention size (live resume window). Default 4096. Env: TESTORAMA_EVENT_WINDOW.",
           "type": "integer"
         },
+        "migrate_on_boot": {
+          "default": true,
+          "description": "Run the embedded DB migrations at boot. Default true — the zero-ops single-binary contract. Opting out (false) is the controlled-migration posture for cloud/rolling deploys: a migrate Job or InitContainer runs `testorama migrate`, and the replicas boot without migrating (no N-replica migration race, no version-skew window). A behind database is not guarded — queries on missing columns fail at runtime with the migrator's own errors; the skip is logged loudly at boot with the applied schema version. Env: TESTORAMA_MIGRATE_ON_BOOT (0/false opts out); `serve --no-migrate` is the CLI spelling.",
+          "type": "boolean"
+        },
         "public_attachments": {
           "default": false,
           "description": "Marks ONLY the attachment serving class CDN-public: attachment responses (report viewer + comment attachments — content-addressed, immutable) answer `Cache-Control: public, immutable, max-age=31536000` instead of private, so an operator-fronted PRIVATE CDN may retain and serve the bytes. Attachments can be sensitive — default false keeps every response private; synthesized report JSON is never publicized by this flag, and access control is unaffected either way. Boot-time only. Env: TESTORAMA_PUBLIC_ATTACHMENTS.",
@@ -398,7 +403,7 @@
       "type": "object"
     }
   },
-  "schema_version": "1.3.0",
+  "schema_version": "1.4.0",
   "title": "Testorama configuration",
   "type": "object"
 }

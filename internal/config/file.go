@@ -139,6 +139,10 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 			c.PublicAttachments = *s.PublicAttachments
 			fs["TESTORAMA_PUBLIC_ATTACHMENTS"] = true
 		}
+		if s.MigrateOnBoot != nil {
+			c.MigrateOnBoot = *s.MigrateOnBoot
+			fs["TESTORAMA_MIGRATE_ON_BOOT"] = true
+		}
 		if s.TrustedProxies != nil {
 			c.TrustedProxies = s.TrustedProxies
 			fs["TESTORAMA_TRUSTED_PROXIES"] = true

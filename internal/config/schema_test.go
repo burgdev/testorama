@@ -369,6 +369,7 @@ func TestSchemaDefaultsMirrorDefaultConfig(t *testing.T) {
 		"server.event_window":              c.EventWindow,
 		"server.rate_read_per_min":         c.RateReadPerMin,
 		"server.public_attachments":        c.PublicAttachments,
+		"server.migrate_on_boot":           c.MigrateOnBoot,
 		"server.tls.redirect_http":         c.TLSRedirectHTTP,
 		"db.url":                           c.DBURL,
 		"storage.url":                      c.StorageURL,
@@ -480,7 +481,7 @@ func TestExportTOMLSchemaDirective(t *testing.T) {
 // float + latest (alpha policy) — the directive URL pins the major
 // float and the embedded schema_version matches SchemaVersion().
 func TestSchemaVersionNaming(t *testing.T) {
-	if got, want := SchemaVersion(), "1.3.0"; got != want {
+	if got, want := SchemaVersion(), "1.4.0"; got != want {
 		t.Fatalf("SchemaVersion() = %q, want %q (bump with intent — see schema.go)", got, want)
 	}
 	doc, err := FileSchema()

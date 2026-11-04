@@ -41,7 +41,9 @@ func Serve(args []string) error {
 	addr := fs.String("addr", "", "listen address (overrides TESTORAMA_ADDR)")
 	insecure := fs.Bool("insecure", false,
 		"allow auth=none on non-loopback binds (intranet/proxy-fronted; you own the consequences)")
-	fs.Usage = commands.SubUsage(fs, "testorama Serve [--addr ADDR] [--insecure] [flags]",
+	noMigrate := fs.Bool("no-migrate", false,
+		"skip the boot-time migration (server.migrate_on_boot=false; migrate out-of-band via 'testorama migrate' — controlled-migration deploys)")
+	fs.Usage = commands.SubUsage(fs, "testorama Serve [--addr ADDR] [--insecure] [--no-migrate] [flags]",
 		"testorama Serve --addr 0.0.0.0:8080 --insecure")
 	if commands.WantsHelp(args) {
 		fs.Usage()
@@ -63,6 +65,14 @@ func Serve(args []string) error {
 	if *addr != "" {
 		cfg.Addr = *addr
 	}
+	// Controlled migrations: --no-migrate is the CLI spelling of the
+	// server.migrate_on_boot opt-out (TESTORAMA_MIGRATE_ON_BOOT and
+	// server.migrate_on_boot in testorama.toml are the env/TOML
+	// spellings) — applied on cfg before the manager resolves, so the
+	// explicit flag beats env/TOML/dir, exactly like --addr.
+	if *noMigrate {
+		cfg.MigrateOnBoot = false
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -80,7 +90,7 @@ func Serve(args []string) error {
 		return err
 	}
 	defer d.Close()
-	if err := d.Migrate(ctx); err != nil {
+	if err := migrateAtBoot(ctx, d, eff.MigrateOnBoot); err != nil {
 		return err
 	}
 
@@ -283,6 +293,42 @@ func Serve(args []string) error {
 		}
 		return httpSrv.Shutdown(shutdownCtx)
 	}
+	return nil
+}
+
+// migrateDB is the boot-migration seam (controlled migrations): a
+// package var, not a direct method call, so tests can spy the
+// migration decision without re-running a whole server boot.
+var migrateDB = func(ctx context.Context, d *db.DB) error { return d.Migrate(ctx) }
+
+// migrateAtBoot applies the boot-migration policy (controlled
+// migrations): on (the default — the zero-ops single-binary contract,
+// a fresh box boots fully migrated) runs the embedded migrations; off
+// skips the run and logs the skip LOUDLY with the applied schema
+// version — the schema must then be migrated out-of-band via
+// `testorama migrate` (a migrate Job or InitContainer ahead of the
+// replicas: no N-replica migration race, no version-skew window
+// during rolling deploys).
+//
+// No version guard on the off path (deliberate): if the DB is behind,
+// the server still boots and the first affected queries fail with the
+// migrator's own no-such-column errors — a boot guard would duplicate
+// the migrator's job. The skip log carries the applied and embedded
+// versions so any skew stays visible in every log review instead.
+func migrateAtBoot(ctx context.Context, d *db.DB, on bool) error {
+	if on {
+		return migrateDB(ctx, d)
+	}
+	applied, verr := latestAppliedMigration(ctx, d)
+	attrs := []any{
+		"schema_version", applied,
+		"binary_version", db.LatestEmbeddedMigration(),
+	}
+	if verr != nil {
+		attrs = append(attrs, "version_err", verr.Error())
+	}
+	slog.Warn("migration skipped (server.migrate_on_boot=false) — schema must be migrated out-of-band via 'testorama migrate' (a behind database still boots; queries on missing columns fail at runtime)",
+		attrs...)
 	return nil
 }
 

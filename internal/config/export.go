@@ -317,6 +317,7 @@ func ExportTOML(c *Config) []byte {
 	line("event_window = %d", c.EventWindow)
 	line("rate_read_per_min = %d", c.RateReadPerMin)
 	line("public_attachments = %t", c.PublicAttachments)
+	line("migrate_on_boot = %t", c.MigrateOnBoot)
 	line("trusted_proxies = %s", tomlArray(c.TrustedProxies))
 	// TLS section only when configured: an always-on empty section would
 	// trip the not-empty-boot-value contract (cert_file = "" fails boot).
@@ -375,6 +376,7 @@ func ExportJSON(c *Config) []byte {
 			"sse_poll_interval": c.SSEPollInterval.String(),
 			"event_window":      c.EventWindow, "rate_read_per_min": c.RateReadPerMin,
 			"public_attachments": c.PublicAttachments,
+			"migrate_on_boot":    c.MigrateOnBoot,
 			"trusted_proxies":    c.TrustedProxies,
 			"tls":                tlsJSON(c),
 		},
@@ -436,6 +438,7 @@ func ExportEnv(c *Config) []byte {
 		{"TESTORAMA_EVENT_WINDOW", strconv.Itoa(c.EventWindow)},
 		{"TESTORAMA_RATE_INGEST", strconv.Itoa(c.RateIngestPerMin)},
 		{"TESTORAMA_RATE_READ", strconv.Itoa(c.RateReadPerMin)},
+		{"TESTORAMA_MIGRATE_ON_BOOT", strconv.FormatBool(c.MigrateOnBoot)},
 		{"TESTORAMA_TRUSTED_PROXIES", strings.Join(c.TrustedProxies, ",")},
 		{"TESTORAMA_TLS_CERT_FILE", c.TLSCertFile},
 		{"TESTORAMA_TLS_KEY_FILE", c.TLSKeyFile},

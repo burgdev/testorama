@@ -143,6 +143,19 @@ type Config struct {
 	// NEVER publicized by this flag. Boot-time only (immutable responses
 	// keep their headers); access control is unaffected in both positions.
 	PublicAttachments bool
+	// MigrateOnBoot runs the embedded DB migrations at boot (default
+	// TRUE — the zero-ops single-binary contract: a fresh box boots
+	// fully migrated). Controlled-migration deployments (cloud/rolling:
+	// a migrate Job or InitContainer runs `testorama migrate`, replicas
+	// boot without migrating) opt out via `serve --no-migrate`,
+	// TESTORAMA_MIGRATE_ON_BOOT=0/false, or server.migrate_on_boot=false
+	// in testorama.toml. When off, the boot SKIPS the migration run and
+	// logs the skip loudly with the applied schema version; a behind
+	// database is NOT guarded — the server boots and the first affected
+	// queries fail with the migrator's own no-such-column errors
+	// (documented tradeoff: a boot guard would duplicate the migrator's
+	// job). Boot-time only: restart to apply.
+	MigrateOnBoot bool
 	// MetricsToken is the global Prometheus scrape token
 	// (TESTORAMA_METRICS_TOKEN; spec 11: /metrics accepts this token or the
 	// admin token — never a project-scoped key). Empty = admin-only scrape.
@@ -312,6 +325,7 @@ func defaultConfig() *Config {
 		ExportJobTTL:       15 * time.Minute,
 		MaxExportJobs:      2,
 		AuthMode:           AuthNone,
+		MigrateOnBoot:      true,
 		RateIngestPerMin:   100,
 		RateReadPerMin:     600,
 		MetricsMaxSeries:   obs.DefaultMaxSeries,
@@ -527,6 +541,7 @@ func applyEnv(c *Config) error {
 	c.StorageURL = envOr("TESTORAMA_STORAGE", c.StorageURL)
 	c.AutoCreateProjects = envBool("TESTORAMA_AUTO_CREATE_PROJECTS", c.AutoCreateProjects)
 	c.PublicAttachments = envBool("TESTORAMA_PUBLIC_ATTACHMENTS", c.PublicAttachments)
+	c.MigrateOnBoot = envBool("TESTORAMA_MIGRATE_ON_BOOT", c.MigrateOnBoot)
 	c.InsecureBind = envBool("TESTORAMA_AUTH_INSECURE_BIND", c.InsecureBind)
 	// Proxy trust (add-tls): validated here so a typo fails at boot, not
 	// at the first spoofed header. Unset keeps the file layer's list.
