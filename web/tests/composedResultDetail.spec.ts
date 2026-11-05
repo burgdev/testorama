@@ -28,6 +28,8 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import { resultDocUrl } from '@/components/report/resultDoc'
 const ComposedResultDetail = (await import('@/components/report/ComposedResultDetail.vue')).default
+// PRE-LOAD the lazy report route target (the dot pushes onto it)
+await import('@/views/TestRunReportView.vue')
 import MetricPlot from '@/components/MetricPlot.vue'
 void MetricPlot
 
@@ -560,11 +562,63 @@ describe('ComposedResultDetail — composed sections', () => {
     // the history rows came from the case history API, server-side
     const histCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/testcases/') && String(u).includes('/results'))
     expect(histCalls).toHaveLength(1)
-    // prior runs deep-link the SPA route; the current run renders inert
+    // prior runs deep-link THE REPORT with the SAME test selected (the
+    // add-report-redesign history law: #<hash> IS the selection); the
+    // current run renders inert
     const link = history.find('a')
     expect(link.exists()).toBe(true)
-    expect(link.attributes('href')).toBe('/projects/demo/testruns/lprior')
+    expect(link.attributes('href')).toBe('/projects/demo/testruns/lprior/report#rprior')
+    expect(link.attributes('title')).toContain('this exact test')
     expect(history.text()).toContain('this testrun')
+    w.unmount()
+  })
+
+  it('history DEEP-LINKS open the exact same test in the target run (add-report-redesign task 4.3)', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    const history = w.find('[data-testid="composed-history"]')
+    const links = history.findAll('a.row-link')
+    expect(links.length).toBeGreaterThan(0)
+    for (const l of links) {
+      const href = l.attributes('href') ?? ''
+      expect(href).toMatch(/^\/projects\/demo\/testruns\/[^/]+\/report#.+$/)
+      // NEVER the bare run overview: the exact test rides the hash
+      expect(href.endsWith('/report#rprior')).toBe(true)
+    }
+    w.unmount()
+  })
+
+  it('a history DOT deep-links the exact attempt in the prior run (the doc history carries RUN ids — one bounded fetch resolves the result)', async () => {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) {
+        return { ...doc, history: [
+          { id: 'lprior', status: 'passed', timestamp: 1793590000000 },
+          { id: 'l1', status: 'failed', timestamp: 1793600000000 },
+        ] }
+      }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const { routes } = await import('@/router/routes')
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/projects/demo/testruns/l1')
+    const w = mount(ComposedResultDetail, {
+      props: { project: 'demo', testrunId: 'l1', result },
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+    const dots = w.findAll('.info-history-item')
+    expect(dots.length).toBe(2)
+    await dots[0]!.trigger('click') // the PRIOR run's dot
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/projects/demo/testruns/lprior/report')
+    expect(router.currentRoute.value.hash).toBe('#rprior')
     w.unmount()
   })
 

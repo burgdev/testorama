@@ -1,0 +1,2481 @@
+<script setup lang="ts">
+/**
+ * TestRunReportView (openspec add-report-redesign): THE report — the
+ * two-panel Allure-grade surface a testrun opens directly.
+ *
+ * URL LAW (proposal, verbatim user requirements):
+ *   /projects/{p}/testruns/{id}/report/            nothing selected
+ *   /projects/{p}/testruns/{id}/report/#<hash>     that result selected
+ * The hash is the view's own semantic (replaceState on select — no
+ * history spam; hashchange on back/forward/deep links), exactly like
+ * Awesome's own #<resultId>.
+ *
+ * LAYOUT (proposal "Two-panel layout with left-only header"):
+ *   LEFT  — the ONLY header (nav collapsed into it, Allure style: a
+ *           back-to-overview outline button, theme toggle, 3-dot menu),
+ *           then collapsible run-summary sections, then a STICKY filter
+ *           cluster (full-width search with tags IN the bar, quick
+ *           filters Retry/Flaky/Transition, status counts, order-by),
+ *           then the tree with its hierarchy dropdown.
+ *   RIGHT — full-height details, prev/next + n/total top right, the big
+ *           "Select a test" empty state. No header spans both panels.
+ *
+ * BARE route: the app shell's sidenav/topbar never render here — the
+ * report owns its whole viewport (meta.bare), like Awesome's own page.
+ *
+ * Reuse law (allure-parity): status icons/markers via TreeItemIcon +
+ * SvgIcon/allureIcons islands; tree rows are TreeNodeRow; the detail is
+ * ComposedResultDetail (one implementation, every mount). Ours beyond
+ * parity: collapsible summary sections, hide-with-confirmation, the
+ * transition quick filter, full-size dialog, external view.
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { NDropdown, NModal, NSelect, type DropdownOption } from 'naive-ui'
+import { api } from '@/api/client'
+import type {
+  Defect,
+  ListEnvelope,
+  ReportStatus,
+  ResultItem,
+  TestRunDetail,
+  TreeNode,
+} from '@/api/types'
+import { absTime, humanBytes, humanDuration, relTime } from '@/lib/format'
+import { awesomeStyleUrl } from '@/lib/reportStyles'
+import { externalResultPath } from '@/lib/reportUrls'
+import { useToastStore } from '@/stores/toast'
+import { PreactIsland } from '@/lib/preactIsland'
+import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import CollapsibleSection from '@/components/report/CollapsibleSection.vue'
+import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
+import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
+import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
+import CounterBar from '@/components/CounterBar.vue'
+import StatusChip from '@/components/StatusChip.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import ThemeToggle from '@/components/ThemeToggle.vue'
+import TorIcon from '@/components/TorIcon.vue'
+
+const route = useRoute()
+const router = useRouter()
+const toast = useToastStore()
+
+const project = computed(() => (route.params.project as string) ?? '')
+const testrunId = computed(() => (route.params.testrunId as string) ?? '')
+/** hidden runs load only under the maintainer view (?show=hidden — the
+ *  server role-gates it); the deep link from the runs table carries it. */
+const showHidden = computed(() => (route.query.show as string) === 'hidden')
+
+// --- boot: the run itself + its report status ---------------------------------
+
+const run = ref<TestRunDetail | null>(null)
+const runLoading = ref(false)
+const runError = ref('')
+const report = ref<ReportStatus | null>(null)
+let bseq = 0
+
+async function fetchRun() {
+  const mySeq = ++bseq
+  runLoading.value = true
+  runError.value = ''
+  try {
+    const env = await api<{ data: TestRunDetail }>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}`,
+      { params: showHidden.value ? { show: 'hidden' } : {} },
+    )
+    if (mySeq !== bseq) return
+    run.value = env.data
+  } catch (err) {
+    if (mySeq !== bseq) return
+    runError.value = (err as Error).message
+  } finally {
+    if (mySeq === bseq) runLoading.value = false
+  }
+  try {
+    const env = await api<{ data: ReportStatus }>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/report`,
+    )
+    if (mySeq !== bseq) return
+    report.value = env.data
+  } catch {
+    /* status is chrome-only here (link-mode card below when mode=link) */
+  }
+}
+
+const linkMode = computed(() => report.value?.mode === 'link')
+const hasFailures = computed(() => {
+  const c = run.value?.counters
+  return !!c && (c.failed > 0 || c.broken > 0)
+})
+
+// --- the flat results set (pager + search + summary derivations) ---------------
+
+/** the browse set loads the run's attempts once (bounded); the pager's
+ *  total is the server's honest page total, and deep runs beyond the cap
+ *  surface an honest note. 500 covers real CI suites; 1000 = API max. */
+const FLAT_PAGE = 500
+const results = ref<ResultItem[]>([])
+const resultsTotal = ref(0)
+const resultsLoading = ref(false)
+let rseq = 0
+
+/** order-by (proposal: default = test run order). The tree is
+ *  server-ordered; this drives the flat list + the prev/next pager. */
+const ORDERS = [
+  { value: 'seq:asc', label: 'Run order' },
+  { value: 'seq:desc', label: 'Newest first' },
+  { value: 'name:asc', label: 'Name A→Z' },
+  { value: 'name:desc', label: 'Name Z→A' },
+  { value: 'duration:desc', label: 'Slowest first' },
+  { value: 'duration:asc', label: 'Fastest first' },
+] as const
+const orderKey = ref<string>('seq:asc')
+
+async function fetchResults() {
+  const mySeq = ++rseq
+  resultsLoading.value = true
+  try {
+    const env = await api<ListEnvelope<ResultItem>>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results`,
+      { params: { limit: FLAT_PAGE, order: orderKey.value } },
+    )
+    if (mySeq !== rseq) return
+    results.value = env.data
+    resultsTotal.value = env.page?.total ?? env.data.length
+  } catch {
+    if (mySeq !== rseq) return
+    results.value = []
+    resultsTotal.value = 0
+  } finally {
+    if (mySeq === rseq) resultsLoading.value = false
+  }
+}
+
+// --- the search index (labels for tag tokens — the SAME data the
+//     vendored viewer's own search consumes; one fetch under the
+//     awesome data mount, joined by result id) -----------------------------------
+
+interface IndexEntry {
+  labels: string
+  fullName: string
+}
+const searchIndex = ref(new Map<string, IndexEntry>())
+let iseq = 0
+
+async function fetchSearchIndex() {
+  const mySeq = ++iseq
+  try {
+    const env = await api<Array<{ id: string; labels?: string; fullName?: string }>>(
+      // the synthesizer's contract path (golden-fetch-paths.json): the
+      // widget files serve UNPREFIXED under the style mount — the
+      // data/-prefixed form is the vendored app's own fetch shape and 404s
+      `/testruns/${encodeURIComponent(testrunId.value)}/report/awesome/widgets/default/search-index.json`,
+    )
+    if (mySeq !== iseq) return
+    const map = new Map<string, IndexEntry>()
+    for (const row of Array.isArray(env) ? env : []) {
+      map.set(row.id, { labels: row.labels ?? '', fullName: row.fullName ?? '' })
+    }
+    searchIndex.value = map
+  } catch {
+    searchIndex.value = new Map() // search still works over names (list wire)
+  }
+}
+
+// --- selection: the #<result-hash> law -----------------------------------------
+
+const selected = ref<ResultItem | null>(null)
+const selectedExtra = ref<ResultItem | null>(null) // fetch-by-id beyond the list
+const selectLoading = ref(false)
+const selectMissing = ref(false)
+let sseq = 0
+
+/** the #<result-hash> IS the selection. Read it from the ROUTE object
+ *  (review fix 1): router.push/replace({hash}) never fires the window
+ *  hashchange event (pushState semantics), and a route.hash watcher sees
+ *  every hash change — SPA pushes, back/forward, and typed URLs alike. */
+function hashRid(): string {
+  const h = route.hash
+  return h.startsWith('#') ? decodeURIComponent(h.slice(1)).trim() : ''
+}
+
+/** resolve a #rid: local hit first (the loaded set), else the one-row
+ *  fetch (id== filter), else the honest missing state. */
+async function resolveRid(rid: string) {
+  const local = results.value.find((r) => r.id === rid) ?? null
+  if (local) {
+    selected.value = local
+    selectedExtra.value = null
+    selectMissing.value = false
+    return
+  }
+  if (selectedExtra.value?.id === rid) {
+    selected.value = selectedExtra.value
+    return
+  }
+  const mySeq = ++sseq
+  selectLoading.value = true
+  selectMissing.value = false
+  try {
+    const env = await api<ListEnvelope<ResultItem>>(
+      `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results`,
+      { params: { filter: `id==${rid}`, limit: 1 } },
+    )
+    if (mySeq !== sseq) return
+    selectedExtra.value = env.data[0] ?? null
+    selected.value = env.data[0] ?? null
+    selectMissing.value = env.data.length === 0
+  } catch {
+    if (mySeq !== sseq) return
+    selectMissing.value = true
+  } finally {
+    if (mySeq === sseq) selectLoading.value = false
+  }
+}
+
+function onHashChange() {
+  const rid = hashRid()
+  if (!rid) {
+    selected.value = null
+    selectedExtra.value = null
+    selectMissing.value = false
+    return
+  }
+  if (selected.value?.id === rid) return
+  void resolveRid(rid)
+}
+
+/** select + write the hash WITHOUT history spam (back keeps working).
+ *  router.replace — never raw history.replaceState (review fix 2): the
+ *  router keeps its back/current/forward/position state in
+ *  history.state, and replaceState(null, …) wipes it. */
+function selectResult(r: ResultItem) {
+  selected.value = r
+  selectedExtra.value = null
+  selectMissing.value = false
+  void router.replace({ hash: `#${encodeURIComponent(r.id)}` })
+}
+
+function clearSelection() {
+  selected.value = null
+  selectedExtra.value = null
+  selectMissing.value = false
+  void router.replace({ hash: '' })
+}
+
+// the ROUTE's hash drives selection (review fix 1): same-run pushes
+// (history dots, same-run history rows) change route.hash without any
+// hashchange event — this watcher is the one source of truth. The
+// selected.id guard stops the echo of our own router.replace.
+watch(
+  () => route.hash,
+  () => onHashChange(),
+)
+
+// --- filters ---------------------------------------------------------------------
+
+type StatusFilter = '' | 'failed' | 'broken' | 'passed' | 'skipped' | 'unknown'
+const statusFilter = ref<StatusFilter>('')
+const retryOnly = ref(false)
+const flakyOnly = ref(false)
+type TransitionKind = '' | 'new' | 'fixed' | 'regressed' | 'malfunctioned'
+const transition = ref<TransitionKind>('')
+const transitionMenuOpen = ref(false)
+const tagMenuOpen = ref(false)
+
+const TRANSITIONS: { value: Exclude<TransitionKind, ''>; label: string; icon: string; hint: string }[] = [
+  { value: 'new', label: 'New', icon: allureIcons.lineAlertsNew, hint: 'First appearance of this case' },
+  { value: 'fixed', label: 'Fixed', icon: allureIcons.lineAlertsFixed, hint: 'Passes now, failed or broken before' },
+  { value: 'regressed', label: 'Regressed', icon: allureIcons.lineAlertsRegressed, hint: 'Failed now, passed or broken before' },
+  { value: 'malfunctioned', label: 'Malfunctioned', icon: allureIcons.lineAlertsMalfunctioned, hint: 'Broken now, passed or failed before' },
+]
+
+/** the server-side tree filter (RSQL over the results grammar): status
+ *  + retry + flaky are wire-filterable; search/transition are client
+ *  derivations over the flat set (flat mode replaces the tree). */
+const treeFilter = computed(() =>
+  [
+    statusFilter.value ? `status==${statusFilter.value}` : '',
+    retryOnly.value ? 'retry==true' : '',
+    flakyOnly.value ? 'flaky==true' : '',
+  ]
+    .filter(Boolean)
+    .join(';'),
+)
+
+// --- search: free words + tag tokens, tags rendered as chips IN the bar ----------
+
+const searchInput = ref('')
+const searchTokens = computed(() => {
+  const words: string[] = []
+  const tags: string[] = []
+  for (const raw of searchInput.value.split(/\s+/)) {
+    const t = raw.trim()
+    if (!t) continue
+    if (t.includes(':')) tags.push(t.toLowerCase())
+    else words.push(t.toLowerCase())
+  }
+  return { words, tags }
+})
+const searchActive = computed(() => !!(searchTokens.value.words.length || searchTokens.value.tags.length))
+
+/** the tag vocabulary (top label values from the search index — the
+ *  Tags-in-the-bar affordance; typed tag: tokens work identically). */
+const tagOptions = computed(() => {
+  const counts = new Map<string, number>()
+  for (const entry of searchIndex.value.values()) {
+    for (const part of entry.labels.split(/\s+/)) {
+      if (!part.includes(':')) continue
+      counts.set(part, (counts.get(part) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 14)
+    .map(([value, n]) => ({ value, n }))
+})
+
+function addTagChip(value: string) {
+  tagMenuOpen.value = false
+  const tags = new Set(searchTokens.value.tags)
+  tags.add(value.toLowerCase())
+  const words = searchTokens.value.words.join(' ')
+  searchInput.value = `${words ? words + ' ' : ''}${[...tags].join(' ')}`
+  void nextTick(() => searchBox.value?.focus())
+}
+
+/** remove one tag token from the input (chip ×) */
+function removeTag(value: string) {
+  const tags = searchTokens.value.tags.filter((t) => t !== value)
+  const words = searchTokens.value.words.join(' ')
+  searchInput.value = `${words ? words + ' ' : ''}${tags.join(' ')}`
+  void nextTick(() => searchBox.value?.focus())
+}
+
+const searchBox = ref<HTMLInputElement | null>(null)
+
+// --- per-case transitions (the Transition quick filter's derivation) --------------
+// The wire has no per-result transition; the case history endpoint does
+// (one bounded parallel fan-out over the CURRENT filtered set's distinct
+// cases, capped; the cache rides the run, keyed by caseId).
+
+const transitionMap = ref(new Map<string, 'new' | 'fixed' | 'regressed' | 'malfunctioned'>())
+const transitionsLoading = ref(false)
+const TRANSITION_CASE_CAP = 200
+const HISTORY_FETCH = 4 // entries: this run's attempt(s) + the prior run's
+
+async function ensureTransitions() {
+  if (transition.value === '') return
+  const cases = new Set(
+    results.value.filter((r) => r.status === 'failed' || r.status === 'broken' || r.status === 'passed').map((r) => r.caseId),
+  )
+  const missing = [...cases].filter((c) => !transitionMap.value.has(c)).slice(0, TRANSITION_CASE_CAP)
+  if (!missing.length) return
+  transitionsLoading.value = true
+  try {
+    await Promise.all(
+      missing.map(async (caseId) => {
+        try {
+          const env = await api<ListEnvelope<{ id: string; status: string; testrun?: { id: string } }>>(
+            `/api/v1/projects/${encodeURIComponent(project.value)}/testcases/${encodeURIComponent(caseId)}/results`,
+            { params: { limit: HISTORY_FETCH, order: 'created:desc' } },
+          )
+          // entries newest-first: this run's attempt(s), then the prior run
+          const mine = env.data.filter((h) => h.testrun?.id === testrunId.value)
+          const prior = env.data.find((h) => h.testrun?.id !== testrunId.value)
+          let kind: 'new' | 'fixed' | 'regressed' | 'malfunctioned' | undefined
+          if (!prior) kind = 'new'
+          else {
+            const cur = mine[0]?.status ?? ''
+            const before = prior.status
+            if (cur === 'passed' && (before === 'failed' || before === 'broken')) kind = 'fixed'
+            else if (cur === 'failed' && (before === 'passed' || before === 'broken')) kind = 'regressed'
+            else if (cur === 'broken' && (before === 'passed' || before === 'failed')) kind = 'malfunctioned'
+          }
+          if (kind) transitionMap.value.set(caseId, kind)
+          else transitionMap.value.set(caseId, 'new') // no comparable prior state
+        } catch {
+          /* one case failing to answer never blocks the filter */
+        }
+      }),
+    )
+  } finally {
+    transitionsLoading.value = false
+  }
+}
+
+watch(transition, () => void ensureTransitions(), { immediate: false })
+
+// --- the visible browse set + the pager -------------------------------------------
+
+function matchesSearch(r: ResultItem): boolean {
+  const { words, tags } = searchTokens.value
+  if (words.length) {
+    const name = (r.name ?? '').toLowerCase()
+    const full = (r.fullName ?? searchIndex.value.get(r.id)?.fullName ?? '').toLowerCase()
+    for (const w of words) {
+      if (!name.includes(w) && !full.includes(w)) return false
+    }
+  }
+  if (tags.length) {
+    const labels = searchIndex.value.get(r.id)?.labels.toLowerCase() ?? ''
+    for (const t of tags) {
+      if (!labels.includes(t)) return false
+    }
+  }
+  return true
+}
+
+const visibleList = computed(() => {
+  let rows = results.value
+  if (statusFilter.value) rows = rows.filter((r) => r.status === statusFilter.value)
+  if (retryOnly.value) rows = rows.filter((r) => !!r.retryOf)
+  if (flakyOnly.value) rows = rows.filter((r) => r.flaky)
+  if (transition.value !== '') rows = rows.filter((r) => transitionMap.value.get(r.caseId) === transition.value)
+  if (searchActive.value) rows = rows.filter(matchesSearch)
+  return rows
+})
+
+/** flat mode replaces the tree while a client-side filter is active
+ *  (search / transition — the tree API cannot express them). */
+const flatMode = computed(() => searchActive.value || transition.value !== '')
+
+const flatNodes = computed(() =>
+  visibleList.value.map((r) => ({
+    type: 'result' as const,
+    key: r.id,
+    name: r.name ?? r.fullName ?? r.stableKey,
+    path: r.id,
+    counters: { total: 1, passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0 },
+    expandable: false,
+    result: r,
+  })),
+)
+
+const pagerContext = computed(() => {
+  const sel = selected.value
+  // guard: computeds can observe a mid-transition (non-array) moment —
+  // the unhandled-rejection the full suite surfaced at teardown
+  const visible = Array.isArray(visibleList.value) ? visibleList.value : []
+  const list = visible.some((r) => r.id === sel?.id) ? visible : results.value
+  const idx = sel ? list.findIndex((r) => r.id === sel.id) : -1
+  return {
+    list,
+    index: idx,
+    total: list.length,
+    prev: idx > 0 ? list[idx - 1] : undefined,
+    next: idx >= 0 && idx < list.length - 1 ? list[idx + 1] : undefined,
+  }
+})
+
+function goNeighbor(dir: -1 | 1) {
+  const { list, index } = pagerContext.value
+  const target = list[index + dir]
+  if (target) selectResult(target)
+}
+
+/** keyboard: ←/→ prev/next test (the report reader's hands stay home) */
+function onPanelKeydown(e: KeyboardEvent) {
+  if (!selected.value) return
+  const t = e.target as HTMLElement | null
+  // fields and the detail's TAB STRIP own their arrow keys (WAI-ARIA
+  // tabs: ←/→ move between tabs) — the pager never fights them
+  if (t?.closest('input, textarea, select, [contenteditable], [role="tab"], [role="tablist"]')) return
+  if (e.key === 'ArrowLeft') goNeighbor(-1)
+  else if (e.key === 'ArrowRight') goNeighbor(1)
+}
+
+// --- summary sections (ours beyond Allure; data below) -----------------------------
+
+const counters = computed(() => run.value?.counters ?? null)
+const passRate = computed(() => {
+  const c = counters.value
+  return c && c.total > 0 ? Math.round((c.passed / c.total) * 100) : null
+})
+
+const propRows = computed(() => {
+  const props = run.value?.properties ?? {}
+  const entries = Object.entries(props).sort(([a], [b]) => a.localeCompare(b))
+  const env = entries.filter(([k]) => k.startsWith('env.') || k.startsWith('environment.'))
+  const rest = entries.filter(([k]) => !k.startsWith('env.') && !k.startsWith('environment.'))
+  return { env, rest }
+})
+
+// defects tied to this run's failing cases (bounded fan-out; one row per
+// defect, its failing cases noted)
+const defectsRows = ref<Defect[]>([])
+const defectsLoading = ref(false)
+const DEFECT_CASE_CAP = 30
+const ATTACHMENT_RESULT_CAP = 30
+
+async function fetchDefects() {
+  if (!hasFailures.value) return
+  const cases = [...new Set(results.value.filter((r) => r.status === 'failed' || r.status === 'broken').map((r) => r.caseId))].slice(0, DEFECT_CASE_CAP)
+  if (!cases.length) return
+  defectsLoading.value = true
+  try {
+    const lists = await Promise.all(
+      cases.map((c) =>
+        api<ListEnvelope<Defect>>(`/api/v1/projects/${encodeURIComponent(project.value)}/defects`, {
+          params: { case: c, state: 'all', limit: 10 },
+        }).catch((): ListEnvelope<Defect> => ({ data: [] })),
+      ),
+    )
+    const byId = new Map<string, Defect>()
+    for (const l of lists) for (const d of l.data) if (!byId.has(d.id)) byId.set(d.id, d)
+    defectsRows.value = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  } finally {
+    defectsLoading.value = false
+  }
+}
+
+// attachments across this run's failing results (the triage surfaces:
+// the failure screenshot lives here)
+interface RunAttachment {
+  name: string
+  mime: string
+  size: number
+  missed: boolean
+  url: string
+  resultId: string
+  resultName: string
+}
+const attachmentsRows = ref<RunAttachment[]>([])
+const attachmentsLoading = ref(false)
+
+async function fetchAttachments() {
+  if (!hasFailures.value) return
+  const failing = results.value.filter((r) => r.status === 'failed' || r.status === 'broken').slice(0, ATTACHMENT_RESULT_CAP)
+  if (!failing.length) return
+  attachmentsLoading.value = true
+  try {
+    const lists = await Promise.all(
+      failing.map((r) =>
+        api<{ data: Array<{ name: string; mime: string; size: number; missed: boolean; url: string }> }>(
+          `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results/${encodeURIComponent(r.id)}/attachments`,
+        ).catch(() => ({ data: [] })),
+      ),
+    )
+    const rows: RunAttachment[] = []
+    failing.forEach((r, i) => {
+      for (const a of lists[i]?.data ?? []) {
+        rows.push({ ...a, resultId: r.id, resultName: r.name ?? r.stableKey })
+      }
+    })
+    attachmentsRows.value = rows
+  } finally {
+    attachmentsLoading.value = false
+  }
+}
+
+/** links (Result section): the rendered report links (commit/ticket/log
+ *  templates + the run's own declared links). */
+const resultLinks = computed(() => (report.value?.links ?? []).slice(0, 8))
+
+// --- hide / unhide (3-dot menu; ALWAYS a confirmation) ------------------------------
+
+const hideConfirm = ref(false)
+const hideBusy = ref(false)
+
+async function confirmHide() {
+  if (!run.value || hideBusy.value) return
+  hideBusy.value = true
+  try {
+    if (run.value.hidden) {
+      await api(`/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/unhide`, {
+        method: 'POST',
+        body: { reason: 'unhidden from the report' },
+      })
+      toast.success('Run unhidden')
+      hideConfirm.value = false
+      await fetchRun()
+    } else {
+      await api(`/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/hide`, {
+        method: 'POST',
+        body: { reason: 'hidden from the report' },
+      })
+      toast.success('Run hidden — counters re-derived everywhere')
+      hideConfirm.value = false
+      // review fix 3: land on the TEST RUNS LIST, never the hidden run's
+      // own detail (?show=hidden is maintainer-gated — a non-maintainer
+      // would 404), and REPLACE so Back cannot return to a hidden report
+      await router.replace({ name: 'testruns', params: { project: project.value } })
+    }
+  } catch (err) {
+    toast.error((err as Error).message || 'the action failed')
+  } finally {
+    hideBusy.value = false
+  }
+}
+
+// --- the 3-dot menu -------------------------------------------------------------------
+
+const menuOptions = computed<DropdownOption[]>(() => {
+  const item = (key: string, label: string, disabled = false): DropdownOption => ({
+    key,
+    label,
+    disabled,
+  })
+  return [
+    item('awesome', 'Open in Allure'),
+    item('fullsize', 'Full size', !selected.value),
+    item('external', 'Open external', !selected.value),
+    { type: 'divider', key: 'd1' },
+    item('hide', run.value?.hidden ? 'Unhide run' : 'Hide run…'),
+  ]
+})
+
+function onMenu(key: string | number) {
+  if (key === 'awesome') window.open(awesomeHref.value, '_blank', 'noopener')
+  else if (key === 'fullsize' && selected.value) fullSize.value = true
+  else if (key === 'external' && selected.value) void router.push({ path: externalHref.value })
+  else if (key === 'hide') hideConfirm.value = true
+}
+
+// --- beyond-Allure views ----------------------------------------------------------------
+
+const fullSize = ref(false)
+const awesomeHref = computed(() => awesomeStyleUrl(testrunId.value))
+const externalHref = computed(() =>
+  selected.value ? externalResultPath(project.value, testrunId.value, selected.value.id) : '',
+)
+
+// --- lifecycle: boot everything, reset on run change -------------------------------------
+
+watch(
+  () => [project.value, testrunId.value],
+  (_nv, ov) => {
+    if (ov) {
+      selected.value = null
+      selectedExtra.value = null
+      selectMissing.value = false
+      statusFilter.value = ''
+      retryOnly.value = false
+      flakyOnly.value = false
+      transition.value = ''
+      searchInput.value = ''
+      transitionMap.value = new Map()
+      fullSize.value = false
+      hideConfirm.value = false
+    }
+    void fetchRun()
+    void fetchResults()
+    void fetchSearchIndex()
+    void fetchDefects()
+    void fetchAttachments()
+    // a hash sitting in the URL selects once the list lands (deep link)
+    if (hashRid()) void resolveRid(hashRid())
+  },
+  { immediate: true },
+)
+
+// results landing may resolve a pending deep-link hash (local hit path)
+watch(results, () => {
+  const rid = hashRid()
+  if (rid && (!selected.value || selected.value.id !== rid)) void resolveRid(rid)
+})
+
+// order changes refetch the flat set (the pager follows the new order)
+watch(orderKey, () => void fetchResults())
+
+// click-outside for the two inline popovers (tags + transition)
+function onDocClick(e: MouseEvent) {
+  const t = e.target as HTMLElement
+  if (!t.closest('.rp-search')) tagMenuOpen.value = false
+  if (!t.closest('.rp-trans')) transitionMenuOpen.value = false
+}
+onMounted(() => document.addEventListener('click', onDocClick))
+onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
+
+function onPopoverKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    tagMenuOpen.value = false
+    transitionMenuOpen.value = false
+  }
+}
+
+// --- tree keyboard (arrows walk rows, ± expand/collapse; the rows
+//     themselves are tabindex=0 with Enter-select) --------------------------------------
+
+function onBrowserKeydown(e: KeyboardEvent) {
+  if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return
+  // scoped to THIS browser element (review fix 10): the full-size dialog
+  // renders a second report instance whose rows must not share the walk
+  const scope = e.currentTarget as HTMLElement | null
+  const rows = scope ? Array.from(scope.querySelectorAll<HTMLElement>('.trow')) : []
+  if (!rows.length) return
+  const active = document.activeElement as HTMLElement | null
+  const idx = active ? rows.indexOf(active.closest('.trow') as HTMLElement) : -1
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const next = rows[idx + (e.key === 'ArrowDown' ? 1 : -1)] ?? rows[e.key === 'ArrowDown' ? 0 : rows.length - 1]
+    next?.focus()
+    return
+  }
+  if (!active || idx < 0) return
+  const expanded = active.getAttribute('aria-expanded') === 'true'
+  const branch = active.getAttribute('aria-expanded') !== null
+  if (e.key === 'ArrowRight' && branch && !expanded) {
+    e.preventDefault()
+    active.click()
+  } else if (e.key === 'ArrowLeft' && branch && expanded) {
+    e.preventDefault()
+    active.click()
+  }
+}
+
+// --- clear-all filters --------------------------------------------------------------------
+
+const anyFilter = computed(
+  () => !!statusFilter.value || retryOnly.value || flakyOnly.value || transition.value !== '' || searchActive.value,
+)
+function clearFilters() {
+  statusFilter.value = ''
+  retryOnly.value = false
+  flakyOnly.value = false
+  transition.value = ''
+  searchInput.value = ''
+}
+
+const durationText = computed(() => {
+  const r = run.value
+  if (!r?.startedAt) return ''
+  return humanDuration((r.endedAt ?? Date.now()) - r.startedAt)
+})
+</script>
+
+<template>
+  <div
+    v-if="runError"
+    class="rp-boot-error"
+    role="alert"
+  >
+    <TorIcon
+      name="alert"
+      :size="16"
+    />
+    <span>Cannot load this report: {{ runError }}</span>
+  </div>
+
+  <!-- link-mode testruns never embed anything (spec 06) -->
+  <div
+    v-else-if="linkMode"
+    class="rp-linkcard"
+  >
+    <TorIcon
+      name="external"
+      :size="18"
+    />
+    <div class="rp-linkcard-body">
+      <p class="rp-linkcard-title">
+        This testrun uses an external report
+      </p>
+      <p class="rp-linkcard-note">
+        Testorama does not proxy or embed third-party reports (link mode,
+        spec 06) — open the testrun's own report for steps and attachments.
+      </p>
+      <a
+        v-if="report?.url"
+        class="rp-linkcard-open"
+        :href="report.url"
+        target="_blank"
+        rel="noopener noreferrer"
+      >Open external report</a>
+    </div>
+  </div>
+
+  <div
+    v-else
+    class="rp"
+    data-testid="testrun-report"
+  >
+    <!-- ══ LEFT: the only header + summary + filters + tree ══ -->
+    <aside class="rp-left">
+      <header class="rp-head">
+        <div class="rp-headrow">
+          <button
+            type="button"
+            class="rp-back"
+            data-testid="report-overview-btn"
+            title="Back to the run overview"
+            @click="router.push({ name: 'testrun-detail', params: { project: project, testrunId: testrunId } })"
+          >
+            <TorIcon
+              name="chevron-left"
+              :size="14"
+            />
+            <span>Overview</span>
+          </button>
+          <span class="rp-head-spacer" />
+          <ThemeToggle />
+          <NDropdown
+            :options="menuOptions"
+            trigger="click"
+            placement="bottom-end"
+            @select="onMenu"
+          >
+            <button
+              type="button"
+              class="rp-iconbtn"
+              data-testid="report-menu"
+              aria-label="Report menu"
+              title="More actions"
+            >
+              <TorIcon
+                name="more"
+                :size="16"
+              />
+            </button>
+          </NDropdown>
+        </div>
+
+        <div class="rp-titleblock">
+          <h1
+            class="rp-title"
+            :title="run?.title || run?.externalRef || testrunId"
+          >
+            {{ run?.title || run?.externalRef || testrunId }}
+          </h1>
+          <div class="rp-sub">
+            <StatusChip
+              v-if="run"
+              :status="run.verdict || 'unknown'"
+              compact
+            />
+            <span
+              v-if="run?.lifecycle === 'live'"
+              class="rp-live"
+            ><span
+              class="tor-live-dot"
+              aria-hidden="true"
+            /> live now</span>
+            <span
+              v-else-if="run"
+              class="rp-dim"
+            >{{ run.lifecycle }}</span>
+            <span
+              v-if="run?.hidden"
+              class="rp-hidden-tag"
+              :title="`hidden by ${run.hiddenBy || 'unknown'}${run.hiddenReason ? ` — ${run.hiddenReason}` : ''}`"
+            >{{ run.purge ? 'deleted — purge pending' : 'hidden' }}</span>
+            <span
+              v-if="run?.finishReason"
+              class="rp-dim"
+            >finished by {{ run.finishReason }}</span>
+          </div>
+          <p
+            v-if="run"
+            class="rp-meta tor-nums"
+          >
+            <span
+              v-if="run.externalRef && run.title && run.externalRef !== run.title"
+              class="tor-mono rp-ref"
+            >{{ run.externalRef }} · </span>started {{ absTime(run.startedAt || run.createdAt) }} ({{ relTime(run.startedAt || run.createdAt) }})<template v-if="durationText">
+              · ran {{ durationText }}
+            </template>
+          </p>
+        </div>
+      </header>
+
+      <div class="rp-scroll">
+        <!-- collapsible run-summary sections (ours beyond Allure) -->
+        <div class="rp-sections">
+          <CollapsibleSection
+            title="Test summary"
+            :open="true"
+            :count="counters?.total"
+          >
+            <div
+              v-if="counters"
+              class="rp-summary"
+            >
+              <div class="rp-rate">
+                <span class="rp-rate-n tor-nums">{{ passRate ?? '—' }}<small>%</small></span>
+                <span class="rp-rate-l">passed</span>
+              </div>
+              <CounterBar
+                class="rp-counterbar"
+                :counts="counters"
+                :bar-width="'120px'"
+              />
+              <div class="rp-chips">
+                <span
+                  v-if="counters.flaky"
+                  class="rp-chip"
+                  title="Cases whose retries disagreed within this testrun"
+                ><PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                /> flaky <b class="tor-nums">{{ counters.flaky }}</b></span>
+                <span
+                  v-if="counters.newFails"
+                  class="rp-chip"
+                  title="Failures with no open-defect link at finish"
+                ><PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineAlertsNew, size: 'xs' }"
+                /> new <b class="tor-nums">{{ counters.newFails }}</b></span>
+                <span
+                  v-if="counters.knownFails"
+                  class="rp-chip"
+                  title="Failures linked to open defects at finish"
+                ><PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
+                /> known <b class="tor-nums">{{ counters.knownFails }}</b></span>
+              </div>
+            </div>
+            <p
+              v-else
+              class="rp-none"
+            >
+              No counters yet.
+            </p>
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="Global infos"
+            :count="propRows.env.length + propRows.rest.length || undefined"
+          >
+            <dl
+              v-if="propRows.env.length || propRows.rest.length"
+              class="rp-props"
+            >
+              <template
+                v-for="[k, v] in propRows.env"
+                :key="k"
+              >
+                <dt class="tor-mono">
+                  {{ k.replace(/^env\.|^environment\./, '') }}
+                </dt>
+                <dd>{{ v }}</dd>
+              </template>
+              <template
+                v-for="[k, v] in propRows.rest"
+                :key="k"
+              >
+                <dt class="tor-mono">
+                  {{ k }}
+                </dt>
+                <dd>{{ v }}</dd>
+              </template>
+            </dl>
+            <p
+              v-else
+              class="rp-none"
+            >
+              No properties recorded on this testrun.
+            </p>
+          </CollapsibleSection>
+
+          <CollapsibleSection title="Result">
+            <div
+              v-if="run"
+              class="rp-resultstory"
+            >
+              <p class="rp-resultline">
+                <StatusChip
+                  :status="run.verdict || 'unknown'"
+                  compact
+                />
+                <span class="tor-nums">{{ absTime(run.finishedAt || run.createdAt) }}</span>
+                <span class="rp-dim">· {{ run.finishReason ? `finished by ${run.finishReason}` : run.lifecycle }}</span>
+              </p>
+              <ul
+                v-if="resultLinks.length"
+                class="rp-links"
+              >
+                <li
+                  v-for="l in resultLinks"
+                  :key="`${l.name}-${l.url}`"
+                >
+                  <a
+                    :href="l.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  ><TorIcon
+                    name="link"
+                    :size="12"
+                  /> {{ l.name }}</a>
+                </li>
+              </ul>
+              <p
+                v-else
+                class="rp-none"
+              >
+                No rendered links for this testrun.
+              </p>
+            </div>
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="Defects"
+            :count="defectsRows.length || undefined"
+          >
+            <p
+              v-if="defectsLoading"
+              class="rp-none"
+              aria-busy="true"
+            >
+              Loading defects…
+            </p>
+            <template v-else-if="defectsRows.length">
+              <ul class="rp-defects">
+                <li
+                  v-for="d in defectsRows.slice(0, 12)"
+                  :key="d.id"
+                >
+                  <span
+                    class="rp-defect-state"
+                    :class="d.state"
+                  >{{ d.state }}</span>
+                  <router-link
+                    class="rp-defect-title"
+                    :to="{ name: 'defects', params: { project: project } }"
+                    :title="d.title"
+                  >{{ d.title }}</router-link>
+                  <span class="rp-dim tor-nums">{{ d.occurrences }}×</span>
+                </li>
+              </ul>
+              <p
+                v-if="defectsRows.length > 12"
+                class="rp-none"
+              >
+                + {{ defectsRows.length - 12 }} more — open Defects for all.
+              </p>
+            </template>
+            <p
+              v-else
+              class="rp-none"
+            >
+              {{ hasFailures ? 'No defects linked to this run’s failing cases.' : 'No failures in this run — nothing to triage.' }}
+            </p>
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="Attachments"
+            :count="attachmentsRows.length || undefined"
+          >
+            <p
+              v-if="attachmentsLoading"
+              class="rp-none"
+              aria-busy="true"
+            >
+              Loading attachments…
+            </p>
+            <ul
+              v-else-if="attachmentsRows.length"
+              class="rp-attachments"
+            >
+              <li
+                v-for="a in attachmentsRows.slice(0, 12)"
+                :key="`${a.resultId}-${a.name}-${a.url}`"
+              >
+                <a
+                  :href="a.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :title="`${a.name} (${a.mime}) — from ${a.resultName}`"
+                >{{ a.name }}</a>
+                <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
+                <span class="rp-att-from">{{ a.resultName }}</span>
+              </li>
+            </ul>
+            <p
+              v-else
+              class="rp-none"
+            >
+              {{ hasFailures ? 'No attachments on this run’s failing results.' : 'No failing results — attachments live on each result.' }}
+            </p>
+          </CollapsibleSection>
+        </div>
+
+        <!-- the STICKY filter cluster (awesome pins its search+filters
+             above the tree; ours does exactly that) -->
+        <div class="rp-controls">
+          <div
+            class="rp-search"
+            @keydown="onPopoverKey"
+          >
+            <TorIcon
+              name="search"
+              :size="14"
+            />
+            <span
+              v-for="t in searchTokens.tags"
+              :key="t"
+              class="rp-tagchip"
+            >
+              <TorIcon
+                name="tag"
+                :size="10"
+              />
+              {{ t }}
+              <button
+                type="button"
+                class="rp-tagchip-x"
+                :aria-label="`Remove tag ${t}`"
+                :data-testid="`tag-chip-x-${t}`"
+                @click="removeTag(t)"
+              >×</button>
+            </span>
+            <input
+              ref="searchBox"
+              v-model="searchInput"
+              class="rp-search-input"
+              type="text"
+              placeholder="Search tests — tags as env:staging"
+              aria-label="Search tests (words match names; key:value tokens match tags)"
+              data-testid="report-search"
+              spellcheck="false"
+            >
+            <button
+              v-if="searchActive"
+              type="button"
+              class="rp-search-x"
+              aria-label="Clear search"
+              data-testid="report-search-clear"
+              @click="searchInput = ''"
+            >
+              <TorIcon
+                name="x"
+                :size="13"
+              />
+            </button>
+            <button
+              type="button"
+              class="rp-search-tags"
+              :aria-expanded="tagMenuOpen"
+              aria-haspopup="menu"
+              title="Filter by tag"
+              data-testid="report-tags-btn"
+              @click="tagMenuOpen = !tagMenuOpen"
+            >
+              <TorIcon
+                name="tag"
+                :size="13"
+              />
+            </button>
+            <div
+              v-if="tagMenuOpen"
+              class="rp-pop"
+              role="menu"
+              aria-label="Tags"
+            >
+              <p class="rp-pop-hint">
+                click to add — or type <code>key:value</code> in the bar
+              </p>
+              <button
+                v-for="t in tagOptions"
+                :key="t.value"
+                type="button"
+                class="rp-pop-item"
+                role="menuitem"
+                :class="{ active: searchTokens.tags.includes(t.value) }"
+                @click="addTagChip(t.value)"
+              >
+                <span class="tor-mono rp-pop-tag">{{ t.value }}</span>
+                <span class="rp-dim tor-nums">{{ t.n }}</span>
+              </button>
+              <p
+                v-if="!tagOptions.length"
+                class="rp-pop-hint"
+              >
+                no tags in this run
+              </p>
+            </div>
+          </div>
+
+          <div class="rp-quick">
+            <button
+              type="button"
+              class="rp-qbtn"
+              :class="{ on: retryOnly }"
+              :aria-pressed="retryOnly"
+              title="Show results that were rerun"
+              data-testid="quick-retry"
+              @click="retryOnly = !retryOnly"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+              />
+              Retry
+            </button>
+            <button
+              type="button"
+              class="rp-qbtn"
+              :class="{ on: flakyOnly }"
+              :aria-pressed="flakyOnly"
+              title="Show unstable tests"
+              data-testid="quick-flaky"
+              @click="flakyOnly = !flakyOnly"
+            >
+              <PreactIsland
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+              />
+              Flaky
+            </button>
+            <div
+              class="rp-trans"
+              @keydown="onPopoverKey"
+            >
+              <button
+                type="button"
+                class="rp-qbtn"
+                :class="{ on: transition !== '' }"
+                :aria-expanded="transitionMenuOpen"
+                aria-haspopup="menu"
+                title="Filter by status transition (vs the previous run)"
+                data-testid="quick-transition"
+                @click="transitionMenuOpen = !transitionMenuOpen"
+              >
+                <PreactIsland
+                  :comp="SvgIcon"
+                  :island-props="{ id: (TRANSITIONS.find((t) => t.value === transition)?.icon ?? allureIcons.lineChartsTimeline), size: 'xs' }"
+                />
+                {{ transition === '' ? 'Transition' : TRANSITIONS.find((t) => t.value === transition)?.label }}
+                <span class="rp-caret">▾</span>
+              </button>
+              <div
+                v-if="transitionMenuOpen"
+                class="rp-pop rp-pop-right"
+                role="menu"
+                aria-label="Transition"
+              >
+                <button
+                  v-for="t in TRANSITIONS"
+                  :key="t.value"
+                  type="button"
+                  class="rp-pop-item"
+                  role="menuitem"
+                  :class="{ active: transition === t.value }"
+                  :title="t.hint"
+                  :data-testid="`transition-${t.value}`"
+                  @click="transition = transition === t.value ? '' : t.value; transitionMenuOpen = false"
+                >
+                  <PreactIsland
+                    :comp="SvgIcon"
+                    :island-props="{ id: t.icon, size: 'xs' }"
+                  />
+                  <span class="rp-pop-label">{{ t.label }}</span>
+                  <span
+                    v-if="transition === t.value"
+                    class="rp-pop-check"
+                    aria-hidden="true"
+                  >✓</span>
+                </button>
+              </div>
+            </div>
+            <button
+              v-if="anyFilter"
+              type="button"
+              class="rp-qclear"
+              data-testid="quick-clear"
+              @click="clearFilters"
+            >
+              Clear
+            </button>
+          </div>
+
+          <div
+            class="rp-statusrow"
+            role="group"
+            aria-label="Filter by status"
+          >
+            <button
+              v-for="s in [
+                { key: '', label: 'Total', n: counters?.total ?? resultsTotal },
+                { key: 'failed', label: 'Failed', n: counters?.failed ?? 0 },
+                { key: 'broken', label: 'Broken', n: counters?.broken ?? 0 },
+                { key: 'passed', label: 'Passed', n: counters?.passed ?? 0 },
+                { key: 'skipped', label: 'Skipped', n: counters?.skipped ?? 0 },
+              ]"
+              :key="s.key"
+              type="button"
+              class="rp-sbtn"
+              :class="[s.key, { on: statusFilter === s.key }]"
+              :aria-pressed="statusFilter === s.key"
+              :disabled="s.key !== '' && !s.n"
+              :data-testid="`status-${s.key || 'total'}`"
+              @click="statusFilter = statusFilter === s.key ? '' : (s.key as StatusFilter)"
+            >
+              <span
+                v-if="s.key"
+                class="tor-status-dot"
+                :class="s.key"
+                aria-hidden="true"
+              />
+              {{ s.label }} <b class="tor-nums">{{ s.n }}</b>
+            </button>
+          </div>
+
+          <div class="rp-orderrow">
+            <span
+              id="rp-order-label"
+              class="rp-dim"
+            >Order:</span>
+            <NSelect
+              :value="orderKey"
+              :options="[...ORDERS]"
+              size="tiny"
+              class="rp-order"
+              aria-labelledby="rp-order-label"
+              data-testid="report-order"
+              @update:value="(v: string) => (orderKey = v)"
+            />
+          </div>
+        </div>
+
+        <!-- the browser: the grouped tree (hierarchy dropdown rides the
+             sidebar's head, exactly awesome's control), or the flat
+             filtered list while search/transition is active -->
+        <div
+          class="rp-browser"
+          data-testid="report-browser"
+          tabindex="-1"
+          @keydown="onBrowserKeydown"
+        >
+          <p
+            v-if="resultsLoading && !results.length"
+            class="rp-none"
+            aria-busy="true"
+          >
+            loading results…
+          </p>
+          <ResultsTreeSidebar
+            v-show="!flatMode"
+            :project="project"
+            :testrun-id="testrunId"
+            :filter="treeFilter"
+            :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
+            flow
+            @select="(node: TreeNode | null) => {
+              if (node?.type === 'result' && node.result) selectResult(node.result)
+            }"
+          />
+          <div
+            v-if="flatMode"
+            class="rp-flatwrap"
+          >
+            <p
+              v-if="transitionsLoading"
+              class="rp-none"
+              aria-busy="true"
+            >
+              deriving transitions…
+            </p>
+            <p
+              v-else-if="!visibleList.length"
+              class="rp-none"
+              data-testid="flat-empty"
+            >
+              No results match — clear a filter or the search.
+            </p>
+            <ul
+              v-else
+              class="rp-flat"
+            >
+              <li
+                v-for="n in flatNodes"
+                :key="n.key"
+              >
+                <TreeNodeRow
+                  :node="n"
+                  :depth="0"
+                  :children-of="new Map()"
+                  :cap-of="new Map()"
+                  :expanded="new Set<string>()"
+                  :selected-path="selected?.id === n.key ? n.path : ''"
+                  :selected-result-id="selected?.id"
+                  @select="n.result && selectResult(n.result)"
+                />
+              </li>
+            </ul>
+            <p
+              v-if="resultsTotal > results.length"
+              class="rp-none"
+            >
+              browsing the first {{ results.length }} of {{ resultsTotal }} results —
+              refine the search to narrow within them.
+            </p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ══ RIGHT: full-height details, pager top right ══ -->
+    <section
+      class="rp-right"
+      aria-label="Test details"
+      @keydown="onPanelKeydown"
+    >
+      <div class="rp-rightbar">
+        <span class="rp-right-spacer" />
+        <!-- prev/next + position sit TOP-RIGHT (the proposal's exact
+             wording); full-size/external follow after a soft separator -->
+        <span
+          class="rp-pager-pos tor-nums"
+          data-testid="report-pager-pos"
+        >{{
+          selected && pagerContext.index >= 0 ? `${pagerContext.index + 1} / ${pagerContext.total}` : `${pagerContext.total} tests`
+        }}</span>
+        <button
+          type="button"
+          class="rp-iconbtn"
+          :disabled="!pagerContext.prev"
+          title="Previous test (←)"
+          aria-label="Previous test"
+          data-testid="report-prev"
+          @click="goNeighbor(-1)"
+        >
+          <TorIcon
+            name="chevron-up"
+            :size="15"
+          />
+        </button>
+        <button
+          type="button"
+          class="rp-iconbtn"
+          :disabled="!pagerContext.next"
+          title="Next test (→)"
+          aria-label="Next test"
+          data-testid="report-next"
+          @click="goNeighbor(1)"
+        >
+          <TorIcon
+            name="chevron-down"
+            :size="15"
+          />
+        </button>
+        <span class="rp-right-sep" />
+        <button
+          type="button"
+          class="rp-iconbtn"
+          :disabled="!selected"
+          title="Full size — the details alone in a centered dialog"
+          aria-label="Full size details"
+          data-testid="report-fullsize"
+          @click="fullSize = true"
+        >
+          <TorIcon
+            name="fullscreen"
+            :size="14"
+          />
+        </button>
+        <button
+          type="button"
+          class="rp-iconbtn"
+          :disabled="!selected"
+          title="Open this test standalone (chrome-free, shareable)"
+          aria-label="Open external"
+          data-testid="report-external"
+          @click="externalHref && router.push({ path: externalHref })"
+        >
+          <TorIcon
+            name="external"
+            :size="14"
+          />
+        </button>
+        <button
+          v-if="selected"
+          type="button"
+          class="rp-iconbtn"
+          title="Close the selection"
+          aria-label="Close selection"
+          data-testid="report-close-selection"
+          @click="clearSelection"
+        >
+          <TorIcon
+            name="x"
+            :size="14"
+          />
+        </button>
+      </div>
+
+      <div class="rp-detail">
+        <div
+          v-if="selected"
+          :key="selected.id"
+          class="rp-detail-body"
+        >
+          <ComposedResultDetail
+            :project="project"
+            :testrun-id="testrunId"
+            :result="selected"
+          />
+        </div>
+        <div
+          v-else-if="selectLoading"
+          class="rp-detail-state"
+          aria-busy="true"
+        >
+          resolving result…
+        </div>
+        <div
+          v-else-if="selectMissing"
+          class="rp-detail-state"
+          data-testid="report-select-missing"
+        >
+          <p>The linked result does not exist in this testrun.</p>
+          <p class="rp-dim">
+            It may have been pruned, or the link is stale.
+          </p>
+        </div>
+        <EmptyState
+          v-else
+          class="rp-empty"
+          title="Select a test"
+          hint="Pick a result from the tree — its steps, errors and attachments render here."
+        />
+      </div>
+    </section>
+
+    <!-- hide confirmation (ALWAYS before hiding; no delete lives here) -->
+    <NModal
+      :show="hideConfirm"
+      @update:show="(v: boolean) => (hideConfirm = v)"
+    >
+      <div
+        v-if="hideConfirm"
+        class="rp-confirm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rp-hide-title"
+      >
+        <h2 id="rp-hide-title">
+          {{ run?.hidden ? 'Unhide this test run?' : 'Hide this test run?' }}
+        </h2>
+        <p>
+          {{
+            run?.hidden
+              ? 'The run returns to every list, statistic, dashboard and report.'
+              : 'Hiding exits the run from every list, statistic, dashboard and report; maintainers can unhide it under ?show=hidden. This never deletes data.'
+          }}
+        </p>
+        <div class="rp-confirm-actions">
+          <button
+            type="button"
+            class="rp-btn"
+            data-testid="hide-cancel"
+            @click="hideConfirm = false"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="rp-btn danger"
+            :disabled="hideBusy"
+            data-testid="hide-confirm"
+            @click="confirmHide"
+          >
+            {{ hideBusy ? 'Working…' : run?.hidden ? 'Unhide' : 'Hide run' }}
+          </button>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- full size: centered dialog, details only, sensible max-width -->
+    <NModal
+      :show="fullSize"
+      class="rp-fullsize-modal"
+      @update:show="(v: boolean) => (fullSize = v)"
+    >
+      <div
+        v-if="fullSize"
+        class="rp-fullsize"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Full-size test details"
+      >
+        <header class="rp-fullsize-bar">
+          <span class="rp-fullsize-title">{{ selected?.name || selected?.stableKey || 'Test details' }}</span>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            title="Close (Esc)"
+            aria-label="Close full-size details"
+            data-testid="fullsize-close"
+            @click="fullSize = false"
+          >
+            <TorIcon
+              name="x"
+              :size="14"
+            />
+          </button>
+        </header>
+        <div class="rp-fullsize-body">
+          <ComposedResultDetail
+            v-if="selected"
+            :project="project"
+            :testrun-id="testrunId"
+            :result="selected"
+          />
+        </div>
+      </div>
+    </NModal>
+  </div>
+</template>
+
+<style scoped>
+/* ── the two-panel grid: left owns the header; the right pane is
+ * ── full-height details. The page NEVER scrolls (per-pane law). */
+.rp {
+  display: grid;
+  grid-template-columns: clamp(340px, 30vw, 460px) minmax(0, 1fr);
+  height: 100dvh;
+  min-height: 0;
+  background: var(--color-bg-primary);
+}
+@media (max-width: 980px) {
+  .rp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rp-right {
+    display: none; /* narrow: the browser is the surface (the external
+                      route serves chrome-free details) */
+  }
+}
+
+/* boot error + link card */
+.rp-boot-error {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  margin: var(--tor-space-4);
+  padding: var(--tor-space-3);
+  border: 1px solid var(--color-status-failed);
+  border-radius: var(--tor-radius-card);
+  color: var(--color-status-failed-text);
+  font-size: var(--tor-text-sm);
+  height: fit-content;
+}
+.rp-linkcard {
+  display: flex;
+  gap: var(--tor-space-3);
+  margin: var(--tor-space-4);
+  padding: var(--tor-space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+  color: var(--color-text-secondary);
+  height: fit-content;
+}
+.rp-linkcard-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-1);
+}
+.rp-linkcard-title {
+  margin: 0;
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+.rp-linkcard-note {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  max-width: 44ch;
+}
+.rp-linkcard-open {
+  margin-top: var(--tor-space-1);
+  align-self: flex-start;
+  color: var(--color-link-text);
+}
+
+/* ── LEFT ─────────────────────────────────────────────────────────── */
+.rp-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+}
+
+/* the LEFT-ONLY header (Allure nav style: 52px row of controls, then
+ * the title block — never spanning the details pane) */
+.rp-head {
+  flex: none;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+}
+.rp-headrow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  min-height: 44px;
+  padding: var(--tor-space-1) var(--tor-space-2);
+}
+.rp-head-spacer {
+  flex: 1;
+}
+.rp-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 2px 12px 2px 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.rp-back:hover {
+  background: var(--color-control-bg-hover);
+}
+.rp-back:focus-visible,
+.rp-iconbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: var(--tor-radius-control);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.rp-iconbtn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rp-iconbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.rp-titleblock {
+  padding: var(--tor-space-1) var(--tor-space-3) var(--tor-space-2);
+}
+.rp-title {
+  margin: 0 0 4px;
+  font-size: var(--tor-text-md);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.rp-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--tor-space-2);
+  margin-bottom: 3px;
+}
+.rp-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tor-live-pulse);
+  font-weight: 500;
+  font-size: var(--tor-text-xs);
+}
+.rp-dim {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.rp-hidden-tag {
+  color: var(--color-status-broken-text);
+  font-size: var(--tor-text-xs);
+  font-weight: 500;
+}
+.rp-meta {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.rp-ref {
+  color: var(--color-text-secondary);
+}
+
+/* the scroll region: sections scroll away, the filter cluster sticks */
+.rp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.rp-sections {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+/* summary section internals */
+.rp-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.rp-rate {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.rp-rate-n {
+  font-size: 22px;
+  font-weight: 650;
+  color: var(--color-text-primary);
+  line-height: 1;
+}
+.rp-rate-n small {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.rp-rate-l {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.rp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+}
+.rp-chip b {
+  color: var(--color-text-primary);
+}
+.rp-props {
+  display: grid;
+  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 0;
+  font-size: var(--tor-text-xs);
+}
+.rp-props dt {
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-props dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+.rp-none {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.rp-resultline {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  margin: 0 0 var(--tor-space-2);
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-secondary);
+}
+.rp-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rp-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.rp-links a:hover {
+  text-decoration: underline;
+}
+.rp-defects {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rp-defects li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--tor-text-xs);
+  min-width: 0;
+}
+.rp-defect-state {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--tor-radius-control);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
+}
+.rp-defect-state.new,
+.rp-defect-state.known {
+  background: var(--color-status-failed-bg-subtle);
+  color: var(--color-status-failed-text);
+}
+.rp-defect-state.fixed,
+.rp-defect-state.verified {
+  background: var(--color-status-passed-bg-subtle);
+  color: var(--color-status-passed-text);
+}
+.rp-defect-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-link-text);
+  text-decoration: none;
+}
+.rp-defect-title:hover {
+  text-decoration: underline;
+}
+.rp-attachments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rp-attachments li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--tor-text-xs);
+  min-width: 0;
+}
+.rp-attachments a {
+  color: var(--color-link-text);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.rp-attachments a:hover {
+  text-decoration: underline;
+}
+.rp-att-from {
+  flex: none;
+  margin-left: auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+/* ── the STICKY filter cluster ────────────────────────────────────── */
+.rp-controls {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+}
+
+/* search bar: chips IN the bar (never loose chips outside it) */
+.rp-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
+}
+.rp-search:focus-within {
+  border-color: var(--color-focus-ring);
+}
+.rp-search-input {
+  flex: 1;
+  min-width: 60px;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.rp-search-input:focus {
+  outline: none;
+}
+.rp-tagchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-width: 46%;
+  padding: 1px 4px 1px 7px;
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  border: 1px solid var(--color-accent-border);
+  color: var(--color-intent-primary-text);
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.rp-tagchip-x {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.rp-tagchip-x:hover {
+  color: var(--color-status-failed-text);
+}
+.rp-search-x,
+.rp-search-tags {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.rp-search-x:hover,
+.rp-search-tags:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rp-search-tags {
+  color: var(--color-intent-primary-text);
+}
+
+/* the inline popover (tags menu, transition menu) */
+.rp-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.rp-pop-right {
+  left: auto;
+  width: max-content;
+  min-width: 180px;
+}
+.rp-pop-hint {
+  margin: 2px 4px 4px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.rp-pop-hint code {
+  font-size: 10px;
+}
+.rp-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.rp-pop-item:hover {
+  background: var(--color-control-bg-hover);
+}
+.rp-pop-item:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.rp-pop-item.active {
+  color: var(--color-intent-primary-text);
+  background: var(--color-accent-bg-subtle);
+}
+.rp-pop-tag {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--tor-text-xs);
+}
+.rp-pop-label {
+  flex: 1;
+}
+.rp-pop-check {
+  color: var(--color-intent-primary-text);
+  font-size: 12px;
+}
+
+/* quick filters */
+.rp-quick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rp-qbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 1px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.rp-qbtn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rp-qbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-qbtn.on {
+  color: var(--color-intent-primary-text);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+}
+.rp-qbtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.rp-caret {
+  font-size: 9px;
+  color: var(--color-text-muted);
+}
+.rp-qclear {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.rp-qclear:hover {
+  text-decoration: underline;
+}
+.rp-trans {
+  position: relative;
+}
+
+/* status counts row (Total/Failed/Broken/Passed/Skipped toggles) */
+.rp-statusrow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.rp-sbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.rp-sbtn b {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.rp-sbtn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+}
+.rp-sbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-sbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.rp-sbtn.on {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+}
+.rp-sbtn.on.failed b {
+  color: var(--color-status-failed-text);
+}
+.rp-sbtn.on.broken b {
+  color: var(--color-status-broken-text);
+}
+.rp-sbtn.on.passed b {
+  color: var(--color-status-passed-text);
+}
+.rp-sbtn.on.skipped b {
+  color: var(--color-text-secondary);
+}
+
+/* order row */
+.rp-orderrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rp-order {
+  min-width: 0;
+  flex: 1;
+}
+.rp-order :deep(.n-base-selection) {
+  --n-height: 26px !important;
+  font-size: var(--tor-text-xs);
+}
+
+/* the browser (tree / flat list) */
+.rp-browser {
+  min-height: 120px;
+}
+.rp-flatwrap {
+  display: flex;
+  flex-direction: column;
+}
+.rp-flat {
+  list-style: none;
+  margin: 0;
+  padding: var(--tor-space-1);
+  animation: rp-fade-in var(--tor-motion) var(--tor-ease-out);
+}
+@keyframes rp-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── RIGHT: full-height details ───────────────────────────────────── */
+.rp-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-bg-primary);
+}
+.rp-rightbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: var(--tor-space-1) var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-primary);
+}
+.rp-pager-pos {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+.rp-right-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--color-border-subtle);
+}
+.rp-right-spacer {
+  flex: 1;
+}
+.rp-detail {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.rp-detail-body {
+  animation: rp-fade-in var(--tor-motion) var(--tor-ease-out);
+  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
+  max-width: 110ch;
+}
+.rp-detail-state {
+  padding: var(--tor-space-6);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rp-detail-state p {
+  margin: 0;
+}
+.rp-empty {
+  min-height: 70%;
+}
+
+/* confirm dialog */
+.rp-confirm {
+  width: min(440px, 92vw);
+  padding: var(--tor-space-5);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
+  border: 1px solid var(--color-border-default);
+  box-shadow: var(--tor-shadow-overlay);
+}
+.rp-confirm h2 {
+  margin: 0 0 var(--tor-space-2);
+  font-size: var(--tor-text-md);
+  font-weight: 600;
+}
+.rp-confirm p {
+  margin: 0 0 var(--tor-space-4);
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+}
+.rp-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--tor-space-2);
+}
+.rp-btn {
+  min-height: 30px;
+  padding: 2px 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.rp-btn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+}
+.rp-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-btn.danger {
+  background: var(--color-status-failed-bg);
+  border-color: var(--color-status-failed-border);
+  color: var(--color-status-failed-on-bg);
+}
+.rp-btn.danger:hover:not(:disabled) {
+  background: var(--color-status-failed-bg-hover, var(--color-status-failed-bg));
+}
+
+/* full-size dialog: centered, details only, sensible max-width */
+.rp-fullsize {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 94vw);
+  max-height: 92dvh;
+  border-radius: var(--tor-radius-pane);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--tor-shadow-overlay);
+  overflow: hidden;
+}
+.rp-fullsize-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-3);
+  min-height: 44px;
+  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-4);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised);
+}
+.rp-fullsize-title {
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-fullsize-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-flat,
+  .rp-detail-body {
+    animation: none;
+  }
+}
+</style>
+
+<style>
+/* reduced motion, UNSCOPED (review fix 10): the two report dialogs
+ * teleport to body — their naive-ui fade/mask transitions collapse to
+ * instant state changes under prefers-reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+  .n-modal-container,
+  .n-modal-mask,
+  .n-modal-body-wrapper {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+</style>

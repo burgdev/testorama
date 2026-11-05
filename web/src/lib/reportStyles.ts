@@ -18,7 +18,8 @@
 export const styleMount = (testrunId: string, style: string): string =>
   `/testruns/${encodeURIComponent(testrunId)}/report/${style}/`
 
-/** the composed (testorama) style — deep-linkable with #rid + ?layout=single */
+/** the testorama style mount — SPA visits here REDIRECT onto the
+ *  project-scoped report route (ReportRedirectView preserves #rid) */
 export const testoramaStyleUrl = (testrunId: string): string => styleMount(testrunId, 'testorama')
 
 /** the vendored awesome app */

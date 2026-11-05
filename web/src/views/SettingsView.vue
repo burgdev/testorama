@@ -2,7 +2,7 @@
 /**
  * Settings — the GitHub/GitLab-model IA (add-settings-ux P2): a LEFT
  * settings navbar with section headings, grouped by PLANE (the list is
- * data: global > [space — future] > project > user — a future space
+ * data: global > space > project > user — a future space
  * group slots into PLANES without redesign), and one section pane at a
  * time (?section= deep-links; the old ?tab= redirects).
  *
@@ -31,9 +31,13 @@ import GlobalSettingsSection from '@/components/settings/GlobalSettingsSection.v
 import TemplateVarsEditor from '@/components/settings/TemplateVarsEditor.vue'
 import NotificationsSection from '@/components/settings/NotificationsSection.vue'
 import ExportImportCard from '@/components/settings/ExportImportCard.vue'
+import SpacesSection from '@/components/settings/SpacesSection.vue'
 
-/** the plane list (add-spaces design guard) — drives the nav groups */
-const PLANES = ['project', 'user', 'global'] as const
+/** the plane list (add-spaces design guard) — drives the nav groups.
+ *  Space slots between user and global (resolution: global > space >
+ *  project > user — space fills the gap between deployment defaults and
+ *  per-project overrides). */
+const PLANES = ['project', 'user', 'space', 'global'] as const
 type Plane = (typeof PLANES)[number]
 
 interface SectionDef {
@@ -51,6 +55,7 @@ const SECTIONS: SectionDef[] = [
   { key: 'requirements', label: 'Requirements', plane: 'project' },
   { key: 'preferences', label: 'My preferences', plane: 'user' },
   { key: 'tokens', label: 'My tokens', plane: 'user' },
+  { key: 'spaces', label: 'Spaces', plane: 'space' },
   { key: 'runtime', label: 'Runtime settings', plane: 'global' },
   { key: 'integrations', label: 'Integrations', plane: 'global' },
   { key: 'members', label: 'Members', plane: 'global', soon: 'users & groups land with the admin milestone' },
@@ -59,7 +64,7 @@ const SECTIONS: SectionDef[] = [
   { key: 'danger', label: 'Danger zone', plane: 'global', soon: 'nothing on this server is destructively deletable yet — no API to house here' },
 ]
 
-const PLANE_LABEL: Record<Plane, string> = { project: 'Project', user: 'User', global: 'Global' }
+const PLANE_LABEL: Record<Plane, string> = { project: 'Project', user: 'User', space: 'Space', global: 'Global' }
 
 const route = useRoute()
 const router = useRouter()
@@ -123,7 +128,7 @@ function switchProject(id: string | null) {
         Settings
       </h1>
       <p class="sub">
-        Planes resolve global → [space, coming] → project → user; every control
+        Planes resolve global → space → project → user; every control
         states its plane.
       </p>
     </header>
@@ -255,6 +260,9 @@ function switchProject(id: string | null) {
           @set-theme="set"
         />
         <MyTokens v-else-if="active.key === 'tokens'" />
+
+        <!-- Space plane: spaces admin (add-spaces) -->
+        <SpacesSection v-else-if="active.key === 'spaces'" />
 
         <!-- ── Global plane ──────────────────────────────────── -->
         <template v-else-if="active.key === 'runtime'">

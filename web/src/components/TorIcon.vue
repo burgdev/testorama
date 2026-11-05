@@ -50,6 +50,11 @@ import {
   Maximize,
   Minimize,
   GripVertical,
+  EllipsisVertical,
+  ChevronLeft,
+  ChevronUp,
+  Tag,
+  Link2,
 } from 'lucide-vue-next'
 
 const REGISTRY: Record<string, Component> = {
@@ -94,6 +99,11 @@ const REGISTRY: Record<string, Component> = {
   fullscreen: Maximize,
   'exit-fullscreen': Minimize,
   grip: GripVertical,
+  more: EllipsisVertical,
+  'chevron-left': ChevronLeft,
+  'chevron-up': ChevronUp,
+  tag: Tag,
+  link: Link2,
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })

@@ -1,16 +1,15 @@
 /**
- * Run view default + list markers spec (lane ladder round):
- *   - ladder 1: the OVERVIEW is the default landing for a testrun; an
- *     explicit ?view= wins; an explicit switch (Show report / Overview)
- *     is remembered for the session (sessionStorage, never localStorage)
+ * Run overview + list markers spec (add-report-redesign):
+ *   - URL law: the run DETAIL page IS the overview (cards + results
+ *     management table); the view-mode mechanics (?view=, session
+ *     memory) are GONE — Show report navigates to the two-panel report
+ *     route, and a results row opens THAT route with the #<hash>
+ *     selection deep-link.
  *   - ladder 3: the flat results list carries Allure's exact ⟳ markers
- *     beside the status (retry / flaky), and the superseded attempt reads
- *     'superseded' (was 'latest: no')
+ *     beside the status (retry / flaky), and the superseded attempt
+ *     reads 'superseded'.
  *   - P3-7: the flaky toolbar toggle filters server-side (flaky==true,
- *     RSQL-AND composed with the status filter)
- *   - P1-2: the grouping tabs and the tree sidebar are ONE state — the
- *     sidebar is controlled (group-by prop) and NEVER re-derives grouping
- *     from /report/settings while controlled
+ *     RSQL-AND composed with the status filter).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
@@ -35,16 +34,15 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 vi.mock('@/lib/echartsCore', async () => {
   const { defineComponent, h } = await import('vue')
   const VChartStub = defineComponent({
-    props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, required: false, default: false } },
+    props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, default: false } },
     setup: () => () => h('div', { class: 'chart-stub' }),
   })
   return { VChart: VChartStub, REGISTERED: [] }
 })
 
 // the trend option builder drags the echarts core through the ASYNC
-// overview chunk — first transform costs seconds in jsdom and swamps the
-// view-mode assertions (the builder itself is covered by metric/dashboards
-// specs); stub it here so the chunk stays light
+// overview chunk — stub it so the chunk stays light (the builder itself
+// is covered by metric/dashboards specs)
 vi.mock('@/lib/dashboardCharts', () => ({
   verdictTrendOption: () => ({}),
 }))
@@ -52,12 +50,15 @@ vi.mock('@/lib/dashboardCharts', () => ({
 import type { ResultItem, TestRunDetail } from '@/api/types'
 const apiMock = vi.mocked((await import('@/api/client')).api)
 
-// PRIME the async chunks (RunOverview + ResultsTree are
-// defineAsyncComponent in the view): importing them here loads the
-// modules into the runner's cache so the async wrappers resolve on the
-// first flush instead of after a multi-second vite transform
+// PRIME the async chunk (RunOverview is defineAsyncComponent in the
+// view): importing it loads the module into the runner's cache so the
+// async wrapper resolves on the first flush
 await import('@/components/report/RunOverviewView.vue')
-await import('@/components/report/ResultsTreeSidebar.vue')
+// PRE-LOAD the report route's lazy component: clicking Show report (or a
+// results row) navigates onto a lazy route, and vitest's module runner
+// resolves the import chain over several event-loop turns — the module
+// cache makes the navigation instant so settle() suffices.
+await import('@/views/TestRunReportView.vue')
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
@@ -106,11 +107,19 @@ async function mountView(path: string) {
   const TestRunDetailView = (await import('@/views/TestRunDetailView.vue')).default
   const w = mount(TestRunDetailView, { global: { plugins: [router] } })
   await flushPromises()
-  // the overview + tree are defineAsyncComponent chunks: one macrotask
-  // lets the dynamic import settle before the assertions read the DOM
+  // the overview is a defineAsyncComponent chunk: one macrotask lets the
+  // dynamic import settle before the assertions read the DOM
   await new Promise((r) => setTimeout(r, 0))
   await flushPromises()
   return { w, router }
+}
+
+/** a click that navigates onto a LAZY route needs the dynamic import to
+ *  settle: one macrotask + flush after the action. */
+async function settle() {
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 0))
+  await flushPromises()
 }
 
 afterEach(() => {
@@ -118,48 +127,37 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-describe('ladder 1 — the overview is the default run view', () => {
+describe('URL law — the run detail page IS the overview', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     mockApi()
   })
 
-  it('no query lands on the overview (Show report button present, no results table)', async () => {
+  it('the overview cards + the results management table render together (no view-mode)', async () => {
     const { w } = await mountView('/projects/demo/testruns/l1')
     expect(w.find('[data-testid="show-report"]').exists()).toBe(true)
-    expect(w.find('[data-testid="results-table"]').exists()).toBe(false)
-  })
-
-  it('?view=report enters the browsing view (one click: Overview button present)', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1?view=report')
     expect(w.find('[data-testid="results-table"]').exists()).toBe(true)
-    expect(w.find('[data-testid="view-overview-btn"]').exists()).toBe(true)
+    // the view-mode query is DEAD: no Overview/report switch buttons
+    expect(w.find('[data-testid="view-overview-btn"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('?view=')
   })
 
-  it('an explicit Show report is remembered for the session', async () => {
+  it('Show report navigates to the two-panel report route', async () => {
     const { w, router } = await mountView('/projects/demo/testruns/l1')
     await w.find('[data-testid="show-report"]').trigger('click')
-    await flushPromises()
-    expect(sessionStorage.getItem('tor-run-view')).toBe('report')
-    expect(router.currentRoute.value.query.view).toBe('report')
-    // a later visit WITHOUT a query lands on the report (session choice)
-    const again = await mountView('/projects/demo/testruns/l1')
-    expect(again.w.find('[data-testid="results-table"]').exists()).toBe(true)
+    await settle()
+    expect(router.currentRoute.value.name).toBe('testrun-report')
+    expect(router.currentRoute.value.path).toBe('/projects/demo/testruns/l1/report')
   })
 
-  it('the Overview button switches back and remembers overview', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1?view=report')
-    await w.find('[data-testid="view-overview-btn"]').trigger('click')
-    await flushPromises()
-    expect(sessionStorage.getItem('tor-run-view')).toBe('overview')
-    const again = await mountView('/projects/demo/testruns/l1')
-    expect(again.w.find('[data-testid="show-report"]').exists()).toBe(true)
-  })
-
-  it('?view=overview beats a stale session choice of report', async () => {
-    sessionStorage.setItem('tor-run-view', 'report')
-    const { w } = await mountView('/projects/demo/testruns/l1?view=overview')
-    expect(w.find('[data-testid="show-report"]').exists()).toBe(true)
+  it('a results row opens the report route with the #<hash> selection', async () => {
+    const { w, router } = await mountView('/projects/demo/testruns/l1')
+    const row = w.find('tr[data-result="ra"]')
+    expect(row.exists()).toBe(true)
+    await row.trigger('click')
+    await settle()
+    expect(router.currentRoute.value.name).toBe('testrun-report')
+    expect(router.currentRoute.value.hash).toBe('#ra')
   })
 })
 
@@ -170,7 +168,7 @@ describe('ladder 3 — retry/flaky markers in the flat list', () => {
   })
 
   it('flaky and retry rows carry Allure’s ⟳ beside the status; superseded reads superseded', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1?view=report')
+    const { w } = await mountView('/projects/demo/testruns/l1')
     expect(w.find('[data-testid="marker-flaky-rb"]').exists()).toBe(true)
     expect(w.find('[data-testid="marker-retry-rc"]').exists()).toBe(true)
     expect(w.find('[data-testid="marker-flaky-ra"]').exists()).toBe(false)
@@ -180,7 +178,7 @@ describe('ladder 3 — retry/flaky markers in the flat list', () => {
   })
 
   it('the attempts-vs-tests reconciliation note renders when they differ', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1?view=report')
+    const { w } = await mountView('/projects/demo/testruns/l1')
     const note = w.find('[data-testid="results-attempts"]')
     expect(note.exists()).toBe(true)
     expect(note.text()).toContain('3 attempts across 2 tests')
@@ -194,7 +192,7 @@ describe('P3-7 — the flaky toolbar toggle filters server-side', () => {
   })
 
   it('toggling flaky refetches with flaky==true (RSQL-AND with status)', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1?view=report')
+    const { w } = await mountView('/projects/demo/testruns/l1')
     expect(w.find('[data-testid="flaky-toggle"]').exists()).toBe(true)
     await w.find('[data-testid="flaky-toggle"]').trigger('click')
     await flushPromises()
@@ -202,27 +200,5 @@ describe('P3-7 — the flaky toolbar toggle filters server-side', () => {
     const last = calls.at(-1)!
     const params = (last[1] as { params?: Record<string, string | number | undefined> })?.params
     expect(params?.filter).toBe('flaky==true')
-  })
-})
-
-describe('P1-2 — the grouping tabs and the tree sidebar are ONE state', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    mockApi()
-  })
-
-  it('clicking the Suites tab mounts the tree grouped by suite; the sidebar never consults /report/settings while controlled', async () => {
-    const { w } = await mountView('/projects/demo/testruns/l1?view=report')
-    await w.find('[data-testid="grouping-suite"]').trigger('click')
-    await flushPromises()
-    await new Promise((r) => setTimeout(r, 0))
-    await flushPromises()
-    const treeCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree'))
-    expect(treeCalls.length).toBeGreaterThan(0)
-    const params = (treeCalls.at(-1)![1] as { params?: Record<string, string | undefined> })?.params
-    expect(params?.group_by).toBe('suite')
-    // controlled mode: the async settings fetch that used to override the
-    // tab mid-session NEVER fires in the detail view
-    expect(apiMock.mock.calls.some(([u]) => String(u).includes('/report/settings'))).toBe(false)
   })
 })

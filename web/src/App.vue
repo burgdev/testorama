@@ -66,13 +66,44 @@ function setFilter(v: string) {
   router.replace({ query: q })
 }
 
-const projectOptions = computed(() =>
-  projects.items.map((p) => ({
-    // virtual projects (M6): the vp_ prefix marks the read-only views
-    label: p.id.startsWith('vp_') ? `${p.id} (view)` : p.id,
+/** one option row: virtual projects (M6) carry the (view) marker */
+function projectLabel(id: string): string {
+  return id.startsWith('vp_') ? `${id} (view)` : id
+}
+
+/**
+ * Picker options grouped by space (add-spaces): space buckets in server
+ * order (the API sorts spaces position/name), ungrouped projects LAST.
+ * A spaceless install keeps the flat list — no single "Ungrouped" group
+ * wrapping everything (the pre-spaces look).
+ */
+const projectOptions = computed<
+  Array<{ label: string; value: string } | { type: 'group'; label: string; key: string; children: { label: string; value: string }[] }>
+>(() => {
+  const rows = projects.items.map((p) => ({
+    label: projectLabel(p.id),
     value: p.id,
-  })),
-)
+    spaceName: p.spaceName ?? '',
+    spaceId: p.spaceId ?? '',
+  }))
+  if (!rows.some((r) => r.spaceName !== '')) return rows.map(({ spaceName: _s, ...r }) => r)
+  const groups: { type: 'group'; label: string; key: string; children: { label: string; value: string }[] }[] = []
+  const bySpace = new Map<string, { label: string; children: { label: string; value: string }[] }>()
+  const ungrouped: { label: string; value: string }[] = []
+  for (const r of rows) {
+    if (r.spaceId === '') ungrouped.push({ label: r.label, value: r.value })
+    else {
+      // bucket by spaceId (same-name spaces must not merge); first-seen
+      // order follows the server's space ordering of the listing
+      const bucket = bySpace.get(r.spaceId) ?? { label: r.spaceName, children: [] as { label: string; value: string }[] }
+      bucket.children.push({ label: r.label, value: r.value })
+      bySpace.set(r.spaceId, bucket)
+    }
+  }
+  for (const [id, { label, children }] of bySpace) groups.push({ type: 'group', label, key: `space:${id}`, children })
+  if (ungrouped.length) groups.push({ type: 'group', label: 'Ungrouped', key: 'space:__none', children: ungrouped })
+  return groups
+})
 
 function switchProject(id: string | null) {
   if (!id) return

@@ -31,6 +31,12 @@ const props = defineProps<{
   capOf: Map<string, { loaded: number; total: number; limit: number }>
   expanded: Set<string>
   selectedPath: string
+  /** SELECTION PRECISION (add-report-redesign): result leaves share
+   *  their level's expansion path (the server's leaf rows carry the
+   *  PARENT node's path), so path-only selection marks every sibling.
+   *  When the host passes the selected result's id, leaves match on it
+   *  and the path only selects GROUP rows. */
+  selectedResultId?: string
 }>()
 
 const emit = defineEmits<{
@@ -39,8 +45,14 @@ const emit = defineEmits<{
   'load-more': [parent: string]
 }>()
 
+const isLeaf = computed(() => props.node.type === 'result')
+const isBranch = computed(() => props.node.expandable)
 const isExpanded = computed(() => props.expanded.has(props.node.path))
-const isSelected = computed(() => props.selectedPath === props.node.path)
+const isSelected = computed(() =>
+  isLeaf.value && props.selectedResultId !== undefined
+    ? props.node.result?.id === props.selectedResultId
+    : props.selectedPath === props.node.path,
+)
 const children = computed(() => props.childrenOf.get(props.node.path) ?? [])
 const cap = computed(() => props.capOf.get(props.node.path))
 
@@ -53,9 +65,6 @@ function onSelect() {
 function onLoadMore(parent: string) {
   emit('load-more', parent)
 }
-
-const isLeaf = computed(() => props.node.type === 'result')
-const isBranch = computed(() => props.node.expandable)
 
 /** subtree status aggregates (red→green→gray stadium pills; only show non-zero) */
 const counters = computed(() => props.node.counters)
@@ -98,6 +107,7 @@ const duration = computed(() => {
     :data-testid="`tree-node-${node.name}`"
     tabindex="0"
     @keydown.enter.prevent="onSelect(); if (isBranch) onToggle()"
+    @keydown.space.prevent="onSelect(); if (isBranch) onToggle()"
     @click="onSelect(); if (isBranch) onToggle()"
   >
     <!-- chevron: branches only, rotates 90° when expanded -->
@@ -195,6 +205,7 @@ const duration = computed(() => {
       :cap-of="props.capOf"
       :expanded="props.expanded"
       :selected-path="props.selectedPath"
+      :selected-result-id="props.selectedResultId"
       @toggle="(n: TreeNode) => emit('toggle', n)"
       @select="(n: TreeNode) => emit('select', n)"
       @load-more="(p: string) => emit('load-more', p)"
@@ -374,6 +385,13 @@ const duration = computed(() => {
 }
 .load-more-btn:hover {
   text-decoration: underline;
+}
+
+/* reduced motion: the chevron rotation is instant, never animated */
+@media (prefers-reduced-motion: reduce) {
+  .chev {
+    transition: none;
+  }
 }
 
 /* flaky/new markers in tree leaf rows (Allure parity) */

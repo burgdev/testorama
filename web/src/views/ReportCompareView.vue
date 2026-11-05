@@ -62,8 +62,7 @@ const bootError = ref('')
 
 /** one data-file fetch under the style mount resolves the project for the
  *  project-scoped reads (runs list, results, tree) — the same convention
- *  as ReportStyleView / the per-result doc; external deep links carry no
- *  app context. */
+ *  as the per-result doc; external deep links carry no app context. */
 async function boot() {
   bootError.value = ''
   try {
@@ -161,8 +160,7 @@ function selectResult(r: ResultItem) {
 }
 
 /** resolve a #rid: local hit in the loaded list, the cached fetch-by-id,
- *  else the one-row fetch (id== filter — ReportStyleView's pattern), else
- *  the honest missing state. */
+ *  else the one-row fetch (id== filter), else the honest missing state. */
 async function resolveRid(r: string) {
   const local = nodeResults.value.find((n) => n.result?.id === r)?.result ?? null
   if (local) {

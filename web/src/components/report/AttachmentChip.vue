@@ -1185,7 +1185,7 @@ function prettyHtml(src: string): string {
 }
 
 /* the fullscreen overlay: body-level fixed (Teleported), outside every
- * scrolling pane — the dialog pattern ReportDialog established */
+ * scrolling pane (the established dialog pattern) */
 .att-modal {
   position: fixed;
   inset: 0;

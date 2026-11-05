@@ -97,6 +97,43 @@ export interface ProjectItem {
   createdAt: number
   testruns: number
   lastTestRunAt?: number
+  /** kind 'virtual' marks read-only view entries (M6) */
+  kind?: string
+  members?: number
+  position?: number
+  /** space membership (add-spaces): "" = ungrouped */
+  spaceId?: string
+  spaceName?: string
+}
+
+/** A space record (add-spaces): single-level project container. */
+export interface SpaceRecord {
+  id: string
+  name: string
+  description: string
+  position: number
+  createdAt: number
+  project_count?: number
+  members?: { project_id: string; name: string }[]
+  roles?: SpaceRoleEntry[]
+}
+
+/** One space-grant assignment (group or user lane). */
+export interface SpaceRoleEntry {
+  kind: 'group' | 'user' | 'space'
+  principal_id: string
+  role: string
+  standing_filter?: string
+  updated_at: number
+  updated_by?: string
+}
+
+export interface SpaceListEnvelope {
+  data: SpaceRecord[]
+}
+
+export interface SettingEntryListEnvelope {
+  data: { key: string; value: unknown; updatedAt: number; updatedBy?: string }[]
 }
 
 export interface PropKeyInfo {
@@ -174,6 +211,10 @@ export interface ReportStatus {
   viewer?: string
   url?: string
   history_policy?: string
+  /** rendered link templates merged server-side after the run's own
+   *  declared links (add-link-templates: commit → tracker, ticket, log) */
+  links?: { name: string; url: string }[]
+  knownFailsResolvedSince?: number
 }
 
 /** GET /api/v1/projects/{p}/testruns/{l}/results/{r}/attachments (add-ui-complete) */

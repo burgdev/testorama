@@ -80,7 +80,7 @@ function open(id: string) {
 }
 
 function openRun(projectId: string, runId: string) {
-  void router.push({ name: 'testrun-detail', params: { project: projectId, testrunId: runId } })
+  void router.push({ name: 'testrun-report', params: { project: projectId, testrunId: runId } })
 }
 
 function retry() {

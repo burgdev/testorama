@@ -756,7 +756,7 @@ const sortedMutes = computed(() => mutes.value)
                 <dd>
                   <router-link
                     class="tor-mono dlink"
-                    :to="{ name: 'testrun-detail', params: { project: project, testrunId: provenance.first.testrunId } }"
+                    :to="{ name: 'testrun-report', params: { project: project, testrunId: provenance.first.testrunId } }"
                     :title="`open the test run that first hit this defect`"
                   >test run {{ provenance.first.testrunId.slice(0, 10) }}</router-link>
                   <span class="dwhen"> · {{ relTime(provenance.first.createdAt) }}</span>
@@ -767,7 +767,7 @@ const sortedMutes = computed(() => mutes.value)
                 <dd>
                   <router-link
                     class="tor-mono dlink"
-                    :to="{ name: 'testrun-detail', params: { project: project, testrunId: provenance.last.testrunId } }"
+                    :to="{ name: 'testrun-report', params: { project: project, testrunId: provenance.last.testrunId } }"
                     :title="`open the most recent test run that hit this defect`"
                   >test run {{ provenance.last.testrunId.slice(0, 10) }}</router-link>
                   <span class="dwhen"> · {{ relTime(provenance.last.createdAt) }}</span>
@@ -807,7 +807,7 @@ const sortedMutes = computed(() => mutes.value)
                 >
                   <router-link
                     class="tor-mono dlink"
-                    :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.testrunId } }"
+                    :to="{ name: 'testrun-report', params: { project: project, testrunId: h.testrunId } }"
                     :title="`open test run ${h.testrunId}`"
                   >{{ h.testrunId.slice(0, 10) }}</router-link>
                   <span
@@ -1016,8 +1016,8 @@ const sortedMutes = computed(() => mutes.value)
                   <StatusLabel :status="h.status" />
                   <router-link
                     class="arow-testrun tor-mono"
-                    :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.testrun.id }, query: { r: h.id } }"
-                    :title="`open ${h.testrun.externalRef || h.testrun.id} on this run`"
+                    :to="{ name: 'testrun-report', params: { project: project, testrunId: h.testrun.id }, hash: `#${h.id}` }"
+                    :title="`open this exact test in ${h.testrun.externalRef || h.testrun.id}`"
                   >{{ h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14) }}</router-link>
                   <span
                     v-if="h.message"

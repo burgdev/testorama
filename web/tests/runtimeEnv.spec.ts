@@ -11,7 +11,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, storeKey } from '@/api/client'
 import { apiBase, readRuntimeEnv, reportBase } from '@/lib/runtimeEnv'
-import { canonicalReportUrl, resultReportUrl } from '@/lib/reportUrls'
+import { canonicalServerReportUrl, externalResultPath, reportRoutePath, resultReportPath } from '@/lib/reportUrls'
 
 type Env = { apiUrl?: unknown; reportUrl?: unknown }
 
@@ -73,9 +73,11 @@ describe('same-origin URLs are byte-identical to the embedded UI', () => {
     expect(resolve('/api/v1/projects')).toBe(`${window.location.origin}/api/v1/projects`)
   })
 
-  it('report links stay the bare mount paths', () => {
-    expect(canonicalReportUrl('run 1')).toBe('/testruns/run%201/report/')
-    expect(resultReportUrl('r', 'c')).toBe('/testruns/r/report/#c')
+  it('report links stay the bare mount paths; SPA routes are pure paths (the static host owns them)', () => {
+    expect(canonicalServerReportUrl('run 1')).toBe('/testruns/run%201/report/')
+    expect(reportRoutePath('p', 'r')).toBe('/projects/p/testruns/r/report')
+    expect(resultReportPath('p', 'r', 'c')).toBe('/projects/p/testruns/r/report#c')
+    expect(externalResultPath('p', 'r', 'c')).toBe('/projects/p/testruns/r/report/external/c')
   })
 })
 
@@ -85,11 +87,12 @@ describe('split deployment URLs', () => {
     expect(resolve('/api/v1/projects')).toBe('https://api.example.test/api/v1/projects')
   })
 
-  it('report links carry the report base (apiUrl fallback included)', () => {
+  it('report links carry the report base (apiUrl fallback included); SPA routes never do', () => {
     setEnv({ apiUrl: 'https://api.example.test' })
-    expect(canonicalReportUrl('r')).toBe('https://api.example.test/testruns/r/report/')
+    expect(canonicalServerReportUrl('r')).toBe('https://api.example.test/testruns/r/report/')
     setEnv({ apiUrl: 'https://api.example.test', reportUrl: 'https://reports.example.test' })
-    expect(canonicalReportUrl('r')).toBe('https://reports.example.test/testruns/r/report/')
+    expect(canonicalServerReportUrl('r')).toBe('https://reports.example.test/testruns/r/report/')
+    expect(reportRoutePath('p', 'r')).toBe('/projects/p/testruns/r/report')
   })
 })
 

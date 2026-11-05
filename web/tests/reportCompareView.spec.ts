@@ -122,8 +122,14 @@ describe('the bare-route contract', () => {
   it('report-compare carries meta.bare (the fullscreen harness)', () => {
     const r = routes.find((x) => x.name === 'report-compare')
     expect(r?.meta?.bare).toBe(true)
-    // the style routes keep the app chrome (only the harness is bare)
-    expect(routes.find((x) => x.name === 'report-style-testorama')?.meta?.bare).toBeUndefined()
+    // the legacy style mounts redirect (add-report-redesign URL law) —
+    // they are NOT bare (the redirect view renders in the app shell
+    // until it lands on the bare report route)
+    expect(routes.find((x) => x.name === 'report-legacy-testorama')?.meta?.bare).toBeUndefined()
+    // the report itself is BARE: it owns its whole viewport (left-only
+    // header — no app topbar spanning both panels)
+    expect(routes.find((x) => x.name === 'testrun-report')?.meta?.bare).toBe(true)
+    expect(routes.find((x) => x.name === 'report-external')?.meta?.bare).toBe(true)
   })
 
   it('App.vue serves the embed shell for bare routes (no sidenav/topbar)', () => {

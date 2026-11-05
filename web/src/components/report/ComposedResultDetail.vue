@@ -31,6 +31,7 @@
  * compare page renders it inline as the embeddable surface.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
   HistoryItem,
@@ -43,6 +44,7 @@ import type {
   ViewerStep,
 } from '@/api/types'
 import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
+import { resultReportPath } from '@/lib/reportUrls'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, Heading, IconButton, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
@@ -64,6 +66,8 @@ import { expansionOf } from './stepExpansion'
 // writer (useTheme.ts header). Module eval order: this body runs after
 // the import side effect, so this wins the one-shot stomp.
 reapplyTheme()
+
+const router = useRouter()
 
 const props = withDefaults(
   defineProps<{
@@ -289,6 +293,29 @@ const historyDots = computed(() => {
   const h = [...(doc.value?.history ?? [])].sort((a, b) => a.timestamp - b.timestamp)
   return h.slice(-HISTORY_DOTS).map((x) => ({ id: x.id, status: x.status }))
 })
+
+/** history-dot deep link: the synthesized doc's history entries carry
+ *  the PRIOR RUN's id as `id` (the vendored viewer's own contract — no
+ *  result ids there), so the EXACT-test law needs one bounded fetch:
+ *  the case's history, find the attempt in that run, deep-link it. */
+let dotSeq = 0
+async function goToHistoryDot(dot: { id: string }) {
+  if (dot.id === props.result.id) return
+  const mySeq = ++dotSeq
+  const caseId = doc.value?.testorama?.caseId ?? props.result.caseId
+  if (!caseId) return
+  try {
+    const env = await api<ListEnvelope<HistoryItem>>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/testcases/${encodeURIComponent(caseId)}/results`,
+      { params: { limit: 100, order: 'created:desc' } },
+    )
+    if (mySeq !== dotSeq) return
+    const hit = env.data.find((h) => h.testrun?.id === dot.id)
+    if (hit) await router.push(resultReportPath(props.project, hit.testrun!.id, hit.id))
+  } catch {
+    /* the dot stays a trend indicator when the lookup fails */
+  }
+}
 
 /** a selection change resets the tab (opus #6: the tab used to persist
  * across results — a failed test could open on its empty Attachments
@@ -741,7 +768,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               :title="d.status"
               role="link"
               tabindex="0"
-              @click="d.id !== result.id && $router.push({ name: 'testrun-detail', params: { project: project, testrunId: testrunId }, query: { result: d.id } })"
+              @click="i < historyDots.length - 1 && goToHistoryDot(d)"
+              @keydown.enter.prevent="i < historyDots.length - 1 && goToHistoryDot(d)"
             >
               <span
                 class="info-history-dot"
@@ -1242,7 +1270,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               <router-link
                 v-if="h.testrun?.id && h.id !== result.id"
                 class="row-link tor-mono"
-                :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.testrun.id } }"
+                :to="resultReportPath(project, h.testrun.id, h.id)"
+                :title="`Open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
               >{{ h.testrun.title || h.testrun.externalRef || h.testrun.id.slice(0, 14) }}</router-link>
               <span
                 v-else

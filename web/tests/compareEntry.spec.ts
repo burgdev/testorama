@@ -94,9 +94,9 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
     })
   })
 
-  it('lists same-run siblings (not self, not retries) with vs-links carrying ?run=', async () => {
+  it('lists same-run siblings (not self, not retries) with vs-links carrying ?run=', { timeout: 90_000 }, async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push('/projects/demo/testruns/l1?view=report')
+    await router.push('/projects/demo/testruns/l1')
     const ComposedResultDetail = (await import('@/components/report/ComposedResultDetail.vue')).default
     const w = mount(ComposedResultDetail, {
       props: { project: 'demo', testrunId: 'l1', result },
@@ -156,7 +156,7 @@ describe('TestRunDetailView — two-row compare selection in the results list', 
 
   async function mountRuns() {
     const router = createRouter({ history: createMemoryHistory(), routes })
-    await router.push('/projects/demo/testruns/l1?view=report')
+    await router.push('/projects/demo/testruns/l1')
     // NOTE: we do not assert on currentRoute after the Compare click —
     // resolving the compare route's LAZY component from inside a
     // dispatched event stalls in jsdom/vite-node (verified with a

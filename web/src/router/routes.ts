@@ -6,15 +6,19 @@
  *   /projects                     Dashboard (the promoted projects overview
  *                                 — health + recent runs; the app landing)
  *   /projects/{name}              project home → redirects to Test runs
- *   /projects/{name}/testruns     Test runs (+ /{testrunId} detail)
+ *   /projects/{name}/testruns     Test runs (+ /{testrunId} detail — the
+ *                                 run overview — and /{testrunId}/report —
+ *                                 THE two-panel report, the run-open target)
  *   /projects/{name}/testcases    Test cases
  *   /projects/{name}/defects      Defects (?tab=defects|queue|mutes)
  *   /settings                     key + theme + connection
- * The report VIEWER nests under its owner server-side
- * (/testruns/{id}/report, /testruns/{id}/results/{rid}/report — routes_reports)
- * and is never an SPA route: it opens in-place as the report dialog or
- * the per-result pane (add-ui-refactor — Reports is not a destination).
- * No legacy redirects: alpha, nothing released.
+ * The report's SERVER mounts live under /testruns/{id}/report…
+ * (routes_reports.go — the vendored awesome viewer, its data files, and
+ * artifact negotiation); the SPA's report is the project-scoped
+ * /projects/{p}/testruns/{id}/report route above (add-report-redesign
+ * — selecting a testrun opens it directly; the legacy deep-route SPA
+ * mounts redirect onto it). No legacy redirects beyond that: alpha,
+ * nothing released.
  *
  * meta.filterable marks the routes whose list reads ?filter= — the topbar
  * filter builder (App.vue) shows itself exactly there.
@@ -81,19 +85,43 @@ export const routes: RouteRecordRaw[] = [
     // design system's content-width, not the default 1440px centering)
     meta: { wide: true },
   },
-  // The report style namespace (add-ui-refactor D0.4) is DEEP-ROUTE
-  // mounted: the server serves the SAME SPA shell at these paths
-  // (routes_reports.go), the router resolves the style view here. The
-  // hash (#rid) and ?layout=single are the view's own semantics.
+  // THE REPORT (openspec add-report-redesign): the two-panel Allure-grade
+  // surface. Selecting a testrun opens it DIRECTLY (the overview is a
+  // nav destination, never an interstitial). URL law:
+  // /projects/{p}/testruns/{id}/report/#<result-hash> — the hash is the
+  // view's own selection semantic (replaceState, never history spam).
+  // BARE: the report owns its whole viewport (left-only header — no app
+  // topbar spanning both panels), exactly like the embedded shell mounts.
+  {
+    path: '/projects/:project/testruns/:testrunId/report',
+    name: 'testrun-report',
+    component: () => import('@/views/TestRunReportView.vue'),
+    meta: { bare: true },
+  },
+  // open-external (add-report-redesign): a chrome-free standalone page
+  // rendering ONLY one test's details — shareable for showing someone.
+  {
+    path: '/projects/:project/testruns/:testrunId/report/external/:resultId',
+    name: 'report-external',
+    component: () => import('@/views/ReportExternalView.vue'),
+    meta: { bare: true },
+  },
+  // LEGACY deep-route mounts (add-report-redesign URL law): the bare
+  // /testruns/{id}/report SPA route is REMOVED. The server still serves
+  // the SPA shell at these paths (routes_reports.go — the awesome viewer
+  // and its data stay), so the shell boots here and REDIRECTS to the
+  // project-scoped report URL (ReportRedirectView resolves the project
+  // from the mount's summary.json, preserving #hash and mapping the old
+  // ?layout=single to the external view). Old bookmarks keep working.
   {
     path: '/testruns/:testrunId/report',
-    name: 'report-style',
-    component: () => import('@/views/ReportStyleView.vue'),
+    name: 'report-legacy',
+    component: () => import('@/views/ReportRedirectView.vue'),
   },
   {
     path: '/testruns/:testrunId/report/testorama',
-    name: 'report-style-testorama',
-    component: () => import('@/views/ReportStyleView.vue'),
+    name: 'report-legacy-testorama',
+    component: () => import('@/views/ReportRedirectView.vue'),
   },
   {
     path: '/testruns/:testrunId/report/compare-awesome-testorama',

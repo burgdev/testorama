@@ -52,14 +52,15 @@ async function mountView() {
 }
 
 describe('SettingsView — the GitHub-model section IA', () => {
-  it('renders the left nav grouped by plane with all nine headings', async () => {
+  it('renders the left nav grouped by plane with the space group', async () => {
     const w = await mountView()
     const groups = w.findAll('.nav-group').map((g) => g.text().replace(/no project|demo/, '').trim())
-    expect(groups).toEqual(['Project', 'User', 'Global'])
+    expect(groups).toEqual(['Project', 'User', 'Space', 'Global'])
     const labels = w.findAll('.nav-item-label').map((l) => l.text())
     expect(labels).toEqual([
       'General', 'Labels and properties', 'Filters', 'Requirements',
       'My preferences', 'My tokens',
+      'Spaces',
       'Runtime settings', 'Integrations', 'Members', 'Notifications', 'Gates', 'Danger zone',
     ])
     // the growth sections carry an honest soon-chip, no dead links
@@ -95,6 +96,14 @@ describe('SettingsView — the GitHub-model section IA', () => {
     routeQuery.section = 'preferences'
     const w = await mountView()
     expect(w.text()).toContain('My preferences')
+    expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(false)
+  })
+
+  it('the space plane renders the Spaces section (deep-link)', async () => {
+    routeQuery.section = 'spaces'
+    const w = await mountView()
+    expect(w.find('[data-testid="settings-nav-spaces"]').attributes('aria-current')).toBe('page')
+    expect(w.find('[data-testid="spaces-section"]').exists()).toBe(true)
     expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(false)
   })
 

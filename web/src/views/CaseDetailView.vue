@@ -466,8 +466,8 @@ function setTab(t: CaseTab) {
               <div class="tmain">
                 <router-link
                   class="ttestrun tor-mono"
-                  :to="{ name: 'testrun-detail', params: { project: project, testrunId: h.testrun.id } }"
-                  :title="h.testrun.title || h.testrun.externalRef || h.testrun.id"
+                  :to="{ name: 'testrun-report', params: { project: project, testrunId: h.testrun.id }, hash: `#${h.id}` }"
+                  :title="`open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
                 >{{ h.testrun.externalRef || h.testrun.title || h.testrun.id.slice(0, 14) }}</router-link>
                 <span
                   v-if="h.message"

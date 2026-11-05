@@ -270,7 +270,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
             <div class="refstack">
               <RouterLink
                 class="tor-mono ref"
-                :to="{ name: 'testrun-detail', params: { project: project, testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
+                :to="{ name: 'testrun-report', params: { project: project, testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
                 :title="`${testrunRef(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
                 @click.stop
               >{{ testrunRef(l) }}</RouterLink>

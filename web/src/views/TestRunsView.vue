@@ -516,7 +516,7 @@ onBeforeUnmount(() => loadSeq++)
       :total="total"
       :loading-more="loadingMore"
       @update:order="setOrder"
-      @open="(id) => router.push({ name: 'testrun-detail', params: { project: project, testrunId: id } })"
+      @open="(id) => router.push({ name: 'testrun-report', params: { project: project, testrunId: id } })"
       @load-more="loadMore"
     />
   </section>

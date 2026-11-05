@@ -135,12 +135,15 @@ builder and metrics) driving server-side result filtering.
 The report mount MUST expose styles as route segments:
 `/report/testorama/` (composed view, the default) and
 `/report/awesome/` (the vendored app). The base path MUST serve an
-uploaded artifact when present, else the testorama style. Hash
-semantics MUST match: no hash -> full report with selection; `#rid` ->
-full report with that test selected; `?layout=single#rid` -> detail
-only. The testorama style MUST render all three stage groups (setup,
-run steps, teardown) with attachments, and tabs for History
-(dimension-filtered), Retries, Metrics, and Attachments.
+uploaded artifact when present, else the testorama style. The SPA's
+selection semantics live on the project-scoped report route
+(`add-report-redesign`): no hash -> full report with nothing selected;
+`#rid` -> full report with that test selected; the old
+`?layout=single#rid` detail-only mount is superseded by the
+chrome-free external page (SPA visits at the legacy style paths
+redirect there). The testorama style MUST render all three stage
+groups (setup, run steps, teardown) with attachments, and tabs for
+History (dimension-filtered), Retries, Metrics, and Attachments.
 
 #### Scenario: Style routing
 

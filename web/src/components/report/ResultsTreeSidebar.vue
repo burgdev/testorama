@@ -1,21 +1,44 @@
 <script setup lang="ts">
 /**
- * ResultsTreeSidebar (milestone 2, Awesome parity rework): the report
+ * ResultsTreeSidebar (milestone 2 → add-report-redesign): the report's
  * tree column, styled like web-awesome's sidebar — a proper group-by
  * DROPDOWN button (menu of groupers, exactly the control Awesome puts
- * above its tree) over the redesigned TreeNodeRow list. Driven by the
- * LANDED server-side results-tree API (internal/query/tree.go — one lazy
- * level per ?node=, per-node counts + verdict mix; grouping stays
- * server-side, decision D7): suite / behaviors / package / file (the
- * API's fixed groupers) plus any label key (label.env, label.severity…).
+ * above its tree) over the redesigned TreeNodeRow list. In the two-panel
+ * report this sidebar rides under the sticky filter cluster; the
+ * hierarchy dropdown IS the "hierarchy selection" (ours, not an Allure
+ * concept — it will read grouping_options from add-grouping-settings
+ * when that lands; today it offers the API's groupers + any label key
+ * and seeds from the project's /report/settings default).
  *
- * Expansion is lazy (one level per request); selecting a GROUP emits it
- * upward — the parent owns the results list; selecting a RESULT leaf
- * emits it too (the compare harness navigates from tree leaves alone).
- * Levels cap at 200 children (1000 max): truncated levels surface a
- * "showing N of M" indicator with load-more (TreeLevelCap — never silent
- * truncation). Custom-label typing debounces (~300ms) so the picker
- * fetches once per pause, not per keystroke.
+ * Driven by the LANDED server-side results-tree API (internal/query/
+ * tree.go — one lazy level per ?node=, per-node counts + verdict mix;
+ * grouping stays server-side, decision D7): suite / behaviors / package
+ * / file (the API's fixed groupers) plus any label key
+ * (label.env, label.severity…).
+ *
+ * add-report-redesign additions:
+ *   filter            server-side RSQL over the results grammar (status/
+ *                     retry/flaky quick filters compose here)
+ *   flow              plain-block mode: no own height/scroll — the
+ *                     report's left column is the scroll surface
+ *   initialExpansion  'level-1' (every root open) | 'first-failure'
+ *                     (level 1 open + auto-open down to the first
+ *                     failed/broken leaf) — the proposal's expansion law
+ *
+ * Parity law (allure-parity SKILL): Awesome's tree builder SKIPS
+ * absent/unknown parent levels — never a synthesized "Unknown" node at
+ * the top. The server's tree API still emits an "Unknown suite" wrapper
+ * when the deepest present level is not the first (a flagged server
+ * gap); the DISPLAY collapse here bridges exactly the single-unknown-
+ * root case (the common one): the wrapper auto-expands and its children
+ * render at depth 0.
+ *
+ * Expansion is lazy (one level per request); levels cap at 200 children
+ * (1000 max): truncated levels surface a "showing N of M" indicator
+ * with load-more (TreeLevelCap — never silent truncation). Custom-label
+ * typing debounces (~300ms). User-opened expansion SURVIVES filter
+ * changes (the open paths are refetched); the initial-expansion law
+ * applies on the first load of a run/grouping only.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -30,16 +53,28 @@ const props = defineProps<{
   defaultGroupBy?: string
   /** CONTROLLED grouping (critic P1-2): when the parent passes this, it
    *  is the single source of truth — the sidebar follows it, never
-   * re-derives from report settings (the async settings fetch used to
-   * override the parent's tab mid-session: tab said Suites, tree stayed
-   * Behaviors). The sidebar's own dropdown still works: it emits
-   * update:group-by and the parent echoes it back. */
+   *  re-derives from report settings. The sidebar's own dropdown still
+   *  works: it emits update:group-by and the parent echoes it back. */
   groupBy?: string
   /** hide the dropdown + label-input chrome when the PARENT renders its
-   *  own grouping tabs (the detail view's tab bar owns the control).
-   *  Positive-hide: an ABSENT boolean prop casts to false in Vue, so a
-   *  'show' spelling would default to hidden everywhere. */
+   *  own grouping tabs. Positive-hide: an ABSENT boolean prop casts to
+   *  false in Vue, so a 'show' spelling would default to hidden. */
   hideGroupBy?: boolean
+  /** the hierarchy dropdown's option list — the grouping_options SEAM
+   *  (openspec add-report-redesign task 3.3, fed by add-grouping-settings
+   *  when that lands): absent = the fixed groupers below, so the future
+   *  change is a one-line `:grouping-options="opts"` wiring. */
+  groupingOptions?: { value: string; label: string }[]
+  /** server-side RSQL filter over the results grammar (status/retry/
+   *  flaky from the report's quick filters) — refetches on change. */
+  filter?: string
+  /** plain-block mode: the sidebar renders in document flow (no own
+   *  height, no inner scroll) — the report's left column scrolls. */
+  flow?: boolean
+  /** initial-expansion law (add-report-redesign task 4.1):
+   *  'level-1' = every root group opens; 'first-failure' = level 1
+   *  open + auto-opens down to the first failed/broken result. */
+  initialExpansion?: 'none' | 'level-1' | 'first-failure'
 }>()
 
 const emit = defineEmits<{
@@ -48,12 +83,13 @@ const emit = defineEmits<{
   'update:group-by': [groupBy: string]
   /** the enclosing GROUP of a clicked result leaf — the tree API gives
    *  leaves their parent's path verbatim (no derivable parent), so ONLY
-   *  the sidebar (which expanded the level) knows the real context; the
-   *  compare harness drives its results list to the leaf's siblings */
+   *  the sidebar (which expanded the level) knows the real context */
   'select-parent': [node: TreeNode]
 }>()
 
-/** the fixed groupers — the API's vocabulary (tree.go), Awesome's names */
+/** the fixed groupers — the API's vocabulary (tree.go), Awesome's names.
+ *  The dropdown renders `options` (the grouping_options seam) — this
+ *  static set is the default until add-grouping-settings lands. */
 const GROUPERS = [
   { value: 'suite', label: 'Suites' },
   { value: 'behaviors', label: 'Behaviors' },
@@ -61,19 +97,22 @@ const GROUPERS = [
   { value: 'file', label: 'Files' },
 ] as const
 
+const options = computed(() => props.groupingOptions ?? [...GROUPERS])
+
 /** controlled = the parent drives grouping (its tabs are the control) */
 const controlled = computed(() => props.groupBy !== undefined)
 
 const groupBy = ref<string>(
   (props.groupBy !== undefined
     ? validGroupBy(props.groupBy)
-    : validGroupBy(props.defaultGroupBy)) || 'suite',
+    : validGroupBy(props.defaultGroupBy)) || options.value[0]!.value,
 )
 
-/** validate a group_by value against the known groupers (the API
- *  constrains to suite|behaviors|package|file) */
+/** validate a group_by value against the ACTIVE option set (the API
+ *  constrains its fixed groupers; a wired grouping_options list is the
+ *  vocabulary by contract) */
 function validGroupBy(v: string | undefined): string {
-  return GROUPERS.some((g) => g.value === v) ? (v as string) : ''
+  return options.value.some((g) => g.value === v) ? (v as string) : ''
 }
 const customLabel = ref('')
 const menuOpen = ref(false)
@@ -87,6 +126,9 @@ const parentOf = reactive(new Map<string, TreeNode>())
 const capOf = reactive(new Map<string, TreeLevelCap>())
 const expanded = ref(new Set<string>())
 const selectedPath = ref('')
+/** the selected RESULT's id (leaf-precise selection — leaves share the
+ *  level's path, see TreeNodeRow's selectedResultId) */
+const selectedResultId = ref<string | undefined>(undefined)
 const loading = ref(false)
 const error = ref('')
 let seq = 0
@@ -106,7 +148,7 @@ const effectiveGroupBy = computed(() => {
 const currentLabel = computed(() => {
   const label = customLabel.value.trim()
   if (label) return `label.${label}`
-  return GROUPERS.find((g) => g.value === groupBy.value)?.label ?? groupBy.value
+  return options.value.find((g) => g.value === groupBy.value)?.label ?? groupBy.value
 })
 
 function pickFixed(value: string) {
@@ -139,7 +181,14 @@ onBeforeUnmount(() => {
 async function fetchLevel(node: string, limit = TREE_PAGE): Promise<TreeResult> {
   const env = await api<{ data: TreeResult }>(
     `/api/v1/projects/${encodeURIComponent(props.project)}/testruns/${encodeURIComponent(props.testrunId)}/results/tree`,
-    { params: { group_by: effectiveGroupBy.value, node: node || undefined, limit } },
+    {
+      params: {
+        group_by: effectiveGroupBy.value,
+        node: node || undefined,
+        limit,
+        filter: props.filter || undefined,
+      },
+    },
   )
   return env.data
 }
@@ -155,12 +204,56 @@ function setLevel(node: string, res: TreeResult, limit: number, parentNode?: Tre
   capOf.set(node, { loaded: res.children.length, total: res.totalChildren, limit })
 }
 
+/** the initial-expansion law (task 4.1): level 1 always opens; with
+ *  failures present, auto-open down to the first failed/broken leaf. */
+async function applyInitialExpansion(mode: 'none' | 'level-1' | 'first-failure') {
+  if (mode === 'none') return
+  // level 1: every root group opens (lazy levels, one request each)
+  for (const node of root.value) {
+    if (node.expandable) await quietExpand(node)
+  }
+  if (mode !== 'first-failure') return
+  // descend from the first root that contains failures, first-failing
+  // child at every level, until the level's children are result leaves
+  let node: TreeNode | undefined = root.value.find((n) => (n.counters.failed ?? 0) + (n.counters.broken ?? 0) > 0)
+  let guard = 0
+  while (node && node.expandable && guard++ < 12) {
+    if (!expanded.value.has(node.path)) await quietExpand(node)
+    const kids = childrenOf.get(node.path) ?? []
+    const next =
+      kids.find((k) => k.type === 'result' && (k.result?.status === 'failed' || k.result?.status === 'broken')) ??
+      kids.find((k) => k.type === 'group' && (k.counters.failed ?? 0) + (k.counters.broken ?? 0) > 0)
+    if (!next || next.type === 'result' || !next.expandable) return
+    node = next
+  }
+}
+
+/** expand without toggling state (initial expansion + preservation) */
+async function quietExpand(node: TreeNode) {
+  if (expanded.value.has(node.path)) return
+  if (!childrenOf.has(node.path)) {
+    try {
+      const res = await fetchLevel(node.path, TREE_PAGE)
+      setLevel(node.path, res, TREE_PAGE, node)
+    } catch (err) {
+      error.value = (err as Error).message
+      return
+    }
+  }
+  expanded.value.add(node.path)
+  expanded.value = new Set(expanded.value)
+}
+
 async function load() {
   // boot pending (project unresolved): the tree URL is project-scoped —
-  // skip; the watcher below re-fires when boot lands (project becomes
-  // non-empty), including for the debounced custom-label path.
+  // skip; the watcher below re-fires when boot lands.
   if (!props.project) return
   const mySeq = ++seq
+  // preserve the user's opened paths across filter moves: the open set
+  // is refetched after the new root lands (a filter change must not
+  // collapse the branch a user is reading).
+  const keepOpen = [...expanded.value]
+  const firstLoad = keepOpen.length === 0 && root.value.length === 0
   loading.value = true
   error.value = ''
   try {
@@ -168,12 +261,45 @@ async function load() {
     if (mySeq !== seq) return
     childrenOf.clear()
     parentOf.clear()
-    capOf.clear() // stale per-path caps belong to the old grouper
+    capOf.clear() // stale per-path caps belong to the old grouper/filter
     setLevel('', res, TREE_PAGE)
-    expanded.value = new Set()
     selectedPath.value = ''
-    // auto-open a single root group (a one-suite run should not cost a click)
-    if (root.value.length === 1 && root.value[0]?.expandable) void toggle(root.value[0])
+    selectedResultId.value = undefined
+    selectedResultId.value = undefined
+    // display-collapse the single "Unknown" wrapper (parity law: never
+    // a synthesized unknown node at the top) — auto-open it so its
+    // children render at depth 0 (see rootNodes below).
+    if (root.value.length === 1 && root.value[0]?.expandable && root.value[0].key === '') {
+      expanded.value = new Set()
+      await quietExpand(root.value[0])
+    } else {
+      expanded.value = new Set()
+    }
+    if (firstLoad) {
+      const mode = props.initialExpansion ?? 'auto-single'
+      if (mode === 'auto-single') {
+        // legacy default (the compare harness + embeds): a one-suite run
+        // should never cost a click
+        if (root.value.length === 1 && root.value[0]?.expandable) await quietExpand(root.value[0])
+      } else {
+        await applyInitialExpansion(mode)
+      }
+    } else {
+      for (const path of keepOpen) {
+        if (expanded.value.has(path)) continue
+        // the path may not exist under the new grouper — a miss is a
+        // no-op (the map simply never fills; the row stays collapsed)
+        try {
+          const r = await fetchLevel(path, TREE_PAGE)
+          if (mySeq !== seq) return
+          setLevel(path, r, TREE_PAGE)
+          expanded.value.add(path)
+          expanded.value = new Set(expanded.value)
+        } catch {
+          /* a stale path under the new filter: drop it silently */
+        }
+      }
+    }
   } catch (err) {
     if (mySeq !== seq) return
     error.value = (err as Error).message
@@ -257,14 +383,21 @@ watch(
     // the loaded list belongs to the OLD grouper — the parent drops it
     // (review F6: switching group_by used to leave the stale list up).
     emit('select', null)
+    root.value = [] // a grouper switch is a fresh tree: first-load law
     void load()
   },
   { immediate: true },
 )
 
+// the quick-filter composition (status/retry/flaky) refetches the tree;
+// user-opened branches survive (see load's keepOpen)
+watch(
+  () => props.filter,
+  () => void load(),
+)
+
 /** custom-label TYPING: ~300ms trailing debounce — one fetch per pause,
- *  not per keystroke (review F7; the seq guard already drops stale
- *  answers, this stops the requests themselves). */
+ *  not per keystroke (review F7). */
 let labelTimer: ReturnType<typeof setTimeout> | undefined
 watch(customLabel, () => {
   emit('group-by', effectiveGroupBy.value)
@@ -295,8 +428,26 @@ async function toggle(node: TreeNode) {
 
 const rootCap = computed(() => capOf.get(''))
 
+/** the display-collapsed unknown wrapper: when the root level is exactly
+ *  one unknown group, its children render at depth 0 (the wrapper itself
+ *  never shows — the parity law: no synthesized "Unknown" node). */
+const unknownWrapper = computed(() =>
+  root.value.length === 1 && root.value[0]?.expandable && root.value[0].key === '' ? root.value[0] : null,
+)
+const rootNodes = computed<TreeNode[]>(() => {
+  const wrapper = unknownWrapper.value
+  if (!wrapper) return root.value
+  return childrenOf.get(wrapper.path) ?? []
+})
+const wrapperCap = computed(() => {
+  const wrapper = unknownWrapper.value
+  return wrapper ? capOf.get(wrapper.path) : undefined
+})
+
 function select(node: TreeNode) {
   selectedPath.value = node.path
+  selectedResultId.value = node.type === 'result' ? node.result?.id : undefined
+  selectedResultId.value = node.type === 'result' ? node.result?.id : undefined
   // a result leaf also announces its enclosing group (select-parent): the
   // API gives leaves their parent's path verbatim, so only this map knows
   // the true context; root-level leaves fall back to the synthetic root
@@ -320,13 +471,14 @@ function select(node: TreeNode) {
 <template>
   <nav
     class="tree"
+    :class="{ flow: props.flow }"
     aria-label="Results tree"
     data-testid="results-tree-sidebar"
   >
     <!-- the group-by dropdown (Awesome's sidebar control): button +
          menu of groupers + the custom-label entry. HIDDEN when the
-         parent renders its own grouping tabs (showGroupBy=false — the
-         detail view's tab bar is the control, the tree just follows) -->
+         parent renders its own grouping tabs (hideGroupBy — the detail
+         view's tab bar is the control, the tree just follows) -->
     <div
       v-if="!hideGroupBy"
       class="tree-head"
@@ -355,12 +507,13 @@ function select(node: TreeNode) {
           aria-label="Group results by"
         >
           <button
-            v-for="g in GROUPERS"
+            v-for="g in options"
             :key="g.value"
             type="button"
             class="tree-menu-item"
             role="menuitem"
             :class="{ active: !customLabel.trim() && groupBy === g.value }"
+            :data-testid="`tree-group-${g.value}`"
             @click="pickFixed(g.value)"
           >
             <span class="tree-menu-item-label">{{ g.label }}</span>
@@ -411,18 +564,18 @@ function select(node: TreeNode) {
       {{ error }}
     </p>
     <p
-      v-if="loading && !root.length"
+      v-if="loading && !rootNodes.length"
       class="tree-note"
       aria-busy="true"
     >
       loading tree…
     </p>
     <ul
-      v-else-if="root.length"
+      v-else-if="rootNodes.length"
       class="tree-rows"
     >
       <TreeNodeRow
-        v-for="n in root"
+        v-for="n in rootNodes"
         :key="n.path"
         :node="n"
         :depth="0"
@@ -430,6 +583,7 @@ function select(node: TreeNode) {
         :cap-of="capOf"
         :expanded="expanded"
         :selected-path="selectedPath"
+        :selected-result-id="selectedResultId"
         @toggle="toggle"
         @select="select"
         @load-more="loadMore"
@@ -442,19 +596,21 @@ function select(node: TreeNode) {
       no grouped results for this testrun
     </p>
     <!-- the root level's cap state (truncated levels never truncate
-         silently — the indicator + load-more ride every surface) -->
+         silently — the indicator + load-more ride every surface). When
+         the unknown wrapper is display-collapsed, its cap IS the visible
+         root's cap. -->
     <div
-      v-if="root.length && rootCap && rootCap.loaded < rootCap.total"
+      v-if="rootNodes.length && (wrapperCap ?? rootCap) && (wrapperCap ?? rootCap)!.loaded < (wrapperCap ?? rootCap)!.total"
       class="tree-cap"
       data-testid="tree-cap"
     >
-      <span class="tor-nums">showing {{ rootCap.loaded }} of {{ rootCap.total }}</span>
+      <span class="tor-nums">showing {{ (wrapperCap ?? rootCap)!.loaded }} of {{ (wrapperCap ?? rootCap)!.total }}</span>
       <button
-        v-if="canLoadMore(rootCap)"
+        v-if="canLoadMore((wrapperCap ?? rootCap)!)"
         class="tree-cap-btn"
         type="button"
         data-testid="tree-cap-more"
-        @click="loadMore('')"
+        @click="loadMore(unknownWrapper ? unknownWrapper.path : '')"
       >
         load more
       </button>
@@ -473,6 +629,16 @@ function select(node: TreeNode) {
   min-height: 0;
   height: 100%;
   background: var(--color-bg-raised);
+}
+/* flow mode (the report's left column): plain block in document flow —
+ * the rows render unclipped and the COLUMN is the scroll surface */
+.tree.flow {
+  height: auto;
+  min-height: 0;
+}
+.tree.flow .tree-rows {
+  overflow-y: visible;
+  flex: none;
 }
 /* the group-by dropdown (Awesome's control above its tree) */
 .tree-head {
@@ -653,5 +819,11 @@ function select(node: TreeNode) {
 }
 .tree-cap-max {
   font-size: 11px;
+}
+/* reduced motion: the dropdown caret is instant, never animated */
+@media (prefers-reduced-motion: reduce) {
+  .tree-menu-caret {
+    transition: none;
+  }
 }
 </style>

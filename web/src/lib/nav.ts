@@ -27,6 +27,7 @@ const DASH_SECTIONS: Record<string, string> = { board: 'dashboards' }
 
 const DETAIL_SECTIONS: Record<string, string> = {
   'testrun-detail': 'testruns',
+  'testrun-report': 'testruns',
   'case-detail': 'cases',
   'case-metrics': 'cases',
   ...DASH_SECTIONS,

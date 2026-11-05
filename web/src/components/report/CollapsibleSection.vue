@@ -1,0 +1,169 @@
+<script setup lang="ts">
+/**
+ * CollapsibleSection (openspec add-report-redesign, task 3.1 + 6.2): the
+ * accordion primitive for the report's left-panel summary sections —
+ * Testorama's beyond-Allure addition (the awesome report has no
+ * collapsible run summary).
+ *
+ * Interaction correctness (task 6.1): the header is a real <button> with
+ * aria-expanded + aria-controls, Enter/Space native, focus-visible ring;
+ * the whole header row is the click target.
+ *
+ * Motion (task 6.2, impeccable): the body animates via
+ * grid-template-rows 0fr→1fr + opacity — purposeful (the fold explains
+ * containment), 200ms ease-out-quart, and collapses under
+ * prefers-reduced-motion (no transition at all).
+ */
+import { ref, useId } from 'vue'
+import TorIcon from '@/components/TorIcon.vue'
+
+const props = withDefaults(
+  defineProps<{
+    /** the section label */
+    title: string
+    /** count badge beside the label (omitted when undefined) */
+    count?: number
+    /** default open state */
+    open?: boolean
+  }>(),
+  { open: false, count: undefined },
+)
+
+const openState = ref(props.open)
+// Vue 3.5's useId() returns a STRING (not a ref)
+const bodyId = useId()
+const buttonId = useId()
+const panelProps = { id: bodyId, role: 'region', 'aria-labelledby': buttonId }
+
+function toggle() {
+  openState.value = !openState.value
+}
+</script>
+
+<template>
+  <section
+    class="csec"
+    :class="{ open: openState }"
+    :data-testid="`summary-section-${title.toLowerCase().replace(/\s+/g, '-')}`"
+  >
+    <button
+      :id="buttonId"
+      type="button"
+      class="csec-head"
+      :aria-expanded="openState"
+      :aria-controls="bodyId"
+      @click="toggle"
+    >
+      <span
+        class="csec-chev"
+        aria-hidden="true"
+      ><TorIcon
+        name="chevron-right"
+        :size="12"
+      /></span>
+      <span class="csec-title">{{ title }}</span>
+      <span
+        v-if="count !== undefined"
+        class="csec-count tor-nums"
+      >{{ count }}</span>
+      <span class="csec-spacer" />
+      <slot name="head" />
+    </button>
+    <div
+      class="csec-fold"
+      :class="{ open: openState }"
+      v-bind="openState ? panelProps : undefined"
+    >
+      <div class="csec-body">
+        <slot />
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.csec {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+/* the header: one full-width click target, hover + focus-visible states */
+.csec-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-1);
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.csec-head:hover {
+  background: var(--color-row-bg-hover);
+}
+.csec-head:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.csec-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--color-text-muted);
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.csec.open .csec-chev {
+  transform: rotate(90deg);
+}
+.csec-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  border: 1px solid var(--tor-chip-border);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+.csec-spacer {
+  flex: 1;
+}
+
+/* the fold: grid-rows animation (0fr→1fr). Reduced motion: instant. */
+.csec-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--tor-motion) var(--tor-ease-out),
+    opacity var(--tor-motion) var(--tor-ease-out);
+}
+.csec-fold.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.csec-body {
+  overflow: hidden;
+  min-height: 0;
+  padding: 0 var(--tor-space-2);
+}
+.csec-fold.open .csec-body {
+  padding-bottom: var(--tor-space-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .csec-fold,
+  .csec-fold.open,
+  .csec-chev {
+    transition: none;
+  }
+}
+</style>

@@ -11,17 +11,15 @@
  *   - properties split into environment (declared env.*) vs executor
  */
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
 import { absTime, humanDuration } from '@/lib/format'
-import { rememberRunView } from '@/lib/runView'
 import { VChart } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
 import TorIcon from '@/components/TorIcon.vue'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 
-const route = useRoute()
 const router = useRouter()
 const { resolved } = useTheme()
 
@@ -111,12 +109,11 @@ const displayedProps = computed(() => {
 })
 
 // --- navigation ---
-/** entering the browsing view is an EXPLICIT switch: remembered for
- *  the session (ladder 1) so every run lands on the overview until the
- *  user says otherwise. */
+/** Show report opens THE report (add-report-redesign URL law): the
+ *  two-panel surface is a real route, not a view mode — navigating
+ *  keeps the overview a back/forward step away. */
 function showReport() {
-  rememberRunView('report')
-  router.replace({ query: { ...route.query, view: 'report' } })
+  router.push({ name: 'testrun-report', params: { project: props.project, testrunId: props.testrunId } })
 }
 
 const durationText = computed(() => {
@@ -164,7 +161,9 @@ const durationText = computed(() => {
         />
         <span class="tor-mono ov-crumb-ref">{{ run.externalRef || testrunId }}</span>
       </nav>
-      <!-- the header: title + verdict + meta -->
+      <!-- the header: title + verdict + meta + the actions slot (the
+           host page's run-management buttons — hide/unhide/delete live
+           here on the overview, NOT in the report) -->
       <header class="ov-head">
         <h1 class="ov-title">
           {{ run.title || run.externalRef || testrunId }}
@@ -174,6 +173,7 @@ const durationText = computed(() => {
           :class="run.verdict"
         >{{ run.verdict || 'unknown' }}</span>
         <span class="ov-meta tor-nums">{{ absTime(run.createdAt) }} · {{ durationText }}</span>
+        <slot name="actions" />
       </header>
 
       <!-- the card grid -->
