@@ -16,7 +16,11 @@ viewer's intermediate format.
    ingest package is importable; a scratch SQLite under /tmp) and
    renders the same views — no server, no network, no setup. With a
    URL, the TUI reads the remote dir via HTTP listing (the importfmt
-   machinery already walks URL trees).
+   machinery already walks URL trees). THE SCRATCH DB IS TEMPORARY:
+   created under os.MkdirTemp, removed on every exit path (defer
+   cleanup, signal handlers for SIGINT/SIGTERM, and a stale-sweep on
+   boot for orphaned dirs from a previous crash — the user's law:
+   'just make sure sqlite is removed again on crash or close app').
 2. **THE DATA SOURCE — the shared result-document API** (the user's
    architecture question, resolved): the server already synthesizes
    per-result documents (the step tree, error blocks, attachment links,
