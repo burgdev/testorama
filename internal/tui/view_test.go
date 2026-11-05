@@ -221,15 +221,16 @@ func TestViewSettingsSections(t *testing.T) {
 	if !strings.Contains(m.View(), "help [?]") {
 		t.Error("the keybindings copy must be help [?]")
 	}
-	// the dashboards dead-end is GONE: unknown command + no view
+	// dashboards is BACK as a real read-only screen (4.4): the command
+	// opens it, and the old placeholder wording is gone
 	m = update(m, key("esc"))
-	m = update(m, key(":"))
-	for _, r := range "dashboards" {
-		m = update(m, key(string(r)))
-	}
+	m = update(m, key(":dashboards"))
 	m = update(m, key("enter"))
-	if m.cmd.err == "" || strings.Contains(m.View(), "roadmap") {
-		t.Error("dashboards must be gone (unknown command, no placeholder)")
+	if m.view != viewDashboards || m.dash == nil {
+		t.Fatalf(":dashboards must open the read-only screen: %d", m.view)
+	}
+	if strings.Contains(m.View(), "roadmap") {
+		t.Error("the dead-end placeholder must stay gone")
 	}
 }
 

@@ -20,8 +20,9 @@ import (
 
 // execDoneMsg carries the result of one tea.Exec run back into the loop.
 type execDoneMsg struct {
-	label string // what was opened (for the toast)
-	err   error
+	label      string // what was opened (for the toast)
+	err        error
+	editedPath string // set by the attachment EDIT round-trip (4.1): the file $EDITOR finished with
 }
 
 // downloadDoneMsg lands when an attachment download finishes (bytes in a
@@ -155,5 +156,24 @@ func openWebCmd(url string) tea.Cmd {
 	c := exec.Command(bin, url)
 	return tea.ExecProcess(c, func(err error) tea.Msg {
 		return execDoneMsg{label: url, err: err}
+	})
+}
+
+// editAttExecCmd suspends the TUI for $EDITOR on path (the 4.1 EDIT
+// round-trip; the exit lands as execDoneMsg with editedPath set).
+func editAttExecCmd(path string) tea.Cmd {
+	ed := os.Getenv("EDITOR")
+	if ed == "" {
+		ed = os.Getenv("VISUAL")
+	}
+	if ed == "" {
+		return func() tea.Msg {
+			return execDoneMsg{label: path, editedPath: path,
+				err: fmt.Errorf("no $EDITOR/$VISUAL set — edit %s yourself and re-open", path)}
+		}
+	}
+	c := exec.Command(ed, path)
+	return tea.ExecProcess(c, func(err error) tea.Msg {
+		return execDoneMsg{label: path, editedPath: path, err: err}
 	})
 }

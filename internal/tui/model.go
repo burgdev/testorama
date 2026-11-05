@@ -10,7 +10,12 @@
 package tui
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -220,14 +225,14 @@ type settingsState struct {
 // the selected board's widgets (KPI tiles + text-friendly charts);
 // the builder stays web-only.
 type dashState struct {
-	boards  []DashBoard
-	cursor  int
-	loaded  bool
-	err     string
+	boards []DashBoard
+	cursor int
+	loaded bool
+	err    string
 	// the open board's rendered widget data
-	openID   string
-	widgets  []WidgetDataResult
-	dataErr  string
+	openID  string
+	widgets []WidgetDataResult
+	dataErr string
 }
 
 // attViewerState is the inline attachment viewer (4.1): the downloaded
@@ -235,13 +240,14 @@ type dashState struct {
 // (the tus round-trip saves as a NEW attachment — the original never
 // mutates); every pane carries the attachment's direct web link.
 type attViewerState struct {
-	runID  string
-	att    attMeta
-	kind   hlKind
-	lines  []string // highlighted, ready to window
-	raw    []byte
-	scroll int
-	err    error
+	runID    string
+	from     viewKind // the view that opened it (esc returns there)
+	att      attMeta
+	kind     hlKind
+	lines    []string // highlighted, ready to window
+	raw      []byte
+	scroll   int
+	err      error
 	editPath string // the temp file under $EDITOR ("" = none)
 }
 
@@ -353,6 +359,10 @@ type Model struct {
 	// toast is a transient status message (attachment opened, command
 	// errors); it clears on the next keypress.
 	toast string
+
+	// gfx is the terminal's admitted graphics caps (4.2) — probed once
+	// in Run before the program takes the tty; tests inject directly.
+	gfx graphicsCaps
 
 	// geom records the last frame's clickable regions (mouse.go reads
 	// them; render.go writes them).
@@ -1123,6 +1133,17 @@ func (m *Model) back() tea.Cmd {
 		if m.cases != nil {
 			m.rebuildCasesTable()
 		}
+	case viewAttachment:
+		if m.att != nil && m.att.from != viewWizardURL {
+			m.view = m.att.from
+		} else {
+			m.view = viewRuns
+		}
+		m.att = nil
+		return nil
+	case viewDashboards:
+		m.dash = nil
+		return m.gotoView(viewRuns)
 	case viewCases, viewSettings:
 		return m.gotoView(viewRuns)
 	case viewPicker:
@@ -1225,6 +1246,170 @@ func (m *Model) pickProject(id string) tea.Cmd {
 	m.view = viewRuns
 	m.rebuildTable()
 	return m.fetchRunsCmd()
+}
+
+// openAttViewer opens the inline attachment viewer (4.1): text kinds
+// highlight in place; images carry the web link (4.2 renders inline on
+// capable terminals); the old download+exec ladder stays one key away.
+func (m *Model) openAttViewer(runID string, att attMeta) tea.Cmd {
+	m.att = &attViewerState{runID: runID, att: att, from: m.view}
+	m.view = viewAttachment
+	m.loading = true
+	f := m.fetch
+	id := att.ID
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		if att.Missed || id == "" {
+			return attViewMsg{runID: runID, attID: id, err: fmt.Errorf("the attachment blob is pruned or missing from storage")}
+		}
+		raw, err := f.downloadAttachment(ctx, runID, id)
+		return attViewMsg{runID: runID, attID: id, raw: raw, err: err}
+	}
+}
+
+// applyAttView lands the downloaded bytes: detect the kind, split,
+// highlight once (render only windows).
+func (m *Model) applyAttView(msg attViewMsg) {
+	v := m.att
+	if v == nil || v.runID != msg.runID || v.att.ID != msg.attID {
+		return
+	}
+	m.loading = false
+	if msg.err != nil {
+		v.err = msg.err
+		return
+	}
+	v.err = nil
+	v.raw = msg.raw
+	v.kind = detectKind(v.att.ContentType, v.att.DisplayName(), headBytes(msg.raw, 512))
+	lines := strings.Split(strings.ReplaceAll(string(msg.raw), "\r\n", "\n"), "\n")
+	if len(lines) > 5000 {
+		lines = append(lines[:5000], fmt.Sprintf("… (%d more lines — open [O] for the full file)", len(lines)-5000))
+	}
+	v.lines = make([]string, len(lines))
+	for i, l := range lines {
+		v.lines[i] = m.highlight(v.kind, l)
+	}
+	v.scroll = 0
+}
+
+// headBytes returns at most n leading bytes.
+func headBytes(b []byte, n int) []byte {
+	if len(b) <= n {
+		return b
+	}
+	return b[:n]
+}
+
+// startAttEdit writes the current bytes to a temp file and suspends for
+// $EDITOR (4.1). The exit lands as execDoneMsg.editedPath → the tus
+// round-trip (a NEW attachment — the original never mutates).
+func (m *Model) startAttEdit() tea.Cmd {
+	v := m.att
+	if v == nil || v.err != nil {
+		return nil
+	}
+	if len(v.raw) == 0 && v.att.ContentLength > 0 {
+		m.toast = "binary attachment — edit is text-only"
+		return nil
+	}
+	ext := v.att.Ext
+	if ext == "" {
+		ext = filepath.Ext(v.att.DisplayName())
+	}
+	if ext == "" {
+		ext = ".txt"
+	}
+	tmp, err := os.CreateTemp("", "testorama-edit-*"+ext)
+	if err != nil {
+		m.toast = "edit: " + err.Error()
+		return nil
+	}
+	if _, err := tmp.Write(v.raw); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		m.toast = "edit: " + err.Error()
+		return nil
+	}
+	tmp.Close()
+	v.editPath = tmp.Name()
+	return editAttExecCmd(tmp.Name())
+}
+
+// finishAttEdit reads the edited file; unchanged → a no-op toast;
+// changed → the tus upload (attUploadedMsg reports the landing).
+func (m *Model) finishAttEdit(path string) tea.Cmd {
+	v := m.att
+	if v == nil || v.editPath == "" || v.editPath != path {
+		return nil
+	}
+	v.editPath = ""
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		m.toast = "edit read: " + err.Error()
+		return nil
+	}
+	if bytes.Equal(raw, v.raw) {
+		m.toast = "unchanged — nothing to save"
+		return nil
+	}
+	f := m.fetch
+	runID, name, mime := v.runID, v.att.DisplayName(), v.att.ContentType
+	m.loading = true
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		return attUploadedMsg{err: f.tusUpload(ctx, runID, name, mime, raw)}
+	}
+}
+
+// fetchDashListCmd lists the project's dashboards (4.4).
+func (m *Model) fetchDashListCmd() tea.Cmd {
+	f := m.fetch
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		var doc dashListDoc
+		if err := f.cl.Call(ctx, "GET", f.path("/dashboards", nil), "", nil, &doc, nil); err != nil {
+			return dashListMsg{err: err}
+		}
+		return dashListMsg{boards: doc.Data}
+	}
+}
+
+// fetchDashDataCmd batches one board's widget queries (POST
+// /dashboards/data — every widget through one surface).
+func (m *Model) fetchDashDataCmd(b DashBoard) tea.Cmd {
+	f := m.fetch
+	queries := make([]WidgetDataQuery, 0, len(b.Doc.Widgets))
+	for _, w := range b.Doc.Widgets {
+		queries = append(queries, WidgetDataQuery{Ref: w.ID, Type: w.Type, Query: w.Query})
+	}
+	boardID := b.ID
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		var doc struct {
+			Data []WidgetDataResult `json:"data"`
+		}
+		body, _ := json.Marshal(widgetDataBody{Queries: queries})
+		if err := f.cl.Call(ctx, "POST", f.path("/dashboards/data", nil),
+			"application/json", bytes.NewReader(body), &doc, nil); err != nil {
+			return dashDataMsg{boardID: boardID, err: err}
+		}
+		return dashDataMsg{boardID: boardID, widgets: doc.Data}
+	}
+}
+
+// openDashboards enters the read-only dashboards screen (:dashboards).
+func (m *Model) openDashboards() tea.Cmd {
+	m.view = viewDashboards
+	if m.dash != nil && m.dash.loaded {
+		return nil
+	}
+	m.dash = &dashState{}
+	return m.fetchDashListCmd()
 }
 
 // maybeFetchMoreResults pages the run's results when the cursor

@@ -9,6 +9,10 @@ package tui
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -964,5 +968,149 @@ func TestSettingsDefaultGroupingWrite(t *testing.T) {
 	}
 	if !strings.Contains(m.toast, "behaviors") {
 		t.Fatalf("the save toast: %q", m.toast)
+	}
+}
+
+// --- 2.8: the viewer (4.1) + dashboards (4.4) -------------------------------
+
+func TestAttViewerOpensHighlightsAndLinks(t *testing.T) {
+	m := wideDetailModel(t)
+	att := attMeta{ID: "h1", OriginalName: "conf.json", ContentType: "application/json", ContentLength: 20}
+	m = driveCmd(m, m.openAttViewer("l1", att))
+	if m.view != viewAttachment || m.att == nil {
+		t.Fatalf("viewer open: %d %+v", m.view, m.att)
+	}
+	m = update(m, attViewMsg{runID: "l1", attID: "h1", raw: []byte("{\n  \"name\": \"suite\"\n}\n")})
+	if m.att.err != nil || m.att.kind != hlJSON || len(m.att.lines) != 4 {
+		t.Fatalf("apply: kind=%v lines=%d err=%v", m.att.kind, len(m.att.lines), m.att.err)
+	}
+	v := m.View()
+	if !strings.Contains(v, "conf.json") || !strings.Contains(v, "json") {
+		t.Fatalf("viewer pane missing identity:\n%s", v)
+	}
+	// the DIRECT web link always rides the pane (4.2's law)
+	if !strings.Contains(v, "/testruns/l1/report/awesome/data/attachments/h1") {
+		t.Fatal("the attachment's direct web link must always show")
+	}
+	// scrolling stays in range
+	m = update(m, key("G"))
+	if m.att.scroll < 0 || m.att.scroll > len(m.att.lines) {
+		t.Fatalf("scroll out of range: %d", m.att.scroll)
+	}
+	m = update(m, key("esc"))
+	if m.view != viewRunDetail || m.att != nil {
+		t.Fatal("esc must pop the viewer back to its opener")
+	}
+}
+
+func TestAttEditRoundTripSavesNewVersion(t *testing.T) {
+	// a server that accepts the tus creation-with-upload (201) — the
+	// viewer drives everything else locally
+	tusHit := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/attachments/upload") {
+			if r.Header.Get("Tus-Resumable") == "" || r.Header.Get("Upload-Metadata") == "" {
+				t.Errorf("tus headers missing: %+v", r.Header)
+			}
+			tusHit = true
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	m := wideDetailModel(t)
+	m.fetch = newFetcher(newTestClient(srv.URL), "acme", 50)
+	att := attMeta{ID: "h1", OriginalName: "note.txt", ContentType: "text/plain", ContentLength: 3}
+	m = driveCmd(m, m.openAttViewer("l1", att))
+	m = update(m, attViewMsg{runID: "l1", attID: "h1", raw: []byte("v1\n")})
+
+	// [e] arms the round-trip: temp file + $EDITOR (true exits 0 at once)
+	t.Setenv("EDITOR", "true")
+	cmd := key2cmd(m, "e")
+	if cmd == nil || m.att.editPath == "" {
+		t.Fatal("[e] must arm the edit round-trip")
+	}
+	path := m.att.editPath
+	_ = cmd // the program runtime would run the editor; deliver its exit msg
+	m = update(m, execDoneMsg{label: path, editedPath: path})
+	if m.toast != "unchanged — nothing to save" {
+		t.Fatalf("unchanged bytes → the honest no-op toast, got %q", m.toast)
+	}
+	if tusHit {
+		t.Fatal("unchanged bytes must not upload")
+	}
+
+	// changed bytes → the tus upload flies and lands as NEW
+	if err := os.WriteFile(path, []byte("v2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.att.editPath = path // re-arm (the unchanged pass cleared it)
+	m = driveCmd(m, m.finishAttEdit(path))
+	m = update(m, attUploadedMsg{})
+	if !tusHit {
+		t.Fatal("changed bytes must reach the tus endpoint")
+	}
+	if !strings.Contains(m.toast, "NEW attachment") {
+		t.Fatalf("the round-trip must toast the new-version landing: %q", m.toast)
+	}
+}
+
+func TestDashboardsListAndBoard(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/projects/acme/dashboards", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"b1","projectId":"acme","name":"Last test runs","scope":"template","doc":{"version":1,"name":"Last test runs","widgets":[
+			{"id":"w1","type":"kpi","title":"Pass rate","query":{"source":"runs","metric":"pass_rate","window":{}}},
+			{"id":"w2","type":"verdict-trend","title":"Trend","query":{"source":"runs","window":{"limit":20}}}
+		]}}]}`)
+	})
+	mux.HandleFunc("/api/v1/projects/acme/dashboards/data", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[
+			{"ref":"w1","type":"kpi","data":{"value":93.75,"format":"percent","subtitle":"last run"}},
+			{"ref":"w2","type":"verdict-trend","data":[{"testrunId":"r1","title":"s1","createdAt":1,"counts":{"passed":9,"failed":2,"total":12}},{"testrunId":"r2","title":"s2","createdAt":2,"counts":{"passed":12,"total":12}}]}
+		]}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	m := loadedModel(t)
+	m.fetch = newFetcher(newTestClient(srv.URL), "acme", 50)
+	m = driveCmd(m, key2cmd(m, ":dashboards"))
+	m = update(m, key("enter"))
+	if m.view != viewDashboards || m.dash == nil {
+		t.Fatalf(":dashboards: %d %+v", m.view, m.dash)
+	}
+	m = update(m, dashListMsg{boards: []DashBoard{{
+		ID: "b1", Name: "Last test runs", Scope: "template",
+	}}})
+	m.dash.boards[0].Doc.Widgets = []DashWidget{
+		{ID: "w1", Type: "kpi", Title: "Pass rate"},
+		{ID: "w2", Type: "verdict-trend", Title: "Trend"},
+	}
+	if v := m.View(); !strings.Contains(v, "Last test runs") {
+		t.Fatalf("board list: \n%s", v)
+	}
+	// open → the data lands → KPI + sparkline render
+	m = driveCmd(m, key2cmd(m, "enter"))
+	m = update(m, dashDataMsg{boardID: "b1", widgets: []WidgetDataResult{
+		{Ref: "w1", Type: "kpi", Data: []byte(`{"value":93.75,"format":"percent","subtitle":"last run"}`)},
+		{Ref: "w2", Type: "verdict-trend", Data: []byte(`[{"testrunId":"r1","title":"s1","createdAt":1,"counts":{"passed":9,"failed":2,"total":12}},{"testrunId":"r2","title":"s2","createdAt":2,"counts":{"passed":12,"total":12}}]`)},
+	}})
+	v := m.View()
+	if !strings.Contains(v, "93.8%") || !strings.Contains(v, "Pass rate") {
+		t.Fatalf("KPI tile: \n%s", v)
+	}
+	if !strings.Contains(v, "2 runs") {
+		t.Fatalf("sparkline summary: \n%s", v)
+	}
+	// esc closes the board first, then the screen (one step out)
+	m = update(m, key("esc"))
+	if m.dash.openID != "" || m.view != viewDashboards {
+		t.Fatal("esc closes the board first")
+	}
+	m = update(m, key("esc"))
+	if m.view == viewDashboards {
+		t.Fatal("the second esc leaves the screen")
 	}
 }

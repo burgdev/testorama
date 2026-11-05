@@ -48,6 +48,9 @@ var commandRegistry = []commandSpec{
 			}
 			return runThemeCommand(m, arg)
 		}},
+	{name: "dashboards", aliases: []string{"dashboards", "dashboard", "dash"},
+		desc: "read-only dashboards: boards, KPI tiles, sparklines (the builder is web)",
+		run:  func(m *Model, arg string) tea.Cmd { return m.openDashboards() }},
 	{name: "web", aliases: []string{"web", "wopen"},
 		desc: "open the current view's deep link in the browser (same as [O])",
 		run: func(m *Model, arg string) tea.Cmd {

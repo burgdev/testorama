@@ -10,6 +10,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -223,9 +224,215 @@ func (m *Model) mainPane() string {
 		return m.historyPane()
 	case viewSettings:
 		return m.settingsPane()
+	case viewAttachment:
+		return m.attViewerPane()
+	case viewDashboards:
+		return m.dashPane()
 	default:
 		return m.runsPane()
 	}
+}
+
+// attViewerPane is the inline attachment viewer (4.1): highlighted
+// text scrolled in place, the direct web link always present, [e] the
+// $EDITOR round-trip, [x] the exec ladder for everything else.
+func (m *Model) attViewerPane() string {
+	v := m.att
+	if v == nil {
+		return m.boxed("attachment", "", []string{m.theme.dim.Render("no attachment selected")})
+	}
+	name := v.att.DisplayName()
+	meta := fmt.Sprintf("%s · %s · %s", orDash(v.att.ContentType), fmtBytes(v.att.ContentLength), v.kindName())
+	if v.att.Missed {
+		meta += " " + m.theme.failed.Render("pruned")
+	}
+	if v.err != nil {
+		return m.boxed("attachment · "+truncateRunes(name, 40), "", []string{
+			m.theme.errStyle.Render(truncateRunes(v.err.Error(), m.boxInteriorW())),
+			m.theme.dim.Render("r retry · esc back"),
+		})
+	}
+	// the direct web link: EVERY attachment always carries it (4.2)
+	link := m.attWebURL(v.runID, v.att)
+	// images: inline on kitty-capable terminals; the honest fallback
+	// otherwise (sixel detected-but-unrendered says so)
+	if isImage(v.att) {
+		var body []string
+		switch {
+		case m.gfx.kitty:
+			if esc := kittyImage(v.raw, 6); esc != "" {
+				body = []string{esc, m.theme.dim.Render("(kitty inline · any movement redraws it)") + "  " + m.theme.accent.Render(truncateRunes(link, m.boxInteriorW()-30))}
+			}
+		case m.gfx.sixel:
+			body = []string{m.theme.dim.Render("(sixel terminal — inline sixel rendering is not wired; ") + m.theme.accent.Render("open [O]") + m.theme.dim.Render(" for the browser)")}
+		}
+		if body == nil {
+			body = []string{m.theme.dim.Render("(image — "), m.theme.accent.Render(truncateRunes(link, maxInt(m.boxInteriorW()-12, 8))), m.theme.dim.Render(" · open [O] in the browser · open [x] with the desktop opener)")}
+			body = []string{strings.Join(body, "")}
+		}
+		return m.boxedFill("attachment · "+truncateRunes(name, 40),
+			m.hint("web", "O")+" · "+m.hint("open with", "x")+" · "+m.hint("back", "esc"),
+			append([]string{m.theme.dim.Render(truncateRunes(meta, m.boxInteriorW())), m.theme.accent.Render(truncateRunes(link, m.boxInteriorW()))}, body...),
+			maxInt(m.height-4, len(body)+2))
+	}
+	h := maxInt(m.height-8, 2)
+	// window the highlighted lines with a dim line-number gutter
+	start := minInt(v.scroll, maxInt(len(v.lines)-h, 0))
+	end := minInt(start+h, len(v.lines))
+	var lines []string
+	for i := start; i < end; i++ {
+		num := m.theme.dim.Render(fmt.Sprintf("%*d ", 5, i+1))
+		lines = append(lines, truncateStyled(m, num+v.lines[i], m.boxInteriorW()))
+	}
+	if len(v.lines) == 0 {
+		lines = []string{m.theme.dim.Render("(empty)")}
+	}
+	return m.boxedFill("attachment · "+truncateRunes(name, 40),
+		m.hint("edit", "e")+" · "+m.hint("web", "O")+" · "+m.hint("open with", "x")+" · "+m.hint("back", "esc"),
+		append([]string{m.theme.dim.Render(truncateRunes(meta, m.boxInteriorW())),
+			m.theme.accent.Render(truncateRunes(link, m.boxInteriorW()))}, lines...),
+		maxInt(m.height-4, len(lines)+2))
+}
+
+// kindName is the viewer's language label.
+func (v *attViewerState) kindName() string {
+	switch v.kind {
+	case hlJSON:
+		return "json"
+	case hlYAML:
+		return "yaml"
+	case hlTraceback:
+		return "traceback"
+	default:
+		return "text"
+	}
+}
+
+// dashPane is the read-only dashboards screen (4.4): the board list, a
+// board's KPI tiles + text-friendly charts (the builder stays web).
+func (m *Model) dashPane() string {
+	d := m.dash
+	if d == nil {
+		return m.boxed("dashboards", "", []string{m.theme.dim.Render("…")})
+	}
+	if d.err != "" {
+		return m.boxed("dashboards", "", []string{
+			m.theme.errStyle.Render(truncateRunes(d.err, m.boxInteriorW())),
+			m.theme.dim.Render("r retry · esc back"),
+		})
+	}
+	if !d.loaded {
+		return m.boxed("dashboards", "", []string{m.theme.dim.Render("loading boards…")})
+	}
+	if len(d.boards) == 0 {
+		return m.boxed("dashboards", "", []string{m.theme.dim.Render(
+			"no boards — create one in the web UI (" + m.hint("web", "O") + ")")})
+	}
+	if d.openID != "" {
+		return m.dashBoardPane()
+	}
+	var lines []string
+	for i, b := range d.boards {
+		row := "  " + b.Name + m.theme.dim.Render(fmt.Sprintf(" · %s · %d widgets", b.Scope, len(b.Doc.Widgets)))
+		if i == d.cursor {
+			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(b.Name) +
+				m.theme.dim.Render(fmt.Sprintf(" · %s · %d widgets", b.Scope, len(b.Doc.Widgets)))
+		}
+		lines = append(lines, truncateStyled(m, row, m.boxInteriorW()))
+	}
+	return m.boxedFill("dashboards", m.hint("open", "↵")+" · "+m.hint("refresh", "r")+" · "+m.hint("web", "O")+" · "+m.hint("back", "esc"),
+		lines, maxInt(m.height-4, len(lines)))
+}
+
+// dashBoardPane renders one board's widgets: KPI tiles as boxes, the
+// chart family as sparkline bars/stacks, ECharts-only shapes as a data
+// summary line + web-open.
+func (m *Model) dashBoardPane() string {
+	d := m.dash
+	var board *DashBoard
+	for i := range d.boards {
+		if d.boards[i].ID == d.openID {
+			board = &d.boards[i]
+		}
+	}
+	if board == nil {
+		return m.boxed("dashboards", "", []string{m.theme.dim.Render("(board gone — r refresh)")})
+	}
+	byRef := map[string]*WidgetDataResult{}
+	for i := range d.widgets {
+		byRef[d.widgets[i].Ref] = &d.widgets[i]
+	}
+	var lines []string
+	for _, w := range board.Doc.Widgets {
+		wd := byRef[w.ID]
+		lines = append(lines, m.dashWidgetLines(w, wd)...)
+	}
+	if d.dataErr != "" {
+		lines = append(lines, m.theme.errStyle.Render(truncateRunes(d.dataErr, m.boxInteriorW())))
+	} else if len(d.widgets) == 0 {
+		lines = append(lines, m.theme.dim.Render("loading widgets…"))
+	}
+	return m.boxedFill("dashboards · "+truncateRunes(board.Name, 40),
+		m.hint("back", "esc")+" · "+m.hint("web", "O")+" (the builder is web-only)",
+		lines, maxInt(m.height-4, len(lines)))
+}
+
+// dashWidgetLines renders one widget: kpi → a value line; the chart
+// family → a text sparkline; anything else → a summary + web-open.
+func (m *Model) dashWidgetLines(w DashWidget, wd *WidgetDataResult) []string {
+	title := m.theme.title.Render(truncateRunes(w.Title, m.boxInteriorW()-24))
+	if wd == nil {
+		return []string{title, m.theme.dim.Render("  no data")}
+	}
+	if wd.Error != nil {
+		return []string{title, m.theme.dim.Render("  " + truncateRunes(wd.Error.Message, m.boxInteriorW()-4))}
+	}
+	var body []string
+	switch w.Type {
+	case "kpi":
+		var k KpiData
+		if json.Unmarshal(wd.Data, &k) == nil {
+			val := fmt.Sprintf("%.4g", k.Value)
+			if k.Format == "percent" {
+				val = fmt.Sprintf("%.1f%%", k.Value)
+			}
+			body = []string{"  " + m.theme.accent.Render(val) + m.theme.dim.Render("  "+k.Subtitle)}
+		}
+	default:
+		// the chart family: TrendPoint series render as sparklines
+		var pts []TrendPoint
+		if json.Unmarshal(wd.Data, &pts) == nil && len(pts) > 0 {
+			body = []string{"  " + m.sparkline(pts)}
+		}
+	}
+	if body == nil {
+		// ECharts-only shapes: an honest data summary + the web link
+		body = []string{m.theme.dim.Render(fmt.Sprintf("  %s chart — open [O] for the interactive view", w.Type))}
+	}
+	return append([]string{title}, body...)
+}
+
+// sparkline renders a verdict trend as stacked bar glyphs (one per
+// run, newest right): passed green, fails red, skips dim.
+func (m *Model) sparkline(pts []TrendPoint) string {
+	const maxPts = 60
+	if len(pts) > maxPts {
+		pts = pts[len(pts)-maxPts:]
+	}
+	var b strings.Builder
+	for _, p := range pts {
+		switch {
+		case p.Counts.Failed+p.Counts.Broken > 0:
+			b.WriteString(m.theme.failed.Render("█"))
+		case p.Counts.Passed == 0 && p.Counts.Total == 0:
+			b.WriteString(m.theme.dim.Render("·"))
+		default:
+			b.WriteString(m.theme.passed.Render("▌"))
+		}
+	}
+	last := pts[len(pts)-1]
+	return b.String() + m.theme.dim.Render(fmt.Sprintf("  ← %d runs · last: %s",
+		len(pts), orDash(last.Title)))
 }
 
 // runsPane: the testrun overview in its box. Empty/error states stay
@@ -638,7 +845,8 @@ func (m *Model) resultDetailLines(r *resultDetailState, w, h int) []string {
 		if budget >= 10 && d.Error.Trace != "" {
 			traceLines := strings.Split(strings.TrimRight(d.Error.Trace, "\n"), "\n")
 			for i := 0; i < minInt(len(traceLines), 3); i++ {
-				lines = append(lines, m.theme.dim.Render("     "+truncateRunes(strings.TrimSpace(traceLines[i]), maxInt(w-8, 10))))
+				// 4.5: traceback lines highlighted (the 4.1 lexer)
+				lines = append(lines, "     "+m.highlight(hlTraceback, truncateRunes(strings.TrimSpace(traceLines[i]), maxInt(w-8, 10))))
 			}
 			if len(traceLines) > 3 {
 				lines = append(lines, m.theme.dim.Render(fmt.Sprintf("     … (+%d more trace lines)", len(traceLines)-3)))
@@ -1306,6 +1514,14 @@ func (m *Model) hints() string {
 			m.hint("sections", "↑↓"), m.hint("set", "↵"), m.hint("theme", "t"),
 			m.hint("help", "?"), m.hint("back", "esc"),
 		}, " ")
+	case viewAttachment:
+		legend = strings.Join([]string{
+			m.hint("edit", "e"), m.hint("web", "O"), m.hint("open with", "x"), m.hint("back", "esc"),
+		}, " ")
+	case viewDashboards:
+		legend = strings.Join([]string{
+			m.hint("open", "↵"), m.hint("refresh", "r"), m.hint("web", "O"), m.hint("back", "esc"),
+		}, " ")
 	default:
 		legend = strings.Join([]string{m.hint("help", "?"), m.hint("quit", "q")}, " ")
 	}
@@ -1431,4 +1647,20 @@ func firstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+// isImage reports an image attachment by mime.
+func isImage(att attMeta) bool {
+	return strings.HasPrefix(strings.ToLower(att.ContentType), "image/")
+}
+
+// attWebURL is the attachment's DIRECT web link (4.2): the report
+// mount's byte stream — the same URL the web viewer loads, always
+// present on every attachment pane.
+func (m *Model) attWebURL(runID string, att attMeta) string {
+	base := strings.TrimRight(m.cfg.Base, "/")
+	if base == "" || att.ID == "" {
+		return ""
+	}
+	return base + attachmentPath(runID, att.ID)
 }

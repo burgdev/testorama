@@ -15,6 +15,7 @@ import (
 // leaks.
 func Run(cfg Config) error {
 	m := New(cfg)
+	m.gfx = probeGraphics() // before the program owns the tty (4.2)
 	if m.begun {
 		m.sseMgr = newSSEManager(cfg.Base, cfg.APIKey, cfg.Project)
 		m.sse = m.sseMgr.out

@@ -5,7 +5,10 @@
 package tui
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/url"
 	"strings"
@@ -331,4 +334,29 @@ func (f *fetcher) healthCheck(ctx context.Context) (string, error) {
 		return out.Status + " (db " + out.DB + ")", nil
 	}
 	return out.Status, nil
+}
+
+// tusUpload streams one attachment's bytes through the tus
+// creation-with-upload endpoint (the EDIT round-trip's write path,
+// 4.1): the promoted blob lands as a NEW attachment on the run — the
+// original never mutates (content-addressed store). The plane serves
+// LIVE runs only (a finished testrun is immutable by law) — the 4xx
+// answer surfaces verbatim.
+func (f *fetcher) tusUpload(ctx context.Context, runID, filename, mime string, body []byte) error {
+	sum := sha256.Sum256(body)
+	meta := "filename " + base64.StdEncoding.EncodeToString([]byte(filename))
+	if mime != "" {
+		meta += ",mime " + base64.StdEncoding.EncodeToString([]byte(mime))
+	}
+	meta += ",sha256 " + base64.StdEncoding.EncodeToString(sum[:])
+	hdr := map[string]string{
+		"Tus-Resumable":   "1.0.0",
+		"Upload-Length":   fmt.Sprintf("%d", len(body)),
+		"Upload-Offset":   "0",
+		"Upload-Metadata": meta,
+	}
+	_, _, err := f.cl.CallRawStatus(ctx, "POST",
+		f.path("/testruns/"+url.PathEscape(runID)+"/attachments/upload", nil),
+		"application/offset+octet-stream", bytes.NewReader(body), hdr)
+	return err
 }

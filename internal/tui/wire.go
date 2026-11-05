@@ -5,6 +5,8 @@
 // (knownFails/newFails, add-run-verdict-known-fails) the list renders.
 package tui
 
+import "encoding/json"
+
 // Counts mirrors the API counters object including the defect-aware
 // verdict split (knownFails = fails linked to open defects at the finish
 // snapshot; newFails = unknown fails).
@@ -329,4 +331,80 @@ type GroupingTab struct {
 type ReportSettings struct {
 	ProjectID      string `json:"projectId"`
 	DefaultGroupBy string `json:"defaultGroupBy"`
+}
+
+// --- dashboards (GET /dashboards + POST /dashboards/data — 4.4) ---------------
+
+// GridPos is one widget's grid slot (the builder's layout; the TUI
+// renders the list order).
+type GridPos struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+	W int `json:"w"`
+	H int `json:"h"`
+}
+
+// DashWidget is one widget of a board document.
+type DashWidget struct {
+	ID    string         `json:"id"`
+	Type  string         `json:"type"` // kpi | verdict-trend | counts-bar | verdict-pie | metric-line | quality-stack
+	Title string         `json:"title"`
+	Query map[string]any `json:"query"`
+}
+
+// DashBoard is one dashboard (personal or project).
+type DashBoard struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectId"`
+	Name      string `json:"name"`
+	Scope     string `json:"scope"`
+	Position  int    `json:"position"`
+	Doc       struct {
+		Version int          `json:"version"`
+		Name    string       `json:"name"`
+		Widgets []DashWidget `json:"widgets"`
+	} `json:"doc"`
+}
+
+// dashListDoc is the board list envelope.
+type dashListDoc struct {
+	Data []DashBoard `json:"data"`
+}
+
+// WidgetDataQuery is one batched widget-data query.
+type WidgetDataQuery struct {
+	Ref   string         `json:"ref"`
+	Type  string         `json:"type"`
+	Query map[string]any `json:"query"`
+}
+
+// widgetDataBody is the POST /dashboards/data body.
+type widgetDataBody struct {
+	Queries []WidgetDataQuery `json:"queries"`
+}
+
+// WidgetDataResult is one query's outcome (Data is type-shaped raw).
+type WidgetDataResult struct {
+	Ref   string          `json:"ref"`
+	Type  string          `json:"type"`
+	Data  json.RawMessage `json:"data,omitempty"`
+	Error *struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error,omitempty"`
+}
+
+// TrendPoint is one run of a trend series.
+type TrendPoint struct {
+	TestRunID string `json:"testrunId"`
+	Title     string `json:"title,omitempty"`
+	CreatedAt int64  `json:"createdAt"`
+	Counts    Counts `json:"counts"`
+}
+
+// KpiData is one kpi tile's answer.
+type KpiData struct {
+	Value    float64 `json:"value"`
+	Format   string  `json:"format,omitempty"`
+	Subtitle string  `json:"subtitle,omitempty"`
 }

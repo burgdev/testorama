@@ -217,7 +217,55 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.toast = "opening " + msg.att.DisplayName() + "…"
 		return m, execOpenCmd(msg.att, msg.path)
 
+	case attViewMsg:
+		m.applyAttView(msg)
+		return m, nil
+
+	case attUploadedMsg:
+		m.loading = false
+		if msg.err != nil {
+			m.toast = "save failed: " + msg.err.Error() + " — the edit stays at the temp file"
+			return m, nil
+		}
+		m.toast = "saved as a NEW attachment (the original never mutates)"
+		return m, nil
+
+	case dashListMsg:
+		if m.dash == nil {
+			return m, nil
+		}
+		m.loading = false
+		if msg.err != nil {
+			m.dash.err = msg.err.Error()
+			return m, nil
+		}
+		m.dash.err = ""
+		m.dash.boards = msg.boards
+		m.dash.loaded = true
+		return m, nil
+
+	case dashDataMsg:
+		if m.dash == nil || m.dash.openID != msg.boardID {
+			return m, nil
+		}
+		m.loading = false
+		if msg.err != nil {
+			m.dash.dataErr = msg.err.Error()
+			return m, nil
+		}
+		m.dash.dataErr = ""
+		m.dash.widgets = msg.widgets
+		return m, nil
+
 	case execDoneMsg:
+		if msg.editedPath != "" {
+			// the EDIT round-trip returned (4.1): changed bytes → tus
+			if msg.err != nil {
+				m.toast = "editor failed: " + msg.err.Error()
+				return m, nil
+			}
+			return m, m.finishAttEdit(msg.editedPath)
+		}
 		if msg.err != nil {
 			m.toast = "opener failed: " + msg.err.Error()
 		} else if msg.label != "" && !strings.HasPrefix(msg.label, "xdg-open") {
@@ -366,9 +414,79 @@ func (m *Model) handleNormalKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleCasesKey(k, s)
 	case viewCaseDetail:
 		return m.handleHistoryKey(k, s)
+	case viewAttachment:
+		return m.handleAttKey(k, s)
+	case viewDashboards:
+		return m.handleDashKey(k, s)
 	default: // settings
 		return m.handleSettingsKey(k, s)
 	}
+}
+
+// handleAttKey drives the inline attachment viewer (4.1): scroll, [e]
+// the $EDITOR round-trip, [O] the web link, [x] the exec ladder.
+func (m *Model) handleAttKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
+	v := m.att
+	if v == nil {
+		return m, m.back()
+	}
+	h := maxInt(m.height-8, 2)
+	switch s {
+	case "esc", "q":
+		return m, m.back() // back() returns to v.from, then clears
+	case "e":
+		return m, m.startAttEdit()
+	case "x":
+		if len(v.raw) == 0 {
+			return m, m.openAttachmentCmd(v.runID, v.att)
+		}
+		// re-download through the temp-file ladder (the viewer keeps raw
+		// in memory only)
+		return m, m.openAttachmentCmd(v.runID, v.att)
+	}
+	if mv := resolveMove(s); mv != moveNone {
+		v.scroll = applyMove(v.scroll, maxInt(len(v.lines)-h, 0), h, mv)
+		if v.scroll < 0 {
+			v.scroll = 0
+		}
+	}
+	return m, nil
+}
+
+// handleDashKey drives the read-only dashboards screen (4.4): the board
+// list moves, [↵] opens a board's widgets, [O] the web builder.
+func (m *Model) handleDashKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
+	d := m.dash
+	if d == nil {
+		return m, m.back()
+	}
+	switch s {
+	case "esc", "q":
+		if d.openID != "" {
+			d.openID = "" // board closes first (one step out)
+			return m, nil
+		}
+		m.dash = nil
+		return m, m.back()
+	case "r":
+		d.loaded = false
+		m.loading = true
+		return m, m.fetchDashListCmd()
+	case "enter", "l", "right":
+		if d.cursor >= 0 && d.cursor < len(d.boards) {
+			b := d.boards[d.cursor]
+			d.openID = b.ID
+			d.widgets = nil
+			d.dataErr = ""
+			m.loading = true
+			return m, m.fetchDashDataCmd(b)
+		}
+		return m, nil
+	}
+	if mv := resolveMove(s); mv != moveNone {
+		d.cursor = applyMove(d.cursor, len(d.boards), 6, mv)
+	}
+	return m, nil
 }
 
 // handleSettingsKey drives the settings screen: sections move on the
@@ -785,7 +903,7 @@ func (m *Model) handleSideKey(s string) (tea.Model, tea.Cmd) {
 	case "o":
 		if r != nil && r.tree != nil {
 			if att := r.tree.selectedAttachment(); att != nil {
-				return m, m.openAttachmentCmd(r.runID, *att)
+				return m, m.openAttViewer(r.runID, *att)
 			}
 		}
 		return m, nil
@@ -794,7 +912,7 @@ func (m *Model) handleSideKey(s string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if att := r.tree.selectedAttachment(); att != nil {
-			return m, m.openAttachmentCmd(r.runID, *att)
+			return m, m.openAttViewer(r.runID, *att)
 		}
 		r.tree.toggle()
 		r.ensureVisible(m.sideTreeHeight())
@@ -957,7 +1075,7 @@ func (m *Model) handleResultKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if att := r.tree.selectedAttachment(); att != nil {
-			return m, m.openAttachmentCmd(r.runID, *att)
+			return m, m.openAttViewer(r.runID, *att)
 		}
 		if s == "o" {
 			return m, nil
@@ -1295,7 +1413,7 @@ func (m *Model) click(x, y int) (tea.Model, tea.Cmd) {
 		r.tree.cursor = idx
 		if was == idx {
 			if att := r.tree.selectedAttachment(); att != nil {
-				return m, m.openAttachmentCmd(r.runID, *att)
+				return m, m.openAttViewer(r.runID, *att)
 			}
 			r.tree.toggle()
 			r.ensureVisible(m.sideTreeHeight())
@@ -1314,7 +1432,7 @@ func (m *Model) click(x, y int) (tea.Model, tea.Cmd) {
 		m.result.tree.cursor = idx
 		if was == idx {
 			if att := m.result.tree.selectedAttachment(); att != nil {
-				return m, m.openAttachmentCmd(m.result.runID, *att)
+				return m, m.openAttViewer(m.result.runID, *att)
 			}
 			m.result.tree.toggle()
 			m.result.ensureVisible(m.resultPaneHeight())
