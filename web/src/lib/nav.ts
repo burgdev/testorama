@@ -49,5 +49,8 @@ export const NAV_ITEMS: NavItem[] = [
   { name: 'testruns', label: 'Test runs', icon: 'play' },
   { name: 'cases', label: 'Test cases', icon: 'layers' },
   { name: 'defects', label: 'Defects', icon: 'shield' },
+  // storage analytics (add-storage-analytics-retention): org-plane,
+  // admin-scoped (the view degrades to a guidance state on 403)
+  { name: 'storage', label: 'Storage', icon: 'database', global: true },
 ]
 

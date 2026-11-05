@@ -1,8 +1,9 @@
 /**
- * Items 4+5 spec: label badges in history (only picked kinds, only labels
- * present on the entry, user-scoped selection via the /me/prefs seam) and
- * the collapsible main navbar (mini view = logo + icons, per-user
- * nav_collapsed pref, keyboard-accessible toggle).
+ * Items 4+5 spec: the collapsible main navbar (mini view = logo + icons,
+ * per-user nav_collapsed pref, keyboard-accessible toggle). The v2
+ * LabelBadges block is retired with the component — report-v3 task 2.2
+ * replaced it with the history tab's union picker (HistoryKeyPicker +
+ * the history_columns pref, covered in composedResultDetail.spec.ts).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -27,7 +28,6 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
-const LabelBadges = (await import('@/components/report/LabelBadges.vue')).default
 const App = (await import('@/App.vue')).default
 
 beforeEach(() => {
@@ -48,46 +48,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   document.body.innerHTML = ''
-})
-
-describe('LabelBadges (item 4)', () => {
-  async function mountBadges(labels?: { name: string; value: string }[]) {
-    const w = mount(LabelBadges, { props: { labels, project: 'demo' }, attachTo: document.body })
-    await flushPromises()
-    await flushPromises() // pref load resolves async
-    return w
-  }
-
-  it('renders only the PICKED kinds, only when present on the entry', async () => {
-    const w = await mountBadges([
-      { name: 'platform', value: 'Elara900' },
-      { name: 'tag', value: 'smoke' }, // present but NOT picked
-    ])
-    expect(w.find('[data-testid="label-badge-platform"]').text()).toBe('(platform|Elara900)')
-    expect(w.find('[data-testid="label-badge-tag"]').exists()).toBe(false)
-    w.unmount()
-  })
-
-  it('an entry without labels renders only the picker (badges absent by design)', async () => {
-    const w = await mountBadges(undefined)
-    expect(w.findAll('.badge')).toHaveLength(0)
-    expect(w.find('[data-testid="badge-picker-toggle"]').exists()).toBe(true)
-    w.unmount()
-  })
-
-  it('the picker lists non-hidden registry kinds and commits the user-scoped pref', async () => {
-    const w = await mountBadges(undefined)
-    await w.find('[data-testid="badge-picker-toggle"]').trigger('click')
-    await flushPromises()
-    const rows = w.findAll('.pick-row')
-    expect(rows.length).toBe(2) // hidden kinds never list
-    expect(rows[0].text()).toContain('platform')
-    await rows[1].trigger('click') // pick 'tag'
-    await flushPromises()
-    const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
-    expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { badge_labels: ['platform', 'tag'] } } }))
-    w.unmount()
-  })
 })
 
 describe('the collapsible main navbar (item 5)', () => {

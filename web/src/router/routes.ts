@@ -152,6 +152,9 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/DefectsView.vue'),
   },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
+  // storage analytics (add-storage-analytics-retention): the org-wide
+  // usage view — global like settings (admin-plane read: usage:read).
+  { path: '/storage', name: 'storage', component: () => import('@/views/StorageView.vue') },
   // the login door (M2): bare-route mounted (own centered panel, no
   // sidenav/topbar chrome — the shell renders the embed shell for it)
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { bare: true } },

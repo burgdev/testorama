@@ -60,6 +60,7 @@ import {
   Plug,
   LayoutGrid,
   Rows3,
+  Database,
 } from 'lucide-vue-next'
 
 const REGISTRY: Record<string, Component> = {
@@ -114,6 +115,7 @@ const REGISTRY: Record<string, Component> = {
   plug: Plug,
   grid: LayoutGrid,
   rows: Rows3,
+  database: Database,
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })
