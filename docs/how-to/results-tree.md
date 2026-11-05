@@ -97,7 +97,7 @@ exist.
   Testorama origin.
 - **Every other run** serves the embedded viewer: the synthesized shell
   plus the run's synthesized data files (the same dataset the report
-  dialog consumes).
+  consumes).
 
 The report-status endpoint tells you which:
 

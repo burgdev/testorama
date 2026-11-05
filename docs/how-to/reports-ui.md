@@ -1,81 +1,105 @@
 # Read reports in the UI
 
-Every test run carries a full **Allure Awesome report**, rendered by the
-same viewer Testorama serves standalone — but it opens **in place**, never
-as a separate destination. There is no Reports section in the navigation:
-reports live where the results live, on the test run.
+Selecting a test run opens **the report** directly: a two-panel,
+Allure-grade surface — the results tree on the left, the selected test's
+details on the right. There is no Reports section in the navigation and
+no interstitial step: the report is where a run opens, at
 
-This guide covers the report dialog, the single-test pane, the standalone
-URL, theming, and what works with external (link-mode) reports.
+```
+/projects/{project}/testruns/{id}/report/
+```
 
-## Open a run's report
+Selecting a test puts its id in the URL hash —
+`…/report/#<result-hash>` — so any view of a run is shareable, and the
+hash is exactly what back/forward and history deep-links use.
 
-On a test run's detail page (`Test runs → a run`), press **Open report**:
+This guide covers the report layout, the filters, the run overview page,
+and what works with external (link-mode) reports.
 
-- The report opens in a **near-full-viewport dialog** over the page — your
-  filters, selected row, and scroll position in the runs list are exactly
-  as you left them when you close it (Esc, the ✕ button, or a backdrop
-  click).
-- The toolbar carries a **fullscreen** toggle (the report takes the whole
-  viewport) and **Open standalone** — the canonical
-  `/testruns/{id}/report/` URL in a new tab, same report, shareable.
-- Test runs that point at an **external report** (uploaded with a link
-  instead of results) open that link in a new tab instead — Testorama
-  never proxies or embeds third-party reports.
+## The two-panel layout
 
-## The single-test pane
+**Left panel** — the only header (the run's title, verdict, lifecycle
+and a 3-dot menu with *Open in Allure*, *Full size*, *Open external*
+and *Hide run*), then:
 
-Click any result row in the run's results table: the **right-hand pane
-becomes the report viewer locked to that one test** — its native
-single-test view, with Overview, History, Retries, Attachments and
-Environments exactly as the standalone report renders them. The pane is
-deep-linkable: the URL gains `?r={resultId}`, so a colleague opening your
-link lands on the same test.
+- **Collapsible run-summary sections** — *Test summary* (pass rate +
+  status counters), *Global infos* (the run's properties), *Result*
+  (verdict, finish, rendered links), *Defects* (defects linked to this
+  run's failing cases), *Attachments* (attachments on the failing
+  results).
+- A **search bar** that carries tags *inside* it: plain words match
+  test names, `key:value` tokens (or the tag menu's picks) match the
+  run's labels.
+- **Quick filters** — Retry, Flaky, and a Transition dropdown
+  (New / Fixed / Regressed / Malfunctioned, derived from each case's
+  prior-run outcome).
+- The **status counts row** (Total / Failed / Broken / Passed /
+  Skipped) — click one to filter.
+- **Order** (run order by default) and the **tree** with its
+  hierarchy dropdown (Suites, Behaviors, Packages, Files, or any label
+  key — the project's report-settings default applies).
 
-The pane's toolbar (status, test name, timing) is Testorama chrome around
-the viewer; everything inside it is the report's own rendering. The
-**expand** button opens the same single-test view in the report dialog,
-and the external-link button opens it standalone in a new tab.
+**Right panel** — the selected test's details at full height, with
+prev/next (`←`/`→` work too) and an `n / total` counter top right. With
+nothing selected it shows a big *Select a test* empty state.
 
-On narrow screens the pane opens as a modal dialog instead of a side
-panel.
+The tree opens **level 1** automatically, and when the run has a
+failure it opens down to the first failed or broken result.
 
-### History tab
+## Beyond the two panels
 
-The single-test view's **History** tab lists the case's attempts across
-the project's prior runs (per the run's history policy — see
-[report styles](report-styles.md)). Each entry carries the prior
-attempt's status, duration and a date derived from its `stop` time
-(start+duration fallback, run start fallback for timestamp-less
-results) — the same fields the vendored viewer renders dates from, so an
-entry never shows *Unknown date*. The synthesized mount also serves
-`data/history-trend.json` (the Allure-2 trend-point shape: one point per
-prior run, counters + time window, current run last) for trend consumers
-that fetch it.
+- **Full size** (⤢) opens the details alone in a centered dialog.
+- **Open external** renders one test's details on a chrome-free page —
+  `…/report/external/{resultId}` — made to be sent to someone.
+- **Open in Allure** opens the vendored Allure Awesome report for the
+  same run, served with Testorama's theme tokens: the same run, the
+  upstream rendering.
+- **History deep-links**: every history entry (in a test's History tab,
+  or the dots beside its status) opens the *exact same test* in the
+  target run — the link carries `#<result-hash>`.
+
+## Hiding a run from the report
+
+The 3-dot menu holds **Hide run** (never delete — deletion lives on the
+run overview). Hiding always asks first, then navigates back to the run
+overview; maintainers unhide under `?show=hidden`.
+
+## The run overview
+
+The **Overview** button (top-left of the report) opens the run's
+management page: identity cards (summary, trend, environment,
+executor), the properties strip, and the results table with per-result
+hide, status/flaky filters, search and two-row compare picks. Clicking
+a row opens the report with that test selected.
+
+Test runs that point at an **external report** (uploaded with a link
+instead of results) show a link card instead — Testorama never proxies
+or embeds third-party reports.
 
 ## Metrics inside the report
 
 If the project extracts [metric history](metrics.md), results that
-carry metrics show a **Metric history** card inside their single-test
-view — a sparkline of the case's series with this run highlighted, plus a
-*View series* deep link to the full metrics page. The card is injected
-into the report view without forking it, so it appears in the pane, the
-dialog, and the standalone report alike.
+carry metrics show a **Metric history** card inside their details —
+a sparkline of the case's series with this run highlighted, plus a
+*View series* deep link to the full metrics page.
 
 ## Theming
 
-The report viewer follows Testorama's theme toggle — light and dark — and
-uses the Testorama accent color for links, selection and focus. Status
-colors stay **Allure-true** (failed red, broken orange, passed green) so
-reports read identically to upstream Allure.
+The report follows Testorama's theme toggle — light and dark — and uses
+the Testorama accent for links, selection and focus. Status colors stay
+**Allure-true** (failed red, broken salmon, passed green, skipped gray)
+so reports read identically to upstream Allure.
 
 ## Keyboard and a11y notes
 
-- `Esc` closes the report dialog; focus returns to the button that opened
-  it.
-- The dialog is a proper `role=dialog` with `aria-modal`.
-- The viewer inside the frame is fully keyboard-navigable, as any Allure
-  report is.
+- Tree rows take focus: `↑`/`↓` walk rows, `→`/`←` expand and collapse,
+  `Enter` selects; `←`/`←` on the details pane page through tests
+  (prev/next).
+- Collapsible sections are real buttons with `aria-expanded`; the
+  filter toggles carry `aria-pressed`; dialogs are `role=dialog` with
+  `aria-modal` and `Esc` closes them.
+- Reduced-motion preferences collapse every transition to an instant
+  state change.
 
 ## Serving and caching
 
@@ -118,13 +142,12 @@ max-age=31536000`; synthesized report JSON stays private in both
 positions, and authentication applies to every route either way — the
 flag is a cache-visibility choice, never an access-control one.
 
-## Troubleshooting
+## Old report links
 
-- **"No report available yet"** — the run is still live or has no
-  ingested results; reports are derived views, they render once results
-  exist.
-- **"Failed to load attachment"** inside the viewer — the attachment blob
-  may be pruned (retention) or the serving route rejected the request;
-  check the run's attachment list via the API
-  (`GET /api/v1/projects/{p}/testruns/{l}/results/{r}/attachments`),
-  which flags pruned blobs honestly.
+Report URLs used to live at `/testruns/{id}/report/` (the server's
+report namespace). Those still work: the server keeps serving the
+namespace (the vendored Awesome viewer, its data files, and artifact
+negotiation), and app visits there redirect to the project-scoped
+report URL — bookmarks keep working, `?layout=single#rid` included
+(it maps onto the chrome-free external page). See
+[report styles](report-styles.md) for the namespace's contract.

@@ -13,7 +13,7 @@ each:
 | Path | Serves |
 | --- | --- |
 | `/testruns/{id}/report/` | The **default**: an uploaded report-snapshot artifact when the run carries one (zip download), else the **testorama** style served directly — no redirect |
-| `/testruns/{id}/report/testorama/` | **testorama** — Testorama's composed report view (tree + results list + the tabbed test detail) |
+| `/testruns/{id}/report/testorama/` | **testorama** — the SPA shell; app visits REDIRECT to the project-scoped report (`/projects/{p}/testruns/{id}/report/`, the two-panel surface — old bookmarks keep working) |
 | `/testruns/{id}/report/awesome/` | **awesome** — the vendored Allure Awesome app, always available (an artifact takeover never hides it) |
 | `/testruns/{id}/report/compare-awesome-testorama/` | **compare-awesome-testorama** — dev-only parity page: awesome and testorama side-by-side, same `#rid` (the `compare` segment alone is **reserved** for future comparison features and 404s as an unknown style) |
 | anything else | 404 naming the known styles |
@@ -34,9 +34,13 @@ join as additive route segments without touching the others — one
 
 ## The testorama style's hash semantics
 
-The composed view is deep-route mounted (the server serves the SPA shell
-at the style path; the app router resolves the view). Its URL grammar
-matches Awesome's own:
+The testorama style (and the base path) now boots the app shell and
+redirects onto **the report** — the two-panel surface at
+`/projects/{p}/testruns/{id}/report/` (see [reports in the
+UI](reports-ui.md)). The redirect preserves the `#rid` selection and
+maps the old `?layout=single#rid` onto the chrome-free external page
+(`…/report/external/{rid}`). The report's own URL grammar matches
+Awesome's:
 
 - **no hash** — the full report: tree sidebar (group by suites /
   behaviors / packages / any label key), the selected group's results
@@ -47,13 +51,13 @@ matches Awesome's own:
 - **`#rid`** — the full report WITH that test selected. The rid resolves
   through the loaded list when possible, else a one-row `id==` fetch
   (deep links work beyond the first page).
-- **`?layout=single#rid`** — detail-only: the same composed detail
-  component, standalone at full width.
+- **`#rid` on the report route** — that test selected, in the right
+  panel.
 
 Selecting a test updates the hash via `replaceState` — deep-linkable
-without history spam. The same view renders in the report dialog (full
-layout, or single layout when expanded from a result pane): one
-implementation, three mounts — pane, dialog, standalone URL.
+without history spam. One detail implementation (the composed test
+detail) renders in every mount: the report's right panel, the full-size
+dialog, and the external page.
 
 The detail's tabs:
 
