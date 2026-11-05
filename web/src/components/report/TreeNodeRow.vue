@@ -53,6 +53,15 @@ const props = defineProps<{
    *  log-proportionally against the whole run (add-grouping-settings
    *  deep-dive; threaded through the recursion verbatim). */
   runTotal?: number
+  /** report-v3 item 8 (flat view): the row's SMALL SUBTITLE — the full
+   *  test ID/name under the label. Flat rows only; tree rows pass none
+   *  (their hierarchy carries the path). */
+  subtitle?: string
+  /** report-v3 item 8: the CASE's retry count — the flat list collapses
+   *  a retried case to its LAST attempt; the badge (awesome's verified
+   *  tree-leaf-retries anatomy: lineArrowsRefreshCcw1 + the count,
+   *  muted) says how many attempts came before it. */
+  retries?: number
 }>()
 
 const emit = defineEmits<{
@@ -207,7 +216,10 @@ function leafOrder(child: TreeNode): number | undefined {
     <!-- markers: LEAVES only (Allure's exact anatomy) — ⟳ flaky
          (retries disagreed, broken-tinted) and ⟳ retry (of an earlier
          attempt, muted); NEW stays run-level (no per-result flag ships
-         on the wire) -->
+         on the wire). ITEM 8: a flat row that already carries the CASE
+         retry-count badge suppresses the attempt marker — the badge
+         tells the whole story (awesome's per-case rows show only the
+         badge; the doubled icon was a vision-critic finding) -->
     <span
       v-if="isLeaf && node.result?.flaky"
       class="leaf-marker flaky"
@@ -219,7 +231,7 @@ function leafOrder(child: TreeNode): number | undefined {
       />
     </span>
     <span
-      v-else-if="isLeaf && node.result?.retryOf"
+      v-else-if="isLeaf && node.result?.retryOf && !(retries && retries > 0)"
       class="leaf-marker retry"
       title="Retry of an earlier result"
     >
@@ -229,14 +241,39 @@ function leafOrder(child: TreeNode): number | undefined {
       />
     </span>
 
-    <!-- label -->
-    <span
-      class="label tnode-name"
-      :title="node.name"
-    >{{ node.name }}</span>
+    <!-- label (+ the flat view's full-ID subtitle, item 8: small, muted,
+         truncated — the whole string rides the title) -->
+    <span class="trow-main">
+      <span
+        class="label tnode-name"
+        :title="node.name"
+      >{{ node.name }}</span>
+      <span
+        v-if="subtitle"
+        class="trow-sub tor-mono"
+        :title="subtitle"
+      >{{ subtitle }}</span>
+    </span>
 
     <!-- flex spacer -->
     <span class="flex-spacer" />
+
+    <!-- ITEM 8 (flat rows): the case's RETRY COUNT — awesome's
+         tree-leaf-retries anatomy (vendored bundle, verified):
+         [refresh icon + count], muted, in the info cluster before the
+         duration; tooltip "N retries" -->
+    <span
+      v-if="isLeaf && retries && retries > 0"
+      class="retry-count"
+      :title="`${retries} retries`"
+      data-testid="tree-leaf-retries"
+    >
+      <PreactIsland
+        :comp="SvgIcon"
+        :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+      />
+      <span class="tor-nums">{{ retries }}</span>
+    </span>
 
     <!-- the status bar: BRANCH rows only — Allure's own TreeStatusBar
          (segmented, proportional, their exact anatomy — the parity
@@ -383,6 +420,13 @@ function leafOrder(child: TreeNode): number | undefined {
 }
 
 /* label: truncate with tooltip */
+.trow-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 0 1 auto;
+  justify-content: center;
+}
 .label {
   font-size: var(--tor-text-sm);
   color: var(--color-text-primary);
@@ -390,7 +434,32 @@ function leafOrder(child: TreeNode): number | undefined {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  flex: 0 1 auto;
+}
+/* the flat row's full-ID subtitle (item 8): one quiet line, never
+ * wraps, never competes with the label */
+.trow-sub {
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* the retry count badge (item 8 — awesome's tree-item-retries: flex,
+ * gap 4px, muted icon, plain count text; sizes are ours per tokens) */
+.retry-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: 6px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+.retry-count :deep(svg) {
+  display: inline-flex;
 }
 
 /* spacer */

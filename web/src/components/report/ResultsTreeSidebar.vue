@@ -24,6 +24,16 @@
  *                     (level 1 open + auto-open down to the first
  *                     failed/broken leaf) — the proposal's expansion law
  *
+ * report-v3 item 7 (LIVE ORDERING): the `order` prop carries the
+ * report's active sort key; leaves re-sort LIVE when it changes — the
+ * one-shot fetch-time sort (the v2 bug: a sort change needed a parent
+ * close/open to show) is gone. Sorting stays client-side per level
+ * (name/duration/start are all on the leaf data), groups keep their
+ * server slots, and 'start:asc' keeps orderLeavesByStart verbatim
+ * (byte-identical orderedLatest semantics — the demo #20 pin). The
+ * exposed refresh() re-reads the tree (SSE true-up while a run streams
+ * live) preserving open branches AND the selection highlight.
+ *
  * Parity law (allure-parity SKILL): Awesome's tree builder SKIPS
  * absent/unknown parent levels — never a synthesized "Unknown" node.
  * Since add-grouping-settings the SERVER enforces the same law
@@ -92,6 +102,10 @@ const props = defineProps<{
    *  'level-1' = every root group opens; 'first-failure' = level 1
    *  open + auto-opens down to the first failed/broken result. */
   initialExpansion?: 'none' | 'level-1' | 'first-failure'
+  /** ITEM 7 (report-v3): the active SORT KEY (the report's order-by,
+   *  e.g. 'start:asc' | 'name:desc'). Loaded levels re-sort in place
+   *  when it changes — no refetch, no parent close/open. */
+  order?: string
 }>()
 
 const emit = defineEmits<{
@@ -290,16 +304,57 @@ async function fetchLevel(node: string, limit = TREE_PAGE): Promise<TreeResult> 
   return env.data
 }
 
+/** ITEM 7 (report-v3): the leaf comparator for a non-default order
+ *  key — null means "start:asc semantics" (orderLeavesByStart keeps
+ *  that byte-identical to the synthesizer's orderedLatest; the tie
+ *  mirrors it per key). Groups never move: only leaves re-slot. */
+function leafComparator(order: string): ((a: TreeNode, b: TreeNode) => number) | null {
+  switch (order) {
+    case 'start:desc':
+      return (a, b) =>
+        (b.result?.startMs ?? 0) - (a.result?.startMs ?? 0) || (b.result?.stopMs ?? 0) - (a.result?.stopMs ?? 0)
+    case 'name:asc':
+      return (a, b) => a.name.localeCompare(b.name)
+    case 'name:desc':
+      return (a, b) => b.name.localeCompare(a.name)
+    case 'duration:desc':
+      return (a, b) =>
+        (b.result?.duration ?? 0) - (a.result?.duration ?? 0) || (a.result?.startMs ?? 0) - (b.result?.startMs ?? 0)
+    case 'duration:asc':
+      return (a, b) =>
+        (a.result?.duration ?? 0) - (b.result?.duration ?? 0) || (a.result?.startMs ?? 0) - (b.result?.startMs ?? 0)
+    default:
+      return null // 'start:asc' (and unknown keys): the lib's semantics
+  }
+}
+
+/** order one level's children under the ACTIVE sort key: leaves sort,
+ *  groups keep their server slots (splice-back, like orderLeavesByStart) */
+function sortLevelChildren(children: TreeNode[]): TreeNode[] {
+  const cmp = leafComparator(props.order ?? 'start:asc')
+  if (!cmp) return orderLeavesByStart(children)
+  const leaves = children.filter((c) => c.type === 'result')
+  if (leaves.length < 2) return children
+  const sorted = [...leaves].sort(cmp)
+  const out = [...children]
+  let i = 0
+  for (let k = 0; k < out.length; k++) {
+    if (out[k]!.type === 'result') out[k] = sorted[i++]!
+  }
+  return out
+}
+
 /** land one level's children + its cap state ('' = the root); every
  *  GROUP child records its parent in the ancestor chain, every LEAF
  *  records its immediate parent BY RESULT ID (fix-round item 4: a
  *  leaf's path is its parent GROUP's path — keying parentOf by that
  *  path overwrote the group's own ancestor entry and stopped the
  *  ancestor walk at the immediate parent; sibling leaves also shared
- *  :key=path). Leaves arrive in ingest-seq order — orderLeavesByStart
- *  re-derives EXECUTION order (the sort-bug fix) before they land. */
+ *  :key=path). Leaves arrive in ingest-seq order — the active sort key
+ *  (start by default: EXECUTION order, the sort-bug fix) re-slots them
+ *  before they land. */
 function setLevel(node: string, res: TreeResult, limit: number, parentNode?: TreeNode) {
-  const children = orderLeavesByStart(res.children)
+  const children = sortLevelChildren(res.children)
   if (node === '') root.value = children
   else childrenOf.set(node, children)
   if (parentNode) {
@@ -335,9 +390,15 @@ async function applyInitialExpansion(mode: 'none' | 'level-1' | 'first-failure')
   }
 }
 
-/** expand without toggling state (initial expansion + preservation) */
+/** expand without toggling state (initial expansion + preservation).
+ *  FLAT guard: the grouping may restore to 'flat' WHILE an initial
+ *  expansion is mid-flight (the durable remember-last landing after the
+ *  boot fetch) — the in-flight level fetches would then go out with
+ *  group_by=flat&node=… and 404 (there is no tree under flat mode);
+ *  the journey zero-failed-fetch guard caught exactly this race. */
 async function quietExpand(node: TreeNode) {
   if (expanded.value.has(node.path)) return
+  if (isFlatMode.value) return // stale caller: flat mode has no levels
   if (!childrenOf.has(node.path)) {
     try {
       const res = await fetchLevel(node.path, TREE_PAGE)
@@ -355,6 +416,10 @@ async function load() {
   // boot pending (project unresolved): the tree URL is project-scoped —
   // skip; the watcher below re-fires when boot lands.
   if (!props.project) return
+  // FLAT guard (quietExpand's race, from the other side): the filter
+  // watcher and refresh() may call in while the grouping is 'flat' —
+  // there is no tree to fetch there, and group_by=flat would 404
+  if (isFlatMode.value) return
   const mySeq = ++seq
   // preserve the user's opened paths across filter moves: the open set
   // is refetched after the new root lands (a filter change must not
@@ -578,6 +643,51 @@ watch(
   () => props.filter,
   () => void load(),
 )
+
+/** ITEM 7 (report-v3): a sort-key change re-sorts EVERY loaded level in
+ *  place — the v2 behavior needed a parent close/open (the level's
+ *  children were cached in fetch-time order); now the visible tree
+ *  re-orders live, open branches and selection untouched. */
+watch(
+  () => props.order,
+  () => {
+    root.value = sortLevelChildren(root.value)
+    for (const [path, kids] of [...childrenOf]) {
+      childrenOf.set(path, sortLevelChildren(kids))
+    }
+  },
+)
+
+/** the ancestor chain of a result leaf (shared by select() and the
+ *  post-refresh selection restore) — best effort: walks leafParentOf
+ * (by result id) then parentOf (by group path), the honest sources. */
+function ancestorChainOf(resultId: string): Set<string> {
+  const chain = new Set<string>()
+  let cur: TreeNode | undefined = leafParentOf.get(resultId)
+  let guard = 0
+  while (cur && cur.path && guard++ < 24) {
+    chain.add(cur.path)
+    cur = parentOf.get(cur.path)
+  }
+  return chain
+}
+
+/** SSE true-up (report-v3 item 7): re-read the tree (new results + new
+ *  counters) while KEEPING the user's open branches (load's keepOpen)
+ * and the selection highlight — a stream refresh must never yank the
+ * row the reader is on. No select emit: the host's selection (the
+ * route hash) is unchanged. */
+async function refresh() {
+  if (effectiveGroupBy.value === 'flat') return // no tree to refresh
+  const keepId = selectedResultId.value
+  await load()
+  if (keepId) {
+    selectedResultId.value = keepId
+    selectedAncestors.value = ancestorChainOf(keepId)
+  }
+}
+
+defineExpose({ refresh })
 
 /** custom-label TYPING: ~300ms trailing debounce — one fetch per pause,
  *  not per keystroke (review F7). A committed custom label is the last
