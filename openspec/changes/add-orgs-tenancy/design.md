@@ -80,6 +80,28 @@
 - **Login without enumeration**: the login form never discloses whether
   an email belongs to an org; OIDC start URLs accept an org hint but
   respond uniformly on failure. Rate-limited per IP + per org.
+- **URLs & org resolution (user question: "space and groups should be
+  in the url? orgs maybe or as subdomain? Can we support both? Org is
+  a hard separation, subdomain would work")**: BOTH, with subdomain
+  canonical for SaaS. Resolution order: **Host → path → single-org
+  stamp**. (1) SUBDOMAIN: {org-slug}.testorama.io — wildcard DNS +
+  wildcard TLS; the org resolver reads Host first. Cookie law: the
+  session cookie is scoped to the resolving HOST — per-org subdomains
+  give free cookie isolation (a session never leaks across orgs —
+  the hard separation, made structural). Enterprise custom domains
+  ride the same mechanism (Host → org map, saas-root plane). Org slug
+  renames change the host: the root plane keeps a redirect table
+  (old host → new host, 301). (2) PATH: /o/{org-slug}/... prefix —
+  supported everywhere (self-host behind one host, dev, proxies,
+  no-wildcard-DNS installs); cookies scoped by Path prefix. Routes
+  stay org-free internally (/projects/...); an optional-prefix
+  middleware mounts the /o/{org} group — no per-route churn.
+  (3) SINGLE-ORG (self-host): neither appears — the no-op stamp.
+  SPACES in URLs: only when disambiguating — canonical /projects/
+  {slug} when unique in the org (auto-redirect once unique);
+  /spaces/{spaceSlug}/projects/{slug} for ambiguous landings; deep
+  links id-stable regardless. GROUPS: never URL-navigable (org-
+  internal permission containers; admin UI only).
 - **Settings tiers**: the KV settings plane's global scope becomes the
   org scope (explicit-beats-inherited law unchanged). Config-file
   settings that become DB-backed per org: OIDC (issuer/client), SMTP
