@@ -1,38 +1,50 @@
 <script setup lang="ts">
 /**
- * Settings — the GitHub/GitLab-model IA (add-settings-ux P2): a LEFT
- * settings navbar with section headings, grouped by PLANE (the list is
- * data: global > space > project > user — a future space
- * group slots into PLANES without redesign), and one section pane at a
- * time (?section= deep-links; the old ?tab= redirects).
+ * Settings — the scope + topic IA (add-settings-inheritance-ux W1,
+ * replacing the plane-grouped nav): a SCOPE selector (Global / a Space
+ * / a Project, all in the URL) and ONE topic list that stays identical
+ * at every scope — topics stop moving when you change plane. "My
+ * account" (preferences, tokens, sessions, notifications) splits out:
+ * it is yours alone and never scope-dependent. Placeholders are gone
+ * (every nav entry is a live surface); topics without a surface at the
+ * current scope render the ONE consistent empty state
+ * (ScopeEmptyState), which teaches where the surface lives and can
+ * switch you there.
  *
- * Designed for growth: headings ship now (Notifications, Gates, Members,
- * Danger zone) as honest placeholders — every section that HAS a surface
- * is live; placeholders name their milestone and link nothing.
+ * URL: ?scope=global|space|project + ?space=/?project= + ?section=.
+ * Legacy: ?tab= (project|user|admin) and the old section keys
+ * (runtime, integrations, members, gates, danger) redirect on mount.
+ *
+ * The inheritance seam: global → space → project (explicit beats
+ * inherited at every level). Inheritable rows state their source and
+ * effective value through InheritableSetting; this view only picks
+ * WHICH plane a pane edits.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
 import { useProjectsStore } from '@/stores/projects'
 import { useTheme } from '@/composables/useTheme'
-import TorIcon from '@/components/TorIcon.vue'
+import ScopeEmptyState from '@/components/settings/ScopeEmptyState.vue'
 
-// section components (the M1 surfaces, re-mounted by section)
-import ProjectDefaults from '@/components/settings/ProjectDefaults.vue'
+// section components (re-mounted by section + scope target)
 import ReportDefaultsForm from '@/components/settings/ReportDefaultsForm.vue'
 import MetricsSettingsForm from '@/components/settings/MetricsSettingsForm.vue'
 import LabelKindRegistry from '@/components/settings/LabelKindRegistry.vue'
 import FilterGroupsEditor from '@/components/settings/FilterGroupsEditor.vue'
 import RequirementsSourcesSection from '@/components/settings/RequirementsSourcesSection.vue'
+import GlobalRequirementsSources from '@/components/settings/GlobalRequirementsSources.vue'
 import UserPlane from '@/components/settings/UserPlane.vue'
 import MyTokens from '@/components/settings/MyTokens.vue'
+import MySessions from '@/components/settings/MySessions.vue'
 import GlobalSettingsSection from '@/components/settings/GlobalSettingsSection.vue'
 import TemplateVarsEditor from '@/components/settings/TemplateVarsEditor.vue'
 import NotificationsSection from '@/components/settings/NotificationsSection.vue'
 import ExportImportCard from '@/components/settings/ExportImportCard.vue'
 import SpacesSection from '@/components/settings/SpacesSection.vue'
+import type { SpaceRecord } from '@/api/types'
 
 // widen the generated literals (string, not '' / 'dev'): the committed
 // buildInfo default is the falsy literal '' and the truthy branch would
@@ -40,91 +52,189 @@ import SpacesSection from '@/components/settings/SpacesSection.vue'
 const buildSha: string = BUILD_SHA
 const buildTs: string = BUILD_TS
 
-/** the plane list (add-spaces design guard) — drives the nav groups.
- *  Space slots between user and global (resolution: global > space >
- *  project > user — space fills the gap between deployment defaults and
- *  per-project overrides). */
-const PLANES = ['project', 'user', 'space', 'global'] as const
-type Plane = (typeof PLANES)[number]
+type ScopeKind = 'global' | 'space' | 'project'
 
 interface SectionDef {
   key: string
   label: string
-  plane: Plane
-  /** placeholder sections name their milestone; no dead links */
-  soon?: string
 }
 
-const SECTIONS: SectionDef[] = [
-  { key: 'general', label: 'General', plane: 'project' },
-  { key: 'labels', label: 'Labels and properties', plane: 'project' },
-  { key: 'filters', label: 'Filters', plane: 'project' },
-  { key: 'requirements', label: 'Requirements', plane: 'project' },
-  { key: 'preferences', label: 'My preferences', plane: 'user' },
-  { key: 'tokens', label: 'My tokens', plane: 'user' },
-  { key: 'spaces', label: 'Spaces', plane: 'space' },
-  { key: 'runtime', label: 'Runtime settings', plane: 'global' },
-  { key: 'integrations', label: 'Integrations', plane: 'global' },
-  { key: 'members', label: 'Members', plane: 'global', soon: 'users & groups land with the admin milestone' },
-  { key: 'notifications', label: 'Notifications', plane: 'global' },
-  { key: 'gates', label: 'Gates', plane: 'global', soon: 'resolution-policy gates are server-side today; the editor lands with its milestone' },
-  { key: 'danger', label: 'Danger zone', plane: 'global', soon: 'nothing on this server is destructively deletable yet: no API to house here' },
+/** the topic list — IDENTICAL at every scope (the audit's P1 fix:
+ *  navigation sorted by plane forced a plane hunt before every task) */
+const TOPICS: SectionDef[] = [
+  { key: 'general', label: 'General' },
+  { key: 'labels', label: 'Labels and properties' },
+  { key: 'filters', label: 'Filters' },
+  { key: 'requirements', label: 'Requirements' },
+  { key: 'variables', label: 'Variables' },
+  { key: 'spaces', label: 'Spaces' },
 ]
 
-const PLANE_LABEL: Record<Plane, string> = { project: 'Project', user: 'User', space: 'Space', global: 'Global' }
+/** My account: personal surfaces, never scope-dependent (P4: the
+ *  Notifications subscriptions belong HERE, not under a global plane) */
+const MY_ACCOUNT: SectionDef[] = [
+  { key: 'preferences', label: 'Preferences' },
+  { key: 'tokens', label: 'Tokens' },
+  { key: 'sessions', label: 'Sessions' },
+  { key: 'notifications', label: 'Notifications' },
+]
+
+const ALL_SECTIONS = [...TOPICS, ...MY_ACCOUNT]
+const sectionKeys = new Set(ALL_SECTIONS.map((s) => s.key))
+
+/** legacy ?tab= plane links → section */
+const TAB_SECTION: Record<string, string> = {
+  project: 'general',
+  user: 'preferences',
+  admin: 'general',
+}
+/** retired section keys → their home (placeholders removed, Integrations
+ *  renamed Variables, Runtime folded into General at global scope) */
+const SECTION_REMAP: Record<string, string> = {
+  runtime: 'general',
+  integrations: 'variables',
+  members: 'general',
+  gates: 'general',
+  danger: 'general',
+}
 
 const route = useRoute()
 const router = useRouter()
 const { mode, set } = useTheme()
 const projects = useProjectsStore()
 
-const sectionKeys = new Set(SECTIONS.map((s) => s.key))
+// ── scope state (derived from the URL: back/forward stays honest) ────
 
-/** old ?tab= plane links map to a representative section (compat) */
-const TAB_FALLBACK: Record<string, string> = {
-  project: 'general',
-  user: 'preferences',
-  admin: 'runtime',
-}
-
-function initialSection(): string {
-  const q = route.query
-  if (typeof q.section === 'string' && sectionKeys.has(q.section)) return q.section
-  if (typeof q.tab === 'string' && TAB_FALLBACK[q.tab]) return TAB_FALLBACK[q.tab]
-  return 'general'
-}
-
-const section = ref(initialSection())
-const active = computed(() => SECTIONS.find((s) => s.key === section.value) ?? SECTIONS[0])
-const activePlane = computed(() => active.value.plane)
-
-watch(section, (s) => {
-  const q: Record<string, string> = {}
-  for (const [k, v] of Object.entries(route.query)) {
-    if (v !== undefined && v !== '' && k !== 'section' && k !== 'tab') q[k] = String(v)
-  }
-  q.section = s
-  router.replace({ query: q })
+const scopeKind = computed<ScopeKind>(() => {
+  const s = route.query.scope
+  if (s === 'global' || s === 'space') return s
+  // legacy ?tab=admin renders global instantly (the URL redirect follows)
+  if (route.query.tab === 'admin') return 'global'
+  return 'project'
 })
 
-const projectParam = computed(() => (route.query.project as string) || '')
-const initialProject = computed(() => projectParam.value || projects.items[0]?.id || '')
-
+const spaces = ref<SpaceRecord[]>([])
 const version = ref('')
 
 onMounted(async () => {
   projects.load()
+  // the space picker list: admin-scoped today (P9: the read moves to
+  // project-read with the /resolved API); a refusal degrades the Space
+  // scope to its guidance state, never an error wall
+  try {
+    const res = await api<{ data?: SpaceRecord[] }>('/api/v1/admin/spaces')
+    spaces.value = res.data ?? []
+  } catch {
+    spaces.value = []
+  }
   try {
     const st = await api<{ data?: { version?: string } }>('/api/v1/status')
     version.value = st.data?.version ?? ''
   } catch {
     /* status needs admin scope; hide silently */
   }
+  normalizeLegacyQuery()
 })
 
+/** one-time redirect of legacy links (?tab=, retired ?section= keys) */
+function normalizeLegacyQuery() {
+  const q = route.query
+  const tab = typeof q.tab === 'string' ? q.tab : ''
+  const rawSection = typeof q.section === 'string' ? q.section : ''
+  const rawScope = typeof q.scope === 'string' ? q.scope : ''
+  const validScope = ['global', 'space', 'project'].includes(rawScope) ? rawScope : ''
+  let scope = validScope
+  if (tab === 'admin') scope = 'global'
+  let section = SECTION_REMAP[rawSection] ?? rawSection
+  if (tab && TAB_SECTION[tab]) section = TAB_SECTION[tab]
+  if (!sectionKeys.has(section)) section = ''
+  const needsRedirect =
+    Boolean(tab) ||
+    (section !== '' && section !== rawSection) ||
+    (scope !== rawScope) // covers the tab=admin scope hop and junk scopes
+  if (!needsRedirect) return
+  const next: Record<string, string> = {}
+  for (const [k, v] of Object.entries(q)) {
+    if (v === undefined || v === '' || ['tab', 'section', 'scope'].includes(k)) continue
+    next[k] = String(v)
+  }
+  if (scope) next.scope = scope
+  if (section) next.section = section
+  router.replace({ query: next })
+}
+
+const projectId = computed(() => {
+  const p = route.query.project
+  if (typeof p === 'string' && p) return p
+  return projects.items[0]?.id ?? ''
+})
+
+const spaceId = computed(() => {
+  const s = route.query.space
+  if (typeof s === 'string' && s) return s
+  return spaces.value[0]?.id ?? ''
+})
+
+const section = computed<string>(() => {
+  const raw = typeof route.query.section === 'string' ? route.query.section : ''
+  const s = SECTION_REMAP[raw] ?? raw
+  if (sectionKeys.has(s)) return s
+  // legacy ?tab= links render their home section instantly
+  const tab = typeof route.query.tab === 'string' ? route.query.tab : ''
+  const viaTab = tab ? TAB_SECTION[tab] : ''
+  if (viaTab && sectionKeys.has(viaTab)) return viaTab
+  return 'general'
+})
+
+/** the topic-group caption: the current scope in one glance */
+const scopeCaption = computed(() => {
+  if (scopeKind.value === 'global') return 'Global'
+  if (scopeKind.value === 'space') {
+    const sp = spaces.value.find((x) => x.id === spaceId.value)
+    return sp ? `Space · ${sp.name}` : 'Space'
+  }
+  const p = projects.items.find((x) => x.id === projectId.value)
+  return p ? `Project · ${p.name || p.id}` : 'Project'
+})
+
+// ── URL writers (nav clicks; the derived state above follows) ────────
+
+function baseQuery(): Record<string, string> {
+  const q: Record<string, string> = { section: section.value }
+  if (scopeKind.value === 'space' && spaceId.value) {
+    q.scope = 'space'
+    q.space = spaceId.value
+  } else if (scopeKind.value === 'global') {
+    q.scope = 'global'
+  } else {
+    q.scope = 'project'
+  }
+  if (scopeKind.value === 'project' && projectId.value) q.project = projectId.value
+  return q
+}
+
+function goSection(key: string) {
+  router.replace({ query: { ...baseQuery(), section: key } })
+}
+
+function goScope(kind: ScopeKind, id?: string) {
+  const q: Record<string, string> = { section: section.value, scope: kind }
+  if (kind === 'space' && id) q.space = id
+  if (kind === 'project' && id) q.project = id
+  router.replace({ query: q })
+}
+
 function switchProject(id: string | null) {
-  if (!id) return
-  router.replace({ query: { ...route.query, project: id } })
+  if (id) goScope('project', id)
+}
+
+function switchSpace(id: string | null) {
+  if (id) goScope('space', id)
+}
+
+/** ScopeEmptyState actions land here: one router write, the section kept */
+function onEmptyNavigate(query: Record<string, string>) {
+  router.replace({ query: { section: section.value, ...query } })
 }
 </script>
 
@@ -135,179 +245,255 @@ function switchProject(id: string | null) {
         Settings
       </h1>
       <p class="sub">
-        Planes resolve global → space → project → user; every control
-        states its plane.
+        Scopes stack global → space → project; explicit beats inherited.
+        Topics stay in place at every scope. My account is yours alone.
       </p>
     </header>
 
+    <!-- the SCOPE SWITCHER: what these settings apply to -->
+    <div
+      class="scoperow"
+      role="radiogroup"
+      aria-label="Settings scope"
+    >
+      <button
+        type="button"
+        role="radio"
+        class="scopebtn"
+        :class="{ on: scopeKind === 'global' }"
+        :aria-checked="scopeKind === 'global'"
+        data-testid="settings-scope-global"
+        @click="goScope('global')"
+      >
+        Global
+      </button>
+      <button
+        type="button"
+        role="radio"
+        class="scopebtn"
+        :class="{ on: scopeKind === 'space' }"
+        :aria-checked="scopeKind === 'space'"
+        data-testid="settings-scope-space"
+        @click="goScope('space', spaceId || undefined)"
+      >
+        Space
+      </button>
+      <button
+        type="button"
+        role="radio"
+        class="scopebtn"
+        :class="{ on: scopeKind === 'project' }"
+        :aria-checked="scopeKind === 'project'"
+        data-testid="settings-scope-project"
+        @click="goScope('project', projectId || undefined)"
+      >
+        Project
+      </button>
+
+      <NSelect
+        v-if="scopeKind === 'space'"
+        :value="spaceId || null"
+        :options="spaces.map((s) => ({ label: s.name, value: s.id }))"
+        :disabled="!spaces.length"
+        placeholder="No spaces visible"
+        data-testid="settings-space-select"
+        style="width: 220px"
+        aria-label="Space"
+        @update:value="switchSpace"
+      />
+      <NSelect
+        v-if="scopeKind === 'project'"
+        :value="projectId || null"
+        :options="projects.items.map((p) => ({ label: p.name || p.id, value: p.id }))"
+        :disabled="!projects.items.length"
+        placeholder="No projects yet"
+        data-testid="settings-project-select"
+        style="width: 220px"
+        aria-label="Project"
+        @update:value="switchProject"
+      />
+    </div>
+
     <div class="layout">
-      <!-- the LEFT settings navbar: sections grouped by plane (GitHub model) -->
+      <!-- the LEFT settings navbar: topics (same at every scope) + My account -->
       <nav
         class="settings-nav"
         aria-label="Settings sections"
       >
-        <template
-          v-for="plane in PLANES"
-          :key="plane"
-        >
-          <div class="nav-group">
-            {{ PLANE_LABEL[plane] }}
-          </div>
-          <ul>
-            <li
-              v-for="s in SECTIONS.filter((x) => x.plane === plane)"
-              :key="s.key"
+        <div class="nav-group">
+          {{ scopeCaption }}
+        </div>
+        <ul>
+          <li
+            v-for="s in TOPICS"
+            :key="s.key"
+          >
+            <button
+              class="nav-item"
+              type="button"
+              :class="{ on: section === s.key }"
+              :aria-current="section === s.key ? 'page' : undefined"
+              :data-testid="`settings-nav-${s.key}`"
+              @click="goSection(s.key)"
             >
-              <!-- SOON items are HONESTLY INERT (ux-overhaul P2): they
-                   are not sections yet — no button affordance, no click,
-                   no dead-end pane; the pill + tooltip carry the plan -->
-              <span
-                v-if="s.soon"
-                class="nav-item soon"
-                :data-testid="`settings-nav-${s.key}`"
-                :title="`planned: ${s.soon}`"
-                aria-disabled="true"
-              >
-                <span class="nav-item-label">{{ s.label }}</span>
-                <span class="nav-soon">soon</span>
-              </span>
-              <button
-                v-else
-                class="nav-item"
-                type="button"
-                :class="{ on: section === s.key }"
-                :aria-current="section === s.key ? 'page' : undefined"
-                :data-testid="`settings-nav-${s.key}`"
-                @click="section = s.key"
-              >
-                <span class="nav-item-label">{{ s.label }}</span>
-              </button>
-            </li>
-          </ul>
-        </template>
+              <span class="nav-item-label">{{ s.label }}</span>
+            </button>
+          </li>
+        </ul>
+        <div class="nav-group">
+          My account
+        </div>
+        <ul>
+          <li
+            v-for="s in MY_ACCOUNT"
+            :key="s.key"
+          >
+            <button
+              class="nav-item"
+              type="button"
+              :class="{ on: section === s.key }"
+              :aria-current="section === s.key ? 'page' : undefined"
+              :data-testid="`settings-nav-${s.key}`"
+              @click="goSection(s.key)"
+            >
+              <span class="nav-item-label">{{ s.label }}</span>
+            </button>
+          </li>
+        </ul>
       </nav>
 
       <!-- the section pane -->
       <div class="settings-body">
-        <!-- PROJECT sections carry the project selector -->
-        <div
-          v-if="activePlane === 'project'"
-          class="projectrow"
-        >
-          <label
-            id="proj-lbl"
-            class="proj-label"
-          >Project</label>
-          <NSelect
-            :value="initialProject || null"
-            :options="projects.items.map((p) => ({ label: p.id, value: p.id }))"
-            :disabled="!projects.items.length"
-            placeholder="No projects yet"
-            data-testid="settings-project-select"
-            style="width: 240px"
-            aria-labelledby="proj-lbl"
-            @update:value="switchProject"
-          />
-        </div>
+        <!-- scope targets missing: the honest guidance FIRST -->
+        <ScopeEmptyState
+          v-if="scopeKind === 'project' && !projectId"
+          title="No projects yet"
+          body="Settings at the project scope need a project: ingest a first testrun to create one, or work at the global scope meanwhile."
+          :action="{ label: 'Open global settings', query: { scope: 'global' } }"
+          @navigate="onEmptyNavigate"
+        />
+        <ScopeEmptyState
+          v-else-if="scopeKind === 'space' && !spaceId"
+          title="No space selected"
+          body="Spaces need an admin key to list, or none exist yet. Create one from global settings."
+          :action="{ label: 'Manage spaces at the global scope', query: { scope: 'global', section: 'spaces' } }"
+          @navigate="onEmptyNavigate"
+        />
 
         <!-- ── General ───────────────────────────────────────── -->
-        <template v-if="active.key === 'general'">
-          <ProjectDefaults
-            v-if="initialProject"
-            :key="`pd-${initialProject}`"
-            :project="initialProject"
+        <template v-else-if="section === 'general'">
+          <template v-if="scopeKind === 'global'">
+            <GlobalSettingsSection />
+            <ExportImportCard
+              export-path="/api/v1/settings/export"
+              import-path="/api/v1/settings/import"
+              file-base="global"
+              plane-label="Global"
+            />
+          </template>
+          <ScopeEmptyState
+            v-else-if="scopeKind === 'space'"
+            title="No space-level general settings yet"
+            body="The space settings plane lands with the space-inheritance API; until then spaces group projects and carry roles only."
           />
-          <ReportDefaultsForm
-            v-if="initialProject"
-            :key="`rd-${initialProject}`"
-            :project="initialProject"
-          />
-          <MetricsSettingsForm
-            v-if="initialProject"
-            :key="`mx-${initialProject}`"
-            :project="initialProject"
-          />
-          <ExportImportCard
-            v-if="initialProject"
-            :export-path="`/api/v1/projects/${encodeURIComponent(initialProject)}/settings/export`"
-            :import-path="`/api/v1/projects/${encodeURIComponent(initialProject)}/settings/import`"
-            :file-base="initialProject"
-            plane-label="Project"
-          />
-          <p
-            v-else
-            class="noproject"
-          >
-            No projects yet: ingest a first testrun to create one.
-          </p>
+          <template v-else>
+            <ReportDefaultsForm
+              :key="`rd-${projectId}`"
+              :project="projectId"
+            />
+            <MetricsSettingsForm
+              :key="`mx-${projectId}`"
+              :project="projectId"
+            />
+            <ExportImportCard
+              :export-path="`/api/v1/projects/${encodeURIComponent(projectId)}/settings/export`"
+              :import-path="`/api/v1/projects/${encodeURIComponent(projectId)}/settings/import`"
+              :file-base="projectId"
+              plane-label="Project"
+            />
+          </template>
         </template>
 
         <!-- ── Labels and properties ─────────────────────────── -->
-        <template v-else-if="active.key === 'labels'">
+        <template v-else-if="section === 'labels'">
           <LabelKindRegistry
-            v-if="initialProject"
-            :key="`lk-${initialProject}`"
-            :project="initialProject"
+            v-if="scopeKind === 'project'"
+            :key="`lk-${projectId}`"
+            :project="projectId"
+          />
+          <ScopeEmptyState
+            v-else
+            title="Labels live at the project scope"
+            body="Label kinds and properties are defined per project; there is no shared label registry above them."
+            :action="{ label: 'Open a project', query: { scope: 'project', section: 'labels' } }"
+            @navigate="onEmptyNavigate"
           />
         </template>
 
         <!-- ── Filters ───────────────────────────────────────── -->
-        <template v-else-if="active.key === 'filters'">
+        <template v-else-if="section === 'filters'">
           <FilterGroupsEditor
-            v-if="initialProject"
-            :key="`fg-${initialProject}`"
-            :project="initialProject"
+            v-if="scopeKind === 'project'"
+            :key="`fg-${projectId}`"
+            :project="projectId"
+          />
+          <ScopeEmptyState
+            v-else
+            title="Filter groups live at the project scope"
+            body="Saved filter groups belong to one project; every project curates its own."
+            :action="{ label: 'Open a project', query: { scope: 'project', section: 'filters' } }"
+            @navigate="onEmptyNavigate"
           />
         </template>
 
         <!-- ── Requirements ──────────────────────────────────── -->
-        <template v-else-if="active.key === 'requirements'">
+        <template v-else-if="section === 'requirements'">
           <RequirementsSourcesSection
-            v-if="initialProject"
-            :key="`rq-${initialProject}`"
-            :project="initialProject"
+            v-if="scopeKind === 'project'"
+            :key="`rq-${projectId}`"
+            :project="projectId"
+          />
+          <GlobalRequirementsSources v-else-if="scopeKind === 'global'" />
+          <ScopeEmptyState
+            v-else
+            title="No space-level sources yet"
+            body="Space-plane source lists land with the space-inheritance API; today the base list is global and projects add their own."
           />
         </template>
 
-        <!-- ── User plane ────────────────────────────────────── -->
+        <!-- ── Variables ─────────────────────────────────────── -->
+        <template v-else-if="section === 'variables'">
+          <TemplateVarsEditor v-if="scopeKind === 'global'" />
+          <ScopeEmptyState
+            v-else
+            title="Variables are deployment-wide"
+            body="{var.*} template variables are set once for the whole server; every project reads the same list."
+            :action="{ label: 'Open global variables', query: { scope: 'global', section: 'variables' } }"
+            @navigate="onEmptyNavigate"
+          />
+        </template>
+
+        <!-- ── Spaces ────────────────────────────────────────── -->
+        <template v-else-if="section === 'spaces'">
+          <SpacesSection v-if="scopeKind === 'global'" />
+          <ScopeEmptyState
+            v-else
+            title="Spaces are managed at the global scope"
+            body="Creating, renaming, and assigning projects to spaces is an admin task on the global plane."
+            :action="{ label: 'Manage spaces at the global scope', query: { scope: 'global', section: 'spaces' } }"
+            @navigate="onEmptyNavigate"
+          />
+        </template>
+
+        <!-- ── My account (scope-independent) ────────────────── -->
         <UserPlane
-          v-else-if="active.key === 'preferences'"
+          v-else-if="section === 'preferences'"
           :theme-mode="mode"
           @set-theme="set"
         />
-        <MyTokens v-else-if="active.key === 'tokens'" />
-
-        <!-- Space plane: spaces admin (add-spaces) -->
-        <SpacesSection v-else-if="active.key === 'spaces'" />
-
-        <!-- ── Global plane ──────────────────────────────────── -->
-        <template v-else-if="active.key === 'runtime'">
-          <GlobalSettingsSection />
-          <ExportImportCard
-            export-path="/api/v1/settings/export"
-            import-path="/api/v1/settings/import"
-            file-base="global"
-            plane-label="Global"
-          />
-        </template>
-        <TemplateVarsEditor v-else-if="active.key === 'integrations'" />
-        <NotificationsSection v-else-if="active.key === 'notifications'" />
-
-        <!-- placeholders (designed for growth; honest, no dead links) -->
-        <div
-          v-else-if="active.soon"
-          class="sooncard"
-          :data-testid="`settings-soon-${active.key}`"
-        >
-          <TorIcon
-            name="help"
-            :size="16"
-          />
-          <div>
-            <h2>{{ active.label }}</h2>
-            <p>{{ active.soon }}.</p>
-          </div>
-        </div>
+        <MyTokens v-else-if="section === 'tokens'" />
+        <MySessions v-else-if="section === 'sessions'" />
+        <NotificationsSection v-else-if="section === 'notifications'" />
       </div>
     </div>
 
@@ -373,6 +559,46 @@ export default { name: 'SettingsView' }
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
 }
+
+/* the scope switcher: segmented control + the which-one select */
+.scoperow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  flex-wrap: wrap;
+}
+.scopebtn {
+  padding: 5px 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+  transition: background-color var(--tor-motion-fast) var(--tor-ease-out),
+    border-color var(--tor-motion-fast) var(--tor-ease-out),
+    color var(--tor-motion-fast) var(--tor-ease-out);
+}
+.scopebtn + .scopebtn {
+  margin-left: -1px; /* shared borders: one segmented strip */
+}
+.scopebtn:hover:not(.on) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.scopebtn.on {
+  background: var(--color-nav-item-bg-active);
+  border-color: var(--color-accent-border);
+  color: var(--color-nav-item-text-active);
+  font-weight: 500;
+}
+.scopebtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
 .layout {
   display: grid;
   grid-template-columns: 220px 1fr;
@@ -380,7 +606,7 @@ export default { name: 'SettingsView' }
   align-items: start;
 }
 
-/* the left nav: plane groups + sections */
+/* the left nav: the scope caption + topics, then My account */
 .settings-nav {
   position: sticky;
   top: var(--tor-space-4);
@@ -400,6 +626,9 @@ export default { name: 'SettingsView' }
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .settings-nav ul {
   list-style: none;
@@ -423,6 +652,8 @@ export default { name: 'SettingsView' }
   font-size: var(--tor-text-sm);
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--tor-motion-fast) var(--tor-ease-out),
+    color var(--tor-motion-fast) var(--tor-ease-out);
 }
 .nav-item:hover {
   background: var(--color-accent-bg-subtle);
@@ -433,17 +664,9 @@ export default { name: 'SettingsView' }
   color: var(--color-nav-item-text-active);
   font-weight: 500;
 }
-.nav-item.soon .nav-item-label {
-  color: var(--color-text-muted);
-}
-.nav-soon {
-  flex: none;
-  padding: 0 6px;
-  border: 1px dashed var(--color-border-default);
-  border-radius: 999px;
-  font-size: 10px;
-  line-height: 14px;
-  color: var(--color-text-muted);
+.nav-item:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -1px;
 }
 
 .settings-body {
@@ -452,40 +675,7 @@ export default { name: 'SettingsView' }
   gap: var(--tor-space-4);
   min-width: 0;
 }
-.projectrow {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-3);
-}
-.proj-label {
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
-}
-.noproject {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-muted);
-  padding: var(--tor-space-6) 0;
-}
-.sooncard {
-  display: flex;
-  gap: 10px;
-  padding: var(--tor-space-6);
-  border: 1px dashed var(--color-border-default);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-canvas);
-  color: var(--color-text-muted);
-}
-.sooncard h2 {
-  margin: 0 0 4px;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
-.sooncard p {
-  margin: 0;
-  font-size: var(--tor-text-sm);
-}
+
 .about {
   border-top: 1px solid var(--color-border-subtle);
   padding-top: var(--tor-space-4);

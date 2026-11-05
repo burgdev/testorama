@@ -1,0 +1,450 @@
+<script setup lang="ts">
+/**
+ * InheritableSetting (add-settings-inheritance-ux W2/W3): ONE reusable
+ * row for every setting that can inherit — the explicit source selector
+ * replaces the old unlock-then-edit two-step (the Override pattern is
+ * retired: the selector IS the state; Manual shows the editor
+ * immediately).
+ *
+ * Modes (scope-dependent):
+ *   project: Inherit (from the space when the project has one; the
+ *            label names the nearest layer that would answer) +
+ *            optionally "Inherit from global" (pinned: explicitly skips
+ *            the space plane; needs the server /source write, gated by
+ *            `pinnable`) + Manual.
+ *   space:   Inherit (from global) + Manual.
+ *   global:  no selector — the global plane is the root (plain editor).
+ *
+ * `layers` is the resolution chain for THIS key, outermost first, the
+ * current scope's own layer last. Every label and the effective preview
+ * derive from that data — the preview names the layer that ACTUALLY
+ * wins under the selected mode (the audit's wrong-fallback-tooltip fix:
+ * the chain is data, never a hardcoded trio). The full chain expands
+ * under the preview line (every layer's would-be value, winner marked).
+ *
+ * Persistence stays with the parent: mode changes emit update:mode,
+ * dropping this scope's override emits reset. The editor is a slot.
+ */
+import { computed } from 'vue'
+import TorIcon from '@/components/TorIcon.vue'
+
+export type InheritScope = 'project' | 'space' | 'global'
+export type InheritMode = 'inherit' | 'pinned' | 'manual'
+
+/** one layer of the resolution chain (outermost first) */
+export interface InheritLayer {
+  plane: 'global' | 'space' | 'project' | 'default'
+  /** the value this layer contributes; undefined + set=false = not set */
+  value?: unknown
+  set?: boolean
+  /** display override (e.g. the space's name); defaults to the plane word */
+  name?: string
+  /** pre-formatted value for the preview/list (e.g. tab labels) */
+  display?: string
+}
+
+const props = withDefaults(
+  defineProps<{
+    /** the setting definition: key + human label */
+    def: { key: string; label: string; hint?: string }
+    /** the plane being edited */
+    scope: InheritScope
+    /** the persisted mode (the parent owns writes) */
+    mode: InheritMode
+    /** the resolution chain, outermost first, current scope's layer LAST */
+    layers: InheritLayer[]
+    /** write permission gates the selector (read-only preview stays) */
+    canEdit?: boolean
+    /** offer the pinned to-global mode (needs the /source write; A2) */
+    pinnable?: boolean
+  }>(),
+  { canEdit: true, pinnable: false },
+)
+
+const emit = defineEmits<{ 'update:mode': [mode: InheritMode]; reset: [] }>()
+
+const PLANE_WORD: Record<InheritLayer['plane'], string> = {
+  global: 'global',
+  space: 'space',
+  project: 'this project',
+  default: 'the built-in default',
+}
+
+/** layers strictly ABOVE the edited scope (inherit candidates) */
+const above = computed(() => props.layers.slice(0, -1))
+/** the edited scope's own layer (last by contract) */
+const own = computed(() => props.layers[props.layers.length - 1])
+
+const hasSpace = computed(() => above.value.some((l) => l.plane === 'space'))
+
+/** nearest SET layer walking outward from just above this scope */
+function nearest(from: InheritLayer[]): InheritLayer | undefined {
+  for (let i = from.length - 1; i >= 0; i--) {
+    if (from[i]!.set) return from[i]!
+  }
+  return from[0] // nothing set anywhere: the outermost (built-in) layer names the state
+}
+
+/** the layer that answers under each mode */
+const winner = computed<InheritLayer | undefined>(() => {
+  if (props.mode === 'manual') return own.value
+  if (props.mode === 'pinned') {
+    return nearest(above.value.filter((l) => l.plane !== 'space'))
+  }
+  return nearest(above.value)
+})
+
+function fmt(layer: InheritLayer | undefined): string {
+  if (!layer || !layer.set) return 'not set'
+  if (layer.display !== undefined) return layer.display
+  const v = layer.value
+  if (Array.isArray(v)) return v.length ? v.join(', ') : 'empty list'
+  if (v === null || v === undefined) return 'not set'
+  return String(v)
+}
+
+const effText = computed(() => fmt(winner.value))
+const effName = computed(() => (winner.value?.name ?? PLANE_WORD[winner.value?.plane ?? 'default']))
+
+/** the inherit segment's label: names the layer it follows (structural
+ *  at space scope: always global; the preview carries the live target) */
+const inheritLabel = computed(() => {
+  if (props.scope === 'space') return 'Inherit from global'
+  if (props.scope === 'project' && hasSpace.value) return 'Inherit from space'
+  const target = nearest(above.value)
+  if (target?.plane === 'global') return 'Inherit from global'
+  return 'Inherit'
+})
+
+const inheritTitle = computed(() => {
+  const target = nearest(above.value)
+  const via = props.scope === 'project' && hasSpace.value ? 'the space, then global, then ' : ''
+  return `Unset here: ${via}the built-in default answers (${fmt(target)})`
+})
+
+/** chain list rows, innermost-last like the visual stack */
+const chainRows = computed(() =>
+  props.layers.map((l) => ({
+    name: l.name ?? PLANE_WORD[l.plane],
+    value: fmt(l),
+    set: Boolean(l.set),
+    wins: l === winner.value,
+  })),
+)
+
+const chainOpen = defineModel<boolean>('chainOpen', { default: false })
+
+function pick(mode: InheritMode) {
+  if (!props.canEdit || mode === props.mode) return
+  if (mode === 'inherit') emit('reset')
+  else emit('update:mode', mode)
+}
+
+/** manual at global scope: no selector at all (the root plane) */
+const showSelector = computed(() => props.scope !== 'global')
+</script>
+
+<template>
+  <div
+    class="inheritable"
+    :data-testid="`inheritable-${def.key}`"
+  >
+    <div class="inh-main">
+      <div class="inh-label">
+        <span class="inh-name">{{ def.label }}</span>
+        <span class="inh-key tor-mono">{{ def.key }}</span>
+        <span
+          v-if="def.hint"
+          class="inh-hint"
+        >{{ def.hint }}</span>
+      </div>
+
+      <div
+        v-if="showSelector"
+        class="inh-selector"
+        role="radiogroup"
+        :aria-label="`${def.label} source`"
+      >
+        <button
+          type="button"
+          role="radio"
+          class="seg"
+          :class="{ on: mode === 'inherit' }"
+          :aria-checked="mode === 'inherit'"
+          :disabled="!canEdit"
+          :title="inheritTitle"
+          :data-testid="`inherit-mode-${def.key}`"
+          @click="pick('inherit')"
+        >
+          <TorIcon
+            name="link"
+            :size="12"
+          />
+          {{ inheritLabel }}
+        </button>
+        <button
+          v-if="scope === 'project' && pinnable"
+          type="button"
+          role="radio"
+          class="seg"
+          :class="{ on: mode === 'pinned' }"
+          :aria-checked="mode === 'pinned'"
+          :disabled="!canEdit"
+          title="Pinned: this project skips the space plane and follows global directly"
+          :data-testid="`pin-mode-${def.key}`"
+          @click="pick('pinned')"
+        >
+          <TorIcon
+            name="link"
+            :size="12"
+          />
+          Inherit from global
+        </button>
+        <button
+          type="button"
+          role="radio"
+          class="seg"
+          :class="{ on: mode === 'manual' }"
+          :aria-checked="mode === 'manual'"
+          :disabled="!canEdit"
+          :data-testid="`manual-mode-${def.key}`"
+          @click="pick('manual')"
+        >
+          Manual
+        </button>
+      </div>
+    </div>
+
+    <!-- the effective preview: names the layer that wins under the
+         selected mode (never a guessed fallback) -->
+    <p
+      class="inh-eff"
+      :data-testid="`inherit-eff-${def.key}`"
+    >
+      <TorIcon
+        name="link"
+        :size="11"
+        class="eff-ic"
+      />
+      <span class="eff-val tor-mono">{{ effText }}</span>
+      <span class="eff-from">from {{ effName }}</span>
+      <button
+        type="button"
+        class="chain-toggle"
+        :aria-expanded="chainOpen"
+        :data-testid="`inherit-chain-${def.key}`"
+        @click="chainOpen = !chainOpen"
+      >
+        {{ chainOpen ? 'hide layers' : 'all layers' }}
+      </button>
+    </p>
+
+    <!-- the full chain: every layer's would-be value, the winner marked -->
+    <ul
+      v-if="chainOpen"
+      class="inh-chain"
+      :data-testid="`inherit-chainlist-${def.key}`"
+    >
+      <li
+        v-for="row in chainRows"
+        :key="row.name"
+        class="chain-row"
+        :class="{ wins: row.wins }"
+      >
+        <TorIcon
+          v-if="row.wins"
+          name="check"
+          :size="11"
+          class="win-ic"
+        />
+        <span class="chain-name">{{ row.name }}</span>
+        <span class="chain-val tor-mono">{{ row.value }}</span>
+      </li>
+    </ul>
+
+    <!-- manual mode shows the editor immediately (no unlock step) -->
+    <div
+      v-if="mode === 'manual' || scope === 'global'"
+      class="inh-editor"
+      :aria-label="`${def.label} editor`"
+    >
+      <slot />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.inheritable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.inh-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tor-space-4);
+  flex-wrap: wrap;
+}
+.inh-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.inh-name {
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+.inh-key {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.inh-hint {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  max-width: 60ch;
+}
+
+/* the segmented source selector — same vocabulary as the Appearance
+   theme toggle (one segmented control shape across the settings plane) */
+.inh-selector {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+}
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border: none;
+  border-radius: calc(var(--tor-radius-control) - 2px);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--tor-motion-fast) var(--tor-ease-out),
+    color var(--tor-motion-fast) var(--tor-ease-out);
+}
+.seg:hover:not(:disabled) {
+  color: var(--color-text-primary);
+}
+.seg.on {
+  background: var(--color-nav-item-bg-active);
+  color: var(--color-nav-item-text-active);
+  font-weight: 500;
+}
+.seg:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.seg:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* the effective preview line */
+.inh-eff {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.eff-ic {
+  flex: none;
+  color: var(--color-text-muted);
+}
+.eff-val {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.eff-from {
+  white-space: nowrap;
+}
+.chain-toggle {
+  border: none;
+  background: none;
+  padding: 0 0 0 4px;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chain-toggle:hover {
+  text-decoration: underline;
+}
+.chain-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+/* the expanded chain: every layer, the winner marked (never color
+   alone: the check icon + "wins" weight carry it). The reveal eases in
+   (opacity/transform only — never layout props; 0ms under
+   reduced-motion via the motion tokens) */
+.inh-chain {
+  list-style: none;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 52ch;
+  animation: chain-reveal var(--tor-motion-base) var(--tor-ease-out);
+}
+@keyframes chain-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.chain-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.chain-row .win-ic {
+  align-self: center;
+  color: var(--color-intent-primary-text);
+}
+.chain-row.wins {
+  color: var(--color-text-secondary);
+}
+.chain-row.wins .chain-name {
+  font-weight: 500;
+}
+.chain-name {
+  flex: none;
+  min-width: 12ch;
+}
+.chain-val {
+  overflow-wrap: anywhere;
+}
+.chain-row.wins .chain-val {
+  color: var(--color-text-primary);
+}
+
+.inh-editor {
+  padding-top: var(--tor-space-1);
+}
+</style>

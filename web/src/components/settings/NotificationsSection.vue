@@ -51,7 +51,8 @@ const creating = ref(false)
 
 const EVENT_TYPES: NotificationEventType[] = [
   'testrun.finished', 'defect.created', 'defect.updated',
-  'defect.state_changed', 'schedule.failed', 'gate.outcome', '*',
+  'defect.state_changed', 'schedule.failed', 'gate.outcome',
+  'case.comment.created', 'case.comment.edited', 'case.comment.deleted', '*',
 ]
 const DIGESTS: DigestMode[] = ['immediate', 'per-run', 'daily']
 

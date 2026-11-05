@@ -18,6 +18,7 @@ import { NAutoComplete, NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
+import InheritableSetting, { type InheritLayer, type InheritMode } from './InheritableSetting.vue'
 import type { ReportSettings } from '@/api/types'
 
 /** GET /results/group-by rows: {key, label, source} */
@@ -62,6 +63,47 @@ const tabLabel = (token: string) => {
 const tabs = ref<string[]>(['suites'])
 const loadedTabs = ref<string[]>(['suites'])
 const savingTabs = ref(false)
+/** does a grouping_options row exist at this project? (no row = the
+ *  built-in Suites-only default answers — the inherit mode) */
+const hasStoredTabs = ref(false)
+/** Manual picked while nothing is stored yet: the editor opens as a
+ *  draft; Save tabs commits it (mode flips back if left unsaved) */
+const manualDraft = ref(false)
+
+const groupingMode = computed<InheritMode>(() =>
+  manualDraft.value || hasStoredTabs.value ? 'manual' : 'inherit')
+
+/** the resolution chain for the grouping row, outermost first, this
+ *  project last (space/global layers join here when their stores land) */
+const groupingLayers = computed<InheritLayer[]>(() => [
+  { plane: 'default', set: true, value: ['suites'], display: 'Suites' },
+  {
+    plane: 'project',
+    set: hasStoredTabs.value,
+    value: tabs.value,
+    display: tabs.value.map(tabLabel).join(', ') || 'empty list',
+  },
+])
+
+function onGroupingMode(mode: InheritMode) {
+  if (mode === 'manual') manualDraft.value = true
+}
+
+/** dropping the override: DELETE the row, every report renders the
+ *  built-in Suites-only default again */
+async function resetTabs() {
+  savingTabs.value = true
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/grouping_options`, { method: 'DELETE' })
+    manualDraft.value = false
+    await load()
+    toast.success('Grouping tabs now inherit: reports render the built-in default')
+  } catch (err) {
+    toast.error(`Grouping tabs not reset: ${(err as Error).message}`)
+  } finally {
+    savingTabs.value = false
+  }
+}
 
 const inactiveTabs = computed(() =>
   [...TABS.map((t) => t.token), ...customs.value.map((c) => `custom:${c.id}`)].filter(
@@ -243,7 +285,10 @@ async function load() {
       options.value.unshift({ label: `${current.value} (stored)`, value: current.value })
     }
     // the raw grouping_options row (absent → the Suites-only default)
-    const stored = kv.data?.find((e) => e.key === 'grouping_options')?.value
+    const storedRow = kv.data?.find((e) => e.key === 'grouping_options')
+    hasStoredTabs.value = Boolean(storedRow)
+    manualDraft.value = false
+    const stored = storedRow?.value
     tabs.value = Array.isArray(stored) && stored.length > 0 && stored.every((t) => typeof t === 'string')
       ? (stored as string[])
       : ['suites']
@@ -330,6 +375,8 @@ async function saveTabs() {
       body: { values: { grouping_options: tabs.value } },
     })
     loadedTabs.value = [...tabs.value]
+    hasStoredTabs.value = true
+    manualDraft.value = false
     toast.success('Grouping tabs saved')
   } catch (err) {
     toast.error(`Grouping tabs not saved: ${(err as Error).message}`)
@@ -351,22 +398,28 @@ async function saveTabs() {
           Report defaults
         </h2>
         <p class="hint">
-          The grouping for the test-selection hierarchy in reports. The tabs
-          are set here once; every report renders exactly them, in this
-          order. The Flat list is always offered regardless — every tab
-          here is hide-able, all of them too (only Flat stays).
+          How test results group in reports. The Flat list is always
+          offered regardless; every tab here is hide-able, all of them
+          too (only Flat stays).
         </p>
       </div>
     </header>
 
-    <div class="row">
-      <label
-        id="gt-lbl"
-        class="lbl"
-      >Grouping tabs</label>
+    <!-- the grouping row as an INHERITABLE SETTING (W2): the explicit
+         source selector replaces the silent unset; inherit = no row at
+         this project, every report renders the built-in default. The
+         preview names the layer that wins; the chain expands below. -->
+    <InheritableSetting
+      :def="{ key: 'grouping_options', label: 'Grouping tabs', hint: 'Which tree tabs reports render, in order.' }"
+      scope="project"
+      :mode="groupingMode"
+      :layers="groupingLayers"
+      :can-edit="!savingTabs"
+      @update:mode="onGroupingMode"
+      @reset="resetTabs"
+    >
       <div
         class="tabs"
-        aria-labelledby="gt-lbl"
         data-testid="report-grouping-tabs"
       >
         <!-- the ACTIVE tabs, in the order reports render them: position
@@ -435,14 +488,14 @@ async function saveTabs() {
         <button
           type="button"
           class="tabsave"
-          :disabled="savingTabs || tabs.join() === loadedTabs.join()"
+          :disabled="savingTabs || (!manualDraft && tabs.join() === loadedTabs.join())"
           data-testid="report-grouping-tabs-save"
           @click="saveTabs"
         >
           {{ savingTabs ? 'saving…' : 'Save tabs' }}
         </button>
       </div>
-    </div>
+    </InheritableSetting>
 
     <!-- CUSTOM LABEL HIERARCHIES (report-v3, the user's law: "label.platform
          > label.subplatform … autocomplete from project labels … plus a

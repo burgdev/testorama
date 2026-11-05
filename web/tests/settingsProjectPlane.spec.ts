@@ -1,10 +1,10 @@
 /**
- * Project-plane section specs (M1): ProjectDefaults renders the five
- * overlapping keys with per-key SOURCE provenance from /settings/effective
- * and commits typed writes; ReportDefaultsForm feeds its select from the
- * server's group-by options; MetricsSettingsForm saves mode+dims;
- * RequirementsConfigForm blocks an invalid regex client-side;
- * FilterGroupsEditor creates/renames/reorders/deletes.
+ * Project-plane section specs: ReportDefaultsForm (the grouping row is
+ * an InheritableSetting: inherit = no row, manual = the chips editor;
+ * F1 retired the ProjectDefaults KV card with its four dead keys),
+ * MetricsSettingsForm saves mode+dims; RequirementsSourcesSection lists
+ * the effective sources; FilterGroupsEditor creates/renames/reorders/
+ * deletes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -16,7 +16,6 @@ vi.mock('@/api/client', () => ({
   api: (...a: unknown[]) => apiMock(...a),
 }))
 
-const ProjectDefaults = (await import('@/components/settings/ProjectDefaults.vue')).default
 const ReportDefaultsForm = (await import('@/components/settings/ReportDefaultsForm.vue')).default
 const MetricsSettingsForm = (await import('@/components/settings/MetricsSettingsForm.vue')).default
 const RequirementsSourcesSection = (await import('@/components/settings/RequirementsSourcesSection.vue')).default
@@ -43,106 +42,6 @@ function stubApi(routes: Record<string, unknown>) {
   })
 }
 
-describe('ProjectDefaults — the plane made visible', () => {
-  it('renders the four KV keys (P1-8: default_group_by moved to Report defaults) with source badges', async () => {
-    stubApi({
-      '/settings/effective': {
-        data: [
-          { key: 'theme', value: 'dark', source: 'user' },
-          { key: 'density', value: 'compact', source: 'project' },
-          { key: 'default_group_by', value: 'behaviors', source: 'global' },
-          { key: 'table_columns', value: null, source: 'default' },
-          { key: 'default_project', value: null, source: 'default' },
-        ],
-      },
-      '/settings': { data: [{ key: 'density', value: 'compact', updatedAt: 1, updatedBy: 'ci' }] },
-    })
-    const w = mount(ProjectDefaults, { props: { project: 'demo' }, attachTo: document.body })
-    await flushPromises()
-    const badges = w.findAll('[data-testid="source-badge"]')
-    // ONE SOURCE (ux-overhaul P1-8): default_group_by no longer rows here
-    // (Report defaults owns it) — four keys, four badges
-    expect(bedges(badges)).toEqual(['user', 'project', 'default', 'default'])
-    expect(w.text()).toContain('dark')
-    expect(w.text()).not.toContain('default_group_by')
-    // unset typed rows render their visible set-affordance (the
-    // runtime-compiler KvEditors regression pin — render functions only);
-    // table_columns is the one dashed set-affordance left (its default
-    // placeholder reads 'not set')
-    expect(w.findAll('.setbtn').length).toBe(1)
-    expect(w.findAll('.setbtn').map((b) => b.text())).toContain('not set')
-  })
-
-  it('a theme write goes through PUT values and refreshes the effective provenance', async () => {
-    const eff = { data: [{ key: 'theme', value: 'light', source: 'project' }] }
-    stubApi({
-      '/settings/effective': eff,
-      '/settings': { data: [] },
-    })
-    const w = mount(ProjectDefaults, { props: { project: 'demo' }, attachTo: document.body })
-    await flushPromises()
-    // naive-ui's virtualized menu renders nondeterministically in jsdom —
-    // drive update:value through the component (this spec pins OUR wiring:
-    // the handler → PUT body → provenance refresh)
-    const themeSelect = w.findAllComponents(NSelect)[0] // ROWS[0] = theme
-    expect(themeSelect.props('value')).toBeNull() // no project row set — inherit placeholder
-    await themeSelect.vm.$emit('update:value', 'dark')
-    await flushPromises()
-    const put = apiMock.mock.calls.find(
-      ([p, o]) => p.endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
-    )
-    expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { theme: 'dark' } } }))
-  })
-
-  it('the OVERRIDE PATTERN: a global-sourced key shows LOCKED until Override; a set project row never locks (add-settings-ux P2)', async () => {
-    stubApi({
-      '/settings/effective': {
-        data: [
-          { key: 'theme', value: 'dark', source: 'project' },
-          { key: 'density', value: 'compact', source: 'global' },
-          { key: 'table_columns', value: null, source: 'default' },
-        ],
-      },
-      '/settings': { data: [{ key: 'theme', value: 'dark', updatedAt: 1, updatedBy: 'ci' }] },
-    })
-    const w = mount(ProjectDefaults, { props: { project: 'demo' }, attachTo: document.body })
-    await flushPromises()
-    // density: no project row + global source → LOCKED with the inherited value + Override
-    expect(w.find('[data-testid="pd-override-density"]').exists()).toBe(true)
-    expect(w.find('[data-testid="pd-override-density"]').text()).toContain('Override')
-    // default-sourced keys are NOT locked (nothing above project to inherit)
-    expect(w.find('[data-testid="pd-override-table_columns"]').exists()).toBe(false)
-    // a SET project row (theme) never locks — the editor is live
-    expect(w.find('[data-testid="pd-override-theme"]').exists()).toBe(false)
-    // Override reveals the editor
-    await w.find('[data-testid="pd-override-density"]').trigger('click')
-    await flushPromises()
-    expect(w.find('[data-testid="pd-override-density"]').exists()).toBe(false)
-    const selects = w.findAllComponents(NSelect)
-    expect(selects.length).toBeGreaterThanOrEqual(2) // theme + density editors now
-    w.unmount()
-  })
-
-  it('reset (inherit) issues DELETE for the set key', async () => {
-    stubApi({
-      '/settings/effective': { data: [{ key: 'density', value: 'compact', source: 'project' }] },
-      '/settings': { data: [{ key: 'density', value: 'compact', updatedAt: 1, updatedBy: 'ci' }] },
-    })
-    const w = mount(ProjectDefaults, { props: { project: 'demo' }, attachTo: document.body })
-    await flushPromises()
-    await w.find('[data-testid="pd-reset-density"]').trigger('click')
-    await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith(
-      '/api/v1/projects/demo/settings/density',
-      expect.objectContaining({ method: 'DELETE' }),
-    )
-  })
-})
-
-function bedges(badges: { text: () => string }[]): string[] {
-  return badges.map((b) => b.text())
-}
-
 describe('ReportDefaultsForm', () => {
   it('feeds defaultGroupBy from the server\u2019s group-by options (constrained to the active grouping tabs) and PUTs on change', async () => {
     stubApi({
@@ -167,6 +66,71 @@ describe('ReportDefaultsForm', () => {
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/projects/demo/report/settings',
       expect.objectContaining({ method: 'PUT', body: { defaultGroupBy: 'suite' } }),
+    )
+  })
+})
+
+describe('ReportDefaultsForm — the grouping row inherits (W2)', () => {
+  it('no stored row: inherit mode, the editor hidden, the preview names the built-in winner', async () => {
+    stubApi({
+      '/report/settings': { data: {} },
+      '/settings': { data: [] }, // no grouping_options row
+      'group-by': { data: [{ key: 'suite', label: 'Suites', source: 'builtin' }] },
+    })
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    expect(w.find('[data-testid="inheritable-grouping_options"]').exists()).toBe(true)
+    expect(w.find('[data-testid="inherit-mode-grouping_options"]').classes()).toContain('on')
+    // inherit = no editor (the inherited value is the truth), preview honest
+    expect(w.find('[data-testid="report-grouping-tabs"]').exists()).toBe(false)
+    const eff = w.find('[data-testid="inherit-eff-grouping_options"]').text()
+    expect(eff).toContain('Suites')
+    expect(eff).toContain('the built-in default')
+  })
+
+  it('Manual opens the editor as a draft (no unlock step); Save tabs PUTs the row', async () => {
+    stubApi({
+      '/report/settings': { data: {} },
+      '/settings': { data: [] },
+      'group-by': { data: [{ key: 'suite', label: 'Suites', source: 'builtin' }] },
+    })
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    await w.find('[data-testid="manual-mode-grouping_options"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="report-grouping-tabs"]').exists()).toBe(true)
+    // draft seed: the built-in default list
+    expect(w.find('[data-testid="report-tab-suites"]').exists()).toBe(true)
+    await w.find('[data-testid="report-grouping-tabs-save"]').trigger('click')
+    await flushPromises()
+    const put = apiMock.mock.calls.find(
+      ([p, o]) => String(p).endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
+    )
+    expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { grouping_options: ['suites'] } } }))
+  })
+
+  it('a stored row renders manual; picking Inherit DELETEs the override (the audit\u2019s two-step and wrong-tooltip fixes)', async () => {
+    stubApi({
+      '/report/settings': { data: {} },
+      '/settings': { data: [{ key: 'grouping_options', value: ['behaviors', 'suites'], updatedAt: 1, updatedBy: 'ci' }] },
+      'group-by': { data: [
+        { key: 'behaviors', label: 'Behaviors', source: 'builtin' },
+        { key: 'suite', label: 'Suites', source: 'builtin' },
+      ] },
+    })
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    expect(w.find('[data-testid="manual-mode-grouping_options"]').classes()).toContain('on')
+    expect(w.find('[data-testid="report-grouping-tabs"]').exists()).toBe(true)
+    const eff = w.find('[data-testid="inherit-eff-grouping_options"]').text()
+    expect(eff).toContain('Behaviors') // tab labels, not raw tokens
+    expect(eff).toContain('this project')
+
+    await w.find('[data-testid="inherit-mode-grouping_options"]').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      '/api/v1/projects/demo/settings/grouping_options',
+      expect.objectContaining({ method: 'DELETE' }),
     )
   })
 })

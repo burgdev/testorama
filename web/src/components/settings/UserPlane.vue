@@ -1,24 +1,24 @@
 <script setup lang="ts">
 /**
- * UserPlane: the User tab (M1). Own preferences (the user plane of the
- * settings model — server-side per principal), appearance + connection
- * (the per-BROWSER controls that predate the plane model: theme mode,
- * API key in localStorage — behavior unchanged, relocated here), and
- * personal access tokens.
+ * UserPlane: the Preferences section (My account, W1). Appearance +
+ * connection (the per-BROWSER controls that predate the plane model:
+ * theme mode, API key in localStorage) and the user-plane preferences
+ * (server-side per principal).
  *
- * auth=none honesty: the PAT surface answers 503 login-unavailable in
- * none mode — that renders as the quiet guidance state, not an error
- * wall (a real-auth server shows the full mint/revoke flow).
+ * F1 (add-settings-inheritance-ux): the dead KV pref rows are GONE —
+ * theme/density/table_columns/default_project had no consumer outside
+ * the settings page (the theme is this browser's local setting; the
+ * rest were written but never read). The app-set prefs (badge
+ * selections, nav collapse, last grouping) remain visible as raw rows
+ * with clear buttons: read + forget, never a dead editor. My sessions
+ * moved to its own My account section.
  */
-import { computed, onMounted, ref } from 'vue'
-import { NSelect } from 'naive-ui'
+import { onMounted, ref } from 'vue'
 import { api, storedKey, storeKey } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
 import type { ThemeMode } from '@/composables/useTheme'
 import TorIcon from '@/components/TorIcon.vue'
-import { StringEditor, ColumnsEditor } from './KvEditors'
-import MySessions from './MySessions.vue'
 import ExportImportCard from './ExportImportCard.vue'
 import type { SettingsEntry } from '@/api/types'
 
@@ -34,37 +34,16 @@ const THEMES: { value: ThemeMode; label: string }[] = [
 ]
 
 // ── my preferences (the user plane KV) ────────────────────────────────
-// ONE SOURCE (ux-overhaul P1-8): default_group_by is GONE from the KV
-// planes — it duplicated Report defaults in a second vocabulary
-// ('suite' vs 'Packages') while no report surface read it. Report
-// defaults owns the concept. P2 adds: the 'theme' pref row is gone too
-// — the theme is a LOCAL setting (Appearance above + the topbar toggle
-// apply it from this browser; nothing on the wire reads the pref), so
-// the row was a fourth theme control that changed nothing.
-// One control per column: every enum key is a select, table_columns the
-// one list editor.
+// F1 (add-settings-inheritance-ux): the dead editor rows are gone.
+// theme/density/table_columns/default_project were written here but
+// read by NOTHING outside the settings page (the theme is this
+// browser's local setting; the others had no consumer at all). What
+// remains: the app-set keys (badge selections, nav collapse, last
+// grouping) as read-only rows with clear buttons — visibility and
+// forget, never a dead control.
 const prefs = ref<SettingsEntry[]>([])
 const prefsLoading = ref(true)
 const prefsError = ref('')
-
-const PREF_ROWS: { key: string; label: string; kind: 'density' | 'project' | 'columns' }[] = [
-  { key: 'density', label: 'Table density', kind: 'density' },
-  { key: 'table_columns', label: 'Table columns', kind: 'columns' },
-  { key: 'default_project', label: 'Default project', kind: 'project' },
-]
-
-const DENSITY_PREF_OPTIONS = ['comfortable', 'compact'].map((v) => ({ label: v, value: v }))
-/** default_project's vocabulary: the real project list, never free text */
-const projectOptions = ref<{ label: string; value: string }[]>([])
-
-async function loadProjectOptions() {
-  try {
-    const env = await api<{ data: { id: string; name?: string }[] }>('/api/v1/projects', { params: { limit: 100 } })
-    projectOptions.value = (env.data ?? []).map((p) => ({ label: p.name || p.id, value: p.id }))
-  } catch {
-    projectOptions.value = [] // the pref still renders — pickable when the list lands
-  }
-}
 
 async function loadPrefs() {
   prefsLoading.value = true
@@ -81,31 +60,7 @@ async function loadPrefs() {
 
 onMounted(() => {
   void loadPrefs()
-  void loadProjectOptions()
 })
-
-const prefByKey = computed(() => {
-  const m = new Map<string, SettingsEntry>()
-  for (const e of prefs.value) m.set(e.key, e)
-  return m
-})
-
-/** known-but-unset prefs: rows with an "unset" chip; unknown keys: raw list */
-const extraPrefs = computed(() => prefs.value.filter((e) => !PREF_ROWS.some((r) => r.key === e.key)))
-
-async function savePref(key: string, value: unknown) {
-  try {
-    const res = await api<{ data: SettingsEntry[] }>('/api/v1/me/prefs', {
-      method: 'PUT',
-      body: { values: { [key]: value } },
-    })
-    prefs.value = res.data ?? prefs.value
-    toast.success(`Preference "${key}" saved`)
-  } catch (err) {
-    toast.error(`"${key}" not saved: ${(err as Error).message}`)
-    await loadPrefs()
-  }
-}
 
 async function clearPref(key: string) {
   try {
@@ -115,13 +70,6 @@ async function clearPref(key: string) {
   } catch (err) {
     toast.error(`"${key}" not cleared: ${(err as Error).message}`)
   }
-}
-
-/** a pref select's change: null (cleared) deletes the pref, a value
- *  saves it — one seam for both directions */
-function setEnumPref(key: string, v: string | null) {
-  if (v === null) void clearPref(key)
-  else void savePref(key, v)
 }
 
 // ── connection: the browser API key (unchanged legacy behavior) ───────
@@ -268,8 +216,10 @@ async function testKey() {
             My preferences
           </h2>
           <p class="hint">
-            Your leg of the settings model: stored server-side, they follow
-            you across browsers and beat every project default.
+            Stored server-side, they follow you across browsers. The app
+            sets these as you use it; clear a key to forget it. There is
+            nothing to hand-edit: every editable preference lives where it
+            takes effect.
           </p>
         </div>
       </header>
@@ -288,6 +238,13 @@ async function testKey() {
       >
         {{ prefsError }}
       </p>
+      <p
+        v-else-if="!prefs.length"
+        class="state"
+        data-testid="prefs-empty"
+      >
+        No preferences stored yet: they appear as the app sets them.
+      </p>
       <table
         v-else
         class="tbl"
@@ -302,82 +259,7 @@ async function testKey() {
         </thead>
         <tbody>
           <tr
-            v-for="row in PREF_ROWS"
-            :key="row.key"
-          >
-            <td class="keycell">
-              <!-- HUMAN-FIRST labels (ux-overhaul P2: raw keys as labels):
-                   the label reads, the key rides the mono subline -->
-              <span class="keyname">{{ row.label }}</span>
-              <span class="keysub tor-mono">{{ row.key }}</span>
-            </td>
-            <td>
-              <!-- ONE CONTROL PER COLUMN (P1-8): every enum key is a
-                   select: the cycle button is gone; clearing unsets -->
-              <NSelect
-                v-if="row.kind === 'density'"
-                :value="(prefByKey.get(row.key)?.value as string) || null"
-                :options="DENSITY_PREF_OPTIONS"
-                size="small"
-                placeholder="unset: pick one"
-                clearable
-                style="width: 170px"
-                :aria-label="`${row.label} preference`"
-                :data-testid="`pref-${row.key}`"
-                @update:value="(v: string | null) => setEnumPref(row.key, v)"
-              />
-              <NSelect
-                v-else-if="row.kind === 'project'"
-                :value="(prefByKey.get(row.key)?.value as string) || null"
-                :options="projectOptions"
-                size="small"
-                placeholder="unset: pick one"
-                clearable
-                filterable
-                style="width: 220px"
-                :aria-label="`${row.label} preference`"
-                :data-testid="`pref-${row.key}`"
-                @update:value="(v: string | null) => setEnumPref(row.key, v)"
-              />
-              <ColumnsEditor
-                v-else-if="row.kind === 'columns'"
-                :model-value="(prefByKey.get(row.key)?.value as string[]) ?? null"
-                placeholder="unset: click to set"
-                @save="(cols: string[]) => savePref(row.key, cols)"
-              />
-              <StringEditor
-                v-else
-                :model-value="(prefByKey.get(row.key)?.value as string) ?? ''"
-                placeholder="unset: click to set"
-                :aria="`${row.label} preference`"
-                :testid="`pref-${row.key}`"
-                @save="(v: string) => savePref(row.key, v)"
-              />
-            </td>
-            <td class="upd">
-              <template v-if="prefByKey.has(row.key)">
-                {{ relTime(prefByKey.get(row.key)?.updatedAt) }} by {{ prefByKey.get(row.key)?.updatedBy || 'unknown' }}
-              </template>
-            </td>
-            <td class="rm">
-              <button
-                v-if="prefByKey.has(row.key)"
-                class="iconbtn"
-                type="button"
-                :title="`Clear ${row.key}`"
-                :aria-label="`Clear ${row.key}`"
-                :data-testid="`pref-clear-${row.key}`"
-                @click="clearPref(row.key)"
-              >
-                <TorIcon
-                  name="trash"
-                  :size="13"
-                />
-              </button>
-            </td>
-          </tr>
-          <tr
-            v-for="e in extraPrefs"
+            v-for="e in prefs"
             :key="e.key"
           >
             <td class="keycell">
@@ -395,6 +277,7 @@ async function testKey() {
                 type="button"
                 :title="`Clear ${e.key}`"
                 :aria-label="`Clear ${e.key}`"
+                :data-testid="`pref-clear-${e.key}`"
                 @click="clearPref(e.key)"
               >
                 <TorIcon
@@ -407,10 +290,6 @@ async function testKey() {
         </tbody>
       </table>
     </section>
-
-    <!-- my tokens (PATs) -->
-    <!-- my sessions (login accounts; auth=none shows the quiet state) -->
-    <MySessions />
 
     <ExportImportCard
       export-path="/api/v1/me/prefs/export"
@@ -527,12 +406,6 @@ td {
   font-size: 13px;
   color: var(--color-text-secondary);
 }
-/* the raw key rides under the human label (P2: keys as labels) */
-.keysub {
-  display: block;
-  font-size: 11px;
-  color: var(--color-text-muted);
-}
 .upd {
   white-space: nowrap;
   color: var(--color-text-muted);
@@ -542,37 +415,10 @@ td {
   width: 36px;
   text-align: right;
 }
-/* KvEditors' surfaces inside the preferences table (ux-overhaul P1-2):
- * the set-button reads the shared ghost-chip class; the VALUE INPUT
- * gets the same treatment the project-defaults table always had —
- * before this, unset cells here rendered with raw UA button chrome. */
-:deep(.setbtn) {
-  font-size: 13px;
-}
-:deep(.in) {
-  height: 28px;
-  width: 220px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-bg-primary);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: 13px;
-}
-:deep(.in.wide) {
-  width: 320px;
-}
-:deep(.in:focus) {
-  border-color: var(--color-focus-ring);
-  outline: none;
-}
 .rawval {
   font-size: 12px;
   color: var(--color-text-secondary);
 }
-/* the preference selects inherit Naive's sizing; the old dashed
- * .offer cycle button is retired (P1-8: one control per column) */
 .iconbtn {
   display: inline-flex;
   align-items: center;
