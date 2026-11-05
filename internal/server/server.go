@@ -251,8 +251,15 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.initTus()
 	s.initSnapshot()
 	s.imports = &importsPlane{jobs: map[string]*importState{}}
-	s.initPlugins()        // add-plugin-system 2b: plane + routes (routes_plugin.go) [FLAGGED mount line]
-	s.initUserManagement() // add-user-management: users/groups/sessions stores + login limiter
+	s.initPlugins() // add-plugin-system 2b [FLAGGED mount line]
+	// NOTE (add-spaces fix): initAuth() ALREADY built the user-management
+	// stores (unconditionally, before the none-mode branch) and bound the
+	// SAME UserStore instance into the SessionStore. The second
+	// initUserManagement() call that used to live here REPLACED s.users
+	// with a fresh instance — admin role writes then invalidated a store
+	// the session middleware never read, so login principals stayed stale
+	// for the cache TTL (a post-login role change had no effect for up to
+	// 15s). One store per process, sessions included.
 	s.routes()
 	// Job registry (spec 09): worker-role processes own the recurring
 	// maintenance behind DB leases (jobs.go). Tests control the loop's
@@ -444,6 +451,7 @@ func (s *Server) routes() {
 	s.routesMCP(m)        // add-mcp-remote slice 1 [FLAGGED mount line]
 	s.routesVirtual(m)    // add-virtual-projects slice 1 [FLAGGED shared-wiring mount: 1 line]
 	s.routesHiding(m)     // add-deletion-hiding [FLAGGED shared-wiring mount: 1 line]
+	s.routesSpaces(m)     // add-spaces [FLAGGED shared-wiring mount: 1 line]
 }
 
 // storageScheme extracts the backend name for metric labels
