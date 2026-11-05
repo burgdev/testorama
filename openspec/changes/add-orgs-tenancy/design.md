@@ -80,6 +80,22 @@
 - **Login without enumeration**: the login form never discloses whether
   an email belongs to an org; OIDC start URLs accept an org hint but
   respond uniformly on failure. Rate-limited per IP + per org.
+- **Slug-in-URL vs id-in-URL (user round: "do we even need it? Or just
+  use a short id? …ClickUp urls …we can give a warning on renaming, or
+  even add redirects (then it is still not possible to setup a new
+  project with this name)")**: RULING — the project path segment
+  accepts **id OR slug, interchangeably** (resolver: pro_ id first,
+  then slug in scope). Deep links (/…/testruns/{run_id}) resolve
+  LIVE by the run id — the project segment is decorative, and a stale
+  slug heals via a live 301 to the canonical URL. This is NOT a
+  redirect table: resolution is computed per request, so renamed
+  slugs are NOT reserved — the name can be reused immediately (the
+  trade: after reuse, stale LANDING links to the old name land on the
+  new owner — GitHub-equivalent behavior, accepted). The only
+  breakage class: links to the project LANDING page after a rename →
+  404, with a rename-time warning in the UI. Id-style URLs work
+  everywhere for ClickUp-preference users; slugs stay default for
+  readability. No reservation machinery, no per-rename bookkeeping.
 - **URL grammar details (user round)**: (1) SEGMENT VOCABULARY: full
   words — /spaces/{space}/projects/{project} — consistent with the
   shipped /projects/ vocabulary; the abbreviations were rejected:
