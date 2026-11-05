@@ -257,7 +257,12 @@ func (p *jobProgressLine) detail(phase string, filesFetched, bytesFetched, estim
 // fresh.
 func (p *jobProgressLine) end() {
 	if p.isTTY && p.active {
-		fmt.Fprint(p.w, "\r\x1b[2K")
+		// \r\x1b[2K + \n: the clear erases the in-place row, the newline
+		// guarantees the terminal lands on a FRESH row — ble.sh and other
+		// line editors can misplace the cursor when escape sequences hit
+		// a wrapped buffer (the user saw the outcome lines indented by
+		// the progress line's leftover column position)
+		fmt.Fprint(p.w, "\r\x1b[2K\n")
 		p.active = false
 	}
 }
