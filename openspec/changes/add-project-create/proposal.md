@@ -26,3 +26,16 @@ the only door, and CI-locked installs deliberately close it.
 - [ ] 1.2 The GUI action (dialog + navigation, admin-gated) + web tests
 - [ ] 1.3 The seam-parity diagnostic (remote-import enqueue, scoped tokens) + fix if a lane missed it
 - [ ] 1.4 Docs + review (sonnet-5.5) + commit + demo rebuild + archive
+
+## CONFIRMED ROOT CAUSE (task 1.3 — user reproduced via URL import)
+
+The auth middleware's project-existence gate (middleware.go:417-420)
+404s project-scoped routes for unknown projects. The remote-import
+ENQUEUE (POST /projects/{p}/remote-import) is project-scoped but NOT
+an ingest route — the gate fires before the job's auto-creating batch
+ingest can run. Result: with auto-create ON (the default), a URL
+import to a NEW project name 404s while a --results-dir upload to the
+same name succeeds. THE FIX: the enqueue route gets the same
+auto-create awareness /uploads has (exempt from the middleware gate
+when auto_create is on; the identity-tier design already promises
+resolve-or-create provisioning for the project-scoped lane).
