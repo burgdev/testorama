@@ -17,7 +17,7 @@
 
 ## 4. L4 — run context (item 6; after L3 on the view)
 
-- [ ] 4.1 RunSwitcher.vue (standalone, role/exclude props; status+labels+quick filter, keyboard-complete) + the breadcrumb; the run-list source supports filter
+- [x] 4.1 RunSwitcher.vue (standalone, role/exclude props; status+labels+quick filter, keyboard-complete) + the breadcrumb; the run-list source supports filter
 
 ## 5-9. The compare phases (unchanged; B3: C1 is the SOLE package.json owner while running — orchestrator confirms the zone; B4: the C3 route sits under /api/v1, SPA route new, old link redirects)
 

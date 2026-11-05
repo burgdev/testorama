@@ -34,6 +34,14 @@
  *           badge (awesome's tree-leaf-retries anatomy); the retry
  *           quick filter reads the case level (cases WITH retries).
  *
+ * report-v3 L4 laws landing here:
+ *   item 6  NAV CONTEXT — the report's own breadcrumb (Projects ›
+ *           project › RunSwitcher): quick switching between runs of
+ *           the same ref (the history-adjacent navigation) with
+ *           status + labels + a quick filter, keyboard-complete.
+ *           The RunSwitcher is standalone (role/exclude props): the
+ *           compare page's selectors ARE it (C4 consumes it).
+ *
  * CHROME (add-report-refinements item 2): the app shell (sidenav +
  * topbar) is ON by default — ?nav=0 renders the report BARE (App.vue's
  * derived embed mode) and then the report owns its whole viewport, like
@@ -69,6 +77,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
+import RunSwitcher, { type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import StatusChip from '@/components/StatusChip.vue'
@@ -1001,6 +1010,18 @@ async function confirmHide() {
   }
 }
 
+// --- ITEM 6 (report-v3): the run context — the breadcrumb switcher ------------------------
+
+/** switching runs is ONE route navigation (same route, new params): the
+ * boot watcher re-boots everything and clears the selection — the old
+ * #rid belongs to the old run. The query (show=hidden, nav=0) rides
+ * along; vue-router writes the new URL without the old hash, which is
+ * exactly the reset we want. */
+function switchRun(r: SwitchRun) {
+  if (r.id === testrunId.value) return
+  void router.push({ name: 'testrun-report', params: { project: project.value, testrunId: r.id } })
+}
+
 // --- the 3-dot menu -------------------------------------------------------------------
 
 /** MENU ITEMS (P1-6): real buttons in the rp-pop vocabulary (the same
@@ -1356,6 +1377,51 @@ const durationText = computed(() => {
     <!-- ══ LEFT: the only header + summary + filters + tree ══ -->
     <aside class="rp-left">
       <header class="rp-head">
+        <!-- ITEM 6 (report-v3): the report's own breadcrumb — Projects ›
+             project › RunSwitcher. With the shell present the topbar
+             carries its own trail; this one earns its place by ENDING in
+             the run dropdown (the topbar cannot), and bare (?nav=0) it is
+             the only nav context the report has. -->
+        <nav
+          class="rp-crumbs"
+          aria-label="Breadcrumb"
+          data-testid="report-breadcrumb"
+        >
+          <router-link
+            class="rp-crumb rp-crumb-root"
+            :to="{ name: 'dashboard' }"
+            title="All projects"
+          >
+            <TorIcon
+              name="projects"
+              :size="12"
+            />
+            <span>Projects</span>
+          </router-link>
+          <span
+            class="rp-crumb-sep"
+            aria-hidden="true"
+          >/</span>
+          <router-link
+            class="rp-crumb tor-mono"
+            :to="{ name: 'testruns', params: { project: project } }"
+            :title="`Test runs of ${project}`"
+            data-testid="report-crumb-project"
+          >{{ project }}</router-link>
+          <span
+            class="rp-crumb-sep"
+            aria-hidden="true"
+          >/</span>
+          <RunSwitcher
+            :project="project"
+            :current="testrunId"
+            :current-detail="run"
+            role="current"
+            :ref-scope="run?.externalRef || ''"
+            :show-hidden="showHidden"
+            @select="switchRun"
+          />
+        </nav>
         <div class="rp-headrow">
           <!-- ITEM 2: the Overview back button is shell chrome — bare
                (?nav=0) hides it together with the app nav it belongs to -->
@@ -2487,6 +2553,46 @@ const durationText = computed(() => {
   flex: none;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
+}
+/* ITEM 6: the report's own breadcrumb — quiet crumb vocabulary over the
+ * headrow (context first, actions second). Mono project id: projects
+ * have no display name, the id IS the label (App.vue's own law). */
+.rp-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 var(--tor-space-3);
+  border-bottom: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rp-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  border-radius: var(--tor-radius-control);
+  padding: 1px 4px;
+}
+.rp-crumb:hover {
+  color: var(--color-link-text);
+}
+.rp-crumb:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-crumb-root {
+  flex: none;
+}
+.rp-crumb-sep {
+  flex: none;
+  color: var(--color-text-muted);
+  opacity: 0.7;
 }
 .rp-headrow {
   display: flex;

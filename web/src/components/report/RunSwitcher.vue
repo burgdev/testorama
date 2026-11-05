@@ -1,0 +1,838 @@
+<script setup lang="ts">
+/**
+ * RunSwitcher (report-v3 item 6): the run dropdown of the report's own
+ * breadcrumb — quick switching between runs of the same project/ref,
+ * the history-adjacent navigation. Rows carry status + labels + dates
+ * with a quick filter over the loaded page; the same-ref scope rides
+ * the runs list's server-side RSQL filter (external_ref==<ref>), so the
+ * switcher opens on the run's own lineage, not the whole project fire
+ * hose. "All runs" is one toggle away.
+ *
+ * STANDALONE BY CONTRACT (design.md): the compare page's two selectors
+ * ARE this component — role=current|base, exclude=<the other side's
+ * id> — and C3's compare envelope base metadata (base.resolved /
+ * base.policy) rides the `hint` prop to mark the resolved compare base
+ * in the list. The component never routes: it emits select(run) and
+ * the parent owns the navigation.
+ *
+ * DATA NOTE (the HistoryItem.labels precedent): the runs LIST wire does
+ * not carry per-run properties/labels yet — rows render label chips the
+ * moment the wire includes a `properties` map; until then the CURRENT
+ * run shows the labels its already-loaded detail carries (merged in
+ * here, so the list is never emptier than the truth we have).
+ *
+ * KEYBOARD (the house standard): the WAI-ARIA editable-combobox shape
+ * FilterBuilder uses — the filter input is the combobox (aria-expanded,
+ * aria-controls, aria-activedescendant), ↓/↑ walk the options (clamped,
+ * the 3-dot menu's law), Home/End jump, Enter picks, Escape closes and
+ * returns focus to the trigger. Options are li[role=option] with real
+ * ids so the active descendant is always addressable.
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { api } from '@/api/client'
+import type { ListEnvelope, TestRunDetail, TestRunItem } from '@/api/types'
+import { absTime, relTime } from '@/lib/format'
+import { quoteValue } from '@/lib/rsql'
+import CounterBar from '@/components/CounterBar.vue'
+import StatusLabel from '@/components/StatusLabel.vue'
+import TorIcon from '@/components/TorIcon.vue'
+
+/** a list row; `properties` is the wire gap noted above — optional,
+ * rendered the moment the server ships it */
+export type SwitchRun = TestRunItem & { properties?: Record<string, string> }
+
+/** C3's compare envelope base block, verbatim shape */
+export interface BaseHint {
+  id: string
+  resolved?: string
+  policy?: string
+}
+
+const props = withDefaults(
+  defineProps<{
+    project: string
+    /** the active run id (marked "this run"; the trigger's label) */
+    current: string
+    /** 'current' = the report's own switcher; 'base' = the compare base
+     * selector (labels only — behavior is identical) */
+    role?: 'current' | 'base'
+    /** a run id to leave out entirely (the compare page's other side) */
+    exclude?: string
+    /** externalRef to scope the list to initially (the same-ref lineage) */
+    refScope?: string
+    /** maintainer view: ride ?show=hidden on the list fetch */
+    showHidden?: boolean
+    /** C3 base metadata: marks the resolved compare base row */
+    hint?: BaseHint | null
+    /** the current run's loaded detail (trigger label + its labels) */
+    currentDetail?: TestRunDetail | null
+  }>(),
+  { role: 'current', exclude: '', refScope: '', showHidden: false, hint: null, currentDetail: null },
+)
+
+const emit = defineEmits<{ select: [run: SwitchRun] }>()
+
+// --- state ---------------------------------------------------------------------------
+
+const open = ref(false)
+const loading = ref(false)
+const error = ref('')
+const rows = ref<SwitchRun[]>([])
+/** the next page's keyset cursor, parsed off links.next (the client
+ * builds relative URLs; the envelope's next link is absolute) */
+let afterCursor = ''
+let seq = 0
+/** same-ref scoping: ON when a refScope exists — which can arrive LATE
+ * (the run detail lands after the switcher mounts), so a watch keeps the
+ * default honest; the user's toggle is the only way OFF. The lineage is
+ * the DEFAULT view (the history-adjacent navigation), "All runs" the
+ * deliberate widening. */
+const onlyRef = ref(false)
+watch(
+  () => props.refScope,
+  (v) => {
+    onlyRef.value = !!v
+  },
+  { immediate: true },
+)
+const filterText = ref('')
+const active = ref(-1)
+const triggerEl = ref<HTMLButtonElement | null>(null)
+const filterEl = ref<HTMLInputElement | null>(null)
+const popEl = ref<HTMLElement | null>(null)
+const uid = `rs-${Math.random().toString(36).slice(2, 9)}`
+
+// --- the run list (lazy: first open owns the fetch) -----------------------------------
+
+/** one page of the lineage (or the whole project once unscoped) */
+async function loadPage(after = '') {
+  const mySeq = ++seq
+  loading.value = true
+  error.value = ''
+  try {
+    const params: Record<string, string | number | undefined> = {
+      limit: 50,
+      order: 'created:desc',
+    }
+    if (after) params.after = after
+    if (props.showHidden) params.show = 'hidden'
+    if (onlyRef.value && props.refScope) params.filter = `external_ref==${quoteValue(props.refScope)}`
+    const env = await api<ListEnvelope<TestRunItem>>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/testruns`,
+      { params },
+    )
+    if (mySeq !== seq) return // a newer page or a rescope owns the list
+    rows.value = after ? rows.value.concat(env.data ?? []) : (env.data ?? [])
+    const next = env.links?.next ?? ''
+    afterCursor = next ? new URL(next, window.location.origin).searchParams.get('after') ?? '' : ''
+  } catch (err) {
+    if (mySeq !== seq) return
+    error.value = (err as Error).message || 'the run list could not be loaded'
+    if (!after) rows.value = []
+    afterCursor = ''
+  } finally {
+    if (mySeq === seq) loading.value = false
+  }
+}
+
+/** the current row, wherever it came from: the list, or the loaded
+ * detail when the list page missed it (a run beyond the newest 50, a
+ * hidden current run, a failed fetch — the selector must never lose
+ * the run you are looking at) */
+const currentRow = computed<SwitchRun | null>(() => {
+  const listed = rows.value.find((r) => r.id === props.current)
+  if (listed) return listed
+  if (!props.currentDetail || props.currentDetail.id !== props.current) return null
+  return { ...props.currentDetail }
+})
+
+/** rows as rendered: exclude filtered out, the current row guaranteed
+ * present (its detail's properties merged in for labels), quick-filtered */
+const visible = computed<SwitchRun[]>(() => {
+  let out = rows.value.map((r) =>
+    r.id === props.current && props.currentDetail?.id === props.current
+      ? { ...r, properties: r.properties ?? props.currentDetail.properties }
+      : r,
+  )
+  if (props.exclude) out = out.filter((r) => r.id !== props.exclude)
+  if (!out.some((r) => r.id === props.current) && currentRow.value && props.current !== props.exclude) {
+    out = [currentRow.value, ...out]
+  }
+  const q = filterText.value.trim().toLowerCase()
+  if (q) {
+    out = out.filter((r) =>
+      [
+        r.title ?? '',
+        r.externalRef ?? '',
+        r.id,
+        r.verdict ?? '',
+        r.lifecycle,
+        ...Object.entries(r.properties ?? []).flat(),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q),
+    )
+  }
+  return out
+})
+
+const activeId = computed(() => (active.value >= 0 && active.value < visible.value.length ? `${uid}-opt-${active.value}` : ''))
+
+/** label chips per row: the history-relevant properties first (branch,
+ * env*, build*), capped at 3 with a +n overflow. Keys the wire will
+ * carry the moment the list ships `properties`. */
+const LABEL_KEY_RANK = ['branch', 'env', 'environment', 'build.name', 'build.order']
+function rowLabels(r: SwitchRun): { key: string; value: string }[] {
+  const entries = Object.entries(r.properties ?? {})
+  const rank = (key: string) => {
+    const i = LABEL_KEY_RANK.findIndex((p) => key === p || key.startsWith(`${p}.`))
+    return i < 0 ? LABEL_KEY_RANK.length : i
+  }
+  return entries
+    .filter(([, v]) => v !== '')
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
+    .slice(0, 3)
+    .map(([key, value]) => ({ key, value }))
+}
+
+function runTitle(r: SwitchRun): string {
+  return r.title || r.externalRef || r.id
+}
+
+// --- open / close / select ---------------------------------------------------------------
+
+function openMenu() {
+  if (open.value) {
+    close()
+    return
+  }
+  open.value = true
+  filterText.value = ''
+  if (!rows.value.length && !loading.value) void loadPage()
+  const at = visible.value.findIndex((r) => r.id === props.current)
+  active.value = at >= 0 ? at : (visible.value.length ? 0 : -1)
+  void nextTick(() => filterEl.value?.focus())
+}
+
+function close(focusTrigger = true) {
+  if (!open.value) return
+  open.value = false
+  if (focusTrigger) triggerEl.value?.focus()
+}
+
+function pick(r: SwitchRun) {
+  close()
+  if (r.id !== props.current) emit('select', r)
+}
+
+function onTriggerKey(e: KeyboardEvent) {
+  if (!open.value && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault()
+    openMenu()
+  }
+}
+
+/** the combobox keys on the filter input (FilterBuilder's shape):
+ * ↓/↑ walk (clamped, like the 3-dot menu), Home/End jump, Enter picks
+ * the active option, Escape closes back to the trigger */
+function onFilterKey(e: KeyboardEvent) {
+  const n = visible.value.length
+  if (!n) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      close()
+    }
+    return
+  }
+  const move = (to: number) => {
+    e.preventDefault()
+    active.value = Math.max(0, Math.min(n - 1, to))
+    void nextTick(scrollActive)
+  }
+  if (e.key === 'ArrowDown') move(active.value < 0 ? 0 : active.value + 1)
+  else if (e.key === 'ArrowUp') move(active.value < 0 ? n - 1 : active.value - 1)
+  else if (e.key === 'Home') move(0)
+  else if (e.key === 'End') move(n - 1)
+  else if (e.key === 'Enter') {
+    e.preventDefault()
+    const r = visible.value[active.value >= 0 ? active.value : 0]
+    if (r) pick(r)
+  } else if (e.key === 'Escape') {
+    e.preventDefault()
+    close()
+  }
+}
+
+function scrollActive() {
+  if (!popEl.value || active.value < 0) return
+  const el = popEl.value.querySelector(`#${uid}-opt-${active.value}`)
+  if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
+    ;(el as HTMLElement).scrollIntoView({ block: 'nearest' })
+  }
+}
+
+/** refiltering must never point aria-activedescendant past the list;
+ * a freshly landed page parks it on the current run (the open set it
+ * against a still-empty list) */
+watch(visible, (list) => {
+  if (!list.length) {
+    active.value = -1
+    return
+  }
+  if (active.value >= list.length || active.value < 0) {
+    const at = list.findIndex((r) => r.id === props.current)
+    active.value = at >= 0 ? at : 0
+  }
+})
+
+// a rescope re-queries server-side (the run-list source supports the
+// RSQL filter); the lineage toggle is the only writer after boot
+function toggleScope() {
+  onlyRef.value = !onlyRef.value
+  filterText.value = ''
+  void loadPage()
+}
+
+function retry() {
+  void loadPage()
+}
+
+// --- click-outside (the popover closes when focus or a click leaves it) ---------------
+
+function onDocPointer(e: Event) {
+  if (!open.value) return
+  const t = e.target as Node | null
+  if (popEl.value?.contains(t) || triggerEl.value?.contains(t)) return
+  close(false)
+}
+
+onMounted(() => document.addEventListener('pointerdown', onDocPointer))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
+
+// the project can change under a mounted switcher (C4's page scope):
+// the cached rows belong to the old project — drop and reload on open
+watch(
+  () => props.project,
+  () => {
+    rows.value = []
+    afterCursor = ''
+    onlyRef.value = !!props.refScope
+    if (open.value) void loadPage()
+  },
+)
+
+const triggerLabel = computed(() =>
+  props.role === 'base' ? 'Choose the compare base run' : 'Switch to another test run',
+)
+const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}` : ''))
+</script>
+
+<template>
+  <span class="rs">
+    <button
+      ref="triggerEl"
+      type="button"
+      class="rs-trigger"
+      data-testid="run-switcher"
+      :aria-label="`${triggerLabel}: ${currentRow ? runTitle(currentRow) : current}`"
+      :aria-expanded="open"
+      aria-haspopup="listbox"
+      :title="triggerLabel"
+      @click="openMenu"
+      @keydown="onTriggerKey"
+    >
+      <span
+        class="tor-status-dot rs-dot"
+        :class="(currentRow?.verdict || 'unknown') + (currentRow?.lifecycle === 'live' ? ' live-run' : '')"
+        :data-status="currentRow?.verdict || 'unknown'"
+        aria-hidden="true"
+      />
+      <span class="rs-trigger-name">{{ currentRow ? runTitle(currentRow) : current }}</span>
+      <TorIcon
+        class="rs-caret"
+        name="chevron-down"
+        :size="12"
+      />
+    </button>
+
+    <div
+      v-if="open"
+      ref="popEl"
+      class="rs-pop"
+      data-testid="run-switcher-pop"
+    >
+      <div class="rs-search">
+        <TorIcon
+          name="search"
+          :size="12"
+        />
+        <input
+          ref="filterEl"
+          v-model="filterText"
+          class="rs-filter"
+          type="text"
+          role="combobox"
+          :aria-expanded="visible.length > 0"
+          :aria-controls="`${uid}-list`"
+          :aria-activedescendant="activeId"
+          aria-autocomplete="list"
+          :aria-label="role === 'base' ? 'Quick filter the compare base candidates' : 'Quick filter runs'"
+          placeholder="Quick filter: title, ref, verdict, labels"
+          spellcheck="false"
+          data-testid="run-switcher-filter"
+          @keydown="onFilterKey"
+        >
+        <button
+          v-if="filterText"
+          type="button"
+          class="rs-filter-x"
+          aria-label="Clear the quick filter"
+          data-testid="run-switcher-filter-clear"
+          @click="filterText = ''"
+        >
+          <TorIcon
+            name="x"
+            :size="12"
+          />
+        </button>
+      </div>
+
+      <p
+        v-if="loading && !rows.length"
+        class="rs-state"
+        aria-busy="true"
+      >
+        Loading runs…
+      </p>
+      <p
+        v-else-if="error"
+        class="rs-state bad"
+        role="alert"
+      >
+        Could not load runs: {{ error }}
+        <button
+          type="button"
+          class="rs-mini"
+          data-testid="run-switcher-retry"
+          @click="retry"
+        >
+          Retry
+        </button>
+      </p>
+      <p
+        v-else-if="!visible.length"
+        class="rs-state"
+      >
+        No runs match
+        <template v-if="filterText">
+          “{{ filterText.trim() }}”
+          <button
+            type="button"
+            class="rs-mini"
+            data-testid="run-switcher-clear"
+            @click="filterText = ''"
+          >
+            Clear filter
+          </button>
+        </template>
+      </p>
+
+      <ul
+        v-if="visible.length"
+        :id="`${uid}-list`"
+        class="rs-list"
+        role="listbox"
+        :aria-label="role === 'base' ? 'Compare base candidates' : 'Test runs of this project'"
+      >
+        <li
+          v-for="(r, i) in visible"
+          :id="`${uid}-opt-${i}`"
+          :key="r.id"
+          role="option"
+          :aria-selected="i === active"
+          class="rs-opt"
+          :class="{ active: i === active, current: r.id === current }"
+          :data-testid="`run-switcher-opt-${r.id}`"
+          :aria-label="`${runTitle(r)}, ${r.verdict || r.lifecycle}`"
+          @click="pick(r)"
+          @mousemove="active = i"
+        >
+          <span class="rs-row1">
+            <StatusLabel
+              class="rs-status"
+              :status="r.verdict || 'unknown'"
+            />
+            <span
+              v-if="r.lifecycle === 'live'"
+              class="rs-live"
+            ><span
+              class="tor-live-dot"
+              aria-hidden="true"
+            /> live</span>
+            <span
+              class="rs-title"
+              :title="runTitle(r)"
+            >{{ runTitle(r) }}</span>
+            <span
+              class="rs-when tor-nums"
+              :title="absTime(r.startedAt || r.createdAt)"
+            >{{ relTime(r.startedAt || r.createdAt) }}</span>
+          </span>
+          <span class="rs-row2">
+            <CounterBar
+              class="rs-counters"
+              :counts="r.counters"
+              compact
+              bar-width="56px"
+            />
+            <span
+              v-for="l in rowLabels(r)"
+              :key="l.key"
+              class="rs-chip tor-mono"
+              :data-testid="`run-switcher-label-${l.key}`"
+              :title="`${l.key}: ${l.value}`"
+            >{{ l.key }}:{{ l.value }}</span>
+            <span
+              v-if="hint && hint.id === r.id"
+              class="rs-mark rs-mark-base"
+              :title="hint.policy ? `the default compare base (history policy: ${hint.policy})` : 'the explicitly chosen compare base'"
+            >compare base{{ hint.policy ? ` · ${hint.policy}` : '' }}</span>
+            <span
+              v-if="r.id === current"
+              class="rs-mark rs-mark-current"
+            >this run</span>
+            <span
+              v-if="r.hidden"
+              class="rs-mark rs-mark-hidden"
+              :title="`hidden by ${r.hiddenBy || 'unknown'}${r.hiddenReason ? `: ${r.hiddenReason}` : ''}`"
+            >hidden</span>
+          </span>
+        </li>
+      </ul>
+
+      <div class="rs-foot">
+        <button
+          v-if="refScope"
+          type="button"
+          class="rs-mini rs-scope"
+          :aria-pressed="onlyRef"
+          :title="onlyRef ? `Only runs of ref ${refScope}; toggle to list every run of the project` : `Every run of the project; toggle back to only ref ${refScope}`"
+          data-testid="run-switcher-scope"
+          @click="toggleScope"
+        >
+          {{ onlyRef ? scopeLabel : 'All runs' }}
+        </button>
+        <span
+          v-else
+          class="rs-count"
+        >{{ visible.length }} run{{ visible.length === 1 ? '' : 's' }}</span>
+        <button
+          v-if="afterCursor"
+          type="button"
+          class="rs-mini"
+          data-testid="run-switcher-more"
+          :disabled="loading"
+          @click="loadPage(afterCursor)"
+        >
+          {{ loading ? 'Loading…' : 'Load older runs' }}
+        </button>
+      </div>
+    </div>
+  </span>
+</template>
+
+<style scoped>
+/* the crumb-side trigger: quiet breadcrumb vocabulary (the project
+ * switcher's in-crumb posture), never a loud control — the report's
+ * own header sits right below */
+.rs {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.rs-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 260px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 1px solid transparent;
+  border-radius: var(--tor-radius-control);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.rs-trigger:hover {
+  background: var(--color-control-bg-hover);
+}
+.rs-trigger:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rs-dot {
+  flex: none;
+}
+.rs-dot.live-run {
+  background: var(--tor-live-pulse, var(--tor-spring-500));
+}
+.rs-trigger-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-caret {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform 120ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+.rs-trigger[aria-expanded='true'] .rs-caret {
+  transform: rotate(180deg);
+}
+
+/* the popover: the rp-pop vocabulary (overlay bg, popover radius,
+ * overlay shadow) sized for two-line rows */
+.rs-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: min(400px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
+  animation: rs-in 120ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+@keyframes rs-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rs-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-muted);
+}
+.rs-search:focus-within {
+  border-color: var(--color-focus-ring);
+}
+.rs-filter {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  line-height: 26px;
+}
+.rs-filter:focus {
+  outline: none;
+}
+.rs-filter::placeholder {
+  color: var(--color-text-muted);
+}
+.rs-filter-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.rs-filter-x:hover {
+  color: var(--color-text-primary);
+  background: var(--color-control-bg-hover);
+}
+
+.rs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(320px, 46vh);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rs-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: var(--tor-radius-control);
+  cursor: pointer;
+  min-width: 0;
+}
+.rs-opt.active {
+  background: var(--color-control-bg-hover);
+}
+.rs-opt.current {
+  box-shadow: inset 0 0 0 1px var(--color-accent-border, var(--color-border-default));
+}
+.rs-row1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.rs-status {
+  flex: none;
+  font-size: var(--tor-text-xs);
+}
+.rs-live {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--tor-live-pulse);
+  font-size: var(--tor-text-xs);
+}
+.rs-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+}
+.rs-when {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.rs-row2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding-left: 2px;
+}
+.rs-counters {
+  font-size: var(--tor-text-xs);
+}
+.rs-chip {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 17px;
+}
+.rs-mark {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--tor-radius-control);
+  font-size: 11px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.rs-mark-current {
+  border: 1px solid var(--color-accent-border, var(--color-border-default));
+  color: var(--color-text-secondary);
+}
+.rs-mark-base {
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+}
+.rs-mark-hidden {
+  color: var(--color-text-muted);
+  border: 1px dashed var(--color-border-default);
+}
+
+.rs-state {
+  margin: 4px 8px;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-secondary);
+}
+.rs-state.bad {
+  color: var(--color-status-failed-text, var(--color-text-primary));
+}
+.rs-mini {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 8px;
+  margin-left: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rs-mini:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rs-mini:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.rs-mini:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.rs-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 0;
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: 6px;
+}
+.rs-scope {
+  margin-left: 0;
+}
+.rs-scope[aria-pressed='true'] {
+  color: var(--color-text-primary);
+  border-color: var(--color-accent-border, var(--color-border-default));
+  background: var(--color-accent-bg-subtle, var(--color-control-bg));
+}
+.rs-count {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-pop {
+    animation: none;
+  }
+  .rs-caret {
+    transition: none;
+  }
+}
+</style>

@@ -1,0 +1,405 @@
+/**
+ * report-v3 L4 spec (openspec add-report-v3, item 6): the run context.
+ *
+ *   the breadcrumb — inside a report the trail shows it (Projects ›
+ *           project › RunSwitcher), quiet crumb vocabulary, the run
+ *           list LAZY (opening the report fetches no run list)
+ *   the RunSwitcher — the run dropdown (like the project switcher):
+ *           status + labels + dates per row, a quick filter, the
+ *           same-ref lineage first (the history-adjacent navigation,
+ *           server-scoped via the run list's RSQL filter), keyboard-
+ *           complete (the WAI-ARIA combobox: ↓/↑/Home/End/Enter/Esc)
+ *   the C4 contract — role=base + exclude + the C3 hint
+ *           (base.resolved/policy) mark the resolved compare base
+ *
+ * Mount economy: only the two breadcrumb tests mount the full report
+ * view (the wiring proofs); the switcher's own behavior mounts the
+ * standalone component — it never routes, it emits.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+vi.mock('@/api/client', async () => ({
+  api: vi.fn(),
+  apiBlob: vi.fn().mockResolvedValue(new Blob([''])),
+  storedKey: () => '',
+  storeKey: () => {},
+  downloadUrl: vi.fn(),
+  ApiError: class extends Error {},
+}))
+vi.spyOn(console, 'error').mockImplementation(() => {})
+
+import type { ResultItem, TestRunDetail, TestRunItem, TreeNode } from '@/api/types'
+const apiMock = vi.mocked((await import('@/api/client')).api)
+
+const { createRouter, createMemoryHistory } = await import('vue-router')
+const { routes } = await import('@/router/routes')
+await import('@/views/TestRunDetailView.vue')
+await import('@/views/TestRunsView.vue')
+await import('@/views/ReportExternalView.vue')
+const RunSwitcher = (await import('@/components/report/RunSwitcher.vue')).default
+const { default: View } = await import('@/views/TestRunReportView.vue')
+
+const PROJECT = 'demo'
+const TESTRUN = 'l4'
+const REF = 'l4-1'
+
+const now = Date.now()
+const run: TestRunDetail = {
+  id: TESTRUN, projectId: PROJECT, lifecycle: 'finished', verdict: 'failed',
+  externalRef: REF, title: 'L4 suite',
+  createdAt: now - 60_000, startedAt: now - 60_000, endedAt: now - 30_000, resultSeq: 6,
+  counters: { passed: 2, failed: 2, broken: 0, skipped: 0, unknown: 0, total: 4, flaky: 0, newFails: 0 },
+  properties: { branch: 'main', 'env.browser': 'chromium' },
+}
+
+/** the lineage + the noise: r-prev/r-old share the ref, r-foreign does
+ * not (the scope toggle's proof); R_OLD carries a wire properties map
+ * (the wire-gap note: rows light up the moment the list ships one) */
+const listRun = (over: Partial<TestRunItem> & { properties?: Record<string, string> }): TestRunItem => ({
+  id: 'x', projectId: PROJECT, lifecycle: 'finished', verdict: 'passed',
+  createdAt: now - 1000, resultSeq: 1,
+  counters: { passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 1, flaky: 0 },
+  ...over,
+})
+const R_PREV = listRun({ id: 'r-prev', title: 'Nightly #141', externalRef: REF, verdict: 'passed', createdAt: now - 3_600_000, startedAt: now - 3_600_000 })
+const R_OLD = listRun({ id: 'r-old', title: 'Nightly #140', externalRef: REF, verdict: 'broken', createdAt: now - 86_400_000, startedAt: now - 86_400_000, properties: { branch: 'main', 'env.browser': 'firefox' } })
+const R_FOREIGN = listRun({ id: 'r-foreign', title: 'Feature CI #9', externalRef: 'feature-9', verdict: 'failed', createdAt: now - 7200_000 })
+const CURRENT_LISTED = listRun({ id: TESTRUN, title: 'L4 suite', externalRef: REF, verdict: 'failed', createdAt: now - 60_000, startedAt: now - 60_000, counters: run.counters })
+const ALL_RUNS = [CURRENT_LISTED, R_PREV, R_FOREIGN, R_OLD]
+const REF_RUNS = ALL_RUNS.filter((r) => r.externalRef === REF)
+
+/** per-test mock behavior knobs */
+let mockBehavior: { failList?: boolean; page2?: boolean } = {}
+
+function mockApi() {
+  apiMock.mockReset()
+  apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
+    const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
+    for (const [k, v] of Object.entries(opts?.params ?? {})) {
+      if (Array.isArray(v)) {
+        for (const item of v) eff.searchParams.append(k, String(item))
+      } else if (v !== undefined) eff.searchParams.set(k, String(v))
+    }
+    const u = eff.toString()
+    const rid = (u.match(/\/testruns\/([^/?]+)/) ?? [])[1] ?? TESTRUN
+    if (u.includes('/hide') || u.includes('/unhide')) return { data: {} }
+    if (u.includes('/props')) return { data: [] }
+    if (u.includes('/data/test-results/')) {
+      const did = decodeURIComponent(u.split('/data/test-results/')[1]!.replace(/\.json$/, ''))
+      return { id: did, name: '', status: 'passed', labels: [], groupedLabels: {}, parameters: [], links: [] }
+    }
+    if (u.includes('/results/tree')) {
+      // node expansions return LEAVES (the sidebar auto-expands to the
+      // first failure — an always-expandable mock recurses forever)
+      const node = eff.searchParams.get('node') ?? ''
+      const leaf = (r: ResultItem): TreeNode => ({
+        type: 'result', key: r.id, name: r.name ?? '', path: `${node}/${r.id}`,
+        counters: { total: 1, passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0 },
+        expandable: false, result: r,
+      })
+      return {
+        data: {
+          groupBy: 'suite', levels: ['parentSuite', 'suite', 'subSuite'], node, nodeName: node,
+          children: node ? viewRows.map(leaf) : [groupNode()], truncated: false, totalChildren: 1, results: viewRows.length,
+        },
+      }
+    }
+    if (u.includes('search-index.json')) return viewRows.map((r) => ({ id: r.id, name: r.name, fullName: r.fullName, labels: '' }))
+    if (u.includes('/results/') && u.includes('/attachments')) return { data: [] }
+    if (u.includes('/defects')) return { data: [], page: { total: 0 } }
+    if (u.includes('/testcases/') && u.includes('/results')) return { data: [{ id: 'h1', status: 'passed', testrun: { id: rid } }], page: { total: 1 } }
+    if (u.includes('/results/groupings')) return { data: [{ key: 'suite', label: 'Suites' }] }
+    if (u.includes('/report/settings')) return { data: {} }
+    if (u.includes('/results') && u.includes('api')) return { data: viewRows, page: { limit: 500, offset: 0, total: viewRows.length } }
+    if (u.includes('/report') && u.includes('api')) return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok' } }
+    // the RUN LIST (the switcher's source): the server-side ref filter
+    // AND the keyset cursor both honored ("the run-list source supports
+    // filter")
+    if (/\/testruns(\?|$)/.test(u.replace('http://x', '')) || u.endsWith('/testruns')) {
+      if (mockBehavior.failList) throw new Error('boom')
+      const filter = eff.searchParams.get('filter') ?? ''
+      const after = eff.searchParams.get('after') ?? ''
+      let data = filter ? REF_RUNS : ALL_RUNS
+      if (after) data = mockBehavior.page2 ? [listRun({ id: 'r-ancient', title: 'Nightly #139', externalRef: REF, createdAt: now - 172_800_000 })] : []
+      const next = after ? '' : `http://x/api/v1/projects/${PROJECT}/testruns?limit=50&order=created:desc&after=CURSOR`
+      return { data, page: { total: data.length }, links: { next } }
+    }
+    if (u.includes('/testruns/') && u.includes('api')) return { data: rid === TESTRUN ? run : { ...run, id: rid } }
+    return { data: {} }
+  })
+}
+
+const mk = (over: Partial<ResultItem>): ResultItem => ({
+  id: 'r0', caseId: 'case-1', stableKey: 'sk', status: 'passed',
+  duration: 5, startMs: 100, stopMs: 105, retryOf: '', isLatest: true,
+  flaky: false, flakyHint: false, seq: 1, createdAt: 100, ...over,
+})
+const viewRows = [mk({ id: 'rx1', caseId: 'case-x', name: 'test_one', fullName: 'demo#test_one', status: 'failed', seq: 1 })]
+const groupNode = (): TreeNode => ({
+  type: 'group', key: 'Suite', name: 'Suite', path: 'g:Suite',
+  counters: { total: 1, passed: 0, failed: 1, broken: 0, skipped: 0, unknown: 0 },
+  expandable: true,
+})
+
+async function mountReport(path = `/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(path)
+  const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 0))
+  await flushPromises()
+  return { w, router }
+}
+
+/** the standalone switcher, opened (the component owns its fetch) */
+async function mountSwitcher(props: Record<string, unknown> = {}) {
+  const w = mount(RunSwitcher, {
+    props: { project: PROJECT, current: TESTRUN, refScope: REF, currentDetail: run, ...props },
+    attachTo: document.body,
+  })
+  await w.find('[data-testid="run-switcher"]').trigger('click')
+  await flushPromises()
+  return w
+}
+
+const listCalls = () =>
+  apiMock.mock.calls.filter(([u]) => /\/testruns(\?|$)|\/testruns$/.test(String(u).replace('http://x', '')) && String(u).includes('/api/'))
+const rowIds = (w: Awaited<ReturnType<typeof mountSwitcher>>) =>
+  w.findAll('[data-testid^="run-switcher-opt-"]').map((o) => o.attributes('data-testid'))
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  mockBehavior = {}
+  mockApi()
+  try {
+    sessionStorage.clear()
+  } catch {
+    /* storage unavailable — defaults stand */
+  }
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
+  it('renders the trail: Projects › project › the run switcher, the trigger carrying the current run; the list is LAZY', async () => {
+    const { w } = await mountReport()
+    const nav = w.find('[data-testid="report-breadcrumb"]')
+    expect(nav.exists()).toBe(true)
+    expect(nav.attributes('aria-label')).toBe('Breadcrumb')
+    expect(nav.find('.rp-crumb-root').text()).toContain('Projects')
+    expect(w.find('[data-testid="report-crumb-project"]').text()).toBe(PROJECT)
+    // the trigger: the CURRENT run's title, collapsed, labeled for SRs
+    const trigger = w.find('[data-testid="run-switcher"]')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(trigger.attributes('aria-haspopup')).toBe('listbox')
+    expect(trigger.text()).toContain('L4 suite')
+    expect(trigger.attributes('aria-label')).toContain('Switch to another test run')
+    // opening the report fetches no run list (the popover is on-demand)
+    expect(listCalls()).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('the project crumb links to the project runs', async () => {
+    const { w, router } = await mountReport()
+    await w.find('[data-testid="report-crumb-project"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('testruns')
+    expect(router.currentRoute.value.params.project).toBe(PROJECT)
+    w.unmount()
+  })
+
+  it('a switch is ONE route navigation: the view re-boots onto the new run', { timeout: 15000 }, async () => {
+    const { w, router } = await mountReport()
+    await w.find('[data-testid="run-switcher"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="run-switcher-opt-r-prev"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('testrun-report')
+    expect(router.currentRoute.value.params.testrunId).toBe('r-prev')
+    // the popover closed; the boot watcher re-fetched the new run and
+    // the trigger re-labels onto it
+    await new Promise((r) => setTimeout(r, 20))
+    await flushPromises()
+    expect(w.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    // the trigger re-labels onto the NEW run (its cached list row — the
+    // boot watcher refetched the detail under the same title)
+    expect(w.find('[data-testid="run-switcher"]').text()).toContain('Nightly #141')
+    expect(w.find('[data-testid="run-switcher"]').attributes('aria-expanded')).toBe('false')
+    w.unmount()
+  })
+})
+
+describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
+  it('opens the SAME-REF lineage (server-scoped) with status, labels, dates and the this-run mark', async () => {
+    const w = await mountSwitcher()
+    // the lineage rode the run list's RSQL filter
+    const scoped = listCalls().find(([, o]) => (o?.params?.filter as string)?.includes(`external_ref==${REF}`))
+    expect(scoped).toBeTruthy()
+    expect(rowIds(w)).toEqual([`run-switcher-opt-${TESTRUN}`, 'run-switcher-opt-r-prev', 'run-switcher-opt-r-old'])
+    // row anatomy: the status word (color never alone), the relative
+    // date, the label chips (the current run merges its detail
+    // properties), and the this-run mark
+    const nowRow = w.find(`[data-testid="run-switcher-opt-${TESTRUN}"]`)
+    expect(nowRow.text()).toContain('failed')
+    expect(nowRow.text()).toContain('this run')
+    expect(nowRow.find('[data-testid="run-switcher-label-branch"]').text()).toBe('branch:main')
+    expect(nowRow.find('[data-testid="run-switcher-label-env.browser"]').exists()).toBe(true)
+    // a wire-carried properties map renders its chips too
+    expect(w.find('[data-testid="run-switcher-opt-r-old"]').find('[data-testid="run-switcher-label-env.browser"]').text()).toBe('env.browser:firefox')
+    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').text()).toContain('passed')
+    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').text()).toContain('1h ago')
+    // aria: listbox + options + the combobox wiring on the filter input
+    const input = w.find('[data-testid="run-switcher-filter"]')
+    expect(input.attributes('role')).toBe('combobox')
+    expect(input.attributes('aria-controls')).toBeTruthy()
+    expect(nowRow.attributes('aria-selected')).toBe('true') // parked on the current run
+    w.unmount()
+  })
+
+  it('the quick filter narrows client-side; no-match is honest with a clear button', async () => {
+    const w = await mountSwitcher()
+    const input = w.find('[data-testid="run-switcher-filter"]')
+    await input.setValue('141')
+    expect(rowIds(w)).toEqual(['run-switcher-opt-r-prev'])
+    // labels are searchable too
+    await input.setValue('firefox')
+    expect(rowIds(w)).toEqual(['run-switcher-opt-r-old'])
+    await input.setValue('zzz-nothing')
+    expect(rowIds(w)).toEqual([])
+    expect(w.find('[data-testid="run-switcher-pop"]').text()).toContain('No runs match')
+    await w.find('[data-testid="run-switcher-clear"]').trigger('click')
+    expect(rowIds(w).length).toBe(3)
+    w.unmount()
+  })
+
+  it('the scope toggle widens to every run of the project (a second, unscoped fetch)', async () => {
+    const w = await mountSwitcher()
+    await w.find('[data-testid="run-switcher-scope"]').trigger('click')
+    await flushPromises()
+    expect(listCalls().some(([, o]) => !o?.params?.filter)).toBe(true)
+    const ids = rowIds(w)
+    expect(ids).toContain('run-switcher-opt-r-foreign')
+    expect(ids.length).toBe(4)
+    w.unmount()
+  })
+
+  it('keyboard-complete: ↓ walks (aria-activedescendant follows), Home/End jump, Enter selects, Escape returns focus', async () => {
+    const w = await mountSwitcher()
+    const input = w.find('[data-testid="run-switcher-filter"]')
+    // active parked on the current run (opt 0); one ↓ walks to r-prev
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    const activeId = input.attributes('aria-activedescendant')
+    expect(activeId).toMatch(/-opt-1$/)
+    const activeOpt = w.findAll('[data-testid^="run-switcher-opt-"]').find((o) => o.attributes('id') === activeId)
+    expect(activeOpt!.attributes('aria-selected')).toBe('true')
+    expect(activeOpt!.text()).toContain('Nightly #141')
+    await input.trigger('keydown', { key: 'End' })
+    expect(input.attributes('aria-activedescendant')).toMatch(/-opt-2$/)
+    await input.trigger('keydown', { key: 'Home' })
+    expect(input.attributes('aria-activedescendant')).toMatch(/-opt-0$/)
+    // Enter picks: the component EMITS (it never routes); picking the
+    // current run stays quiet
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('select')![0]![0]).toMatchObject({ id: 'r-prev' })
+    expect(w.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    w.unmount()
+    // Escape path: a FRESH closed switcher — focus the trigger, open,
+    // Escape closes and focus returns to the trigger
+    const w2 = mount(RunSwitcher, {
+      props: { project: PROJECT, current: TESTRUN, refScope: REF, currentDetail: run },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const t2 = w2.find('[data-testid="run-switcher"]')
+    ;(t2.element as HTMLElement).focus()
+    await t2.trigger('click')
+    await flushPromises()
+    const i2 = w2.find('[data-testid="run-switcher-filter"]')
+    expect(document.activeElement).toBe(i2.element)
+    await i2.trigger('keydown', { key: 'Escape' })
+    expect(w2.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(t2.element)
+    w2.unmount()
+  })
+
+  it('the trigger opens on ↓ too (menu posture)', async () => {
+    const w = mount(RunSwitcher, {
+      props: { project: PROJECT, current: TESTRUN, refScope: REF, currentDetail: run },
+      attachTo: document.body,
+    })
+    await w.find('[data-testid="run-switcher"]').trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    expect(w.find('[data-testid="run-switcher-pop"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('paging: Load older runs follows the keyset cursor and appends', async () => {
+    mockBehavior.page2 = true
+    const w = await mountSwitcher()
+    expect(w.find('[data-testid="run-switcher-more"]').exists()).toBe(true)
+    await w.find('[data-testid="run-switcher-more"]').trigger('click')
+    await flushPromises()
+    expect(listCalls().some(([, o]) => o?.params?.after === 'CURSOR')).toBe(true)
+    expect(w.find('[data-testid="run-switcher-opt-r-ancient"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a failed list load is honest: the error + Retry recover, the current run never disappears', async () => {
+    const w = await mountSwitcher()
+    mockBehavior.failList = false
+    // fail the NEXT load (the scope toggle's re-query)
+    mockBehavior.failList = true
+    await w.find('[data-testid="run-switcher-scope"]').trigger('click')
+    await flushPromises()
+    const state = w.find('[data-testid="run-switcher-pop"] p[role="alert"]')
+    expect(state.exists()).toBe(true)
+    expect(state.text()).toContain('Could not load runs')
+    // the current run never disappears (its detail merges in)
+    expect(w.find(`[data-testid="run-switcher-opt-${TESTRUN}"]`).exists()).toBe(true)
+    mockBehavior.failList = false
+    await w.find('[data-testid="run-switcher-retry"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a hidden current run still lists (the detail merge) and carries the hidden mark', async () => {
+    const hiddenRun: TestRunDetail = { ...run, hidden: { hidden: true, hiddenBy: 'alice' } }
+    apiMock.mockReset()
+    apiMock.mockImplementation(async () => ({ data: REF_RUNS.filter((r) => r.id !== TESTRUN), page: { total: 2 } }))
+    const w = mount(RunSwitcher, {
+      props: { project: PROJECT, current: TESTRUN, refScope: REF, currentDetail: hiddenRun },
+      attachTo: document.body,
+    })
+    await w.find('[data-testid="run-switcher"]').trigger('click')
+    await flushPromises()
+    const cur = w.find(`[data-testid="run-switcher-opt-${TESTRUN}"]`)
+    expect(cur.exists()).toBe(true) // merged from the detail, not the list
+    expect(cur.text()).toContain('hidden')
+    expect(cur.text()).toContain('this run')
+    w.unmount()
+  })
+})
+
+describe('the C4 contract — role / exclude / hint', () => {
+  it('role=base relabels, exclude leaves the other side out, the C3 hint marks the resolved base', async () => {
+    const w = await mountSwitcher({ current: 'r-prev', role: 'base', exclude: TESTRUN, hint: { id: 'r-old', resolved: 'default', policy: 'branch' } })
+    const trigger = w.find('[data-testid="run-switcher"]')
+    expect(trigger.attributes('aria-label')).toContain('Choose the compare base run')
+    expect(trigger.text()).toContain('Nightly #141')
+    const ids = rowIds(w)
+    expect(ids).not.toContain(`run-switcher-opt-${TESTRUN}`) // the excluded side is gone
+    expect(ids).toContain('run-switcher-opt-r-old')
+    expect(w.find('[data-testid="run-switcher-opt-r-old"]').text()).toContain('compare base · branch')
+    w.unmount()
+  })
+})
