@@ -87,9 +87,14 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("results")),
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "tree")),                    // grouped results tree (add-ui-refactor)
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "{result}", "attachments")), // result attachment listing (add-ui-complete)
-		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("compare")),                            // run-pairing compare (add-report-v3 C3)
-		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("finish")),                           // agent finishes its CI testRun
-		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("close")),                           // management: finished → closed
+		// per-result document API (openspec add-offline-report task 1):
+		// the synthesized document + attachment bytes — same plane and scope
+		// as the listing route; the handlers add the run-visibility boundary.
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "{result}", "document")),
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "{result}", "attachments", "{hash}")),
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("compare")),  // run-pairing compare (add-report-v3 C3)
+		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("finish")), // agent finishes its CI testRun
+		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("close")), // management: finished → closed
 		spSegs(http.MethodDelete, Scope{"testruns", "write"}, KindProject, testRun("storage")),
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("heartbeat")), // agent liveness
 		spSegs(http.MethodGet, Scope{"testruns", "read"}, KindProject, testRun("report")),     // report viewer status (add-reports)
@@ -108,6 +113,13 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"testcases", "hide"}, KindProject, proj("testcases", "{case}", "hide")),
 		spSegs(http.MethodPost, Scope{"testcases", "hide"}, KindProject, proj("testcases", "{case}", "unhide")),
 		spSegs(http.MethodDelete, Scope{"testcases", "hide"}, KindProject, proj("testcases", "{case}")),
+
+		// Retention pin rung (add-storage-analytics-retention): pin/unpin
+		// are run-lifecycle management — the testruns:write lane (the same
+		// scope as close), not the hide bundle: a pin changes retention
+		// policy for the run, not its visibility or history.
+		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("pin")),
+		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("unpin")),
 
 		// report view settings (report-integration slice 2): the default
 		// group_by for the test-selection hierarchy — reads ride testruns:read
@@ -512,6 +524,11 @@ func buildSpecs() []routeSpec {
 		// health probes live OUTSIDE /api/v1 and auth there is scrape-token
 		// or admin-token only (never a project-scoped key).
 		sp(http.MethodGet, Scope{"status", "read"}, KindGlobal, "api", "v1", "status"),
+
+		// Storage analytics (add-storage-analytics-retention A8): the
+		// admin-plane usage read — org/project scope param, audited; usage
+		// is an admin resource (scope.go), so read:* never unlocks it.
+		sp(http.MethodGet, Scope{"usage", "read"}, KindGlobal, "api", "v1", "admin", "usage"),
 	}
 }
 

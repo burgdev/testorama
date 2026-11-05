@@ -837,7 +837,7 @@
         "type": "object"
       },
       "CompareResult": {
-        "description": "The run-pairing compare envelope",
+        "description": "The run-pairing compare envelope. page.total counts PAIRS under the current view (hidden seam applied; retries/matrix siblings are ONE pair — never raw result rows); delta counts every class over the WHOLE pairing, never just the page; links.next pins the base actually paired (?base= rides along whenever the default resolution was used)",
         "properties": {
           "base": {
             "description": "the base run that was paired",
@@ -847,7 +847,7 @@
                 "type": "string"
               },
               "policy": {
-                "description": "branch | baseline | all — the history policy that picked the default base (default resolution only)",
+                "description": "branch | baseline | all — the history policy that picked the default base. Present ONLY when resolved=default; the key is ABSENT for an explicit ?base= (consumers must treat absence as explicit)",
                 "type": "string"
               },
               "resolved": {
@@ -4782,6 +4782,359 @@
           "updatedBy": {
             "description": "",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResultDocument": {
+        "description": "The synthesized per-result document (byte-identical to the report mount's data/test-results/{rid}.json — the awesome contract; ids are Testorama row ids, opaque keys the client echoes into fetch paths)",
+        "properties": {
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/AttachmentItem"
+            },
+            "type": "array"
+          },
+          "breadcrumbs": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "duration": {
+            "description": "ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "environment": {
+            "description": "default",
+            "type": "string"
+          },
+          "error": {
+            "description": "statusDetails — every status that carries them (CLI parity)",
+            "properties": {
+              "message": {
+                "description": "",
+                "type": "string"
+              },
+              "trace": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "flaky": {
+            "description": "",
+            "type": "boolean"
+          },
+          "fullName": {
+            "description": "",
+            "type": "string"
+          },
+          "groupedLabels": {
+            "description": "label name → values",
+            "properties": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "history": {
+            "items": {
+              "description": "prior runs of this case (bounded, history policy)",
+              "properties": {
+                "duration": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "id": {
+                  "description": "prior testRun id",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "status": {
+                  "description": "",
+                  "type": "string"
+                },
+                "stop": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "timestamp": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "historyId": {
+            "description": "the adapter's raw value passed through",
+            "type": "string"
+          },
+          "id": {
+            "description": "result row id",
+            "type": "string"
+          },
+          "isRetry": {
+            "description": "true for a non-latest attempt",
+            "type": "boolean"
+          },
+          "known": {
+            "description": "",
+            "type": "boolean"
+          },
+          "labels": {
+            "items": {
+              "description": "",
+              "properties": {
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "links": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "muted": {
+            "description": "",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "test name",
+            "type": "string"
+          },
+          "order": {
+            "description": "ingest seq (stable execution order)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parameters": {
+            "items": {
+              "description": "",
+              "properties": {
+                "excluded": {
+                  "description": "",
+                  "type": "boolean"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "retries": {
+            "items": {
+              "description": "non-latest attempts of this case",
+              "properties": {
+                "duration": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "id": {
+                  "description": "",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "retry": {
+                  "description": "",
+                  "type": "boolean"
+                },
+                "start": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "status": {
+                  "description": "",
+                  "type": "string"
+                },
+                "stop": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "timestamp": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "retriesCount": {
+            "description": "prior attempts of the same case",
+            "format": "int64",
+            "type": "integer"
+          },
+          "retry": {
+            "description": "",
+            "type": "boolean"
+          },
+          "setup": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "start": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "passed | failed | broken | skipped | unknown",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "description": "step node or attachment link ({type:'attachment', link:{…}}); result-level attachments fold in after the last top-level step (CLI parity)",
+              "properties": {
+                "attachments": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "duration": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "status": {
+                  "description": "",
+                  "type": "string"
+                },
+                "steps": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "stop": {
+                  "description": "",
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "stop": {
+            "description": "epoch ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "teardown": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "testCase": {
+            "description": "",
+            "properties": {
+              "allureId": {
+                "description": "",
+                "type": "string"
+              },
+              "fullName": {
+                "description": "",
+                "type": "string"
+              },
+              "id": {
+                "description": "",
+                "type": "string"
+              },
+              "name": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "testorama": {
+            "description": "NOT viewer data — Testorama extras (project/caseId/metric refs) for the composed UI; viewers ignore unknown keys",
+            "properties": {
+              "caseId": {
+                "description": "",
+                "type": "string"
+              },
+              "metrics": {
+                "items": {
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "project": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "titlePath": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -18750,7 +19103,7 @@
             "description": "Not found"
           }
         },
-        "summary": "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; delta counts cover the whole pairing",
+        "summary": "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; page.total counts PAIRS under the current view (never raw rows), delta counts cover the whole pairing, and links.next pins a default-resolved base via ?base= so a mid-walk landing run cannot drift the pairing",
         "tags": [
           "query"
         ]
@@ -19630,6 +19983,165 @@
           }
         },
         "summary": "One result's attachments: name/mime/size/hash + missed (pruned blob) + the viewer URL the bytes stream from",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "hash",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The attachment bytes (content-addressed; ETag = blob hash, immutable; active content types download, never execute)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Stream one result attachment's bytes (content-addressed, scoped to the named result; ETag = blob hash, immutable cache; strict inline allowlist — active types download, never execute)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/document": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultDocument"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "The synthesized per-result document (byte-identical to the report mount's data/test-results/{rid}.json — steps tree, stages, parameters, history, retries); ETag from the snapshot, If-None-Match answers 304",
         "tags": [
           "reports"
         ]

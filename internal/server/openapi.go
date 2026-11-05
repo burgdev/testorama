@@ -23,20 +23,21 @@ type apiParam struct {
 // apiRoute is one documented v1 endpoint. Path is the mounted ServeMux
 // pattern (sans method); {braced} segments become OpenAPI path parameters.
 type apiRoute struct {
-	Method   string
-	Path     string
-	Summary  string
-	Tags     []string
-	Query    []apiParam
-	Headers  []apiParam
-	BodyRef  string // request body component schema ("" = none)
-	Binary   bool   // multipart/zip/octet-stream upload body
-	RespRef  string // 2xx body component schema ("" = none)
-	Status   int    // 2xx status (default 200)
-	NoBody   bool   // response has no body (204)
-	CSV      bool   // text/csv streaming alternate (format=csv)
-	SSE      bool   // text/event-stream stream
-	Accepted bool   // 202 async export job alternate
+	Method     string
+	Path       string
+	Summary    string
+	Tags       []string
+	Query      []apiParam
+	Headers    []apiParam
+	BodyRef    string // request body component schema ("" = none)
+	Binary     bool   // multipart/zip/octet-stream upload body
+	RespRef    string // 2xx body component schema ("" = none)
+	Status     int    // 2xx status (default 200)
+	NoBody     bool   // response has no body (204)
+	CSV        bool   // text/csv streaming alternate (format=csv)
+	SSE        bool   // text/event-stream stream
+	Accepted   bool   // 202 async export job alternate
+	Attachment bool   // response streams one attachment blob (typed by the serving allowlist), not JSON
 }
 
 // apiRoutes is the route table — the single source the OpenAPI artifact is
@@ -156,10 +157,18 @@ func apiRoutes() []apiRoute {
 				{"filter", "RSQL filter applied before grouping"}, {"limit", "max children per node (default 200, max 1000)"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments", Summary: "One result's attachments: name/mime/size/hash + missed (pruned blob) + the viewer URL the bytes stream from",
 			Tags: []string{"reports"}, RespRef: "AttachmentList"},
+		// Result-document API (openspec add-offline-report, task 1): the
+		// canonical per-result surfaces — byte-identical to the report
+		// mount's data files, served through the API plane for programmatic
+		// clients (the mount stays for the vendored viewer).
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/document", Summary: "The synthesized per-result document (byte-identical to the report mount's data/test-results/{rid}.json — steps tree, stages, parameters, history, retries); ETag from the snapshot, If-None-Match answers 304",
+			Tags: []string{"reports"}, RespRef: "ResultDocument"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash}", Summary: "Stream one result attachment's bytes (content-addressed, scoped to the named result; ETag = blob hash, immutable cache; strict inline allowlist — active types download, never execute)",
+			Tags: []string{"reports"}, Attachment: true},
 		// Run-pairing compare (openspec add-report-v3, specs/compare): the
 		// C3 API. This is the versioned query-plane surface — unrelated to
 		// the report viewer mount's own 'compare' data-file segment.
-		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/compare", Summary: "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; delta counts cover the whole pairing",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/compare", Summary: "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; page.total counts PAIRS under the current view (never raw rows), delta counts cover the whole pairing, and links.next pins a default-resolved base via ?base= so a mid-walk landing run cannot drift the pairing",
 			Tags: query, RespRef: "CompareResult",
 			Query: []apiParam{{"base", "base testRun id (default: the previous finished run under the run's history policy — branch|baseline|all, same policy as the report trend)"},
 				{"cursor", "keyset cursor from links.next"},
@@ -735,6 +744,20 @@ func buildPaths() map[string]any {
 					"application/json": map[string]any{"schema": ref(rt.RespRef)},
 				},
 			}
+		case rt.Attachment:
+			// One attachment's bytes: the serving layer derives the exact
+			// Content-Type from the strict inline allowlist (images/video
+			// inline with their natural type, everything else downloads as
+			// an inert type) — the entry set is the superset.
+			resps[strStatus(status)] = map[string]any{
+				"description": "The attachment bytes (content-addressed; ETag = blob hash, immutable; active content types download, never execute)",
+				"content": map[string]any{
+					"application/octet-stream": map[string]any{"schema": map[string]any{"type": "string", "format": "binary"}},
+					"image/png":                map[string]any{"schema": map[string]any{"type": "string", "format": "binary"}},
+					"image/jpeg":               map[string]any{"schema": map[string]any{"type": "string", "format": "binary"}},
+					"application/zip":          map[string]any{"schema": map[string]any{"type": "string", "format": "binary"}},
+				},
+			}
 		case rt.RespRef != "":
 			resps[strStatus(status)] = map[string]any{
 				"description": "OK",
@@ -1099,13 +1122,13 @@ func buildSchemas() map[string]any {
 			"stillFailing": num("failing → failing"), "contentChanged": num("status-stable or non-fail status swap with a body change"),
 			"unchanged": num("same status, same body"), "added": num("case only in current"), "removed": num("case only in base"),
 		}),
-		"CompareResult": obj("The run-pairing compare envelope", map[string]any{
+		"CompareResult": obj("The run-pairing compare envelope. page.total counts PAIRS under the current view (hidden seam applied; retries/matrix siblings are ONE pair — never raw result rows); delta counts every class over the WHOLE pairing, never just the page; links.next pins the base actually paired (?base= rides along whenever the default resolution was used)", map[string]any{
 			"data": arr(ref("ComparePair")), "page": ref("PageInfo"), "links": ref("Links"),
 			"delta": ref("CompareDelta"),
 			"base": obj("the base run that was paired", map[string]any{
 				"id":       str("base testRun id"),
 				"resolved": str("explicit (?base=) | default (history policy)"),
-				"policy":   str("branch | baseline | all — the history policy that picked the default base (default resolution only)"),
+				"policy":   str("branch | baseline | all — the history policy that picked the default base. Present ONLY when resolved=default; the key is ABSENT for an explicit ?base= (consumers must treat absence as explicit)"),
 			}),
 			"current": obj("", map[string]any{"id": str("current testRun id")}),
 		}),
@@ -1116,6 +1139,45 @@ func buildSchemas() map[string]any {
 		}),
 		"AttachmentList": obj("A result's attachments", map[string]any{
 			"data": arr(ref("AttachmentItem")), "page": ref("PageInfo"),
+		}),
+		"ResultDocument": obj("The synthesized per-result document (byte-identical to the report mount's data/test-results/{rid}.json — the awesome contract; ids are Testorama row ids, opaque keys the client echoes into fetch paths)", map[string]any{
+			"id":            str("result row id"),
+			"name":          str("test name"),
+			"fullName":      str(""),
+			"status":        str("passed | failed | broken | skipped | unknown"),
+			"start":         num("epoch ms"),
+			"stop":          num("epoch ms"),
+			"duration":      num("ms"),
+			"historyId":     str("the adapter's raw value passed through"),
+			"flaky":         boo(""),
+			"muted":         boo(""),
+			"known":         boo(""),
+			"isRetry":       boo("true for a non-latest attempt"),
+			"retry":         boo(""),
+			"retriesCount":  num("prior attempts of the same case"),
+			"order":         num("ingest seq (stable execution order)"),
+			"labels":        arr(obj("", map[string]any{"name": str(""), "value": str("")})),
+			"groupedLabels": obj("label name → values", map[string]any{"type": "object", "additionalProperties": arr(map[string]any{"type": "string"})}),
+			"parameters":    arr(obj("", map[string]any{"name": str(""), "value": str(""), "excluded": boo("")})),
+			"links":         arr(map[string]any{"type": "string"}),
+			"steps": arr(obj("step node or attachment link ({type:'attachment', link:{…}}); result-level attachments fold in after the last top-level step (CLI parity)", map[string]any{
+				"name": str(""), "status": str(""), "start": num(""), "stop": num(""), "duration": num(""),
+				"steps": arr(map[string]any{"type": "object"}), "attachments": arr(map[string]any{"type": "object"}),
+			})),
+			"error":       obj("statusDetails — every status that carries them (CLI parity)", map[string]any{"message": str(""), "trace": str("")}),
+			"testCase":    obj("", map[string]any{"id": str(""), "allureId": str(""), "name": str(""), "fullName": str("")}),
+			"environment": str("default"),
+			"setup":       arr(map[string]any{"type": "object"}),
+			"teardown":    arr(map[string]any{"type": "object"}),
+			"history":     arr(obj("prior runs of this case (bounded, history policy)", map[string]any{"id": str("prior testRun id"), "status": str(""), "timestamp": num(""), "duration": num(""), "start": num(""), "stop": num("")})),
+			"retries":     arr(obj("non-latest attempts of this case", map[string]any{"id": str(""), "name": str(""), "status": str(""), "duration": num(""), "start": num(""), "stop": num(""), "retry": boo(""), "timestamp": num("")})),
+			"breadcrumbs": arr(arr(map[string]any{"type": "string"})),
+			"titlePath":   arr(map[string]any{"type": "string"}),
+			"attachments": arr(ref("AttachmentItem")),
+			"categories":  arr(map[string]any{"type": "object"}),
+			"testorama": obj("NOT viewer data — Testorama extras (project/caseId/metric refs) for the composed UI; viewers ignore unknown keys", map[string]any{
+				"project": str(""), "caseId": str(""), "metrics": arr(map[string]any{"type": "object"}),
+			}),
 		}),
 		"CaseSummary": obj("Case summary (stable identity across testRuns)", map[string]any{
 			"id": str(""), "stableKey": str(""), "keyKind": str(""), "name": str(""), "fullName": str(""),

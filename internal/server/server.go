@@ -434,6 +434,7 @@ func (s *Server) routes() {
 	s.routesQuery(m)
 	s.routesLive(m)
 	s.routesAdmin(m)
+	s.routesStorage(m) // add-storage-analytics-retention [FLAGGED shared-wiring mount: 1 line]
 	s.routesTemplates(m)
 	s.routesTriage(m)
 	s.routesRequirements(m)   // add-requirements-traceability [FLAGGED shared-wiring mount: 1 line]
@@ -445,6 +446,8 @@ func (s *Server) routes() {
 	s.routesTracker(m)
 	s.routesObs(m)
 	s.routesReports(m)
+	s.routesDocuments(m) // add-offline-report task 1 [FLAGGED shared-wiring mount: 1 line]
+	s.routesCompare(m)   // add-report-v3 C3 [FLAGGED shared-wiring mount: 1 line]
 	s.routesUI(m)
 	s.routesMetrics(m)
 	s.routesGates(m) // add-quality-gates [FLAGGED shared-wiring mount: 1 line]
