@@ -150,9 +150,32 @@
 - [ ] 8.7 Header middleware (UI + API sets from the web-hardening
       spec) + `internal/server/headers_test.go`; document why
       `style-src 'unsafe-inline'` is needed in the CSP code
-- [ ] 8.8 Token storage: get the user's decision (design Open
-      Questions), record it in design.md, implement it, and add a
-      no-token-in-URL/logs test (BLOCKED until the user decides)
+- [ ] 8.8 Cookie sessions: login picks the delivery by `Origin`
+      (cookie `__Host-session` vs a token in the body for the CLI),
+      the auth middleware accepts the cookie, logout clears it; tests
+      for each auth-tenancy delta scenario
+- [ ] 8.9 Origin-check middleware for cookie-authenticated writes
+      (exact host + UI-origin allowlist; a missing Origin is
+      rejected); test the cross-subdomain request from another org
+- [ ] 8.10 UI-origin allowlist setting + CORS emitted by the server
+      (exact origin, credentials, `Vary: Origin`; refuse `*` at
+      startup); drop the nginx CORS block from
+      `examples/deploy/ui-split/api-edge.conf`
+- [ ] 8.11 Opt-in bearer mode for cross-site: token in memory only,
+      short idle timeout, startup warning; login without the opt-in
+      fails with a clear message
+- [ ] 8.12 SPA: `credentials: 'include'`, remove the `localStorage`
+      key storage (`web/src/api/client.ts`) and delete the old key on
+      load; the in-memory bearer path for bearer mode
+- [ ] 8.13 Test: no session or PAT token in URLs, browser history,
+      access logs or error reports
+- [ ] 8.14 User-content domain (SaaS setting): HTML/SVG attachments
+      and raw report HTML served from a separate registrable domain
+      via short-lived signed URLs, with no cookie and no API there;
+      self-host falls back to same-origin with the sandbox CSP
+- [ ] 8.15 Docs: `docs/how-to/static-ui.md` + `tls-reverse-proxy.md`
+      cover the three deployment modes, with a BFF note for cross-site;
+      changelog notes the one-time logout
 
 ## 9. security-audit skill
 

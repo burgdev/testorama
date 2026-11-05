@@ -244,14 +244,48 @@ external account, and the gates above cover the main risks.
 - **Headers**: one middleware sets the UI and API header sets, and the
   per-route CSPs for reports and attachments stay where they are.
   `headers_test.go` asserts every directive.
-- **Token storage**: see Open Questions. The spec only requires that
-  the decision is recorded and applied before multi-org ships.
-  Recommendation: (a), an httpOnly `__Host-` cookie for browser
-  sessions. With `localStorage`, an XSS can copy out a long-lived token
-  and use it from anywhere, while with an httpOnly cookie it can only
-  act while the page is open. The SSO path already uses cookies plus an
-  Origin check, so the server pieces already exist. CLI/CI keep PATs
-  as bearer tokens.
+- **Browser sessions: decided, cookie.** Browser sessions use a
+  host-only `__Host-session` cookie. With `localStorage`, an XSS can
+  copy out a long-lived token and use it from anywhere, while with an
+  httpOnly cookie it can only act while the page is open. The SSO path
+  already uses cookies plus an Origin check, so the server pieces
+  already exist. PATs stay bearer tokens for CLI, CI and MCP.
+  - **Cookie or token**: login decides by the `Origin` header.
+    Browsers always send it on POST, so `Origin` present means the
+    cookie and `Origin` absent means a token in the body. Existing
+    `testo` versions keep working without a new field.
+  - **Origin check**: one middleware with an exact match against the
+    serving host plus the configured UI-origin allowlist. It applies
+    to cookie-authenticated POST/PUT/PATCH/DELETE. Requests carrying an
+    `Authorization` header skip it, since a bearer token can't be sent
+    by a cross-site page without script access.
+  - **Why the Origin check is required**: `SameSite` treats every
+    `*.testorama.io` org subdomain as one site, so it gives no
+    protection between orgs. Host-only cookies (no `Domain`) keep each
+    org's session on its own host, as add-orgs-tenancy already
+    requires.
+- **Deployment modes**:
+  - **Same origin**: the default and the recommendation. That's
+    embedded, `ui-proxy`, and SaaS with `/api` on each org host; there
+    is no separate `api.` host in SaaS.
+  - **Same site, different hosts**: the server emits CORS itself from
+    the same allowlist the Origin check uses. One setting covers both,
+    and the `api-edge.conf` nginx CORS block in `ui-split` goes away.
+  - **Cross site**: browsers block the cookie as a third-party cookie.
+    It needs explicit bearer mode, with the token kept in memory only
+    and a short idle timeout. That means logging in again after a
+    reload, which is accepted and documented. A BFF in front of the
+    SPA is the documented alternative for anyone who needs cross-site
+    without that trade-off.
+- **User content on a separate site (SaaS)**: HTML/SVG attachments and
+  raw report HTML are served from a separate registrable domain
+  (`testorama-usercontent.io`) via short-lived signed URLs, the
+  GitHub/`githubusercontent.com` model. On a `testorama.io` subdomain
+  that content would be same-site: it could plant cookies on the
+  parent domain ("cookie tossing") and slip past `SameSite`.
+  Self-hosting keeps same-origin delivery with the sandbox CSP +
+  `Content-Disposition` rules. The domain becomes a SaaS setting;
+  configuring it is optional for self-hosting.
 
 ## Risks / Trade-offs
 
@@ -282,10 +316,13 @@ external account, and the gates above cover the main risks.
 - [The XSS e2e test is flaky or slow] → One fixture testrun, a fixed
   set of views, run in the web gate. The payload list is versioned in
   the test file.
-- [Moving browser sessions to a cookie breaks SPA deployments split
-  across origins (`examples/deploy/ui-split`)] → A cookie requires the
-  same site. The split deployment keeps bearer mode behind a config
-  flag, and the decision records this.
+- [Cookie sessions break cross-site `ui-split` deployments] → The
+  same-site split keeps working through credentialed CORS. Cross-site
+  needs opt-in bearer mode (in-memory token, so logging in again after
+  a reload) or a BFF. The static-ui how-to states this up front.
+- [The SPA migration logs everyone out once] → Expected and announced
+  in the changelog. The old `localStorage` key is removed on first
+  load.
 
 ## Migration Plan
 
@@ -305,10 +342,9 @@ removes CI enforcement without touching `ci.yaml`.
 
 ## Open Questions
 
-- **Browser token storage** (user decision, before multi-org ships):
-  (a) an httpOnly `__Host-` cookie with an Origin check (recommended,
-  D11), or (b) keep `localStorage` with a short TTL plus idle timeout.
-  The ui-split deployment constraint applies to (a).
+- ~~Browser token storage~~: **decided** (user, this change): cookie
+  sessions plus an Origin check, with bearer mode as an opt-in for
+  cross-site deployments (D11).
 
 - Does the OpenAPI emitter already carry the required scope for each
   operation? If not, add `x-required-scope` (D6).

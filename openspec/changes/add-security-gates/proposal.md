@@ -21,7 +21,8 @@ after it.
 The web app has its own risk. Most of what it renders is ingested test
 data (names, logs, traces, attachments, links), which is attacker
 controllable. Meanwhile, the browser keeps its session token in
-`localStorage`, a choice made for single-operator self-hosting.
+`localStorage`, a choice made for single-operator self-hosting that
+does not fit multi-org use.
 
 ## What Changes
 
@@ -63,9 +64,12 @@ controllable. Meanwhile, the browser keeps its session token in
   - Supply-chain install hardening: pnpm `minimumReleaseAge`,
     `-mod=readonly`, no fork `replace` without a justification.
 - **Tenancy isolation tests**:
-  - A route matrix built from `api/openapi-v1.json` that calls every
-    route as tenant A against tenant B's ids and expects 404, on
-    SQLite and Postgres.
+  - A route matrix built from the MOUNTED MUX ∪ `api/openapi-v1.json`
+    (routes under `undocumentedAPIPrefixes` are explicitly enumerated
+    entries — never silently skipped; a mounted route that is neither
+    documented nor listed FAILS the matrix builder, mirroring the
+    mux-drift test) that calls every route as tenant A against tenant
+    B's ids and expects 404, on SQLite and Postgres.
   - A role/scope matrix inside one tenant.
   - An org-scope SQL lint.
   - A guard proving the matrix can fail.
@@ -76,17 +80,34 @@ controllable. Meanwhile, the browser keeps its session token in
   - One safe-URL helper for data-driven links.
   - No open redirects through `next`.
   - Security response headers, with a test for each.
-  - A recorded decision on browser token storage (an httpOnly cookie
-    vs `localStorage` with a short TTL) before multi-org ships.
+  - Browser sessions move from `localStorage` to a host-only
+    `__Host-session` httpOnly cookie, with an exact-Origin check on
+    writes (`SameSite` doesn't separate `{org}.testorama.io`
+    subdomains).
+  - Deployment modes: same origin is the default (`__Host-` host-only
+    cookie — the per-org subdomain isolation from add-orgs-tenancy
+    rides this); same site uses server-emitted credentialed CORS (a
+    Domain-scoped cookie is REQUIRED there — host-only `__Host-`
+    cannot cross origins; the isolation trade-off is documented);
+    cross site needs opt-in bearer mode with the token in memory only.
+  - In SaaS, raw HTML/SVG attachment BYTES (the sandboxed-frame
+    sources) are served from a separate user-content domain. SCOPE
+    LAW (alignment with the parity contract): the synthesized report
+    data files, the shell, and everything the vendored awesome viewer
+    fetches STAY same-origin — moving those would break the viewer's
+    fetch contract and the parity oracle; only attacker-controllable
+    document bytes move.
 - **Link templates**: the server allows only http/https/mailto
   schemes, both on save and after rendering.
 - **Fuzz targets** for untrusted-input parsers.
-- **security-audit skill** in `.agents/skills/` (canonical), with
-  `.claude/skills/security-audit` as a symlink to it. It holds the
-  threat model and the auth/web/dependency checklists. There is no
-  separate security agent: the existing fresh-context review (AGENTS.md
-  law #4) loads the skill whenever a diff touches security-relevant
-  paths.
+- **security-audit skill** in `.agents/skills/` — it rides the
+  EXISTING single `.claude/skills → ../.agents/skills` directory
+  symlink (ruling 362fd17): no per-skill link to create, nothing
+  extra to verify — `scripts/check-skill-links.sh` already guards the
+  path. The skill holds the threat model and the auth/web/dependency
+  checklists. There is no separate security agent: the existing
+  fresh-context review (AGENTS.md law #4) loads the skill whenever a
+  diff touches security-relevant paths.
 - **`SECURITY.md`** (how to report vulnerabilities), plus the how-to
   pages `docs/how-to/security-scanning.md` and
   `docs/how-to/dependencies.md` with their zensical nav entries.
@@ -94,9 +115,10 @@ controllable. Meanwhile, the browser keeps its session token in
 **BREAKING** (narrow):
 - Link templates and link values with non-http(s)/mailto schemes are
   rejected or rendered as text.
-- If the token-storage decision picks the cookie, browser sessions
-  move from the bearer header to a cookie. PAT/CLI/CI auth is
-  unchanged either way.
+- Browser sessions move from a bearer token in `localStorage` to a
+  cookie, which logs everyone out once. Cross-site `ui-split`
+  deployments need the new opt-in bearer mode. PAT/CLI/CI/MCP auth and
+  existing `testo login` versions are unchanged.
 
 ## Capabilities
 
@@ -111,8 +133,9 @@ controllable. Meanwhile, the browser keeps its session token in
   Actions, the license and dependency-review gates, and supply-chain
   install hardening.
 - `web-hardening`: untrusted ingested content, safe URLs, no open
-  redirects, browser credential exposure, and security response
-  headers.
+  redirects, cookie sessions, the Origin check, deployment modes and
+  CORS, tokens kept out of URLs and logs, the user-content domain, and
+  security response headers.
 - `security-audit-skill`: the `security-audit` skill (threat model +
   checklists), how it is discovered (`.agents/` canonical, `.claude/`
   symlink), the security pass inside the existing review, and the LDAP
@@ -120,6 +143,9 @@ controllable. Meanwhile, the browser keeps its session token in
 
 ### Modified Capabilities
 - `link-templates`: adds a scheme allowlist on save and on render.
+- `auth-tenancy`: "Login with bcrypt and long-lived bearer sessions"
+  now delivers the session by client type: a cookie for browsers, a
+  bearer token in the body for non-browser clients.
 
 ## Impact
 

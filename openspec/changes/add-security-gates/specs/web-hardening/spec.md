@@ -49,24 +49,101 @@ landing page.
 - **WHEN** login completes with `?next=//evil.example/`
 - **THEN** the user lands on the default page
 
-### Requirement: Browser credential exposure is decided and documented
-Browser token storage SHALL be an explicit, recorded decision. The SPA currently stores its bearer token in `localStorage`
-(`web/src/api/client.ts`), which was justified for single-operator
-self-hosting. Before multi-org/SaaS ships, the change SHALL record the
-user's decision in design.md and apply it:
-- (a) move browser sessions to an httpOnly, Secure, `__Host-`,
-  SameSite=Lax cookie with an Origin check on state-changing requests;
-  PATs remain bearer tokens for CLI and CI; or
-- (b) keep `localStorage`, with a short session TTL plus idle timeout,
-  and server-side revocation listed in the Self plane.
+### Requirement: Cookie sessions for the browser
+Browser sessions SHALL use a cookie instead of a token in
+`localStorage`. The cookie is `__Host-session`, `HttpOnly`, `Secure`,
+`SameSite=Lax`, `Path=/`, and it SHALL have no `Domain` attribute, so
+it belongs to exactly one host. The SPA SHALL NOT store a session
+token in `localStorage`, `sessionStorage` or any other script-readable
+place. On upgrade, an existing `localStorage` key is removed.
 
-Whichever is chosen, a session token SHALL NOT appear in URLs, logs or
-error reports.
+Personal access tokens stay bearer tokens for the CLI, CI, MCP and API
+clients, unchanged. A request carrying an `Authorization` header is
+authenticated by that header and not by the cookie.
+
+#### Scenario: Script cannot read the session
+- **WHEN** a user logs in through the SPA
+- **THEN** the session is in an `HttpOnly` cookie, and
+  `document.cookie`, `localStorage` and `sessionStorage` contain no
+  session token
+
+#### Scenario: Logout
+- **WHEN** the user logs out
+- **THEN** the server deletes the session row and clears the cookie
+
+### Requirement: Origin check on cookie-authenticated writes
+The server SHALL check `Origin` on cookie-authenticated writes. Every state-changing request (POST, PUT, PATCH, DELETE) authenticated
+by the session cookie SHALL be rejected with 403 unless its `Origin`
+header exactly matches the serving host, or an entry in the configured
+UI-origin allowlist (scheme + host + port). A missing `Origin` is
+rejected as well. `SameSite` alone SHALL NOT be relied on, because all
+subdomains of one registrable domain (for example
+`{org}.testorama.io`) are the same site.
+
+#### Scenario: Request from another org's subdomain
+- **WHEN** a page on `evil.testorama.io` sends a credentialed POST to
+  `acme.testorama.io/api/...`
+- **THEN** the API responds 403 and nothing changes
+
+#### Scenario: Same-origin write
+- **WHEN** the SPA served from `acme.testorama.io` sends a POST to its
+  own `/api`
+- **THEN** the Origin check passes
+
+### Requirement: Deployment modes for browser auth
+Browser auth SHALL support these deployment modes:
+- **Same origin** (embedded server, `ui-proxy` bundle, SaaS where each
+  org host serves both the UI and `/api`): cookie sessions with no
+  CORS. This SHALL be the default and the documented recommendation.
+- **Same site, different hosts** (for example `cloud.example.com` UI +
+  `api.example.com` API): cookie sessions with credentialed CORS. The
+  server itself SHALL emit the CORS headers from the same UI-origin
+  allowlist the Origin check uses: `Access-Control-Allow-Origin` with
+  the exact matching origin (never `*`, never an unchecked echo),
+  `Access-Control-Allow-Credentials: true` and `Vary: Origin`. The SPA
+  sends `credentials: 'include'`.
+- **Cross site** (UI and API on different registrable domains): the
+  cookie would be a third-party cookie that browsers block. This mode
+  SHALL require an explicit opt-in setting (bearer mode). In bearer
+  mode the SPA keeps the session token in memory only, never in
+  `localStorage`. The session has a short idle timeout, and the server
+  logs a startup warning saying bearer mode is the weaker option.
+
+#### Scenario: Wildcard refused
+- **WHEN** an operator configures the UI-origin allowlist as `*`
+- **THEN** the server refuses to start, naming the setting
+
+#### Scenario: Cross-site without opt-in
+- **WHEN** the SPA's origin is on a different site than the API and
+  bearer mode is not enabled
+- **THEN** login fails with a message pointing to the deployment-modes
+  docs, rather than appearing to succeed without a working session
+
+### Requirement: Tokens never in URLs or logs
+A session token or PAT SHALL NOT appear in URLs, browser history,
+server access logs or error reports.
 
 #### Scenario: Token never in URL
 - **WHEN** any SPA flow completes (login, SSO callback, deep link)
 - **THEN** no session or API token appears in `location`, browser
   history or server access logs
+
+### Requirement: User content on a separate site
+Hosted deployments SHALL keep user content off the app's site. In hosted (SaaS) deployments, ingested content that can carry markup
+or script SHALL be served from a separate registrable domain (for
+example `testorama-usercontent.io`) that receives no session cookie.
+That covers HTML/SVG attachments, raw report HTML and any other
+user-uploaded file served inline. Self-hosted deployments MAY keep it
+on the same origin, with the sandbox CSP and
+`Content-Disposition: attachment` rules from "Ingested content is
+untrusted". The user-content host SHALL serve only content addressed
+by unguessable, short-lived signed URLs, and it SHALL serve no API.
+
+#### Scenario: Malicious HTML attachment in SaaS
+- **WHEN** a user opens an HTML attachment that runs script
+- **THEN** the script runs on the user-content domain, cannot read or
+  set cookies for `testorama.io`, and its requests to the API carry no
+  session
 
 ### Requirement: Security response headers on every UI and API response
 UI responses SHALL carry: the CSP (`script-src 'self'`, `object-src
@@ -76,9 +153,8 @@ embedding feature needs otherwise, `form-action 'self'`),
 strict-origin-when-cross-origin` (or stricter), `Cross-Origin-Opener-Policy:
 same-origin`, and `Strict-Transport-Security` when served over TLS. API
 responses SHALL carry `nosniff` and `Cache-Control: no-store` for
-authenticated JSON. Any CORS SHALL be off by default and, when
-configured, use an explicit origin allowlist; credentials SHALL never
-be combined with a wildcard.
+authenticated JSON. CORS SHALL be off by default, and when enabled it SHALL follow
+"Deployment modes for browser auth".
 `style-src 'unsafe-inline'` stays allowed (naive-ui), and the reason is
 documented in the CSP code. A test SHALL assert each header on a
 representative UI, API, report and attachment response.
