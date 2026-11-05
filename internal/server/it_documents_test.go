@@ -11,7 +11,6 @@ package server_test
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -184,12 +183,18 @@ func TestResultDocumentAPI(t *testing.T) {
 	if a1 == "" || a1 != m1 {
 		t.Fatalf("pre-mutation live ETags: api %q mount %q (want equal, non-empty)", a1, m1)
 	}
-	// Mutate: append a second batch to the SAME live run (the fixture
-	// files re-ingest as new occurrences — retries grow, counters and
-	// result seq move, the stamp follows).
-	resp, rbody := e.postMultipart(t, "/api/v1/projects/doc/uploads?live=1", embedFixture(t), map[string]string{"X-Testrun-Ref": "run-live"})
-	if resp.StatusCode != 200 {
-		t.Fatalf("append batch to live run: status %d body %v", resp.StatusCode, rbody)
+	// Mutate: post ONE genuinely new result to the live run (the per-result
+	// lane) — a new row moves Total and ResultSeq, both ETag inputs. (A
+	// re-upload of the same fixture files is idempotent by filename and
+	// moves nothing — the counters and seq stay put, verified while writing
+	// this test.)
+	req, _ := http.NewRequest(http.MethodPost,
+		e.ts.URL+"/api/v1/projects/doc/testruns/"+liveID+"/results",
+		strings.NewReader(`{"name":"live-invalidation-probe","status":"passed","start":1,"stop":2}`))
+	req.Header.Set("Content-Type", "application/json")
+	presp, pbody := e.do(t, req)
+	if presp.StatusCode != 200 {
+		t.Fatalf("post new result to live run: status %d body %v", presp.StatusCode, pbody)
 	}
 	a2 := etagOf(t, e, documentPath("doc", liveID, liveRID))
 	m2 := etagOf(t, e, liveMount)
@@ -291,6 +296,20 @@ func TestResultDocumentAttachmentsAPI(t *testing.T) {
 	if retry == nil {
 		t.Fatal("no passed checkout attempt (the retry fixture row) in the seeded run")
 	}
+	// The FAILED checkout attempt links the SAME screenshot blob login
+	// does (the fixture references one file; content addressing dedupes
+	// it) — the shared-blob probe below needs a SECOND linking result.
+	var failedAttempt map[string]any
+	for _, r := range listResults(t, e, "doc", id) {
+		if n, _ := r["name"].(string); n == "guest can check out" {
+			if st, _ := r["status"].(string); st == "failed" {
+				failedAttempt = r
+			}
+		}
+	}
+	if failedAttempt == nil {
+		t.Fatal("no failed checkout attempt in the seeded run")
+	}
 
 	// The listing route is the hash source of truth.
 	lr, lb := e.get(t, "/api/v1/projects/doc/testruns/"+id+"/results/"+resultID(login)+"/attachments")
@@ -337,9 +356,26 @@ func TestResultDocumentAttachmentsAPI(t *testing.T) {
 		t.Errorf("attachment If-None-Match = %d, want 304", cStatus)
 	}
 
-	// PAIRING: login's blob hash EXISTS in this run (linked from two other
-	// results), but the RETRY result links nothing — asking for it under the
-	// retry's path is a 404 (the route is scoped to the result, not the run).
+	// SHARED BLOB (review fix): the same content-addressed hash serves 200
+	// under EVERY result that links it — login AND the failed checkout
+	// attempt — with identical bytes. Prove the linkage first (the failed
+	// attempt's listing carries the hash), so the positive GETs cannot be
+	// vacuous.
+	_, flb := e.get(t, "/api/v1/projects/doc/testruns/"+id+"/results/"+resultID(failedAttempt)+"/attachments")
+	if !strings.Contains(flb, hash) {
+		t.Fatalf("failed attempt's listing does not carry the shared hash — fixture drift: %s", flb)
+	}
+	s2, _, b2 := getRaw(t, e, documentAttachmentPath("doc", id, resultID(failedAttempt), hash))
+	if s2 != 200 {
+		t.Errorf("shared blob under the second linking result: status %d, want 200", s2)
+	} else if !bytes.Equal(b2, body) {
+		t.Errorf("shared blob bytes differ between linkings (%d vs %d bytes)", len(b2), len(body))
+	}
+
+	// PAIRING: the shared hash EXISTS in this run but the RETRY result
+	// links nothing — asking for it under the retry's path is a 404 (the
+	// route is scoped to the result, not the run; the positive probes
+	// above prove this 404 is the pairing gate, not a blob miss).
 	pStatus, _, pBody := getRaw(t, e, documentAttachmentPath("doc", id, resultID(retry), hash))
 	if pStatus != 404 {
 		t.Errorf("unlinked hash under a result with no attachments: status %d, want 404", pStatus)
@@ -531,6 +567,24 @@ func TestResultDocumentHiddenRun(t *testing.T) {
 
 	// HIDDEN RUN: the whole run vanishes — 404 byte-identical to an
 	// unknown run id (existence never leaks through the document surface).
+	// Before hiding, capture a REAL linked hash and prove it serves — the
+	// post-hide 404 must be the visibility gate, never an unknown-hash
+	// miss (review fix: a fabricated hash would 404 either way).
+	lstat, _, lbody := e.call("GET", "/api/v1/projects/alpha/testruns/"+run+"/results/"+checkoutID+"/attachments", viewerToken, nil, nil)
+	if lstat != 200 {
+		t.Fatalf("pre-hide attachment listing: status %d body %v", lstat, lbody)
+	}
+	lraw, _ := json.Marshal(lbody["data"])
+	var atts []struct {
+		Hash string `json:"hash"`
+	}
+	if err := json.Unmarshal(lraw, &atts); err != nil || len(atts) == 0 {
+		t.Fatalf("pre-hide attachment listing parse: %v (%s)", err, lraw)
+	}
+	realHash := atts[0].Hash
+	if s, _, _ := authGetRaw(t, e, documentAttachmentPath("alpha", run, checkoutID, realHash), viewerToken); s != 200 {
+		t.Fatalf("pre-hide attachment bytes (control): status %d, want 200", s)
+	}
 	if s, _, b := e.call("POST", "/api/v1/projects/alpha/testruns/"+run+"/hide",
 		adminToken, strings.NewReader(`{"reason":"test"}`), nil); s != 200 {
 		t.Fatalf("hide run: status %d body %v", s, b)
@@ -543,9 +597,10 @@ func TestResultDocumentHiddenRun(t *testing.T) {
 	if nStatus != 404 || !bytes.Equal(hBody, nBody) {
 		t.Errorf("hidden-run 404 leaks (status %d/%d, bodies %s vs %s)", hStatus, nStatus, hBody, nBody)
 	}
-	// The attachment bytes vanish with the run too.
-	hash := fmt.Sprintf("%064x", 1)
-	if s, _, _ := authGetRaw(t, e, documentAttachmentPath("alpha", run, checkoutID, hash), viewerToken); s != 404 {
-		t.Errorf("hidden run attachment: status %d, want 404", s)
+	// The attachment bytes vanish with the run too: the REAL linked hash
+	// (served 200 moments ago) answers the same unknown-run 404.
+	aStatus, _, aBody := authGetRaw(t, e, documentAttachmentPath("alpha", run, checkoutID, realHash), viewerToken)
+	if aStatus != 404 || !bytes.Equal(aBody, nBody) {
+		t.Errorf("hidden-run attachment: status %d body %s — want the unknown-run 404", aStatus, aBody)
 	}
 }
