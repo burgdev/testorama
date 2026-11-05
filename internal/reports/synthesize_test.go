@@ -699,12 +699,25 @@ func TestStatusEmbeddedAndLinkModes(t *testing.T) {
 	e := newReportEnv(t)
 	testRun := e.seed("status", "run-1", "main", false)
 
-	// The fixture's executor.json carries a reportUrl — the executor
-	// self-hosted a report, so the default mode for this testRun is link.
+	// The fixture's executor.json carries a reportUrl, and the run HAS
+	// ingested results — fix-link-mode-default: embedded wins; the
+	// executor url rides along on Status.URL for the external chip.
 	st := reports.StatusOf(e.build(testRun))
-	if st.Mode != "link" || st.URL != "https://ci.example.com/job/ci-tests/42/allure/" || st.SynthesisOK != "n/a" {
-		t.Fatalf("executor-reportUrl status = %+v", st)
+	if st.Mode != "embedded" || !st.Available || st.SynthesisOK != "ok" {
+		t.Fatalf("executor-reportUrl with results status = %+v", st)
 	}
+	if st.URL != "https://ci.example.com/job/ci-tests/42/allure/" {
+		t.Errorf("external url not carried: %+v", st)
+	}
+
+	// report.mode=link forces link-out even with results — explicit
+	// opt-in for executors whose own report is the source of truth.
+	e.setProp(testRun, "report.mode", "link")
+	st = reports.StatusOf(e.build(testRun))
+	if st.Mode != "link" || st.URL != "https://ci.example.com/job/ci-tests/42/allure/" || st.SynthesisOK != "n/a" {
+		t.Fatalf("forced-link status = %+v", st)
+	}
+	e.setProp(testRun, "report.mode", "")
 
 	// report.mode=embedded forces the vendored viewer even with a url set.
 	e.setProp(testRun, "report.mode", "embedded")
@@ -741,6 +754,27 @@ func TestStatusEmbeddedAndLinkModes(t *testing.T) {
 	st = reports.StatusOf(e.build(testRun))
 	if st.Mode != "link" || st.Available {
 		t.Fatalf("link-without-url status = %+v", st)
+	}
+
+	// fix-link-mode-default: a run with NO ingested results and an
+	// executor url still defaults to link — the executor's own report
+	// is all there is (the --include-report-only path). Zero the cached
+	// counters too: that is exactly the state a report-only upload has.
+	e.setProp(testRun, "report.mode", "")
+	e.setProp(testRun, "report.url", "https://ci.example.com/job/ci-tests/42/allure/")
+	if _, err := e.db.Write.ExecContext(e.ctx,
+		`DELETE FROM test_results WHERE testrun_id = ?`, testRun); err != nil {
+		t.Fatalf("drop results: %v", err)
+	}
+	if _, err := e.db.Write.ExecContext(e.ctx,
+		`UPDATE testruns SET cnt_total = 0, cnt_passed = 0, cnt_failed = 0,
+			cnt_broken = 0, cnt_skipped = 0, cnt_unknown = 0, cnt_flaky = 0
+			WHERE id = ?`, testRun); err != nil {
+		t.Fatalf("zero counters: %v", err)
+	}
+	st = reports.StatusOf(e.build(testRun))
+	if st.Mode != "link" || !st.Available || st.URL != "https://ci.example.com/job/ci-tests/42/allure/" || st.SynthesisOK != "n/a" {
+		t.Fatalf("url-without-results status = %+v", st)
 	}
 }
 

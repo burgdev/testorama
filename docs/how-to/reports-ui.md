@@ -72,9 +72,12 @@ executor), the properties strip, and the results table with per-result
 hide, status/flaky filters, search and two-row compare picks. Clicking
 a row opens the report with that test selected.
 
-Test runs that point at an **external report** (uploaded with a link
-instead of results) show a link card instead — Testorama never proxies
-or embeds third-party reports.
+Test runs that point at an **external report** and carry NO results
+(uploaded with a link only) show a link card instead — Testorama never
+proxies or embeds third-party reports. When the run HAS results and an
+executor `report.url`, the composed view renders and the url shows as a
+quiet **External report** chip in the header (embedded mode wins;
+fix-link-mode-default).
 
 ## Metrics inside the report
 

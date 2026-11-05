@@ -420,9 +420,11 @@ func TestRunLinks(raw string) []StatusLink {
 
 // StatusOf derives the report status from a snapshot. Mode resolution:
 // `report.mode=embedded` forces the embedded viewer; `report.mode=link`
-// forces link-out; unset defaults to link when the testRun carries an
-// external report url (executor.json reportUrl — the executor already
-// self-hosted a report) and embedded otherwise (spec 06).
+// forces link-out; unset defaults to EMBEDDED when the testRun carries
+// ingested results (total > 0) — the executor's self-hosted url
+// (executor.json reportUrl) then rides along on Status.URL for the
+// external-report chip — and to link only when there are no results and
+// an url exists (fix-link-mode-default; spec 06 as amended).
 func StatusOf(snap *Snapshot) Status {
 	if snap == nil || snap.Meta == nil {
 		return Status{Mode: "embedded", Available: false, SynthesisOK: "n/a", VendoredVersion: VendoredVersion}
@@ -443,17 +445,25 @@ func StatusOf(snap *Snapshot) Status {
 		st.SynthesisOK = "partial"
 	}
 	url := snap.Meta.Prop("report.url")
+	if url != "" {
+		st.URL = url
+	}
 	switch snap.Meta.Prop("report.mode") {
 	case "embedded":
 		// explicit embedded: render even when an executor url exists
 	case "link":
 		st.Mode, st.Available = "link", url != ""
-		st.URL, st.SynthesisOK = url, "n/a"
+		st.SynthesisOK = "n/a"
 	default:
-		if url != "" {
-			st.Mode, st.Available, st.URL = "link", true, url
-			st.SynthesisOK = "n/a"
+		if url != "" && snap.Meta.Total == 0 {
+			// no ingested results: the executor's own report is all there
+			// is — link out (the --include-report-only path). A LIVE run
+			// with zero results so far briefly shows link mode, then flips
+			// to embedded when the first results land (benign, by design).
+			st.Mode, st.Available, st.SynthesisOK = "link", true, "n/a"
 		}
+		// results exist (total > 0): embedded wins — the executor url
+		// stays on Status.URL; the view renders it as the external chip.
 	}
 	// Report-snapshot negotiation (add-ui-refactor D0): an UPLOADED
 	// pre-generated report (the report_snapshot artifact) wins at the

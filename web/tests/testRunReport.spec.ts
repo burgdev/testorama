@@ -824,3 +824,47 @@ describe('tree initial expansion (task 4.1)', () => {
     w.unmount()
   })
 })
+
+describe('the external-report chip (fix-link-mode-default)', () => {
+  // fix-link-mode-default: embedded mode WINS when results exist; the
+  // executor's self-hosted url rides as a quiet chip in the header —
+  // never a takeover (that is link mode's card)
+
+  /** re-mock JUST the report-status response, delegate the rest */
+  function withStatus(status: Record<string, unknown>) {
+    const base = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
+      const u = new URL(typeof url === 'string' ? url : url.toString(), 'http://x').toString()
+      if (u.includes(`/testruns/${TESTRUN}/report`) && u.includes('api')) {
+        return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok', ...status } }
+      }
+      return base(url, opts)
+    })
+  }
+
+  it('embedded mode + executor url → the chip renders (href, rel, new tab)', async () => {
+    withStatus({ url: 'https://ci.example.com/job/42/allure/' })
+    const { w } = await mountReport()
+    const chip = w.find('[data-testid="report-external-chip"]')
+    expect(chip.exists()).toBe(true)
+    expect(chip.attributes('href')).toBe('https://ci.example.com/job/42/allure/')
+    expect(chip.attributes('rel')).toBe('noopener noreferrer')
+    expect(chip.attributes('target')).toBe('_blank')
+    expect(chip.text()).toContain('External report')
+    w.unmount()
+  })
+
+  it('embedded mode WITHOUT a url → no chip', async () => {
+    // the default mock's report-status has no url — nothing to link
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="report-external-chip"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('artifact mode with a url → no chip (the artifact url is the internal viewer)', async () => {
+    withStatus({ mode: 'artifact', url: `/testruns/${TESTRUN}/report/` })
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="report-external-chip"]').exists()).toBe(false)
+    w.unmount()
+  })
+})

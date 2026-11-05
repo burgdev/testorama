@@ -26,6 +26,6 @@ external report. Maybe show the link somewhere."
 
 ## Tasks
 
-- [ ] 1. The default flip in StatusOf (synthesize.go) + the link chip in the view
-- [ ] 2. Tests: executor-url + results → embedded; executor-url + no results → link; explicit mode=link → link
-- [ ] 3. Review, commit, archive
+- [x] 1. The default flip in StatusOf (synthesize.go) + the link chip in the view
+- [x] 2. Tests: executor-url + results → embedded; executor-url + no results → link; explicit mode=link → link
+- [x] 3. Review, commit, archive

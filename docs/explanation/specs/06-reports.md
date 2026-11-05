@@ -10,6 +10,13 @@ a report viewer (architecture §2).
 
 ## Modes (per project: `report.mode: link | embedded`)
 
+**Default (fix-link-mode-default):** when the testrun carries ingested
+results the mode is **embedded** — the composed view renders and the
+executor's `report.url` (if any) rides as a quiet **External report**
+chip in the header. Link mode applies only when there are NO results
+and a url exists (the `--include-report`-only path), or when
+`report.mode=link` is set explicitly.
+
 **Reorientation (user decision, 2026-10-31):** Testorama does NOT build reports. The
 integrated report view is the **Allure 3 Awesome UI vendored into our web app** — we ship the
 pinned shell as static assets and **synthesize the data files it fetches** (widgets, tree,

@@ -76,8 +76,10 @@ images — the stock toolset of GitHub-hosted Ubuntu runners.
 The binary lane for a finished results tree: builds the zip **streaming**
 (chunked request body — a huge results dir never buffers in memory), POSTs
 once, prints the counters, exits. `--report-url` stores an external report
-link as the test run's `report.url` property (link mode — Testorama never
-generates reports itself):
+link as the test run's `report.url` property (the report view shows a
+quiet **External report** chip in its header when results exist — the
+composed view stays the default; the run links out only when it carries
+no results, or when `report.mode=link` is set explicitly):
 
 ```console
 $ ./bin/testorama upload --api-url http://testorama:8080 --project acme \

@@ -1084,6 +1084,25 @@ const durationText = computed(() => {
             <span>Overview</span>
           </button>
           <span class="rp-head-spacer" />
+          <!-- fix-link-mode-default: the executor's self-hosted report
+               rides as a quiet chip in the action cluster — embedded
+               mode wins when results exist; the url stays one click
+               away (never a takeover; that is link mode's card) -->
+          <a
+            v-if="report?.mode === 'embedded' && report?.url"
+            class="rp-extchip"
+            data-testid="report-external-chip"
+            :href="report.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open the report the executor published (external)"
+          >
+            <TorIcon
+              name="external"
+              :size="12"
+            />
+            <span>External report</span>
+          </a>
           <!-- ITEM 2: the view's own toggle renders ONLY when the shell
                is absent (?nav=0) — with the shell on, the topbar's
                ThemeToggle is the one control, never a duplicate -->
@@ -2188,6 +2207,32 @@ const durationText = computed(() => {
 }
 .rp-back:hover {
   background: var(--color-control-bg-hover);
+}
+/* fix-link-mode-default: the executor's self-hosted report chip —
+   same control language as rp-back; a quiet secondary action */
+.rp-extchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 2px 12px 2px 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.rp-extchip:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.rp-extchip:focus-visible {
+  outline: 2px solid var(--color-border-focus, var(--color-border-strong));
+  outline-offset: 1px;
 }
 .rp-back:focus-visible,
 .rp-iconbtn:focus-visible {
