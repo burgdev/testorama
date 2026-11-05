@@ -102,6 +102,96 @@ func TestProjectSettingsKV(t *testing.T) {
 	}
 }
 
+// TestGroupingOptionsKV pins the grouping_options setting (add-grouping-settings):
+// an ordered subset of the known grouping tabs, duplicates refused, the
+// honest 400 naming the accepted list — the user's thrice-given law
+// ("grouping defined in the settings, per default only Suites").
+func TestGroupingOptionsKV(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	// ordered subset accepted, order preserved verbatim
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		"grouping_options": mustJSON(t, []string{"behaviors", "suites"})}); aerr != nil {
+		t.Fatalf("set: %v", aerr)
+	}
+	entries, _ := s.ListProjectSettings(ctx, "proj")
+	for _, e := range entries {
+		if e.Key == "grouping_options" && string(e.Value) != `["behaviors","suites"]` {
+			t.Fatalf("stored order = %s, want [behaviors,suites] verbatim", e.Value)
+		}
+	}
+
+	// refused shapes: unknown tab (files was dropped from the vocabulary
+	// by add-report-refinements item 9), duplicate, non-string entries,
+	// non-array — every refusal names the accepted list
+	for _, bad := range []any{
+		"suites",                     // not an array
+		[]string{"suites", "nope"},   // unknown tab
+		[]string{"suites", "suites"}, // duplicate
+		[]any{"suites", 3},           // non-string entry
+		[]string{"suite"},            // singular is not the tab vocabulary
+		[]string{"files"},            // dropped from the dropdown (item 9)
+	} {
+		aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+			"grouping_options": mustJSON(t, bad)})
+		if aerr == nil || aerr.Status != 400 {
+			t.Fatalf("bad value %#v accepted (%v)", bad, aerr)
+		}
+		if !strings.Contains(aerr.Message, "suites | behaviors | packages") {
+			t.Fatalf("refusal %q must name the accepted list", aerr.Message)
+		}
+	}
+}
+
+// TestEffectiveGroupings pins the settings-derived tab list: default
+// Suites only when ABSENT, the setting's order verbatim, EMPTY = the
+// stored hide-all (add-report-refinements item 9), unknown project
+// 404s like every settings surface.
+func TestEffectiveGroupings(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	// absent → Suites only (the user's law)
+	tabs, aerr := s.EffectiveGroupings(ctx, "proj")
+	if aerr != nil || len(tabs) != 1 || tabs[0].Key != "suite" || tabs[0].Label != "Suites" {
+		t.Fatalf("default tabs = %+v err=%v, want one Suites tab", tabs, aerr)
+	}
+	// unknown project: 404 (settings posture)
+	if _, aerr := s.EffectiveGroupings(ctx, "nope"); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("unknown project = %v, want 404", aerr)
+	}
+	// the setting drives the list, order verbatim, plural → API keys
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		"grouping_options": mustJSON(t, []string{"packages", "behaviors", "suites"})}); aerr != nil {
+		t.Fatal(aerr)
+	}
+	tabs, aerr = s.EffectiveGroupings(ctx, "proj")
+	if aerr != nil || len(tabs) != 3 {
+		t.Fatalf("tabs = %+v err=%v", tabs, aerr)
+	}
+	want := []struct{ key, label string }{
+		{"package", "Packages"}, {"behaviors", "Behaviors"}, {"suite", "Suites"},
+	}
+	for i, w := range want {
+		if tabs[i].Key != w.key || tabs[i].Label != w.label {
+			t.Fatalf("tab[%d] = %+v, want %s/%s", i, tabs[i], w.key, w.label)
+		}
+	}
+	// EMPTY array = the stored HIDE-ALL (add-report-refinements item 9:
+	// "and hide-all") — no grouping tabs; the web offers only its
+	// always-on Flat list. Only ABSENCE answers the Suites default.
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		"grouping_options": mustJSON(t, []string{})}); aerr != nil {
+		t.Fatal(aerr)
+	}
+	if tabs, aerr = s.EffectiveGroupings(ctx, "proj"); aerr != nil || len(tabs) != 0 {
+		t.Fatalf("empty tabs = %+v err=%v, want hide-all ([])", tabs, aerr)
+	}
+}
+
 func TestLabelKindRegistry(t *testing.T) {
 	s := newSettingsTestService(t)
 	seedSettingsProject(t, s)

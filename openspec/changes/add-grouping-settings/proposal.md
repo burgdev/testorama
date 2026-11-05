@@ -5,7 +5,37 @@
 The user has required (three times, verbatim): "Hierarchy grouping need to
 be defined in the settings. Per default only Suites." and "Do not show
 levels which are unknown (same as allure does it, check the source code)."
-This change makes both law. Status: **speced — implementation queued.**
+This change makes both law. Status: **implemented — awaiting review
+(task 4.3)**.
+
+## Evolution (add-report-refinements item 9 — rule 7, mid-flight)
+
+While this change was in flight the user evolved the grouping law
+(verbatim): "Flat must be selectable; drop Files from the dropdown; the
+hierarchy grouping is CONFIGURED IN SETTINGS (grouping by level):
+flat/package/behaviour/suites are the default set, every entry
+hide-able (and hide-all), only Flat + Suites visible by default; keep
+the custom-label option; REMEMBER the user's last choice (e.g. always
+show Flat after they enabled it)." Carried by THIS change (see the
+MODIFIED requirement in specs/report-grouping/spec.md):
+
+- `files` leaves the `grouping_options` vocabulary (accepted:
+  `suites | behaviors | packages`); the tree API's `group_by=file`
+  stays (API surface ≠ dropdown).
+- Flat is a display MODE pinned first in the dropdown, always offered,
+  never a setting entry (the report's flat list renders under it).
+- An EMPTY `grouping_options` is the stored hide-all (only Flat);
+  only an ABSENT setting answers the Suites default.
+- The last choice is remembered DURABLY on the user-pref plane
+  (`grouping_last`); a hidden-remembered tab falls back to the first
+  visible grouping.
+- Item 6 (phantom selection) rides this lane's files (same tree rows):
+  leaves select by result id only — see tasks 5.x.
+
+Ownership split (with the refinements lanes): the dropdown UX
+(flat/package display + hide toggles) and the tree-row selection fix
+are THIS lane's; the popup/filters/chrome refinements (items 1-3, 7,
+8, 10-14) are the refinements lanes'.
 
 ## What Changes
 

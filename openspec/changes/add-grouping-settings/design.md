@@ -46,3 +46,26 @@ flagged the gap); the tree API serves fixed groupers.
   setting is one PATCH away; docs row shows the accepted values.
 - Settings-plane surface growth — rides the existing key registry
   (grouping_options already declared); no schema bump.
+
+## Hierarchy parity deep-dive (task 4.2 — findings + dispositions)
+
+Vision-critic rounds on the screenshot pairs (ours vs vendored awesome,
+  same runs, light+dark), reviewed against the vendored source:
+
+- **FOLDED (P1)**: group rows now wear Allure's own `TreeStatusBar`
+  from `@allurereport/web-components` (PreactIsland + `statusFilter:
+  'total'` + `reportStatistic` = the run total, threaded as `runTotal`
+  through the TreeNodeRow recursion). The hand-rolled per-status stadium
+  pills are gone — reuse over re-invention, the skill's law. Critic
+  round 3 verdict: bar parity PASS (position, shape, fill, centered
+  count).
+- **False positives, documented**: the leaf ordinal (upstream `TreeItem`
+  REQUIRES `groupOrder` — awesome prints it; ux-overhaul P1-9 added
+  ours after the audit) and row height (36px pinned in CSS).
+- **Kept deliberately (speced for a future change if ever wanted)**:
+  duration format `2.4s` vs awesome's `2s 400ms`; retry-marker
+  placement (inline before the name vs right meta zone); ~30px indent
+  step vs awesome's ~20px; the selected-row left accent stripe (ours is
+  the ux-overhaul P1-5 leaf-only selection band); filter-chip zero
+  counts and search placeholder copy. These are the redesign's settled
+  decisions, reviewed and kept.

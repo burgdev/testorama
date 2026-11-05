@@ -6,9 +6,8 @@
  * above its tree) over the redesigned TreeNodeRow list. In the two-panel
  * report this sidebar rides under the sticky filter cluster; the
  * hierarchy dropdown IS the "hierarchy selection" (ours, not an Allure
- * concept — it will read grouping_options from add-grouping-settings
- * when that lands; today it offers the API's groupers + any label key
- * and seeds from the project's /report/settings default).
+ * concept) and reads the settings-derived tab list (add-grouping-settings:
+ * the project's grouping_options, default Suites only).
  *
  * Driven by the LANDED server-side results-tree API (internal/query/
  * tree.go — one lazy level per ?node=, per-node counts + verdict mix;
@@ -26,12 +25,18 @@
  *                     failed/broken leaf) — the proposal's expansion law
  *
  * Parity law (allure-parity SKILL): Awesome's tree builder SKIPS
- * absent/unknown parent levels — never a synthesized "Unknown" node at
- * the top. The server's tree API still emits an "Unknown suite" wrapper
- * when the deepest present level is not the first (a flagged server
- * gap); the DISPLAY collapse here bridges exactly the single-unknown-
- * root case (the common one): the wrapper auto-expands and its children
- * render at depth 0.
+ * absent/unknown parent levels — never a synthesized "Unknown" node.
+ * Since add-grouping-settings the SERVER enforces the same law
+ * (internal/query/tree.go skips empty levels per result, mirroring
+ * upstream byLabels' `.filter((layer) => layer.length > 0)`); this
+ * component no longer bridges anything — the wrapper collapse that
+ * used to hide the single-unknown-root case is gone with it.
+ *
+ * The hierarchy TABS come from the tree API's settings-derived list
+ * (GET /results/groupings — the project's grouping_options setting,
+ * default Suites only; add-grouping-settings): no hard-coded tab array
+ * lives here. The groupingOptions prop remains the parent-side seam
+ * (a controlled list wins over the fetched one).
  *
  * Expansion is lazy (one level per request); levels cap at 200 children
  * (1000 max): truncated levels surface a "showing N of M" indicator
@@ -62,10 +67,14 @@ const props = defineProps<{
    *  false in Vue, so a 'show' spelling would default to hidden. */
   hideGroupBy?: boolean
   /** the hierarchy dropdown's option list — the grouping_options SEAM
-   *  (openspec add-report-redesign task 3.3, fed by add-grouping-settings
-   *  when that lands): absent = the fixed groupers below, so the future
-   *  change is a one-line `:grouping-options="opts"` wiring. */
+   *  (openspec add-report-redesign task 3.3): when a parent passes its
+   *  own list it wins; otherwise the sidebar fetches the tree API's
+   *  settings-derived groupings itself (add-grouping-settings). */
   groupingOptions?: { value: string; label: string }[]
+  /** offer the FLAT entry (add-report-refinements item 9): the report's
+   *  flat-list mode, pinned first and always visible — the host that
+   *  renders a flat list on the same surface passes true. */
+  offerFlat?: boolean
   /** server-side RSQL filter over the results grammar (status/retry/
    *  flaky from the report's quick filters) — refetches on change. */
   filter?: string
@@ -93,17 +102,58 @@ const emit = defineEmits<{
   'select-parent': [node: TreeNode]
 }>()
 
-/** the fixed groupers — the API's vocabulary (tree.go), Awesome's names.
- *  The dropdown renders `options` (the grouping_options seam) — this
- *  static set is the default until add-grouping-settings lands. */
-const GROUPERS = [
-  { value: 'suite', label: 'Suites' },
-  { value: 'behaviors', label: 'Behaviors' },
-  { value: 'package', label: 'Packages' },
-  { value: 'file', label: 'Files' },
-] as const
+/** the hierarchy tabs: the tree API's settings-derived list
+ *  (add-grouping-settings) — the project's grouping_options setting in
+ *  order, absent → Suites only, empty → the hide-all. The boot
+ *  placeholder mirrors the server's default (the endpoint always
+ *  answers); the fetch replaces it. The groupingOptions PROP
+ *  (parent-driven) wins over the fetched list.
+ *
+ *  FLAT is pinned FIRST and always offered (add-report-refinements
+ *  item 9: "Flat must be selectable … only Flat + Suites visible by
+ *  default") — it is the report's flat list MODE, not a grouping tab,
+ *  so it never comes from the setting and cannot be hidden. Gated by
+ *  the offerFlat prop: the two-panel report offers it (its flat list
+ *  renders under the dropdown); embeds like the compare view keep
+ *  their grouped nav only. */
+const FLAT_OPTION = { value: 'flat', label: 'Flat' } as const
 
-const options = computed(() => props.groupingOptions ?? [...GROUPERS])
+const fetchedGroupings = ref<{ value: string; label: string }[]>([
+  { value: 'suite', label: 'Suites' },
+])
+
+const options = computed(() =>
+  props.offerFlat ? [FLAT_OPTION, ...(props.groupingOptions ?? fetchedGroupings.value)] : (props.groupingOptions ?? fetchedGroupings.value),
+)
+
+/** the first GROUPING (non-flat) — the fallback opening tab; flat is
+ *  never the fallback (it is a mode the user opts into) */
+const firstGrouping = () => options.value.find((g) => g.value !== 'flat')?.value ?? 'flat'
+
+/** SESSION TAB PERSISTENCE (add-grouping-settings task 3.1): the user's
+ *  last explicit grouping pick survives reloads for the session, per
+ *  project — the setting owns WHICH tabs exist, the session owns WHICH
+ *  of them is open. Session (explicit pick) beats the project default. */
+const sessionKey = () => `tor.tree.groupBy:${props.project}`
+
+function sessionGroupBy(): string | undefined {
+  try {
+    return sessionStorage.getItem(sessionKey()) ?? undefined
+  } catch {
+    return undefined // storage unavailable (private mode) — no persistence
+  }
+}
+
+function rememberGroupBy(value: string) {
+  try {
+    sessionStorage.setItem(sessionKey(), value)
+  } catch {
+    /* no storage — the pick still applies for this view */
+  }
+}
+
+/** a session pick was restored (it outranks the project default) */
+let sessionApplied = false
 
 /** controlled = the parent drives grouping (its tabs are the control) */
 const controlled = computed(() => props.groupBy !== undefined)
@@ -111,7 +161,7 @@ const controlled = computed(() => props.groupBy !== undefined)
 const groupBy = ref<string>(
   (props.groupBy !== undefined
     ? validGroupBy(props.groupBy)
-    : validGroupBy(props.defaultGroupBy)) || options.value[0]!.value,
+    : validGroupBy(props.defaultGroupBy)) || firstGrouping(),
 )
 
 /** validate a group_by value against the ACTIVE option set (the API
@@ -150,7 +200,10 @@ let seq = 0
 const TREE_PAGE = 200
 const TREE_MAX = 1000
 
-/** the API grouper: a custom label key wins over the fixed grouper */
+/** the API grouper: a custom label key wins over the fixed grouper;
+ *  'flat' is the mode, not a grouper (no tree fetch happens in flat
+ *  mode — the host renders its flat list under the dropdown) */
+const isFlatMode = computed(() => effectiveGroupBy.value === 'flat')
 const effectiveGroupBy = computed(() => {
   const label = customLabel.value.trim()
   return label ? `label.${label}` : groupBy.value
@@ -162,10 +215,24 @@ const currentLabel = computed(() => {
   return options.value.find((g) => g.value === groupBy.value)?.label ?? groupBy.value
 })
 
+/** DURABLE REMEMBER-LAST (add-report-refinements item 9): every
+ *  explicit pick lands on the user-pref plane (grouping_last) — across
+ *  sessions and devices — plus the instant session mirror. Fire and
+ *  forget: a failed pref write never blocks the pick. */
+async function rememberPickDurable(value: string) {
+  try {
+    await api('/api/v1/me/prefs', { method: 'PUT', body: { values: { grouping_last: value } } })
+  } catch {
+    /* prefs unavailable (no auth/embed) — the session mirror stands */
+  }
+}
+
 function pickFixed(value: string) {
   customLabel.value = ''
   groupBy.value = value
   menuOpen.value = false
+  rememberGroupBy(value)
+  void rememberPickDurable(value)
   // controlled mode: the parent owns the state — announce, let it echo
   emit('update:group-by', value)
 }
@@ -283,18 +350,13 @@ async function load() {
     parentOf.clear()
     capOf.clear() // stale per-path caps belong to the old grouper/filter
     setLevel('', res, TREE_PAGE)
+    // the run's result total (post-filter): TreeStatusBar's scale
+    // denominator — every group's bar is proportional to THIS
+    runTotal.value = res.results
     selectedPath.value = ''
     selectedResultId.value = undefined
     selectedAncestors.value = new Set()
-    // display-collapse the single "Unknown" wrapper (parity law: never
-    // a synthesized unknown node at the top) — auto-open it so its
-    // children render at depth 0 (see rootNodes below).
-    if (root.value.length === 1 && root.value[0]?.expandable && root.value[0].key === '') {
-      expanded.value = new Set()
-      await quietExpand(root.value[0])
-    } else {
-      expanded.value = new Set()
-    }
+    expanded.value = new Set()
     if (firstLoad) {
       const mode = props.initialExpansion ?? 'auto-single'
       if (mode === 'auto-single') {
@@ -374,27 +436,78 @@ watch(
   },
 )
 
-// fetch the project's report settings (the default group_by) on mount
-// and on project change — the sidebar is self-sufficient, no parent
-// needs to wire the setting through. SKIPPED when controlled: the
-// async answer used to override the parent's explicit choice.
-async function fetchDefaultGroupBy() {
-  if (props.groupBy !== undefined) return
+// fetch the settings-derived grouping tabs (the one source —
+// add-grouping-settings) plus the project's default group_by (report
+// settings — the tab a report OPENS with) and the user's REMEMBERED
+// choice (the durable user-pref plane — add-report-refinements item 9:
+// "REMEMBER the user's last choice", across sessions and devices) on
+// mount and on project change. Restore precedence: the remembered pick
+// (flat is always valid; a hidden tab falls back to the first visible
+// grouping — "hidden-remembered falls back to first visible") > the
+// project default > the placeholder. A remembered custom label
+// (label.<key>) restores as the custom-label entry.
+async function fetchGroupings() {
   if (!props.project) return
-  try {
-    const env = await api<{ data: { defaultGroupBy?: string } }>(
-      `/api/v1/projects/${encodeURIComponent(props.project)}/report/settings`,
-    )
-    const valid = validGroupBy(env.data?.defaultGroupBy)
-    if (valid && valid !== groupBy.value) {
-      groupBy.value = valid
+  const [env, rep, prefs] = await Promise.all([
+    api<{ data?: { key: string; label: string }[] }>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/results/groupings`,
+    ).catch(() => null),
+    props.groupBy !== undefined
+      ? Promise.resolve(null)
+      : api<{ data?: { defaultGroupBy?: string } }>(
+          `/api/v1/projects/${encodeURIComponent(props.project)}/report/settings`,
+        ).catch(() => null),
+    props.groupBy !== undefined
+      ? Promise.resolve(null)
+      : api<{ data?: { key: string; value?: unknown }[] }>('/api/v1/me/prefs').catch(() => null),
+  ])
+  if (env && Array.isArray(env.data)) {
+    // an EMPTY list is the stored hide-all — take it verbatim (only the
+    // pinned Flat entry remains); the placeholder stays only on failure
+    fetchedGroupings.value = env.data.map((g) => ({ value: g.key, label: g.label }))
+  }
+  const prefEntries = Array.isArray(prefs?.data) ? prefs.data : []
+  const remembered = prefEntries.find((e) => e.key === 'grouping_last')?.value
+  const rememberedChoice = typeof remembered === 'string' ? remembered : undefined
+  const applyChoice = (choice: string) => {
+    if (choice.startsWith('label.')) {
+      customLabel.value = choice.slice('label.'.length)
+      return
     }
-  } catch {
-    /* settings not configured — the 'suite' default stands */
+    const valid = validGroupBy(choice)
+    if (valid && valid !== groupBy.value) groupBy.value = valid
+  }
+  if (!controlled.value) {
+    const durable = rememberedChoice ?? sessionGroupBy()
+    if (durable && (durable.startsWith('label.') || validGroupBy(durable)) && durable !== effectiveGroupBy.value) {
+      sessionApplied = true
+      applyChoice(durable)
+      return
+    }
+  }
+  if (!sessionApplied && !controlled.value) {
+    const d = validGroupBy(rep?.data?.defaultGroupBy) || validGroupBy(props.defaultGroupBy)
+    if (d && d !== groupBy.value && groupBy.value !== 'flat') groupBy.value = d
+  }
+  // a remembered/current pick that the settings no longer offer snaps
+  // to the first visible grouping ("hidden-remembered falls back")
+  if (!options.value.some((g) => g.value === groupBy.value) && !customLabel.value) {
+    groupBy.value = firstGrouping()
   }
 }
 
-watch(() => props.project, () => void fetchDefaultGroupBy(), { immediate: true })
+watch(() => props.project, () => void fetchGroupings(), { immediate: true })
+
+// a parent-driven groupingOptions list that changes vocabulary snaps an
+// invalid current pick onto the first offered grouping (never Flat —
+// the mode is opted into, not fallen back onto)
+watch(
+  () => props.groupingOptions,
+  (list) => {
+    if (!list) return
+    if (!list.some((g) => g.value === groupBy.value)) groupBy.value = list[0]?.value ?? 'suite'
+  },
+)
 
 watch(
   () => [groupBy.value, props.project, props.testrunId] as const,
@@ -404,6 +517,9 @@ watch(
     // (review F6: switching group_by used to leave the stale list up).
     emit('select', null)
     root.value = [] // a grouper switch is a fresh tree: first-load law
+    // FLAT mode (add-report-refinements item 9): no tree to fetch — the
+    // host renders its flat list under the dropdown; announce and stop
+    if (effectiveGroupBy.value === 'flat') return
     void load()
   },
   { immediate: true },
@@ -417,13 +533,21 @@ watch(
 )
 
 /** custom-label TYPING: ~300ms trailing debounce — one fetch per pause,
- *  not per keystroke (review F7). */
+ *  not per keystroke (review F7). A committed custom label is the last
+ *  choice too (remembered as label.<key>). */
 let labelTimer: ReturnType<typeof setTimeout> | undefined
 watch(customLabel, () => {
   emit('group-by', effectiveGroupBy.value)
   emit('select', null)
   clearTimeout(labelTimer)
-  labelTimer = setTimeout(() => void load(), 300)
+  labelTimer = setTimeout(() => {
+    const label = customLabel.value.trim()
+    if (label) {
+      rememberGroupBy(`label.${label}`)
+      void rememberPickDurable(`label.${label}`)
+    }
+    void load()
+  }, 300)
 })
 
 async function toggle(node: TreeNode) {
@@ -446,6 +570,8 @@ async function toggle(node: TreeNode) {
   expanded.value = new Set(expanded.value)
 }
 
+/** the run's result total (post-filter) — the status-bar scale */
+const runTotal = ref(0)
 const rootCap = computed(() => capOf.get(''))
 
 /** a root-level leaf's order number (1-based among the level's RESULT
@@ -463,21 +589,9 @@ function leafOrderOf(node: TreeNode, siblings: TreeNode[]): number | undefined {
   return undefined
 }
 
-/** the display-collapsed unknown wrapper: when the root level is exactly
- *  one unknown group, its children render at depth 0 (the wrapper itself
- *  never shows — the parity law: no synthesized "Unknown" node). */
-const unknownWrapper = computed(() =>
-  root.value.length === 1 && root.value[0]?.expandable && root.value[0].key === '' ? root.value[0] : null,
-)
-const rootNodes = computed<TreeNode[]>(() => {
-  const wrapper = unknownWrapper.value
-  if (!wrapper) return root.value
-  return childrenOf.get(wrapper.path) ?? []
-})
-const wrapperCap = computed(() => {
-  const wrapper = unknownWrapper.value
-  return wrapper ? capOf.get(wrapper.path) : undefined
-})
+/** the root rows — the server skips unknown levels itself
+ *  (add-grouping-settings parity law), so the root renders verbatim. */
+const rootNodes = computed<TreeNode[]>(() => root.value)
 
 function select(node: TreeNode) {
   // LEAF-ONLY SELECTION (P1-5): a leaf pick marks ONLY the leaf — its
@@ -618,56 +732,60 @@ function select(node: TreeNode) {
     >
       {{ error }}
     </p>
-    <p
-      v-if="loading && !rootNodes.length"
-      class="tree-note"
-      aria-busy="true"
-    >
-      loading tree…
-    </p>
-    <ul
-      v-else-if="rootNodes.length"
-      class="tree-rows"
-    >
-      <TreeNodeRow
-        v-for="n in rootNodes"
-        :key="n.path"
-        :node="n"
-        :depth="0"
-        :children-of="childrenOf"
-        :cap-of="capOf"
-        :expanded="expanded"
-        :selected-path="selectedPath"
-        :selected-result-id="selectedResultId"
-        :has-selected-paths="selectedAncestors"
-        :order="leafOrderOf(n, rootNodes)"
-        @toggle="toggle"
-        @select="select"
-        @load-more="loadMore"
-      />
-    </ul>
-    <p
-      v-else
-      class="tree-note"
-    >
-      no grouped results for this testrun
-    </p>
+    <!-- FLAT MODE (add-report-refinements item 9): the dropdown stays
+         (the mode selector), the tree rows go — the host renders its
+         flat result list on this surface below the sidebar. -->
+    <template v-if="!isFlatMode">
+      <p
+        v-if="loading && !rootNodes.length"
+        class="tree-note"
+        aria-busy="true"
+      >
+        loading tree…
+      </p>
+      <ul
+        v-else-if="rootNodes.length"
+        class="tree-rows"
+      >
+        <TreeNodeRow
+          v-for="n in rootNodes"
+          :key="n.path"
+          :node="n"
+          :depth="0"
+          :children-of="childrenOf"
+          :cap-of="capOf"
+          :expanded="expanded"
+          :selected-path="selectedPath"
+          :selected-result-id="selectedResultId"
+          :has-selected-paths="selectedAncestors"
+          :order="leafOrderOf(n, rootNodes)"
+          :run-total="runTotal"
+          @toggle="toggle"
+          @select="select"
+          @load-more="loadMore"
+        />
+      </ul>
+      <p
+        v-else
+        class="tree-note"
+      >
+        no grouped results for this testrun
+      </p>
+    </template>
     <!-- the root level's cap state (truncated levels never truncate
-         silently: the indicator + load-more ride every surface). When
-         the unknown wrapper is display-collapsed, its cap IS the visible
-         root's cap. -->
+         silently: the indicator + load-more ride every surface). -->
     <div
-      v-if="rootNodes.length && (wrapperCap ?? rootCap) && (wrapperCap ?? rootCap)!.loaded < (wrapperCap ?? rootCap)!.total"
+      v-if="rootNodes.length && rootCap && rootCap.loaded < rootCap.total"
       class="tree-cap"
       data-testid="tree-cap"
     >
-      <span class="tor-nums">showing {{ (wrapperCap ?? rootCap)!.loaded }} of {{ (wrapperCap ?? rootCap)!.total }}</span>
+      <span class="tor-nums">showing {{ rootCap.loaded }} of {{ rootCap.total }}</span>
       <button
-        v-if="canLoadMore((wrapperCap ?? rootCap)!)"
+        v-if="canLoadMore(rootCap)"
         class="tree-cap-btn"
         type="button"
         data-testid="tree-cap-more"
-        @click="loadMore(unknownWrapper ? unknownWrapper.path : '')"
+        @click="loadMore('')"
       >
         load more
       </button>

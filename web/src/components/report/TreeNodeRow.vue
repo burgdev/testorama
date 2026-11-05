@@ -13,7 +13,7 @@
  */
 import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
-import { TreeItemIcon, SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { TreeItemIcon, TreeStatusBar, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import TorIcon from '@/components/TorIcon.vue'
 import type { TreeNode } from '@/api/types'
 
@@ -31,11 +31,13 @@ const props = defineProps<{
   capOf: Map<string, { loaded: number; total: number; limit: number }>
   expanded: Set<string>
   selectedPath: string
-  /** SELECTION PRECISION (add-report-redesign): result leaves share
-   *  their level's expansion path (the server's leaf rows carry the
-   *  PARENT node's path), so path-only selection marks every sibling.
-   *  When the host passes the selected result's id, leaves match on it
-   *  and the path only selects GROUP rows. */
+  /** SELECTION PRECISION (add-report-redesign) + PHANTOM-SELECTION FIX
+   *  (add-report-refinements item 6): result leaves share their level's
+   *  expansion path (the server's leaf rows carry the PARENT node's
+   *  path), so a leaf may ONLY ever match by its unique result id —
+   *  path-matching leaves ringed EVERY sibling of a selected group
+   *  (the phantom: expanded group, all children outlined, nothing
+   *  picked). Path matching stays for GROUP rows alone. */
   selectedResultId?: string
   /** the leaf's ORDER NUMBER within its group (1-based, awesome's
    *  groupOrder — the number awesome prints on every leaf row; the
@@ -46,6 +48,11 @@ const props = defineProps<{
    *  treatment, never the selection outline or aria-selected (the
    *  audit's S6/S11: a test click used to select its parent too). */
   hasSelectedPaths?: Set<string>
+  /** the RUN's result total (post-filter) — TreeStatusBar's
+   *  reportStatistic: Allure scales each group's bar width
+   *  log-proportionally against the whole run (add-grouping-settings
+   *  deep-dive; threaded through the recursion verbatim). */
+  runTotal?: number
 }>()
 
 const emit = defineEmits<{
@@ -63,8 +70,11 @@ const isExpanded = computed(() => props.expanded.has(props.node.path))
  *  because a child leaf was picked (the sidebar keeps selectedPath
  *  empty on leaf picks — leaves share the level path with their group). */
 const isSelected = computed(() => {
-  if (isLeaf.value && props.selectedResultId !== undefined) {
-    return props.node.result?.id === props.selectedResultId
+  // PHANTOM-SELECTION FIX (add-report-refinements item 6): leaves match
+  // by result id ONLY — their path is the shared level path, so a
+  // path match would ring every sibling under a selected group.
+  if (isLeaf.value) {
+    return props.selectedResultId !== undefined && props.node.result?.id === props.selectedResultId
   }
   if (props.selectedPath === '') return false
   return props.selectedPath === props.node.path
@@ -86,18 +96,21 @@ function onLoadMore(parent: string) {
   emit('load-more', parent)
 }
 
-/** subtree status aggregates (red→green→gray stadium pills; only show non-zero) */
+/** subtree status aggregates → upstream's Statistic shape, fed to
+ *  Allure's own TreeStatusBar (the parity law's reuse-over-reinvention:
+ *  the segmented bar IS their component — add-grouping-settings
+ *  deep-dive folded the critic's P1 here) */
 const counters = computed(() => props.node.counters)
-const pills = computed(() => {
+const statistic = computed(() => {
   const c = counters.value
-  if (!c) return []
-  const out: { cls: string; n: number }[] = []
-  if (c.failed) out.push({ cls: 'failed', n: c.failed })
-  if (c.broken) out.push({ cls: 'broken', n: c.broken })
-  if (c.passed) out.push({ cls: 'passed', n: c.passed })
-  if (c.skipped) out.push({ cls: 'skipped', n: c.skipped })
-  if (c.unknown) out.push({ cls: 'unknown', n: c.unknown })
-  return out
+  if (!c) return undefined
+  const st: Record<string, number> = { total: c.total ?? 0 }
+  if (c.failed) st.failed = c.failed
+  if (c.broken) st.broken = c.broken
+  if (c.passed) st.passed = c.passed
+  if (c.skipped) st.skipped = c.skipped
+  if (c.unknown) st.unknown = c.unknown
+  return st
 })
 
 /** duration on leaves: right-aligned, dim — 0 renders as "0s"
@@ -215,18 +228,17 @@ function leafOrder(child: TreeNode): number | undefined {
     <!-- flex spacer -->
     <span class="flex-spacer" />
 
-    <!-- count pills: stadium aggregates (branches only, non-zero only) -->
-    <span
-      v-if="isBranch"
-      class="pills"
-    >
-      <span
-        v-for="p in pills"
-        :key="p.cls"
-        class="pill"
-        :class="p.cls"
-      >{{ p.n }}</span>
-    </span>
+    <!-- the status bar: BRANCH rows only — Allure's own TreeStatusBar
+         (segmented, proportional, their exact anatomy — the parity
+         law's component, worn through a PreactIsland). statusFilter
+         'total' shows every defined status segment; reportStatistic
+         scales the bar against the run (upstream defaults). -->
+    <PreactIsland
+      v-if="isBranch && statistic"
+      class="statusbar"
+      :comp="TreeStatusBar"
+      :island-props="{ statistic, statusFilter: 'total', reportStatistic: { total: props.runTotal ?? statistic.total } }"
+    />
 
     <!-- duration: leaves only, right-aligned, dim -->
     <span
@@ -253,6 +265,7 @@ function leafOrder(child: TreeNode): number | undefined {
       :selected-result-id="props.selectedResultId"
       :order="leafOrder(child)"
       :has-selected-paths="props.hasSelectedPaths"
+      :run-total="props.runTotal"
       @toggle="(n: TreeNode) => emit('toggle', n)"
       @select="(n: TreeNode) => emit('select', n)"
       @load-more="(p: string) => emit('load-more', p)"
@@ -375,46 +388,11 @@ function leafOrder(child: TreeNode): number | undefined {
   flex: 1;
 }
 
-/* count pills: stadium (rounded-full), design-system status colors,
- * non-zero only. FAILED/BROKEN/PASSED carry the FILLED status pair
- * (critic P2-5 — the severity mix reads at a glance, Allure's own
- * treatment); skipped/unknown stay neutral fills. */
-.pills {
-  display: inline-flex;
-  gap: 4px;
+/* the upstream status bar island: flex none at the row's right edge
+ * (the component's own CSS carries the segments/numerals) */
+.statusbar {
   flex: none;
-}
-.pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-}
-.pill.failed {
-  background: var(--color-status-failed-bg);
-  color: var(--color-status-failed-on-bg);
-}
-.pill.broken {
-  background: var(--color-status-broken-bg);
-  color: var(--color-status-broken-on-bg);
-}
-.pill.passed {
-  background: var(--color-status-passed-bg);
-  color: var(--color-status-passed-on-bg);
-}
-.pill.skipped {
-  background: var(--color-control-bg);
-  color: var(--color-text-muted);
-}
-.pill.unknown {
-  background: var(--color-control-bg);
-  color: var(--color-text-muted);
+  margin-left: 8px;
 }
 
 /* duration: right-aligned, dim */

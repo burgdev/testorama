@@ -32,6 +32,9 @@ func (s *Server) routesQuery(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}", s.handleTestRunDetail)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results", s.handleTestRunResults)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results/tree", s.handleResultsTree)
+	// The tree's grouped-by tabs, settings-derived (add-grouping-settings):
+	// the web's single source for the hierarchy tab list.
+	m.HandleFunc("GET /api/v1/projects/{project}/results/groupings", s.handleResultsGroupings)
 	m.HandleFunc("GET /api/v1/projects/{project}/testcases", s.handleCasesList)
 	m.HandleFunc("GET /api/v1/projects/{project}/testcases/{case}/results", s.handleCaseHistory)
 	m.HandleFunc("GET /api/v1/projects/{project}/properties", s.handleProperties)
@@ -347,6 +350,20 @@ func (s *Server) handleResultsTree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": res})
+}
+
+// handleResultsGroupings serves the settings-derived grouped-by list
+// (add-grouping-settings): the ordered grouping tabs the report/tree
+// surfaces render — grouping_options from the project settings KV,
+// default Suites only. The web derives its tabs from THIS list; no
+// hard-coded tab arrays client-side.
+func (s *Server) handleResultsGroupings(w http.ResponseWriter, r *http.Request) {
+	tabs, aerr := s.q.EffectiveGroupings(r.Context(), r.PathValue("project"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": tabs})
 }
 
 // --- cases ------------------------------------------------------------------------

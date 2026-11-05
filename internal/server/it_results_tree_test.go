@@ -8,7 +8,9 @@ package server_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -162,7 +164,10 @@ func TestResultsTreeSuiteGrouping(t *testing.T) {
 	id := seedTree(t, e, "tree", "run-1")
 	base := "/api/v1/projects/tree/testruns/" + id + "/results/tree"
 
-	// Root: parentSuite-level summaries ONLY (lazy) — no result leaves.
+	// Root: parentSuite-level group summaries + the label-less CLI result
+	// AS A ROOT LEAF (the unknown-skip law: no "Unknown suite" node —
+	// a result with no levels attaches to the root, like upstream's
+	// root.leaves).
 	status, root := getTree(t, e, base+"?group_by=suite")
 	if status != 200 {
 		t.Fatalf("tree status = %d", status)
@@ -171,16 +176,19 @@ func TestResultsTreeSuiteGrouping(t *testing.T) {
 		t.Errorf("levels = %v", root.Levels)
 	}
 	if len(root.Children) != 3 {
-		t.Fatalf("root children = %d (%+v), want API, Web, Unknown suite", len(root.Children), root.Children)
+		t.Fatalf("root children = %d (%+v), want API, Web groups + the CLI leaf", len(root.Children), root.Children)
 	}
-	if root.Children[0].Name != "API" || root.Children[1].Name != "Web" || root.Children[2].Name != "Unknown suite" {
-		t.Errorf("root order = %s, %s, %s; want API, Web, Unknown suite (key asc, Unknown last)",
-			root.Children[0].Name, root.Children[1].Name, root.Children[2].Name)
+	if root.Children[0].Name != "API" || root.Children[1].Name != "Web" {
+		t.Errorf("group order = %s, %s; want API, Web (key asc)", root.Children[0].Name, root.Children[1].Name)
 	}
-	for _, c := range root.Children {
+	for _, c := range root.Children[:2] {
 		if c.Type != "group" || !c.Expandable || c.Result != nil {
-			t.Errorf("root child %s: type=%s expandable=%v result=%v — must be a lazy group", c.Name, c.Type, c.Expandable, c.Result)
+			t.Errorf("group child %s: type=%s expandable=%v result=%v — must be a lazy group", c.Name, c.Type, c.Expandable, c.Result)
 		}
+	}
+	cli := root.Children[2]
+	if cli.Type != "result" || cli.Result == nil || cli.Result.Name != "plain cli" {
+		t.Errorf("root leaf = %+v, want the label-less CLI result", cli)
 	}
 	web := findNode(root.Children, "Web")
 	if web == nil || web.Counters.Total != 4 || web.Counters.Failed != 2 || web.Counters.Passed != 1 || web.Counters.Skipped != 1 {
@@ -214,13 +222,14 @@ func TestResultsTreeSuiteGrouping(t *testing.T) {
 	if status != 200 || len(authNode.Children) != 2 {
 		t.Fatalf("expand Auth: status=%d children=%+v", status, authNode.Children)
 	}
-	// Expand Web/Shop → one Unknown story group (subSuite absent).
+	// Expand Web/Shop → its results directly: subSuite absent on both —
+	// the nearest known ancestor (Shop) bears the leaves (the skip law).
 	status, shopNode := getTree(t, e, base+"?group_by=suite&node="+url.QueryEscape(shop.Path))
 	if status != 200 {
 		t.Fatalf("expand Shop: status=%d", status)
 	}
-	if len(shopNode.Children) != 1 || shopNode.Children[0].Name != "Unknown story" {
-		t.Errorf("Shop subSuites = %+v, want one Unknown story", shopNode.Children)
+	if len(shopNode.Children) != 2 || shopNode.Children[0].Type != "result" || shopNode.Children[1].Type != "result" {
+		t.Errorf("Shop children = %+v, want checkout+cart result leaves (no Unknown story)", shopNode.Children)
 	}
 
 	// Leaf level: results only, retry excluded (latest attempt shown).
@@ -250,22 +259,39 @@ func TestResultsTreeAlternateGroupers(t *testing.T) {
 	if status != 200 || len(beh.Levels) != 3 || beh.Levels[0] != "epic" {
 		t.Fatalf("behaviors root: status=%d levels=%v", status, beh.Levels)
 	}
-	// epics: api, auth, payments, Unknown epic.
+	// epics: api, auth, payments groups + the label-less CLI leaf — no
+	// "Unknown epic" (the skip law).
 	if len(beh.Children) != 4 {
 		t.Fatalf("epics = %+v", beh.Children)
 	}
-	if beh.Children[3].Name != "Unknown epic" {
-		t.Errorf("Unknown epic must sort last, got order %+v", beh.Children)
+	if beh.Children[3].Type != "result" || beh.Children[3].Result.Name != "plain cli" {
+		t.Errorf("last child = %+v, want the CLI result leaf at the root", beh.Children[3])
 	}
 	status, authEpic := getTree(t, e, base+"?group_by=behaviors&node="+url.QueryEscape(findNode(beh.Children, "auth").Path))
 	if status != 200 || len(authEpic.Children) != 1 || authEpic.Children[0].Name != "signin" {
 		t.Fatalf("auth features = %+v", authEpic.Children)
 	}
+	// payments epic: features checkout + browse, both story-less — the
+	// results attach to their feature (nearest known ancestor).
+	status, payEpic := getTree(t, e, base+"?group_by=behaviors&node="+url.QueryEscape(findNode(beh.Children, "payments").Path))
+	if status != 200 || len(payEpic.Children) != 2 {
+		t.Fatalf("payments features = %+v", payEpic.Children)
+	}
+	status, checkout := getTree(t, e, base+"?group_by=behaviors&node="+url.QueryEscape(findNode(payEpic.Children, "checkout").Path))
+	if status != 200 || len(checkout.Children) != 1 || checkout.Children[0].Type != "result" {
+		t.Fatalf("checkout children = %+v, want its result leaf directly", checkout.Children)
+	}
 
-	// package: every result lacks the label → one Unknown package.
+	// package: every result lacks the label → all six land at the root as
+	// leaves (upstream: parentGroups stays [root] when every layer drops).
 	status, pkg := getTree(t, e, base+"?group_by=package")
-	if status != 200 || len(pkg.Children) != 1 || pkg.Children[0].Name != "Unknown package" || pkg.Children[0].Counters.Total != 6 {
-		t.Fatalf("package root = %+v", pkg.Children)
+	if status != 200 || len(pkg.Children) != 6 {
+		t.Fatalf("package root = %d children (%+v), want 6 leaves", len(pkg.Children), pkg.Children)
+	}
+	for _, c := range pkg.Children {
+		if c.Type != "result" {
+			t.Errorf("package child %+v must be a result leaf", c)
+		}
 	}
 
 	// file: the case's source file name (latest attempts only).
@@ -289,18 +315,19 @@ func TestResultsTreeAlternateGroupers(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("severity root: status=%d", status)
 	}
-	// blocker(1), critical(3), minor(1), Unknown(1) — critical counts z,b,e.
+	// blocker(1), critical(3), minor(1) groups + the severity-less CLI
+	// leaf at the root — critical counts z,b,e.
 	if len(sev.Children) != 4 {
 		t.Fatalf("severity groups = %+v", sev.Children)
 	}
 	if n := findNode(sev.Children, "critical"); n == nil || n.Counters.Total != 3 || n.Counters.Failed != 1 || n.Counters.Passed != 2 {
 		t.Errorf("critical = %+v, want total=3 failed=1 passed=2", n)
 	}
-	if findNode(sev.Children, "Unknown severity") == nil {
-		t.Errorf("unknown severity missing: %+v", sev.Children)
+	if sev.Children[3].Type != "result" {
+		t.Errorf("last severity child = %+v, want the CLI leaf", sev.Children[3])
 	}
 
-	// owner: alice(2), bob(2), carol(1), Unknown(1).
+	// owner: alice(2), bob(2), carol(1) + the owner-less CLI leaf.
 	status, own := getTree(t, e, base+"?group_by=owner")
 	if status != 200 || len(own.Children) != 4 {
 		t.Fatalf("owner groups = %+v", own.Children)
@@ -398,41 +425,309 @@ func TestResultsTreeCapAndMisses(t *testing.T) {
 	}
 }
 
-// TestResultsTreeNodePathEscaping pins the empty-segment escape: a suite
-// chain ending in an absent subSuite encodes distinctly from the parent
-// chain (Unknown groups expand correctly through ?node=).
-func TestResultsTreeNodePathEscaping(t *testing.T) {
+// missingIntermediateFixture is the unknown-skip conformance fixture
+// (add-grouping-settings task 2.2): results whose intermediate labels
+// are missing in every shape — full chain (control), deepest-only,
+// middle-only, middle-missing-deepest-present, single level, none —
+// across the suite/behaviors composites, package, and custom labels.
+func missingIntermediateFixture(t *testing.T) map[string][]byte {
+	t.Helper()
+	mk := treeResultJSON(t)
+	return map[string][]byte{
+		// control: every level present on both composites + package/severity
+		"a-full-result.json": []byte(mk("u-a", "full chain", "passed",
+			[][2]string{{"parentSuite", "P"}, {"suite", "S"}, {"subSuite", "Sub"},
+				{"epic", "E"}, {"feature", "F"}, {"story", "T"},
+				{"package", "com.full"}, {"severity", "critical"}})),
+		// story only: no epic, no feature (behaviors depth 2 without 0/1)
+		"b-story-only-result.json": []byte(mk("u-b", "story only", "failed",
+			[][2]string{{"story", "T"}})),
+		// feature only (behaviors depth 1 without 0/2)
+		"c-feature-only-result.json": []byte(mk("u-c", "feature only", "passed",
+			[][2]string{{"feature", "F"}})),
+		// epic + story, feature missing (the true middle-missing case)
+		"d-epic-story-result.json": []byte(mk("u-d", "epic story", "broken",
+			[][2]string{{"epic", "E"}, {"story", "T"}})),
+		// subSuite only: no parentSuite, no suite (suites depth 2 without 0/1)
+		"e-subsuite-only-result.json": []byte(mk("u-e", "subSuite only", "passed",
+			[][2]string{{"subSuite", "Sub"}})),
+		// suite only
+		"f-suite-only-result.json": []byte(mk("u-f", "suite only", "passed",
+			[][2]string{{"suite", "S"}})),
+		// parentSuite + subSuite, suite missing (the middle-missing suites case)
+		"g-parent-subsuite-result.json": []byte(mk("u-g", "parent subSuite", "failed",
+			[][2]string{{"parentSuite", "P"}, {"subSuite", "Sub"}})),
+		// no labels at all
+		"h-bare-result.json": []byte(mk("u-h", "bare", "skipped", nil)),
+	}
+}
+
+// walkTreeLevel fetches one node and recurses into its groups.
+func walkTreeLevel(t *testing.T, e *env, base, groupBy, node string, seen *[]treeNode, depth int) treeResp {
+	t.Helper()
+	q := base + "?group_by=" + groupBy
+	if node != "" {
+		q += "&node=" + url.QueryEscape(node)
+	}
+	status, res := getTree(t, e, q)
+	if status != 200 {
+		t.Fatalf("walk %s node=%q: status %d", groupBy, node, status)
+	}
+	*seen = append(*seen, res.Children...)
+	if depth < 4 {
+		for _, c := range res.Children {
+			if c.Type == "group" && c.Expandable {
+				walkTreeLevel(t, e, base, groupBy, c.Path, seen, depth+1)
+			}
+		}
+	}
+	return res
+}
+
+// TestResultsTreeUnknownLevelsNeverRender is the zero-unknown
+// conformance walk (add-grouping-settings task 2.2, the user's law: "Do
+// not show levels which are unknown"): the missing-intermediate fixture
+// under EVERY grouping kind — no node named "unknown" (any casing), no
+// empty-key groups, every result reachable, and nearest-known-ancestor
+// attachment pinned on the sharpest cases.
+func TestResultsTreeUnknownLevelsNeverRender(t *testing.T) {
 	e := newEnv(t, nil)
-	id := seedTree(t, e, "tree", "run-5")
+	resp, body := e.postMultipart(t, "/api/v1/projects/tree/uploads",
+		missingIntermediateFixture(t), map[string]string{"X-Testrun-Ref": "conformance-run"})
+	if resp.StatusCode != 200 {
+		t.Fatalf("seed upload: status %d body %v", resp.StatusCode, body)
+	}
+	id, _ := body["testrunId"].(string)
 	base := "/api/v1/projects/tree/testruns/" + id + "/results/tree"
 
-	status, root := getTree(t, e, base+"?group_by=suite")
+	// every grouping kind: the two composites, package (absent on all but
+	// the control), file (present on all), and a custom label key.
+	for _, gb := range []string{"suite", "behaviors", "package", "file", "severity"} {
+		var seen []treeNode
+		root := walkTreeLevel(t, e, base, gb, "", &seen, 0)
+		if root.Results != 8 {
+			t.Errorf("%s: root results = %d, want 8", gb, root.Results)
+		}
+		leaves := 0
+		for _, n := range seen {
+			if strings.Contains(strings.ToLower(n.Name), "unknown") {
+				t.Errorf("%s: unknown-named node %q (key=%q) — the skip law forbids it", gb, n.Name, n.Key)
+			}
+			if n.Type == "group" && n.Key == "" {
+				t.Errorf("%s: empty-key group %q", gb, n.Name)
+			}
+			if n.Type == "result" {
+				leaves++
+			}
+		}
+		if leaves != 8 {
+			t.Errorf("%s: %d result leaves reachable, want 8 (every result attaches somewhere)", gb, leaves)
+		}
+	}
+
+	// Nearest-known-ancestor attachment, pinned on the sharpest cases:
+	// behaviors — the story-only result nests under a ROOT group "T"
+	// (its story value IS its nearest known level).
+	status, beh := getTree(t, e, base+"?group_by=behaviors")
 	if status != 200 {
-		t.Fatalf("root = %d", status)
+		t.Fatalf("behaviors root: %d", status)
 	}
-	unknown := findNode(root.Children, "Unknown suite")
-	if unknown == nil {
-		t.Fatal("no Unknown suite group")
+	if n := findNode(beh.Children, "T"); n == nil || n.Type != "group" {
+		t.Errorf("behaviors root lacks the story-only T group: %+v", beh.Children)
+	} else {
+		status, tGroup := getTree(t, e, base+"?group_by=behaviors&node="+url.QueryEscape(n.Path))
+		if status != 200 || len(tGroup.Children) != 1 || tGroup.Children[0].Type != "result" || tGroup.Children[0].Result.Name != "story only" {
+			t.Errorf("T group children = %+v (status %d) — the story-only result attaches at its story value", tGroup.Children, status)
+		}
 	}
-	if unknown.Path == "" {
-		t.Fatal("Unknown suite path must not collapse onto the root path")
+	// the epic+story (feature-missing) result chains E → T with NO
+	// feature level synthesized between them
+	if n := findNode(beh.Children, "E"); n == nil {
+		t.Fatalf("behaviors root lacks E: %+v", beh.Children)
+	} else {
+		status, eGroup := getTree(t, e, base+"?group_by=behaviors&node="+url.QueryEscape(n.Path))
+		if status != 200 || len(eGroup.Children) != 2 {
+			t.Fatalf("E children = %+v (status %d), want F + T groups", eGroup.Children, status)
+		}
+		tNode := findNode(eGroup.Children, "T")
+		if tNode == nil {
+			t.Fatalf("E children lack T (the feature-missing result's story): %+v", eGroup.Children)
+		}
+		status, etGroup := getTree(t, e, base+"?group_by=behaviors&node="+url.QueryEscape(tNode.Path))
+		if status != 200 || len(etGroup.Children) != 1 || etGroup.Children[0].Type != "result" || etGroup.Children[0].Result.Name != "epic story" {
+			t.Errorf("E/T children = %+v (status %d) — the feature-missing result nests directly", etGroup.Children, status)
+		}
 	}
-	status, unk := getTree(t, e, base+"?group_by=suite&node="+url.QueryEscape(unknown.Path))
+	// suites — the parent+subSuite (middle-missing) result chains under
+	// P → Sub with no synthesized suite level between them.
+	status, suiteRoot := getTree(t, e, base+"?group_by=suite")
 	if status != 200 {
-		t.Fatalf("expand Unknown suite: status=%d", status)
+		t.Fatalf("suite root: %d", status)
 	}
-	if unk.NodeName != "" || unk.Results != 1 || unk.Children[0].Counters.Broken != 1 {
-		t.Errorf("Unknown suite node = name:%q results:%d children:%+v", unk.NodeName, unk.Results, unk.Children)
+	p := findNode(suiteRoot.Children, "P")
+	if p == nil {
+		t.Fatalf("suite root lacks P: %+v", suiteRoot.Children)
 	}
-	// And down to its leaf: suite level → Unknown story → the CLI result.
-	suitePath := unk.Children[0].Path
-	status, story := getTree(t, e, base+"?group_by=suite&node="+url.QueryEscape(suitePath))
-	if status != 200 || len(story.Children) != 1 || story.Children[0].Name != "Unknown story" {
-		t.Fatalf("Unknown suite sublevels = status:%d %+v", status, story.Children)
+	status, pNode := getTree(t, e, base+"?group_by=suite&node="+url.QueryEscape(p.Path))
+	if status != 200 || len(pNode.Children) != 2 {
+		t.Fatalf("P children = %+v (status %d), want Sub + S groups", pNode.Children, status)
 	}
-	status, leaf := getTree(t, e, base+"?group_by=suite&node="+url.QueryEscape(story.Children[0].Path))
-	if status != 200 || len(leaf.Children) != 1 || leaf.Children[0].Result == nil {
-		t.Fatalf("Unknown suite leaves = status:%d %+v", status, leaf.Children)
+	sub := findNode(pNode.Children, "Sub")
+	if sub == nil {
+		t.Fatalf("P children lack Sub: %+v", pNode.Children)
 	}
-	_ = fmt.Sprint(leaf.Children[0].Result.ID) // id present
+	status, subNode := getTree(t, e, base+"?group_by=suite&node="+url.QueryEscape(sub.Path))
+	if status != 200 || len(subNode.Children) != 1 || subNode.Children[0].Type != "result" || subNode.Children[0].Result.Name != "parent subSuite" {
+		t.Errorf("P/Sub children = %+v (status %d) — the suite-missing result nests directly under its parentSuite+subSuite", subNode.Children, status)
+	}
+	_ = fmt.Sprint(subNode.Children[0].Result.ID)
+	// the control keeps its full chain: P → S → Sub (the S group under P)
+	sNode2 := findNode(pNode.Children, "S")
+	if sNode2 == nil {
+		t.Fatalf("P children lack S (the control's suite): %+v", pNode.Children)
+	}
+	status, ps := getTree(t, e, base+"?group_by=suite&node="+url.QueryEscape(sNode2.Path))
+	if status != 200 || len(ps.Children) != 1 || ps.Children[0].Name != "Sub" {
+		t.Errorf("P/S children = %+v (status %d), want the control's Sub group", ps.Children, status)
+	}
+
+	// MIXED SAME-LEVEL TREES (add-report-refinements item 5, extending
+	// this fixture): some tests carry suites, others carry none — the
+	// suite FOLDER and the BARE tests render at the SAME root level
+	// (upstream createTree: a leaf-less chain ends at parentGroups, and
+	// parentGroups for a bare result is [root] — groups and leaves are
+	// siblings under root, exactly this shape).
+	status, suiteRoot2 := getTree(t, e, base+"?group_by=suite")
+	if status != 200 {
+		t.Fatalf("suite root (mixed): %d", status)
+	}
+	var rootGroups int
+	rootLeafNames := map[string]bool{}
+	for _, c := range suiteRoot2.Children {
+		if c.Type == "group" {
+			rootGroups++
+		} else if c.Type == "result" {
+			rootLeafNames[c.Result.Name] = true
+		}
+	}
+	// the results with NO suite-composite labels sit at the root: the
+	// bare one plus the three behaviors-only ones (their epic/feature/
+	// story labels are not suite levels — under suites they are bare)
+	wantLeaves := map[string]bool{"bare": true, "story only": true, "feature only": true, "epic story": true}
+	if rootGroups < 1 || len(rootLeafNames) != len(wantLeaves) {
+		t.Errorf("mixed root = %d groups + %d leaves (%v), want ≥1 suite folder AND the suite-less tests AT THE SAME LEVEL", rootGroups, len(rootLeafNames), rootLeafNames)
+	}
+	for name := range rootLeafNames {
+		if !wantLeaves[name] {
+			t.Errorf("unexpected root leaf %q — only suite-less results may sit at the root", name)
+		}
+	}
+	// suite-only and subSuite-only results (no parentSuite) sit at the
+	// root next to P — same depth, no wrapper: S (f), Sub (e), P (a/g).
+	for _, want := range []string{"P", "S", "Sub"} {
+		if findNode(suiteRoot2.Children, want) == nil {
+			t.Errorf("mixed root lacks the %q group (same-level law): %+v", want, suiteRoot2.Children)
+		}
+	}
+}
+
+// treeResultJSON is the fixture builder shared by the tree fixtures: an
+// allure2 result object with labels only.
+func treeResultJSON(t *testing.T) func(uuid, name, status string, labels [][2]string) string {
+	t.Helper()
+	return func(uuid, name, status string, labels [][2]string) string {
+		var b []byte
+		b = append(b, `{"uuid":"`+uuid+`","historyId":"hist-`+uuid+`","name":"`+name+
+			`","fullName":"`+name+`","status":"`+status+`","stage":"finished","start":1000,"stop":2000,"labels":[`...)
+		for i, l := range labels {
+			if i > 0 {
+				b = append(b, ',')
+			}
+			b = append(b, `{"name":"`+l[0]+`","value":"`+l[1]+`"}`...)
+		}
+		b = append(b, `]}`...)
+		return string(b)
+	}
+}
+
+// TestResultsGroupingsEndpoint pins the settings-derived grouped-by list
+// (add-grouping-settings task 1.2/1.3): default Suites only, the
+// setting's order verbatim, the honest 400 naming the accepted tabs,
+// unknown project 404s.
+func TestResultsGroupingsEndpoint(t *testing.T) {
+	e := newEnv(t, nil)
+	reqUpload(t, e, "grp", "ci#0", "warm", "case-warm", "passed", nil, nil) // project row
+
+	// default: exactly one tab, Suites (the user's law)
+	st, body := reqGet(t, e, "/api/v1/projects/grp/results/groupings")
+	if st != 200 {
+		t.Fatalf("groupings: %d %v", st, body)
+	}
+	data, _ := body["data"].([]any)
+	if len(data) != 1 {
+		t.Fatalf("default groupings = %v, want one tab", data)
+	}
+	tab, _ := data[0].(map[string]any)
+	if tab["key"] != "suite" || tab["label"] != "Suites" {
+		t.Fatalf("default tab = %v, want suite/Suites", tab)
+	}
+
+	// the setting drives the list, order verbatim
+	if st, body := reqDo(e, http.MethodPut, "/api/v1/projects/grp/settings", map[string]any{
+		"values": map[string]any{"grouping_options": []string{"behaviors", "suites"}}}); st != 200 {
+		t.Fatalf("settings put: %d %v", st, body)
+	}
+	st, body = reqGet(t, e, "/api/v1/projects/grp/results/groupings")
+	data, _ = body["data"].([]any)
+	if st != 200 || len(data) != 2 {
+		t.Fatalf("groupings after setting: %d %v", st, data)
+	}
+	if t0, _ := data[0].(map[string]any); t0["key"] != "behaviors" {
+		t.Fatalf("tab[0] = %v, want behaviors (order verbatim)", data[0])
+	}
+	if t1, _ := data[1].(map[string]any); t1["key"] != "suite" {
+		t.Fatalf("tab[1] = %v, want suite", data[1])
+	}
+
+	// invalid values refuse at the settings write, naming the accepted tabs
+	// (files was dropped from the vocabulary — add-report-refinements item 9)
+	st, body = reqDo(e, http.MethodPut, "/api/v1/projects/grp/settings", map[string]any{
+		"values": map[string]any{"grouping_options": []string{"suites", "nope"}}})
+	if st != 400 {
+		t.Fatalf("unknown tab accepted: %d %v", st, body)
+	}
+	if msg, _ := body["message"].(string); !strings.Contains(msg, "suites | behaviors | packages") {
+		t.Fatalf("refusal %q must name the accepted list", msg)
+	}
+	st, body = reqDo(e, http.MethodPut, "/api/v1/projects/grp/settings", map[string]any{
+		"values": map[string]any{"grouping_options": []string{"files"}}})
+	if st != 400 {
+		t.Fatalf("dropped tab (files) accepted: %d %v", st, body)
+	}
+	st, body = reqDo(e, http.MethodPut, "/api/v1/projects/grp/settings", map[string]any{
+		"values": map[string]any{"grouping_options": []string{"suites", "suites"}}})
+	if st != 400 {
+		t.Fatalf("duplicate tab accepted: %d %v", st, body)
+	}
+	// the rejected writes never landed — order from the good write stands
+	st, body = reqGet(t, e, "/api/v1/projects/grp/results/groupings")
+	if data, _ = body["data"].([]any); st != 200 || len(data) != 2 {
+		t.Fatalf("rejected write leaked: %d %v", st, data)
+	}
+
+	// EMPTY array = the stored hide-all (item 9: "and hide-all") — no
+	// grouping tabs; the web offers only its always-on Flat list
+	if st, _ := reqDo(e, http.MethodPut, "/api/v1/projects/grp/settings", map[string]any{
+		"values": map[string]any{"grouping_options": []string{}}}); st != 200 {
+		t.Fatal("empty array must be storable (the hide-all)")
+	}
+	st, body = reqGet(t, e, "/api/v1/projects/grp/results/groupings")
+	if data, _ := body["data"].([]any); st != 200 || len(data) != 0 {
+		t.Fatalf("hide-all groupings = %d %v, want an empty list", st, data)
+	}
+
+	// unknown project: 404 (settings-plane posture)
+	if st, _ := reqGet(t, e, "/api/v1/projects/nope/results/groupings"); st != 404 {
+		t.Fatalf("unknown project groupings: %d", st)
+	}
 }

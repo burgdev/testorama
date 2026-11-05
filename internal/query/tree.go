@@ -77,20 +77,23 @@ type treeLevel struct {
 	file bool
 }
 
-func (lv treeLevel) unknownName() string {
-	switch lv.key {
-	case "file":
-		return "Unknown file"
-	case "parentSuite", "suite":
-		return "Unknown suite"
-	case "subSuite":
-		return "Unknown story"
-	case "package":
-		return "Unknown package"
-	default:
-		return "Unknown " + lv.key
-	}
-}
+// UNKNOWN-LEVEL SKIPPING (openspec add-grouping-settings — Allure
+// parity, the user's thrice-given law: "Do not show levels which are
+// unknown (same as allure does it, check the source code)"). The
+// upstream oracle is the vendored report's own tree builder,
+// @allurereport/plugin-api (allure-framework/allure3), file
+// packages/plugin-api/src/utils/tree.ts: `byLabels` maps each grouping
+// label name to its values and then
+// `.filter((layer) => layer.length > 0)` — a level whose label is
+// ABSENT is dropped from the result's chain entirely; `createTree`
+// then nests the leaf under `parentGroups`, i.e. its NEAREST KNOWN
+// ANCESTOR (a present-but-empty label value maps to "__unknown"
+// upstream; our label rows always carry values, so absent == empty
+// here). No "Unknown <level>" node is ever synthesized. We implement
+// the same semantics as the per-row EFFECTIVE PATH: the grouper's
+// level values with empty entries removed — `groupTree` partitions on
+// those paths, so a result missing intermediate labels attaches to its
+// nearest known ancestor (or the root) and never creates unknown nodes.
 
 // resolveTreeGrouper maps group_by to its levels.
 func resolveTreeGrouper(groupBy string) ([]treeLevel, *ingest.APIError) {
@@ -182,19 +185,43 @@ type treeRow struct {
 	values []string // one value per level ("" = absent)
 }
 
-// groupTree partitions rows under the requested node and builds one level
-// of children. rows arrive in seq order (leaf order is ingest order).
+// effPath is the row's EFFECTIVE PATH (the unknown-skip law, above):
+// level values with empty entries dropped, order preserved. A result
+// missing intermediate labels chains directly under its nearest known
+// ancestor — never an "Unknown" node.
+func (r treeRow) effPath() []string {
+	out := make([]string, 0, len(r.values))
+	for _, v := range r.values {
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// groupTree partitions rows under the requested node and builds one
+// level of children. rows arrive in seq order (leaf order is ingest
+// order). The node is a chain of GROUP VALUES (an effective-path
+// prefix — every segment non-empty by construction); children at a
+// node are the next distinct path segment (groups, key ascending)
+// followed by the rows whose path ENDS at the node (result leaves, seq
+// order) — the upstream tree mixes leaves and subgroups at one node
+// exactly this way (root.leaves + root.groups).
 func groupTree(levels []treeLevel, rows []treeRow, node []string, limit int, gb string) (*TreeResult, error) {
 	if len(node) > len(levels) {
 		return nil, fmt.Errorf("%w: node deeper (%d) than the grouper's %d levels",
 			errBadNodePath, len(node), len(levels))
 	}
-	// Rows under the requested node.
+	// Rows under the requested node (prefix match on effective paths).
 	matching := make([]treeRow, 0, len(rows))
 	for _, r := range rows {
+		p := r.effPath()
+		if len(p) < len(node) {
+			continue
+		}
 		ok := true
 		for i, nv := range node {
-			if r.values[i] != nv {
+			if p[i] != nv {
 				ok = false
 				break
 			}
@@ -235,33 +262,23 @@ func groupTree(levels []treeLevel, rows []treeRow, node []string, limit int, gb 
 	}
 	res.Results = int64(len(matching))
 
-	if len(node) == len(levels) {
-		// Leaf level: the results themselves, capped.
-		for _, r := range matching {
-			if len(res.Children) == limit {
-				res.Truncated = true
-				break
-			}
-			res.Children = append(res.Children, TreeNode{
-				Type: "result", Name: r.item.Name, Path: res.Node,
-				Counters: counts([]treeRow{r}), Result: &r.item,
-			})
-		}
-		res.TotalChildren = len(matching)
-		return res, nil
-	}
-
-	// Group level: distinct values at the next depth, aggregated.
+	// Group children: the next distinct effective-path segment. Keys are
+	// non-empty by construction (no Unknown bucket, no empty-last sort).
 	depth := len(node)
-	lv := levels[depth]
 	type bucket struct {
 		key  string
 		rows []treeRow
 	}
 	buckets := map[string]*bucket{}
 	var order []string
+	leaves := make([]treeRow, 0, len(matching))
 	for _, r := range matching {
-		k := r.values[depth]
+		p := r.effPath()
+		if len(p) == depth {
+			leaves = append(leaves, r) // path ends here: the nearest known ancestor
+			continue
+		}
+		k := p[depth]
 		b, ok := buckets[k]
 		if !ok {
 			b = &bucket{key: k}
@@ -270,32 +287,34 @@ func groupTree(levels []treeLevel, rows []treeRow, node []string, limit int, gb 
 		}
 		b.rows = append(b.rows, r)
 	}
-	// Deterministic order: named groups by key ascending, Unknown ("")
-	// last (the viewer convention).
-	sort.Slice(order, func(i, j int) bool {
-		if (order[i] == "") != (order[j] == "") {
-			return order[j] == ""
-		}
-		return order[i] < order[j]
-	})
+	sort.Strings(order) // deterministic: key ascending
 	for _, k := range order {
 		if len(res.Children) == limit {
 			res.Truncated = true
 			break
 		}
 		b := buckets[k]
-		name := b.key
-		if name == "" {
-			name = lv.unknownName()
-		}
 		res.Children = append(res.Children, TreeNode{
-			Type: "group", Key: b.key, Name: name,
+			Type: "group", Key: b.key, Name: b.key,
 			Path:       encodeTreePath(append(append([]string{}, node...), b.key)),
 			Counters:   counts(b.rows),
 			Expandable: true,
 		})
 	}
-	res.TotalChildren = len(order)
+	// Leaf children follow the groups (seq = ingest order), under the
+	// same cap — a node whose children are all leaves answers exactly
+	// the old leaf level, one level earlier when intermediates drop.
+	for _, r := range leaves {
+		if len(res.Children) == limit {
+			res.Truncated = true
+			break
+		}
+		res.Children = append(res.Children, TreeNode{
+			Type: "result", Name: r.item.Name, Path: res.Node,
+			Counters: counts([]treeRow{r}), Result: &r.item,
+		})
+	}
+	res.TotalChildren = len(order) + len(leaves)
 	return res, nil
 }
 
@@ -458,19 +477,28 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 
 	// A node that matches nothing under the current (filtered) set is a
 	// miss: the client refetches from the root when its filter moves.
-	for i, nv := range node {
-		found := false
-		for _, r := range trows {
-			if r.values[i] == nv {
-				found = true
-				break
+	// The match rides EFFECTIVE PATHS (the unknown-skip law) — the node
+	// is a chain of real group values, so a prefix test is exact.
+	hasPrefix := func(vals []string) bool {
+		for i, nv := range node {
+			if vals[i] != nv {
+				return false
 			}
 		}
-		if !found {
-			return nil, &ingest.APIError{Status: 404, Code: "tree-node-not-found",
-				Message:  fmt.Sprintf("node %q matches no results under group_by=%s with this filter", o.Node, gb),
-				Guidance: "refetch the root without ?node= when the filter changes"}
+		return true
+	}
+	found := false
+	for _, r := range trows {
+		p := r.effPath()
+		if len(p) >= len(node) && hasPrefix(p) {
+			found = true
+			break
 		}
+	}
+	if !found {
+		return nil, &ingest.APIError{Status: 404, Code: "tree-node-not-found",
+			Message:  fmt.Sprintf("node %q matches no results under group_by=%s with this filter", o.Node, gb),
+			Guidance: "refetch the root without ?node= when the filter changes"}
 	}
 
 	res, err := groupTree(levels, trows, node, o.Limit, gb)

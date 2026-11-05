@@ -7,6 +7,7 @@ package query
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -60,30 +61,27 @@ func TestTreeGroupRootIsLazySummaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Root = depth-0 groups ONLY (lazy): no result leaves at the root.
+	// Root = the Web group summary + the label-less CLI result AS A LEAF
+	// (the unknown-skip law: no "Unknown suite" node — a result with no
+	// levels attaches to the root, exactly upstream's root.leaves).
 	if len(res.Children) != 2 {
-		t.Fatalf("root children = %d, want 2 (Web, Unknown)", len(res.Children))
+		t.Fatalf("root children = %d (%+v), want the Web group + one leaf", len(res.Children), res.Children)
 	}
-	for _, c := range res.Children {
-		if c.Type != "group" || !c.Expandable {
-			t.Errorf("root child %+v must be an expandable group", c)
-		}
-		if c.Result != nil {
-			t.Errorf("root child %s must not carry a result (lazy)", c.Name)
-		}
+	web, cli := res.Children[0], res.Children[1]
+	if web.Type != "group" || !web.Expandable || web.Key != "Web" || web.Name != "Web" {
+		t.Errorf("first child = %+v, want the expandable Web group", web)
 	}
-	web, unk := res.Children[0], res.Children[1]
-	if web.Key != "Web" || web.Name != "Web" {
-		t.Errorf("first group = %+v, want Web (key asc, Unknown last)", web)
+	if web.Result != nil {
+		t.Errorf("group child %s must not carry a result (lazy)", web.Name)
 	}
 	if web.Counters.Total != 3 || web.Counters.Passed != 2 || web.Counters.Failed != 1 || web.Counters.Flaky != 1 {
 		t.Errorf("Web counters = %+v, want total=3 passed=2 failed=1 flaky=1", web.Counters)
 	}
-	if unk.Key != "" || unk.Name != "Unknown suite" {
-		t.Errorf("unknown group = %+v, want key=\"\" name=\"Unknown suite\"", unk)
+	if cli.Type != "result" || cli.Result == nil || cli.Result.ID != "r4" || cli.Expandable {
+		t.Errorf("root leaf = %+v, want the label-less r4 result (not expandable)", cli)
 	}
-	if unk.Counters.Broken != 1 || unk.Counters.Total != 1 {
-		t.Errorf("Unknown counters = %+v, want broken=1 total=1", unk.Counters)
+	if strings.ToLower(cli.Name) != "cli" || strings.Contains(strings.ToLower(cli.Name), "unknown") {
+		t.Errorf("root leaf name = %q", cli.Name)
 	}
 	if res.Results != 4 || res.Truncated || res.TotalChildren != 2 {
 		t.Errorf("root summary = results=%d truncated=%v totalChildren=%d", res.Results, res.Truncated, res.TotalChildren)
@@ -175,6 +173,82 @@ func TestTreeNodeDeeperThanGrouperRejected(t *testing.T) {
 	levels := []treeLevel{{key: "package"}}
 	if _, err := groupTree(levels, nil, []string{"a", "b"}, 10, "package"); err == nil {
 		t.Fatal("node deeper than the grouper must fail")
+	}
+}
+
+// TestTreeUnknownLevelSkipping pins the unknown-skip law (add-grouping-settings):
+// a result missing INTERMEDIATE labels attaches to its nearest known
+// ancestor — never an "Unknown <level>" node (upstream byLabels drops
+// empty layers; see tree.go's oracle comment for the file + behavior).
+func TestTreeUnknownLevelSkipping(t *testing.T) {
+	// effPath: values minus empty entries, order preserved.
+	r := treeRow{values: []string{"", "Auth", ""}}
+	if p := r.effPath(); len(p) != 1 || p[0] != "Auth" {
+		t.Fatalf("effPath = %v, want [Auth]", p)
+	}
+	if p := (treeRow{values: []string{"", "", ""}}).effPath(); len(p) != 0 {
+		t.Fatalf("effPath empty = %v, want []", p)
+	}
+
+	// behaviors (epic > feature > story) with a story-only result: the
+	// story value IS the nearest known ancestor → a root-level group.
+	beh := []treeLevel{{key: "epic"}, {key: "feature"}, {key: "story"}}
+	rows := []treeRow{
+		mkRow("r1", "full", "passed", 1, false, "Auth", "signin", "user"),
+		mkRow("r2", "story-only", "failed", 2, false, "", "", "Rendering"),
+		mkRow("r3", "feature-only", "passed", 3, false, "", "Payments", ""),
+	}
+	res, err := groupTree(beh, rows, nil, DefaultTreeChildren, "behaviors")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]TreeNode{}
+	for _, c := range res.Children {
+		names[c.Name] = c
+		if strings.Contains(strings.ToLower(c.Name), "unknown") {
+			t.Errorf("node %q is unknown-named — the skip law forbids it", c.Name)
+		}
+	}
+	// Root: Auth (epic), Payments (feature — its nearest known level),
+	// Rendering (story — its nearest known level). All at depth 0.
+	for _, want := range []string{"Auth", "Payments", "Rendering"} {
+		if n, ok := names[want]; !ok || n.Type != "group" {
+			t.Errorf("root group %q missing (children: %+v)", want, res.Children)
+		}
+	}
+	// Rendering is a LEAF-bearing group: expanding it answers the result
+	// directly (no epic/feature wrappers to walk through).
+	if n, err := groupTree(beh, rows, []string{"Rendering"}, DefaultTreeChildren, "behaviors"); err != nil {
+		t.Fatal(err)
+	} else if len(n.Children) != 1 || n.Children[0].Type != "result" || n.Children[0].Result.ID != "r2" {
+		t.Errorf("Rendering children = %+v, want the story-only result leaf", n.Children)
+	}
+
+	// suite with a missing parentSuite: the suite value sits at the root.
+	suiteLv := suiteLevels()
+	rows2 := []treeRow{
+		mkRow("r1", "no parent", "passed", 1, false, "", "Auth", "Login"),
+		mkRow("r2", "full", "passed", 2, false, "Web", "Auth", "Login"),
+	}
+	res2, err := groupTree(suiteLv, rows2, nil, DefaultTreeChildren, "suite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res2.Children) != 2 {
+		t.Fatalf("root children = %+v, want Auth (suite at root) + Web", res2.Children)
+	}
+	if res2.Children[0].Name != "Auth" || res2.Children[0].Type != "group" {
+		t.Errorf("first root child = %+v, want the bare Auth suite group", res2.Children[0])
+	}
+	// Expanding root Auth (the suite) answers the subSuite Login group
+	// directly; node [Auth, Login] → the leaf.
+	auth, err := groupTree(suiteLv, rows2, []string{"Auth"}, DefaultTreeChildren, "suite")
+	if err != nil || len(auth.Children) != 1 || auth.Children[0].Name != "Login" {
+		t.Fatalf("Auth children = %+v err=%v, want the Login subSuite", auth.Children, err)
+	}
+	leaf, err := groupTree(suiteLv, rows2, []string{"Auth", "Login"}, DefaultTreeChildren, "suite")
+	if err != nil || len(leaf.Children) != 1 || leaf.Children[0].Type != "result" {
+		t.Fatalf("Auth/Login leaves = %+v err=%v", leaf.Children, err)
 	}
 }
 

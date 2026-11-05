@@ -110,6 +110,38 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 				return badReq("bad-settings-value", "table_columns entries must be column id strings")
 			}
 		}
+	case "grouping_options":
+		// The report/tree grouping tabs (add-grouping-settings, evolved by
+		// add-report-refinements item 9 — the user's law, verbatim: "Flat
+		// must be selectable; drop Files from the dropdown; the hierarchy
+		// grouping is CONFIGURED IN SETTINGS: flat/package/behaviour/suites
+		// are the default set, every entry hide-able (and hide-all), only
+		// Flat + Suites visible by default"): an ORDERED array over the
+		// plural tab vocabulary. Subset, duplicates refused, order verbatim;
+		// an EMPTY array is the stored hide-all (only the web's always-
+		// offered Flat list remains); the honest 400 names the accepted list.
+		list, ok := v.([]any)
+		if !ok {
+			return badReq("bad-settings-value",
+				"grouping_options must be an ordered array of grouping tabs (accepted: %s)", groupingTabVocab)
+		}
+		if len(list) > len(groupingTabs) {
+			return badReq("bad-settings-value",
+				"grouping_options lists %d tabs but only %d exist (accepted: %s)", len(list), len(groupingTabs), groupingTabVocab)
+		}
+		seen := map[string]bool{}
+		for _, e := range list {
+			s, ok := e.(string)
+			if !ok || groupingTabKeys[s] == "" {
+				return badReq("bad-settings-value",
+					"grouping_options entries must be grouping tabs (accepted: %s)", groupingTabVocab)
+			}
+			if seen[s] {
+				return badReq("bad-settings-value",
+					"grouping_options lists %q twice (each tab once, order preserved; accepted: %s)", s, groupingTabVocab)
+			}
+			seen[s] = true
+		}
 	case StaleKey:
 		// The removed-tests window (add-deletion-hiding): a non-negative
 		// integer of days; 0 disables the "not seen in N days" facet.
@@ -620,6 +652,90 @@ func (s *Service) DeleteLabelKind(ctx context.Context, project, kind string) *in
 }
 
 // --- group-by options -----------------------------------------------------------
+
+// groupingTabs is the closed tab vocabulary for the grouping_options
+// project setting (add-grouping-settings, evolved by add-report-
+// refinements item 9): setting token (plural, the user's law) → the
+// tree API's group_by key + the tab label the web renders. FILES is
+// deliberately absent (the user dropped it from the dropdown); FLAT is
+// deliberately absent too — it is the web's always-offered list MODE,
+// not a grouping tab (the tree API has no flat group_by). Order here is
+// the CANONICAL order; the setting's own order is preserved verbatim
+// when read.
+var groupingTabs = []struct{ Setting, Key, Label string }{
+	{"suites", "suite", "Suites"},
+	{"behaviors", "behaviors", "Behaviors"},
+	{"packages", "package", "Packages"},
+}
+
+// groupingTabVocab renders the accepted setting values for error
+// messages (the honest 400).
+var groupingTabVocab = strings.Join([]string{"suites", "behaviors", "packages"}, " | ")
+
+var groupingTabKeys = func() map[string]string {
+	m := map[string]string{}
+	for _, t := range groupingTabs {
+		m[t.Setting] = t.Key
+	}
+	return m
+}()
+
+// GroupingTab is one settings-derived grouping tab the report/tree
+// surfaces offer (key = the tree API's group_by token).
+type GroupingTab struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+}
+
+// defaultGroupings is the answer when the setting is ABSENT — the
+// user's explicit law: per default only Suites (plus the web's
+// always-offered Flat list, which is not a tab).
+var defaultGroupings = []GroupingTab{{Key: "suite", Label: "Suites"}}
+
+// EffectiveGroupings resolves the project's grouping tabs from the
+// settings KV (grouping_options, ordered subset verbatim). ABSENT →
+// the default, Suites only. PRESENT BUT EMPTY → hide-all: no grouping
+// tabs, the web offers only its always-on Flat list (add-report-
+// refinements item 9: "every entry hide-able (and hide-all)"). The
+// web derives its hierarchy tabs from THIS list — no hard-coded tab
+// arrays client-side. VIRTUAL scopes compose the same way: they carry
+// no settings rows (the settings surface refuses virtual ids), so they
+// land on the default — the same resolution, one plane shorter.
+func (s *Service) EffectiveGroupings(ctx context.Context, project string) ([]GroupingTab, *ingest.APIError) {
+	if sc, aerr := s.resolveScope(ctx, project); aerr != nil {
+		return nil, aerr
+	} else if sc.virtual != nil {
+		return defaultGroupings, nil
+	}
+	entries, aerr := s.ListProjectSettings(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	var raw json.RawMessage
+	for _, e := range entries {
+		if e.Key == "grouping_options" {
+			raw = e.Value
+			break
+		}
+	}
+	if len(raw) == 0 {
+		return defaultGroupings, nil // absent → Suites only
+	}
+	var setting []string
+	if err := json.Unmarshal(raw, &setting); err != nil {
+		return defaultGroupings, nil // stored shapes are validated at write
+	}
+	out := make([]GroupingTab, 0, len(setting))
+	for _, tok := range setting {
+		for _, t := range groupingTabs {
+			if t.Setting == tok {
+				out = append(out, GroupingTab{Key: t.Key, Label: t.Label})
+				break
+			}
+		}
+	}
+	return out, nil // len 0 = the stored hide-all
+}
 
 // GroupByOption is one offered results-tree grouping: a named composite
 // (builtin) or a registry label kind (use_tree, not hidden, not draft —
