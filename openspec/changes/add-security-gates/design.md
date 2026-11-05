@@ -352,3 +352,33 @@ removes CI enforcement without touching `ci.yaml`.
   Postgres-only/SaaS deployments? Left for a follow-up change after
   add-orgs-tenancy.
 - Should CI enforce a coverage floor for the fuzz targets? Not for now.
+
+## Application plan (user-ruled: finish the open changes FIRST)
+
+Phase order — no security lane starts until the earlier phases drain:
+
+- **P1 (in flight)**: L2 history power lands (carries the compare-spec
+  reds + the --tor-font-base stray in its WIP); case-collab review
+  verdict → fix round → commit → archive; demo rebuild + catchup
+  battery on the batch.
+- **P2 (finish the open ladder)**: v3 C1 (owns web/package.json —
+  jsdiff becomes the FIRST dependency reviewed under this change's
+  policy criteria) → C4 (unblocked: C3+L4 landed) ∥ offline tasks 2+3
+  (TUI + web swaps to the document API — L1/L3 landed) → C2 ∥ C5 →
+  C6 → C7 (docs + archive add-report-v3); offline 4/5 + 4b/4c (offline
+  mode, virtualization, testo report, static export); then the older
+  specs: add-resolution-policies, add-query-builder-v2 tail.
+- **P3**: add-orgs-tenancy (the quiet-tree change).
+- **P4 (this change), four slices**:
+  - SG-1 tooling+policy: `just security`, .golangci strictening,
+    gitleaks/semgrep/zizmor configs, CI workflow, Dependabot, license
+    gate, SECURITY.md + docs. Independent — could have run in P2
+    sidelines, kept here per the user's sequencing.
+  - SG-2 web hardening: safe-URL helper, XSS e2e, headers, the cookie
+    session migration + deployment modes (the BREAKING slice — after
+    orgs settles the URL/cookie mode).
+  - SG-3 tenancy isolation: the mux∪openapi matrix + role matrix +
+    org-scope lint, on TODAY's project boundary; org fixtures swap in
+    when orgs lands (the spec's coordination clause).
+  - SG-4 fuzz targets + link-templates scheme allowlist + the
+    security-audit skill.
