@@ -75,7 +75,7 @@ bothered by orgs, it should 'just work'."
 
 ## Tasks
 
-- [ ] 1. Migration 00031+: orgs + NOT NULL org_id FKs + backfills + down + idempotent boot + sqlite/pg parity
+- [x] 1. Schema: orgs + NOT NULL org_id FKs + the unified ID law (alpha policy: plain DDL, drop-DBs; sqlite/pg parity)
 - [ ] 2. The org stamp: middleware always resolves/stamps; query funcs take org_id (compile-time); retroactive second-org matrix
 - [ ] 3. Root plane: org CRUD + saas-root role (audited; GUI minimal)
 - [ ] 4. Memberships: user_org, PAT org-scoping, multi-org switcher (only when >1 org)

@@ -24,22 +24,32 @@
   that become DB-backed per org: OIDC (issuer/client), SMTP override,
   retention defaults, quota, storage backend — the boot config keeps
   ONLY the instance-level: listen addr, DB DSN, storage default, TLS.
+- **Migration policy (user-ruled, alpha)**: "We are still alpha, we
+  do not need a migration, just drop all DBs and create new." Schema
+  changes land as PLAIN DDL (append bare migrations or edit the chain
+  — no backfills, no down-migrations, no idempotent-boot gymnastics;
+  dev + demo DBs regenerate, demo re-seeds). Default-org creation runs
+  on boot for EMPTY installs only. What survives from the review's
+  B5: sqlite/pg parity tests + the NOT-NULL/FK stamp discipline
+  (correctness, not ceremony).
 - **Ordering**: add-storage-analytics-retention lands FIRST (00030,
-  usage_snapshots carries org_id nullable); this change takes 00031+
-  and backfills org_id NOT NULL.
-- **ID derivation (the collision rule)**: existing ids stay as they
-  are — deterministic content-derived hashes (l + sha24(project,
-  externalRef); r + sha24(run, file, occurrence)) — BECAUSE ingest
-  idempotency and content addressing depend on them; no UUID churn
-  (v4 random PKs fragment indexes; nothing in tenancy needs opacity —
-  cross-tenant safety is the NOT-NULL stamp + no-oracle 404s). But
-  project slugs become unique PER ORG, so the run-id hash input WIDENS:
-  l-id = hash(org_id, project_id, externalRef); r-id unchanged (its
-  run id is already org-unique through the l-id). Same-batch-reupload
-  determinism preserved WITHIN an org; cross-org collisions become
-  impossible by construction. Org ids are SLUGS (URL/subdomain/
-  billing-grade), like projects. A collision test (two orgs, same
-  project slug, same ref) pins this.
+  usage_snapshots carries org_id nullable); this change takes the next
+  free migration number under the alpha policy above.
+- **ID derivation (the unified ID law — user-ruled)**: every entity
+  id is `<type-prefix>` + 24 hex chars (96 bits). Two minting modes:
+  DETERMINISTIC where idempotency is the point — testruns `l` =
+  hash(org_id, project_id, externalRef) (the collision rule), results
+  `r` = hash(run, file, occurrence) — and RANDOM (crypto/rand) for
+  interactive entities: orgs `o`, projects `p`, spaces `s`, users `u`,
+  groups `g`, defects `d`, dashboards `b`. If time-ordering is ever
+  needed, mint the first bytes from a timestamp (v7-style) inside the
+  same envelope — no format change. NO UUIDs. Slugs stay human and
+  URL-grade as COLUMNS: org.slug, project.slug UNIQUE per org;
+  URLs keep using slugs (/projects/demo), resolved (org, slug) → id.
+  Project PKs decouple from slugs (rename never breaks FKs, storage,
+  or history); the storage-path concern dissolves under the per-org
+  blob ledger ({org}/blobs/{hash}). Users: u-id PK + login/email as
+  unique identity columns; PATs already key user:<id>.
 
 ## Non-goals (v1)
 
