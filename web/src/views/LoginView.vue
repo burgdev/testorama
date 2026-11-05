@@ -82,7 +82,10 @@ function startSso() {
   const base = apiBase() || window.location.origin
   const next = nextPath()
   const q = next ? `?next=${encodeURIComponent(next)}` : ''
-  window.location.href = `${base}/api/v1/auth/oidc/login${q}`
+  // concat (not interpolation): ${q} is a QUERY suffix — the UI-paths
+  // lexer would read a trailing ${…} as a path segment and flag
+  // /oidc/login/* as golden drift (it_ui_paths_golden_test.go)
+  window.location.href = `${base}/api/v1/auth/oidc/login` + q
 }
 
 /** ?sso=ok: exchange the httpOnly session cookie for the Bearer slot
