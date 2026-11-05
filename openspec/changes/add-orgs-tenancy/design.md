@@ -80,6 +80,37 @@
 - **Login without enumeration**: the login form never discloses whether
   an email belongs to an org; OIDC start URLs accept an org hint but
   respond uniformly on failure. Rate-limited per IP + per org.
+- **URL grammar details (user round)**: (1) SEGMENT VOCABULARY: full
+  words — /spaces/{space}/projects/{project} — consistent with the
+  shipped /projects/ vocabulary; the abbreviations were rejected:
+  /s/../p/ is cryptic and /spa/../pro/ actively misreads ("spa",
+  "professional"). (2) SPACE PRESENCE: org-LEVEL uniformity, not
+  per-URL disambiguation — orgs with NO spaces never show a space
+  segment (/projects/{slug}); orgs USING spaces always do, NULL
+  space renders as the reserved segment "general"
+  (/spaces/general/projects/{slug}). A URL never flips shape because
+  a duplicate slug appeared elsewhere; the one-time org adoption of
+  spaces flips all URLs once, deliberately, behind the 301 table.
+  (3) ORG SHORT ID: rejected — org.slug is the URL identity (the
+  subdomain label; enforce ≤20 chars at creation); a second short
+  code adds which-one-is-mine confusion and squatting/impersonation
+  surface (someone registers acme to phish Acme) with no functional
+  win; renames already ride the redirect table. (4) ROUTING MODE
+  (subdomain vs path): GLOBAL instance-level, never per-org — it is
+  an infrastructure property (DNS/TLS/cookie scope), not a product
+  preference; the SaaS control plane sets subdomain mode, self-host
+  gets path/single-org. One instance mixing modes = mixed cookie
+  scopes + CSP wildcard hosts for zero value.
+- **Subdomain mode — honest disadvantages (kept in the spec so the
+  choice stays informed)**: wildcard DNS + wildcard TLS (DNS-01 only —
+  real ops work); per-host sessions mean org switching re-authenticates
+  UNLESS a parent-domain cookie is added (which weakens the isolation
+  win — isolation vs seamlessness is a per-cookie-type choice we make
+  deliberately); per-origin localStorage/service workers (SPA cache per
+  org; CDN mitigates); CSP/CORS become *.testorama.io-scoped; some
+  corporate proxies mishandle wildcard DNS (the path-mode fallback
+  exists for exactly those customers); org renames change every emitted
+  link host (301 table absorbs).
 - **URLs & org resolution (user question: "space and groups should be
   in the url? orgs maybe or as subdomain? Can we support both? Org is
   a hard separation, subdomain would work")**: BOTH, with subdomain
