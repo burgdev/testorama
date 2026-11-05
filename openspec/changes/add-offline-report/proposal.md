@@ -17,15 +17,27 @@ viewer's intermediate format.
    renders the same views — no server, no network, no setup. With a
    URL, the TUI reads the remote dir via HTTP listing (the importfmt
    machinery already walks URL trees).
-2. **THE DATA SOURCE FIX**: the TUI currently fetches
-   /report/awesome/data/test-results/{id}.json — the AWESOME viewer's
-   synthesized document. This is a parity dependency. The TUI should
-   read OUR data: either (a) a /api/v1/.../results/{id}/document
-   endpoint returning our native synthesized doc, or (b) the TUI builds
-   its step tree client-side from the results API (the data is already
-   there — steps, attachments, error). Option (a) is one server route;
-   option (b) is pure client-side. Either way: zero awesome-path
-   coupling.
+2. **THE DATA SOURCE — the shared result-document API** (the user's
+   architecture question, resolved): the server already synthesizes
+   per-result documents (the step tree, error blocks, attachment links,
+   labels, parameters) for the awesome viewer — the synthesis logic
+   lives in ONE place. Rather than duplicating it client-side (which
+   would drift between Go and TypeScript), expose it as OUR canonical
+   endpoint:
+
+   GET /api/v1/projects/{p}/testruns/{run}/results/{rid}/document
+
+   This returns the SAME synthesized document the awesome data serves,
+   but under OUR API namespace with OUR auth/scopes/OpenAPI spec.
+   BOTH the TUI and the web consume this endpoint — the TUI's
+   reportDataPrefix becomes this path; the web's detail fetch migrates
+   from /report/awesome/data/ to this endpoint. The synthesis stays
+   server-side (one implementation, cached); the document shape becomes
+   OUR contract, not a vendored-viewer side-effect. The web GAINS from
+   this: per-result lazy loading (fetch on selection, not upfront —
+   the same pattern as the TUI's split view), which is the speed
+   improvement for 16k+ results. The offline mode calls the same
+   in-process synthesis to produce the identical document shape.
 3. **SPEED (the user's headline concern)**: large reports (16k+ results)
    must be fast. Today the TUI paginates at 500 and the flat list is
    fully client-rendered. Improvements: (a) virtualized rendering
