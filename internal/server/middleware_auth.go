@@ -91,6 +91,25 @@ func (s *Server) initAuth() {
 	}
 	s.keys = auth.NewKeyStore(s.db, pepper)
 	s.sessions = auth.NewSessionStore(s.db, pepper, s.users, 0)
+	// OIDC single sign-on (add-mcp-oidc): ON only when the operator
+	// configured an issuer+client (validated loudly at boot; OFF is the
+	// default) — the login door grows the SSO option and the /mcp mount
+	// grows the session-cookie lane. Boot-time knobs: restart applies.
+	if s.cfg.OIDCConfigured() {
+		s.oidc = auth.NewOIDCProvider(auth.OIDCConfig{
+			IssuerURL: s.cfg.OIDCIssuerURL,
+			ClientID:  s.cfg.OIDCClientID,
+			Scopes:    s.cfg.OIDCScopes,
+			// Fix round finding 2: the verified-email default is strict —
+			// the opt-in only relaxes a MISSING claim, never an explicit
+			// false, and the boot line records that it is on.
+			AllowMissingEmailVerified: s.cfg.OIDCAllowMissingEmailVerified,
+			Log:                       s.log,
+		})
+		s.log.Info("oidc login active",
+			"issuer", s.cfg.OIDCIssuerURL, "client", s.cfg.OIDCClientID,
+			"allow_missing_email_verified", s.cfg.OIDCAllowMissingEmailVerified)
+	}
 	s.authmw = auth.NewMiddleware(auth.MiddlewareConfig{
 		Mode:                  mode,
 		AdminHash:             digest,

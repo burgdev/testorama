@@ -134,6 +134,12 @@ type Server struct {
 	// mount. [FLAGGED shared-wiring mount: 1 field + 1 call]
 	mcp *mcpPlane
 
+	// OIDC single sign-on (add-mcp-oidc) — the RP built in initAuth
+	// when the operator configured an issuer (nil = OFF); the handlers
+	// live in routes_oidc.go, the /mcp cookie lane reads its session
+	// cookie. [FLAGGED shared-wiring mount: 1 field + 1 call + init]
+	oidc *auth.OIDCProvider
+
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
 }
@@ -449,6 +455,7 @@ func (s *Server) routes() {
 	s.routesUsers(m)      // add-user-management [FLAGGED mount line]
 	s.routesDashboards(m) // add-dashboards slice 1 [FLAGGED shared-wiring mount: 1 line]
 	s.routesMCP(m)        // add-mcp-remote slice 1 [FLAGGED mount line]
+	s.routesOIDC(m)       // add-mcp-oidc [FLAGGED mount line]
 	s.routesVirtual(m)    // add-virtual-projects slice 1 [FLAGGED shared-wiring mount: 1 line]
 	s.routesHiding(m)     // add-deletion-hiding [FLAGGED shared-wiring mount: 1 line]
 	s.routesSpaces(m)     // add-spaces [FLAGGED shared-wiring mount: 1 line]

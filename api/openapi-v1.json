@@ -1930,6 +1930,29 @@
         },
         "type": "object"
       },
+      "GroupingTabs": {
+        "description": "Settings-derived grouping tabs (grouping_options; default Suites only)",
+        "properties": {
+          "data": {
+            "items": {
+              "description": "",
+              "properties": {
+                "key": {
+                  "description": "tree API group_by token",
+                  "type": "string"
+                },
+                "label": {
+                  "description": "tab label the web renders",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "Health": {
         "description": "Health report",
         "properties": {
@@ -2535,7 +2558,7 @@
         "type": "object"
       },
       "LoginResult": {
-        "description": "Login result — the bearer token exists exactly once, in THIS response",
+        "description": "Login result — the bearer token exists exactly once, in THIS response (the SSO claim returns the cookie's own credential for the Bearer slot)",
         "properties": {
           "expires_at": {
             "description": "epoch ms (session TTL, default 30 days)",
@@ -2543,7 +2566,7 @@
             "type": "integer"
           },
           "token": {
-            "description": "tor_… — send as Authorization: Bearer; never in cookies or query strings",
+            "description": "tor_… — send as Authorization: Bearer; never in query strings",
             "type": "string"
           },
           "user": {
@@ -3173,6 +3196,30 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "OIDCStatus": {
+        "description": "Single sign-on state (the login door's probe)",
+        "properties": {
+          "configured": {
+            "description": "false unless an issuer + client id are configured (OIDC is opt-in; auth=none refuses the knobs at boot)",
+            "type": "boolean"
+          },
+          "issuer": {
+            "description": "the configured issuer URL (present when configured — public by nature, every authorize redirect carries it)",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "description": "requested scopes (default openid profile email)",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "configured"
+        ],
         "type": "object"
       },
       "PATCreate": {
@@ -9579,6 +9626,141 @@
         ]
       }
     },
+    "/api/v1/auth/oidc/callback": {
+      "get": {
+        "parameters": [
+          {
+            "description": "the issuer's authorization code",
+            "in": "query",
+            "name": "code",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the flow state from the login start",
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "issuer-side error (redirects back with reason=idp)",
+            "in": "query",
+            "name": "error",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "SSO callback: state parameter must match the tor_oidc_state cookie and a live single-use flow; the code is redeemed with the server-stored PKCE verifier, identity maps onto an EXISTING user by verified email, a session is minted as the httpOnly tor_session cookie, and the browser 302s back to /login?sso=ok (errors land as ?sso=err\u0026reason=…)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/auth/oidc/login": {
+      "get": {
+        "parameters": [
+          {
+            "description": "relative path to resume at after the round-trip (default the dashboard)",
+            "in": "query",
+            "name": "next",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Start SSO: mint state + PKCE verifier, set the tor_oidc_state cookie, 302 to the issuer's authorize endpoint (?next= is a same-origin resume path; discovery failures answer 502 — never a redirect)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/auth/oidc/session": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Claim the SSO session for the SPA: same-origin only; exchange the tor_session cookie for the login endpoint's own {token, expires_at, user} shape (the same credential, now in the Bearer slot)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/auth/oidc/status": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OIDCStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Is single sign-on configured (the login door's probe; issuer + scopes when on, configured=false otherwise — OIDC is opt-in)",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/auth/sessions": {
       "get": {
         "responses": {
@@ -15231,6 +15413,46 @@
           }
         },
         "summary": "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)",
+        "tags": [
+          "query"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/results/groupings": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupingTabs"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "The report/tree grouping tabs, settings-derived (grouping_options project setting, ordered subset; default Suites only — the web's single source for the tab list)",
         "tags": [
           "query"
         ]

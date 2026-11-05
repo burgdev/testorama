@@ -18,6 +18,10 @@ same knobs — see [Configure with testorama.toml](configuration.md)
 | --- | --- | --- |
 | `TESTORAMA_ADDR` | `127.0.0.1:0` | HTTP listen address — loopback on a random free port; the full bound URL is logged at boot (`serve --addr` overrides) |
 | `TESTORAMA_AUTH` | `none` | Auth mode: `none` \| `single-admin` \| `keys`. `none` is safe with the loopback default bind; a non-loopback bind with `none` is refused at boot (see below) |
+| `TESTORAMA_OIDC_ISSUER_URL` | *(off)* | OIDC single sign-on issuer (`https://sso.example.com`, realm paths fine). Set together with the client id — http is allowed only for loopback test issuers; needs `auth.mode` `keys` or `single-admin` (the login plane). See [Connect LLM agents](mcp.md#single-sign-on-oidc-for-browser-sessions) |
+| `TESTORAMA_OIDC_CLIENT_ID` | *(off)* | OIDC client id at the issuer — a PUBLIC client (PKCE); there is deliberately no client-secret knob |
+| `TESTORAMA_OIDC_SCOPES` | `openid,profile,email` | Comma-separated scopes requested at the authorize endpoint; must include `openid` |
+| `TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED` | `false` | OIDC: accept issuers whose userinfo omits `email_verified` (an explicit `false` refuses always). Only for issuers known never to send the claim |
 | `TESTORAMA_AUTH_INSECURE_BIND` | `0` | Explicit opt-in: allow `auth=none` on a non-loopback bind (trusted intranets / reverse-proxy-fronted containers only). `serve --insecure` is the CLI spelling |
 | `TESTORAMA_DB` | `sqlite://data/testorama.db` | Database: `sqlite://<path>` or a Postgres DSN `postgres://…` |
 | `TESTORAMA_STORAGE` | `fs://data` | Storage backend: `fs://<dir>` or `s3://bucket/prefix` with `?region=…&endpoint=…&pathstyle=1` |

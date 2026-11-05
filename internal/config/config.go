@@ -92,6 +92,29 @@ type Config struct {
 	// auth.key_pepper in the config dir). Empty in keys mode = ephemeral
 	// random pepper + loud warning (keys don't survive restarts).
 	KeyPepper string
+	// OIDCIssuerURL / OIDCClientID turn on OIDC single sign-on for the
+	// login plane (add-mcp-oidc; TESTORAMA_OIDC_ISSUER_URL /
+	// TESTORAMA_OIDC_CLIENT_ID, or auth.oidc_* in testorama.toml).
+	// Both-or-neither, validated loudly at boot; empty = OIDC OFF (the
+	// login door stays password-only, the /mcp cookie lane is inert).
+	// No client secret exists by design: the flow is authorization-code
+	// + PKCE (public client), so no secret-shaped knob ships at all.
+	OIDCIssuerURL string
+	OIDCClientID  string
+	// OIDCScopes are the scopes requested at the authorize endpoint
+	// (TESTORAMA_OIDC_SCOPES comma-separated, or auth.oidc_scopes in
+	// testorama.toml). Validated: non-empty tokens, no embedded
+	// whitespace, "openid" present. Empty = the default set below.
+	OIDCScopes []string
+	// OIDCAllowMissingEmailVerified opts into accepting issuer userinfo
+	// responses that OMIT the email_verified claim (fix round finding
+	// 2; TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED or
+	// auth.oidc_allow_missing_email_verified). Default FALSE: a missing
+	// claim refuses the login — a self-registering issuer must not mint
+	// any address onto any account. An EXPLICIT email_verified=false
+	// refuses regardless of this knob. Set only for issuers known never
+	// to send the claim.
+	OIDCAllowMissingEmailVerified bool
 	// ConfigDir is the config-as-code directory (TESTORAMA_CONFIG_DIR,
 	// spec 09 layout); empty = env-only configuration.
 	ConfigDir string
@@ -250,6 +273,47 @@ const (
 	AuthSingleAdmin = cfgfile.AuthSingleAdmin
 	AuthKeys        = cfgfile.AuthKeys
 )
+
+// DefaultOIDCScopes is the scope set requested at the authorize endpoint
+// when auth.oidc_scopes / TESTORAMA_OIDC_SCOPES is unset: "openid"
+// (discovery — required by ValidateOIDCScopes), "profile" and "email"
+// (the identity mapping needs the verified email claim from userinfo).
+var DefaultOIDCScopes = []string{"openid", "profile", "email"}
+
+// OIDCConfigured reports whether OIDC single sign-on is on (both the
+// issuer and the client id set — the pair is enforced at every layer).
+func (c *Config) OIDCConfigured() bool {
+	return c.OIDCIssuerURL != "" && c.OIDCClientID != ""
+}
+
+// validateOIDCMerged runs the shared OIDC validators over the MERGED
+// view (defaults+file+env), plus the cross-check only the merged view
+// can see: the auth-mode dependency (OIDC mints login-plane sessions —
+// auth=none has no login plane, so the knobs refuse to boot there
+// instead of mounting a dead door). The pair/issuer/scope laws live in
+// cfgfile (one law for the env and file spellings; that layer validates
+// its own values with file context, this re-checks the merged result).
+func validateOIDCMerged(c *Config) error {
+	issuer, client := c.OIDCIssuerURL, c.OIDCClientID
+	if issuer == "" && client == "" {
+		return nil // OFF — nothing to validate
+	}
+	const knobs = "(auth.oidc_issuer_url / auth.oidc_client_id / TESTORAMA_OIDC_ISSUER_URL / TESTORAMA_OIDC_CLIENT_ID)"
+	if err := cfgfile.ValidateOIDCPair(issuer, client); err != nil {
+		return fmt.Errorf("config: oidc login: %w %s", err, knobs)
+	}
+	if err := cfgfile.ValidateOIDCIssuer(issuer); err != nil {
+		return fmt.Errorf("config: TESTORAMA_OIDC_ISSUER_URL (or auth.oidc_issuer_url): %w", err)
+	}
+	if err := cfgfile.ValidateOIDCScopes(c.OIDCScopes); err != nil {
+		return fmt.Errorf("config: TESTORAMA_OIDC_SCOPES (or auth.oidc_scopes): %w", err)
+	}
+	if c.AuthMode == AuthNone {
+		return fmt.Errorf(
+			"config: oidc login %s needs the user login plane: auth.mode is none. Set auth.mode keys (or single-admin) too — OIDC mints login sessions, and mode none has no login surface", knobs)
+	}
+	return nil
+}
 
 // envKeys are the knobs the precedence resolver overlays with config-dir
 // values when the environment did not set them (spec 09: one env var never
@@ -577,6 +641,24 @@ func applyEnv(c *Config) error {
 	c.AuthMode = authMode
 	c.AdminToken = envOr("TESTORAMA_ADMIN_TOKEN", "")
 	c.KeyPepper = envOr("TESTORAMA_KEY_PEPPER", "")
+	// OIDC login (add-mcp-oidc): env overlays the file, then the MERGED
+	// trio is validated (pair, issuer shape, scopes) so a file+env mix-up
+	// fails with one clear error — the TLS pair's merged-view precedent.
+	// OFF unless issuer AND client id are both set.
+	c.OIDCIssuerURL = envOr("TESTORAMA_OIDC_ISSUER_URL", c.OIDCIssuerURL)
+	c.OIDCClientID = envOr("TESTORAMA_OIDC_CLIENT_ID", c.OIDCClientID)
+	if v := strings.TrimSpace(os.Getenv("TESTORAMA_OIDC_SCOPES")); v != "" {
+		c.OIDCScopes = splitCommaList(v)
+	}
+	c.OIDCAllowMissingEmailVerified = envBool("TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED", c.OIDCAllowMissingEmailVerified)
+	if c.OIDCConfigured() {
+		if len(c.OIDCScopes) == 0 {
+			c.OIDCScopes = DefaultOIDCScopes
+		}
+	}
+	if err := validateOIDCMerged(c); err != nil {
+		return err
+	}
 	c.ConfigDir = envOr("TESTORAMA_CONFIG_DIR", c.ConfigDir)
 	c.BaseURL = envOr("TESTORAMA_BASE_URL", c.BaseURL)
 	c.RateIngestPerMin = rateIngest

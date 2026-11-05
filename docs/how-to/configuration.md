@@ -94,6 +94,7 @@ redirect_http = false           # TESTORAMA_TLS_REDIRECT_HTTP — extra :80
                                # listener 308-ing to https (proxy-less only)
 ```
 
+```toml
 [db]
 url = "sqlite:///var/lib/testorama/testorama.db"  # or postgres://… (TESTORAMA_DB)
 
@@ -115,6 +116,14 @@ insecure_bind = false         # TESTORAMA_AUTH_INSECURE_BIND / `serve --insecure
                                # explicit opt-in for auth=none on a non-loopback bind
                                # (trusted intranet / reverse-proxy-fronted only; a WARN
                                # is logged at boot — /metrics keeps its scrape token)
+# OIDC single sign-on for the login plane (OFF unless issuer AND client
+# are both set — see how-to/mcp.md §Single sign-on). Public client: PKCE,
+# no client secret exists. Needs mode keys/single-admin.
+# oidc_issuer_url = "https://sso.example.com"   # env TESTORAMA_OIDC_ISSUER_URL
+# oidc_client_id = "testorama"                  # env TESTORAMA_OIDC_CLIENT_ID
+# oidc_scopes = ["openid", "profile", "email"] # env TESTORAMA_OIDC_SCOPES (comma-separated)
+# oidc_allow_missing_email_verified = false  # env TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED
+#                                             # (accept issuers omitting email_verified; explicit false always refuses)
 
 [observability]
 otel_endpoint = "off"          # or otel://collector:4317 (TESTORAMA_OTEL)

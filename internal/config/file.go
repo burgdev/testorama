@@ -178,6 +178,20 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 	}
 	if a := f.Auth; a != nil {
 		setStr(a.Mode, "TESTORAMA_AUTH", &c.AuthMode)
+		// OIDC (add-mcp-oidc): the three knobs overlay with env-keyed
+		// FileSet marks (they all have env spellings); pair/shape/scope
+		// validation runs in cfgfile at load and again on the merged
+		// view in applyEnv — env wins per knob here.
+		setStr(a.OIDCIssuerURL, "TESTORAMA_OIDC_ISSUER_URL", &c.OIDCIssuerURL)
+		setStr(a.OIDCClientID, "TESTORAMA_OIDC_CLIENT_ID", &c.OIDCClientID)
+		if a.OIDCScopes != nil {
+			c.OIDCScopes = a.OIDCScopes
+			fs["TESTORAMA_OIDC_SCOPES"] = true
+		}
+		if a.AllowMissingEmailVerified != nil {
+			c.OIDCAllowMissingEmailVerified = *a.AllowMissingEmailVerified
+			fs["TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED"] = true
+		}
 		if a.AnonymousRead != nil {
 			c.AnonymousRead = *a.AnonymousRead
 			// Path-keyed (no env var exists for this knob): markDefaults

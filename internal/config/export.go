@@ -46,6 +46,12 @@ func ExportYAML(snap *Snapshot, includeDBOverrides bool) []byte {
 	line("  key_pepper: \"\" # secret: never exported; source: %s", src("auth.key_pepper"))
 	line("  anonymous_read: %v", c.AnonymousRead)
 	line("  insecure_bind: %v", c.InsecureBind)
+	if c.OIDCConfigured() {
+		line("  oidc_issuer_url: %s # boot; source: %s", c.OIDCIssuerURL, src("auth.oidc_issuer_url"))
+		line("  oidc_client_id: %s", c.OIDCClientID)
+		line("  oidc_scopes: [%s]", strings.Join(c.OIDCScopes, ", "))
+		line("  oidc_allow_missing_email_verified: %v", c.OIDCAllowMissingEmailVerified)
+	}
 	line("limits:")
 	line("  max_body_mb: %d # source: %s", c.Limits.MaxBodyBytes>>20, src("limits.max_body_mb"))
 	line("  max_file_mb: %d # source: %s", c.Limits.MaxFileBytes>>20, src("limits.max_file_mb"))
@@ -141,6 +147,9 @@ func DiffSummary(old, new *Snapshot) []string {
 	cmp("auth.mode", old.Eff.AuthMode, new.Eff.AuthMode)
 	cmp("auth.anonymous_read", fmt.Sprint(old.Eff.AnonymousRead), fmt.Sprint(new.Eff.AnonymousRead))
 	cmp("auth.insecure_bind", fmt.Sprint(old.Eff.InsecureBind), fmt.Sprint(new.Eff.InsecureBind))
+	cmp("auth.oidc_issuer_url", old.Eff.OIDCIssuerURL, new.Eff.OIDCIssuerURL)
+	cmp("auth.oidc_client_id", old.Eff.OIDCClientID, new.Eff.OIDCClientID)
+	cmp("auth.oidc_scopes", strings.Join(old.Eff.OIDCScopes, ","), strings.Join(new.Eff.OIDCScopes, ","))
 	cmp("limits.max_body_mb", fmt.Sprint(old.Eff.Limits.MaxBodyBytes>>20), fmt.Sprint(new.Eff.Limits.MaxBodyBytes>>20))
 	cmp("limits.max_file_mb", fmt.Sprint(old.Eff.Limits.MaxFileBytes>>20), fmt.Sprint(new.Eff.Limits.MaxFileBytes>>20))
 	return out
@@ -345,6 +354,21 @@ func ExportTOML(c *Config) []byte {
 	line("mode = %s", tomlQuote(c.AuthMode))
 	line("anonymous_read = %t", c.AnonymousRead)
 	line("insecure_bind = %t", c.InsecureBind)
+	// OIDC (add-mcp-oidc): values when ON; a commented block when OFF —
+	// `oidc_issuer_url = ""` would fail the not-empty-boot-value
+	// contract, so the off state exports as a comment, like secrets.
+	if c.OIDCConfigured() {
+		line("oidc_issuer_url = %s", tomlQuote(c.OIDCIssuerURL))
+		line("oidc_client_id = %s", tomlQuote(c.OIDCClientID))
+		line("oidc_scopes = %s", tomlArray(c.OIDCScopes))
+		line("oidc_allow_missing_email_verified = %t", c.OIDCAllowMissingEmailVerified)
+	} else {
+		line("# OIDC single sign-on is OFF. To turn it on:")
+		line("# oidc_issuer_url = \"https://sso.example.com\"  # env TESTORAMA_OIDC_ISSUER_URL")
+		line("# oidc_client_id = \"testorama\"  # env TESTORAMA_OIDC_CLIENT_ID")
+		line("# oidc_scopes = [\"openid\", \"profile\", \"email\"]  # env TESTORAMA_OIDC_SCOPES (comma-separated)")
+		line("# oidc_allow_missing_email_verified = false  # env TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED (only for issuers omitting the claim)")
+	}
 	line("")
 	line("[observability]")
 	line("otel_endpoint = %s", tomlQuote(c.OTelEndpoint))
@@ -387,7 +411,8 @@ func ExportJSON(c *Config) []byte {
 			"heartbeat_timeout":    c.HeartbeatTimeout.String(),
 			"rate_per_min":         c.RateIngestPerMin,
 		},
-		"auth": map[string]any{"mode": c.AuthMode, "anonymous_read": c.AnonymousRead, "insecure_bind": c.InsecureBind},
+		"auth": map[string]any{"mode": c.AuthMode, "anonymous_read": c.AnonymousRead, "insecure_bind": c.InsecureBind,
+			"oidc": oidcJSON(c)},
 		"observability": map[string]any{
 			"otel_endpoint": c.OTelEndpoint, "metrics_max_series": c.MetricsMaxSeries,
 		},
@@ -431,6 +456,10 @@ func ExportEnv(c *Config) []byte {
 		{"TESTORAMA_STORAGE", RedactURL(c.StorageURL)},
 		{"TESTORAMA_DISK_CAP", strconv.FormatFloat(c.DiskCapRatio, 'f', -1, 64)},
 		{"TESTORAMA_AUTH", c.AuthMode},
+		{"TESTORAMA_OIDC_ISSUER_URL", c.OIDCIssuerURL},
+		{"TESTORAMA_OIDC_CLIENT_ID", c.OIDCClientID},
+		{"TESTORAMA_OIDC_SCOPES", strings.Join(c.OIDCScopes, ",")},
+		{"TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED", strconv.FormatBool(c.OIDCAllowMissingEmailVerified)},
 		{"TESTORAMA_AUTO_CREATE_PROJECTS", strconv.FormatBool(c.AutoCreateProjects)},
 		{"TESTORAMA_HEARTBEAT_TIMEOUT", c.HeartbeatTimeout.String()},
 		{"TESTORAMA_SWEEP_INTERVAL", c.SweepInterval.String()},
@@ -482,6 +511,17 @@ func tlsJSON(c *Config) any {
 	}
 	return map[string]any{"cert_file": c.TLSCertFile, "key_file": c.TLSKeyFile,
 		"redirect_http": c.TLSRedirectHTTP}
+}
+
+// oidcJSON renders the OIDC login sub-object for ExportJSON (null when
+// off). The client id and issuer are PUBLIC values (a PKCE public client
+// has no secret), so they export — unlike admin_token/key_pepper.
+func oidcJSON(c *Config) any {
+	if !c.OIDCConfigured() {
+		return nil
+	}
+	return map[string]any{"issuer_url": c.OIDCIssuerURL, "client_id": c.OIDCClientID,
+		"scopes": c.OIDCScopes, "allow_missing_email_verified": c.OIDCAllowMissingEmailVerified}
 }
 
 // tomlQuote renders a TOML basic string. Like strconv.Quote but every

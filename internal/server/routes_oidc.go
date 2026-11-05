@@ -1,0 +1,401 @@
+// routes_oidc.go — the OIDC single sign-on flow on the login plane
+// (openspec add-mcp-oidc). Four mounts, all KindPublic to the scope
+// middleware (the auth/login precedent: mount-public, self-guarded by
+// the SAME per-IP login limiter) and all inert unless the operator
+// configured an issuer (OIDC is OFF by default — the honest 503):
+//
+//	GET  /api/v1/auth/oidc/status    the login door probes this: is SSO
+//	                                 configured, and under what issuer?
+//	GET  /api/v1/auth/oidc/login     start: 302 to the issuer's
+//	                                 authorize endpoint (state + PKCE
+//	                                 challenge; the state cookie rides
+//	                                 along httpOnly)
+//	GET  /api/v1/auth/oidc/callback  the issuer returns here; state +
+//	                                 cookie + code are redeemed
+//	                                 (PKCE verifier from the server-side
+//	                                 store), identity maps onto an
+//	                                 EXISTING user by verified email, a
+//	                                 login session is minted and set as
+//	                                 the httpOnly tor_session cookie,
+//	                                 and the browser lands back on the
+//	                                 SPA's /login with sso=ok
+//	POST /api/v1/auth/oidc/session   the SPA's claim: exchange the
+//	                                 tor_session cookie for the same
+//	                                 token in its Bearer slot
+//	                                 (same-origin only)
+//
+// The flow diagram and the credential fallback matrix live in
+// openspec/changes/add-mcp-oidc/design.md and docs/how-to/mcp.md.
+package server
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/ingest"
+)
+
+// oidcLoginPerMin shares the login plane's per-IP bucket with the
+// password route (loginLimiter): one SSO is three requests (start,
+// callback, claim) against the same 10/min budget as three password
+// attempts — brute-force equivalence across the two doors.
+const oidcStateTTLSeconds = 600 // mirrors the provider's 10-minute request TTL
+
+func (s *Server) routesOIDC(m *http.ServeMux) {
+	m.HandleFunc("GET /api/v1/auth/oidc/status", s.handleOIDCStatus)
+	m.HandleFunc("GET /api/v1/auth/oidc/login", s.handleOIDCLogin)
+	m.HandleFunc("GET /api/v1/auth/oidc/callback", s.handleOIDCCallback)
+	m.HandleFunc("POST /api/v1/auth/oidc/session", s.handleOIDCClaim)
+}
+
+// oidcUnavailable is the honest OFF answer: OIDC is opt-in, so the
+// surfaces stay mounted and explain themselves (the login-unavailable
+// precedent).
+func (s *Server) oidcUnavailable(w http.ResponseWriter) bool {
+	if s.oidc != nil {
+		return false
+	}
+	guidance := "set auth.oidc_issuer_url + auth.oidc_client_id in testorama.toml (env TESTORAMA_OIDC_ISSUER_URL / TESTORAMA_OIDC_CLIENT_ID) and restart to turn on single sign-on"
+	if s.sessions == nil {
+		guidance = "oidc login needs the user login plane (auth.mode keys or single-admin; mode none has none). " + guidance
+	}
+	s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{Status: 503,
+		Code: "oidc-unavailable", Message: "single sign-on is not configured on this server",
+		Guidance: guidance})
+	return true
+}
+
+// oidcLimiterAllow is the shared per-IP gate (the password login's
+// bucket, the same honest 429).
+func (s *Server) oidcLimiterAllow(w http.ResponseWriter, r *http.Request) bool {
+	if ok, wait := s.loginLimiter.Allow(s.clientIP(r), auth.Now()); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+		s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
+			Code: "rate-limited", Message: "too many login attempts",
+			Guidance: "retry after the Retry-After interval (per-IP login cap, " +
+				strconv.Itoa(loginPerMin) + "/min)"})
+		return false
+	}
+	return true
+}
+
+// handleOIDCStatus answers the login door's probe: is SSO on, and what
+// issuer backs the button. The issuer URL is public by nature (every
+// authorize redirect carries it); no secrets cross.
+func (s *Server) handleOIDCStatus(w http.ResponseWriter, r *http.Request) {
+	if s.sessions == nil {
+		s.writeJSON(w, http.StatusOK, map[string]any{"configured": false})
+		return
+	}
+	if s.oidc == nil {
+		s.writeJSON(w, http.StatusOK, map[string]any{"configured": false})
+		return
+	}
+	cfg := s.oidc.Config()
+	s.writeJSON(w, http.StatusOK, map[string]any{
+		"configured": true, "issuer": cfg.IssuerURL, "scopes": cfg.Scopes,
+	})
+}
+
+// oidcNext sanitizes the ?next= resume path: same-origin relative
+// only — a scheme-relative (//host), backslashed or absolute value is
+// dropped to the default. The SPA re-validates on landing; this is the
+// server-side half of open-redirect hygiene. Control characters are
+// rejected wholesale (fix round finding 7): nothing below 0x20 (CRLF,
+// NUL, tab…) and no DEL ever rides into a Location header, even
+// percent-decoded later.
+func oidcNext(raw string) string {
+	if raw == "" || !strings.HasPrefix(raw, "/") || raw == "/" {
+		return ""
+	}
+	if strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, "/\\") ||
+		strings.HasPrefix(raw, "/*") {
+		return ""
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < 0x20 || raw[i] == 0x7f {
+			return ""
+		}
+	}
+	return raw
+}
+
+// oidcBase resolves the externally visible origin for redirect_uri
+// building: config BaseURL when the operator pinned one (the proxied
+// deployment story), else the request's own scheme+host.
+func (s *Server) oidcBase(r *http.Request) string {
+	if b := strings.TrimSuffix(s.cfg.BaseURL, "/"); b != "" {
+		return b
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
+// oidcSecure decides the cookies' Secure flag (fix round finding 3):
+// from the EXTERNALLY VISIBLE scheme, not r.TLS — behind a
+// TLS-terminating proxy the request arrives plain HTTP while the
+// browser sees https, and the tor_session bearer cookie must never
+// ship without Secure there. oidcBase already folds in the operator's
+// base_url, so https there means https outside.
+func (s *Server) oidcSecure(r *http.Request) bool {
+	return strings.HasPrefix(s.oidcBase(r), "https://")
+}
+
+// handleOIDCLogin starts the flow. Operator-facing failures (limiter,
+// misconfiguration, discovery) answer JSON here — this is the surface
+// an operator curls while wiring SSO; the callback (mid-flow, a human
+// is waiting) redirects errors back to the SPA instead.
+func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
+	if s.oidcUnavailable(w) {
+		return
+	}
+	if !s.oidcLimiterAllow(w, r) {
+		return
+	}
+	next := oidcNext(r.URL.Query().Get("next"))
+	login, err := s.oidc.StartLogin(r.Context(),
+		s.oidcBase(r)+"/api/v1/auth/oidc/callback", next, s.clientIP(r))
+	if err != nil {
+		// Operator-facing failure: the DETAIL (discovery URLs, upstream
+		// messages) goes to the server log; the client gets the generic
+		// shape + the operator pointer (fix round finding 4 — never leak
+		// upstream internals to an unauthenticated caller).
+		if errors.Is(err, auth.ErrOIDCBusy) {
+			s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{Status: 503,
+				Code: "oidc-busy", Message: "too many single sign-ins are in flight from this client",
+				Guidance: "finish or wait for an in-flight sign-in to expire (10-minute budget), then retry"})
+			return
+		}
+		s.log.Error("oidc login start failed", "err", err.Error(), "issuer", s.cfg.OIDCIssuerURL)
+		s.writeJSON(w, http.StatusBadGateway, &ingest.APIError{Status: 502,
+			Code: "oidc-discovery", Message: "the configured single sign-on issuer could not be reached or validated",
+			Guidance: "check the issuer URL and the server log (this error's detail is server-side only); a common cause is an issuer mismatch in the discovery document"})
+		return
+	}
+	// The state cookie: httpOnly (script never reads it), SameSite=Lax
+	// (top-level navigations to the issuer carry it; cross-site fetches
+	// do not), scoped to the flow's own paths, 10-minute life. The
+	// callback requires parameter == cookie == a live store entry — the
+	// state-fixation guard.
+	http.SetCookie(w, &http.Cookie{
+		Name: auth.OIDCStateCookie, Value: login.State, Path: "/api/v1/auth/oidc",
+		MaxAge: oidcStateTTLSeconds, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: s.oidcSecure(r),
+	})
+	http.Redirect(w, r, login.AuthorizeURL, http.StatusFound)
+}
+
+// oidcFinish redirects the browser back to the SPA's login door with
+// the outcome (ok or an error reason slug the SPA renders honestly).
+func (s *Server) oidcFinish(w http.ResponseWriter, r *http.Request, outcome string, next string) {
+	q := url.Values{}
+	if outcome != "ok" {
+		q.Set("sso", "err")
+		q.Set("reason", outcome)
+	} else {
+		q.Set("sso", "ok")
+		if next != "" {
+			q.Set("next", next)
+		}
+	}
+	// The state cookie is single-use and the flow is over either way.
+	http.SetCookie(w, &http.Cookie{
+		Name: auth.OIDCStateCookie, Value: "", Path: "/api/v1/auth/oidc",
+		MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, "/login?"+q.Encode(), http.StatusFound)
+}
+
+// handleOIDCCallback redeems the issuer's redirect: state binding,
+// PKCE exchange, identity mapping, session mint, cookie. Errors
+// redirect to the SPA with a reason slug (a human just came back from
+// their IdP; they get the login door with an honest message, never a
+// bare JSON wall).
+func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
+	if s.oidcUnavailable(w) {
+		return
+	}
+	if !s.oidcLimiterAllow(w, r) {
+		return
+	}
+	ip := s.clientIP(r)
+	fail := func(reason string) {
+		s.audit.Record(r.Context(), auth.AuditEntry{
+			Actor: "oidc:" + ip, Action: "user.login.failed", Target: "auth.oidc", SourceIP: ip,
+		})
+		s.oidcFinish(w, r, reason, "")
+	}
+	q := r.URL.Query()
+	if e := q.Get("error"); e != "" {
+		fail("idp")
+		return
+	}
+	code, stateParam := q.Get("code"), q.Get("state")
+	var cookieState string
+	if c, err := r.Cookie(auth.OIDCStateCookie); err == nil {
+		cookieState = c.Value
+	}
+	next := s.oidc.StateNext(stateParam)
+	ident, err := s.oidc.Redeem(r.Context(), stateParam, cookieState, code,
+		s.oidcBase(r)+"/api/v1/auth/oidc/callback")
+	if err != nil {
+		switch {
+		case errors.Is(err, auth.ErrOIDCState):
+			fail("state")
+		case errors.Is(err, auth.ErrOIDCExchange):
+			fail("exchange")
+		case errors.Is(err, auth.ErrOIDCDiscovery):
+			fail("idp")
+		default:
+			fail("idp")
+		}
+		return
+	}
+
+	// Identity mapping (fix round findings 1+2): the (issuer, sub)
+	// BINDING decides first — once a subject is linked to an account,
+	// SSO maps through the binding FOREVER, so an email change at the
+	// IdP can never remap the sign-in onto a different (e.g. admin)
+	// account. First login bootstraps the binding through the verified
+	// email; no auto-provisioning, and duplicate/ambiguous emails fail
+	// CLOSED (GetUserByEmail refuses to pick a row).
+	issuer := s.oidc.Config().IssuerURL
+	u, err := s.users.UserByOIDCIdentity(r.Context(), issuer, ident.Sub)
+	if err != nil && !errors.Is(err, auth.ErrNotFound) {
+		s.log.Error("oidc identity lookup failed", "err", err.Error(), "sub", ident.Sub)
+		fail("idp")
+		return
+	}
+	if errors.Is(err, auth.ErrNotFound) {
+		// First login for this subject: bootstrap through the verified
+		// email, then bind. An unverified (or absent) email never
+		// bootstraps (ident.EmailVerified folds in the explicit-false and
+		// missing-claim policy from the provider).
+		if ident.Email == "" || !ident.EmailVerified {
+			fail("email-unverified")
+			return
+		}
+		u, err = s.users.GetUserByEmail(r.Context(), ident.Email)
+		if err != nil || u.Disabled {
+			// One honest shape for unknown, duplicate-email and disabled —
+			// no account oracle, and never an arbitrary row.
+			fail("no-account")
+			return
+		}
+		if lerr := s.users.LinkOIDCIdentity(r.Context(), issuer, ident.Sub, u.ID, ident.Email); lerr != nil {
+			s.log.Error("oidc identity link failed", "err", lerr.Error(), "sub", ident.Sub)
+			fail("idp")
+			return
+		}
+		s.audit.Record(r.Context(), auth.AuditEntry{
+			Actor: "user:" + u.ID, Action: "user.oidc.link", Target: "oidc:" + issuer + ":" + ident.Sub,
+			After:    map[string]any{"login": u.Login, "email": ident.Email},
+			SourceIP: ip,
+		})
+	}
+	token, rec, err := s.sessions.Mint(r.Context(), u.ID, "sso")
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: "user:" + u.ID, Action: "user.login", Target: "session:" + rec.ID,
+		After:    map[string]any{"login": u.Login, "session_name": "sso", "via": "oidc", "sub": ident.Sub},
+		SourceIP: ip,
+	})
+	// The SSO session cookie: httpOnly (XSS cannot read it), SameSite
+	// Lax (cross-site requests never carry it), Path=/ so the hosted
+	// /mcp mount can accept it (add-mcp-oidc's credential lane). The
+	// token value is an ordinary session bearer — revocation and expiry
+	// apply per request, exactly like the header lane.
+	http.SetCookie(w, &http.Cookie{
+		Name: auth.SessionCookieName, Value: token, Path: "/",
+		MaxAge:   int(time.Until(time.UnixMilli(rec.ExpiresAt)).Seconds()),
+		HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: s.oidcSecure(r),
+	})
+	s.oidcFinish(w, r, "ok", next)
+}
+
+// handleOIDCClaim is the SPA's cookie→Bearer exchange after a
+// successful SSO: same-origin only, the session cookie resolves to a
+// live principal, and the response is the login endpoint's own shape
+// (token, expires_at, user) so the SPA fills its one Bearer slot and
+// proceeds identically to a password login. The claimer already holds
+// the credential (the cookie); this reads it out for the header lane.
+func (s *Server) handleOIDCClaim(w http.ResponseWriter, r *http.Request) {
+	if s.oidcUnavailable(w) {
+		return
+	}
+	if !s.sameOrigin(r) {
+		s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: 403,
+			Code: "cross-origin", Message: "the SSO session can only be claimed same-origin"})
+		return
+	}
+	if !s.oidcLimiterAllow(w, r) {
+		return
+	}
+	c, err := r.Cookie(auth.SessionCookieName)
+	if err != nil || c.Value == "" {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
+		s.writeJSON(w, http.StatusUnauthorized, &ingest.APIError{Status: 401,
+			Code: "unauthorized", Message: "no SSO session cookie",
+			Guidance: "sign in through single sign-on first (the cookie is set on the callback)"})
+		return
+	}
+	p := s.sessions.Authenticate(r.Context(), c.Value)
+	if p == nil || p.Kind != auth.KindUser {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="testorama"`)
+		s.writeJSON(w, http.StatusUnauthorized, &ingest.APIError{Status: 401,
+			Code: "unauthorized", Message: "the SSO session is no longer valid",
+			Guidance: "it may have expired or been revoked — sign in again"})
+		return
+	}
+	var expires any
+	if sid := s.sessions.SessionIDByToken(c.Value); sid != "" {
+		if rows, lerr := s.sessions.List(r.Context(), p.ID); lerr == nil {
+			for _, row := range rows {
+				if row.ID == sid {
+					expires = row.ExpiresAt
+				}
+			}
+		}
+	}
+	u, err := s.users.GetUser(r.Context(), p.ID)
+	if err != nil {
+		u = nil
+	}
+	resp := map[string]any{"token": c.Value}
+	if expires != nil {
+		resp["expires_at"] = expires
+	}
+	if u != nil {
+		resp["user"] = u
+	}
+	s.writeJSON(w, http.StatusOK, resp)
+}
+
+// sameOrigin reports whether the request is same-origin from the
+// browser's perspective: an absent Origin (curl, agents, older tools)
+// passes; a present Origin must name this host. It backs the cookie
+// lanes (the claim exchange and the /mcp cookie fallback) as the
+// cross-site backstop on top of SameSite=Lax.
+func (s *Server) sameOrigin(r *http.Request) bool {
+	o := strings.TrimSpace(r.Header.Get("Origin"))
+	if o == "" {
+		return true
+	}
+	u, err := url.Parse(o)
+	if err != nil || u.Host == "" {
+		return false // "null" and malformed origins never ride the cookie lanes
+	}
+	return u.Host == r.Host
+}

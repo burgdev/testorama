@@ -43,7 +43,7 @@ import (
 // under the alpha two-file policy).
 const (
 	SchemaMajor = 1
-	SchemaMinor = 4
+	SchemaMinor = 5
 	SchemaPatch = 0
 )
 
@@ -241,6 +241,16 @@ var schemaHints = map[string]func(map[string]any){
 	"auth.mode": func(m map[string]any) {
 		m["enum"] = []string{AuthNone, AuthSingleAdmin, AuthKeys}
 	},
+	"auth.oidc_issuer_url": func(m map[string]any) {
+		m["examples"] = []string{"https://sso.example.com", "https://keycloak.example.com/realms/acme"}
+	},
+	"auth.oidc_client_id": func(m map[string]any) {
+		m["examples"] = []string{"testorama"}
+	},
+	"auth.oidc_scopes": func(m map[string]any) {
+		m["default"] = []string{"openid", "profile", "email"}
+		m["examples"] = []any{[]string{"openid", "profile", "email"}}
+	},
 	"server.api_version": func(m map[string]any) {
 		// The live registry: exactly the codes the loader accepts as a
 		// project default (a hand-listed dated example here once failed
@@ -294,42 +304,43 @@ var fileDefaults = defaultConfig()
 // and config_dir derive at boot; the tls cert/key pair is a section
 // that simply is not there by default).
 var schemaDefaults = map[string]any{
-	"server.addr":                      fileDefaults.Addr,
-	"server.api_version":               apiversion.LatestCode,
-	"server.roles":                     fileDefaults.Roles,
-	"server.sse_poll_interval":         durDefault(fileDefaults.SSEPollInterval),
-	"server.event_window":              fileDefaults.EventWindow,
-	"server.rate_read_per_min":         fileDefaults.RateReadPerMin,
-	"server.public_attachments":        fileDefaults.PublicAttachments,
-	"server.migrate_on_boot":           fileDefaults.MigrateOnBoot,
-	"server.tls.redirect_http":         fileDefaults.TLSRedirectHTTP,
-	"db.url":                           fileDefaults.DBURL,
-	"storage.url":                      fileDefaults.StorageURL,
-	"storage.disk_cap":                 fileDefaults.DiskCapRatio,
-	"ingest.auto_create_projects":      fileDefaults.AutoCreateProjects,
-	"ingest.heartbeat_timeout":         durDefault(fileDefaults.HeartbeatTimeout),
-	"ingest.rate_per_min":              fileDefaults.RateIngestPerMin,
-	"auth.mode":                        fileDefaults.AuthMode,
-	"auth.anonymous_read":              fileDefaults.AnonymousRead,
-	"auth.insecure_bind":               fileDefaults.InsecureBind,
-	"observability.otel_endpoint":      fileDefaults.OTelEndpoint,
-	"observability.metrics_max_series": fileDefaults.MetricsMaxSeries,
-	"jobs.sweep_interval":              durDefault(fileDefaults.SweepInterval),
-	"jobs.export_cap_rows":             fileDefaults.ExportCapRows,
-	"jobs.export_job_ttl":              durDefault(fileDefaults.ExportJobTTL),
-	"jobs.max_export_jobs":             fileDefaults.MaxExportJobs,
-	"limits.max_body_mb":               fileDefaults.Limits.MaxBodyBytes >> 20,
-	"limits.max_file_mb":               fileDefaults.Limits.MaxFileBytes >> 20,
-	"limits.max_multipart_parts":       fileDefaults.Limits.MaxMultipartParts,
-	"limits.zip_bomb_factor":           fileDefaults.Limits.ZipBombFactor,
-	"imports.allow_private_hosts":      fileDefaults.Imports.AllowPrivateHosts,
-	"imports.ref_salt_url":             fileDefaults.Imports.RefSaltURL,
-	"imports.max_attachment_mb":        fileDefaults.Imports.MaxAttachmentBytes >> 20,
-	"imports.max_file_mb":              fileDefaults.Imports.MaxFileBytes >> 20,
-	"imports.max_total_mb":             fileDefaults.Imports.MaxTotalBytes >> 20,
-	"imports.max_files":                fileDefaults.Imports.MaxFiles,
-	"imports.request_timeout":          durDefault(fileDefaults.Imports.RequestTimeout),
-	"trackers.netguard":                fileDefaults.Trackers.Netguard,
+	"server.addr":                            fileDefaults.Addr,
+	"server.api_version":                     apiversion.LatestCode,
+	"server.roles":                           fileDefaults.Roles,
+	"server.sse_poll_interval":               durDefault(fileDefaults.SSEPollInterval),
+	"server.event_window":                    fileDefaults.EventWindow,
+	"server.rate_read_per_min":               fileDefaults.RateReadPerMin,
+	"server.public_attachments":              fileDefaults.PublicAttachments,
+	"server.migrate_on_boot":                 fileDefaults.MigrateOnBoot,
+	"server.tls.redirect_http":               fileDefaults.TLSRedirectHTTP,
+	"db.url":                                 fileDefaults.DBURL,
+	"storage.url":                            fileDefaults.StorageURL,
+	"storage.disk_cap":                       fileDefaults.DiskCapRatio,
+	"ingest.auto_create_projects":            fileDefaults.AutoCreateProjects,
+	"ingest.heartbeat_timeout":               durDefault(fileDefaults.HeartbeatTimeout),
+	"ingest.rate_per_min":                    fileDefaults.RateIngestPerMin,
+	"auth.mode":                              fileDefaults.AuthMode,
+	"auth.anonymous_read":                    fileDefaults.AnonymousRead,
+	"auth.insecure_bind":                     fileDefaults.InsecureBind,
+	"auth.oidc_allow_missing_email_verified": fileDefaults.OIDCAllowMissingEmailVerified,
+	"observability.otel_endpoint":            fileDefaults.OTelEndpoint,
+	"observability.metrics_max_series":       fileDefaults.MetricsMaxSeries,
+	"jobs.sweep_interval":                    durDefault(fileDefaults.SweepInterval),
+	"jobs.export_cap_rows":                   fileDefaults.ExportCapRows,
+	"jobs.export_job_ttl":                    durDefault(fileDefaults.ExportJobTTL),
+	"jobs.max_export_jobs":                   fileDefaults.MaxExportJobs,
+	"limits.max_body_mb":                     fileDefaults.Limits.MaxBodyBytes >> 20,
+	"limits.max_file_mb":                     fileDefaults.Limits.MaxFileBytes >> 20,
+	"limits.max_multipart_parts":             fileDefaults.Limits.MaxMultipartParts,
+	"limits.zip_bomb_factor":                 fileDefaults.Limits.ZipBombFactor,
+	"imports.allow_private_hosts":            fileDefaults.Imports.AllowPrivateHosts,
+	"imports.ref_salt_url":                   fileDefaults.Imports.RefSaltURL,
+	"imports.max_attachment_mb":              fileDefaults.Imports.MaxAttachmentBytes >> 20,
+	"imports.max_file_mb":                    fileDefaults.Imports.MaxFileBytes >> 20,
+	"imports.max_total_mb":                   fileDefaults.Imports.MaxTotalBytes >> 20,
+	"imports.max_files":                      fileDefaults.Imports.MaxFiles,
+	"imports.request_timeout":                durDefault(fileDefaults.Imports.RequestTimeout),
+	"trackers.netguard":                      fileDefaults.Trackers.Netguard,
 }
 
 // durDefault renders a time.Duration as the file-facing default

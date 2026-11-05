@@ -77,8 +77,108 @@ project API key. The server's auth middleware resolves it **before the MCP
 handshake** (unauthenticated requests get the API's own `401` +
 `WWW-Authenticate` challenge), and every `tools/call` re-checks it
 in-process — so the [scope matrix](#the-scope-matrix) above applies per
-call, and revoking a token kills the next `/mcp` request, mid-session. No
-OAuth flow is involved; a plain PAT is enough.
+call, and revoking a token kills the next `/mcp` request, mid-session. When
+the server has [OIDC single sign-on](#single-sign-on-oidc-for-browser-sessions)
+configured, the browser's SSO session cookie is accepted alongside the
+Bearer header; the [credential matrix](#the-credential-matrix) pins the
+exact fallback order.
+
+### Single sign-on (OIDC) for browser sessions
+
+Enterprise deployments can front the login plane with the company IdP:
+any OIDC issuer (Zitadel, Keycloak, Authentik, Dex, Okta, Entra…) works
+**by configuration** — no client secret, no database migration, OFF by
+default. Three knobs ([env or `testorama.toml`](configuration.md)):
+
+| Env | TOML (`[auth]`) | Default | Meaning |
+| --- | --- | --- | --- |
+| `TESTORAMA_OIDC_ISSUER_URL` | `oidc_issuer_url` | *(off)* | the issuer base URL, e.g. `https://sso.example.com` (realm paths work: `https://kc.example.com/realms/acme`) |
+| `TESTORAMA_OIDC_CLIENT_ID` | `oidc_client_id` | *(off)* | the client id registered at the issuer — a PUBLIC client (PKCE); set both knobs together or neither |
+| `TESTORAMA_OIDC_SCOPES` | `oidc_scopes` | `openid,profile,email` | requested scopes; must include `openid` |
+| `TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED` | `oidc_allow_missing_email_verified` | `false` | accept issuers whose userinfo OMITS `email_verified` (an explicit `false` always refuses, knob or not). Set only for issuers known never to send the claim — a self-registering issuer omitting it must not be able to map arbitrary emails onto accounts |
+
+Restart to apply (boot-time knobs). The client registration at the issuer
+needs **authorization code + PKCE** enabled and the redirect URI
+`https://your-host/api/v1/auth/oidc/callback` — no client secret is ever
+configured: the flow is public-client PKCE by design, so there is no
+secret-shaped knob anywhere.
+
+#### The flow
+
+```
+browser                Testorama                        issuer (your IdP)
+   │  click "Continue with single sign-on"     │
+   ├──────────── GET /api/v1/auth/oidc/login ──▶│ discovery (validated: the doc's
+   │ ◀── 302 ────┤ state + PKCE verifier minted │  issuer MUST equal the config)
+   │              │ tor_oidc_state cookie (10m) │
+   ├──────────────────────── authorize ────────▶│ user authenticates
+   │ ◀── 302 ?code&state ───────────────────────┤
+   ├──── GET /api/v1/auth/oidc/callback ───────▶│ state param == cookie == store,
+   │ ◀── 302 /login?sso=ok ─────────────────────┤ code redeemed with the verifier,
+   │   tor_session cookie (httpOnly)            │ userinfo → verified email → user
+   ├──── POST /api/v1/auth/oidc/session ───────▶│ SPA claims the same token for
+   │ ◀── {token, user} ─────────────────────────┤ its Bearer slot (same-origin)
+```
+
+Identity maps onto **existing accounts, pinned by subject**: the
+FIRST login binds the issuer's subject (`sub`) to the account whose
+email matched — every later login maps through that binding, so an
+email change at the IdP can never silently remap SSO onto a different
+(e.g. admin) account. The first-login bootstrap requires the userinfo
+email to be **verified**: an explicit `email_verified: false` refuses
+always; a MISSING claim refuses unless the deployment opts in
+(`oidc_allow_missing_email_verified`, for issuers that never send it).
+Emails are unique identity keys (stored lowercased; a collision refuses
+— the existing account wins), and there is no auto-provisioning —
+roles, scopes and standing filters stay exactly where they are (assign
+them per project as usual). The id token is not validated locally;
+identity comes from the issuer's userinfo endpoint over the same
+validated discovery chain (a deliberate minimal-RP design — no JWKS
+machinery in the binary).
+
+#### The credential matrix
+
+| Credential on `/mcp` | OIDC off | OIDC on |
+| --- | --- | --- |
+| `Authorization: Bearer` PAT / key / session token | ✅ | ✅ (never depends on OIDC) |
+| `tor_session` SSO cookie | ❌ 401 (the lane is opt-in) | ✅ (session live, same-origin) |
+| nothing | 401 + `WWW-Authenticate` (unchanged) | 401 + `WWW-Authenticate` |
+
+The cookie lane exists for browser-shaped clients: the SSO callback sets
+an `httpOnly`, `SameSite=Lax` session cookie that `/mcp` accepts as a
+credential (with a same-origin `Origin` check on top of Lax). Every
+request re-resolves it — an expired or revoked session fails the **next**
+`/mcp` request exactly like a revoked PAT. Agents and CLIs should keep
+using Bearer PATs; the two lanes never interfere.
+
+#### Security properties (pinned by adversarial tests)
+
+- **PKCE (S256)**: the verifier lives only in the server-side flow store,
+  never in a cookie, URL or log; the code exchange fails without it,
+  and the token POST never follows a redirect that crosses hosts or
+  downgrades https→http (the verifier stays on the issuer's origin).
+- **State binding**: the state parameter must equal the `tor_oidc_state`
+  cookie AND a live, single-use, 10-minute server-side flow — state
+  fixation (an attacker-started flow in the victim's browser) and replay
+  both fail with an honest error. At most 8 flows are in flight per
+  client IP (beside the per-IP login rate cap).
+- **Discovery validation**: the discovery document's `issuer` must equal
+  the configured issuer — a poisoned/mis-issued document refuses the
+  whole flow before any redirect, and the failure detail goes to the
+  server log only (the client sees a generic 502).
+- **Account mapping**: unique lowercased emails (the existing account
+  wins collisions; duplicate rows fail CLOSED — no arbitrary pick),
+  verified-email bootstrap, and a permanent (issuer, sub) binding that
+  survives IdP email changes.
+- **Cookies**: `Secure` derives from the externally visible URL scheme
+  (`server.base_url` when set), so proxied https deployments ship both
+  SSO cookies with Secure even though the request arrives plain HTTP.
+- **Rate limiting**: the flow endpoints share the login plane's per-IP
+  bucket (10/min) with password login — brute-force equivalence across
+  both doors.
+- **`?next=` hygiene**: only same-origin relative, control-character-free
+  resume paths survive; scheme-relative, absolute, and control-carrying
+  values are dropped.
 
 ### pi
 
@@ -150,10 +250,12 @@ $ claude mcp add --transport http testorama https://testorama.example.com/mcp \
   `Host` headers (`403`). Forwarded `Authorization` headers work as-is;
   front-auth/proxy-header setups behave exactly like the REST API's.
 
-> **Coming next (slice 2):** a delegated OAuth/OIDC login for MCP clients
-> — built-in authorize endpoint plus external issuers, Zitadel-compatible
-> by configuration — composing with the plain Bearer auth above, never
-> replacing it.
+> **Deferred from slice 2:** the full MCP-client OAuth shape — a built-in
+> authorize endpoint making Testorama itself the authorization server for
+> MCP clients, and `WWW-Authenticate` resource-metadata advertising on the
+> 401. OIDC single sign-on for browser sessions (above) shipped; the
+> delegated client-OAuth surface remains queued. It will compose with the
+> plain Bearer auth above, never replace it.
 
 ## Running the stdio server locally
 

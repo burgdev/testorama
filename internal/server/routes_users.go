@@ -160,6 +160,14 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 			Actor: p.Actor(), Action: "user.logout", Target: "session:" + sid, SourceIP: s.clientIP(r),
 		})
 	}
+	// Clear the SSO session cookie too (add-mcp-oidc): the session row
+	// is already revoked server-side, but a lingering cookie would keep
+	// sending a dead credential (and the /mcp cookie lane would keep
+	// re-resolving it to 401s) until its MaxAge lapsed.
+	http.SetCookie(w, &http.Cookie{
+		Name: auth.SessionCookieName, Value: "", Path: "/",
+		MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+	})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -832,6 +840,13 @@ func (s *Server) writeUserErr(w http.ResponseWriter, err error, what string) {
 	case errors.Is(err, auth.ErrLoginTaken):
 		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "login-taken",
 			Message: "that login is already in use"})
+	case errors.Is(err, auth.ErrEmailTaken):
+		// Fix round finding 1: emails are unique identity keys (the SSO
+		// account mapping) — a collision refuses, the existing account
+		// wins, never a silent second mapping.
+		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "email-taken",
+			Message:  "that email is already in use by another account",
+			Guidance: "emails map single sign-on onto exactly one account — the existing account keeps it"})
 	case errors.Is(err, auth.ErrGroupNameTaken):
 		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "group-name-taken",
 			Message: "that group name is already in use"})

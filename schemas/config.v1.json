@@ -39,6 +39,45 @@
             "keys"
           ],
           "type": "string"
+        },
+        "oidc_allow_missing_email_verified": {
+          "default": false,
+          "description": "Opt-in for issuers whose userinfo OMITS the email_verified claim: accept the missing claim as verified. Default false — a missing claim refuses the login (an explicit false refuses always). Only for issuers known never to send the claim. Env: TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED.",
+          "type": "boolean"
+        },
+        "oidc_client_id": {
+          "description": "OIDC client id (public client — PKCE, no client secret exists by design; secrets never live in this file). Must be set together with oidc_issuer_url. Env: TESTORAMA_OIDC_CLIENT_ID.",
+          "examples": [
+            "testorama"
+          ],
+          "type": "string"
+        },
+        "oidc_issuer_url": {
+          "description": "OIDC login (add-mcp-oidc): the issuer URL for single sign-on on the login plane (https:// issuer; http allowed for loopback dev/test issuers). OFF unless set together with oidc_client_id. Env: TESTORAMA_OIDC_ISSUER_URL.",
+          "examples": [
+            "https://sso.example.com",
+            "https://keycloak.example.com/realms/acme"
+          ],
+          "type": "string"
+        },
+        "oidc_scopes": {
+          "default": [
+            "openid",
+            "profile",
+            "email"
+          ],
+          "description": "OIDCScopes: comma-separated scope tokens; must include \"openid\" (validated); default [\"openid\", \"profile\", \"email\"]. Env: TESTORAMA_OIDC_SCOPES (comma-separated).",
+          "examples": [
+            [
+              "openid",
+              "profile",
+              "email"
+            ]
+          ],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -403,7 +442,7 @@
       "type": "object"
     }
   },
-  "schema_version": "1.4.0",
+  "schema_version": "1.5.0",
   "title": "Testorama configuration",
   "type": "object"
 }

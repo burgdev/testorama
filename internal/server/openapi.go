@@ -329,6 +329,7 @@ func apiRoutes() []apiRoute {
 		{Method: "PUT", Path: "/api/v1/projects/{project}/gates", Summary: "Replace the gate policy (whole ordered rule list + downgrade opt-in; 1..max_rules rules, whole-list replace)", Tags: settags, BodyRef: "GatePolicyBody", RespRef: "GatePolicy"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/gates", Summary: "Remove the gate policy (runs finish ungated from now on; history keeps its outcomes)", Tags: settags, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/results/group-by", Summary: "Results-tree group_by options: builtin composites plus registry kinds (use_tree, not hidden, not draft)", Tags: query, RespRef: "GroupByOptions"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/results/groupings", Summary: "The report/tree grouping tabs, settings-derived (grouping_options project setting, ordered subset; default Suites only — the web's single source for the tab list)", Tags: query, RespRef: "GroupingTabs"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/config/vars", Summary: "Project template variables: project rows, global fallback rows, and the merged effective set", Tags: settags, RespRef: "ProjectVars"},
 		{Method: "PUT", Path: "/api/v1/projects/{project}/config/vars", Summary: "Upsert project template variables (global fallback applies at render; locked names refuse with 409)", Tags: settags, BodyRef: "VarsSet", RespRef: "ProjectVars"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/config/vars/{name}", Summary: "Delete a project template variable (renders fall back to the global scope)", Tags: settags, NoBody: true, Status: 204},
@@ -431,6 +432,18 @@ func apiRoutes() []apiRoute {
 		// never unlocks them).
 		{Method: "POST", Path: "/api/v1/auth/login", Summary: "Login (bcrypt + per-IP rate cap): mint a long-lived bearer session; the token returns exactly once and never travels in cookies",
 			Tags: []string{"users"}, BodyRef: "LoginBody", RespRef: "LoginResult"},
+		// OIDC single sign-on (add-mcp-oidc): the browser-facing flow on
+		// the login plane — public to the scope middleware like
+		// auth/login, self-guarded (per-IP login limiter), inert 503
+		// unless an issuer is configured.
+		{Method: "GET", Path: "/api/v1/auth/oidc/status", Summary: "Is single sign-on configured (the login door's probe; issuer + scopes when on, configured=false otherwise — OIDC is opt-in)",
+			Tags: []string{"users"}, RespRef: "OIDCStatus"},
+		{Method: "GET", Path: "/api/v1/auth/oidc/login", Summary: "Start SSO: mint state + PKCE verifier, set the tor_oidc_state cookie, 302 to the issuer's authorize endpoint (?next= is a same-origin resume path; discovery failures answer 502 — never a redirect)",
+			Tags: []string{"users"}, Query: []apiParam{{"next", "relative path to resume at after the round-trip (default the dashboard)"}}},
+		{Method: "GET", Path: "/api/v1/auth/oidc/callback", Summary: "SSO callback: state parameter must match the tor_oidc_state cookie and a live single-use flow; the code is redeemed with the server-stored PKCE verifier, identity maps onto an EXISTING user by verified email, a session is minted as the httpOnly tor_session cookie, and the browser 302s back to /login?sso=ok (errors land as ?sso=err&reason=…)",
+			Tags: []string{"users"}, Query: []apiParam{{"code", "the issuer's authorization code"}, {"state", "the flow state from the login start"}, {"error", "issuer-side error (redirects back with reason=idp)"}}},
+		{Method: "POST", Path: "/api/v1/auth/oidc/session", Summary: "Claim the SSO session for the SPA: same-origin only; exchange the tor_session cookie for the login endpoint's own {token, expires_at, user} shape (the same credential, now in the Bearer slot)",
+			Tags: []string{"users"}, NoBody: true, RespRef: "LoginResult"},
 		{Method: "POST", Path: "/api/v1/auth/logout", Summary: "Revoke the presenting session (self plane; non-session principals 204 silently)",
 			Tags: []string{"users"}, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/auth/sessions", Summary: "Own login sessions (self plane: id, name, created/expires/last-used)",
@@ -1215,6 +1228,9 @@ func buildSchemas() map[string]any {
 		"GroupByOptions": obj("", map[string]any{"data": arr(obj("", map[string]any{
 			"key": str("group_by value"), "label": str("display label"), "source": str("builtin | label-kind"),
 		}))}),
+		"GroupingTabs": obj("Settings-derived grouping tabs (grouping_options; default Suites only)", map[string]any{"data": arr(obj("", map[string]any{
+			"key": str("tree API group_by token"), "label": str("tab label the web renders"),
+		}))}),
 		"ProjectVars": obj("", map[string]any{"data": obj("", map[string]any{
 			"project":   arr(map[string]any{"type": "object", "description": "project-scope vars"}),
 			"global":    arr(map[string]any{"type": "object", "description": "global fallback vars"}),
@@ -1775,11 +1791,16 @@ func buildSchemas() map[string]any {
 			"password":     str("account password"),
 			"session_name": str("optional device/label hint stored with the session (e.g. ci-laptop)"),
 		}, "login", "password"),
-		"LoginResult": obj("Login result — the bearer token exists exactly once, in THIS response", map[string]any{
-			"token":      str("tor_… — send as Authorization: Bearer; never in cookies or query strings"),
+		"LoginResult": obj("Login result — the bearer token exists exactly once, in THIS response (the SSO claim returns the cookie's own credential for the Bearer slot)", map[string]any{
+			"token":      str("tor_… — send as Authorization: Bearer; never in query strings"),
 			"expires_at": num("epoch ms (session TTL, default 30 days)"),
 			"user":       ref("UserRecord"),
 		}, "token"),
+		"OIDCStatus": obj("Single sign-on state (the login door's probe)", map[string]any{
+			"configured": boo("false unless an issuer + client id are configured (OIDC is opt-in; auth=none refuses the knobs at boot)"),
+			"issuer":     str("the configured issuer URL (present when configured — public by nature, every authorize redirect carries it)"),
+			"scopes":     arr(str("requested scopes (default openid profile email)")),
+		}, "configured"),
 		"SessionRecord": obj("One login session (never the token — hashed at rest like API keys)", map[string]any{
 			"id":           str("session id (revoke by this)"),
 			"user_id":      str("owning user"),

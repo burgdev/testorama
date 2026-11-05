@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"sort"
 	"strings"
@@ -35,6 +36,11 @@ var ErrNotFound = errors.New("auth: not found")
 // ErrLoginTaken is the duplicate-login violation (CREATE/UPDATE both hit
 // the users.login UNIQUE).
 var ErrLoginTaken = errors.New("auth: login already taken")
+
+// ErrEmailTaken is the duplicate-email violation (add-mcp-oidc fix
+// round): emails are UNIQUE identity keys for the SSO account mapping —
+// the existing account always wins, the create/update refuses.
+var ErrEmailTaken = errors.New("auth: email already in use by another account")
 
 // ErrGroupNameTaken is the duplicate group-name violation.
 var ErrGroupNameTaken = errors.New("auth: group name already taken")
@@ -175,6 +181,7 @@ type UserUpdate struct {
 type UserStore struct {
 	d   *db.DB
 	now func() time.Time
+	log *slog.Logger
 
 	// ValidateFilter checks a standing predicate at write time (the
 	// server wires query.ParseFilter; nil = unvalidated — production
@@ -198,7 +205,7 @@ const defaultPrincipalTTL = 15 * time.Second
 
 // NewUserStore binds the store.
 func NewUserStore(d *db.DB) *UserStore {
-	return &UserStore{d: d, now: Now, cacheTTL: defaultPrincipalTTL, cache: map[string]pcEntry{}}
+	return &UserStore{d: d, now: Now, log: slog.Default(), cacheTTL: defaultPrincipalTTL, cache: map[string]pcEntry{}}
 }
 
 // invalidate drops the principal cache for one user (call after every
@@ -240,6 +247,15 @@ func validateEmail(email string) error {
 	return nil
 }
 
+// canonicalEmail is the storage form (add-mcp-oidc fix round): trimmed
+// AND lowercased — emails are identity keys for the SSO account mapping,
+// and case-folding at every write seam is what makes the unique index
+// and GetUserByEmail honest ('Alice@Corp.com' and 'alice@corp.com' are
+// the same account, never two).
+func canonicalEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
 // CreateUser validates and inserts a user. The password (when non-empty)
 // is bcrypt-hashed; it is never stored or logged in plaintext.
 func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, error) {
@@ -259,7 +275,7 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 		hash = h
 	}
 	rec := &UserRecord{ID: ids.New(), Login: login,
-		DisplayName: strings.TrimSpace(nu.DisplayName), Email: strings.TrimSpace(nu.Email),
+		DisplayName: strings.TrimSpace(nu.DisplayName), Email: canonicalEmail(nu.Email),
 		IsAdmin: nu.IsAdmin, CreatedAt: s.now().UnixMilli()}
 	admin := 0
 	if nu.IsAdmin {
@@ -271,6 +287,13 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 		rec.ID, rec.Login, rec.DisplayName, rec.Email, hash, admin, rec.CreatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
+			// Which unique key tripped: the login or the email identity?
+			// Both dialects name the offending column/index in the message
+			// (SQLite "users.login" / "users.email"; Postgres the
+			// constraint name uq_users_email / the users_login key).
+			if nu.Email != "" && isEmailViolation(err) {
+				return nil, ErrEmailTaken
+			}
 			return nil, ErrLoginTaken
 		}
 		return nil, fmt.Errorf("auth: create user: %w", err)
@@ -308,6 +331,99 @@ func (s *UserStore) GetUserByLogin(ctx context.Context, login string) (*UserReco
 		return nil, ErrNotFound
 	}
 	return u, err
+}
+
+// isEmailViolation reports whether a unique-violation error names the
+// email identity key (vs the login).
+func isEmailViolation(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "users.email") || strings.Contains(msg, "uq_users_email")
+}
+
+// GetUserByEmail returns the ONE user owning this email (storage form:
+// trimmed, lowercased). FAILS CLOSED on duplicates: two rows sharing an
+// email (legacy data predating the unique index, or a corrupted table)
+// resolve to NO account — never an arbitrary one, which could be an
+// admin's (add-mcp-oidc fix round: defense in depth under the index).
+func (s *UserStore) GetUserByEmail(ctx context.Context, email string) (*UserRecord, error) {
+	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
+		`SELECT `+userCols+` FROM users WHERE email = ?`), canonicalEmail(email))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var got *UserRecord
+	n := 0
+	for rows.Next() {
+		u, serr := scanUser(rows)
+		if serr != nil {
+			return nil, serr
+		}
+		n++
+		got = u
+	}
+	if rerr := rows.Err(); rerr != nil {
+		return nil, rerr
+	}
+	switch {
+	case n == 0:
+		return nil, ErrNotFound
+	case n > 1:
+		s.log.Error("auth: multiple accounts share an email — refusing the SSO mapping (fail closed)",
+			"email", canonicalEmail(email))
+		return nil, fmt.Errorf("auth: multiple accounts share email %q — refusing to pick one; an admin must dedupe (the SSO mapping stays closed)", canonicalEmail(email))
+	}
+	return got, nil
+}
+
+// --- OIDC identity binding (add-mcp-oidc fix round) ---------------------------
+//
+// The FIRST login binds (issuer, sub) → user; every later login maps
+// through the binding, so an email change at the IdP (or a second
+// account created under a claimed email) can never remap SSO onto a
+// different local account — the silent-takeover class the review
+// flagged.
+
+// ErrOIDCIdentityTaken: another account already holds this (issuer, sub).
+var ErrOIDCIdentityTaken = errors.New("auth: this single sign-on identity is already linked to another account")
+
+// UserByOIDCIdentity resolves the account bound to (issuer, sub)
+// (ErrNotFound when never linked).
+func (s *UserStore) UserByOIDCIdentity(ctx context.Context, issuer, sub string) (*UserRecord, error) {
+	var userID string
+	err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT user_id FROM oidc_identities WHERE issuer = ? AND sub = ?`), issuer, sub).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.GetUser(ctx, userID)
+}
+
+// LinkOIDCIdentity binds (issuer, sub) → userID (first login). The
+// stored email is the claim at link time — an audit trail, never a
+// live mapping. A binding that already exists for another account
+// refuses (ErrOIDCIdentityTaken); re-linking the SAME pair is a no-op.
+func (s *UserStore) LinkOIDCIdentity(ctx context.Context, issuer, sub, userID, email string) error {
+	if _, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
+		`INSERT INTO oidc_identities (issuer, sub, user_id, email, linked_at)
+		 VALUES (?, ?, ?, ?, ?)
+		 ON CONFLICT (issuer, sub) DO NOTHING`),
+		issuer, sub, userID, canonicalEmail(email), s.now().UnixMilli()); err != nil {
+		return fmt.Errorf("auth: link oidc identity: %w", err)
+	}
+	// ON CONFLICT DO NOTHING hides a foreign binding — check what won.
+	var bound string
+	if err := s.d.Read.QueryRowContext(ctx, s.d.Rebind(
+		`SELECT user_id FROM oidc_identities WHERE issuer = ? AND sub = ?`), issuer, sub).Scan(&bound); err != nil {
+		return err
+	}
+	if bound != userID {
+		return ErrOIDCIdentityTaken
+	}
+	return nil
 }
 
 // PasswordHash returns the stored bcrypt hash for the login check
@@ -349,6 +465,10 @@ func (s *UserStore) UpdateUser(ctx context.Context, id string, upd UserUpdate) (
 		if err := validateEmail(*upd.Email); err != nil {
 			return nil, err
 		}
+		// Canonical storage form (see canonicalEmail): the unique email
+		// identity key lowercases at every seam.
+		lower := canonicalEmail(*upd.Email)
+		upd.Email = &lower
 	}
 	hash := ""
 	if upd.Password != "" {
@@ -366,7 +486,7 @@ func (s *UserStore) UpdateUser(ctx context.Context, id string, upd UserUpdate) (
 	}
 	if upd.Email != nil {
 		sets = append(sets, "email = ?")
-		args = append(args, strings.TrimSpace(*upd.Email))
+		args = append(args, *upd.Email)
 	}
 	if upd.Disabled != nil {
 		v := 0
@@ -392,6 +512,14 @@ func (s *UserStore) UpdateUser(ctx context.Context, id string, upd UserUpdate) (
 	res, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
 		`UPDATE users SET `+strings.Join(sets, ", ")+` WHERE id = ?`), args...)
 	if err != nil {
+		// The UPDATE can trip the same unique keys as CREATE (login, or
+		// the email identity key) — map them to the same honest errors.
+		if isUniqueViolation(err) {
+			if upd.Email != nil && *upd.Email != "" && isEmailViolation(err) {
+				return nil, ErrEmailTaken
+			}
+			return nil, ErrLoginTaken
+		}
 		return nil, fmt.Errorf("auth: update user: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {

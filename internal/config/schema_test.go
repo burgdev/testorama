@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/apiversion"
+	"github.com/burgdev/testorama/internal/config/cfgfile"
 	"github.com/burgdev/testorama/internal/obs"
 )
 
@@ -157,6 +158,10 @@ var hintValidators = map[string]func(string) error{
 	"storage.url":  nonEmptyAdvertised,
 	"server.roles": boolAdvertised("server.roles", ValidRole),
 	"auth.mode":    boolAdvertised("auth.mode", ValidAuthMode),
+	"auth.oidc_issuer_url": func(s string) error {
+		return cfgfile.ValidateOIDCIssuer(s)
+	},
+	"auth.oidc_client_id": nonEmptyAdvertised,
 	"server.api_version": func(s string) error {
 		return apiversion.Default().ValidateDefault(s)
 	},
@@ -362,42 +367,48 @@ func TestSchemaDefaultsMirrorDefaultConfig(t *testing.T) {
 	}
 	c := defaultConfig()
 	want := map[string]any{
-		"server.addr":                      c.Addr,
-		"server.api_version":               apiversion.LatestCode,
-		"server.roles":                     c.Roles,
-		"server.sse_poll_interval":         c.SSEPollInterval,
-		"server.event_window":              c.EventWindow,
-		"server.rate_read_per_min":         c.RateReadPerMin,
-		"server.public_attachments":        c.PublicAttachments,
-		"server.migrate_on_boot":           c.MigrateOnBoot,
-		"server.tls.redirect_http":         c.TLSRedirectHTTP,
-		"db.url":                           c.DBURL,
-		"storage.url":                      c.StorageURL,
-		"storage.disk_cap":                 c.DiskCapRatio,
-		"ingest.auto_create_projects":      c.AutoCreateProjects,
-		"ingest.heartbeat_timeout":         c.HeartbeatTimeout,
-		"ingest.rate_per_min":              c.RateIngestPerMin,
-		"auth.mode":                        c.AuthMode,
-		"auth.anonymous_read":              c.AnonymousRead,
-		"auth.insecure_bind":               c.InsecureBind,
-		"observability.otel_endpoint":      c.OTelEndpoint,
-		"observability.metrics_max_series": c.MetricsMaxSeries,
-		"jobs.sweep_interval":              c.SweepInterval,
-		"jobs.export_cap_rows":             c.ExportCapRows,
-		"jobs.export_job_ttl":              c.ExportJobTTL,
-		"jobs.max_export_jobs":             c.MaxExportJobs,
-		"limits.max_body_mb":               c.Limits.MaxBodyBytes >> 20,
-		"limits.max_file_mb":               c.Limits.MaxFileBytes >> 20,
-		"limits.max_multipart_parts":       c.Limits.MaxMultipartParts,
-		"limits.zip_bomb_factor":           c.Limits.ZipBombFactor,
-		"imports.allow_private_hosts":      c.Imports.AllowPrivateHosts,
-		"imports.ref_salt_url":             c.Imports.RefSaltURL,
-		"imports.max_attachment_mb":        c.Imports.MaxAttachmentBytes >> 20,
-		"imports.max_file_mb":              c.Imports.MaxFileBytes >> 20,
-		"imports.max_total_mb":             c.Imports.MaxTotalBytes >> 20,
-		"imports.max_files":                c.Imports.MaxFiles,
-		"imports.request_timeout":          c.Imports.RequestTimeout,
-		"trackers.netguard":                c.Trackers.Netguard,
+		"server.addr":                 c.Addr,
+		"server.api_version":          apiversion.LatestCode,
+		"server.roles":                c.Roles,
+		"server.sse_poll_interval":    c.SSEPollInterval,
+		"server.event_window":         c.EventWindow,
+		"server.rate_read_per_min":    c.RateReadPerMin,
+		"server.public_attachments":   c.PublicAttachments,
+		"server.migrate_on_boot":      c.MigrateOnBoot,
+		"server.tls.redirect_http":    c.TLSRedirectHTTP,
+		"db.url":                      c.DBURL,
+		"storage.url":                 c.StorageURL,
+		"storage.disk_cap":            c.DiskCapRatio,
+		"ingest.auto_create_projects": c.AutoCreateProjects,
+		"ingest.heartbeat_timeout":    c.HeartbeatTimeout,
+		"ingest.rate_per_min":         c.RateIngestPerMin,
+		"auth.mode":                   c.AuthMode,
+		"auth.anonymous_read":         c.AnonymousRead,
+		"auth.insecure_bind":          c.InsecureBind,
+		// the OIDC scope default is CONDITIONAL (applies when OIDC login
+		// is on; defaultConfig ships OIDC off with nil scopes) — pinned to
+		// DefaultOIDCScopes, the set applyEnv fills in when the knobs turn
+		// the login on without an explicit scope list.
+		"auth.oidc_scopes":                       DefaultOIDCScopes,
+		"auth.oidc_allow_missing_email_verified": c.OIDCAllowMissingEmailVerified,
+		"observability.otel_endpoint":            c.OTelEndpoint,
+		"observability.metrics_max_series":       c.MetricsMaxSeries,
+		"jobs.sweep_interval":                    c.SweepInterval,
+		"jobs.export_cap_rows":                   c.ExportCapRows,
+		"jobs.export_job_ttl":                    c.ExportJobTTL,
+		"jobs.max_export_jobs":                   c.MaxExportJobs,
+		"limits.max_body_mb":                     c.Limits.MaxBodyBytes >> 20,
+		"limits.max_file_mb":                     c.Limits.MaxFileBytes >> 20,
+		"limits.max_multipart_parts":             c.Limits.MaxMultipartParts,
+		"limits.zip_bomb_factor":                 c.Limits.ZipBombFactor,
+		"imports.allow_private_hosts":            c.Imports.AllowPrivateHosts,
+		"imports.ref_salt_url":                   c.Imports.RefSaltURL,
+		"imports.max_attachment_mb":              c.Imports.MaxAttachmentBytes >> 20,
+		"imports.max_file_mb":                    c.Imports.MaxFileBytes >> 20,
+		"imports.max_total_mb":                   c.Imports.MaxTotalBytes >> 20,
+		"imports.max_files":                      c.Imports.MaxFiles,
+		"imports.request_timeout":                c.Imports.RequestTimeout,
+		"trackers.netguard":                      c.Trackers.Netguard,
 	}
 	got := map[string]any{}
 	var walk func(obj map[string]any, prefix string)
@@ -481,7 +492,7 @@ func TestExportTOMLSchemaDirective(t *testing.T) {
 // float + latest (alpha policy) — the directive URL pins the major
 // float and the embedded schema_version matches SchemaVersion().
 func TestSchemaVersionNaming(t *testing.T) {
-	if got, want := SchemaVersion(), "1.4.0"; got != want {
+	if got, want := SchemaVersion(), "1.5.0"; got != want {
 		t.Fatalf("SchemaVersion() = %q, want %q (bump with intent — see schema.go)", got, want)
 	}
 	doc, err := FileSchema()

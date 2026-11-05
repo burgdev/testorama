@@ -296,6 +296,9 @@ func buildSpecs() []routeSpec {
 		// results-tree group_by options (registry-backed; the query plane's
 		// helper for the tree tabs — viewer-readable like the tree itself).
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, proj("results", "group-by")),
+		// settings-derived grouping tabs (add-grouping-settings): the tab
+		// list every report surface renders — viewer-readable like the tree.
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, proj("results", "groupings")),
 
 		// project template vars ({var.*} project scope over the global
 		// config surface; the global lane above stays admin-scoped).
@@ -345,6 +348,17 @@ func buildSpecs() []routeSpec {
 		// management surface is admin-scoped — users/groups are admin
 		// resources, read:* never unlocks them (scope.go adminResources).
 		sp(http.MethodPost, Scope{}, KindPublic, "api", "v1", "auth", "login"),
+		// OIDC single sign-on (add-mcp-oidc): the browser-facing flow on
+		// the login plane — start (302 to the issuer), callback (302 back
+		// to the SPA with an httpOnly session cookie) and the cookie→
+		// bearer claim (the SPA fills its Bearer slot after SSO). All
+		// KindPublic like auth/login: self-guarded by the SAME per-IP
+		// login limiter, and inert (503) unless the operator configured
+		// an issuer — OIDC is OFF by default.
+		sp(http.MethodGet, Scope{}, KindPublic, "api", "v1", "auth", "oidc", "status"),
+		sp(http.MethodGet, Scope{}, KindPublic, "api", "v1", "auth", "oidc", "login"),
+		sp(http.MethodGet, Scope{}, KindPublic, "api", "v1", "auth", "oidc", "callback"),
+		sp(http.MethodPost, Scope{}, KindPublic, "api", "v1", "auth", "oidc", "session"),
 		sp(http.MethodGet, Scope{}, KindSelf, "api", "v1", "me"),
 		sp(http.MethodPut, Scope{}, KindSelf, "api", "v1", "me", "password"),
 		// personal access tokens (PAT slice): me-plane key minting capped at

@@ -321,6 +321,25 @@ type Auth struct {
 	// intranet / reverse-proxy-fronted only; a WARN is logged at boot —
 	// /metrics keeps its scrape token). Env: TESTORAMA_AUTH_INSECURE_BIND.
 	InsecureBind *bool `toml:"insecure_bind"`
+	// OIDC login (add-mcp-oidc): the issuer URL for single sign-on on
+	// the login plane (https:// issuer; http allowed for loopback
+	// dev/test issuers). OFF unless set together with oidc_client_id.
+	// Env: TESTORAMA_OIDC_ISSUER_URL.
+	OIDCIssuerURL *string `toml:"oidc_issuer_url"`
+	// OIDC client id (public client — PKCE, no client secret exists by
+	// design; secrets never live in this file). Must be set together
+	// with oidc_issuer_url. Env: TESTORAMA_OIDC_CLIENT_ID.
+	OIDCClientID *string `toml:"oidc_client_id"`
+	// OIDCScopes: comma-separated scope tokens; must include "openid"
+	// (validated); default ["openid", "profile", "email"]. Env:
+	// TESTORAMA_OIDC_SCOPES (comma-separated).
+	OIDCScopes []string `toml:"oidc_scopes"`
+	// Opt-in for issuers whose userinfo OMITS the email_verified claim:
+	// accept the missing claim as verified. Default false — a missing
+	// claim refuses the login (an explicit false refuses always). Only
+	// for issuers known never to send the claim. Env:
+	// TESTORAMA_OIDC_ALLOW_MISSING_EMAIL_VERIFIED.
+	AllowMissingEmailVerified *bool `toml:"oidc_allow_missing_email_verified"`
 }
 
 type Observability struct {
@@ -429,7 +448,7 @@ var KeySet = map[string][]string{
 	"db":            {"url"},
 	"storage":       {"url", "disk_cap"},
 	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min"},
-	"auth":          {"mode", "anonymous_read", "insecure_bind"},
+	"auth":          {"mode", "anonymous_read", "insecure_bind", "oidc_issuer_url", "oidc_client_id", "oidc_scopes", "oidc_allow_missing_email_verified"},
 	"observability": {"otel_endpoint", "metrics_max_series"},
 	"jobs":          {"sweep_interval", "export_cap_rows", "export_job_ttl", "max_export_jobs"},
 	"limits":        {"max_body_mb", "max_file_mb", "max_multipart_parts", "zip_bomb_factor"},
@@ -625,8 +644,34 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 			return err
 		}
 	}
-	if a := root.Auth; a != nil && a.Mode != nil && !ValidAuthMode(*a.Mode) {
-		return fmt.Errorf("config: %s: auth.mode must be one of none|single-admin|keys, got %q", path, *a.Mode)
+	if a := root.Auth; a != nil {
+		if a.Mode != nil && !ValidAuthMode(*a.Mode) {
+			return fmt.Errorf("config: %s: auth.mode must be one of none|single-admin|keys, got %q", path, *a.Mode)
+		}
+		// OIDC (add-mcp-oidc): pair/shape/scope validation on the
+		// file-sourced values with file context; the issuer/scopes
+		// validators are shared with the env layer (one law both
+		// spellings fail under, like ParseProxyCIDRs).
+		if err := nonEmpty("auth", "oidc_issuer_url", a.OIDCIssuerURL); err != nil {
+			return err
+		}
+		if err := nonEmpty("auth", "oidc_client_id", a.OIDCClientID); err != nil {
+			return err
+		}
+		issuer, client := deref(a.OIDCIssuerURL), deref(a.OIDCClientID)
+		if err := ValidateOIDCPair(issuer, client); err != nil {
+			return fmt.Errorf("config: %s: %w (auth.oidc_issuer_url / auth.oidc_client_id / TESTORAMA_OIDC_ISSUER_URL / TESTORAMA_OIDC_CLIENT_ID)", keyPos("auth", "oidc_issuer_url"), err)
+		}
+		if issuer != "" {
+			if err := ValidateOIDCIssuer(issuer); err != nil {
+				return fmt.Errorf("config: %s: %w", keyPos("auth", "oidc_issuer_url"), err)
+			}
+		}
+		if len(a.OIDCScopes) > 0 {
+			if err := ValidateOIDCScopes(a.OIDCScopes); err != nil {
+				return fmt.Errorf("config: %s: auth.oidc_scopes: %w", keyPos("auth", "oidc_scopes"), err)
+			}
+		}
 	}
 	if o := root.Observability; o != nil && o.OTelEndpoint != nil {
 		if _, err := NormalizeOTelEndpoint(*o.OTelEndpoint); err != nil {
@@ -902,6 +947,75 @@ func ValidAuthMode(m string) bool {
 func ValidateTLSCertPair(certFile, keyFile string) error {
 	if (certFile == "") != (keyFile == "") {
 		return fmt.Errorf("config: tls cert_file and key_file must be set together (got cert=%q key=%q)", certFile, keyFile)
+	}
+	return nil
+}
+
+// ValidateOIDCPair enforces the both-or-neither contract of the OIDC
+// login knobs (add-mcp-oidc): issuer and client id are set together or
+// not at all — a lone half would boot a login door that can never work
+// while the operator believes SSO is on. Shared by the file and env
+// layers; the caller adds layer context to the error.
+func ValidateOIDCPair(issuer, clientID string) error {
+	if (issuer == "") != (clientID == "") {
+		return fmt.Errorf("oidc issuer and client id must be set together (got issuer=%q client=%q)", issuer, clientID)
+	}
+	return nil
+}
+
+// ValidateOIDCIssuer validates the OIDC issuer URL shape (add-mcp-
+// oidc): an absolute https URL, or http for a loopback host (dev/test
+// issuers — an https-only law would force self-signed cert pain on
+// loopback stubs while gaining nothing). Query strings and fragments
+// are refused: an issuer is an origin+path identity, never a request.
+func ValidateOIDCIssuer(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return fmt.Errorf("oidc issuer must be a URL, got %q", raw)
+	}
+	if u.Scheme == "" || u.Host == "" {
+		return fmt.Errorf("oidc issuer must be an absolute URL like \"https://sso.example.com\", got %q", raw)
+	}
+	loopback := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"
+	if u.Scheme != "https" && (u.Scheme != "http" || !loopback) {
+		if loopback {
+			return fmt.Errorf("oidc issuer must be https (http is allowed only on loopback hosts), got %q", raw)
+		}
+		return fmt.Errorf("oidc issuer must be an https URL like \"https://sso.example.com\", got %q", raw)
+	}
+	if u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+		return fmt.Errorf("oidc issuer must carry no query string or fragment (it is an origin+path identity, not a request), got %q", raw)
+	}
+	if u.User != nil {
+		return fmt.Errorf("oidc issuer must carry no userinfo, got %q", raw)
+	}
+	return nil
+}
+
+// ValidateOIDCScopes validates the requested scope set (add-mcp-oidc):
+// every token non-empty, no whitespace/commas (the authorize URL joins
+// scopes with spaces — a comma or space inside one token would silently
+// split it into something else), and \"openid\" present (OIDC discovery
+// is the whole point; a scope set without it is a typo, not a choice).
+func ValidateOIDCScopes(scopes []string) error {
+	if len(scopes) == 0 {
+		return nil // unset = the default set; the config layer fills it
+	}
+	hasOpenID := false
+	for _, s := range scopes {
+		t := strings.TrimSpace(s)
+		if t == "" {
+			return fmt.Errorf("scopes must not contain empty entries, got %v", scopes)
+		}
+		if t != s || strings.ContainsAny(s, " ,") {
+			return fmt.Errorf("scope %q carries whitespace — pass clean tokens ([\"openid\", \"profile\", \"email\"] in TOML, comma-separated in TESTORAMA_OIDC_SCOPES)", s)
+		}
+		if t == "openid" {
+			hasOpenID = true
+		}
+	}
+	if !hasOpenID {
+		return fmt.Errorf("scopes must include \"openid\" (OIDC login needs discovery and the id-token lane), got %v", scopes)
 	}
 	return nil
 }

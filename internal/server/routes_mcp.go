@@ -130,6 +130,21 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 // are replayed verbatim — the /mcp failure shape IS the API's.
 func (s *Server) mcpAuthorize(w http.ResponseWriter, r *http.Request) (string, bool) {
 	token := auth.TokenFromRequest(r)
+	// Session-cookie lane (add-mcp-oidc): when OIDC login is ON, a
+	// header-less request may carry the SSO session cookie — the
+	// browser-shaped credential for this plane (agents keep using
+	// Bearer PATs; the matrix: Bearer always works, cookie only with
+	// OIDC on, no credential keeps the 401 contract). The probe below
+	// resolves it through the SAME middleware (expiry/revocation apply
+	// per request), injected as the probe's bearer so there is exactly
+	// one resolution path. SameSite=Lax plus the same-origin Origin
+	// check close the cross-site lane; the token-shape pre-filter keeps
+	// junk values from reaching the session hash lookup.
+	if token == "" && s.oidc != nil && s.sameOrigin(r) {
+		if c, cerr := r.Cookie(auth.SessionCookieName); cerr == nil && auth.ValidTokenFormat(c.Value) {
+			token = c.Value
+		}
+	}
 	var principal *auth.Principal
 	rec := &mcpProbeWriter{h: make(http.Header)}
 	probe := r.Clone(r.Context())
@@ -137,6 +152,12 @@ func (s *Server) mcpAuthorize(w http.ResponseWriter, r *http.Request) (string, b
 	probe.URL = &url.URL{Path: "/api/v1/me", RawQuery: r.URL.RawQuery}
 	probe.Body = http.NoBody
 	probe.ContentLength = 0
+	if token != "" {
+		// Clone already deep-copied the headers; injecting the resolved
+		// token (no-op for the header lane — it IS the original value)
+		// keeps the probe's resolution identical for both lanes.
+		probe.Header.Set("Authorization", "Bearer "+token)
+	}
 	s.authmw.Wrap(http.HandlerFunc(func(_ http.ResponseWriter, pr *http.Request) {
 		principal = auth.PrincipalFromContext(pr.Context())
 	})).ServeHTTP(rec, probe)
