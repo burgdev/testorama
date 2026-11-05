@@ -40,12 +40,15 @@ Allure's own components where they exist."
    `TreeItemIcon`/`SvgIcon`/`allureIcons`. Custom implementations are
    justified ONLY by different features/behavior — and the wrapper must
    note what differs and why.
-3. **Screenshot pairs are the evidence — and they are automated.** For
+3. **Screenshot pairs are the evidence — and they are TRANSIENT.** For
    any hierarchy/tree/tab/icon change: capture ours and awesome on the
    SAME run, same viewport, light+dark. `compare_testorama_awesome`
    exists for test details — extend that pattern; preferred is a simple
    script that always grabs BOTH screenshots per view (no ad-hoc
-   single shots). Pairs accompany every milestone report.
+   single shots). `.parity/` is GITIGNORED — pairs are review-time
+   evidence only (regenerable via `just parity-capture`), NEVER
+   committed; the durable record is the critic verdict (text) filed
+   under the change. Pairs accompany every milestone report.
 4. **Critic rounds before ship.** Feed the pairs to a vision critic
    (ours vs theirs, side by side) with the upstream source citations;
    fold P1/P2 findings before the milestone report.
