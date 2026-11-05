@@ -34,6 +34,12 @@ import NotificationsSection from '@/components/settings/NotificationsSection.vue
 import ExportImportCard from '@/components/settings/ExportImportCard.vue'
 import SpacesSection from '@/components/settings/SpacesSection.vue'
 
+// widen the generated literals (string, not '' / 'dev'): the committed
+// buildInfo default is the falsy literal '' and the truthy branch would
+// narrow to never — the generator stamps arbitrary strings at build time
+const buildSha: string = BUILD_SHA
+const buildTs: string = BUILD_TS
+
 /** the plane list (add-spaces design guard) — drives the nav groups.
  *  Space slots between user and global (resolution: global > space >
  *  project > user — space fills the gap between deployment defaults and
@@ -323,8 +329,8 @@ function switchProject(id: string | null) {
           class="tor-mono"
           data-testid="about-ui-build"
         >
-          {{ BUILD_SHA }}<template v-if="BUILD_TS">
-            · built {{ BUILD_TS.replace('T', ' ').replace('Z', ' UTC') }}
+          {{ buildSha }}<template v-if="buildTs">
+            · built {{ buildTs.replace('T', ' ').replace('Z', ' UTC') }}
           </template>
         </dd>
         <dt>API</dt>

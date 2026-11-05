@@ -24,6 +24,10 @@ export interface StatusPalette {
   passed: string
   skipped: string
   unknown: string
+  /** NOT an Allure status: the flaky/unstable family (DESIGN.md law —
+   * amber, never a status hue). Same hexes brand.css binds to
+   * --tor-status-unstable-text per scheme. */
+  unstable: string
 }
 
 export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
@@ -33,6 +37,7 @@ export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
     passed: '#15803d',
     skipped: '#64748b',
     unknown: '#7e22ce',
+    unstable: '#b45309',
   },
   dark: {
     failed: '#ffaca5',
@@ -40,5 +45,6 @@ export const STATUS_PALETTE: Record<Scheme, StatusPalette> = {
     passed: '#8ef2a0',
     skipped: '#c3cbd4',
     unknown: '#efbcff',
+    unstable: '#f59e0b',
   },
 }

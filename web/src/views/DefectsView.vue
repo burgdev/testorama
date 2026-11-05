@@ -450,8 +450,8 @@ const sortedMutes = computed(() => mutes.value)
           Defects
         </h1>
         <p class="subtitle">
-          Confirm failure-signature suggestions, move defects through their states, lift mutes —
-          actions apply immediately.
+          Confirm failure-signature suggestions, move defects through their states, lift mutes:
+          every action applies immediately.
         </p>
       </div>
     </header>

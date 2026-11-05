@@ -84,9 +84,8 @@ async function save(v: string | null) {
           Report defaults
         </h2>
         <p class="hint">
-          The default grouping for the test-selection hierarchy in reports —
-          and the single place it is set (the settings planes no longer
-          carry a competing default_group_by key).
+          The default grouping for the test-selection hierarchy in reports.
+          Set it once here and every report opens with that grouping.
         </p>
       </div>
     </header>

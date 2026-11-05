@@ -93,8 +93,8 @@ async function save() {
           Metrics extraction
         </h2>
         <p class="hint">
-          Whether metric dims ride ingests, and which dim keys are accepted —
-          identity dims partition series, breakdown dims annotate points.
+          Whether metric dims ride ingests, and which dim keys are accepted.
+          Identity dims partition series; breakdown dims annotate points.
         </p>
       </div>
     </header>

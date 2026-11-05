@@ -165,7 +165,7 @@ function fmtEff(v: unknown): string {
           Defaults this project sets for its users. Each key shows which plane
           actually answers for <em>you</em> right now: user beats project,
           project beats global, global beats the built-in. Report grouping
-          lives in Report defaults below: one source, never two.
+          is set in Report defaults below.
         </p>
       </div>
     </header>

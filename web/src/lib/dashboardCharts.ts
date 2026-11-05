@@ -91,7 +91,7 @@ export function qualityStackOption(points: QualityPoint[]) {
   const fields = [
     { key: 'knownFails', name: 'known fails', color: statusColor('skipped') },
     { key: 'newFails', name: 'new fails', color: statusColor('failed') },
-    { key: 'flaky', name: 'flaky', color: statusColor('broken') },
+    { key: 'flaky', name: 'flaky', color: statusColor('unstable') },
   ] as const
   return {
     animationDurationUpdate: 200,

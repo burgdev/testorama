@@ -38,7 +38,7 @@ vi.mock('@/composables/useTheme', async () => {
 const DashboardRuntime = (await import('@/components/dashboards/DashboardRuntime.vue')).default
 const DashboardBuilder = (await import('@/components/dashboards/DashboardBuilder.vue')).default
 const DashboardsView = (await import('@/views/DashboardsView.vue')).default
-const { verdictTrendOption, verdictPieOption, kpiDisplay } = await import('@/lib/dashboardCharts')
+const { verdictTrendOption, verdictPieOption, qualityStackOption, kpiDisplay } = await import('@/lib/dashboardCharts')
 import type { DashboardDoc, WidgetDataResult } from '@/api/types'
 
 const DOC: DashboardDoc = {
@@ -83,6 +83,21 @@ describe('dashboardCharts — the option builders', () => {
   it('verdict-pie skips zero-count statuses', () => {
     const opt = verdictPieOption({ testrunId: 'l1', createdAt: 1, counts: { passed: 80, failed: 10, broken: 0, skipped: 0, unknown: 0, total: 90, flaky: 0 } })
     expect(opt.series[0].data).toHaveLength(2) // passed + failed only
+  })
+
+  it('quality-stack paints flaky with the UNSTABLE amber, never the broken hue (after-walk: flaky tokens)', () => {
+    document.documentElement.dataset.theme = 'light' // deterministic scheme
+    const opt = qualityStackOption([
+      { testrunId: 'l1', createdAt: 1, knownFails: 1, newFails: 2, flaky: 3 },
+      { testrunId: 'l2', createdAt: 2, knownFails: 0, newFails: 1, flaky: 0 },
+    ] as never)
+    const flaky = opt.series.find((s: { name: string }) => s.name === 'flaky')!
+    expect(flaky.data).toEqual([3, 0])
+    // jsdom defaults to the light scheme: the unstable amber token
+    // (#b45309 light / #f59e0b dark — brand.css --tor-status-unstable-text),
+    // NOT statusColor('broken') (#a23b38)
+    expect(flaky.itemStyle.color).toBe('#b45309')
+    expect(flaky.itemStyle.color).not.toBe('#a23b38')
   })
 
   it('kpi formatting: ratio → percent, count → integer', () => {

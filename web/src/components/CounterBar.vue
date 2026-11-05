@@ -30,8 +30,12 @@ const parts = computed(() =>
 )
 /** inline label·count runs: only non-zero statuses, in fixed order */
 const runs = computed(() => parts.value.map((p) => ({ ...p })))
+/** the screen-reader summary mirrors the visual order — the flaky count
+ * (retries that disagreed) rides AFTER the status runs, never unlabeled */
 const summary = computed(() =>
-  SEGMENTS.map((s) => `${props.counts[s.key]} ${s.label}`).join(', ') + `, ${props.counts.total} total`,
+  SEGMENTS.map((s) => `${props.counts[s.key]} ${s.label}`).join(', ') +
+  (props.counts.flaky ? `, ${props.counts.flaky} flaky` : '') +
+  `, ${props.counts.total} total`,
 )
 </script>
 
@@ -82,7 +86,7 @@ const summary = computed(() =>
         v-if="counts.flaky"
         class="flaky"
         title="flaky (retries disagreed)"
-      >{{ counts.flaky }}</span>
+      ><span class="sr-only">flaky </span>{{ counts.flaky }}</span>
     </span>
   </div>
 </template>
@@ -174,6 +178,20 @@ const summary = computed(() =>
   margin-left: 4px;
   /* the amber unstable family (P1-4/P2) — an exact count, no tilde */
   color: var(--tor-status-unstable-text);
+}
+/* the lone amber number names itself for screen readers (after-walk N4);
+ * sighted users get the same name from the title tooltip */
+.flaky .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 /* COMPACT readout (ux-overhaul P2, runs-list density): bare status-
  * colored counts, labels ride the title tooltip — one quiet line, no

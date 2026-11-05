@@ -1046,7 +1046,7 @@ const durationText = computed(() => {
               <div class="rp-chips">
                 <span
                   v-if="counters.flaky"
-                  class="rp-chip"
+                  class="rp-chip flaky"
                   title="Cases whose retries disagreed within this testrun"
                 ><PreactIsland
                   :comp="SvgIcon"
@@ -1434,11 +1434,21 @@ const durationText = computed(() => {
                 class="rp-sortbtn"
                 :aria-expanded="sortMenuOpen"
                 aria-haspopup="menu"
-                title="Sort order for the results list"
+                :aria-label="`Sort by: ${orderLabel}`"
+                :title="`Sort by: ${orderLabel}`"
                 data-testid="report-order"
                 @click="sortMenuOpen = !sortMenuOpen"
               >
-                <span class="rp-dim">Sort by</span> {{ orderLabel }} <span class="rp-caret">▾</span>
+                <PreactIsland
+                  class="rp-sort-ico"
+                  :comp="SvgIcon"
+                  :island-props="{ id: orderKey.endsWith(':desc') ? allureIcons.lineArrowsSortLineDesc : allureIcons.lineArrowsSortLineAsc, size: 'xs' }"
+                />
+                <span class="rp-sort-text"><span class="rp-dim">Sort by</span> {{ orderLabel }}</span>
+                <span
+                  class="rp-caret"
+                  aria-hidden="true"
+                >▾</span>
               </button>
               <div
                 v-if="sortMenuOpen"
@@ -1583,7 +1593,7 @@ const durationText = computed(() => {
               v-if="resultsTotal > results.length"
               class="rp-none"
             >
-              browsing the first {{ results.length }} of {{ resultsTotal }} results —
+              browsing the first {{ results.length }} of {{ resultsTotal }} results;
               refine the search to narrow within them.
             </p>
           </div>
@@ -2049,6 +2059,16 @@ const durationText = computed(() => {
 .rp-chip b {
   color: var(--color-text-primary);
 }
+/* flaky chip: the amber unstable family (DESIGN.md law — never a status
+ * hue, never neutral gray) — same tokens as the flakiness badge in Cases */
+.rp-chip.flaky {
+  color: var(--tor-status-unstable-text);
+  background: var(--tor-status-unstable-bg-subtle);
+  border-color: var(--tor-status-unstable-border);
+}
+.rp-chip.flaky b {
+  color: var(--tor-status-unstable-text);
+}
 .rp-props {
   display: grid;
   grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
@@ -2195,6 +2215,10 @@ const durationText = computed(() => {
   padding: var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
+  /* the filter cluster is a container so the quick row can collapse the
+   * Sort-by trigger by PANE width (after-walk N2), not viewport — the
+   * pane clamps at 340px while the page stays two-column to 980px */
+  container-type: inline-size;
 }
 
 /* search bar: chips IN the bar (never loose chips outside it) */
@@ -2346,11 +2370,15 @@ const durationText = computed(() => {
   font-size: 12px;
 }
 
-/* quick filters */
+/* quick filters — NEVER wraps (after-walk N2): labels keep one line and
+ * the Sort-by trigger collapses to icon+caret (see the container query
+ * below) instead of stacking words into a 4-line row */
 .rp-quick {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 .rp-qbtn {
   display: inline-flex;
@@ -2365,6 +2393,8 @@ const durationText = computed(() => {
   font: inherit;
   font-size: var(--tor-text-xs);
   font-weight: 500;
+  white-space: nowrap;
+  flex: none;
   cursor: pointer;
 }
 .rp-qbtn:hover:not(:disabled) {
@@ -2395,6 +2425,8 @@ const durationText = computed(() => {
   color: var(--color-link-text);
   font: inherit;
   font-size: var(--tor-text-xs);
+  white-space: nowrap;
+  flex: none;
   cursor: pointer;
 }
 .rp-qclear:hover {
@@ -2446,6 +2478,7 @@ const durationText = computed(() => {
 
 .rp-trans {
   position: relative;
+  flex: none;
 }
 
 /* status counts row (awesome parity): label + FILLED count badge per
@@ -2553,6 +2586,7 @@ const durationText = computed(() => {
 .rp-sortwrap {
   position: relative;
   margin-left: auto;
+  flex: none;
 }
 .rp-sortbtn {
   display: inline-flex;
@@ -2566,7 +2600,32 @@ const durationText = computed(() => {
   color: var(--color-link-text);
   font: inherit;
   font-size: var(--tor-text-xs);
+  white-space: nowrap;
   cursor: pointer;
+}
+/* the collapsed-trigger icon: hidden at full width, shown only inside
+ * the squeezed container query below (N2) */
+.rp-sortbtn .rp-sort-ico {
+  display: none;
+}
+/* SQUEEZED PANES (after-walk N2): once the filter cluster's content
+ * box drops below ~430px the full "Sort by Run order \u25be" trigger
+ * no longer fits beside Retry/Flaky/Transition/Clear — collapse it to
+ * icon + caret (the label rides title/aria-label, the menu still lists
+ * every order) and tighten the row's rhythm so one line always holds */
+@container (width < 430px) {
+  .rp-quick {
+    gap: 4px;
+  }
+  .rp-qbtn {
+    padding-inline: 8px;
+  }
+  .rp-sortbtn .rp-sort-text {
+    display: none;
+  }
+  .rp-sortbtn .rp-sort-ico {
+    display: inline-flex;
+  }
 }
 .rp-sortbtn:hover {
   text-decoration: underline;

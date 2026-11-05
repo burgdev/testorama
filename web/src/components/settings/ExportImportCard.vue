@@ -144,8 +144,8 @@ function cancel() {
       <div class="what">
         <h3>Export / import</h3>
         <p class="hint">
-          Download this plane as one schema-versioned document, or import one back —
-          the preview shows exactly what would change before anything is written.
+          Download this plane as one schema-versioned document, or import one back.
+          The preview shows exactly what would change before anything is written.
         </p>
       </div>
       <div class="acts">
