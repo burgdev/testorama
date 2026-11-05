@@ -16,22 +16,22 @@ setup:
     @command -v pnpm >/dev/null && pnpm --version || echo "pnpm missing — web lanes need it (corepack enable)"
     @echo "TMPDIR=$TMPDIR"
 
-
 # ── dispatchers ── subcommand UX (just help shows the grouped menu).
 # Every legacy recipe name stays invocable; dispatchers are sugar.
 
 # Verify tiers: just check [fast PKG|full|committed|fmt|lint|vet|test|e2e|web|docs]
 #   no arg  = the lane gate (fmt + lint + full race suite + build; = just check)
 #   _fast    = cached tests on touched packages (inner loop, ~30-90s)
-#   full    = _ci + web + docs + committed-tree (catch-up reviews, releases)
+# full    = _ci + web + docs + committed-tree (catch-up reviews, releases)
 [group('verify')]
 check what="" *rest:
     #!/usr/bin/env bash
-    case "{{what}}" in
+    case "{{ what }}" in
         "")        exec just _ci ;;
-        fast)      exec just _fast {{rest}} ;;
+        fast)      exec just _fast {{ rest }} ;;
         full)      exec just _ci-full ;;
         committed) exec just _check-committed ;;
+        committed-full) exec just _check-committed-full ;;
         fmt)       exec just fmt ;;
         lint)      exec just lint ;;
         vet)       exec just vet ;;
@@ -39,7 +39,7 @@ check what="" *rest:
         e2e)       exec just e2e ;;
         web)       exec just _web-test ;;
         docs)      exec just _docs-build ;;
-        *) echo "usage: just check [fast PKG|full|committed|fmt|lint|vet|test|e2e|web|docs]" >&2; exit 2 ;;
+        *) echo "usage: just check [fast PKG|full|committed|committed-full|fmt|lint|vet|test|e2e|web|docs]" >&2; exit 2 ;;
     esac
 
 # Build flavors: just build [dev|release|thin] (default dev — fast, same
@@ -47,7 +47,7 @@ check what="" *rest:
 [group('build')]
 build what="":
     #!/usr/bin/env bash
-    case "{{what}}" in
+    case "{{ what }}" in
         ""|dev)     exec just _build-dev ;;
         release)    exec just _build-release ;;
         thin)       exec just _build-thin ;;
@@ -64,7 +64,7 @@ _build-dev:
 [group('web')]
 web what="" *rest:
     #!/usr/bin/env bash
-    case "{{what}}" in
+    case "{{ what }}" in
         ""|build)  exec just _web-build ;;
         install)   exec just _web-install ;;
         test)      exec just _web-test ;;
@@ -77,8 +77,8 @@ web what="" *rest:
 [group('docs')]
 docs what="" *rest:
     #!/usr/bin/env bash
-    case "{{what}}" in
-        ""|serve)   exec just _docs-serve {{rest}} ;;
+    case "{{ what }}" in
+        ""|serve)   exec just _docs-serve {{ rest }} ;;
         build)      exec just _docs-build ;;
         changelogs) exec just _docs-changelogs ;;
         schemas)    exec just _docs-schemas ;;
@@ -89,11 +89,11 @@ docs what="" *rest:
 [group('demo')]
 demo what="" runs="1" non_clean="":
     #!/usr/bin/env bash
-    case "{{what}}" in
-        ""|all)   exec just _demo-all {{runs}} {{non_clean}} ;;
+    case "{{ what }}" in
+        ""|all)   exec just _demo-all {{ runs }} {{ non_clean }} ;;
         serve)    exec just _demo-serve ;;
         tests)    exec just _demo-tests ;;
-        live)     exec just _demo-live {{runs}} {{non_clean}} ;;
+        live)     exec just _demo-live {{ runs }} {{ non_clean }} ;;
         clean)    exec just _demo-clean ;;
         stop)     exec just _demo-stop ;;
         restart)  exec just _demo-restart ;;
@@ -147,11 +147,11 @@ test:
     go test ./... -race -count=1 -timeout 20m
 
 # Focused suite — the lane inner loop:
-#   just testf 'TestE2ETus' ./cmd/testorama
+# just testf 'TestE2ETus' ./cmd/testorama
 [group('verify')]
 testf RUN PKG="./...":
     @mkdir -p "$TMPDIR"
-    go test -race -count=1 -run '{{RUN}}' -timeout 20m {{PKG}}
+    go test -race -count=1 -run '{{ RUN }}' -timeout 20m {{ PKG }}
 
 # Fast iteration gate (lane inner loop): cached tests on what you
 # touched — no -count=1 (let the cache work), no forced race (use testf
@@ -159,7 +159,7 @@ testf RUN PKG="./...":
 [group('verify')]
 _fast PKG="./...":
     @mkdir -p "$TMPDIR"
-    go test {{PKG}}
+    go test {{ PKG }}
 
 # Full gate — catch-up reviews, releases, nightly: everything + web +
 # docs + the committed-tree check.
@@ -201,23 +201,23 @@ fmt:
 # Run server locally (once implemented)
 [group('tools')]
 run *args: build
-    ./bin/testorama {{args}}
+    ./bin/testorama {{ args }}
 
 # Live watch CLI: watch a results dir and stream batches (the advanced Go
 # lane; scripts/ci-upload.sh is the zero-dependency default CI path)
 [group('tools')]
 watch *args: build
-    ./bin/testorama watch {{args}}
+    ./bin/testorama watch {{ args }}
 
 # Batch upload: zip a results dir, upload once, print counters, exit
 [group('tools')]
 upload *args: build
-    ./bin/testorama upload {{args}}
+    ./bin/testorama upload {{ args }}
 
 # Zero-dependency CI uploader (bash+curl+zip) — flags pass through
 [group('tools')]
 ci-upload *args:
-    ./scripts/ci-upload.sh {{args}}
+    ./scripts/ci-upload.sh {{ args }}
 
 # Agent/publish/CI-script integration tests only (spawn a real server)
 [group('verify')]
@@ -228,7 +228,7 @@ e2e: build
 # Build the container image
 [group('build')]
 docker tag="testorama:dev":
-    docker build -t {{tag}} .
+    docker build -t {{ tag }} .
 
 # Materialize docs/changelog/*.md pages from the per-domain changelogs/
 # (openspec: add-ci-release). Pages are generated (gitignored) and
@@ -266,7 +266,7 @@ _docs-schemas:
 # (internal) Zensical preview server — dispatcher: just docs [serve [port]|build|changelogs|schemas]
 [group('docs')]
 _docs-serve port="": _docs-changelogs _docs-schemas
-    @port="{{port}}";     if [ -z "$port" ]; then port=$(uv run python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); fi;     echo "docs: serving on http://127.0.0.1:$port";     uv run zensical serve -f docs/zensical.toml --dev-addr 127.0.0.1:$port
+    @port="{{ port }}";     if [ -z "$port" ]; then port=$(uv run python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'); fi;     echo "docs: serving on http://127.0.0.1:$port";     uv run zensical serve -f docs/zensical.toml --dev-addr 127.0.0.1:$port
 
 # Docs: strict build (CI gate, add-documentation-site)
 [group('docs')]
@@ -311,19 +311,19 @@ demo_base := "http://127.0.0.1:" + demo_port
 _demo-serve:
     @mkdir -p .demo
     @if [ -f .demo/serve.pid ] && kill -0 $(cat .demo/serve.pid) 2>/dev/null; then \
-        echo "demo: server already running (pid $(cat .demo/serve.pid)) at {{demo_base}}"; \
+        echo "demo: server already running (pid $(cat .demo/serve.pid)) at {{ demo_base }}"; \
         exit 0; \
     fi
     @go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" \
         -o .demo/testorama ./cmd/testorama
-    @echo "demo: starting server at {{demo_base}} — auth=none (loopback only), sqlite+fs under .demo/, log .demo/serve.log"
-    @(TESTORAMA_ADDR=${DEMO_ADDR:-127.0.0.1:{{demo_port}}} \
+    @echo "demo: starting server at {{ demo_base }} — auth=none (loopback only), sqlite+fs under .demo/, log .demo/serve.log"
+    @(TESTORAMA_ADDR=${DEMO_ADDR:-127.0.0.1:{{ demo_port }}} \
         TESTORAMA_DB=sqlite://.demo/testorama.db \
         TESTORAMA_STORAGE=fs://.demo/data \
         TESTORAMA_AUTH=none \
         ./.demo/testorama serve >> .demo/serve.log 2>&1 & echo $! > .demo/serve.pid)
     @for i in $(seq 1 60); do \
-        curl -sf {{demo_base}}/healthz >/dev/null 2>&1 && { echo "demo: server ready ({{demo_base}}/healthz)"; exit 0; }; \
+        curl -sf {{ demo_base }}/healthz >/dev/null 2>&1 && { echo "demo: server ready ({{ demo_base }}/healthz)"; exit 0; }; \
         sleep 0.25; \
     done; \
     echo "demo: server did not become ready — check .demo/serve.log" >&2; exit 1
@@ -344,7 +344,7 @@ _demo-tests:
 _demo-live runs="1" non_clean="": _demo-serve
     #!/usr/bin/env bash
     set -euo pipefail
-    NONCLEAN="{{non_clean}}"
+    NONCLEAN="{{ non_clean }}"
     if [ -f .demo/agent.pid ] && kill -0 $(cat .demo/agent.pid) 2>/dev/null; then
         echo "demo: stopping stale watcher (pid $(cat .demo/agent.pid)) from a previous run"
         kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
@@ -353,25 +353,25 @@ _demo-live runs="1" non_clean="": _demo-serve
     echo "demo: fresh results dir + deps"
     rm -rf examples/python/.allure-results && mkdir -p examples/python/.allure-results
     (cd examples/python && uv sync)
-    curl -sN --max-time 300 {{demo_base}}/api/v1/events > .demo/sse.log 2>&1 & echo $! > .demo/sse.pid
+    curl -sN --max-time 300 {{ demo_base }}/api/v1/events > .demo/sse.log 2>&1 & echo $! > .demo/sse.pid
     # Default: the dir is wiped before EACH pytest run — one cycle = one clean
     # run of its own. non-clean (Allure parity, the dir is the launch): never
     # wipe between cycles AND all cycles share ONE testrun ref — the
     # accumulated attempts land as retries of that single run, exactly like
     # allure's Retries tab on an uncleaned results dir.
     SHARED_REF="${DEMO_TESTRUN_REF:-demo-$(date +%Y%m%d%H%M%S)}"
-    for cycle in $(seq 1 {{runs}}); do
+    for cycle in $(seq 1 {{ runs }}); do
         if [ -z "$NONCLEAN" ]; then
             rm -rf examples/python/.allure-results && mkdir -p examples/python/.allure-results
-            echo "demo: cycle $cycle/{{runs}} — clean dir, own testrun ref + watcher"
+            echo "demo: cycle $cycle/{{ runs }} — clean dir, own testrun ref + watcher"
             echo "$SHARED_REF-$cycle" > .demo/testrun-ref
             TITLE="Python demo suite #$cycle"
         else
-            echo "demo: cycle $cycle/{{runs}} — non-clean (dir keeps accumulating), ONE shared run"
+            echo "demo: cycle $cycle/{{ runs }} — non-clean (dir keeps accumulating), ONE shared run"
             echo "$SHARED_REF" > .demo/testrun-ref
             TITLE="Python demo suite (non-clean, one run)"
         fi
-        ./.demo/testorama watch --api-url {{demo_base}} --project demo \
+        ./.demo/testorama watch --api-url {{ demo_base }} --project demo \
             --testrun-ref $(cat .demo/testrun-ref) --title "$TITLE" \
             --results-dir examples/python/.allure-results > .demo/agent.log 2>&1 \
             & echo $! > .demo/agent.pid
@@ -381,11 +381,11 @@ _demo-live runs="1" non_clean="": _demo-serve
         kill -TERM $(cat .demo/agent.pid) 2>/dev/null || true
         for i in $(seq 1 120); do kill -0 $(cat .demo/agent.pid) 2>/dev/null || break; sleep 0.25; done
         LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2)
-        state=$(curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID) || state=""
+        state=$(curl -sf {{ demo_base }}/api/v1/projects/demo/testruns/$LID) || state=""
         if [ -n "$state" ]; then
             echo "demo: cycle $cycle test run $LID → $(echo "$state" | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(d["lifecycle"], d.get("verdict",""))')"
         fi
-        echo "demo: report viewer → {{demo_base}}/testruns/$LID/report/"
+        echo "demo: report viewer → {{ demo_base }}/testruns/$LID/report/"
     done
 
 # Full tour: live run + SSE evidence + counter check + viewer URL.
@@ -397,9 +397,9 @@ _demo-live runs="1" non_clean="": _demo-serve
 # parenthesized dependencies — pass the arg positionally via subprocess.
 [group('demo')]
 _demo-all runs="1" non_clean="":
-    @just _demo-live {{runs}} {{non_clean}}
+    @just _demo-live {{ runs }} {{ non_clean }}
     @LID=$(grep -o 'testrunId=[^ ]*' .demo/agent.log | head -1 | cut -d= -f2); \
-        curl -sf {{demo_base}}/api/v1/projects/demo/testruns/$LID \
+        curl -sf {{ demo_base }}/api/v1/projects/demo/testruns/$LID \
         | uv run --project examples/python python -c 'import json,sys; d=json.load(sys.stdin)["data"]; c=d["counters"]; print("demo: counters  passed=%d failed=%d broken=%d skipped=%d flaky=%d total=%d (verdict: %s)" % (c["passed"],c["failed"],c["broken"],c["skipped"],c["flaky"],c["total"],d.get("verdict","?")))'
     @kill $(cat .demo/sse.pid) 2>/dev/null || true
     @echo "demo: SSE sample (first frames, .demo/sse.log):"; head -6 .demo/sse.log 2>/dev/null || echo "  (no frames captured — see docs/how-to/demo.md > troubleshooting)"
@@ -415,13 +415,13 @@ _demo-stop:
     pid=""; [ -f .demo/serve.pid ] && pid=$(cat .demo/serve.pid)
     if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
     sleep 0.3
-    holder=$(ss -tlnp 2>/dev/null | grep ':{{demo_port}} ' | grep -oP 'pid=\K[0-9]+' | head -1)
+    holder=$(ss -tlnp 2>/dev/null | grep ':{{ demo_port }} ' | grep -oP 'pid=\K[0-9]+' | head -1)
     if [ -n "$holder" ]; then
         if tr '\0' ' ' < "/proc/$holder/cmdline" 2>/dev/null | grep -q '.demo/testorama'; then
             kill "$holder" 2>/dev/null || true; sleep 0.3
-            echo "demo: stopped stale server (pid $holder held port {{demo_port}}; pidfile was stale)"
+            echo "demo: stopped stale server (pid $holder held port {{ demo_port }}; pidfile was stale)"
         else
-            echo "demo: port {{demo_port}} is held by pid $holder — NOT our demo process; leaving it alone" >&2
+            echo "demo: port {{ demo_port }} is held by pid $holder — NOT our demo process; leaving it alone" >&2
             exit 1
         fi
     elif [ -n "$pid" ]; then
@@ -479,7 +479,7 @@ _demo-clean:
 #      push triggers .github/workflows/release.yml. Stable cuts get the
 #      full flow (binaries + GitHub Release + ghcr vX.Y.Z/X.Y/latest +
 #      docs); prereleases get run-artifact binaries + the ghcr <tag>
-#      image ONLY — no GitHub Release object, no promotion, no docs.
+# image ONLY — no GitHub Release object, no promotion, no docs.
 [group('release')]
 release *args:
     #!/usr/bin/env bash
@@ -494,7 +494,7 @@ release *args:
     mkdir -p "$TMPDIR"
 
     read -r -a argv <<'JUST_ARGS'
-    {{replace(args, "\n", " ")}}
+    {{ replace(args, "\n", " ") }}
     JUST_ARGS
     set -- "${argv[@]}"
 
@@ -676,13 +676,17 @@ _web-install:
 # the binary so bin/testorama serves the dashboard at /.
 [group('web')]
 _web-build:
+    bash scripts/gen-web-buildinfo.sh
     cd web && pnpm install --frozen-lockfile && pnpm run build && bash scripts/gen-embed.sh
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
     @echo "web-build: UI embedded — serve it: ./bin/testorama serve (dashboard at /)"
 
-# Web workspace gates: type-check, unit tests (vitest), lint.
+# Web workspace gates: type-check, unit tests (vitest), lint + the
+# design-token lint (every referenced var(--tor-*) defined —
+# openspec add-test-strategy layer 3).
 [group('web')]
 _web-test:
+    bash scripts/token-lint.sh
     cd web && pnpm run check && pnpm run test && pnpm run lint
 
 # Dev loop: demo server (auth=none loopback, .demo state — same one
@@ -691,8 +695,8 @@ _web-test:
 # DEMO_PORT= selects the backend port (default 8670).
 [group('web')]
 _web-dev: _demo-serve
-    @echo "web-dev: SPA on http://127.0.0.1:5173 (HMR, proxies /api to {{demo_base}})"
-    cd web && TOR_API_TARGET={{demo_base}} pnpm run dev
+    @echo "web-dev: SPA on http://127.0.0.1:5173 (HMR, proxies /api to {{ demo_base }})"
+    cd web && TOR_API_TARGET={{ demo_base }} pnpm run dev
 
 # Deterministic UI demo data: finished + live lanes through the public API
 # (idempotent; `bash web/scripts/demo-seed.sh reset` wipes .demo first —
@@ -737,13 +741,13 @@ dogfood-loop: build
     #!/usr/bin/env bash
     set -euo pipefail
     export TMPDIR="$HOME/.tmp-ci"; mkdir -p "$TMPDIR"
-    base="{{dogfood_base}}"; port="{{dogfood_port}}"
+    base="{{ dogfood_base }}"; port="{{ dogfood_port }}"
 
     echo "dogfood: 1/4 suite (TESTORAMA_DOGFOOD=1, fresh results dir)"
-    rm -rf {{dogfood_results}}
+    rm -rf {{ dogfood_results }}
     TESTORAMA_DOGFOOD=1 ALLURE_OUTPUT_PATH="$PWD/internal/dogfood" \
         go test ./internal/dogfood/... -count=1 -timeout 10m
-    echo "dogfood: $(find {{dogfood_results}} -name '*-result.json' | wc -l) result files"
+    echo "dogfood: $(find {{ dogfood_results }} -name '*-result.json' | wc -l) result files"
 
     echo "dogfood: 2/4 ephemeral serve ($base, auth=none)"
     rm -rf .dogfood && mkdir -p .dogfood
@@ -761,14 +765,14 @@ dogfood-loop: build
     echo "dogfood: 3/4 upload through the product (batch lane)"
     ref="dogfood-local-$(date +%Y%m%d%H%M%S)"
     ./bin/testorama upload --api-url "$base" --project dogfood \
-        --testrun-ref "$ref#1" --results-dir {{dogfood_results}} \
+        --testrun-ref "$ref#1" --results-dir {{ dogfood_results }} \
         --title "Testorama dogfood (local)" --format json > .dogfood/upload.json
     cat .dogfood/upload.json
 
     echo "dogfood: 4/4 REST-verify the stored testrun"
     python3 internal/dogfood/verify-upload.py --api-url "$base" \
         --project dogfood --upload-json .dogfood/upload.json \
-        --results-dir {{dogfood_results}}
+        --results-dir {{ dogfood_results }}
     id=$(python3 -c 'import json; print(json.load(open(".dogfood/upload.json"))["testrunId"])')
     echo "dogfood: report viewer → $base/testruns/$id/report/"
 
@@ -778,3 +782,121 @@ dogfood-clean:
     @if [ -f .dogfood/serve.pid ]; then kill $(cat .dogfood/serve.pid) 2>/dev/null || true; fi
     @rm -rf .dogfood
     @echo "dogfood: removed .dogfood/"
+
+### journey ### — the layered verification battery (openspec:
+# add-test-strategy). Layer 1: Playwright journeys against a REAL
+# server — the embedded dist, seeded demo data, a SCRATCH port and a
+# SCRATCH DB (never the demo's 8670, never .demo/). Layer 2: the
+# catchup battery. Layer 5: the parity-pair chore. Docs:
+# docs/how-to/verification.md.
+
+journey_port := env_var_or_default("JOURNEY_PORT", "8891")
+journey_base := "http://127.0.0.1:" + journey_port
+
+# Build + start the journey scratch server (idempotent: reuses a live
+# one), then seed: the product demo data (web/scripts/demo-seed.sh —
+# idempotent, pointed at the scratch DB) + the journey extras
+# (seed-journey.sh: echarts attachment + grouping labels + the hide
+# target). Mirrors the demo recipe's shape (version ldflags, healthz
+# wait, auth=none loopback) but owns .journey/ state — the demo's
+# pidfile/port must never be shared with the gate.
+[group('verify')]
+_journey-serve:
+    @mkdir -p .journey
+    @if [ -f .journey/serve.pid ] && kill -0 $(cat .journey/serve.pid) 2>/dev/null; then \
+        echo "journey: server already running (pid $(cat .journey/serve.pid)) at {{ journey_base }}"; \
+    else \
+        go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" \
+            -o .journey/testorama ./cmd/testorama; \
+        echo "journey: starting scratch server at {{ journey_base }} — auth=none (loopback only), sqlite+fs under .journey/, log .journey/serve.log"; \
+        (TESTORAMA_ADDR=127.0.0.1:{{ journey_port }} \
+        TESTORAMA_DB=sqlite://.journey/testorama.db \
+        TESTORAMA_STORAGE=fs://.journey/data \
+        TESTORAMA_AUTH=none \
+        TESTORAMA_RATE_READ=6000 \
+        TESTORAMA_IP_RATE_PER_MIN=-1 \
+        ./.journey/testorama serve >> .journey/serve.log 2>&1 & echo $! > .journey/serve.pid); \
+    fi
+    @for i in $(seq 1 60); do \
+        curl -sf {{ journey_base }}/healthz >/dev/null 2>&1 && { echo "journey: server ready ({{ journey_base }}/healthz)"; exit 0; }; \
+        sleep 0.25; \
+    done; \
+    echo "journey: server did not become ready — check .journey/serve.log" >&2; exit 1
+    @DEMO_BASE={{ journey_base }} DEMO_DB=.journey/testorama.db bash web/scripts/demo-seed.sh
+    @bash web/tests/journey/seed-journey.sh {{ journey_base }}
+
+# The journey suite (layer 1, hard gate): ~15 user journeys against the
+# seeded scratch server, zero-failed-fetches asserted on every page.
+# Playwright deps live in web/package.json (@playwright/test);
+# browsers: `cd web && pnpm exec playwright install chromium` once.
+[group('verify')]
+journey: _journey-serve
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd web && pnpm install --frozen-lockfile
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts
+
+# Stop the journey server (keeps .journey/ data — `just journey-clean`
+# wipes it; a fresh seed happens on the next `just journey`).
+[group('verify')]
+_journey-stop:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pid=""
+    if [ -f .journey/serve.pid ]; then pid=$(cat .journey/serve.pid); fi
+    if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
+    sleep 0.3
+    holder=$(ss -tlnp 2>/dev/null | grep ':{{ journey_port }} ' | grep -oP 'pid=\K[0-9]+' | head -1 || true)
+    if [ -n "$holder" ]; then
+        if tr '\0' ' ' < "/proc/$holder/cmdline" 2>/dev/null | grep -q '.journey/testorama'; then
+            kill "$holder" 2>/dev/null || true; sleep 0.3
+            echo "journey: stopped stale server (pid $holder held port {{ journey_port }})"
+        else
+            echo "journey: port {{ journey_port }} is held by pid $holder — NOT our journey server; leaving it alone" >&2
+            exit 1
+        fi
+    else
+        echo "journey: stopped server (pid ${pid:-none}) — data kept (.journey/)"
+    fi
+    rm -f .journey/serve.pid
+
+[group('verify')]
+journey-clean: _journey-stop
+    @rm -rf .journey
+    @echo "journey: removed .journey/"
+
+# The catchup battery (layer 2, standing commit gate): the FULL suite
+# against a clean `git archive` of HEAD — never the working tree (lanes
+# share it), never targeted-only. Runs build + vet + lint + the full
+# race suite + the web gates + the token lint. Docs (uv/zensical) stay
+# in `just check full`'s tier: a cold archive tree resolves the docs
+# toolchain from the network, which is not commit-gate material.
+# NOTE: the web gates need node_modules in the archive — pnpm install
+# runs there (cached store, no lockfile mutation).
+[group('verify')]
+_check-committed-full:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    d="$(mktemp -d "$TMPDIR/commitfull.XXXXXX")"
+    trap 'rm -rf "$d"' EXIT
+    git archive HEAD | tar -x -C "$d"
+    (
+      cd "$d"
+      go build ./...
+      go vet ./internal/... ./cmd/...
+      command -v golangci-lint >/dev/null && golangci-lint run ./... || true
+      go test ./... -race -count=1 -timeout 20m
+      (cd web && pnpm install --frozen-lockfile && pnpm run check && pnpm run test && pnpm run lint)
+      bash scripts/token-lint.sh
+    )
+    echo "committed tree OK (catchup battery: build + vet + lint + race suite + web + token lint)"
+
+# Parity screenshot pairs (layer 5, the board-keeper chore): capture
+# ours + the vendored awesome report on the SAME run, light + dark, per
+# canonical view — into .parity/pairs/<stamp>/. After any demo rebuild
+# (just demo rebuild), run this and diff the pairs (allure-parity
+# skill). NOT a gate: the chore produces the evidence for review.
+[group('parity')]
+parity-capture: _journey-serve
+    cd web && TOR_JOURNEY_BASE={{ journey_base }} node tests/journey/parity-capture.mjs

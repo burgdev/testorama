@@ -37,6 +37,7 @@ nav = [
   { "How-to guides" = [
     { "Overview" = "how-to/index.md" },
     { "Run the demo suite" = "how-to/demo.md" },
+    { "Verify like the battery does (journeys, catchup, tokens, badge, parity)" = "how-to/verification.md" },
     { "Test Testorama with itself (dogfood)" = "how-to/dogfood.md" },
     { "Collect metric history" = "how-to/metrics.md" },
     { "Build custom dashboards" = "how-to/dashboards.md" },

@@ -15,9 +15,15 @@
 import { computed } from 'vue'
 import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
 
-const short = computed(() => (BUILD_TS ? `${BUILD_SHA} · ${BUILD_TS.slice(11, 16)} UTC` : BUILD_SHA))
+/* widen the generated literals (string, not '' / 'dev'): the committed
+ * buildInfo default is the falsy literal '' and the truthy branch would
+ * narrow to never — the generator stamps arbitrary strings at build time */
+const buildSha: string = BUILD_SHA
+const buildTs: string = BUILD_TS
+
+const short = computed(() => (buildTs ? `${buildSha} · ${buildTs.slice(11, 16)} UTC` : buildSha))
 const full = computed(() =>
-  BUILD_TS ? `${BUILD_SHA} built ${BUILD_TS.replace('T', ' ').replace('Z', ' UTC')}` : 'dev build (no build stamp)',
+  buildTs ? `${buildSha} built ${buildTs.replace('T', ' ').replace('Z', ' UTC')}` : 'dev build (no build stamp)',
 )
 </script>
 

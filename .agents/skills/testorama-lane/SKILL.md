@@ -24,14 +24,22 @@ description: Protocol for working a Testorama lane as an implementer or fixer ag
   message instead of silent edits. `go.mod` / `web/package.json`: one
   owner at a time, named in the dispatch brief.
 - Do NOT commit, push, or touch git state. The orchestrator commits
-  with pathspecs after verification, then runs `just check committed`.
+  with pathspecs after verification, then runs `just check committed`
+  (build+vet) AND the catchup battery `just check committed-full`
+  (full race suite + web gates + token lint on a clean git archive of
+  HEAD — openspec add-test-strategy layer 2) before the commit counts
+  as done.
 
 ## Verify gates (all, before handoff)
 
 1. Focused suites for every package you touched (`just testf`).
 2. `just build` and `just lint` clean.
 3. Full lane: `just check` (fmt + lint + full race suite + build).
-4. List EVERY file you created or modified in the final message — the
+4. Journey suite green when UI reachability is touched:
+   `just journey` (Playwright against a seeded scratch server — port
+   8891, .journey/ state, never the demo's 8670; zero-failed-fetches
+   asserted on every page — openspec add-test-strategy layer 1).
+5. List EVERY file you created or modified in the final message — the
    orchestrator commits by pathspec; an unlisted file is an unshipped
    file (this has broken committed main twice).
 

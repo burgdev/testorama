@@ -35,6 +35,10 @@ examples/python/.pytest_cache/
 examples/python/.ruff_cache/
 /.demo/
 
+# journey suite scratch state (just journey — add-test-strategy)
+/.journey/
+web/tests/journey/.artifacts/
+
 # editors/os
 .idea/
 .vscode/

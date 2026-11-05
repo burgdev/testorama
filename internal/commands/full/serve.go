@@ -143,7 +143,19 @@ func Serve(args []string) error {
 		DiskCapRatio:       eff.DiskCapRatio,
 	})
 
-	srv := server.NewWithOptions(eff, d, st, svc, checker, server.Options{Manager: mgr})
+	// Pre-auth per-IP cap override for busy LOCAL clients (the journey
+	// suite's Playwright runner, NAT'd CI fleets): TESTORAMA_IP_RATE_PER_MIN
+	// — 0/unset = the auth package's default (120/min), negative = off.
+	// Env-only on purpose: a dev/test knob (auth.IPRatePerMin), never a
+	// deployed knob — production sizing goes through the config file.
+	ipRate, err := ipRatePerMinFromEnv()
+	if err != nil {
+		return err
+	}
+	srv := server.NewWithOptions(eff, d, st, svc, checker, server.Options{
+		Manager:      mgr,
+		IPRatePerMin: ipRate,
+	})
 
 	// Self plane (spec 11): the OTel SDK boots only when TESTORAMA_OTEL
 	// points at a collector — off by default, no connection attempted.
@@ -396,6 +408,22 @@ func listenerPort(ln net.Listener) string {
 		return strconv.Itoa(tcp.Port)
 	}
 	return ""
+}
+
+// ipRatePerMinFromEnv parses TESTORAMA_IP_RATE_PER_MIN: unset/"" → 0 (the
+// auth package's default pre-auth per-IP cap), negative → limiter off
+// (busy local test clients), any other integer → that cap. A non-integer
+// fails LOUD at boot — a typo must never silently mean "default".
+func ipRatePerMinFromEnv() (int, error) {
+	v := os.Getenv("TESTORAMA_IP_RATE_PER_MIN")
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil {
+		return 0, fmt.Errorf("TESTORAMA_IP_RATE_PER_MIN must be an integer (0 = default cap, negative = off), got %q", v)
+	}
+	return n, nil
 }
 
 // listenerURL renders the bound listener address as the URL to open.
