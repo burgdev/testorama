@@ -340,8 +340,12 @@ const importMaxRefLen = 200
 // availability, project, body shape (secret-scan + strict decode), URL
 // shape (absolute http(s), no user info), named credential, attachment
 // gate, and the cheap destination pre-check. On failure the response is
-// already written and ok is false.
-func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (project string, body remoteImportBody,
+// already written and ok is false. lateBinding marks the project-scoped
+// identity lane, whose project gate is auto-create aware (see
+// requireProjectAutoCreate) — the run-scoped lane keeps the plain
+// requireProject (an import targets an existing run, so the project
+// must exist too).
+func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request, lateBinding bool) (project string, body remoteImportBody,
 	view config.Imports, creds map[string]config.ImportCredential, gate int64, maxFiles int, u *url.URL, ok bool) {
 	if s.imports == nil || s.jobs == nil {
 		s.writeJSON(w, http.StatusServiceUnavailable, &ingest.APIError{
@@ -351,7 +355,13 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (pro
 		return "", body, view, creds, 0, 0, nil, false
 	}
 	project = r.PathValue("project")
-	if aerr := s.requireProject(r, project); aerr != nil {
+	var aerr *ingest.APIError
+	if lateBinding {
+		aerr = s.requireProjectAutoCreate(r, project)
+	} else {
+		aerr = s.requireProject(r, project)
+	}
+	if aerr != nil {
 		s.writeErr(w, aerr)
 		return "", body, view, creds, 0, 0, nil, false
 	}
@@ -469,12 +479,38 @@ func (s *Server) acceptRemoteImport(w http.ResponseWriter, r *http.Request) (pro
 	return project, body, view, creds, gate, maxFiles, u, true
 }
 
+// requireProjectAutoCreate is the project-scoped identity lane's project
+// gate (openspec add-project-create, the URL-import 404 seam): the
+// identity-tier design promises resolve-or-create provisioning — the
+// enqueue must carry the SAME auto-create awareness /uploads has. With
+// auto-create ON an unknown project passes (the job's first ingest batch
+// provisions the row, exactly like a batch upload); OFF keeps the honest
+// 404 with the explicit-create guidance (POST /api/v1/projects exists
+// precisely for CI-locked installs).
+func (s *Server) requireProjectAutoCreate(r *http.Request, project string) *ingest.APIError {
+	var one int
+	err := s.db.Read.QueryRowContext(r.Context(),
+		s.db.Rebind(`SELECT 1 FROM projects WHERE id = ?`), project).Scan(&one)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return &ingest.APIError{Status: 500, Code: "internal", Message: "project lookup failed"}
+	}
+	if s.svc != nil && s.svc.AutoCreateProjects() {
+		return nil // resolve-or-create: the first batch lands the row
+	}
+	return &ingest.APIError{Status: 404, Code: "project-not-found",
+		Message:  "project " + project + " does not exist",
+		Guidance: "create it first (POST /api/v1/projects {\"name\": …}) or enable TESTORAMA_AUTO_CREATE_PROJECTS"}
+}
+
 // handleRemoteImport validates, resolves the target run by external ref,
 // pre-checks the destination (cheap guard.CheckHost — no connection) and
 // enqueues the import as a jobs-registry job. Answers 202 with the job id
 // and the SSE topics the progress events ride on.
 func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
-	project, body, view, creds, gate, maxFiles, _, ok := s.acceptRemoteImport(w, r)
+	project, body, view, creds, gate, maxFiles, _, ok := s.acceptRemoteImport(w, r, false)
 	if !ok {
 		return
 	}
@@ -517,7 +553,7 @@ func (s *Server) handleRemoteImport(w http.ResponseWriter, r *http.Request) {
 // normalized URL (tier 3). The run binds LATE: the first ingest batch
 // resolves-or-creates it, so TestRunID stays empty here.
 func (s *Server) handleProjectImport(w http.ResponseWriter, r *http.Request) {
-	project, body, view, creds, gate, maxFiles, _, ok := s.acceptRemoteImport(w, r)
+	project, body, view, creds, gate, maxFiles, _, ok := s.acceptRemoteImport(w, r, true)
 	if !ok {
 		return
 	}
@@ -719,6 +755,7 @@ func (s *Server) runRemoteImport(st *importState, body remoteImportBody, view co
 			MaxTotalBytes:      view.MaxTotalBytes,
 			MaxFiles:           maxFiles,
 			MaxAttachmentBytes: gate,
+			Concurrency:        view.Concurrency,
 		}
 
 		// Preflight sizing (add-streaming-import): what the transport can
@@ -1096,7 +1133,11 @@ func (s *Server) handleRemoteImportStatus(w http.ResponseWriter, r *http.Request
 // run-scoped route's binding check 404s there.
 func (s *Server) handleProjectImportStatus(w http.ResponseWriter, r *http.Request) {
 	project := r.PathValue("project")
-	if aerr := s.requireProject(r, project); aerr != nil {
+	// The same auto-create-aware gate as the enqueue (openspec
+	// add-project-create): between enqueue and the first batch the project
+	// row may not exist yet — a status poll in that window must answer the
+	// job, not a project 404.
+	if aerr := s.requireProjectAutoCreate(r, project); aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}

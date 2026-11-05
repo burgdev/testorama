@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/config"
+	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/server"
 )
 
@@ -36,10 +37,11 @@ var upRefPattern = regexp.MustCompile(`^UP-[0-9a-f]{8}$`)
 // listing sources are loopback httptest servers).
 func allowPrivateCfg(cfg *config.Config) { cfg.Imports.AllowPrivateHosts = true }
 
-// createIdentityProject bootstraps the project row directly (the
-// ingest layer would auto-create it with the first batch, but the
-// enqueue route's requireProject check runs BEFORE any job — and these
-// tests deliberately create no run up front).
+// createIdentityProject bootstraps the project row directly. The seam
+// fix (openspec add-project-create) made the enqueue auto-create aware,
+// so this bootstrap is no longer REQUIRED — but these tests pin ref
+// resolution on a known-present project, never the seam (the seam has
+// its own tests below).
 func createIdentityProject(t *testing.T, e *env, project string) {
 	t.Helper()
 	if _, err := e.dbh.Write.Exec(
@@ -484,8 +486,9 @@ func TestRemoteImportIdentityStatusBinding(t *testing.T) {
 
 	// A DIFFERENT EXISTING project: the anti-oracle envelope (identical
 	// to an unknown job id — a wrong project learns nothing beyond
-	// "not here"). An unknown project answers requireProject's own 404
-	// (project-not-found) — the pre-job guard, same as every route.
+	// "not here"). An unknown project passes the auto-create-aware gate
+	// and lands on the same import-job-unknown envelope (no job could
+	// exist for it).
 	createIdentityProject(t, e, "other")
 	resp, err := c.client.Get(c.base + "/api/v1/projects/other/remote-import/" + jobID)
 	if err != nil {
@@ -555,18 +558,20 @@ func TestRemoteImportIdentityScope(t *testing.T) {
 	_, ingestKey := e.createKey(`{"name":"ci","scopes":["results:write"],"projects":["imp"]}`)
 	_, importKey := e.createKey(`{"name":"ci-imports","scopes":["imports:write"],"projects":["imp"]}`)
 
-	body := `{"url":"http://example.test/r"}`
+	body := `{"url":"http://127.0.0.1:9/r"}` // IP literal: the post-gate refusal is deterministic (no DNS)
 	hdr := map[string]string{"Content-Type": "application/json"}
 	status, _, _ := e.call(http.MethodPost, "/api/v1/projects/imp/remote-import",
 		ingestKey, strings.NewReader(body), hdr)
 	if status != 403 {
 		t.Fatalf("results:write key = %d, want 403", status)
 	}
-	// imports:write passes the middleware and fails at the project
-	// lookup (404 project-not-found) — the scope gate is what's tested.
+	// imports:write passes the middleware AND the auto-create-aware
+	// project gate (unknown project, auto-create ON — the enqueue lane's
+	// seam) and fails at the deterministic destination pre-check (400
+	// ssrf-refused: loopback is private) — the scope gate is what's tested.
 	status, _, parsed := e.call(http.MethodPost, "/api/v1/projects/imp/remote-import",
 		importKey, strings.NewReader(body), hdr)
-	if status != 404 || errCode(t, parsed) != "project-not-found" {
+	if status != 400 || errCode(t, parsed) != "ssrf-refused:private-ip" {
 		t.Fatalf("imports:write key = %d: %v", status, parsed)
 	}
 	status, _, _ = e.call(http.MethodGet, "/api/v1/projects/imp/remote-import/some-id",
@@ -669,4 +674,87 @@ func importProgressPhaseCount(t *testing.T, e *env, phase string) int {
 		t.Fatal(rerr)
 	}
 	return n
+}
+
+// TestRemoteImportIdentityAutoCreateSeam pins the URL-import 404 seam fix
+// (openspec add-project-create, task 1.3 — the user-reproduced bug): with
+// auto-create ON (the default), enqueueing an import for a BRAND-NEW
+// project name answers 202 — the enqueue carries the same auto-create
+// awareness /uploads has, and the job's first ingest batch provisions the
+// project row. Before the fix the enqueue 404'd before any job ran while
+// a --results-dir upload to the same name succeeded.
+func TestRemoteImportIdentityAutoCreateSeam(t *testing.T) {
+	e, c := streamingEnv(t, allowPrivateCfg)
+	// NO createIdentityProject — the whole point: the project is unknown.
+	dir := t.TempDir()
+	genIdentityResultsDir(t, dir, "seam-%04d-result.json", 3, "")
+	src, _ := listingSource(t, dir)
+
+	jobID, _ := enqueueProjectImport(t, c, "brand-new", `{"url":"`+src.URL+`/"}`)
+	final := projectImportStatus(t, c, "brand-new", jobID, "done", 20*time.Second)
+
+	// The project row landed (provisioned by the first batch, not by the
+	// enqueue) and the run finished under the assigned UP- ref.
+	var one int
+	if err := e.dbh.Read.QueryRow(`SELECT 1 FROM projects WHERE id = 'brand-new'`).Scan(&one); err != nil {
+		t.Fatalf("project row never landed: %v", err)
+	}
+	if ref, _ := final["ref"].(string); !upRefPattern.MatchString(ref) {
+		t.Fatalf("assigned ref = %q, want UP-<8hex>", ref)
+	}
+	assertRunLifecycle(t, e, "brand-new", final["testrunId"].(string), "finished", "implicit-batch")
+
+	// The same enqueue WITHOUT auto-create 404s (below) — and a status
+	// poll in the pre-batch window must answer the job, not a project
+	// 404: the job above is already done, but the same route serves it.
+	again := projectImportStatusOK(t, c, "brand-new", jobID)
+	if s, _ := again["status"].(string); s != "done" {
+		t.Fatalf("status after done = %v, want done", again)
+	}
+}
+
+// projectImportStatusOK is projectImportStatus's single-poll variant: one
+// GET, failing on anything but 200 (the seam's status-window assert).
+func projectImportStatusOK(t *testing.T, c importClient, project, jobID string) map[string]any {
+	t.Helper()
+	resp, err := c.client.Get(c.base + "/api/v1/projects/" + project + "/remote-import/" + jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var parsed map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&parsed)
+	if resp.StatusCode != 200 {
+		t.Fatalf("project import status = %d: %v", resp.StatusCode, parsed)
+	}
+	data, _ := parsed["data"].(map[string]any)
+	return data
+}
+
+// TestRemoteImportIdentityAutoCreateOffRefuses pins the other half of the
+// seam: with auto-create OFF (CI-locked installs), the enqueue keeps the
+// honest 404 project-not-found — with the explicit-create guidance naming
+// the new door (POST /api/v1/projects).
+func TestRemoteImportIdentityAutoCreateOffRefuses(t *testing.T) {
+	e := newEnv(t, func(cfg *config.Config, o *ingest.Options) {
+		cfg.AutoCreateProjects = false
+		o.AutoCreateProjects = false
+	})
+	c := importClient{t: t, base: e.ts.URL, client: e.client}
+
+	status, parsed := c.post("/api/v1/projects/locked-down/remote-import", `{"url":"http://127.0.0.1:9/r"}`)
+	if status != http.StatusNotFound || errCode(t, parsed) != "project-not-found" {
+		t.Fatalf("enqueue with auto-create off = %d: %v", status, parsed)
+	}
+	if g, _ := parsed["guidance"].(string); !strings.Contains(g, "POST /api/v1/projects") {
+		t.Fatalf("404 guidance must name the explicit-create door: %v", parsed)
+	}
+	// And no job state was minted for the refused project.
+	var n int
+	if err := e.dbh.Read.QueryRow(`SELECT COUNT(1) FROM jobs WHERE name LIKE 'remote-import:%'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("refused enqueue left %d job rows", n)
+	}
 }

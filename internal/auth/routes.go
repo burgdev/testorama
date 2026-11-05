@@ -87,6 +87,7 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("results")),
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "tree")),                    // grouped results tree (add-ui-refactor)
 		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("results", "{result}", "attachments")), // result attachment listing (add-ui-complete)
+		spSegs(http.MethodGet, Scope{"results", "read"}, KindProject, testRun("compare")),                            // run-pairing compare (add-report-v3 C3)
 		spSegs(http.MethodPost, Scope{"results", "write"}, KindProject, testRun("finish")),                           // agent finishes its CI testRun
 		spSegs(http.MethodPost, Scope{"testruns", "write"}, KindProject, testRun("close")),                           // management: finished → closed
 		spSegs(http.MethodDelete, Scope{"testruns", "write"}, KindProject, testRun("storage")),
@@ -429,6 +430,13 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodDelete, Scope{"virtual-projects", "write"}, KindGlobal, "api", "v1", "admin", "virtual-projects", pID),
 
 		sp(http.MethodGet, Scope{"projects", "read"}, KindProjectList, "api", "v1", "projects"),
+		// Explicit project creation (openspec add-project-create): the
+		// admin plane's no-project lane — projects:write is admin-bundled
+		// (a viewer wildcard never unlocks it; a project-scoped wildcard
+		// never opens it — the KindGlobal gate), so only the admin token,
+		// global-admin users, unrestricted keys or a deliberate
+		// projects:write grant reach it.
+		sp(http.MethodPost, Scope{"projects", "write"}, KindGlobal, "api", "v1", "projects"),
 		sp(http.MethodGet, Scope{"uploads", "read"}, KindUploadStatus, "api", "v1", "uploads", pID),
 		sp(http.MethodGet, Scope{"exports", "read"}, KindCapability, "api", "v1", "exports", pID),
 		sp(http.MethodGet, Scope{"exports", "read"}, KindCapability, "api", "v1", "exports", pID, "download"),

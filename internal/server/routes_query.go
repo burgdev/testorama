@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,8 +12,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/query"
 )
@@ -28,6 +31,9 @@ func (s *Server) routesQuery(m *http.ServeMux) {
 		s.q.Standing = s.standingResolver()
 	}
 	m.HandleFunc("GET /api/v1/projects", s.handleProjectsList)
+	// Explicit create (openspec add-project-create): the admin-scoped
+	// door next to the listing — projects:write in the auth route table.
+	m.HandleFunc("POST /api/v1/projects", s.handleProjectCreate)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns", s.handleTestRunsList)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}", s.handleTestRunDetail)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results", s.handleTestRunResults)
@@ -175,6 +181,142 @@ func etagMatch(candidate, etag string) bool {
 }
 
 // --- projects -------------------------------------------------------------------
+
+// projectCreateBody is the POST /api/v1/projects shape (openspec
+// add-project-create): the name is the human label AND the id source —
+// the id derives through the CLI's slug grammar (lowercase letters,
+// digits, dashes), so an explicitly created project is addressable by
+// exactly the shape a `testo` run would auto-create for the same name.
+type projectCreateBody struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+// projectNameMax / projectDescriptionMax bound the body (mirrors the
+// space-name grammar: short, single-line, human).
+const (
+	projectNameMax        = 128
+	projectDescriptionMax = 1024
+)
+
+// slugifyProjectID derives the project id from a name: lowercase, every
+// character outside [a-z0-9-] becomes a dash (the discovery CLI's
+// Slugify grammar), leading/trailing dashes trimmed. A name without a
+// single letter or digit slugs to "" — the caller refuses that 400.
+func slugifyProjectID(name string) string {
+	var b strings.Builder
+	b.Grow(len(name))
+	for _, r := range strings.ToLower(name) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// handleProjectCreate is the explicit-create lane (openspec
+// add-project-create): with auto-create off there was NO way to create a
+// project — this is the admin-scoped door (projects:write, enforced in
+// the auth route table; the KindGlobal gate keeps project-scoped
+// wildcards out). 409 on a taken name or derived id; audited
+// (project.create); emits the same project.created outbox event the
+// auto-create path emits so SSE subscribers see both lanes alike.
+func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
+	var body projectCreateBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" || len(name) > projectNameMax {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-name",
+			Message: fmt.Sprintf("name must be 1-%d characters", projectNameMax)})
+		return
+	}
+	if strings.ContainsAny(name, "\x00\r\n") {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-name",
+			Message: "name must not contain control characters"})
+		return
+	}
+	description := strings.TrimSpace(body.Description)
+	if len(description) > projectDescriptionMax {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-description",
+			Message: fmt.Sprintf("description must be at most %d characters", projectDescriptionMax)})
+		return
+	}
+	id := slugifyProjectID(name)
+	if id == "" {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-name",
+			Message:  "the name must contain at least one letter or digit",
+			Guidance: "project ids are lowercase letters, digits and dashes — the name derives the id"})
+		return
+	}
+	// Defense in depth for the virtual-view namespace: a derived slug can
+	// never contain "_" so this is unreachable today, but an explicit id
+	// field would reopen it silently (query.VirtualIDPrefix).
+	if strings.HasPrefix(id, query.VirtualIDPrefix) {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-name",
+			Message: "ids starting with " + query.VirtualIDPrefix + " are reserved for virtual projects"})
+		return
+	}
+	// Collision: the derived id OR the exact name (either means "this
+	// project already exists" — the id is the identity, a duplicate name
+	// would be two rows answering one label in every picker).
+	var existing string
+	err := s.db.Read.QueryRowContext(r.Context(), s.db.Rebind(
+		`SELECT id FROM projects WHERE id = ? OR name = ?`), id, name).Scan(&existing)
+	if err == nil {
+		kind := "name"
+		if existing == id {
+			kind = "id"
+		}
+		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "project-name-taken",
+			Message:  fmt.Sprintf("a project already exists with %s %q", kind, name),
+			Guidance: "project names and ids are unique — pick another name, or upload results to the existing project"})
+		return
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		s.writeErr(w, err)
+		return
+	}
+	createdAt := time.Now().UnixMilli()
+	if _, ierr := s.db.Write.ExecContext(r.Context(), s.db.Rebind(
+		`INSERT INTO projects (id, name, description, created_at) VALUES (?, ?, ?, ?)`),
+		id, name, description, createdAt); ierr != nil {
+		// A concurrent create won the row between check and insert (the
+		// projects table has no name UNIQUE index — the id PK is the race
+		// surface): the same honest 409, never a 500.
+		if snapshotUniqueViolation(ierr) { // cross-engine helper (routes_remoteimport.go)
+			s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "project-name-taken",
+				Message: "a project with that name or id already exists"})
+			return
+		}
+		s.writeErr(w, ierr)
+		return
+	}
+	// Event parity with the auto-create path (ingest's commitBatch):
+	// project.created lands in the outbox with the CREATING principal as
+	// actor — SSE subscribers learn an explicit create exactly like a
+	// first-upload create.
+	e := events.New(events.ProjectCreated, id, "", map[string]any{"project": id, "actor": actorOf(r)})
+	if raw, merr := json.Marshal(e.Payload); merr == nil {
+		_, _ = s.db.Write.ExecContext(r.Context(), s.db.Rebind(
+			`INSERT INTO event_outbox (id, event_type, project_id, testrun_id, actor, payload, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`),
+			e.ID, e.Type, e.ProjectID, e.TestRunID, e.Actor, raw, e.CreatedAt)
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "project.create", Target: "project:" + id,
+		After:    map[string]any{"id": id, "name": name, "description": description},
+		SourceIP: s.clientIP(r),
+	})
+	s.writeJSON(w, http.StatusCreated, map[string]any{"data": query.ProjectItem{
+		ID: id, Name: name, Description: description, CreatedAt: createdAt,
+	}})
+}
 
 func (s *Server) handleProjectsList(w http.ResponseWriter, r *http.Request) {
 	items, aerr := s.q.Projects(r.Context(), r.URL.Query().Get("q"))

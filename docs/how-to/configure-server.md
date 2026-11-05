@@ -237,10 +237,29 @@ $ TESTORAMA_AUTO_CREATE_PROJECTS=false ./bin/testorama serve
 ```
 
 Uploads (and test run creates) for unknown projects then fail with `404
-project-not-found`. Note there is no explicit create-project endpoint in
-this change — projects come into existence only via implicit creation, so
-this flag is for installs where every project is bootstrapped with the flag
-on (or directly in the DB), then locked down.
+project-not-found`. Projects come into existence explicitly instead:
+
+```console
+$ curl -X POST -H 'Authorization: Bearer <admin key>' \
+    -H 'Content-Type: application/json' \
+    -d '{"name": "Payments API", "description": "the money lane"}' \
+    http://127.0.0.1:8080/api/v1/projects
+```
+
+The create needs the `projects:write` scope (the admin token, a
+global-admin user, an unrestricted key, or a key issued that explicit
+scope — a viewer key or a project-scoped wildcard is refused). The
+name derives the project id (`Payments API` → `payments-api`), a taken
+name or id answers `409 project-name-taken`, and the creation lands in
+the audit log (`project.create`). The web UI offers the same door:
+**New project** on the projects landing (visible only to principals
+that may use it) creates and opens the project.
+
+URL imports follow the flag the same way uploads do: with auto-create
+on, importing a URL into a not-yet-seen project name provisions the
+project on the first imported batch; with the flag off, the enqueue
+refuses with `404 project-not-found` until the project is created
+explicitly.
 
 ## Check the running configuration
 

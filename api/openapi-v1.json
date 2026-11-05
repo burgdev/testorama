@@ -767,6 +767,143 @@
         },
         "type": "object"
       },
+      "CompareDelta": {
+        "description": "Transition counts over the WHOLE pairing (not just the page)",
+        "properties": {
+          "added": {
+            "description": "case only in current",
+            "format": "int64",
+            "type": "integer"
+          },
+          "contentChanged": {
+            "description": "status-stable or non-fail status swap with a body change",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fixed": {
+            "description": "failing → not failing",
+            "format": "int64",
+            "type": "integer"
+          },
+          "newlyFailing": {
+            "description": "not failing → failing",
+            "format": "int64",
+            "type": "integer"
+          },
+          "removed": {
+            "description": "case only in base",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stillFailing": {
+            "description": "failing → failing",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unchanged": {
+            "description": "same status, same body",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ComparePair": {
+        "description": "One paired case across base and current",
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/CompareSide"
+          },
+          "caseId": {
+            "description": "case id",
+            "type": "string"
+          },
+          "changed": {
+            "description": "false only for unchanged pairs",
+            "type": "boolean"
+          },
+          "current": {
+            "$ref": "#/components/schemas/CompareSide"
+          },
+          "stableKey": {
+            "description": "case stable key (identity across testRuns)",
+            "type": "string"
+          },
+          "transition": {
+            "description": "newly-failing | fixed | still-failing | content-changed | unchanged | added | removed",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CompareResult": {
+        "description": "The run-pairing compare envelope",
+        "properties": {
+          "base": {
+            "description": "the base run that was paired",
+            "properties": {
+              "id": {
+                "description": "base testRun id",
+                "type": "string"
+              },
+              "policy": {
+                "description": "branch | baseline | all — the history policy that picked the default base (default resolution only)",
+                "type": "string"
+              },
+              "resolved": {
+                "description": "explicit (?base=) | default (history policy)",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "current": {
+            "description": "",
+            "properties": {
+              "id": {
+                "description": "current testRun id",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ComparePair"
+            },
+            "type": "array"
+          },
+          "delta": {
+            "$ref": "#/components/schemas/CompareDelta"
+          },
+          "links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
+      "CompareSide": {
+        "description": "One side of a pair: the case's FINAL attempt in that run (rid = that result's id; retries/matrix siblings dedupe onto it)",
+        "properties": {
+          "duration": {
+            "description": "ms",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rid": {
+            "description": "result id",
+            "type": "string"
+          },
+          "status": {
+            "description": "passed | failed | broken | skipped | unknown",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ConfigStatus": {
         "description": "",
         "properties": {
@@ -3685,6 +3822,52 @@
               },
               "url": {
                 "description": "tracker new-issue URL with prefilled query",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ProjectCreate": {
+        "description": "Explicit project-creation body (the name derives the id: lowercase letters, digits, dashes)",
+        "properties": {
+          "description": {
+            "description": "optional, at most 1024 chars",
+            "type": "string"
+          },
+          "name": {
+            "description": "human label, 1-128 chars; also the id source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "ProjectCreated": {
+        "description": "The created project (the list shape, zero runs)",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "createdAt": {
+                "description": "unix ms",
+                "format": "int64",
+                "type": "integer"
+              },
+              "description": {
+                "description": "",
+                "type": "string"
+              },
+              "id": {
+                "description": "",
+                "type": "string"
+              },
+              "name": {
+                "description": "",
                 "type": "string"
               }
             },
@@ -11928,6 +12111,44 @@
         "tags": [
           "query"
         ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Create a project explicitly (name derives the id slug; 409 when the name/id is taken)",
+        "tags": [
+          "projects"
+        ]
       }
     },
     "/api/v1/projects/{project}/config/vars": {
@@ -18442,6 +18663,96 @@
         "summary": "Close a finished testRun (further uploads quarantine with 409)",
         "tags": [
           "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/compare": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "base testRun id (default: the previous finished run under the run's history policy — branch|baseline|all, same policy as the report trend)",
+            "in": "query",
+            "name": "base",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "keyset cursor from links.next",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page size (default 50, max 1000)",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "hidden — the maintainer view pairs hidden runs/results too",
+            "in": "query",
+            "name": "show",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; delta counts cover the whole pairing",
+        "tags": [
+          "query"
         ]
       }
     },

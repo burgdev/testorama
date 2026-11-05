@@ -130,6 +130,13 @@ func NewService(d *db.DB, st storage.Storage, opt Options) *Service {
 		metricx: mh.NewExtractor(d, nil)}
 }
 
+// AutoCreateProjects reports the service-wide first-sight provisioning
+// flag (TESTORAMA_AUTO_CREATE_PROJECTS): the ONLY authoritative answer —
+// transport surfaces (the remote-import enqueue's project gate) must ask
+// here, never re-read the boot config, so a future hot-reload of the flag
+// stays single-sourced.
+func (s *Service) AutoCreateProjects() bool { return s.opt.AutoCreateProjects }
+
 // AttachMetrics wires the observability plane (spec 11) after
 // construction: the server owns the metrics instance (one registry shared
 // across storage, ingest and the testRun gauges) and hands it down here.

@@ -121,6 +121,10 @@ func apiRoutes() []apiRoute {
 
 		{Method: "GET", Path: "/api/v1/projects", Summary: "List projects", Tags: query, RespRef: "ProjectList",
 			Query: []apiParam{{"q", "name substring filter"}}},
+		// Explicit create (openspec add-project-create): the admin-scoped
+		// door when auto-create is off (projects:write — admin-bundled).
+		{Method: "POST", Path: "/api/v1/projects", Summary: "Create a project explicitly (name derives the id slug; 409 when the name/id is taken)",
+			Tags: []string{"projects"}, BodyRef: "ProjectCreate", RespRef: "ProjectCreated", Status: 201},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns", Summary: "List testRuns (RSQL filter, keyset cursor, group_by, CSV export)",
 			Tags: query, RespRef: "TestRunList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size (default 50)"}, {"offset", "offset page (keyset via after preferred)"},
@@ -152,6 +156,15 @@ func apiRoutes() []apiRoute {
 				{"filter", "RSQL filter applied before grouping"}, {"limit", "max children per node (default 200, max 1000)"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments", Summary: "One result's attachments: name/mime/size/hash + missed (pruned blob) + the viewer URL the bytes stream from",
 			Tags: []string{"reports"}, RespRef: "AttachmentList"},
+		// Run-pairing compare (openspec add-report-v3, specs/compare): the
+		// C3 API. This is the versioned query-plane surface — unrelated to
+		// the report viewer mount's own 'compare' data-file segment.
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/compare", Summary: "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; delta counts cover the whole pairing",
+			Tags: query, RespRef: "CompareResult",
+			Query: []apiParam{{"base", "base testRun id (default: the previous finished run under the run's history policy — branch|baseline|all, same policy as the report trend)"},
+				{"cursor", "keyset cursor from links.next"},
+				{"limit", "page size (default 50, max 1000)"},
+				{"show", "hidden — the maintainer view pairs hidden runs/results too"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases", Summary: "List case summaries (stable identity across testRuns)",
 			Tags: query, RespRef: "CaseList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
@@ -1030,6 +1043,13 @@ func buildSchemas() map[string]any {
 		"ProjectList": obj("", map[string]any{
 			"data": arr(obj("", map[string]any{"id": str(""), "name": str(""), "description": str("")})),
 		}),
+		"ProjectCreate": obj("Explicit project-creation body (the name derives the id: lowercase letters, digits, dashes)", map[string]any{
+			"name":        str("human label, 1-128 chars; also the id source"),
+			"description": str("optional, at most 1024 chars"),
+		}, "name"),
+		"ProjectCreated": obj("The created project (the list shape, zero runs)", map[string]any{
+			"data": obj("", map[string]any{"id": str(""), "name": str(""), "description": str(""), "createdAt": num("unix ms")}),
+		}),
 		"PageInfo": obj("", map[string]any{
 			"limit": num(""), "offset": num(""), "total": num(""),
 		}),
@@ -1063,6 +1083,31 @@ func buildSchemas() map[string]any {
 			"node": str("echoed expansion path (\"\" = root)"), "nodeName": str("last group value of the expanded node"),
 			"children": arr(ref("TreeNode")), "truncated": boo("children capped at limit — more exist"),
 			"totalChildren": num("children at this node, pre-cap"), "results": num("results under this node (post-filter)"),
+		}),
+		// Run-pairing compare (openspec add-report-v3, specs/compare).
+		"CompareSide": obj("One side of a pair: the case's FINAL attempt in that run (rid = that result's id; retries/matrix siblings dedupe onto it)", map[string]any{
+			"rid": str("result id"), "status": str("passed | failed | broken | skipped | unknown"), "duration": num("ms"),
+		}),
+		"ComparePair": obj("One paired case across base and current", map[string]any{
+			"caseId": str("case id"), "stableKey": str("case stable key (identity across testRuns)"),
+			"base": ref("CompareSide"), "current": ref("CompareSide"),
+			"transition": str("newly-failing | fixed | still-failing | content-changed | unchanged | added | removed"),
+			"changed":    boo("false only for unchanged pairs"),
+		}),
+		"CompareDelta": obj("Transition counts over the WHOLE pairing (not just the page)", map[string]any{
+			"newlyFailing": num("not failing → failing"), "fixed": num("failing → not failing"),
+			"stillFailing": num("failing → failing"), "contentChanged": num("status-stable or non-fail status swap with a body change"),
+			"unchanged": num("same status, same body"), "added": num("case only in current"), "removed": num("case only in base"),
+		}),
+		"CompareResult": obj("The run-pairing compare envelope", map[string]any{
+			"data": arr(ref("ComparePair")), "page": ref("PageInfo"), "links": ref("Links"),
+			"delta": ref("CompareDelta"),
+			"base": obj("the base run that was paired", map[string]any{
+				"id":       str("base testRun id"),
+				"resolved": str("explicit (?base=) | default (history policy)"),
+				"policy":   str("branch | baseline | all — the history policy that picked the default base (default resolution only)"),
+			}),
+			"current": obj("", map[string]any{"id": str("current testRun id")}),
 		}),
 		"AttachmentItem": obj("One result attachment", map[string]any{
 			"name": str("original file name"), "mime": str("declared content type"), "size": num("bytes"),
