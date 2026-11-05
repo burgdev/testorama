@@ -451,7 +451,7 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"users"}, BodyRef: "UserCreate", RespRef: "UserRecord", Status: 201},
 		{Method: "GET", Path: "/api/v1/admin/users", Summary: "List users (no password hashes anywhere on the surface)",
 			Tags: []string{"users"}, RespRef: "UserList"},
-		{Method: "GET", Path: "/api/v1/admin/users/{id}", Summary: "One user with their groups and direct per-project roles",
+		{Method: "GET", Path: "/api/v1/admin/users/{id}", Summary: "One user with their groups, direct per-project roles and direct space grants",
 			Tags: []string{"users"}, RespRef: "UserDetail"},
 		{Method: "PUT", Path: "/api/v1/admin/users/{id}", Summary: "Update a user (partial; password = admin reset that revokes every session of the user; disabling revokes too)",
 			Tags: []string{"users"}, BodyRef: "UserUpdate", RespRef: "UserRecord"},
@@ -494,6 +494,37 @@ func apiRoutes() []apiRoute {
 			Tags: []string{"projects"}, RespRef: "VirtualProjectView"},
 		{Method: "DELETE", Path: "/api/v1/admin/virtual-projects/{id}", Summary: "Delete a virtual project (member rows cascade; the real projects are untouched)",
 			Tags: []string{"projects"}, NoBody: true, Status: 204},
+
+		// spaces (add-spaces): single-level project containers — admin-plane
+		// CRUD + membership + the space-grant role lanes + the space KV plane
+		{Method: "POST", Path: "/api/v1/admin/spaces", Summary: "Create a space (single-level container: navigation grouping, one-grant-covers-many roles, a middle settings plane)",
+			Tags: []string{"users"}, BodyRef: "SpaceCreate", RespRef: "SpaceRecord", Status: 201},
+		{Method: "GET", Path: "/api/v1/admin/spaces", Summary: "List spaces (member-project counts; position, name order)",
+			Tags: []string{"users"}, RespRef: "SpaceList"},
+		{Method: "GET", Path: "/api/v1/admin/spaces/{id}", Summary: "One space with member projects and every space-grant assignment",
+			Tags: []string{"users"}, RespRef: "SpaceDetail"},
+		{Method: "PUT", Path: "/api/v1/admin/spaces/{id}", Summary: "Update a space (partial: name, description, position)",
+			Tags: []string{"users"}, BodyRef: "SpaceUpdate", RespRef: "SpaceRecord"},
+		{Method: "DELETE", Path: "/api/v1/admin/spaces/{id}", Summary: "Delete a space (member projects become ungrouped — FK SET NULL; grants cascade; nothing else changes)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "POST", Path: "/api/v1/admin/spaces/{id}/projects/{project}", Summary: "Assign a project to a space (one hop: replaces any previous membership; audited)",
+			Tags: []string{"users"}, Status: 200},
+		{Method: "DELETE", Path: "/api/v1/admin/spaces/{id}/projects/{project}", Summary: "Unassign a project from this space (the project becomes ungrouped; audited)",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/admin/spaces/{id}/settings", Summary: "Space-plane settings KV (the middle plane: user > project > space > global)",
+			Tags: settags, RespRef: "SettingEntryList"},
+		{Method: "PUT", Path: "/api/v1/admin/spaces/{id}/settings", Summary: "Merge space settings keys (fills the gap for member projects without their own value)",
+			Tags: settags, BodyRef: "SettingsSet", RespRef: "SettingEntryList"},
+		{Method: "DELETE", Path: "/api/v1/admin/spaces/{id}/settings/{key}", Summary: "Delete one space settings key",
+			Tags: settags, NoBody: true, Status: 204},
+		{Method: "PUT", Path: "/api/v1/admin/users/{id}/space-roles/{space}", Summary: "Set the user's DIRECT role on a space (fills every member project without an explicit grant; explicit project roles always win)",
+			Tags: []string{"users"}, BodyRef: "RoleAssign", Status: 200},
+		{Method: "DELETE", Path: "/api/v1/admin/users/{id}/space-roles/{space}", Summary: "Clear the user's direct grant on a space",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
+		{Method: "PUT", Path: "/api/v1/admin/groups/{id}/space-roles/{space}", Summary: "Set the group's role on a space (one grant covers every member project without explicit grants)",
+			Tags: []string{"users"}, BodyRef: "RoleAssign", Status: 200},
+		{Method: "DELETE", Path: "/api/v1/admin/groups/{id}/space-roles/{space}", Summary: "Clear the group's grant on a space",
+			Tags: []string{"users"}, NoBody: true, Status: 204},
 
 		// metric history (add-metric-history): registry, series, settings,
 		// chart preferences
@@ -1809,6 +1840,12 @@ func buildSchemas() map[string]any {
 		"UserList": obj("User list", map[string]any{"data": arr(ref("UserRecord"))}),
 		"UserDetail": obj("One user with groups and direct assignments", map[string]any{
 			"user": ref("UserRecord"), "groups": arr(ref("GroupRecord")), "roles": arr(ref("RoleEntry")),
+			"space_roles": arr(obj("the user's direct space grant (kind=space: principal_id names the SPACE)", map[string]any{
+				"kind":            str("space"),
+				"principal_id":    str("the granted space id"),
+				"role":            str("viewer | editor | maintainer | admin | service"),
+				"standing_filter": str("optional RSQL visibility predicate for the space's member projects"),
+			})),
 		}),
 		"GroupCreate": obj("Create a group", map[string]any{
 			"name": str("1-128 chars, unique"), "description": str(""),
@@ -1821,6 +1858,28 @@ func buildSchemas() map[string]any {
 		}),
 		"GroupList":   obj("Group list with member counts", map[string]any{"data": arr(ref("GroupRecord"))}),
 		"GroupDetail": obj("One group with members and assignments", map[string]any{"data": ref("GroupRecord")}),
+		"SpaceCreate": obj("Create a space", map[string]any{
+			"name":        str("1-128 chars, unique"),
+			"description": str(""),
+			"position":    num("display order in pickers (0..100000, default 0)"),
+		}, "name"),
+		"SpaceUpdate": obj("Partial space update", map[string]any{
+			"name": str(""), "description": str(""), "position": num(""),
+		}),
+		"SpaceRecord": obj("A space (detail rows add members + grants)", map[string]any{
+			"id": str("space id"), "name": str(""), "description": str(""),
+			"position": num("display order"), "created_at": num("epoch ms"),
+			"project_count": num("member projects (list rows)"),
+			"members":       arr(obj("one member project", map[string]any{"project_id": str(""), "name": str("")})),
+			"roles": arr(obj("one space-grant assignment", map[string]any{
+				"kind":            str("group | user"),
+				"principal_id":    str("the group or user id"),
+				"role":            str("viewer | editor | maintainer | admin | service"),
+				"standing_filter": str("optional RSQL visibility predicate for the granted projects"),
+			})),
+		}),
+		"SpaceList":   obj("Space list with member counts", map[string]any{"data": arr(ref("SpaceRecord"))}),
+		"SpaceDetail": obj("One space with members and grants", map[string]any{"data": ref("SpaceRecord")}),
 		"RoleAssign": obj("Per-project role assignment", map[string]any{
 			"role":            str("viewer | editor | maintainer | admin | service"),
 			"standing_filter": str("optional RSQL predicate — what the assignee SEES in this project (group predicates OR, user predicate ANDs on top)"),

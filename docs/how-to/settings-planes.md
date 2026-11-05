@@ -1,17 +1,22 @@
-# Settings planes: project, user, global
+# Settings planes: project, user, space, global
 
-Testorama stores settings on three planes. This page covers the API
+Testorama stores settings on four planes. This page covers the API
 surface (the web Settings page builds on it):
 
 | Plane | Scope | Where | Who |
 | --- | --- | --- | --- |
 | **project** | one project | `/api/v1/projects/{project}/settings…` | readers via `read:*`, editors via `project-settings:write` |
+| **space** | one space's member projects | `/api/v1/admin/spaces/{id}/settings` | admin only (`spaces:read` / `spaces:write`) |
 | **user** | one principal (you) | `/api/v1/me/prefs` | any authenticated key — its own row only |
 | **global** | the server | `/api/v1/settings` + `/api/v1/config/vars` | admin only |
 
-Overlapping keys (`theme`, `density`, `default_group_by`,
-`table_columns`, `default_project`) resolve **user > project > global >
-built-in default**. The effective read states the source of every value:
+The **space** plane (single-level project containers, `add-spaces`) is
+the middle plane: a space groups projects for navigation, bulk role
+grants and shared settings defaults. Overlapping keys (`theme`,
+`density`, `default_group_by`, `table_columns`, `default_project`)
+resolve **user > project > space > global > built-in default** — a
+space value fills exactly the gap between per-project overrides and
+deployment defaults. The effective read states the source of every value:
 
 ```sh
 curl -H "Authorization: Bearer $KEY" \
@@ -23,6 +28,30 @@ curl -H "Authorization: Bearer $KEY" \
 
 Global defaults live in the admin runtime settings under `ui.*` names
 (`PUT /api/v1/settings` with `{"name":"ui.theme","value":"dark"}`).
+
+## Spaces
+
+A space is a single-level container for projects (no nesting — a
+project belongs to at most one space; URLs stay flat):
+
+```sh
+# create + assign (both audited)
+curl -X POST -H "Authorization: Bearer $ADMIN" \
+  -d '{"name":"Payments"}' "$API/api/v1/admin/spaces"
+curl -X POST "$API/api/v1/admin/spaces/{id}/projects/payments-api"
+
+# the shared defaults for every member project
+curl -X PUT -H "Authorization: Bearer $ADMIN" \
+  -d '{"values":{"theme":"dark"}}' \
+  "$API/api/v1/admin/spaces/{id}/settings"
+```
+
+Deleting a space ungroups its projects (nothing else changes). Space
+**roles** ride the same vocabulary as project roles: a user or group
+holds one role per space, and a member project WITHOUT an explicit
+grant for that principal inherits the space grant (explicit project
+roles always win). The space surface is admin-bundled — `spaces:read`
+/ `spaces:write` scopes; the viewer wildcard `read:*` never unlocks it.
 
 ## Project properties
 
@@ -128,3 +157,7 @@ admin) carries non-secret runtime settings and global vars — secrets
 never export, and imports refuse secret-shaped names. Your own
 preferences export/import through `/api/v1/me/prefs/export` and
 `/api/v1/me/prefs/import` with the same shape.
+
+> **Note (spaces:write).** Granting space roles and assigning projects
+to spaces indirectly confers powers over those projects' access — the
+same precedent as groups:write. Spaces admin is admin-bundled.

@@ -1,0 +1,166 @@
+package query
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+)
+
+// Spaces tests (openspec add-spaces): the settings resolution's middle
+// plane and the grouped project listing.
+
+// seedSpace inserts a space row directly.
+func seedSpaceRow(t *testing.T, s *Service, id, name string, position int) {
+	t.Helper()
+	if _, err := s.db.Write.ExecContext(context.Background(),
+		`INSERT INTO spaces (id, name, description, position, created_at) VALUES (?, ?, '', ?, 1)`,
+		id, name, position); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEffectiveSettingsSpacePlane(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	// proj lives in the "Payments" space.
+	seedSpaceRow(t, s, "sp-pay", "Payments", 0)
+	if _, err := s.db.Write.ExecContext(ctx,
+		`UPDATE projects SET space_id = 'sp-pay' WHERE id = 'proj'`); err != nil {
+		t.Fatal(err)
+	}
+	if aerr := s.SetSpaceSettings(ctx, "sp-pay", "admin", map[string]json.RawMessage{
+		"theme": mustJSON(t, "dark"),
+	}); aerr != nil {
+		t.Fatalf("space set: %v", aerr)
+	}
+	// The global plane sits BELOW the space: a space value wins over it.
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO settings (name, value, secret, updated_at, updated_by) VALUES ('ui.theme', 'light', 0, 1, 'admin')`); err != nil {
+		t.Fatal(err)
+	}
+
+	eff, aerr := s.EffectiveSettings(ctx, "admin", "proj")
+	if aerr != nil {
+		t.Fatalf("effective: %v", aerr)
+	}
+	byKey := map[string]EffectiveEntry{}
+	for _, e := range eff {
+		byKey[e.Key] = e
+	}
+	if string(byKey["theme"].Value) != `"dark"` || byKey["theme"].Source != "space" {
+		t.Fatalf("theme = %s (%s), want dark (space)", byKey["theme"].Value, byKey["theme"].Source)
+	}
+
+	// The project plane beats the space; the user plane beats both.
+	if aerr := s.SetProjectSettings(ctx, "proj", "admin", map[string]json.RawMessage{
+		"theme": mustJSON(t, "light"),
+	}); aerr != nil {
+		t.Fatalf("project set: %v", aerr)
+	}
+	eff, _ = s.EffectiveSettings(ctx, "admin", "proj")
+	for _, e := range eff {
+		if e.Key == "theme" {
+			if e.Source != "project" {
+				t.Fatalf("project did not beat space: %+v", e)
+			}
+		}
+	}
+	if aerr := s.SetUserPrefs(ctx, "user:u1", map[string]json.RawMessage{
+		"theme": mustJSON(t, "system"),
+	}); aerr != nil {
+		t.Fatalf("prefs set: %v", aerr)
+	}
+	eff, _ = s.EffectiveSettings(ctx, "user:u1", "proj")
+	for _, e := range eff {
+		if e.Key == "theme" && e.Source != "user" {
+			t.Fatalf("user did not beat the stack: %+v", e)
+		}
+	}
+
+	// Deleting the space key falls through to global; deleting the
+	// project key exposes the space again.
+	if aerr := s.DeleteSpaceSetting(ctx, "sp-pay", "theme"); aerr != nil {
+		t.Fatalf("space delete: %v", aerr)
+	}
+	if aerr := s.DeleteProjectSetting(ctx, "proj", "theme"); aerr != nil {
+		t.Fatalf("project delete: %v", aerr)
+	}
+	eff, _ = s.EffectiveSettings(ctx, "admin", "proj")
+	for _, e := range eff {
+		if e.Key == "theme" && e.Source != "global" {
+			t.Fatalf("global did not catch the fall-through: %+v", e)
+		}
+	}
+
+	// An ungrouped project never sees space values (one hop only).
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO projects (id, name, created_at) VALUES ('loner', 'loner', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	eff, _ = s.EffectiveSettings(ctx, "admin", "loner")
+	for _, e := range eff {
+		if e.Key == "theme" && e.Source == "space" {
+			t.Fatal("ungrouped project resolved a space value")
+		}
+	}
+
+	// Unknown space 404s on the KV surface (honest errors).
+	if _, aerr := s.ListSpaceSettings(ctx, "ghost"); aerr == nil || aerr.Status != 404 {
+		t.Fatalf("unknown space list = %v, want 404", aerr)
+	}
+}
+
+func TestProjectsListingGroupsBySpace(t *testing.T) {
+	s := newSettingsTestService(t)
+	ctx := context.Background()
+
+	// Three spaces (position drives bucket order, then name) + loose
+	// projects; members get assigned via space_id.
+	exec := func(q string, as ...any) {
+		t.Helper()
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(q), as...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO projects (id, name, created_at) VALUES ('zeta', 'zeta', 1)`)
+	exec(`INSERT INTO projects (id, name, created_at) VALUES ('alpha', 'alpha', 1)`)
+	exec(`INSERT INTO projects (id, name, created_at) VALUES ('mid', 'mid', 1)`)
+	exec(`INSERT INTO projects (id, name, created_at) VALUES ('root-a', 'root-a', 1)`)
+	exec(`INSERT INTO projects (id, name, created_at) VALUES ('root-b', 'root-b', 1)`)
+	seedSpaceRow(t, s, "sp-late", "Zed Late", 20)
+	seedSpaceRow(t, s, "sp-early", "Alpha Early", 0)
+	exec(`UPDATE projects SET space_id = 'sp-early' WHERE id IN ('zeta', 'alpha')`)
+	exec(`UPDATE projects SET space_id = 'sp-late' WHERE id = 'mid'`)
+
+	items, aerr := s.Projects(ctx, "")
+	if aerr != nil {
+		t.Fatalf("projects: %v", aerr)
+	}
+	var order []string
+	for _, it := range items {
+		order = append(order, it.ID)
+	}
+	// Grouped first (space position order, id within), ungrouped LAST.
+	want := []string{"alpha", "zeta", "mid", "root-a", "root-b"}
+	if len(order) != len(want) {
+		t.Fatalf("order = %v, want %v", order, want)
+	}
+	for i := range want {
+		if order[i] != want[i] {
+			t.Fatalf("order = %v, want %v", order, want)
+		}
+	}
+	// Space fields ride the rows ("" for ungrouped).
+	byID := map[string]ProjectItem{}
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	if byID["alpha"].SpaceID != "sp-early" || byID["alpha"].SpaceName != "Alpha Early" {
+		t.Fatalf("space fields missing: %+v", byID["alpha"])
+	}
+	if byID["root-a"].SpaceID != "" || byID["root-a"].SpaceName != "" {
+		t.Fatalf("ungrouped project carries space fields: %+v", byID["root-a"])
+	}
+}

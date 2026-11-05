@@ -89,6 +89,7 @@ var adminResources = map[string]bool{
 	"users": true, "groups": true, // user/group management (add-user-management)
 	"notify":           true, // subscription management carries other people's addresses (add-notifications)
 	"virtual-projects": true, // instance-level view objects (add-virtual-projects) — read:* never unlocks
+	"spaces":           true, // space management (add-spaces) — admin-bundled: read:* never unlocks
 }
 
 // Grants reports whether one held scope covers the required one:

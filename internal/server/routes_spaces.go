@@ -1,0 +1,320 @@
+// Spaces API routes (openspec add-spaces): the admin plane for
+// single-level project containers — CRUD, project membership
+// (assign/unassign, audited) and the space-grant role lanes (group +
+// user, mirroring the 00019 project-role surface). The space settings KV
+// is the middle plane of the effective-settings resolution (query
+// settings.go). Scope enforcement lives in the auth middleware route
+// table (spaces:read|write, admin-bundled — read:* never unlocks).
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/ingest"
+)
+
+func (s *Server) routesSpaces(m *http.ServeMux) {
+	m.HandleFunc("POST /api/v1/admin/spaces", s.handleSpaceCreate)
+	m.HandleFunc("GET /api/v1/admin/spaces", s.handleSpaceList)
+	m.HandleFunc("GET /api/v1/admin/spaces/{id}", s.handleSpaceGet)
+	m.HandleFunc("PUT /api/v1/admin/spaces/{id}", s.handleSpaceUpdate)
+	m.HandleFunc("DELETE /api/v1/admin/spaces/{id}", s.handleSpaceDelete)
+	m.HandleFunc("POST /api/v1/admin/spaces/{id}/projects/{project}", s.handleSpaceProjectAssign)
+	m.HandleFunc("DELETE /api/v1/admin/spaces/{id}/projects/{project}", s.handleSpaceProjectUnassign)
+	m.HandleFunc("GET /api/v1/admin/spaces/{id}/settings", s.handleSpaceSettingsGet)
+	m.HandleFunc("PUT /api/v1/admin/spaces/{id}/settings", s.handleSpaceSettingsSet)
+	m.HandleFunc("DELETE /api/v1/admin/spaces/{id}/settings/{key}", s.handleSpaceSettingsDelete)
+
+	// the space-grant role lanes (group + user), mirroring the
+	// users/groups project-role mounts
+	m.HandleFunc("PUT /api/v1/admin/users/{id}/space-roles/{space}", s.handleUserSpaceRoleSet)
+	m.HandleFunc("DELETE /api/v1/admin/users/{id}/space-roles/{space}", s.handleUserSpaceRoleClear)
+	m.HandleFunc("PUT /api/v1/admin/groups/{id}/space-roles/{space}", s.handleGroupSpaceRoleSet)
+	m.HandleFunc("DELETE /api/v1/admin/groups/{id}/space-roles/{space}", s.handleGroupSpaceRoleClear)
+}
+
+type spaceBody struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Position    *int   `json:"position"`
+}
+
+func (s *Server) handleSpaceCreate(w http.ResponseWriter, r *http.Request) {
+	var body spaceBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	pos := 0
+	if body.Position != nil {
+		pos = *body.Position
+	}
+	rec, err := s.users.CreateSpace(r.Context(), body.Name, body.Description, pos)
+	if err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "space.create", Target: "space:" + rec.ID,
+		After: map[string]any{"name": rec.Name, "position": rec.Position}, SourceIP: s.clientIP(r),
+	})
+	s.writeJSON(w, http.StatusCreated, map[string]any{"data": rec})
+}
+
+func (s *Server) handleSpaceList(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.users.ListSpaces(r.Context())
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": rows})
+}
+
+func (s *Server) handleSpaceGet(w http.ResponseWriter, r *http.Request) {
+	rec, err := s.users.GetSpace(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": rec})
+}
+
+func (s *Server) handleSpaceUpdate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name        *string `json:"name"`
+		Description *string `json:"description"`
+		Position    *int    `json:"position"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	rec, err := s.users.UpdateSpace(r.Context(), r.PathValue("id"), body.Name, body.Description, body.Position)
+	if err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "space.update", Target: "space:" + rec.ID,
+		After: map[string]any{"name": rec.Name, "description": rec.Description,
+			"position": rec.Position}, SourceIP: s.clientIP(r),
+	})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": rec})
+}
+
+func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	// The pre-delete read names the members in the audit row (the FK's
+	// SET NULL ungroups them silently otherwise).
+	rec, err := s.users.GetSpace(r.Context(), id)
+	if err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	ok, err := s.users.DeleteSpace(r.Context(), id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if !ok {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "space-not-found", Message: "no such space"})
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	members := make([]string, 0, len(rec.Members))
+	for _, m := range rec.Members {
+		members = append(members, m.ProjectID)
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "space.delete", Target: "space:" + id,
+		After: map[string]any{"name": rec.Name, "ungrouped_projects": members}, SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleSpaceProjectAssign puts a project into a space (audited — the
+// assignment changes both navigation grouping and which grants reach
+// the project's viewers).
+func (s *Server) handleSpaceProjectAssign(w http.ResponseWriter, r *http.Request) {
+	spaceID, project := r.PathValue("id"), r.PathValue("project")
+	p := auth.PrincipalFromContext(r.Context())
+	if err := s.users.AssignProject(r.Context(), spaceID, project, p.Actor()); err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "space.project.assign", Target: "space:" + spaceID + ":" + project,
+		SourceIP: s.clientIP(r),
+	})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"space_id": spaceID, "project": project,
+	}})
+}
+
+// handleSpaceProjectUnassign removes a project from its space (audited;
+// the project becomes ungrouped — nothing else changes).
+func (s *Server) handleSpaceProjectUnassign(w http.ResponseWriter, r *http.Request) {
+	spaceID, project := r.PathValue("id"), r.PathValue("project")
+	p := auth.PrincipalFromContext(r.Context())
+	if err := s.users.UnassignProject(r.Context(), spaceID, project); err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "space.project.unassign", Target: "space:" + spaceID + ":" + project,
+		SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- space settings KV (the middle plane) --------------------------------------
+
+func (s *Server) handleSpaceSettingsGet(w http.ResponseWriter, r *http.Request) {
+	entries, aerr := s.q.ListSpaceSettings(r.Context(), r.PathValue("id"))
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": entries})
+}
+
+func (s *Server) handleSpaceSettingsSet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Values map[string]json.RawMessage `json:"values"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	if body.Values == nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-settings-body",
+			Message: `body needs a "values" object: {"values": {key: value, …}}`})
+		return
+	}
+	spaceID := r.PathValue("id")
+	if aerr := s.q.SetSpaceSettings(r.Context(), spaceID, settingsActor(r), body.Values); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "space.settings.set", Target: "space-settings:" + spaceID,
+		After: map[string]any{"keys": sortedJSONKeys(body.Values)}, SourceIP: s.clientIP(r),
+	})
+	entries, aerr := s.q.ListSpaceSettings(r.Context(), spaceID)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": entries})
+}
+
+func (s *Server) handleSpaceSettingsDelete(w http.ResponseWriter, r *http.Request) {
+	spaceID, key := r.PathValue("id"), r.PathValue("key")
+	if aerr := s.q.DeleteSpaceSetting(r.Context(), spaceID, key); aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: settingsActor(r), Action: "space.settings.delete",
+		Target: "space-settings:" + spaceID + ":" + key, SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- space-grant roles (group + user lanes) --------------------------------------
+
+func (s *Server) handleUserSpaceRoleSet(w http.ResponseWriter, r *http.Request) {
+	var body roleSetBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	id, spaceID := r.PathValue("id"), r.PathValue("space")
+	p := auth.PrincipalFromContext(r.Context())
+	if err := s.users.SetUserSpaceRole(r.Context(), id, spaceID, body.Role, body.StandingFilter, p.Actor()); err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "user.space_role.set", Target: "user:" + id + ":" + spaceID,
+		After:    map[string]any{"role": body.Role, "standing_filter": body.StandingFilter != ""},
+		SourceIP: s.clientIP(r),
+	})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"user_id": id, "space_id": spaceID, "role": body.Role, "standing_filter": body.StandingFilter,
+	}})
+}
+
+func (s *Server) handleUserSpaceRoleClear(w http.ResponseWriter, r *http.Request) {
+	id, spaceID := r.PathValue("id"), r.PathValue("space")
+	if err := s.users.ClearUserSpaceRole(r.Context(), id, spaceID); err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "user.space_role.clear", Target: "user:" + id + ":" + spaceID,
+		SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleGroupSpaceRoleSet(w http.ResponseWriter, r *http.Request) {
+	var body roleSetBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
+		return
+	}
+	id, spaceID := r.PathValue("id"), r.PathValue("space")
+	p := auth.PrincipalFromContext(r.Context())
+	if err := s.users.SetGroupSpaceRole(r.Context(), id, spaceID, body.Role, body.StandingFilter, p.Actor()); err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "group.space_role.set", Target: "group:" + id + ":" + spaceID,
+		After:    map[string]any{"role": body.Role, "standing_filter": body.StandingFilter != ""},
+		SourceIP: s.clientIP(r),
+	})
+	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"group_id": id, "space_id": spaceID, "role": body.Role, "standing_filter": body.StandingFilter,
+	}})
+}
+
+func (s *Server) handleGroupSpaceRoleClear(w http.ResponseWriter, r *http.Request) {
+	id, spaceID := r.PathValue("id"), r.PathValue("space")
+	if err := s.users.ClearGroupSpaceRole(r.Context(), id, spaceID); err != nil {
+		s.writeSpaceErr(w, err)
+		return
+	}
+	p := auth.PrincipalFromContext(r.Context())
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: p.Actor(), Action: "group.space_role.clear", Target: "group:" + id + ":" + spaceID,
+		SourceIP: s.clientIP(r),
+	})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- error mapping ----------------------------------------------------------------
+
+// writeSpaceErr maps space-store errors to honest status codes: 404
+// unknown (space / user / group / project), 409 duplicates, 400
+// validation. Falls back to the user-store mapper for the shared
+// principals.
+func (s *Server) writeSpaceErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, auth.ErrSpaceNotFound):
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "space-not-found",
+			Message: "no such space"})
+	case errors.Is(err, auth.ErrSpaceNameTaken):
+		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "space-name-taken",
+			Message: "that space name is already in use"})
+	default:
+		s.writeUserErr(w, err, "space")
+	}
+}

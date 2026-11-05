@@ -477,8 +477,16 @@ func (s *Server) handleUserGet(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
+	// add-spaces: the user's direct space grants ride the detail row —
+	// the one-grant-covers-many lane (space detail shows the same grants
+	// from the space's side; effective fills land in /access).
+	spaceRoles, err := s.users.ListUserSpaceRoles(r.Context(), id)
+	if err != nil {
+		s.writeErr(w, err)
+		return
+	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
-		"user": rec, "groups": groups, "roles": roles,
+		"user": rec, "groups": groups, "roles": roles, "space_roles": spaceRoles,
 	}})
 }
 

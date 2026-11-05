@@ -97,6 +97,10 @@ type ProjectAccess struct {
 	// flag) carries project-settings write — managers see everything.
 	BypassesStandingFilters bool             `json:"bypasses_standing_filters"`
 	StandingFilters         []StandingFilter `json:"standing_filters,omitempty"`
+	// ViaSpace names the space whose grant FILLED this access ("" = an
+	// explicit project grant or none). Explicit-beats-inherited: the
+	// field is set only when the project itself had no grant for the user.
+	ViaSpace string `json:"via_space,omitempty"`
 }
 
 // EffectiveAccess is the full resolution for one user.
@@ -782,9 +786,17 @@ func (s *UserStore) listRoles(ctx context.Context, q, id string) ([]ProjectRoleE
 
 // --- effective access ------------------------------------------------------------
 
+// rawAssignment is one loaded (role, standing-filter, source) row of the
+// per-project (and per-space) resolution — the shared shape of both lanes.
+type rawAssignment struct {
+	role, standing, source string
+}
+
 // EffectiveAccess resolves everything the user can do: the user row, the
-// global-admin flag, and per-project effective roles (union of group
-// roles + direct role, each expanded to its scope bundle).
+// global-admin flag, per-project effective roles (union of group roles +
+// direct role, each expanded to its scope bundle) and — add-spaces — the
+// space-grant lane: a member project WITHOUT an explicit grant for this
+// user inherits the space's grant (explicit-beats-inherited).
 func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*EffectiveAccess, error) {
 	u, err := s.GetUser(ctx, userID)
 	if err != nil {
@@ -794,10 +806,8 @@ func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*Effect
 	if u.IsAdmin {
 		return ea, nil // flag carries everything; assignments are noise
 	}
-	type rawAssignment struct {
-		role, standing, source string
-	}
 	perProject := map[string][]rawAssignment{}
+	spaceFilled := map[string]string{} // project -> the space whose grant filled it
 
 	rows, err := s.d.Read.QueryContext(ctx, s.d.Rebind(
 		`SELECT gpr.project_id, gpr.role, gpr.standing_filter, gpr.group_id
@@ -840,6 +850,31 @@ func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*Effect
 	}
 	rows.Close()
 
+	// Space-grant lane (add-spaces): one-grant-covers-many. A space's
+	// grant fills the gap in member projects WITHOUT an explicit
+	// assignment for this user — a project role always wins over the
+	// space role (explicit-beats-inherited, one hop, no chains). Space
+	// grants never widen powers beyond member projects: the membership
+	// map below keys on projects.space_id, so an unassigned project is
+	// unreachable by construction.
+	if perSpace, err := s.resolveSpaceAssignments(ctx, userID); err != nil {
+		return nil, err
+	} else if len(perSpace) > 0 {
+		members, err := s.spaceMembers(ctx, perSpace)
+		if err != nil {
+			return nil, err
+		}
+		for spaceID, grants := range perSpace {
+			for _, proj := range members[spaceID] {
+				if len(perProject[proj]) > 0 {
+					continue // the project's explicit grant wins
+				}
+				perProject[proj] = append(perProject[proj], grants...)
+				spaceFilled[proj] = spaceID
+			}
+		}
+	}
+
 	for proj, assignments := range perProject {
 		pa := &ProjectAccess{Project: proj}
 		roleSeen := map[string]bool{}
@@ -869,6 +904,7 @@ func (s *UserStore) EffectiveAccess(ctx context.Context, userID string) (*Effect
 			}
 		}
 		sort.Strings(pa.Roles)
+		pa.ViaSpace = spaceFilled[proj]
 		ea.Projects[proj] = pa
 	}
 	return ea, nil

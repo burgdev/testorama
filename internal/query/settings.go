@@ -209,6 +209,82 @@ func (s *Service) DeleteProjectSetting(ctx context.Context, project, key string)
 	return nil
 }
 
+// --- space plane (add-spaces) -----------------------------------------------------
+
+// spaceExistsRow is the shared existence check for the space KV plane
+// (404s unknown spaces — same posture as the project surface).
+func (s *Service) spaceExistsRow(ctx context.Context, spaceID string) *ingest.APIError {
+	var one int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM spaces WHERE id = ?`), spaceID).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return notFound("space", spaceID)
+	}
+	if err != nil {
+		return s.internalQ(err)
+	}
+	return nil
+}
+
+// ListSpaceSettings reads the space-plane KV (absent space 404s).
+func (s *Service) ListSpaceSettings(ctx context.Context, spaceID string) ([]SettingEntry, *ingest.APIError) {
+	if aerr := s.spaceExistsRow(ctx, spaceID); aerr != nil {
+		return nil, aerr
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT key, value, updated_at, updated_by FROM space_settings WHERE space_id = ? ORDER BY key`), spaceID)
+	if err != nil {
+		return nil, s.internalQ(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []SettingEntry{}
+	for rows.Next() {
+		var e SettingEntry
+		var raw []byte
+		if err := rows.Scan(&e.Key, &raw, &e.UpdatedAt, &e.UpdatedBy); err != nil {
+			return nil, s.internalQ(err)
+		}
+		e.Value = json.RawMessage(raw)
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.internalQ(err)
+	}
+	return out, nil
+}
+
+// SetSpaceSettings merges validated keys into the space KV (the middle
+// plane of the effective resolution — user > project > space > global).
+func (s *Service) SetSpaceSettings(ctx context.Context, spaceID, actor string,
+	values map[string]json.RawMessage) *ingest.APIError {
+	if aerr := validateKV(values); aerr != nil {
+		return aerr
+	}
+	if aerr := s.spaceExistsRow(ctx, spaceID); aerr != nil {
+		return aerr
+	}
+	return s.writeSettingsKV(ctx, "space_settings", "space_id", spaceID, actor, values)
+}
+
+// DeleteSpaceSetting removes one space KV row (404 when absent).
+func (s *Service) DeleteSpaceSetting(ctx context.Context, spaceID, key string) *ingest.APIError {
+	if aerr := validateSettingKey(key); aerr != nil {
+		return aerr
+	}
+	if aerr := s.spaceExistsRow(ctx, spaceID); aerr != nil {
+		return aerr
+	}
+	res, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
+		`DELETE FROM space_settings WHERE space_id = ? AND key = ?`), spaceID, key)
+	if err != nil {
+		return s.internalQ(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return notFound("setting", key)
+	}
+	return nil
+}
+
 // writeSettingsKV is the shared upsert loop behind both KV planes.
 func (s *Service) writeSettingsKV(ctx context.Context, table, idCol, id, actor string,
 	values map[string]json.RawMessage) *ingest.APIError {
@@ -303,9 +379,10 @@ type EffectiveEntry struct {
 }
 
 // EffectiveSettings resolves the overlapping keys for one principal in one
-// project's context: user > project > global (settings rows named
-// "ui.<key>") > built-in default. table_columns/default_project have no
-// built-in default — an unset key answers value null, source "default".
+// project's context: user > project > space (add-spaces: the project's
+// space fills the gap) > global (settings rows named "ui.<key>") >
+// built-in default. table_columns/default_project have no built-in
+// default — an unset key answers value null, source "default".
 func (s *Service) EffectiveSettings(ctx context.Context, principal, project string) ([]EffectiveEntry, *ingest.APIError) {
 	user := map[string]json.RawMessage{}
 	for _, e := range mustEntries(s.ListUserPrefs(ctx, principal)) {
@@ -321,6 +398,26 @@ func (s *Service) EffectiveSettings(ctx context.Context, principal, project stri
 	proj := map[string]json.RawMessage{}
 	for _, e := range projEntries {
 		proj[e.Key] = e.Value
+	}
+	// The space plane (add-spaces): only when the project is a member of a
+	// space — an ungrouped project skips straight to global. Space rows are
+	// read WITHOUT a space existence re-check (the FK guarantees the row).
+	space := map[string]json.RawMessage{}
+	{
+		// NULL-tolerant scan (an ungrouped project has no space) and real
+		// DB errors propagate — only ErrNoRows/NULL skip the plane (review).
+		var spaceID sql.NullString
+		switch err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT space_id FROM projects WHERE id = ?`), project).Scan(&spaceID); {
+		case err == nil && spaceID.Valid && spaceID.String != "":
+			for _, e := range mustEntries(s.ListSpaceSettings(ctx, spaceID.String)) {
+				space[e.Key] = e.Value
+			}
+		case err == nil, errors.Is(err, sql.ErrNoRows):
+			// ungrouped project or NULL space — no space plane
+		default:
+			return nil, s.internalQ(err)
+		}
 	}
 	global := map[string]json.RawMessage{}
 	{
@@ -348,6 +445,8 @@ func (s *Service) EffectiveSettings(ctx context.Context, principal, project stri
 			e.Value, e.Source = user[key], "user"
 		case proj[key] != nil:
 			e.Value, e.Source = proj[key], "project"
+		case space[key] != nil:
+			e.Value, e.Source = space[key], "space"
 		case global[key] != nil:
 			e.Value, e.Source = global[key], "global"
 		default:

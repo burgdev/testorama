@@ -375,6 +375,31 @@ func buildSpecs() []routeSpec {
 		sp(http.MethodPut, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "roles", pProject),
 		sp(http.MethodDelete, Scope{"groups", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "roles", pProject),
 
+		// Spaces (openspec add-spaces): single-level project containers —
+		// CRUD + membership on the admin plane (spaces:read|write,
+		// admin-bundled — read:* never unlocks them, scope.go
+		// adminResources). Assign/unassign move a project between the
+		// root and exactly one space; the space-role lanes mirror the
+		// 00019 project-role lanes (group + user). The space settings KV
+		// is the middle plane of the effective-settings resolution.
+		sp(http.MethodPost, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces"),
+		sp(http.MethodGet, Scope{"spaces", "read"}, KindGlobal, "api", "v1", "admin", "spaces"),
+		sp(http.MethodGet, Scope{"spaces", "read"}, KindGlobal, "api", "v1", "admin", "spaces", pID),
+		sp(http.MethodPut, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID),
+		sp(http.MethodDelete, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID),
+		sp(http.MethodPost, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "projects", pProject),
+		sp(http.MethodDelete, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "projects", pProject),
+		sp(http.MethodGet, Scope{"spaces", "read"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "settings"),
+		sp(http.MethodPut, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "settings"),
+		sp(http.MethodDelete, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "spaces", pID, "settings", "{key}"),
+		// {space} names the assigned space on the role lanes (the literal
+		// "space-roles" segment cannot collide with the project-role
+		// "roles" routes — segment count and position differ).
+		sp(http.MethodPut, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "users", pID, "space-roles", "{space}"),
+		sp(http.MethodDelete, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "users", pID, "space-roles", "{space}"),
+		sp(http.MethodPut, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "space-roles", "{space}"),
+		sp(http.MethodDelete, Scope{"spaces", "write"}, KindGlobal, "api", "v1", "admin", "groups", pID, "space-roles", "{space}"),
+
 		// virtual projects (add-virtual-projects): instance-level read-only
 		// views over member projects — admin-plane CRUD (a virtual project
 		// spans projects; only the global plane has that reach) + the
@@ -485,7 +510,7 @@ func ResolveRoute(method, path string) (Route, string, bool) {
 				switch want {
 				case pProject:
 					project = segs[i]
-				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", "{kind}", "{key}", "{member}", "{user}", "{hash}", pID, "{name}":
+				case "{testRun}", "{case}", "{fid}", "{sid}", "{result}", "{kind}", "{key}", "{member}", "{user}", "{hash}", "{space}", pID, "{name}":
 					// opaque ids — matched, not captured here
 				default:
 					if want != segs[i] {

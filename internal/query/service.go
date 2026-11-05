@@ -1635,18 +1635,30 @@ type ProjectItem struct {
 	Kind     string `json:"kind,omitempty"`
 	Members  int    `json:"members,omitempty"`
 	Position int    `json:"position,omitempty"`
+	// Space membership (add-spaces): the container this project belongs
+	// to ("" = ungrouped). The picker groups by spaceName; ungrouped
+	// projects sort last (the root bucket).
+	SpaceID   string `json:"spaceId,omitempty"`
+	SpaceName string `json:"spaceName,omitempty"`
 }
 
-// Projects lists (and substring-searches) projects.
+// Projects lists (and substring-searches) projects. Ordering groups by
+// space (position, then name — add-spaces); ungrouped projects sit at
+// the end (NULL = the root bucket). Within a bucket, project id.
 func (s *Service) Projects(ctx context.Context, q string) ([]ProjectItem, *ingest.APIError) {
-	sqlStr := `SELECT p.id, p.name, p.description, p.created_at, COUNT(l.id), COALESCE(MAX(l.created_at), 0)
-		FROM projects p LEFT JOIN testruns l ON l.project_id = p.id`
+	sqlStr := `SELECT p.id, p.name, p.description, p.created_at, COUNT(l.id), COALESCE(MAX(l.created_at), 0),
+			COALESCE(p.space_id, ''), COALESCE(sp.name, '')
+		FROM projects p
+		LEFT JOIN testruns l ON l.project_id = p.id
+		LEFT JOIN spaces sp ON sp.id = p.space_id`
 	var args []any
 	if q != "" {
 		sqlStr += " WHERE p.id LIKE ? OR p.name LIKE ?"
 		args = append(args, "%"+q+"%", "%"+q+"%")
 	}
-	sqlStr += " GROUP BY p.id ORDER BY p.id"
+	sqlStr += ` GROUP BY p.id
+		ORDER BY CASE WHEN p.space_id IS NULL THEN 1 ELSE 0 END,
+		COALESCE(sp.position, 0), COALESCE(sp.name, ''), p.id`
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(sqlStr), args...)
 	if err != nil {
 		return nil, s.internalQ(err)
@@ -1656,7 +1668,8 @@ func (s *Service) Projects(ctx context.Context, q string) ([]ProjectItem, *inges
 	for rows.Next() {
 		var it ProjectItem
 		var last int64
-		if err := rows.Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.TestRuns, &last); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &it.Description, &it.CreatedAt, &it.TestRuns, &last,
+			&it.SpaceID, &it.SpaceName); err != nil {
 			return nil, s.internalQ(err)
 		}
 		it.LastTestRun = last
