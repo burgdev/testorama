@@ -25,9 +25,14 @@ per rule 7). Includes a major compare-view investment the user calls
    not wired for labels in the detail view, or the click target).
 5. HISTORY MODE: drop the per-attempt labels; ADD a filter input using
    the SAME query/filter syntax as elsewhere; show DATES not just
-   "n times ago". PROPERTIES: define which labels show in history
-   (e.g. platform); those become QUICK FILTER CHIPS (click
-   platform=Elara → only Elara runs).
+   "n times ago". PROPERTIES/LABELS ARE USER-CHOSABLE (user round 2:
+   "I want to chose which env/properties and/or labels I see.
+   Different test runs can have different properties, but of course
+   labels as well"): a PICKER over the UNION of labels+properties
+   across the history's runs (different runs carry different keys —
+   the union, not one run's set); the chosen subset renders per
+   attempt; the chosen LABELS also become QUICK FILTER CHIPS (click
+   platform=Elara → only Elara runs); the choice persists per user.
 6. NAV CONTEXT: inside a report the breadcrumb shows it; a RUN
    DROPDOWN (like the project switcher) for quick run switching —
    showing status + history labels, with a quick filter.
