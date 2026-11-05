@@ -118,6 +118,9 @@ func (t *ttable) view(theme *Theme) string {
 		line := "  " + strings.Join(t.rows[i], "")
 		if i == t.cursor {
 			line = marker.Render("❯ ") + strings.Join(t.rows[i], "")
+			// 2.9: the cursor row's accent-tinted background — the ❯
+			// stays, the row now reads at a glance
+			line = washSpan(line, 0, lipgloss.Width(line), theme.cursorRowSeq())
 		}
 		b.WriteString(t.washed(theme, line))
 		b.WriteString("\n")

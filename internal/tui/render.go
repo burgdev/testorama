@@ -93,13 +93,18 @@ func (m *Model) boxedWFill(inner int, title, hints string, lines []string, wantI
 		}
 		return s
 	}
-	// top: ╭─ title ─────╮
-	top := "╭─ " + titleStyle.Render(fit(title, inner-6)) + " "
-	fill := inner + 2 - lipgloss.Width(top)
+	// SQUARE, CONNECTED corners (2.9): the frame's outer width is
+	// inner+4 on EVERY line — 1(│)+1(pad)+inner+1(pad)+1(│) — so each
+	// border rule totals inner+4 too (the old fill math computed
+	// inner+2: every labeled rule landed ONE cell short of the row
+	// borders — the user's detached-corner defect).
+	// top: ┌─ title ───┐
+	top := "┌─ " + titleStyle.Render(fit(title, inner-6)) + " "
+	fill := inner + 4 - lipgloss.Width(top) - 1 // -1: the closing ┐
 	if fill < 0 {
 		fill = 0
 	}
-	top += dimStyle.Render(strings.Repeat("─", fill)) + "╮"
+	top += dimStyle.Render(strings.Repeat("─", fill)) + "┐"
 	// rows: │ content │
 	rows := make([]string, 0, len(lines)+2)
 	rows = append(rows, top)
@@ -111,18 +116,18 @@ func (m *Model) boxedWFill(inner int, title, hints string, lines []string, wantI
 		}
 		rows = append(rows, dimStyle.Render("│ ")+l+strings.Repeat(" ", gap)+dimStyle.Render(" │"))
 	}
-	// bottom: ╰─ hints ───╯ (an empty hints renders a clean plain
-	// border — no "╰─  ─" gap; the old empty-hint footer artifact)
-	bot := "╰─ " + dimStyle.Render(fit(hints, inner-6)) + " "
-	fill = inner + 2 - lipgloss.Width(bot)
-	if fill < 0 {
-		fill = 0
-	}
+	// bottom: └─ hints ───┘ (an empty hints renders a clean plain
+	// border — no "└─  ─" gap; the old empty-hint footer artifact)
+	var bot string
 	if strings.TrimSpace(hints) == "" {
-		bot = dimStyle.Render("╰─") + dimStyle.Render(strings.Repeat("─", inner)) + dimStyle.Render("╯")
+		bot = dimStyle.Render("└") + dimStyle.Render(strings.Repeat("─", inner+2)) + dimStyle.Render("┘")
 	} else {
-		bot = dimStyle.Render("╰─ ") + dimStyle.Render(fit(hints, inner-6)) + " " +
-			dimStyle.Render(strings.Repeat("─", fill)) + dimStyle.Render("╯")
+		bot = "└─ " + dimStyle.Render(fit(hints, inner-6)) + " "
+		fill = inner + 4 - lipgloss.Width(bot) - 1
+		if fill < 0 {
+			fill = 0
+		}
+		bot += dimStyle.Render(strings.Repeat("─", fill)) + "┘"
 	}
 	rows = append(rows, bot)
 	return strings.Join(rows, "\n")
@@ -337,6 +342,7 @@ func (m *Model) dashPane() string {
 		if i == d.cursor {
 			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(b.Name) +
 				m.theme.dim.Render(fmt.Sprintf(" · %s · %d widgets", b.Scope, len(b.Doc.Widgets)))
+			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
 		}
 		lines = append(lines, truncateStyled(m, row, m.boxInteriorW()))
 	}
@@ -1045,6 +1051,7 @@ func (m *Model) pickerGroupBox(inner, paneH int) string {
 		row := "  " + label
 		if i == d.pickerCur {
 			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(label)
+			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
 		}
 		lines = append(lines, truncateStyled(m, row, inner))
 	}
@@ -1134,7 +1141,11 @@ func (s *treeState) render(m *Model, width, height int) []string {
 				line += m.theme.dim.Render(" …")
 			}
 		}
-		rows = append(rows, truncateStyled(nil, marker+line, width))
+		row := marker + line
+		if i == s.cursor {
+			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
+		}
+		rows = append(rows, truncateStyled(nil, row, width))
 	}
 	if s.scroll > 0 && s.scroll < len(rows) {
 		rows = rows[s.scroll:]
@@ -1264,6 +1275,7 @@ func (m *Model) settingsPane() string {
 		row := "  " + s
 		if i == st.section {
 			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(s)
+			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
 		}
 		leftLines = append(leftLines, truncateStyled(m, row, lw))
 	}
@@ -1287,6 +1299,7 @@ func (m *Model) settingsPickerBox() string {
 		row := "  " + label
 		if i == st.pickerCur {
 			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(label)
+			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
 		}
 		lines = append(lines, truncateStyled(m, row, m.boxInteriorW()))
 	}
@@ -1604,7 +1617,7 @@ func (m *Model) helpOverlay() string {
 	}
 	lines = append(lines, "", "  "+m.hint("close", "any key"))
 	boxW := minInt(m.width-8, 58)
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).
+	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).
 		BorderForeground(lipgloss.Color(m.theme.pal.Accent)).
 		Padding(0, 1).Width(boxW).
 		Render(strings.Join(lines, "\n"))

@@ -22,6 +22,22 @@ func (t *Theme) hoverWashSeq() string {
 	return "\x1b[48;2;" + itoa(r) + ";" + itoa(g) + ";" + itoa(b) + "m"
 }
 
+
+// cursorRowSeq is the cursor row's accent-tinted background (2.9): a
+// clear step above the hover column wash — the ❯ row reads at a
+// glance on every list surface (tables, trees, pickers, settings).
+func (t *Theme) cursorRowSeq() string {
+	if t.plain {
+		return "" // the plain-parity law: zero escapes
+	}
+	c := "#1D3336" // dark: the page bg lifted toward tor-teal
+	if !t.dark {
+		c = "#D8E6E8" // light: white cooled toward the accent
+	}
+	r, g, b := hexRGB(c)
+	return "\x1b[48;2;" + itoa(r) + ";" + itoa(g) + ";" + itoa(b) + "m"
+}
+
 // hexRGB parses #RRGGBB.
 func hexRGB(s string) (int, int, int) {
 	s = strings.TrimPrefix(s, "#")

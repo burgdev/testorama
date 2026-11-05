@@ -296,6 +296,9 @@ func (t *stepTree) render(m *Model, width, height, scroll int) []string {
 			line = indent + m.theme.dim.Render(n.label)
 		}
 		line = marker + line
+		if i == t.cursor {
+			line = washSpan(line, 0, lipgloss.Width(line), m.theme.cursorRowSeq())
+		}
 		rows = append(rows, truncateStyled(m, line, width))
 	}
 	// window by scroll
@@ -396,9 +399,13 @@ func truncateStyled(_ *Model, s string, w int) string {
 	if lipgloss.Width(s) <= w {
 		return s
 	}
+	// WIDTH-aware, not rune-aware (2.9): wide glyphs (📎 …) count 2
+	// cells but 1 rune — a rune-cut left rows 1-2 cells over, pushing
+	// the right border past the corner column (the detached-corner
+	// defect). Trim until the MEASURED width fits.
 	r := []rune(s)
-	if len(r) > w {
-		r = r[:w]
+	for len(r) > 0 && lipgloss.Width(string(r)) > w {
+		r = r[:len(r)-1]
 	}
 	return string(r)
 }

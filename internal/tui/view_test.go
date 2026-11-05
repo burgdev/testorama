@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 func TestViewListShowsVerdictsAndSplit(t *testing.T) {
@@ -516,5 +517,135 @@ func TestSplitPrevNextResult(t *testing.T) {
 	m = update(m, key("n"))
 	if m.detail.table.cursor != before {
 		t.Fatal("with a search active, n is the tree jump — the cursor must not walk")
+	}
+}
+
+// --- 2.9: square connected corners + width-honest truncation + the tint ---
+
+// TestBoxCornersSquareAndConnected — every border line of every box is
+// exactly inner+4 wide, with square corner glyphs at the extreme cells
+// (the user's detached-corner defect: labeled rules were one short).
+func TestBoxCornersSquareAndConnected(t *testing.T) {
+	m := loadedModel(t)
+	m = update(m, tea.WindowSizeMsg{Width: 100, Height: 24})
+	v := m.View()
+	boxLines := 0
+	for _, l := range strings.Split(v, "\n") {
+		if !strings.HasPrefix(l, "┌") && !strings.HasPrefix(l, "└") && !strings.HasPrefix(l, "│") {
+			continue
+		}
+		boxLines++
+		w := lipgloss.Width(l)
+		switch {
+		case strings.HasPrefix(l, "┌"):
+			if !strings.HasSuffix(l, "┐") {
+				t.Errorf("top rule does not close with ┐: %q", l)
+			}
+		case strings.HasPrefix(l, "└"):
+			if !strings.HasSuffix(l, "┘") {
+				t.Errorf("bottom rule does not close with ┘: %q", l)
+			}
+		case strings.HasPrefix(l, "│"):
+			if !strings.HasSuffix(l, "│") {
+				t.Errorf("row does not close with │: %q", l)
+			}
+		}
+		// every box line on the screen shares ONE width (the frame is a
+		// rectangle — a 1-cell mismatch is the detached corner)
+		if boxLines > 1 && w != lastBoxWidth {
+			t.Errorf("box line width drift: %d vs %d (%q)", w, lastBoxWidth, l)
+		}
+		lastBoxWidth = w
+	}
+	if boxLines < 3 {
+		t.Fatalf("no box rendered: %d lines", boxLines)
+	}
+	// no rounded glyphs anywhere (the kinked-corner defect)
+	for _, l := range strings.Split(v, "\n") {
+		if strings.ContainsAny(l, "╭╮╰╯") {
+			t.Errorf("rounded corner glyph survived: %q", l)
+		}
+	}
+}
+
+var lastBoxWidth int
+
+// TestBoxLabelledBordersAlign — the labeled (title/hints) rules match
+// the rows' width exactly, at several label lengths.
+func TestBoxLabelledBordersAlign(t *testing.T) {
+	m := loadedModel(t)
+	for _, title := range []string{"x", "a-much-longer-frame-title-that-eats-space", ""} {
+		for _, hints := range []string{"", "h", "a long hint string that also eats space"} {
+			box := m.boxed(title, hints, []string{"row one", "row two"})
+			lines := strings.Split(box, "\n")
+			w := lipgloss.Width(lines[0])
+			for i, l := range lines {
+				if got := lipgloss.Width(l); got != w {
+					t.Errorf("title=%q hints=%q: line %d width %d != %d", title, hints, i, got, w)
+				}
+			}
+		}
+	}
+}
+
+// TestTruncateStyledWidthAware — wide glyphs (📎) count two cells; the
+// cut must land on MEASURED width (the pushed-out border defect).
+func TestTruncateStyledWidthAware(t *testing.T) {
+	cases := []string{
+		"📎 attachment-row-text",
+		"plain ascii row",
+		"📎📎📎",
+	}
+	for _, s := range cases {
+		for w := 2; w < 16; w++ {
+			got := truncateStyled(nil, s, w)
+			if gw := lipgloss.Width(got); gw > w {
+				t.Errorf("truncate(%q,%d) width %d: %q", s, w, gw, got)
+			}
+		}
+	}
+}
+
+// TestCursorRowTint — the ❯ row carries the accent-tinted background
+// (the user's red-rectangle ask); other rows don't; the plain theme
+// stays escape-free (the parity law).
+func TestCursorRowTint(t *testing.T) {
+	m := loadedModel(t)
+	// the test env has no TTY → plain theme; force the styled mode the
+	// law is about (the plain-parity case is asserted below)
+	m.theme.plain = false
+	seq := m.theme.cursorRowSeq()
+	if seq == "" {
+		t.Fatal("the styled theme must produce a tint sequence")
+	}
+	m.table.setCursor(1)
+	v := m.table.view(m.theme)
+	cursorRow, otherRow := -1, -1
+	for i, r := range strings.Split(v, "\n") {
+		if strings.Contains(r, "❯") {
+			cursorRow = i
+		} else if len(r) > 4 && otherRow == -1 && !strings.Contains(r, "testrun") && !strings.HasPrefix(r, "──") {
+			otherRow = i
+		}
+	}
+	if cursorRow < 0 || otherRow < 0 {
+		t.Fatalf("no cursor/plain row pair: %d %d\n%s", cursorRow, otherRow, v)
+	}
+	rows := strings.Split(v, "\n")
+	if !strings.Contains(rows[cursorRow], seq) {
+		t.Errorf("the cursor row must carry the tint:\n%q", rows[cursorRow])
+	}
+	if strings.Contains(rows[otherRow], seq) {
+		t.Errorf("a non-cursor row must not carry the tint:\n%q", rows[otherRow])
+	}
+	if !strings.Contains(rows[cursorRow], "❯") {
+		t.Error("the ❯ marker must stay")
+	}
+	// plain theme: zero escapes anywhere (the parity law — the tint is
+	// an escape, so plain mode must not carry it)
+	if m2 := loadedModel(t); m2.theme.plain {
+		if got := m2.table.view(m2.theme); strings.Contains(got, "\x1b[") {
+			t.Error("the plain theme must stay escape-free")
+		}
 	}
 }
