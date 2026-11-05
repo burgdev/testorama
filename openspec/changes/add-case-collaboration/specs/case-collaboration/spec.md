@@ -64,7 +64,11 @@ the case to the empty state. Membership writes SHALL require the
 collaboration write scope (editor and above); reads ride the viewer
 wildcard. Every membership mutation SHALL emit a `case.member.*`
 outbox event in the mutation's transaction and write an audit row
-targeting the case.
+targeting the case. The cases list filter surface SHALL expose the
+membership as RSQL set filters — `owner==`, `reviewer==`, `watcher==`
+and `member==` (any role) — where `!=`/`=out=` are the honest
+complements (an owner-less case matches "not owned by x") and ordering
+by a set filter SHALL refuse with a clear 400.
 
 #### Scenario: Exactly one owner
 
@@ -80,17 +84,29 @@ targeting the case.
 
 - **THEN** the cases list item for that case carries the new ownerId/ownerName, or omits them when owner-less
 
+#### Scenario: Membership filters on the cases list
+
+- **WHEN** the cases list is filtered `owner==<userId>` or `member=in=(a,b)`
+
+- **THEN** only cases carrying those members answer, and `owner!=<userId>` returns every case NOT owned by that user including owner-less ones
+
 ### Requirement: Per-case change log over the audit plane
 
 The platform SHALL render one chronological change log per case,
 newest-first and paginated, as a VIEW over the append-only audit
 plane — never a separate mutable store. The view SHALL include the
-case's comment lifecycle, membership changes, and defect/requirement
-link changes (matched by the case id inside the audited payload), each
-entry carrying actor, action, field-level before/after snapshots and
-timestamp. Reads SHALL require only the collaboration read scope (the
-viewer wildcard); the admin audit surface remains separately gated.
-Nothing in the change log SHALL be editable or removable.
+case's comment lifecycle, membership changes, defect/requirement
+link changes (matched by the case id inside the audited payload),
+and case-field edits (hide/unhide/purge/resurrect rows targeted at
+the case), each entry carrying actor, action, field-level
+before/after snapshots and timestamp. Reads SHALL require only the
+collaboration read scope (the viewer wildcard); the admin audit
+surface remains separately gated. Nothing in the change log SHALL be
+editable or removable. Comment bodies SHALL also be searchable from
+the cases list filter surface: `comment==<term>` matches cases with
+at least one live (non-deleted) comment containing the term
+(case-insensitive substring; LIKE wildcards in the term are literal;
+deleted comment bodies never match).
 
 #### Scenario: Edit-aware chronological shape
 
@@ -99,6 +115,14 @@ Nothing in the change log SHALL be editable or removable.
 - **THEN** the changelog lists all seven actions newest-first with the comment edit carrying before/after snapshots
 
 - **AND** pagination preserves the honest total
+
+#### Scenario: Case-field edits land in the changelog
+
+- **WHEN** a case is hidden and unhidden (or auto-resurrected by a new ingest)
+
+- **THEN** those actions appear in the changelog newest-first with field-level before/after snapshots, alongside comments and membership rows
+
+- **AND** a `comment==<term>` cases-list filter matches only cases whose live comments contain the term
 
 #### Scenario: Unknown and invisible cases
 

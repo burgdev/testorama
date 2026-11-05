@@ -39,17 +39,35 @@
       D5) + editor-bundle pins in auth
 - [x] 1.10 Docs: how-to page + zensical nav entry
 
-## 2. UI slice — QUEUED (rides the web wave)
+## 2. UI slice — LANDED (this lane, slices 2.1/2.2)
 
-- [ ] 2.1 Case detail tabs: comments thread (markdown render,
-      attachments, live SSE append), members panel, changelog view
-- [ ] 2.2 Owner column/badge in the cases list; "assign me"
-      one-click self-assign (sessions exist)
+- [x] 2.1 Case detail tabs: comments thread (markdown render via the
+      design system's MarkdownPreview island, attachments fetched through
+      the API client so Bearer travels, live SSE append off the project
+      topic), members panel, changelog view (`?tab=comments`,
+      `?tab=activity`; Overview/Metrics untouched)
+- [x] 2.2 Owner column/badge in the cases list (ownerName per row, quiet
+      dash for the empty state); "assign me" one-click self-assign both
+      in the list row (write-gated) and the members panel; the 409
+      guidance surfaces verbatim
 
 ## 3. Later
 
-- [ ] 3.1 Notification router subscribes case.comment.* events
-- [ ] 3.2 RSQL surface: owner==x, comment body filters, member
-      facets (spec says later — left out)
-- [ ] 3.3 Case-field edits from manual authoring write their
-      changelog rows
+- [x] 3.1 Notification router subscribes case.comment.* events
+      (notify + plugin wire-contract mirrors; run-less events route like
+      the defect set; membership events deliberately NOT subscribable
+      yet)
+- [x] 3.2 RSQL surface on the cases list: owner==x, reviewer==x,
+      watcher==x, member==x (EXISTS set filters; != / =in= / =out= are
+      the honest complements) + comment==term (substring over live
+      comment bodies, escaped LIKE, case-insensitive); ordering by the
+      set filters refuses with a clear 400
+- [x] 3.3 Case-field edits write their changelog rows — DELIVERED for
+      the case-field edits that exist today: hide/unhide/purge/resurrect
+      audit rows (target `testcase:<id>`, field-level before/after) now
+      land in the per-case changelog via the target UNION
+- [ ] 3.3b BLOCKED: case-field edits from MANUAL AUTHORING (the
+      proposal's original wording) — manual authoring does not exist as
+      a feature yet (proposal: "manual testing comes LATER"); when that
+      lane ships, its edits write `case:<id>`-targeted audit rows and
+      the changelog needs zero further work

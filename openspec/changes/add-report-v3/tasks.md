@@ -11,9 +11,9 @@
 
 ## 3. L3 — report view (items 2+7+8; TestRunReportView single-owner)
 
-- [ ] 3.1 Item 2: the left-pane tabs (Summary/Infos/Defects/Attachments w/ counts) replacing RunOverviewView's collapsibles
-- [ ] 3.2 Item 7: live re-sort (verify the zone: ResultsTreeSidebar's one-shot sort vs the flat refetch; a computed re-sort or key bump)
-- [ ] 3.3 Item 8: flat full-ID subtitle; retry collapse to the last attempt (start-time) + icon/count (verify the vendored retries anatomy first; retryOf on the wire)
+- [x] 3.1 Item 2: the left-pane tabs (Summary/Infos/Defects/Attachments w/ counts) replacing RunOverviewView's collapsibles
+- [x] 3.2 Item 7: live re-sort (verify the zone: ResultsTreeSidebar's one-shot sort vs the flat refetch; a computed re-sort or key bump)
+- [x] 3.3 Item 8: flat full-ID subtitle; retry collapse to the last attempt (start-time) + icon/count (verify the vendored retries anatomy first; retryOf on the wire)
 
 ## 4. L4 — run context (item 6; after L3 on the view)
 
