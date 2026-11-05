@@ -90,6 +90,7 @@ var adminResources = map[string]bool{
 	"notify":           true, // subscription management carries other people's addresses (add-notifications)
 	"virtual-projects": true, // instance-level view objects (add-virtual-projects) — read:* never unlocks
 	"spaces":           true, // space management (add-spaces) — admin-bundled: read:* never unlocks
+	"usage":            true, // org-wide storage analytics (add-storage-analytics-retention) — admin-plane reads are audited
 }
 
 // Grants reports whether one held scope covers the required one:
