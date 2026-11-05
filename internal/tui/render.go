@@ -12,6 +12,7 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -342,7 +343,7 @@ func (m *Model) dashPane() string {
 		if i == d.cursor {
 			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(b.Name) +
 				m.theme.dim.Render(fmt.Sprintf(" · %s · %d widgets", b.Scope, len(b.Doc.Widgets)))
-			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
+			row = m.cursorRowWash(row, m.boxInteriorW())
 		}
 		lines = append(lines, truncateStyled(m, row, m.boxInteriorW()))
 	}
@@ -398,11 +399,17 @@ func (m *Model) dashWidgetLines(w DashWidget, wd *WidgetDataResult) []string {
 	case "kpi":
 		var k KpiData
 		if json.Unmarshal(wd.Data, &k) == nil {
-			val := fmt.Sprintf("%.4g", k.Value)
-			if k.Format == "percent" {
-				val = fmt.Sprintf("%.1f%%", k.Value)
+			// the web's kpiDisplay law: ratio → percent, count → rounded;
+			// the sub line is the run's age (the TUI-native date)
+			val := fmt.Sprintf("%d", int64(math.Round(k.Value)))
+			if k.Unit == "ratio" {
+				val = fmt.Sprintf("%.1f%%", k.Value*100)
 			}
-			body = []string{"  " + m.theme.accent.Render(val) + m.theme.dim.Render("  "+k.Subtitle)}
+			sub := ""
+			if k.CreatedAt > 0 {
+				sub = "  " + fmtAgo(k.CreatedAt)
+			}
+			body = []string{"  " + m.theme.accent.Render(val) + m.theme.dim.Render(sub)}
 		}
 	default:
 		// the chart family: TrendPoint series render as sparklines
@@ -1051,7 +1058,7 @@ func (m *Model) pickerGroupBox(inner, paneH int) string {
 		row := "  " + label
 		if i == d.pickerCur {
 			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(label)
-			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
+			row = m.cursorRowWash(row, inner)
 		}
 		lines = append(lines, truncateStyled(m, row, inner))
 	}
@@ -1143,7 +1150,7 @@ func (s *treeState) render(m *Model, width, height int) []string {
 		}
 		row := marker + line
 		if i == s.cursor {
-			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
+			row = m.cursorRowWash(row, width)
 		}
 		rows = append(rows, truncateStyled(nil, row, width))
 	}
@@ -1275,7 +1282,7 @@ func (m *Model) settingsPane() string {
 		row := "  " + s
 		if i == st.section {
 			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(s)
-			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
+			row = m.cursorRowWash(row, lw)
 		}
 		leftLines = append(leftLines, truncateStyled(m, row, lw))
 	}
@@ -1299,7 +1306,7 @@ func (m *Model) settingsPickerBox() string {
 		row := "  " + label
 		if i == st.pickerCur {
 			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(label)
-			row = washSpan(row, 0, lipgloss.Width(row), m.theme.cursorRowSeq())
+			row = m.cursorRowWash(row, m.boxInteriorW())
 		}
 		lines = append(lines, truncateStyled(m, row, m.boxInteriorW()))
 	}

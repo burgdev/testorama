@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand"
 	"net/http"
@@ -148,10 +149,22 @@ func (m *sseManager) spawn() {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	rd := newSSEReader(m.base, m.project, m.apiKey, m.out)
+	// reportPanic degrades a crashed lane instead of killing the
+	// program: the status bar tells the truth, the crash log carries
+	// the panic (crash.go — the bug-3 law).
+	reportPanic := func(where string) func(r interface{}) {
+		return func(r interface{}) {
+			select {
+			case m.out <- sseMsg{kind: sseStatus, status: "error: " + where + " crashed — " + fmt.Sprint(r)}:
+			default: // the consumer is gone; the log already has it
+			}
+		}
+	}
 	// The reader's refetch signal crosses into the manager's shared
 	// channel: a small forwarder goroutine per reader, parked until the
 	// reader signals or its context dies (switch/stop reaps it).
 	go func() {
+		defer recoverCrash("sse refetch forwarder", reportPanic("sse forwarder"))
 		sig := rd.Refetch()
 		for {
 			select {
@@ -165,7 +178,10 @@ func (m *sseManager) spawn() {
 			}
 		}
 	}()
-	go rd.run(ctx)
+	go func() {
+		defer recoverCrash("sse reader", reportPanic("sse reader"))
+		rd.run(ctx)
+	}()
 }
 
 // switchProject cancels the current reader and starts one scoped to the

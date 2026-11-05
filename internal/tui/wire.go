@@ -402,9 +402,13 @@ type TrendPoint struct {
 	Counts    Counts `json:"counts"`
 }
 
-// KpiData is one kpi tile's answer.
+// KpiData is one kpi tile's answer — the server's KpiValue shape
+// (dashboards.go): unit ratio | count. ratio renders as a percent,
+// count as a rounded integer (the web's kpiDisplay law).
 type KpiData struct {
-	Value    float64 `json:"value"`
-	Format   string  `json:"format,omitempty"`
-	Subtitle string  `json:"subtitle,omitempty"`
+	Kpi       string  `json:"kpi"`
+	Value     float64 `json:"value"`
+	Unit      string  `json:"unit"` // ratio | count
+	TestRunID string  `json:"testrunId"`
+	CreatedAt int64   `json:"createdAt"`
 }

@@ -7,13 +7,33 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
+	"runtime/debug"
+
 	"github.com/charmbracelet/bubbletea"
 )
 
 // Run drives the dashboard until the user quits. It owns the SSE
 // manager's lifecycle: stopped here, after p.Run returns — no reader
 // leaks.
-func Run(cfg Config) error {
+//
+// The crash lane (the bug-3 law): Bubble Tea recovers panics inside
+// p.Run and its command goroutines (restoring the terminal) but reports
+// them only to stdout, where the next repaint scrolls them away — and
+// anything it lets through would exit the process mid-alt-screen. The
+// backstop here catches that: the panic + stack land in the crash log
+// (crashLogPath), the terminal walks back to a sane primary screen, and
+// the panic returns as a readable error instead of a goroutine dump.
+func Run(cfg Config) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			logCrash("tui run", r, debug.Stack())
+			restoreTerminalBestEffort()
+			err = fmt.Errorf("TUI crashed: %v (panic and stack logged to %s)",
+				r, crashLogPath())
+		}
+	}()
 	m := New(cfg)
 	m.gfx = probeGraphics() // before the program owns the tty (4.2)
 	if m.begun {
@@ -25,7 +45,14 @@ func Run(cfg Config) error {
 	// (the hover column wash needs motion reports; cell-motion only
 	// reports while a button is held)
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion())
-	_, err := p.Run()
+	_, err = p.Run()
+	if errors.Is(err, tea.ErrProgramPanic) {
+		// Bubble Tea caught a panic itself and restored the terminal —
+		// mirror the incident into the crash log so the file always
+		// carries the report, and tell the user where it is.
+		logCrash("bubbletea caught a panic (see terminal output)", err, debug.Stack())
+		err = fmt.Errorf("%w (also logged to %s)", err, crashLogPath())
+	}
 	if m.sseMgr != nil {
 		m.sseMgr.stop()
 	}

@@ -5,7 +5,11 @@
 // column index, and the ❯ selection marker stays exactly as it is.
 package tui
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
 
 // hoverWashSeq is the dim wash background for one theme (a lift over the
 // page background — visible, never loud).
@@ -21,7 +25,6 @@ func (t *Theme) hoverWashSeq() string {
 	r, g, b := hexRGB(c)
 	return "\x1b[48;2;" + itoa(r) + ";" + itoa(g) + ";" + itoa(b) + "m"
 }
-
 
 // cursorRowSeq is the cursor row's accent-tinted background (2.9): a
 // clear step above the hover column wash — the ❯ row reads at a
@@ -63,7 +66,9 @@ func hexVal(c byte) int {
 // washSpan overlays bgSeq over the visible cell range [start, start+w)
 // of a styled line: bg starts at the span, is re-applied after every
 // inner reset (inner foregrounds survive; their \x1b[0m would otherwise
-// clear the wash), and a reset ends the span.
+// clear the wash — this is the full-row cursor tint's core law: the
+// wash owns the ROW's background, the content's own colors paint on
+// top), and a reset ends the span.
 func washSpan(line string, start, w int, bgSeq string) string {
 	if w <= 0 || bgSeq == "" {
 		return line
@@ -72,6 +77,7 @@ func washSpan(line string, start, w int, bgSeq string) string {
 	x := 0     // visible cell position
 	inEsc := 0 // 0 = text; 1 = saw ESC; 2 = inside the sequence body
 	startDone := false
+	var seq []byte // the current CSI sequence's params (reset detection)
 	i := 0
 	n := len(line)
 	for i < n {
@@ -90,6 +96,19 @@ func washSpan(line string, start, w int, bgSeq string) string {
 			// CSI ends at the final byte (0x40–0x7E); '[' already consumed
 			if c >= 0x40 && c <= 0x7E {
 				inEsc = 0
+				// an inner SGR reset cleared the wash's background —
+				// re-arm it, unless that same sequence sets its own
+				// background (then the content's bg keeps the row). seq
+				// holds the params WITHOUT this final byte.
+				if startDone && c == 'm' && sgrClearsWash(string(seq)) {
+					b.WriteString(bgSeq)
+				}
+				seq = seq[:0]
+				i++
+				continue
+			}
+			if len(seq) < 64 {
+				seq = append(seq, c) // cap: pathological params never grow
 			}
 			i++
 			continue
@@ -126,6 +145,58 @@ func washSpan(line string, start, w int, bgSeq string) string {
 		b.WriteString("\x1b[0m")
 	}
 	return b.String()
+}
+
+// sgrClearsWash reports whether one SGR sequence's params (WITHOUT the
+// final 'm') reset every attribute — clearing the wash's background —
+// while setting no background of its own (lipgloss cells end in a bare
+// \x1b[0m; the cursor-row tint re-arms right after those).
+func sgrClearsWash(params string) bool {
+	if params == "" {
+		return true // \x1b[m — the implicit full reset
+	}
+	parts := strings.Split(params, ";")
+	first := strings.TrimLeft(parts[0], "0") // "0"/"00"… = reset; "" = bare
+	if parts[0] == "" || first == "" {
+		// a leading reset: re-arm UNLESS the same sequence sets its own
+		// background (0;48;2;…m — the content's bg keeps the row)
+		for _, p := range parts[1:] {
+			if sgrSetsBg(p) {
+				return false
+			}
+		}
+		return true
+	}
+	return false // no leading reset — the wash's background survives
+}
+
+// sgrSetsBg: one SGR parameter that sets a background (48 true/256,
+// 49 default-bg, 40-47 and 100-107 legacy).
+func sgrSetsBg(p string) bool {
+	if p == "48" || p == "49" {
+		return true
+	}
+	if len(p) == 2 && p[0] == '4' && p[1] >= '0' && p[1] <= '7' {
+		return true // 40-47
+	}
+	if len(p) == 3 && p[0] == '1' && p[1] == '0' && p[2] >= '0' && p[2] <= '7' {
+		return true // 100-107
+	}
+	return false
+}
+
+// cursorRowWash paints one cursor row's FULL width with the accent
+// tint (the 2.9 law: the tint owns the whole row, never just the last
+// styled span). The row pads to w first — the trailing padding cells
+// are part of the row — then the SGR-aware wash composes the tint
+// UNDER the content's own colors. w is the same bound the caller
+// truncates to (the pane's interior).
+func (m *Model) cursorRowWash(row string, w int) string {
+	if rw := lipgloss.Width(row); rw > w {
+		w = rw // never truncate here; the caller's bound still applies
+	}
+	row = cellStyled(row, w)
+	return washSpan(row, 0, w, m.theme.cursorRowSeq())
 }
 
 // utf8Len returns the byte length of the rune starting with c.

@@ -613,7 +613,11 @@ func TestCursorRowTint(t *testing.T) {
 	m := loadedModel(t)
 	// the test env has no TTY → plain theme; force the styled mode the
 	// law is about (the plain-parity case is asserted below)
-	m.theme.plain = false
+	// a STYLED renderer: styles must emit real SGR (the plain test
+	// renderer emits none — the re-arm law below is about inner resets)
+	r, _ := styledRenderer()
+	m.theme = NewTheme("dark", r)
+	m.rebuildTables()
 	seq := m.theme.cursorRowSeq()
 	if seq == "" {
 		t.Fatal("the styled theme must produce a tint sequence")
@@ -637,6 +641,26 @@ func TestCursorRowTint(t *testing.T) {
 	}
 	if strings.Contains(rows[otherRow], seq) {
 		t.Errorf("a non-cursor row must not carry the tint:\n%q", rows[otherRow])
+	}
+	// bug 2: the tint must own the FULL row — it re-arms after every
+	// inner \x1b[0m (the \u275f marker's own style ends in one, which
+	// used to kill the wash right after the arrow column) and covers the
+	// trailing padding cells to the pane bound
+	if n := strings.Count(rows[cursorRow], seq); n < 2 {
+		t.Errorf("the tint must re-arm after inner resets (found %d):\n%q", n, rows[cursorRow])
+	}
+	// cursorRowWash pads to the pane bound: the visible row is exactly w
+	// cells and the wash closes at the row's end, never mid-row
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	washed := m.cursorRowWash(m.theme.accent.Render("\u275f ")+"short row", 20)
+	if gw := lipgloss.Width(washed); gw != 20 {
+		t.Errorf("cursorRowWash width: %d want 20 (%q)", gw, washed)
+	}
+	if !strings.HasSuffix(washed, "\x1b[0m") {
+		t.Errorf("the wash must close at the padded row end:\n%q", washed)
+	}
+	if n := strings.Count(washed, seq); n < 2 {
+		t.Errorf("cursorRowWash must re-arm after the marker reset:\n%q", washed)
 	}
 	if !strings.Contains(rows[cursorRow], "❯") {
 		t.Error("the ❯ marker must stay")

@@ -297,7 +297,7 @@ func (t *stepTree) render(m *Model, width, height, scroll int) []string {
 		}
 		line = marker + line
 		if i == t.cursor {
-			line = washSpan(line, 0, lipgloss.Width(line), m.theme.cursorRowSeq())
+			line = m.cursorRowWash(line, width)
 		}
 		rows = append(rows, truncateStyled(m, line, width))
 	}

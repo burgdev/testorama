@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 func stateFile(t *testing.T) string {
@@ -81,8 +82,9 @@ func TestStatePersistsAtMutations(t *testing.T) {
 // TestHoverWash pins the wash: SGR-safe (no split escapes), exact span,
 // and the plain-renderer law (no escapes at all under Ascii).
 func TestHoverWash(t *testing.T) {
+	const bg = "\x1b[48;2;29;36;48m"
 	line := "  \x1b[1;38;2;4;108;115mtestrun\x1b[0m  failed"
-	w := washSpan(line, 2, 7, "\x1b[48;2;29;36;48m")
+	w := washSpan(line, 2, 7, bg)
 	// the wash must start at the visible span, never mid-sequence
 	if want := "\x1b[48;2;29;36;48mtestrun\x1b[0m"; !strings.Contains(w, want) {
 		t.Fatalf("wash span: %q", w)
@@ -96,6 +98,25 @@ func TestHoverWash(t *testing.T) {
 	got := washSpan(mb, 2, 1, "\x1b[48;2;1;2;3m")
 	if want := "ab\x1b[48;2;1;2;3m✓\x1b[0mcd"; got != want {
 		t.Fatalf("rune cells: %q want %q", got, want)
+	}
+	// bug 2 (the full-row cursor tint): an inner \x1b[0m (every styled
+	// cell ends in one — the \u275f marker's own style included) must
+	// NOT kill the wash: it re-arms right after the reset, so the tint
+	// owns the whole row, the content's own foregrounds paint on top
+	styled := "\x1b[1;38;2;4;108;115m\u275f \x1b[0mplain \x1b[38;2;120;160;170mcell\x1b[0m tail"
+	w2 := washSpan(styled, 0, lipgloss.Width(styled), bg)
+	if n := strings.Count(w2, bg); n != 3 {
+		t.Fatalf("the wash must re-arm after each inner reset: %d washes in %q", n, w2)
+	}
+	// a cell that sets its own background (no leading reset) keeps it —
+	// the wash does not clobber content backgrounds
+	own := "x\x1b[48;2;9;9;9mchip\x1b[0m y"
+	w3 := washSpan(own, 0, lipgloss.Width(own), bg)
+	if !strings.Contains(w3, "48;2;9;9;9m") {
+		t.Fatalf("the chip's own background must survive: %q", w3)
+	}
+	if !strings.Contains(w3, bg+" y") && !strings.Contains(w3, bg+"y") {
+		t.Fatalf("the wash must resume after the chip's reset: %q", w3)
 	}
 	// default ttable hover is OFF (zero value 0 would wash column 0)
 	tt := newTTable([]tcol{{title: "a", width: 3}}, 2)

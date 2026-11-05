@@ -1390,15 +1390,19 @@ func (m *Model) fetchDashDataCmd(b DashBoard) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
+		// the envelope mirrors the web's fetchWidgetData (dashboardCharts.ts):
+		// {"data":{"results":[…]}} — NOT a bare array under .data
 		var doc struct {
-			Data []WidgetDataResult `json:"data"`
+			Data struct {
+				Results []WidgetDataResult `json:"results"`
+			} `json:"data"`
 		}
 		body, _ := json.Marshal(widgetDataBody{Queries: queries})
 		if err := f.cl.Call(ctx, "POST", f.path("/dashboards/data", nil),
 			"application/json", bytes.NewReader(body), &doc, nil); err != nil {
 			return dashDataMsg{boardID: boardID, err: err}
 		}
-		return dashDataMsg{boardID: boardID, widgets: doc.Data}
+		return dashDataMsg{boardID: boardID, widgets: doc.Data.Results}
 	}
 }
 

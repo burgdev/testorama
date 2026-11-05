@@ -1066,10 +1066,13 @@ func TestDashboardsListAndBoard(t *testing.T) {
 		]}}]}`)
 	})
 	mux.HandleFunc("/api/v1/projects/acme/dashboards/data", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[
-			{"ref":"w1","type":"kpi","data":{"value":93.75,"format":"percent","subtitle":"last run"}},
+		// the REAL envelope (the server's routes_dashboards.go + the web's
+		// fetchWidgetData): {"data":{"results":[…]}} — the bug-1 crash was
+		// this fake mirroring the TUI's wrong bare-array assumption
+		fmt.Fprint(w, `{"data":{"results":[
+			{"ref":"w1","type":"kpi","data":{"kpi":"pass_rate","value":0.9375,"unit":"ratio","testrunId":"r1","createdAt":1793827710637}},
 			{"ref":"w2","type":"verdict-trend","data":[{"testrunId":"r1","title":"s1","createdAt":1,"counts":{"passed":9,"failed":2,"total":12}},{"testrunId":"r2","title":"s2","createdAt":2,"counts":{"passed":12,"total":12}}]}
-		]}`)
+		]}}`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -1091,12 +1094,17 @@ func TestDashboardsListAndBoard(t *testing.T) {
 	if v := m.View(); !strings.Contains(v, "Last test runs") {
 		t.Fatalf("board list: \n%s", v)
 	}
-	// open → the data lands → KPI + sparkline render
+	// driveCmd runs the REAL fetch→decode→msg path against the fake
+	// server above (which answers with the REAL envelope) — no
+	// hand-injected dashDataMsg: the envelope's shape is what's under
+	// test here (bug 1: the decode once crashed on .data)
 	m = driveCmd(m, key2cmd(m, "enter"))
-	m = update(m, dashDataMsg{boardID: "b1", widgets: []WidgetDataResult{
-		{Ref: "w1", Type: "kpi", Data: []byte(`{"value":93.75,"format":"percent","subtitle":"last run"}`)},
-		{Ref: "w2", Type: "verdict-trend", Data: []byte(`[{"testrunId":"r1","title":"s1","createdAt":1,"counts":{"passed":9,"failed":2,"total":12}},{"testrunId":"r2","title":"s2","createdAt":2,"counts":{"passed":12,"total":12}}]`)},
-	}})
+	if m.dash.dataErr != "" {
+		t.Fatalf("dashboards/data decode: %s", m.dash.dataErr)
+	}
+	if len(m.dash.widgets) != 2 {
+		t.Fatalf("widgets landed: %d want 2", len(m.dash.widgets))
+	}
 	v := m.View()
 	if !strings.Contains(v, "93.8%") || !strings.Contains(v, "Pass rate") {
 		t.Fatalf("KPI tile: \n%s", v)
