@@ -276,6 +276,7 @@ _docs-build: _docs-changelogs _docs-schemas
 # Everything CI runs
 [group('verify')]
 _ci: fmt lint test build _build-thin
+	@bash scripts/check-skill-links.sh
 
 # Regenerate api/openapi-v1.json (the committed OpenAPI artifact, spec 10).
 # The golden test (internal/server/openapi_test.go) fails CI on drift.
