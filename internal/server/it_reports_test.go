@@ -472,16 +472,29 @@ func TestReportStatusAndLinkMode(t *testing.T) {
 		t.Errorf("vendored_version = %v", data["vendored_version"])
 	}
 
-	// The full fixture's executor.json carries a reportUrl: link mode —
-	// the testRun links out, nothing is served by us.
+	// The full fixture's executor.json carries a reportUrl, AND the run
+	// has ingested results — fix-link-mode-default: embedded wins; the
+	// executor url rides along on the status (the external-report chip).
 	linkID := seedTestRun(t, e, "rep", "executor-run", false)
 	status, _, body = getJSON(t, e, "/api/v1/projects/rep/testruns/"+linkID+"/report")
 	if status != 200 {
-		t.Fatalf("link status = %d", status)
+		t.Fatalf("executor-url status = %d", status)
 	}
 	data, _ = body["data"].(map[string]any)
-	if data["mode"] != "link" || data["url"] != "https://ci.example.com/job/ci-tests/42/allure/" {
-		t.Errorf("link status = %v", data)
+	if data["mode"] != "embedded" || data["available"] != true {
+		t.Errorf("executor-url status = %v (embedded wins with results)", data)
+	}
+	if data["url"] != "https://ci.example.com/job/ci-tests/42/allure/" {
+		t.Errorf("external url not carried for the chip: %v", data)
+	}
+
+	// Explicit report.mode=link forces link-out even with results. The
+	// viewer mount refuses to render a link-mode testRun, pointing at
+	// the external report instead.
+	if _, err := e.dbh.Write.ExecContext(context.Background(),
+		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, 'report.mode', 'link', 'api')`,
+		linkID); err != nil {
+		t.Fatal(err)
 	}
 
 	// The viewer mount refuses to render a link-mode testRun, pointing at
