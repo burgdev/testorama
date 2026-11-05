@@ -264,6 +264,57 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
+  it('3-DOT MENU KEYBOARD + ARIA (P1-6): haspopup/expanded, menuitem roles, danger Hide, Escape closes', async () => {
+    const { w } = await mountReport()
+    const trigger = w.find('[data-testid="report-menu"]')
+    // the trigger announces its popup and its state
+    expect(trigger.attributes('aria-haspopup')).toBe('menu')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    // ArrowDown opens straight from the trigger (the WAI-ARIA menu entry)
+    await trigger.trigger('keydown', { key: 'ArrowDown' })
+    await flushPromises()
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    const items = w.findAll('.rp-menu-item')
+    expect(items.length).toBe(4) // awesome / fullsize / external / hide
+    expect(items.every((i) => i.attributes('role') === 'menuitem')).toBe(true)
+    expect(w.find('[role="menu"][aria-label="Report actions"]').exists()).toBe(true)
+    // no selection → the selection-dependent items disable
+    expect(w.find('[data-testid="menu-fullsize"]').attributes('disabled')).toBeDefined()
+    // Hide reads danger (destructive) — the audit's demand
+    expect(w.find('[data-testid="menu-hide"]').classes()).toContain('danger')
+    // Escape closes and returns focus to the trigger
+    await w.find('.rp-menu').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    // selecting via the real button: Hide opens the confirm dialog
+    await trigger.trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="menu-hide"]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="hide-confirm"]')).not.toBeNull()
+    ;(document.body.querySelector('[data-testid="hide-cancel"]') as HTMLElement).click()
+    w.unmount()
+  })
+
+  it('LEAF-ONLY SELECTION (P1-5): a tree click selects exactly ONE row — ancestors get .has-selected, never aria-selected', async () => {
+    const { w } = await mountReport()
+    const leaf = w.findAll('.trow').find((r) => r.text().includes('test_login'))!
+    await leaf.trigger('click')
+    await flushPromises()
+    const selected = w.findAll('.trow').filter((r) => r.attributes('aria-selected') === 'true')
+    // exactly one selected row: the leaf (the parent group used to
+    // inherit aria-selected + the outline — audit S6/S11)
+    expect(selected.length).toBe(1)
+    expect(selected[0]!.text()).toContain('test_login')
+    expect(selected[0]!.classes()).toContain('leaf')
+    // the enclosing group carries the muted context treatment instead
+    const group = w.findAll('.trow').find((r) => r.text().includes('Failing suite'))!
+    expect(group.classes()).toContain('has-selected')
+    expect(group.attributes('aria-selected')).not.toBe('true')
+    expect(group.classes()).not.toContain('selected')
+    w.unmount()
+  })
+
   it('the collapsible summary sections ride the left stack', async () => {
     const { w } = await mountReport()
     expect(w.find('[data-testid="summary-section-test-summary"]').exists()).toBe(true)

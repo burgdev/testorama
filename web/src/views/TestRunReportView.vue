@@ -31,7 +31,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NDropdown, NModal, type DropdownOption } from 'naive-ui'
+import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
 import type {
   Defect,
@@ -116,6 +116,9 @@ const hasFailures = computed(() => {
  *  surface an honest note. 500 covers real CI suites; 1000 = API max. */
 const FLAT_PAGE = 500
 const results = ref<ResultItem[]>([])
+/** the testrun whose flat set `results` currently holds (the stale-set
+ * guard for the run-scoped attachment prefetch — see fetchAttachments) */
+const resultsRun = ref('')
 const resultsTotal = ref(0)
 const resultsLoading = ref(false)
 let rseq = 0
@@ -157,6 +160,13 @@ async function fetchResults() {
     if (mySeq !== rseq) return
     results.value = env.data
     resultsTotal.value = env.page?.total ?? env.data.length
+    // the flat set is now HONESTLY this run's — the run-scoped
+    // attachment prefetch may fire against it (a route change with the
+    // previous run's results still in `results` made it fetch foreign
+    // ids → swallowed 404s on every run→run navigation; the journey
+    // suite's zero-failed-fetches guard caught it)
+    resultsRun.value = testrunId.value
+    void fetchAttachments()
   } catch {
     if (mySeq !== rseq) return
     results.value = []
@@ -562,6 +572,10 @@ const attachmentsLoading = ref(false)
 
 async function fetchAttachments() {
   if (!hasFailures.value) return
+  // stale-set guard: `results` may still hold the PREVIOUS run's flat
+  // set while the new run's fetch is in flight — fetching run-scoped
+  // attachments with it asks the server for foreign result ids (404s)
+  if (resultsRun.value !== testrunId.value) return
   const failing = results.value.filter((r) => r.status === 'failed' || r.status === 'broken').slice(0, ATTACHMENT_RESULT_CAP)
   if (!failing.length) return
   attachmentsLoading.value = true
@@ -627,26 +641,65 @@ async function confirmHide() {
 
 // --- the 3-dot menu -------------------------------------------------------------------
 
-const menuOptions = computed<DropdownOption[]>(() => {
-  const item = (key: string, label: string, disabled = false): DropdownOption => ({
-    key,
-    label,
-    disabled,
+/** MENU ITEMS (P1-6): real buttons in the rp-pop vocabulary (the same
+ *  menu the tags/transition/sort controls use) — NDropdown's portal
+ *  was keyboard-dead: no arrow traversal, no close-on-Escape, no
+ *  focus return. The items are buttons, so Tab/Enter come free; the
+ *  roving handler below adds the WAI-ARIA menu arrows. */
+interface MenuItem {
+  key: 'awesome' | 'fullsize' | 'external' | 'hide'
+  label: string
+  disabled?: boolean
+  danger?: boolean
+}
+const menuItems = computed<MenuItem[]>(() => [
+  { key: 'awesome', label: 'Open in Allure' },
+  { key: 'fullsize', label: 'Full size', disabled: !selected.value },
+  { key: 'external', label: 'Open external', disabled: !selected.value },
+  { key: 'hide', label: run.value?.hidden ? 'Unhide run' : 'Hide run…', danger: !run.value?.hidden },
+])
+const menuOpen = ref(false)
+const menuBtn = ref<HTMLButtonElement | null>(null)
+const menuEl = ref<HTMLElement | null>(null)
+
+/** WAI-ARIA: opening with ↓ lands on the first item, ↑ on the last */
+function openMenu(from: 'first' | 'last') {
+  menuOpen.value = true
+  void nextTick(() => {
+    const items = menuEl.value?.querySelectorAll<HTMLButtonElement>('.rp-menu-item:not([disabled])')
+    if (!items?.length) return
+    ;(from === 'first' ? items[0] : items[items.length - 1])!.focus()
   })
-  return [
-    item('awesome', 'Open in Allure'),
-    item('fullsize', 'Full size', !selected.value),
-    item('external', 'Open external', !selected.value),
-    { type: 'divider', key: 'd1' },
-    item('hide', run.value?.hidden ? 'Unhide run' : 'Hide run…'),
-  ]
-})
+}
 
 function onMenu(key: string | number) {
+  menuOpen.value = false
+  void nextTick(() => menuBtn.value?.focus())
   if (key === 'awesome') window.open(awesomeHref.value, '_blank', 'noopener')
   else if (key === 'fullsize' && selected.value) fullSize.value = true
   else if (key === 'external' && selected.value) void router.push({ path: externalHref.value })
   else if (key === 'hide') hideConfirm.value = true
+}
+
+/** WAI-ARIA menu keys: ↑/↓ roam the items, Home/End jump, Escape closes
+ *  and returns focus to the trigger; Enter/Space click natively. */
+function onMenuKeydown(e: KeyboardEvent) {
+  const menu = e.currentTarget as HTMLElement | null
+  const items = menu ? Array.from(menu.querySelectorAll<HTMLButtonElement>('.rp-menu-item:not([disabled])')) : []
+  const idx = items.indexOf(document.activeElement as HTMLButtonElement)
+  const move = (to: number) => {
+    e.preventDefault()
+    items[Math.max(0, Math.min(items.length - 1, to))]?.focus()
+  }
+  if (e.key === 'ArrowDown') move(idx < 0 ? 0 : idx + 1)
+  else if (e.key === 'ArrowUp') move(idx < 0 ? items.length - 1 : idx - 1)
+  else if (e.key === 'Home') move(0)
+  else if (e.key === 'End') move(items.length - 1)
+  else if (e.key === 'Escape') {
+    e.preventDefault()
+    menuOpen.value = false
+    menuBtn.value?.focus()
+  }
 }
 
 // --- beyond-Allure views ----------------------------------------------------------------
@@ -695,12 +748,13 @@ watch(results, () => {
 // order changes refetch the flat set (the pager follows the new order)
 watch(orderKey, () => void fetchResults())
 
-// click-outside for the three inline popovers (tags + transition + sort)
+// click-outside for the four inline popovers (tags + transition + sort + menu)
 function onDocClick(e: MouseEvent) {
   const t = e.target as HTMLElement
   if (!t.closest('.rp-search')) tagMenuOpen.value = false
   if (!t.closest('.rp-trans')) transitionMenuOpen.value = false
   if (!t.closest('.rp-sortwrap')) sortMenuOpen.value = false
+  if (!t.closest('.rp-menuwrap')) menuOpen.value = false
 }
 onMounted(() => document.addEventListener('click', onDocClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
@@ -829,25 +883,51 @@ const durationText = computed(() => {
           </button>
           <span class="rp-head-spacer" />
           <ThemeToggle />
-          <NDropdown
-            :options="menuOptions"
-            trigger="click"
-            placement="bottom-end"
-            @select="onMenu"
+          <span
+            class="rp-menuwrap"
+            @keydown="onPopoverKey"
           >
             <button
+              ref="menuBtn"
               type="button"
               class="rp-iconbtn"
               data-testid="report-menu"
               aria-label="Report menu"
               title="More actions"
+              :aria-haspopup="'menu'"
+              :aria-expanded="menuOpen"
+              @click="menuOpen = !menuOpen"
+              @keydown.down.prevent="openMenu('first')"
+              @keydown.up.prevent="openMenu('last')"
             >
               <TorIcon
                 name="more"
                 :size="16"
               />
             </button>
-          </NDropdown>
+            <div
+              v-if="menuOpen"
+              ref="menuEl"
+              class="rp-pop rp-pop-right rp-menu"
+              role="menu"
+              aria-label="Report actions"
+              @keydown="onMenuKeydown"
+            >
+              <button
+                v-for="item in menuItems"
+                :key="item.key"
+                type="button"
+                class="rp-menu-item"
+                :class="{ danger: item.danger }"
+                role="menuitem"
+                :disabled="item.disabled"
+                :data-testid="`menu-${item.key}`"
+                @click="onMenu(item.key)"
+              >
+                {{ item.label }}
+              </button>
+            </div>
+          </span>
         </div>
 
         <div class="rp-titleblock">
@@ -2260,6 +2340,50 @@ const durationText = computed(() => {
 .rp-qclear:hover {
   text-decoration: underline;
 }
+/* the 3-dot menu (P1-6): rp-pop vocabulary + the danger variant —
+ * real buttons, WAI-ARIA menu keys handled in onMenuKeydown */
+.rp-menuwrap {
+  position: relative;
+  display: inline-flex;
+}
+.rp-menu {
+  min-width: 180px;
+}
+.rp-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.rp-menu-item:hover:not(:disabled),
+.rp-menu-item:focus-visible:not(:disabled) {
+  background: var(--color-control-bg-hover);
+}
+.rp-menu-item:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.rp-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* the destructive entry reads danger-red (P1-6) */
+.rp-menu-item.danger {
+  color: var(--color-status-failed-text);
+}
+.rp-menu-item.danger:hover:not(:disabled),
+.rp-menu-item.danger:focus-visible:not(:disabled) {
+  background: var(--color-status-failed-bg-subtle);
+}
+
 .rp-trans {
   position: relative;
 }

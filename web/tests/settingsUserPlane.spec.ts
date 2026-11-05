@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { NSelect } from 'naive-ui'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -52,29 +53,48 @@ describe('UserPlane — my preferences', () => {
     const w = mount(UserPlane, { props: { themeMode: 'system' }, attachTo: document.body })
     await flushPromises()
     expect(w.text()).toContain('theme')
-    expect(w.text()).toContain('dark')
+    expect(w.text()).toContain('Dark')
     expect(w.text()).toContain('alice')
     expect(w.text()).toContain('custom_ui_thing')
     expect(w.text()).toContain('{"nested":true}')
     // set VALUE EDITORS must actually render for unset keys — the
     // runtime-compiler KvEditors bug shipped invisible editors (critic
-    // round 1, BLOCKER 3): pin the visible affordances, not just the keys
+    // round 1, BLOCKER 3): pin the visible affordances, not just the keys.
+    // P1-8 (one source): default_group_by is gone from the KV plane and
+    // enum keys are selects — the one dashed set-affordance left is
+    // table_columns (the list editor)
     const setbtns = w.findAll('.setbtn')
-    expect(setbtns.length).toBeGreaterThanOrEqual(3) // default_group_by, table_columns, default_project
+    expect(setbtns.length).toBe(1) // table_columns (default_project is a select now)
     expect(setbtns.map((b) => b.text())).toContain('unset — click to set')
+    // the enum keys render SELECTS (one control per column)
+    expect(w.findAll('.n-select').length).toBeGreaterThanOrEqual(3) // theme, density, default_project
   })
 
-  it('cycling the density pref commits PUT /me/prefs with the next vocab value', async () => {
+  it('choosing a density value commits PUT /me/prefs with the picked value (P1-8: select, not cycle)', async () => {
     stubApi({
       '/me/prefs': { data: [{ key: 'density', value: 'comfortable', updatedAt: 1, updatedBy: 'alice' }] },
     })
     const w = mount(UserPlane, { props: { themeMode: 'system' }, attachTo: document.body })
     await flushPromises()
-    await w.find('[data-testid="pref-density"]').trigger('click')
+    const density = w.findAllComponents(NSelect).find((s) => s.attributes('data-testid') === 'pref-density')!
+    density.vm.$emit('update:value', 'compact')
+    await flushPromises()
     expect(apiMock).toHaveBeenCalledWith('/api/v1/me/prefs', {
       method: 'PUT',
       body: { values: { density: 'compact' } },
     })
+  })
+
+  it('clearing a select (null) issues DELETE /me/prefs/{key} — unset is a first-class direction', async () => {
+    stubApi({
+      '/me/prefs': { data: [{ key: 'density', value: 'comfortable', createdAt: 1 }] },
+    })
+    const w = mount(UserPlane, { props: { themeMode: 'system' }, attachTo: document.body })
+    await flushPromises()
+    const density = w.findAllComponents(NSelect).find((s) => s.attributes('data-testid') === 'pref-density')!
+    density.vm.$emit('update:value', null)
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith('/api/v1/me/prefs/density', expect.objectContaining({ method: 'DELETE' }))
   })
 
   it('clearing a pref issues DELETE /me/prefs/{key}', async () => {

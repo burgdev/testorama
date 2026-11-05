@@ -130,6 +130,11 @@ const selectedPath = ref('')
 /** the selected RESULT's id (leaf-precise selection — leaves share the
  *  level's path, see TreeNodeRow's selectedResultId) */
 const selectedResultId = ref<string | undefined>(undefined)
+/** LEAF-ONLY SELECTION (ux-overhaul P1-5): the selected leaf's ANCESTOR
+ *  group paths — those rows get the muted .has-selected treatment,
+ *  never the selection band (a test click used to outline its parent
+ *  too, audit S6/S11). */
+const selectedAncestors = ref(new Set<string>())
 const loading = ref(false)
 const error = ref('')
 let seq = 0
@@ -274,7 +279,7 @@ async function load() {
     setLevel('', res, TREE_PAGE)
     selectedPath.value = ''
     selectedResultId.value = undefined
-    selectedResultId.value = undefined
+    selectedAncestors.value = new Set()
     // display-collapse the single "Unknown" wrapper (parity law: never
     // a synthesized unknown node at the top) — auto-open it so its
     // children render at depth 0 (see rootNodes below).
@@ -469,9 +474,24 @@ const wrapperCap = computed(() => {
 })
 
 function select(node: TreeNode) {
-  selectedPath.value = node.path
+  // LEAF-ONLY SELECTION (P1-5): a leaf pick marks ONLY the leaf — its
+  // level path (shared with the parent group) is deliberately NOT
+  // written to selectedPath, or the group row would select too. The
+  // ancestors carry a muted .has-selected treatment instead.
   selectedResultId.value = node.type === 'result' ? node.result?.id : undefined
-  selectedResultId.value = node.type === 'result' ? node.result?.id : undefined
+  selectedPath.value = node.type === 'group' ? node.path : ''
+  if (node.type === 'result') {
+    const chain = new Set<string>()
+    let cur: TreeNode | undefined = parentOf.get(node.path)
+    let guard = 0
+    while (cur && cur.path && guard++ < 24) {
+      chain.add(cur.path)
+      cur = parentOf.get(cur.path)
+    }
+    selectedAncestors.value = chain
+  } else {
+    selectedAncestors.value = new Set()
+  }
   // a result leaf also announces its enclosing group (select-parent): the
   // API gives leaves their parent's path verbatim, so only this map knows
   // the true context; root-level leaves fall back to the synthetic root
@@ -612,8 +632,9 @@ function select(node: TreeNode) {
         :cap-of="capOf"
         :expanded="expanded"
         :selected-path="selectedPath"
-        :order="leafOrderOf(n, rootNodes)"
         :selected-result-id="selectedResultId"
+        :has-selected-paths="selectedAncestors"
+        :order="leafOrderOf(n, rootNodes)"
         @toggle="toggle"
         @select="select"
         @load-more="loadMore"

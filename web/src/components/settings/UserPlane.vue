@@ -11,6 +11,7 @@
  * wall (a real-auth server shows the full mint/revoke flow).
  */
 import { computed, onMounted, ref } from 'vue'
+import { NSelect } from 'naive-ui'
 import { api, storedKey, storeKey } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
@@ -33,17 +34,36 @@ const THEMES: { value: ThemeMode; label: string }[] = [
 ]
 
 // ── my preferences (the user plane KV) ────────────────────────────────
+// ONE SOURCE (ux-overhaul P1-8): default_group_by is GONE from the KV
+// planes — it duplicated Report defaults in a second vocabulary
+// ('suite' vs 'Packages') while no report surface read it. Report
+// defaults owns the concept. One control per column, too: every enum
+// key is a select (theme/density/default_project), table_columns the
+// one list editor.
 const prefs = ref<SettingsEntry[]>([])
 const prefsLoading = ref(true)
 const prefsError = ref('')
 
-const PREF_ROWS: { key: string; label: string; kind: 'theme' | 'density' | 'string' | 'columns' }[] = [
+const PREF_ROWS: { key: string; label: string; kind: 'theme' | 'density' | 'project' | 'columns' }[] = [
   { key: 'theme', label: 'Theme', kind: 'theme' },
   { key: 'density', label: 'Density', kind: 'density' },
-  { key: 'default_group_by', label: 'Default group by', kind: 'string' },
   { key: 'table_columns', label: 'Table columns', kind: 'columns' },
-  { key: 'default_project', label: 'Default project', kind: 'string' },
+  { key: 'default_project', label: 'Default project', kind: 'project' },
 ]
+
+const THEME_PREF_OPTIONS = THEMES.map((t) => ({ label: t.label, value: t.value }))
+const DENSITY_PREF_OPTIONS = ['comfortable', 'compact'].map((v) => ({ label: v, value: v }))
+/** default_project's vocabulary: the real project list, never free text */
+const projectOptions = ref<{ label: string; value: string }[]>([])
+
+async function loadProjectOptions() {
+  try {
+    const env = await api<{ data: { id: string; name?: string }[] }>('/api/v1/projects', { params: { limit: 100 } })
+    projectOptions.value = (env.data ?? []).map((p) => ({ label: p.name || p.id, value: p.id }))
+  } catch {
+    projectOptions.value = [] // the pref still renders — pickable when the list lands
+  }
+}
 
 async function loadPrefs() {
   prefsLoading.value = true
@@ -58,7 +78,10 @@ async function loadPrefs() {
   }
 }
 
-onMounted(loadPrefs)
+onMounted(() => {
+  void loadPrefs()
+  void loadProjectOptions()
+})
 
 const prefByKey = computed(() => {
   const m = new Map<string, SettingsEntry>()
@@ -93,12 +116,11 @@ async function clearPref(key: string) {
   }
 }
 
-const THEME_PREF = ['system', 'light', 'dark']
-const DENSITY_PREF = ['comfortable', 'compact']
-
-function cycleStringPref(key: string, vocab: string[], current: unknown) {
-  const idx = vocab.indexOf(String(current ?? ''))
-  void savePref(key, vocab[(idx + 1) % vocab.length])
+/** a pref select's change: null (cleared) deletes the pref, a value
+ *  saves it — one seam for both directions */
+function setEnumPref(key: string, v: string | null) {
+  if (v === null) void clearPref(key)
+  else void savePref(key, v)
 }
 
 // ── connection: the browser API key (unchanged legacy behavior) ───────
@@ -286,15 +308,33 @@ async function testKey() {
               <span class="keyname tor-mono">{{ row.key }}</span>
             </td>
             <td>
-              <button
+              <!-- ONE CONTROL PER COLUMN (P1-8): every enum key is a
+                   select — the cycle button is gone; clearing unsets -->
+              <NSelect
                 v-if="row.kind === 'theme' || row.kind === 'density'"
-                class="offer"
-                type="button"
+                :value="(prefByKey.get(row.key)?.value as string) || null"
+                :options="row.kind === 'theme' ? THEME_PREF_OPTIONS : DENSITY_PREF_OPTIONS"
+                size="small"
+                placeholder="unset — pick one"
+                clearable
+                style="width: 170px"
+                :aria-label="`${row.label} preference`"
                 :data-testid="`pref-${row.key}`"
-                @click="cycleStringPref(row.key, row.kind === 'theme' ? THEME_PREF : DENSITY_PREF, prefByKey.get(row.key)?.value)"
-              >
-                {{ prefByKey.has(row.key) ? String(prefByKey.get(row.key)?.value) : 'unset — click to set' }}
-              </button>
+                @update:value="(v: string | null) => setEnumPref(row.key, v)"
+              />
+              <NSelect
+                v-else-if="row.kind === 'project'"
+                :value="(prefByKey.get(row.key)?.value as string) || null"
+                :options="projectOptions"
+                size="small"
+                placeholder="unset — pick one"
+                clearable
+                filterable
+                style="width: 220px"
+                :aria-label="`${row.label} preference`"
+                :data-testid="`pref-${row.key}`"
+                @update:value="(v: string | null) => setEnumPref(row.key, v)"
+              />
               <ColumnsEditor
                 v-else-if="row.kind === 'columns'"
                 :model-value="(prefByKey.get(row.key)?.value as string[]) ?? null"
@@ -521,20 +561,8 @@ td {
   font-size: 12px;
   color: var(--color-text-secondary);
 }
-.offer {
-  padding: 2px 10px;
-  border-radius: var(--tor-radius-control);
-  border: 1px dashed var(--color-border-default);
-  background: none;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.offer:hover {
-  color: var(--color-text-primary);
-  border-color: var(--color-border-strong);
-}
+/* the preference selects inherit Naive's sizing; the old dashed
+ * .offer cycle button is retired (P1-8: one control per column) */
 .iconbtn {
   display: inline-flex;
   align-items: center;

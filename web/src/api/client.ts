@@ -115,6 +115,11 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
       body?.guidance,
     )
   }
+  // 204 No Content (delete lanes, finish): an empty body is a SUCCESS —
+  // resp.json() on it throws SyntaxError and callers reported "Not
+  // deleted" while the server HAD deleted (the dashboard row that never
+  // leaves the list; caught by the journey suite's fetch guard round).
+  if (resp.status === 204) return undefined as T
   return (await resp.json()) as T
 }
 

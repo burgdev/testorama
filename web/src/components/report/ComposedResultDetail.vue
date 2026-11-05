@@ -289,9 +289,13 @@ const teardownDuration = computed(() => {
 })
 
 const HISTORY_DOTS = 6
+/** NAMED history dots (ux-overhaul P1-7): every dot carries its
+ *  outcome, the run it came from, and when — not six identical
+ *  "failed" titles. The id is the PRIOR RUN's id (the doc contract);
+ *  the audit's label shape: `failed · run #19 · 4h ago`. */
 const historyDots = computed(() => {
   const h = [...(doc.value?.history ?? [])].sort((a, b) => a.timestamp - b.timestamp)
-  return h.slice(-HISTORY_DOTS).map((x) => ({ id: x.id, status: x.status }))
+  return h.slice(-HISTORY_DOTS).map((x) => ({ ...x, label: `${x.status} · run ${x.id.slice(0, 8)} · ${relTime(x.timestamp)}` }))
 })
 
 /** history-dot deep link: the synthesized doc's history entries carry
@@ -765,7 +769,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               :key="d.id"
               class="info-history-item"
               :class="{ current: i === historyDots.length - 1 }"
-              :title="d.status"
+              :title="d.label"
+              :aria-label="d.label"
               role="link"
               tabindex="0"
               @click="i < historyDots.length - 1 && goToHistoryDot(d)"
@@ -888,7 +893,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               >
                 <PreactIsland
                   :comp="IconButton"
-                  :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', onClick: copyError }"
+                  :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', title: 'Copy error', 'aria-label': 'Copy error message and trace', onClick: copyError }"
                 />
               </span>
             </span>

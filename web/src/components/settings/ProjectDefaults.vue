@@ -34,6 +34,18 @@ const draftId = ref(0) /* force-edit re-render on reload */
 
 const THEME_OPTIONS = ['system', 'light', 'dark'].map((v) => ({ label: v, value: v }))
 const DENSITY_OPTIONS = ['comfortable', 'compact'].map((v) => ({ label: v, value: v }))
+/** default_project's vocabulary: the real project list (P1-8 — the
+ *  key was a free-string editor for what is always a project id) */
+const projectOptions = ref<{ label: string; value: string }[]>([])
+
+async function loadProjectOptions() {
+  try {
+    const env = await api<{ data: { id: string; name?: string }[] }>('/api/v1/projects', { params: { limit: 100 } })
+    projectOptions.value = (env.data ?? []).map((p) => ({ label: p.name || p.id, value: p.id }))
+  } catch {
+    projectOptions.value = []
+  }
+}
 
 const byKey = computed(() => {
   const m = new Map<string, SettingsEntry>()
@@ -46,12 +58,17 @@ const effByKey = computed(() => {
   return m
 })
 
-const ROWS: { key: string; label: string; kind: 'theme' | 'density' | 'string' | 'columns' }[] = [
+/** ONE SOURCE (ux-overhaul P1-8): default_group_by is GONE from the KV
+ *  planes — it duplicated Report defaults in a second vocabulary
+ *  ('suite' vs 'Packages') while no report surface read it (the report
+ *  tree follows /report/settings only). Report defaults owns the
+ *  concept; this table carries the keys reports never read. One
+ *  control per column: enum keys select, table_columns the list editor. */
+const ROWS: { key: string; label: string; kind: 'theme' | 'density' | 'project' | 'columns' }[] = [
   { key: 'theme', label: 'Theme', kind: 'theme' },
   { key: 'density', label: 'Density', kind: 'density' },
-  { key: 'default_group_by', label: 'Default group by', kind: 'string' },
   { key: 'table_columns', label: 'Table columns', kind: 'columns' },
-  { key: 'default_project', label: 'Default project', kind: 'string' },
+  { key: 'default_project', label: 'Default project', kind: 'project' },
 ]
 
 async function load() {
@@ -72,8 +89,11 @@ async function load() {
   }
 }
 
-onMounted(load)
-watch(() => props.project, load)
+onMounted(() => {
+  void load()
+  void loadProjectOptions()
+})
+watch(() => props.project, () => void load())
 
 function setValue(key: string, value: unknown) {
   void write(key, value)
@@ -144,7 +164,8 @@ function fmtEff(v: unknown): string {
         <p class="hint">
           Defaults this project sets for its users. Each key shows which plane
           actually answers for <em>you</em> right now — user beats project,
-          project beats global, global beats the built-in.
+          project beats global, global beats the built-in. Report grouping
+          lives in Report defaults below: one source, never two.
         </p>
       </div>
     </header>
@@ -222,6 +243,18 @@ function fmtEff(v: unknown): string {
               style="width: 150px"
               :aria-label="`${row.label} project value`"
               @update:value="(v: string) => setValue(row.key, v)"
+            />
+            <NSelect
+              v-else-if="row.kind === 'project'"
+              :value="(byKey.get(row.key)?.value as string) || null"
+              :options="projectOptions"
+              size="small"
+              placeholder="not set (inherit)"
+              clearable
+              filterable
+              style="width: 190px"
+              :aria-label="`${row.label} project value`"
+              @update:value="(v: string | null) => (v === null ? clearKey(row.key) : setValue(row.key, v))"
             />
             <ColumnsEditor
               v-else-if="row.kind === 'columns'"

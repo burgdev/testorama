@@ -9,7 +9,7 @@
  * web/tests/journey/seed-journey.sh — makes suite vs behaviors trees
  * genuinely differ), and the status tabs filter it.
  */
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, expandGroup } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/projects/demo/testruns')
@@ -44,20 +44,19 @@ test('grouping tabs: switching suite → behaviors rebinds the tree', async ({ p
   await page.locator('a.ref', { hasText: 'journey-charts#1' }).click()
   await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
 
-  // default grouping (Suites): expand the root level — the seeded suite
-  // label becomes the next level (the API wraps unlabeled parent levels
-  // in "Unknown …" nodes — ledgered drift, the data sits beneath)
-  await page.locator('[data-testid^="tree-node-Unknown"]').first().click()
+  // default grouping (Suites): the parity law skips "Unknown" wrapper
+  // levels, so the seeded suite label IS the root (all results labeled)
   await expect(page.locator('[data-testid="tree-node-Journey / Charts"]')).toBeVisible()
   const suiteRoots = await page
     .locator('.tree [data-testid^="tree-node-"]')
     .allTextContents()
 
-  // switch to Behaviors — the tree must REBIND (different levels: epic/
-  // feature/story → a different root set, then the story label beneath)
+  // switch to Behaviors — the tree must REBIND to the story-derived
+  // hierarchy (epic+feature wrappers sit above the labeled story level)
   await page.getByTestId('tree-group-by').click()
   await page.getByTestId('tree-group-behaviors').click()
-  await expect(page.locator('[data-testid="tree-node-Unknown epic"]')).toBeVisible()
+  await expandGroup(page, 'Unknown feature')
+  await expect(page.locator('[data-testid="tree-node-Rendering"]')).toBeVisible()
   const behaviorRoots = await page
     .locator('.tree [data-testid^="tree-node-"]')
     .allTextContents()
@@ -67,12 +66,7 @@ test('grouping tabs: switching suite → behaviors rebinds the tree', async ({ p
     behaviorRoots.join('|'),
   )
   // and the known leaf is still reachable under the new grouping
-  // (Unknown epic → Unknown feature → the story label → the leaf)
-  await page.locator('[data-testid="tree-node-Unknown epic"]').click()
-  await expect(page.locator('[data-testid="tree-node-Unknown feature"]')).toBeVisible()
-  await page.locator('[data-testid="tree-node-Unknown feature"]').click()
-  await expect(page.locator('[data-testid="tree-node-Rendering"]')).toBeVisible()
-  await page.locator('[data-testid="tree-node-Rendering"]').click()
+  await expandGroup(page, 'Rendering')
   await expect(page.locator('[data-testid="tree-node-charts/echarts-renders"]')).toBeVisible()
   clean('grouping tabs rebind the tree')
 })

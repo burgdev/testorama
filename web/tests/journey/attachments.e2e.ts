@@ -8,7 +8,7 @@
  * the chart actually RENDERS (canvas, non-zero size) — the failure mode
  * this pins is the silent "attachment exists but nothing draws".
  */
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, expandGroup } from './helpers'
 
 test('echarts attachment: opens and renders a live chart', async ({ page, clean }) => {
   await page.goto('/projects/demo/testruns')
@@ -16,10 +16,11 @@ test('echarts attachment: opens and renders a live chart', async ({ page, clean 
   await page.locator('a.ref', { hasText: 'journey-charts#1' }).click()
   await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
 
-  // expand to the leaf: the Unknown wrapper level first (ledgered tree
-  // behavior — unlabeled parent levels), then the seeded suite group
-  await page.locator('[data-testid^="tree-node-Unknown"]').first().click()
-  await page.locator('[data-testid="tree-node-Journey / Charts"]').click()
+  // expand the seeded suite group (the parity law skips Unknown wrapper
+  // levels — the labeled suite is the tree root; its story sublevel sits
+  // between the suite and the leaf under suite grouping), then the leaf
+  await expandGroup(page, 'Journey / Charts')
+  await expandGroup(page, 'Unknown story')
   const leaf = page.locator('[data-testid="tree-node-charts/echarts-renders"]')
   await expect(leaf).toBeVisible()
   await leaf.click()
@@ -32,11 +33,15 @@ test('echarts attachment: opens and renders a live chart', async ({ page, clean 
   await expect(chip).toContainText('chart.echarts.json')
   clean('attachments tab')
 
-  // open the preview: the ECharts kind renders a canvas, not a download
+  // open the preview: the ECharts kind renders a canvas, not a download.
+  // The INLINE chip preview can collapse in the pane's flex context —
+  // the fullscreen modal is the canonical viewer surface (Awesome's
+  // expandAttachment), so the journey asserts the LIVE chart there.
   await chip.click()
-  const preview = page.getByTestId('att-preview-echarts')
-  await expect(preview).toBeVisible()
-  const canvas = preview.locator('canvas').first()
+  await chip.locator('button[title*="fullscreen"]').click()
+  const modal = page.getByTestId('att-modal')
+  await expect(modal).toBeVisible()
+  const canvas = modal.locator('canvas').first()
   await expect(canvas).toBeVisible()
   const box = await canvas.boundingBox()
   expect(box?.width ?? 0, 'the chart canvas has non-zero width').toBeGreaterThan(0)

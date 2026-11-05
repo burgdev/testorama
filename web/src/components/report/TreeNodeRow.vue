@@ -41,6 +41,11 @@ const props = defineProps<{
    *  groupOrder — the number awesome prints on every leaf row; the
    *  host computes it over the start-sorted sibling leaves) */
   order?: number
+  /** LEAF-ONLY SELECTION (ux-overhaul P1-5): the paths of the selected
+   *  leaf's ANCESTOR groups — those rows render a muted .has-selected
+   *  treatment, never the selection outline or aria-selected (the
+   *  audit's S6/S11: a test click used to select its parent too). */
+  hasSelectedPaths?: Set<string>
 }>()
 
 const emit = defineEmits<{
@@ -52,10 +57,21 @@ const emit = defineEmits<{
 const isLeaf = computed(() => props.node.type === 'result')
 const isBranch = computed(() => props.node.expandable)
 const isExpanded = computed(() => props.expanded.has(props.node.path))
-const isSelected = computed(() =>
-  isLeaf.value && props.selectedResultId !== undefined
-    ? props.node.result?.id === props.selectedResultId
-    : props.selectedPath === props.node.path,
+/** LEAF-ONLY SELECTION (P1-5): leaves select by result id (path when no
+ *  id is given — the flat list's unique paths); groups select only on
+ *  their OWN explicit click (the compare view's group-browse), never
+ *  because a child leaf was picked (the sidebar keeps selectedPath
+ *  empty on leaf picks — leaves share the level path with their group). */
+const isSelected = computed(() => {
+  if (isLeaf.value && props.selectedResultId !== undefined) {
+    return props.node.result?.id === props.selectedResultId
+  }
+  if (props.selectedPath === '') return false
+  return props.selectedPath === props.node.path
+})
+/** an ancestor of the selected leaf — muted treatment, never selected */
+const hasSelected = computed(() =>
+  isBranch.value && !!props.hasSelectedPaths?.has(props.node.path),
 )
 const children = computed(() => props.childrenOf.get(props.node.path) ?? [])
 const cap = computed(() => props.capOf.get(props.node.path))
@@ -121,7 +137,7 @@ function leafOrder(child: TreeNode): number | undefined {
 <template>
   <div
     class="trow"
-    :class="{ selected: isSelected, leaf: isLeaf, branch: isBranch }"
+    :class="{ selected: isSelected, 'has-selected': hasSelected, leaf: isLeaf, branch: isBranch }"
     :style="{ paddingLeft: `${props.depth * 30 + 8}px` }"
     role="treeitem"
     :aria-expanded="isBranch ? isExpanded : undefined"
@@ -236,6 +252,7 @@ function leafOrder(child: TreeNode): number | undefined {
       :selected-path="props.selectedPath"
       :selected-result-id="props.selectedResultId"
       :order="leafOrder(child)"
+      :has-selected-paths="props.hasSelectedPaths"
       @toggle="(n: TreeNode) => emit('toggle', n)"
       @select="(n: TreeNode) => emit('select', n)"
       @load-more="(p: string) => emit('load-more', p)"
@@ -276,13 +293,21 @@ function leafOrder(child: TreeNode): number | undefined {
 }
 /* BOLD selection (critic P1-1): a genuinely distinct band — stronger
  * surface tint than any ambient/hover tone + 1.5px inset ring + 600
- * label weight. Three signals, no side-stripe (impeccable ban). */
+ * label weight. Three signals, no side-stripe (impeccable ban).
+ * LEAF-ONLY (P1-5): only a genuinely selected row (a leaf, or a group
+ * the user explicitly clicked) ever wears this. */
 .trow.selected {
   background: var(--tor-row-selected);
   box-shadow: inset 0 0 0 1.5px var(--color-accent-border);
 }
 .trow.selected .label {
   font-weight: 600;
+}
+/* an ANCESTOR of the selected leaf: muted context, never a selection —
+ * label steps up to primary + 500 weight, no band, no ring */
+.trow.has-selected .label {
+  color: var(--color-text-primary);
+  font-weight: 500;
 }
 .trow:focus-visible {
   box-shadow: inset 0 0 0 2px var(--color-focus-ring);

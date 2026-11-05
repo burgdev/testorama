@@ -70,3 +70,16 @@ export async function selectResultByName(page: Page, name: string): Promise<void
   await leaf.click()
   await expect(page.getByTestId('composed-result-detail')).toBeVisible()
 }
+
+/**
+ * Expand a tree group WITHOUT collapsing it: the tree may already be
+ * expanded (initial expansion opens the first failure / level 1), so a
+ * blind click toggles it shut. Branch rows carry aria-expanded — trust
+ * it, then click only when collapsed.
+ */
+export async function expandGroup(page: Page, name: string): Promise<void> {
+  const row = page.locator(`[data-testid="tree-node-${name}"]`).first()
+  await expect(row).toBeVisible()
+  const state = await row.getAttribute('aria-expanded')
+  if (state !== 'true') await row.click()
+}

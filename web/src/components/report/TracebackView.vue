@@ -203,13 +203,13 @@ defineExpose({ download })
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, onClick: () => (highlight = !highlight) }"
+            :island-props="{ icon: allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: highlight ? 'Syntax highlight on — click for plain text' : 'Plain text — click for syntax highlight', 'aria-label': highlight ? 'Toggle syntax highlighting, currently on' : 'Toggle syntax highlighting, currently off', onClick: () => (highlight = !highlight) }"
           />
         </span>
         <span title="Download (message + trace)">
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', onClick: download }"
+            :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
           />
         </span>
         <span
@@ -218,7 +218,7 @@ defineExpose({ download })
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', onClick: () => (fullscreen = true) }"
+            :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => (fullscreen = true) }"
           />
         </span>
       </span>
@@ -255,7 +255,7 @@ defineExpose({ download })
           <div class="dialog-head-actions">
             <PreactIsland
               :comp="IconButton"
-              :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', onClick: download }"
+              :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
             />
             <button
               class="iconbtn"

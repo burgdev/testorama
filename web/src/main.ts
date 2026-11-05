@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import { router } from './router'
+import { patchThirdPartyAria } from './lib/a11y'
 
 // Layer 1+2 (Allure vars) first, then our brand seam + aliases + base.
 // App.vue (shell layout) and router live beside this entry point.
@@ -14,4 +15,7 @@ import './styles/brand.css'
 import './styles/tokens.css'
 import './styles/base.css'
 
-createApp(App).use(createPinia()).use(router).mount('#app')
+const app = createApp(App).use(createPinia()).use(router)
+app.mount('#app')
+// third-party ARIA patches (naive-ui's select loading role=img, P1-7)
+patchThirdPartyAria()

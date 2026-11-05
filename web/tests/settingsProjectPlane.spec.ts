@@ -44,7 +44,7 @@ function stubApi(routes: Record<string, unknown>) {
 }
 
 describe('ProjectDefaults — the plane made visible', () => {
-  it('renders the five overlapping keys with source badges from /settings/effective', async () => {
+  it('renders the four KV keys (P1-8: default_group_by moved to Report defaults) with source badges', async () => {
     stubApi({
       '/settings/effective': {
         data: [
@@ -60,14 +60,17 @@ describe('ProjectDefaults — the plane made visible', () => {
     const w = mount(ProjectDefaults, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
     const badges = w.findAll('[data-testid="source-badge"]')
-    expect(bedges(badges)).toEqual(['user', 'project', 'global', 'default', 'default'])
-    // the effective value renders beside each badge
+    // ONE SOURCE (ux-overhaul P1-8): default_group_by no longer rows here
+    // (Report defaults owns it) — four keys, four badges
+    expect(bedges(badges)).toEqual(['user', 'project', 'default', 'default'])
     expect(w.text()).toContain('dark')
-    expect(w.text()).toContain('behaviors')
+    expect(w.text()).not.toContain('default_group_by')
     // unset typed rows render their visible set-affordance (the
-    // runtime-compiler KvEditors regression pin — render functions only)
-    expect(w.findAll('.setbtn').length).toBeGreaterThanOrEqual(2) // default_group_by + table_columns + default_project
-    expect(w.findAll('.setbtn').map((b) => b.text())).toContain('not set (inherit)')
+    // runtime-compiler KvEditors regression pin — render functions only);
+    // table_columns is the one dashed set-affordance left (its default
+    // placeholder reads 'not set')
+    expect(w.findAll('.setbtn').length).toBe(1)
+    expect(w.findAll('.setbtn').map((b) => b.text())).toContain('not set')
   })
 
   it('a theme write goes through PUT values and refreshes the effective provenance', async () => {
