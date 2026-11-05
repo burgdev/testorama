@@ -27,4 +27,4 @@
 
 - [x] 4.1 Screenshot pair (ours vs vendored-awesome, same run) proving no unknown nodes in both — attach to the milestone report
 - [x] 4.2 Hierarchy parity deep-dive per .agents/skills/allure-parity/SKILL.md: tree anatomy reviewed against the vendored source (chevrons, pills, icons, spacing, indentation), findings folded or speced
-- [ ] 4.3 Review (glm-5.3 max), fix round if demanded, commit by strict pathspec, push, demo rebuild, archive
+- [x] 4.3 Review (claude-sonnet-5-5) FIX-FIRST → fix round ac91196 → demo rebuilt at 36f04fc → archived
