@@ -108,6 +108,20 @@
    human text ever matters, per-column ICU collation
    (COLLATE "de-x-icu") opts JUST that column in, regardless of the
    database default, at zero cost to the ids.
+   SEARCH under C (user: "text search over defects and maybe test
+   names — does it still work? need a proper search index anyway?"):
+   YES it works — the report search is client-side (search-index.json
+   + JS toLowerCase = Unicode-aware, locale-independent); RSQL
+   contains compiles to escaped LIKE (byte substring — correct for
+   every language under any collation); case folding is ALREADY
+   ASCII-only on both dialects (SQLite LIKE default ≡ PG under
+   LC_CTYPE=C — parity by construction). The search tiering when a
+   proper index is wanted: (1) a Go-maintained normalized search_text
+   column (strings.ToLower at write — Unicode-correct, portable,
+   fixes non-ASCII folding properly); (2) pg_trgm GIN on PG for
+   contains-acceleration (invisible to queries); (3) true FTS
+   (SQLite FTS5 / PG tsvector) ONLY when ranking/stemming is a real
+   requirement — the one justified dialect fork in DDL.
 11. **Partition-shaped PKs from day one (user ruling: "It's easier to
    plan for that now")**: the hot-plane tables are CREATED with the
    composite PK (created_at, bigint_id) instead of bare bigint — zero
