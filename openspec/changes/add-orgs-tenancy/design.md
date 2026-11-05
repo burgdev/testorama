@@ -24,7 +24,41 @@
   that become DB-backed per org: OIDC (issuer/client), SMTP override,
   retention defaults, quota, storage backend — the boot config keeps
   ONLY the instance-level: listen addr, DB DSN, storage default, TLS.
-- **Migration policy (user-ruled, alpha)**: "We are still alpha, we
+- **PG native uuid — considered, rejected (user question: "why not
+  uuid on postgres and text on sqlite?")**: a prefixed id (`run_01JD…`)
+  is not a valid uuid, so native uuid forces prefix-at-boundary +
+  payload-only storage; dialect-branched migrations (we have ZERO
+  dialect-specific migration files today — the portable-SQL law); and
+  a custom sql.Scanner/type or ::text casts across the whole raw-SQL
+  surface. The win is ~14 bytes/entry on id-bearing indexes — but the
+  hot plane routes through bigint internals, so the only real
+  beneficiary is the UNIQUE(rid) idempotency index at 10^9+ rows.
+  Ruling: TEXT(30) prefixed everywhere; IF that one index ever
+  measurably matters, the surgical fix is a PG-only column ALTER for
+  rid + one custom Scanner — not a wholesale switch.
+- **Partitioning (the scale-time lever — makes DELETES cheap)**:
+  test_results partitions by RANGE(created_at) (monthly), PK gains
+  the partition key (org_id, created_at, bigint_id). Retention sweeps
+  then DETACH+DROP whole partitions — O(1), no DELETE storms, no
+  vacuum bloat — tombstones live in their own table so partition
+  drops compose with no-resurrection. Hot queries prune via
+  run→created_at resolution first. Sharding: application-level cells
+  (org→cell routing we already own) over Citus — no sharded-SQL
+  middleware. Trigger: ~10^8-10^9 result rows. — user-ruled concern:
+  "not concerned about smaller sqlite stuff, but large multi orgs
+  postgres setups")**: the HOT data-plane tables (test_results,
+  result_labels, attachment refs, metrics rows) get a DB-native
+  `bigint GENERATED ALWAYS AS IDENTITY` PK — storage-tier only, NEVER
+  serialized/exposed (no API, URL, event, export, or log carries it) —
+  with the public app-level id as a UNIQUE indexed column (idempotent
+  ON CONFLICT upserts unchanged; offline parity unchanged — public
+  ids stay content-derived). Rationale: PG heap tables carry the PK
+  value inside every secondary index entry; 25-byte TEXT pointers are
+  ~3x bigint on the hottest indexes at billions of rows. Cold/small
+  tables (orgs, projects, users, runs, cases) keep the single app-
+  level PK. When test_results passes ~10^9 rows: partition by
+  (org_id, time) — the PK gains the partition key (composite), a
+  scale-time change, not now.: "We are still alpha, we
   do not need a migration, just drop all DBs and create new." Schema
   changes land as PLAIN DDL (append bare migrations or edit the chain
   — no backfills, no down-migrations, no idempotent-boot gymnastics;
@@ -35,21 +69,27 @@
 - **Ordering**: add-storage-analytics-retention lands FIRST (00030,
   usage_snapshots carries org_id nullable); this change takes the next
   free migration number under the alpha policy above.
-- **ID derivation (the unified ID law — user-ruled)**: every entity
-  id is `<type-prefix>` + 24 hex chars (96 bits). Two minting modes:
-  DETERMINISTIC where idempotency is the point — testruns `l` =
-  hash(org_id, project_id, externalRef) (the collision rule), results
-  `r` = hash(run, file, occurrence) — and RANDOM (crypto/rand) for
-  interactive entities: orgs `o`, projects `p`, spaces `s`, users `u`,
-  groups `g`, defects `d`, dashboards `b`. If time-ordering is ever
-  needed, mint the first bytes from a timestamp (v7-style) inside the
-  same envelope — no format change. NO UUIDs. Slugs stay human and
-  URL-grade as COLUMNS: org.slug, project.slug UNIQUE per org;
-  URLs keep using slugs (/projects/demo), resolved (org, slug) → id.
-  Project PKs decouple from slugs (rename never breaks FKs, storage,
-  or history); the storage-path concern dissolves under the per-org
-  blob ledger ({org}/blobs/{hash}). Users: u-id PK + login/email as
-  unique identity columns; PATs already key user:<id>.
+- **ID derivation (the unified ID law — user-ruled: prefix + ULID,
+  one global grammar)**: every entity id is `<3-char prefix>` + 26-char
+  ULID-format base32 (48-bit ms timestamp + 80 bits). Two minting
+  modes share the envelope: RANDOM (standard ULID) for interactive
+  entities — org, spc (spaces), pro, usr, grp, dfc (defects), dsh
+  (dashboards); DETERMINISTIC (same shape, hash payload: timestamp +
+  80-bit sha of the identity inputs) where idempotency is the point —
+  run = hash(org_id, project_id, externalRef), res = hash(run, file,
+  occurrence) — ingest idempotency preserved AND time-sortable
+  inserts. Storage: TEXT(30) both dialects, prefix stored (Stripe
+  pattern — greppable DB); PG native uuid deliberately NOT used
+  (breaks shared DDL portability; hot-plane bigint internals already
+  own index size where it matters). One validation regex + prefix
+  registry at the API boundary (type confusion caught at parse).
+  Slugs stay as human/URL COLUMNS: org.slug, project.slug UNIQUE per
+  org; URLs keep /projects/demo, resolved (org, slug) -> id. Project
+  PKs decouple from slugs (rename never breaks FKs/storage/history);
+  storage paths dissolve under the per-org blob ledger
+  ({org}/blobs/{hash}). Users: usr PK + login/email unique identity
+  columns; PATs already key user:<id>. Old l/r 24-hex ids: replaced
+  (alpha, drop-DBs).
 
 ## Non-goals (v1)
 
