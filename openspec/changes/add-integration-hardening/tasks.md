@@ -42,3 +42,4 @@
 - [ ] 5.2 Attachment dedup: count blob keys, assert one per distinct content (alias must not double-blob)
 - [ ] 5.3 Pin exact step contexts: deep log = two levels, step log = one
 - [ ] 5.4 Matrix shape-only rows labeled/dropped; remove unused import suppressors
+- [ ] 5.5 BLOCKED→open bug: TestForeignIDMatrixIT/HiddenAndDeletedSweeps FAIL at clean HEAD (7ee8e45) — seed q() gets 'no rows' after a 200 upload; repro at /tmp/catchup2 (archive + file); three orchestrator probes (poll-for-results, poll-for-case-linkage) moved the failure but did not fix — likely async two-stage ingest / case-reconcile timing; owned by the drift-fix lane (query/service.go seam)
