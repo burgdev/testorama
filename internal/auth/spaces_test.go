@@ -239,6 +239,61 @@ func TestSpaceGrantResolution(t *testing.T) {
 	if ea.Projects["pay-web"] != nil {
 		t.Fatal("unassigned project still filled by the space grant")
 	}
+
+	// Grant-matrix cell: a project MOVED from space A to space B follows
+	// B's grants — A's grant no longer fills it (the move is one hop:
+	// membership is replaced, the resolution re-reads it).
+	seedSpace(t, s, "sp-b")
+	if err := s.SetGroupSpaceRole(ctx, g.ID, "sp-b", RoleViewer, "", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	// Back under sp-pay first (its editor grant fills), then the move.
+	assignSeed(t, s, "pay-web", "sp-pay")
+	ea, err = s.EffectiveAccess(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pa := ea.Projects["pay-web"]; pa == nil || pa.ViaSpace != "sp-pay" {
+		t.Fatalf("pre-move fill wrong: %+v", pa)
+	}
+	if err := s.AssignProject(ctx, "sp-b", "pay-web", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	ea, err = s.EffectiveAccess(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pa = ea.Projects["pay-web"]
+	if pa == nil {
+		t.Fatal("move left pay-web unfilled")
+	}
+	if pa.ViaSpace != "sp-b" {
+		t.Fatalf("via_space after the move = %q, want sp-b", pa.ViaSpace)
+	}
+	if len(pa.Roles) != 1 || pa.Roles[0] != RoleViewer {
+		t.Fatalf("post-move roles = %v, want [viewer] from sp-b", pa.Roles)
+	}
+	if pa.Scopes.Grants(Scope{"defects", "write"}) {
+		t.Fatal("the old space's editor powers survived the move")
+	}
+
+	// Grant-matrix cell: deleting the space drops the inherited access —
+	// role rows CASCADE, projects.space_id SET NULL (ungrouped = out of
+	// reach by construction).
+	if ok, err := s.DeleteSpace(ctx, "sp-b"); err != nil || !ok {
+		t.Fatalf("delete sp-b: ok=%v err=%v", ok, err)
+	}
+	ea, err = s.EffectiveAccess(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ea.Projects["pay-web"] != nil {
+		t.Fatal("deleted space's grant still fills its ex-member")
+	}
+	// pay-api keeps its explicit viewer grant — only the inherited lane died.
+	if pa := ea.Projects["pay-api"]; pa == nil || len(pa.Roles) != 1 || pa.Roles[0] != RoleViewer {
+		t.Fatalf("explicit grant lost to a space delete: %+v", pa)
+	}
 }
 
 // TestSpaceGrantStandingFilters pins that space-grant predicates ride
