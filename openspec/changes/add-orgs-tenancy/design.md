@@ -27,6 +27,19 @@
 - **Ordering**: add-storage-analytics-retention lands FIRST (00030,
   usage_snapshots carries org_id nullable); this change takes 00031+
   and backfills org_id NOT NULL.
+- **ID derivation (the collision rule)**: existing ids stay as they
+  are — deterministic content-derived hashes (l + sha24(project,
+  externalRef); r + sha24(run, file, occurrence)) — BECAUSE ingest
+  idempotency and content addressing depend on them; no UUID churn
+  (v4 random PKs fragment indexes; nothing in tenancy needs opacity —
+  cross-tenant safety is the NOT-NULL stamp + no-oracle 404s). But
+  project slugs become unique PER ORG, so the run-id hash input WIDENS:
+  l-id = hash(org_id, project_id, externalRef); r-id unchanged (its
+  run id is already org-unique through the l-id). Same-batch-reupload
+  determinism preserved WITHIN an org; cross-org collisions become
+  impossible by construction. Org ids are SLUGS (URL/subdomain/
+  billing-grade), like projects. A collision test (two orgs, same
+  project slug, same ref) pins this.
 
 ## Non-goals (v1)
 
