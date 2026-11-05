@@ -29,10 +29,35 @@
    offline parity unchanged). PG heap carries the PK inside every
    secondary index entry — int8 pointers are ~3x smaller than TEXT on
    the hottest indexes. Cold/small tables keep the single public PK.
-5. **Slugs as columns**: org.slug, project.slug UNIQUE per org;
-   URLs keep /projects/demo (resolved (org, slug) → id). Project PKs
-   decouple from slugs — rename never breaks FKs/storage/history.
-6. **FK law**: org_id NOT NULL + FK everywhere, always stamped by the
+5. **Slugs as columns — NEVER as FKs (user-ruled uniqueness: per
+   SPACE, not per org)**: "Slugs need only to be unique inside
+   org/space, I can have the same slug in different spaces."
+   project.slug UNIQUE within its space; ungrouped projects unique
+   within the org — TWO partial unique indexes (space_id, slug WHERE
+   grouped; org_id, slug WHERE ungrouped — SQL NULLs are distinct, a
+   plain composite index would not enforce the ungrouped case). Slugs
+   are display/lookup ONLY: all 25 existing REFERENCES projects(id)
+   FKs become pro_-id FKs; nothing joins on slugs. URL disambiguation:
+   deep links are id-stable (/projects/{any-slug}/testruns/{run_id}
+   resolves by the unique run id; slug decorative, mismatch →
+   canonical redirect); the project LANDING /projects/{slug} resolves
+   in the requester's active space, ambiguous → space picker or
+   /spaces/{spaceSlug}/projects/{slug}; machine API paths accept
+   pro_ ids directly.
+6. **Virtual projects join the slug namespace (user-ruled)**: "virtual
+   project should probably also not have the same slug as a project" —
+   YES, and the clean enforcement is structural: virtual projects
+   become ROWS IN the projects table (kind='virtual'), with
+   predicate + members staying in side tables keyed by the project id.
+   One slug namespace per space automatically (the partial unique
+   indexes cover both kinds — no cross-table registry, no app-level
+   check), one URL space (/projects/{slug} resolves either kind; the
+   picker visually distinguishes), and the vp_ reserved-id-prefix
+   guard RETIRES (kind is explicit; ids are pro_ like everything
+   else). Today's separate virtual_projects table (name UNIQUE
+   globally) already allows real-vs-virtual slug collisions — this
+   fixes that. Cross-org virtual projects stay forbidden (B3).
+7. **FK law**: org_id NOT NULL + FK everywhere, always stamped by the
    middleware; query functions take orgID as a required argument.
 7. **Blob ledger**: keys `{org}/blobs/{hash}`, ledger (org_id, hash);
    cross-org dedupe FORBIDDEN (existence oracle + refcount coupling).
