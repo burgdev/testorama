@@ -16,11 +16,15 @@ test('echarts attachment: opens and renders a live chart', async ({ page, clean 
   await page.locator('a.ref', { hasText: 'journey-charts#1' }).click()
   await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
 
-  // expand the seeded suite group (the parity law skips Unknown wrapper
-  // levels — the labeled suite is the tree root; its story sublevel sits
-  // between the suite and the leaf under suite grouping), then the leaf
+  // the grouping pick is remembered DURABLY (server-side pref, item 9):
+  // this journey walks the SUITE tree — start from Suites explicitly
+  await page.getByTestId('tree-group-by').click()
+  await page.getByTestId('tree-group-suite').click()
+
+  // expand the seeded suite group — the parity law skips Unknown wrapper
+  // levels (add-grouping-settings: ALL of them — the leaf sits directly
+  // under the labeled suite root, no "Unknown story" sublevel)
   await expandGroup(page, 'Journey / Charts')
-  await expandGroup(page, 'Unknown story')
   const leaf = page.locator('[data-testid="tree-node-charts/echarts-renders"]')
   await expect(leaf).toBeVisible()
   await leaf.click()

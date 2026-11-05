@@ -120,4 +120,19 @@ EOF
   rm -rf "$tmp"
 fi
 
+# ── grouping tabs: Behaviors enabled for the demo project ─────────────
+# The settings-driven grouping dropdown (add-grouping-settings) ships
+# Suites-only by default; the grouping-tabs and echarts journeys switch
+# to / walk the Behaviors tree, so the seed enables that tab once
+# (idempotent PUT — re-running never duplicates).
+code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' -X PUT \
+  -H "Content-Type: application/json" \
+  -d '{"values":{"grouping_options":["suites","behaviors"]}}' \
+  "$BASE/api/v1/projects/$PROJECT/settings")
+if [ "$code" = 200 ]; then
+  say "grouping_options seeded: suites + behaviors"
+else
+  say "grouping_options seed FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+fi
+
 say "done"

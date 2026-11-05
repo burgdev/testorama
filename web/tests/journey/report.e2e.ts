@@ -44,6 +44,12 @@ test('grouping tabs: switching suite → behaviors rebinds the tree', async ({ p
   await page.locator('a.ref', { hasText: 'journey-charts#1' }).click()
   await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
 
+  // the grouping pick is remembered DURABLY (server-side pref, item 9):
+  // a previous journey may have left Behaviors active — this one walks
+  // the suite tree first, so it starts from Suites explicitly
+  await page.getByTestId('tree-group-by').click()
+  await page.getByTestId('tree-group-suite').click()
+
   // default grouping (Suites): the parity law skips "Unknown" wrapper
   // levels, so the seeded suite label IS the root (all results labeled)
   await expect(page.locator('[data-testid="tree-node-Journey / Charts"]')).toBeVisible()
@@ -52,10 +58,10 @@ test('grouping tabs: switching suite → behaviors rebinds the tree', async ({ p
     .allTextContents()
 
   // switch to Behaviors — the tree must REBIND to the story-derived
-  // hierarchy (epic+feature wrappers sit above the labeled story level)
+  // hierarchy (add-grouping-settings' unknown-level skip: no "Unknown
+  // feature" wrapper — the labeled story level IS the root)
   await page.getByTestId('tree-group-by').click()
   await page.getByTestId('tree-group-behaviors').click()
-  await expandGroup(page, 'Unknown feature')
   await expect(page.locator('[data-testid="tree-node-Rendering"]')).toBeVisible()
   const behaviorRoots = await page
     .locator('.tree [data-testid^="tree-node-"]')
@@ -192,6 +198,24 @@ test('split + fill (items 3+4): the divider resizes the LEFT pane, width persist
       `detail fills the pane at ${vp.width}px (pane ${rp!.width}, tree ${tree!.width}, body ${body!.width})`,
     ).toBeLessThanOrEqual(4)
 
+    // FIX ROUND (height overflow): the report fits the shell\u2019s content
+    // box at BOTH widths — .rp height \u2264 .content clientHeight and the
+    // content pane never grows its own scrollbar (the old 100dvh there
+    // overflowed by the topbar and scrolled the whole report)
+    const fit = await page.evaluate(() => {
+      const content = document.querySelector('main.content') as HTMLElement | null
+      const rpEl = document.querySelector('.rp') as HTMLElement | null
+      if (!content || !rpEl) return null
+      return {
+        rp: rpEl.getBoundingClientRect().height,
+        content: content.clientHeight,
+        spill: content.scrollHeight - content.clientHeight,
+      }
+    })
+    expect(fit, `report fits the content box at ${vp.width}px`).not.toBeNull()
+    expect(fit!.rp, `rp \u2264 content clientHeight at ${vp.width}px (rp ${fit!.rp}, content ${fit!.content})`).toBeLessThanOrEqual(fit!.content + 0.5)
+    expect(fit!.spill, `content pane does not scroll at ${vp.width}px`).toBeLessThanOrEqual(0)
+
     // ITEM 3 — the drag: pointer to the pane's midpoint width (the
     // width is PANE-relative: clientX minus the pane's left edge — the
     // nav=on shell owns 384px before it), clamped bounds hold
@@ -227,7 +251,9 @@ test('tag/label popup (item 11): Copy + Filter — Filter composes the token int
   await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
   await selectResultByName(page, 'charts/echarts-renders')
 
-  // a label value chip opens the tooltip-style action popup
+  // a label value chip opens the tooltip-style action popup — labels
+  // live on their own meta tab since item 13 (Summary is the default)
+  await page.getByTestId('detail-tab-labels').click()
   await page.getByTestId('label-value-story:Rendering').click()
   const pop = page.getByTestId('tag-label-popup')
   await expect(pop).toBeVisible()
@@ -244,6 +270,14 @@ test('tag/label popup (item 11): Copy + Filter — Filter composes the token int
   await page.getByTestId('label-value-story:Rendering').click()
   await expect(pop).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(pop).toHaveCount(0)
+
+  // FIX ROUND (reopen flicker): clicking the SAME chip again CLOSES —
+  // the anchor\u2019s pointerdown is not an outside-close (the capture
+  // handler used to close on pointerdown, the click re-opened)
+  await page.getByTestId('label-value-story:Rendering').click()
+  await expect(pop).toBeVisible()
+  await page.getByTestId('label-value-story:Rendering').click()
   await expect(pop).toHaveCount(0)
   clean('tag/label popup filter')
 })

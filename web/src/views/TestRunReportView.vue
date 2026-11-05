@@ -135,20 +135,26 @@ const hasFailures = computed(() => {
 // The divider resizes the LEFT tree pane — Allure's own split is the
 // interaction oracle (its sideBySide gutter: pointer capture, col-resize
 // cursor, localStorage-persisted sizes, double-click reset). Bounds are
-// the spec's: min 300px / max 60vw; ←/→ move ±32px (role=separator,
-// WAI-ARIA focusable separator); the width persists per-user in
-// localStorage. The default is today's clamp(340px, 30vw, 460px).
+// PANE-relative (fix round: a 0.6×innerWidth max spent the shell's
+// sidenav width and starved the detail on ~1000px windows): min 300px /
+// max = min(60% of the .rp pane, pane − 360px detail floor); ←/→ move
+// ±32px (role=separator, WAI-ARIA focusable separator); the width
+// persists per-user in localStorage. The default is today's
+// clamp(340px, 30% of the pane, 460px).
 const SPLIT_MIN = 300
 const SPLIT_STEP = 32
 const SPLIT_KEY = 'tor.report.treeWidth'
+const DETAIL_MIN = 360
 
-const viewportW = ref(window.innerWidth)
-const splitMax = computed(() => Math.max(SPLIT_MIN, Math.round(viewportW.value * 0.6)))
+const rpWidth = ref(window.innerWidth)
+const splitMax = computed(() =>
+  Math.max(SPLIT_MIN, Math.min(Math.round(rpWidth.value * 0.6), rpWidth.value - DETAIL_MIN)),
+)
 function clampSplit(w: number): number {
   return Math.round(Math.max(SPLIT_MIN, Math.min(splitMax.value, w)))
 }
 function splitDefault(): number {
-  return Math.round(Math.min(460, Math.max(340, viewportW.value * 0.3)))
+  return Math.round(Math.min(460, Math.max(340, rpWidth.value * 0.3)))
 }
 function storedSplit(): number | null {
   try {
@@ -216,12 +222,23 @@ function onSplitKeydown(e: KeyboardEvent) {
     setTreeWidth(splitMax.value)
   }
 }
-/** double-click resets to the default split (Allure's own gutter reset) */
+/** double-click resets to the default split (Allure's own gutter
+ * reset) — and FORGETS the stored pick (fix round): persisting the
+ * numeric default pinned one viewport's number forever; unwritten,
+ * the default keeps following the pane */
 function resetSplit() {
-  setTreeWidth(splitDefault())
+  treeWidth.value = splitDefault()
+  try {
+    localStorage.removeItem(SPLIT_KEY)
+  } catch {
+    /* no storage — the width still resets for this view */
+  }
 }
 function onViewportResize() {
-  viewportW.value = window.innerWidth
+  // the window event is the first approximation (the no-op jsdom
+  // polyfill never fires the observer); a real observer's pane-true
+  // callback then refines it in the same frame, before paint
+  rpWidth.value = window.innerWidth
   // re-clamp only (the stored pick survives for the big window again)
   if (treeWidth.value > splitMax.value) treeWidth.value = splitMax.value
 }
@@ -914,14 +931,28 @@ function onDocClick(e: MouseEvent) {
   if (!t.closest('.rp-sortwrap')) sortMenuOpen.value = false
   if (!t.closest('.rp-menuwrap')) menuOpen.value = false
 }
+let rpObserver: ResizeObserver | undefined
 onMounted(() => {
   document.addEventListener('click', onDocClick)
-  // the split: keep the bounds honest when the viewport changes
+  // the split: keep the bounds honest when the pane resizes — the
+  // ResizeObserver carries the pane-true width (fix round); the
+  // window listener stays as the no-observer fallback (jsdom)
+  const el = rpEl.value
+  if (el && el.clientWidth > 0) rpWidth.value = el.clientWidth
+  if (el && typeof ResizeObserver !== 'undefined') {
+    rpObserver = new ResizeObserver((entries) => {
+      const w = entries[entries.length - 1]?.contentRect.width ?? el.clientWidth
+      if (w > 0) rpWidth.value = Math.round(w)
+      if (treeWidth.value > splitMax.value) treeWidth.value = splitMax.value
+    })
+    rpObserver.observe(el)
+  }
   window.addEventListener('resize', onViewportResize)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   window.removeEventListener('resize', onViewportResize)
+  rpObserver?.disconnect()
   document.documentElement.classList.remove('rp-split-dragging')
 })
 
@@ -1029,6 +1060,7 @@ const durationText = computed(() => {
     v-else
     ref="rpEl"
     class="rp"
+    :class="{ 'rp-bare': !shellPresent }"
     data-testid="testrun-report"
   >
     <!-- ══ LEFT: the only header + summary + filters + tree ══ -->
@@ -2003,9 +2035,17 @@ const durationText = computed(() => {
 .rp {
   display: grid;
   grid-template-columns: v-bind(rpColumns);
-  height: 100dvh;
+  /* fix round (height overflow): under the app shell the report lives
+   * in .content.uncapped (padding 0, no scroll of its own — App.vue)
+   * and fills that box EXACTLY; 100dvh here overflowed by the topbar
+   * and the whole report scrolled, breaking the per-pane law. Bare
+   * (?nav=0, .rp-bare) owns the whole viewport — dvh is right there. */
+  height: 100%;
   min-height: 0;
   background: var(--color-bg-primary);
+}
+.rp-bare {
+  height: 100dvh;
 }
 @media (max-width: 980px) {
   .rp {

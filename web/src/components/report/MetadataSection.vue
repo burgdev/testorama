@@ -141,6 +141,7 @@ const overflow = computed(() => props.rows.length - props.limit)
                 v-if="openKey === `${row.name}:${v}`"
                 :text="v"
                 :token="valueToken(row.name, v)"
+                :anchor="openAnchor"
                 @filter="onValueFilter"
                 @close="closeValuePopup"
               />

@@ -9,11 +9,13 @@
  * latest-run fetches sits above (the testruns API is project-scoped; the
  * cards are the newest run per project, newest first).
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useProjectsStore } from '@/stores/projects'
+import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
 import { api } from '@/api/client'
-import type { ListEnvelope, TestRunItem } from '@/api/types'
+import type { ListEnvelope, ProjectItem, TestRunItem } from '@/api/types'
 import { passRatePct, relTime } from '@/lib/format'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
@@ -24,6 +26,79 @@ import TorIcon from '@/components/TorIcon.vue'
 
 const router = useRouter()
 const projects = useProjectsStore()
+const auth = useAuthStore()
+const toast = useToastStore()
+
+// --- New project (openspec add-project-create) ---------------------------------
+//
+// The explicit-create door on the landing: admin-gated (hidden without
+// projects:write reach), name + optional description, creates and
+// navigates to the (empty) project. With auto-create off this is the
+// ONLY way to bring a project into existence.
+const dialogOpen = ref(false)
+const newName = ref('')
+const newDescription = ref('')
+const creating = ref(false)
+const createError = ref('')
+const nameInput = ref<HTMLInputElement>()
+
+/** the slug the server will derive (preview only, mirror of the Go
+ *  grammar: lowercase, outside [a-z0-9-] becomes a dash, edges trim) */
+const previewSlug = computed(() =>
+  newName.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, ''))
+
+watch(dialogOpen, (open) => {
+  if (open) {
+    createError.value = ''
+    void nextTick(() => nameInput.value?.focus())
+  }
+})
+
+function openCreateDialog() {
+  newName.value = ''
+  newDescription.value = ''
+  dialogOpen.value = true
+}
+
+function closeCreateDialog() {
+  if (creating.value) return // a create in flight owns the dialog
+  dialogOpen.value = false
+}
+
+/** honest error copy: what happened + what to do next (no em dashes) */
+function createErrorMessage(err: unknown): string {
+  const e = err as { status?: number; code?: string; message: string }
+  if (e.status === 409 || e.code === 'project-name-taken')
+    return 'A project with that name already exists. Pick another name.'
+  if (e.status === 403)
+    return 'This account cannot create projects. Ask an admin for the projects:write scope.'
+  return e.message || 'Creating the project failed. Check the server and try again.'
+}
+
+async function createProject() {
+  if (creating.value) return
+  if (!newName.value.trim()) {
+    createError.value = 'A name is required.'
+    return
+  }
+  creating.value = true
+  createError.value = ''
+  try {
+    const env = await api<{ data: ProjectItem }>('/api/v1/projects', {
+      method: 'POST',
+      body: { name: newName.value.trim(), description: newDescription.value.trim() || undefined },
+    })
+    dialogOpen.value = false
+    toast.success(`Project ${env.data.name} created`)
+    // keep the landing truthful behind us, then step into the project
+    void projects.load(true)
+    await router.push({ name: 'testruns', params: { project: env.data.id } })
+  } catch (err) {
+    createError.value = createErrorMessage(err)
+  } finally {
+    creating.value = false
+  }
+}
 
 /** the projects presentation (item 1): cards (default) or the list
  *  table — persisted per user in localStorage (the amendment's letter:
@@ -128,46 +203,64 @@ function retry() {
           {{ projects.items.length }} project{{ projects.items.length === 1 ? '' : 's' }}
         </p>
       </div>
-      <!-- the view toggle (item 1): cards (default) or the list table,
-           persisted per user. Segmented control — one aria-pressed ON
-           state, keyboard-native buttons. -->
-      <div
-        v-if="projects.items.length"
-        class="viewtoggle"
-        role="group"
-        aria-label="Projects view"
-        data-testid="projects-view-toggle"
-      >
+      <!-- New project (openspec add-project-create): the explicit-create
+           door, admin-gated. Sits before the view toggle; hidden entirely
+           without the right (a viewer never sees a dead button). -->
+      <div class="head-actions">
         <button
+          v-if="auth.canCreateProjects"
           type="button"
-          class="vt-btn"
-          :class="{ on: view === 'cards' }"
-          :aria-pressed="view === 'cards'"
-          title="Card view"
-          data-testid="projects-view-cards"
-          @click="setView('cards')"
+          class="newproject"
+          data-testid="project-new"
+          @click="openCreateDialog"
         >
           <TorIcon
-            name="grid"
-            :size="15"
+            name="plus"
+            :size="14"
           />
-          <span class="tor-sr">Card view</span>
+          New project
         </button>
-        <button
-          type="button"
-          class="vt-btn"
-          :class="{ on: view === 'list' }"
-          :aria-pressed="view === 'list'"
-          title="List view"
-          data-testid="projects-view-list"
-          @click="setView('list')"
+        <!-- the view toggle (item 1): cards (default) or the list table,
+             persisted per user. Segmented control — one aria-pressed ON
+             state, keyboard-native buttons. -->
+        <div
+          v-if="projects.items.length"
+          class="viewtoggle"
+          role="group"
+          aria-label="Projects view"
+          data-testid="projects-view-toggle"
         >
-          <TorIcon
-            name="rows"
-            :size="15"
-          />
-          <span class="tor-sr">List view</span>
-        </button>
+          <button
+            type="button"
+            class="vt-btn"
+            :class="{ on: view === 'cards' }"
+            :aria-pressed="view === 'cards'"
+            title="Card view"
+            data-testid="projects-view-cards"
+            @click="setView('cards')"
+          >
+            <TorIcon
+              name="grid"
+              :size="15"
+            />
+            <span class="tor-sr">Card view</span>
+          </button>
+          <button
+            type="button"
+            class="vt-btn"
+            :class="{ on: view === 'list' }"
+            :aria-pressed="view === 'list'"
+            title="List view"
+            data-testid="projects-view-list"
+            @click="setView('list')"
+          >
+            <TorIcon
+              name="rows"
+              :size="15"
+            />
+            <span class="tor-sr">List view</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -357,6 +450,102 @@ function retry() {
         </table>
       </div>
     </template>
+
+    <!-- New project dialog: the house backdrop/dialog vocabulary
+         (FilterHelpDialog), the login form's field grammar. Esc closes,
+         Enter submits (native form), focus starts in the name field. -->
+    <div
+      v-if="dialogOpen"
+      class="backdrop"
+      @click.self="closeCreateDialog"
+      @keydown.esc="closeCreateDialog"
+    >
+      <div
+        class="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Create project"
+        data-testid="project-create-dialog"
+      >
+        <div class="dialog-head">
+          <h3>New project</h3>
+          <button
+            class="dlg-x"
+            type="button"
+            aria-label="Close"
+            :disabled="creating"
+            @click="closeCreateDialog"
+          >
+            ×
+          </button>
+        </div>
+        <form
+          class="dialog-body"
+          @submit.prevent="createProject"
+        >
+          <label class="field">
+            <span>Name</span>
+            <input
+              ref="nameInput"
+              v-model="newName"
+              type="text"
+              maxlength="128"
+              autocomplete="off"
+              spellcheck="false"
+              data-testid="project-create-name"
+              :disabled="creating"
+            >
+          </label>
+          <p
+            v-if="previewSlug"
+            class="slug-hint tor-mono"
+          >
+            id: {{ previewSlug }}
+          </p>
+          <label class="field">
+            <span>Description <em>(optional)</em></span>
+            <input
+              v-model="newDescription"
+              type="text"
+              maxlength="1024"
+              autocomplete="off"
+              data-testid="project-create-description"
+              :disabled="creating"
+            >
+          </label>
+          <p
+            v-if="createError"
+            class="error"
+            role="alert"
+            data-testid="project-create-error"
+          >
+            <TorIcon
+              name="alert"
+              :size="13"
+            />
+            {{ createError }}
+          </p>
+          <div class="dialog-actions">
+            <button
+              type="button"
+              class="ghost"
+              :disabled="creating"
+              @click="closeCreateDialog"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="primary"
+              :disabled="creating || !newName.trim()"
+              data-testid="project-create-submit"
+            >
+              {{ creating ? 'Creating…' : 'Create project' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -383,6 +572,196 @@ function retry() {
   margin: 2px 0 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
+}
+
+/* header actions: the New project door + the view toggle side by side */
+.head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+}
+
+/* the primary door: quiet solid intent button, real hover/focus/active
+ * states (impeccable: real affordance, visible focus) */
+.newproject {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-intent-primary-bg);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.newproject:hover {
+  background: var(--color-intent-primary-bg-hover);
+  border-color: var(--color-intent-primary-bg-hover);
+}
+.newproject:active {
+  background: var(--color-intent-primary-bg-active);
+  border-color: var(--color-intent-primary-bg-active);
+}
+.newproject:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* the create dialog: the house backdrop/dialog vocabulary */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: color-mix(in oklab, var(--color-bg-canvas) 60%, transparent);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh var(--tor-space-4) var(--tor-space-4);
+}
+.dialog {
+  width: 440px;
+  max-width: 100%;
+  background: var(--color-bg-overlay);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-popover);
+  box-shadow: var(--tor-shadow-overlay);
+  padding: var(--tor-space-4);
+  animation: dialog-rise 200ms var(--tor-ease-out);
+}
+@keyframes dialog-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog {
+    animation: none;
+  }
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--tor-space-3);
+}
+.dialog-head h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.dlg-x {
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: var(--tor-radius-control);
+}
+.dlg-x:hover {
+  color: var(--color-text-primary);
+  background: var(--color-row-bg-hover);
+}
+.dlg-x:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+}
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-3);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field > span {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-secondary);
+}
+.field em {
+  font-style: normal;
+  color: var(--color-text-muted);
+}
+.field input {
+  padding: 7px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+}
+.field input:focus {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -1px;
+  border-color: transparent;
+}
+.field input:disabled {
+  opacity: 0.6;
+}
+.slug-hint {
+  margin: -4px 0 0 2px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--color-status-failed-text);
+  font-size: var(--tor-text-xs);
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--tor-space-2);
+  margin-top: var(--tor-space-1);
+}
+.primary {
+  padding: 6px 14px;
+  border: 1px solid var(--color-intent-primary-bg);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.primary:hover:not(:disabled) {
+  background: var(--color-intent-primary-bg-hover);
+  border-color: var(--color-intent-primary-bg-hover);
+}
+.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.primary:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.ghost {
+  padding: 6px 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.ghost:hover:not(:disabled) {
+  background: var(--color-row-bg-hover);
+  color: var(--color-text-primary);
+}
+.ghost:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 
 /* the cards/list toggle (item 1): a quiet segmented control at the

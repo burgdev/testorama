@@ -25,6 +25,11 @@ const props = defineProps<{
   text: string
   /** the Filter action's search token (key:value); absent/empty hides it */
   token?: string
+  /** the ANCHOR chip element (fix round): its pointerdown is the host
+   *  toggle's own event, never an outside-close — without this the
+   *  capture-phase handler closed on pointerdown and the host's click
+   *  re-opened: the same chip could never toggle the popup shut */
+  anchor?: HTMLElement | null
 }>()
 const emit = defineEmits<{ filter: [token: string]; close: [] }>()
 
@@ -118,9 +123,15 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 /** click/pointer outside closes (capture-phase: the opening click's own
- *  pointerdown already happened before mount — only later ones land) */
+ *  pointerdown already happened before mount — only later ones land).
+ *  The ANCHOR is exempt (fix round): its pointerdown rides through to
+ *  the host's click handler, which owns the toggle-closed decision */
 function onDocPointerdown(e: PointerEvent) {
-  if (!rootEl.value?.contains(e.target as Node)) emit('close')
+  const target = e.target as Node | null
+  if (!target) return
+  if (rootEl.value?.contains(target)) return
+  if (props.anchor?.contains(target)) return
+  emit('close')
 }
 
 onMounted(() => {

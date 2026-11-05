@@ -1097,6 +1097,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               v-if="openTag === t"
               :text="t"
               :token="offerFilterTags ? `tag:${t}` : undefined"
+              :anchor="openTagAnchor"
               @filter="onTagFilter"
               @close="closeTagPopup"
             />

@@ -765,9 +765,15 @@ function initials(name: string): string {
 }
 /* UNCAPPED views (add-report-refinements item 4 hand-off): the two-panel
  * report spans the full content width — NO cap, at 1920 and at 2560
- * alike (the pane split, not a page column, is the width governor) */
+ * alike (the pane split, not a page column, is the width governor).
+ * Fix round (height overflow): the report is also the pane's own
+ * world height-wise — flush edges, NO scroll of its own (per-pane
+ * law: the report's own columns scroll); .rp fills this box at
+ * exactly 100%, where 100dvh overflowed by the topbar */
 .content.uncapped {
   max-width: none;
+  padding: 0;
+  overflow: hidden;
 }
 
 

@@ -64,10 +64,18 @@ describe('per-pane scroll law — the document never scrolls', () => {
     expect(ruleHas(appVue, '.shell', 'height: 100dvh')).toBe(true)
     expect(ruleHas(appVue, '.shell', 'overflow: hidden')).toBe(true)
     expect(ruleHas(appVue, '.content', 'overflow-y: auto')).toBe(true)
+    // fix round (height overflow): the uncapped report column is the
+    // pane's own world — flush edges and NO scroll of its own
+    expect(ruleHas(appVue, '.content.uncapped', 'padding: 0')).toBe(true)
+    expect(ruleHas(appVue, '.content.uncapped', 'overflow: hidden')).toBe(true)
   })
 
-  it('the report: a fixed 100dvh two-panel grid — the left column and the detail scroll themselves', () => {
-    expect(ruleHas(reportVue, '.rp', 'height: 100dvh')).toBe(true)
+  it('the report: the two-panel grid fills its pane box (100% under the shell, 100dvh bare) — the columns scroll themselves', () => {
+    // fix round (height overflow): under the app shell .rp is 100% of
+    // .content.uncapped (100dvh overflowed by the topbar and scrolled
+    // the whole report); bare (?nav=0) owns the viewport — dvh there
+    expect(ruleHas(reportVue, '.rp', 'height: 100%')).toBe(true)
+    expect(ruleHas(reportVue, '.rp-bare', 'height: 100dvh')).toBe(true)
     expect(ruleHas(reportVue, '.rp-scroll', 'overflow-y: auto')).toBe(true)
     expect(ruleHas(reportVue, '.rp-detail', 'overflow-y: auto')).toBe(true)
   })

@@ -34,6 +34,23 @@ export const useAuthStore = defineStore('auth', {
       if (state.status === 'principal') return state.profile?.name || 'API key'
       return 'anonymous'
     },
+    /** can create projects (openspec add-project-create): the admin
+     *  plane's projects:write. Holders: the global-admin flag, the admin
+     *  bearer key, auth=none's everyone-admin, an UNRESTRICTED key, or a
+     *  key carrying the explicit scope. A project-scoped wildcard never
+     *  opens the admin plane (the middleware's KindGlobal gate), so a
+     *  wildcard key WITH projects is not a creator. */
+    canCreateProjects(state): boolean {
+      const p = state.profile
+      if (!p) return false
+      if (p.global_admin || p.user?.is_admin) return true
+      if (p.kind === 'admin' || p.kind === 'anonymous') return true
+      const scopes = p.scopes ?? []
+      if (scopes.includes('*') || scopes.includes('*:*')) {
+        return !p.projects || p.projects.length === 0
+      }
+      return scopes.includes('projects:write')
+    },
     /** roles summary for the chip menu (whoami projects) */
     rolesSummary(state): string {
       const p = state.profile

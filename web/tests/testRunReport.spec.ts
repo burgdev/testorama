@@ -638,6 +638,19 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4)', (
     expect(Number(div.attributes('aria-valuenow'))).toBe(300)
     await div.trigger('dblclick')
     expect(Number(div.attributes('aria-valuenow'))).toBe(start)
+    // fix round: reset FORGETS the stored pick — the key is gone (the
+    // old behavior persisted the numeric default, pinning it forever)
+    expect(localStorage.getItem('tor.report.treeWidth')).toBeNull()
+    // unwritten, the default follows the pane: widen the window, reset
+    // again → the default recomputes from the new width (460 at 1600)
+    const vw = window.innerWidth
+    window.innerWidth = 1600
+    window.dispatchEvent(new Event('resize'))
+    await div.trigger('dblclick')
+    expect(Number(div.attributes('aria-valuenow'))).toBe(460)
+    expect(localStorage.getItem('tor.report.treeWidth')).toBeNull()
+    window.innerWidth = vw
+    window.dispatchEvent(new Event('resize'))
     w.unmount()
   })
 
@@ -663,7 +676,7 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4)', (
     w2.unmount()
   })
 
-  it('the drag clamps: never below 300px, never above 60vw', async () => {
+  it('the drag clamps pane-relative: never below 300px, never above min(60% of the pane, pane − 360px)', async () => {
     localStorage.removeItem('tor.report.treeWidth')
     const { w } = await mountReport()
     const el = w.find('[data-testid="report-split"]').element
@@ -673,9 +686,27 @@ describe('the draggable split + pane fill (add-report-refinements items 3+4)', (
     expect(el.getAttribute('aria-valuenow')).toBe('300')
     el.dispatchEvent(new MouseEvent('pointermove', { clientX: 5000, bubbles: true }))
     await flushPromises()
-    // jsdom's viewport is 1024 → 60vw = 614
+    // jsdom's viewport is 1024 (no ResizeObserver, no layout — the
+    // window stands in for the pane) → 60% = 614; the 360px detail
+    // floor (1024 − 360 = 664) does not bind at this width
     expect(el.getAttribute('aria-valuenow')).toBe('614')
     el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+
+    // fix round (split clamp): the bounds track the PANE, not the
+    // window — shrink to 800px: 60% = 480, but the detail floor binds
+    // (800 − 360 = 440) so the detail stays livable
+    const vw = window.innerWidth
+    window.innerWidth = 800
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(w.find('[data-testid="report-split"]').attributes('aria-valuemax')).toBe('440')
+    el.dispatchEvent(new MouseEvent('pointerdown', { clientX: 340, bubbles: true }))
+    el.dispatchEvent(new MouseEvent('pointermove', { clientX: 5000, bubbles: true }))
+    await flushPromises()
+    expect(el.getAttribute('aria-valuenow')).toBe('440')
+    el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+    window.innerWidth = vw
+    window.dispatchEvent(new Event('resize'))
     w.unmount()
   })
 

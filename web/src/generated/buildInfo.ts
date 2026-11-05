@@ -10,9 +10,9 @@
  * into the DIST at build time, so a browser showing an old hash/time is
  * serving an old embedded bundle — check the binary, not the worktree.
  *
- * stamp: sha=89a6188 ts=2026-11-05T10:50:04Z (regenerate with scripts/gen-web-buildinfo.sh)
+ * stamp: sha=56a6601 ts=2026-11-05T12:53:00Z (regenerate with scripts/gen-web-buildinfo.sh)
  */
-export const BUILD_SHA = '89a6188'
+export const BUILD_SHA = '56a6601'
 
 /** ISO-8601 UTC build timestamp ('' when built without the generator) */
-export const BUILD_TS = '2026-11-05T10:50:04Z'
+export const BUILD_TS = '2026-11-05T12:53:00Z'

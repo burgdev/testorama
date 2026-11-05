@@ -557,6 +557,12 @@ watch(
     // (review F6: switching group_by used to leave the stale list up).
     emit('select', null)
     root.value = [] // a grouper switch is a fresh tree: first-load law
+    // …and the open set belongs to the OLD TREE: keepOpen would refetch
+    // stale paths under the new grouper — every miss is a 404 the
+    // zero-failed-fetch law sees (caught in the grouping journey); a
+    // fresh tree expands from its own root (keepOpen is for FILTER
+    // moves, where paths stay valid)
+    expanded.value = new Set()
     // FLAT mode (add-report-refinements item 9): no tree to fetch — the
     // host renders its flat list under the dropdown; announce and stop
     if (effectiveGroupBy.value === 'flat') return

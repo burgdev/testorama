@@ -951,4 +951,36 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     delete (window as unknown as { isSecureContext?: boolean }).isSecureContext
     w.unmount()
   })
+
+  it('fix round (reopen flicker): the anchor chip\u2019s own pointerdown is NOT an outside-close — clicking the same chip twice closes the popup', async () => {
+    // the repro: the popup\u2019s capture-phase document pointerdown handler
+    // treated the ANCHOR as outside → closed on pointerdown; the host\u2019s
+    // click then saw the empty state and re-opened — the toggle-closed
+    // branch was unreachable by mouse. Attach to the document so the
+    // dispatched events really reach the capture listener.
+    const w = await mountDetail({ offerFilterTags: true })
+    document.body.appendChild(w.element)
+    const chip = w.find('[data-testid="result-tag-smoke"]')
+    await chip.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(true)
+    // the real event order on the SAME chip: pointerdown (capture) THEN
+    // click — the pointerdown must ride through to the click toggle
+    chip.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await flushPromises()
+    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(true)
+    await chip.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+
+    // a pointerdown truly outside (popup + anchor) still closes
+    await chip.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(true)
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await flushPromises()
+    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+    w.element.remove()
+    w.unmount()
+  })
 })
