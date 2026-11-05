@@ -114,11 +114,76 @@ func compileCmp(cmp *cmpNode, resolve resolver) (string, []any, error) {
 	switch def.kind {
 	case kProp, kPropNum:
 		return compilePropertyCmp(cmp, def)
+	case kSet:
+		if len(cmp.values) > 1 && cmp.op != OpIn && cmp.op != OpOut {
+			return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
+		}
+		return compileSetCmp(cmp, def)
+	case kSub:
+		if len(cmp.values) > 1 {
+			return "", nil, filterErr(cmp.pos, cmp.field,
+				"field %q takes one search term (value lists are not supported)", cmp.field)
+		}
+		return compileSubCmp(cmp, def)
 	}
 	if len(cmp.values) > 1 && cmp.op != OpIn && cmp.op != OpOut {
 		return "", nil, filterErr(cmp.pos, cmp.field, "value lists are only valid with =in= or =out=")
 	}
 	return compileColCmp(def.expr, def, cmp)
+}
+
+// compileSetCmp builds the kSet predicate (case membership, add-case-
+// collaboration slice 3.2): == / =in= select cases carrying any of the
+// values; != / =out= are the complement — NOT EXISTS — so an EMPTY set
+// honestly matches "does not have x" (an owner-less case is not owned
+// by anyone). Other operators refuse: membership has no order.
+func compileSetCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	negate := cmp.op == OpNe || cmp.op == OpOut
+	if !negate && cmp.op != OpEq && cmp.op != OpIn {
+		return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q for field %q (want ==, !=, =in= or =out=)", cmp.op, cmp.field)
+	}
+	valSQL := "= ?"
+	if len(cmp.values) > 1 {
+		valSQL = "IN (" + placeholders(len(cmp.values)) + ")"
+	}
+	var args []any
+	for _, v := range cmp.values {
+		args = append(args, v)
+	}
+	probe := fmt.Sprintf(def.sub, valSQL)
+	if negate {
+		probe = "NOT " + probe
+	}
+	return probe, args, nil
+}
+
+// compileSubCmp builds the kSub predicate (comment-body contains): ==
+// compiles to an ESCAPE'd, case-insensitive LIKE over the related text
+// set; != compiles to NOT EXISTS of the same probe (a case with no
+// comments at all honestly matches "does not mention x"). LIKE
+// wildcards in the TERM are escaped — the user's % is literal.
+func compileSubCmp(cmp *cmpNode, def fieldDef) (string, []any, error) {
+	switch cmp.op {
+	case OpEq, OpNe:
+	default:
+		return "", nil, filterErr(cmp.pos, cmp.op, "unsupported operator %q for field %q (want == or !=)", cmp.op, cmp.field)
+	}
+	term := strings.ToLower(escapeLike(cmp.values[0]))
+	probe := fmt.Sprintf(def.sub, "LIKE ?")
+	if cmp.op == OpNe {
+		probe = "NOT " + probe
+	}
+	return probe, []any{"%" + term + "%"}, nil
+}
+
+// escapeLike neutralizes LIKE wildcards and the escape char itself so a
+// search term matches literally (the %s in the caller's pattern stay the
+// only wildcards).
+func escapeLike(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return s
 }
 
 // compileColCmp builds the predicate for a regular column expression.
@@ -417,6 +482,10 @@ func parseOrder(raw []string, resolve resolver, defField, defDir string) ([]orde
 		if def.kind == kProp || def.kind == kPropNum {
 			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
 				Message: fmt.Sprintf("ordering by property %q is not supported yet; order by a built-in field", field)}
+		}
+		if def.kind == kSet || def.kind == kSub {
+			return nil, "", &ingest.APIError{Status: 400, Code: "bad-order",
+				Message: fmt.Sprintf("ordering by %q is not supported (it is a set/substring filter, not a column)", field)}
 		}
 		if field == "success_ratio" {
 			def.nullable = true

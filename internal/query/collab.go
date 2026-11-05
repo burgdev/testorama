@@ -786,10 +786,19 @@ func (s *Service) CaseOwner(ctx context.Context, caseIDs []string) (map[string]C
 // match cannot false-positive).
 var changelogLinkActions = []string{"requirement.link", "requirement.unlink", "defect.link", "defect.unlink"}
 
+// changelogTargets are the audit target forms that address a case:
+// `case:<id>` (the collaboration vocabulary) and `testcase:<id>` (the
+// case-field edits the hiding plane writes: hide/unhide/purge/resurrect
+// carry field-level before/after). Slice 3.3: case-field edits land in
+// the changelog; manual-authoring edits join the same target when that
+// feature exists.
+func changelogTargets(caseID string) []any { return []any{"case:" + caseID, "testcase:" + caseID} }
+
 // CaseChangelog renders the per-case change log: the audit rows targeted
-// at this case UNION the link-mutation rows mentioning it, newest-first,
-// paginated. Audit rows are append-only and actor-attributed — this read
-// never edits, never summarizes.
+// at this case (collaboration actions + case-field edits) UNION the
+// link-mutation rows mentioning it, newest-first, paginated. Audit rows
+// are append-only and actor-attributed — this read never edits, never
+// summarizes.
 func (s *Service) CaseChangelog(ctx context.Context, project, caseID string, limit, offset int) ([]ChangelogEntry, int64, *ingest.APIError) {
 	if aerr := s.caseVisible(ctx, project, caseID); aerr != nil {
 		return nil, 0, aerr
@@ -806,9 +815,9 @@ func (s *Service) CaseChangelog(ctx context.Context, project, caseID string, lim
 	likeNew := `%"` + caseID + `"%`
 	likeOld := likeNew
 	linkWhere := `action IN (` + strings.Join(ph, ", ") + `) AND (new_value LIKE ? OR old_value LIKE ?)`
-	countQ := `SELECT COUNT(*) FROM audit_log WHERE target = ?
+	countQ := `SELECT COUNT(*) FROM audit_log WHERE target IN (?, ?)
 		UNION ALL SELECT COUNT(*) FROM audit_log WHERE ` + linkWhere
-	countArgs := append([]any{"case:" + caseID}, args...)
+	countArgs := append(changelogTargets(caseID), args...)
 	countArgs = append(countArgs, likeNew, likeOld)
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(countQ), countArgs...)
 	if err != nil {
@@ -830,11 +839,11 @@ func (s *Service) CaseChangelog(ctx context.Context, project, caseID string, lim
 	rows.Close()
 
 	listQ := `SELECT id, actor, action, old_value, new_value, source_ip, created_at
-		FROM audit_log WHERE target = ?
+		FROM audit_log WHERE target IN (?, ?)
 		UNION ALL SELECT id, actor, action, old_value, new_value, source_ip, created_at
 		FROM audit_log WHERE ` + linkWhere + `
 		ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`
-	listArgs := append([]any{"case:" + caseID}, args...)
+	listArgs := append(changelogTargets(caseID), args...)
 	listArgs = append(listArgs, likeNew, likeOld, limit, offset)
 	lrows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(listQ), listArgs...)
 	if err != nil {

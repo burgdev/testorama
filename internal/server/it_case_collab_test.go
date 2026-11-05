@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -411,6 +412,17 @@ func TestCaseChangelogIT(t *testing.T) {
 	reqDo(e, http.MethodDelete, base+"/comments/"+cid, nil)
 	reqDo(e, http.MethodDelete, base+"/members/u-cl", nil)
 
+	// Case-field edits (slice 3.3): a hide/unhide cycle writes its audit
+	// rows under target testcase:<id> — they land in the SAME changelog,
+	// field-level before/after included. (The future manual-authoring
+	// edits join the same view through the same target form.)
+	if status, hb := reqDo(e, http.MethodPost, base+"/hide", map[string]any{"reason": "cleanup pass"}); status != 200 {
+		t.Fatalf("case hide: %d %v", status, hb)
+	}
+	if status, uhb := reqDo(e, http.MethodPost, base+"/unhide", map[string]any{"reason": "restored"}); status != 200 {
+		t.Fatalf("case unhide: %d %v", status, uhb)
+	}
+
 	status, log := reqGet(t, e, base+"/changelog")
 	if status != 200 {
 		t.Fatalf("changelog: %d %v", status, log)
@@ -428,7 +440,8 @@ func TestCaseChangelogIT(t *testing.T) {
 		}
 		lastCreatedAt = int64(m["createdAt"].(float64))
 	}
-	wantSeq := []string{"case.member.remove", "case.comment.delete", "case.comment.edit",
+	wantSeq := []string{"testcase.unhide", "testcase.hide",
+		"case.member.remove", "case.comment.delete", "case.comment.edit",
 		"case.comment.create", "case.member.set", "defect.link", "requirement.link"}
 	if len(actions) != len(wantSeq) {
 		t.Fatalf("changelog actions: %v", actions)
@@ -439,9 +452,14 @@ func TestCaseChangelogIT(t *testing.T) {
 		}
 	}
 	// The edit row carries before/after (edit-aware).
-	editRow, _ := entries[2].(map[string]any)
+	editRow, _ := entries[4].(map[string]any)
 	if editRow["before"] == nil || editRow["after"] == nil {
 		t.Fatalf("edit row snapshots: %v", editRow)
+	}
+	// The field-edit rows carry field-level snapshots too (slice 3.3).
+	hideRow, _ := entries[1].(map[string]any)
+	if hideRow["action"] != "testcase.hide" || hideRow["before"] == nil || hideRow["after"] == nil {
+		t.Fatalf("hide row: %v", hideRow)
 	}
 
 	// Pagination over the view.
@@ -608,6 +626,98 @@ func TestCaseCollabVisibilityIT(t *testing.T) {
 		if status, _, _ := e.call("GET", "/api/v1/projects/alpha/testcases/"+c+"/comments", mtok, nil, nil); status != http.StatusOK {
 			t.Fatalf("maintainer comments on %s: %d", c, status)
 		}
+	}
+}
+
+// TestCaseCollabFiltersIT (slice 3.2): the collaboration RSQL surface on
+// the cases list — owner / member set filters (==, !=, =in=) and the
+// comment-body substring filter — plus the honest refusals (ordering by
+// a set filter, list values without =in=/=out=).
+func TestCaseCollabFiltersIT(t *testing.T) {
+	e := newEnv(t, nil)
+	owned := collabSeedCase(t, e, "acme", "r1", "Filter owned")
+	other := collabSeedCase(t, e, "acme", "r2", "Filter other")
+	base := "/api/v1/projects/acme/testcases/"
+
+	// Alice owns `owned`; bob watches `other`.
+	ctx := context.Background()
+	for _, u := range [][2]string{{"u-alice", "Alice"}, {"u-bob", "Bob"}} {
+		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(
+			`INSERT INTO users (id, login, display_name, created_at) VALUES (?, ?, ?, 1000)`),
+			u[0], u[0], u[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if status, _ := reqDo(e, http.MethodPut, base+owned+"/members/u-alice",
+		map[string]any{"role": "owner"}); status != 201 {
+		t.Fatalf("owner put: %d", status)
+	}
+	if status, _ := reqDo(e, http.MethodPut, base+other+"/members/u-bob",
+		map[string]any{"role": "watcher"}); status != 201 {
+		t.Fatalf("watcher put: %d", status)
+	}
+	// One comment mentioning im910 on `owned`; a deleted one must not match.
+	if status, _ := collabComment(t, e, "acme", owned, "flaky on **im910** since Tuesday", nil); status != 201 {
+		t.Fatalf("comment: %d", status)
+	}
+	if status, gone := collabComment(t, e, "acme", other, "im910 secret note", nil); status != 201 {
+		t.Fatalf("comment 2: %d", status)
+	} else if status, _ := reqDo(e, http.MethodDelete,
+		base+other+"/comments/"+gone["data"].(map[string]any)["id"].(string), nil); status != 204 {
+		t.Fatalf("delete comment 2: %d", status)
+	}
+
+	ids := func(filter string) []string {
+		t.Helper()
+		status, body := reqGet(t, e, "/api/v1/projects/acme/testcases?filter="+url.QueryEscape(filter)+"&limit=50")
+		if status != 200 {
+			t.Fatalf("filter %q: %d %v", filter, status, body)
+		}
+		var out []string
+		for _, r := range body["data"].([]any) {
+			out = append(out, r.(map[string]any)["id"].(string))
+		}
+		return out
+	}
+	only := func(filter, want string) {
+		t.Helper()
+		got := ids(filter)
+		if len(got) != 1 || got[0] != want {
+			t.Fatalf("filter %q = %v, want [%s]", filter, got, want)
+		}
+	}
+
+	only("owner==u-alice", owned)
+	// The complement is honest set logic: `owned` (owner=alice) AND the
+	// owner-less `other` both match "not owned by bob".
+	if got := ids("owner!=u-bob"); len(got) != 2 {
+		t.Fatalf("owner!=u-bob = %v, want both", got)
+	}
+	only("member==u-bob", other)
+	only("watcher==u-bob", other)
+	only("comment==im910", owned)      // deleted bodies never match
+	only("comment==IM910", owned)      // case-insensitive
+	only("comment=='flaky on'", owned) // quoted substring, not exact body
+	only("comment!=im910", other)
+	if got := ids("owner=in=(u-alice,u-bob)"); len(got) != 1 || got[0] != owned {
+		t.Fatalf("owner=in= = %v", got)
+	}
+	if got := ids("member=in=(u-alice,u-bob)"); len(got) != 2 {
+		t.Fatalf("member=in= = %v", got)
+	}
+	if got := ids("comment==100%_done"); len(got) != 0 {
+		t.Fatalf("escaped wildcard matched nothing: %v", got)
+	}
+
+	// Honest refusals.
+	if status, _ := reqGet(t, e, "/api/v1/projects/acme/testcases?filter=owner=gt=u-alice"); status != 400 {
+		t.Fatalf("owner range op = %d, want 400", status)
+	}
+	if status, _ := reqGet(t, e, "/api/v1/projects/acme/testcases?filter=comment=in=(a,b)"); status != 400 {
+		t.Fatalf("comment =in= = %d, want 400", status)
+	}
+	if status, _ := reqGet(t, e, "/api/v1/projects/acme/testcases?order=owner:asc"); status != 400 {
+		t.Fatalf("order by owner = %d, want 400", status)
 	}
 }
 

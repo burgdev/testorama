@@ -10,6 +10,9 @@ import { api } from '@/api/client'
 import type { CaseItem, ListEnvelope } from '@/api/types'
 import { relTime } from '@/lib/format'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
+import { canCollabWrite, myUserId } from '@/lib/collab'
+import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
 import StatusLabel from '@/components/StatusLabel.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -107,6 +110,38 @@ function clearFilter() {
   }
   router.replace({ query: q })
 }
+
+// --- owner column + assign-me (add-case-collaboration slice 2.2) --------
+// The owner surfaces per row (ownerId/ownerName, enriched server-side);
+// a case with no owner offers the one-click self-assign (the 409 guidance
+// arrives verbatim when the race loses).
+const auth = useAuthStore()
+const toast = useToastStore()
+const collabWrite = computed(() => canCollabWrite(auth.profile, project.value))
+const meUser = computed(() => myUserId(auth.profile))
+const meName = computed(
+  () => auth.profile?.user?.display_name || auth.profile?.user?.login || auth.profile?.name || meUser.value,
+)
+const assigning = ref('')
+
+async function assignMe(c: CaseItem) {
+  if (!meUser.value || assigning.value) return
+  assigning.value = c.id
+  try {
+    await api(`/api/v1/projects/${project.value}/testcases/${c.id}/members/${meUser.value}`, {
+      method: 'PUT',
+      body: { role: 'owner' },
+    })
+    c.ownerId = meUser.value
+    c.ownerName = meName.value
+    toast.success(`You now own ${c.name || c.stableKey}`)
+  } catch (err) {
+    const e = err as Error & { guidance?: string }
+    toast.error(e.guidance ? `${e.message}. ${e.guidance}` : e.message)
+  } finally {
+    assigning.value = ''
+  }
+}
 </script>
 
 <template>
@@ -202,6 +237,9 @@ function clearFilter() {
             <th scope="col">
               Case
             </th>
+            <th scope="col">
+              Owner
+            </th>
             <th
               scope="col"
               class="num"
@@ -241,6 +279,33 @@ function clearFilter() {
               >
                 {{ c.stableKey }}
               </div>
+            </td>
+            <td class="cowner">
+              <span
+                v-if="c.ownerName"
+                class="owner-name"
+                :title="`owner: ${c.ownerName}${c.ownerId ? ` (${c.ownerId})` : ''}`"
+              >{{ c.ownerName }}</span>
+              <button
+                v-else-if="collabWrite && meUser"
+                class="assign-quick"
+                type="button"
+                data-testid="assign-quick"
+                :disabled="assigning === c.id"
+                title="take ownership of this case"
+                @click.stop="assignMe(c)"
+              >
+                <TorIcon
+                  name="user"
+                  :size="12"
+                />
+                assign me
+              </button>
+              <span
+                v-else
+                class="owner-none"
+                aria-label="no owner"
+              >–</span>
             </td>
             <td class="tor-nums cruns">
               {{ c.runs }}
@@ -410,6 +475,47 @@ function clearFilter() {
 .cruns,
 .clast {
   color: var(--color-text-secondary);
+}
+/* owner column: the responsibility surface rides beside the case name;
+ * the quick self-assign stays quiet until hovered (the row itself is the
+ * primary click target — stopPropagation keeps it that way) */
+.cowner {
+  max-width: 160px;
+}
+.owner-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+.owner-none {
+  color: var(--color-border-strong);
+}
+.assign-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.assign-quick:hover:not(:disabled),
+.assign-quick:focus-visible {
+  border-style: solid;
+  border-color: var(--color-accent-border);
+  color: var(--color-nav-item-text-active);
+  background: var(--color-accent-bg-subtle);
+}
+.assign-quick:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 /* mono numerals right-align per the design law (tabular figures compare
  * down a column); the header follows its column */

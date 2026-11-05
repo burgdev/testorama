@@ -422,6 +422,11 @@ export interface CaseItem {
   hiddenAt?: number
   hiddenReason?: string
   purge?: boolean
+  /** collaboration seam (add-case-collaboration): the case's owner
+   *  member, enriched per list page; absent when the case has no owner
+   *  (the empty state stays empty) */
+  ownerId?: string
+  ownerName?: string
 }
 
 /** GET /api/v1/projects/{p}/testcases/{c}/results items (history timeline) */
@@ -433,10 +438,14 @@ export interface HistoryItem extends ResultItem {
     lifecycle: Lifecycle
     verdict?: Verdict
     createdAt: number
+    /** the owning run's PUBLIC properties (key→value, last source wins,
+     *  `_-prefixed internal keys stripped — report-v3 2.1: the union
+     *  picker's property half; runs without properties carry an empty
+     *  object, never undefined) */
+    properties?: Record<string, string>
   }
-  /** per-entry labels for badge display — dark until the history API
-   *  carries them (item-4 gap: the HistoryItem SQL selects result/testrun
-   *  columns only); renders the moment the wire includes them */
+  /** per-entry label pairs ({name, value} — name is the label kind) —
+   *  report-v3 2.1 put them on the wire; the picker's label half */
   labels?: ViewerLabel[]
 }
 
@@ -907,6 +916,63 @@ export interface WidgetDataResult {
 /** the KPI vocabulary (server kpiMetrics) */
 export type KpiMetric = 'pass_rate' | 'new_fails' | 'known_fails' | 'flaky' | 'total' | 'passed' | 'failed'
 
+// ── Case collaboration (add-case-collaboration) ────────────────────────
+
+/** one attachment ref on a comment (bytes live in the blob plane) */
+export interface CommentAttachment {
+  name: string
+  mime?: string
+  size: number
+  hash: string
+  ref?: string
+  missing?: boolean
+}
+
+/** GET /projects/{p}/testcases/{c}/comments items — a soft-deleted row
+ *  renders as the honest placeholder (body withheld, attachments gone) */
+export interface CommentItem {
+  id: string
+  caseId: string
+  author: string
+  authorName: string
+  body: string
+  createdAt: number
+  editedAt?: number
+  edited: boolean
+  deleted: boolean
+  deletedAt?: number
+  deletedBy?: string
+  attachments: CommentAttachment[]
+}
+
+export type CaseMemberRole = 'owner' | 'reviewer' | 'watcher'
+
+/** GET /projects/{p}/testcases/{c}/members items (display name captured
+ *  at write; login resolves at read when the user still exists) */
+export interface CaseMemberItem {
+  caseId: string
+  userId: string
+  role: CaseMemberRole
+  displayName: string
+  login?: string
+  addedAt: number
+  addedBy: string
+  updatedAt?: number
+  updatedBy?: string
+}
+
+/** one audit row rendered as a per-case changelog entry (before/after
+ *  are raw JSON snapshots: usually objects, occasionally strings) */
+export interface ChangelogEntry {
+  id: string
+  actor: string
+  action: string
+  before?: unknown
+  after?: unknown
+  sourceIp?: string
+  createdAt: number
+}
+
 // ── Notifications + virtual projects (M6) ─────────────────────────────────
 
 export type NotificationEventType =
@@ -916,6 +982,9 @@ export type NotificationEventType =
   | 'defect.state_changed'
   | 'schedule.failed'
   | 'gate.outcome'
+  | 'case.comment.created'
+  | 'case.comment.edited'
+  | 'case.comment.deleted'
   | '*'
 
 export type DigestMode = 'immediate' | 'per-run' | 'daily'

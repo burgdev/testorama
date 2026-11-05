@@ -59,6 +59,12 @@ var SubscribableEvents = map[string]bool{
 	"defect.state_changed": true, // payload from/to — "resolved" is a state change
 	"schedule.failed":      true, // add-scheduling: consecutive-failure alert (schedule, action, streak)
 	"gate.outcome":         true, // add-quality-gates: policy evaluated at finish (outcome, verdict, violatedCount)
+	// add-case-collaboration (slice 3.1): comment lifecycle on a test case
+	// (payload carries caseId + commentId). Mirrors notify.SubscribableEvents
+	// by the wire-contract law: neither package imports the other's set.
+	"case.comment.created": true,
+	"case.comment.edited":  true,
+	"case.comment.deleted": true,
 }
 
 // FailPolicy mirrors ingest.Policy (spec 02/07): what a transform failure

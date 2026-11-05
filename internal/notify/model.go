@@ -27,6 +27,15 @@ var SubscribableEvents = []string{
 	// verdict, violatedCount and the full result; predicates like
 	// "outcome != passed" filter it).
 	"gate.outcome",
+	// case.comment.* joins with add-case-collaboration (slice 3.1): a
+	// comment was created, edited or soft-deleted on a test case. Payload
+	// carries caseId + commentId (+ author on create, by on delete) —
+	// predicates can filter by case. Run-less events: per-run digests
+	// flush on the next pass (the defect rule), immediate/daily work as
+	// everywhere; visibility passes (the boundary governs run data).
+	"case.comment.created",
+	"case.comment.edited",
+	"case.comment.deleted",
 }
 
 // WildcardEvent in a subscription's EventType matches every subscribable type.

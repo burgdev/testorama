@@ -13,6 +13,8 @@ import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
 import { absTime, humanDuration, relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
+import { useAuthStore } from '@/stores/auth'
+import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
 import { runStripPoints } from '@/lib/caseHealth'
 import StatusChip from '@/components/StatusChip.vue'
 import StatusLabel from '@/components/StatusLabel.vue'
@@ -20,6 +22,9 @@ import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
+import CaseMembersPanel from '@/components/cases/CaseMembersPanel.vue'
+import CaseCommentsPanel from '@/components/cases/CaseCommentsPanel.vue'
+import CaseChangelogPanel from '@/components/cases/CaseChangelogPanel.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
 const route = useRoute()
@@ -183,14 +188,40 @@ const flakyLabel = computed(() =>
       : '',
 )
 
-// --- tabs: Overview | Metrics (add-metric-history slice 2) --------------------
+// --- tabs: Overview | Metrics | Comments | Activity ------------------------
 // The Metrics tab hosts the plot panel (deep link: ?tab=metrics; the
 // standalone route /testcases/{id}/metrics renders the same panel for
-// sharing + the tier-2 iframe).
-type CaseTab = 'overview' | 'metrics'
-const tab = computed<CaseTab>(() => (route.query.tab === 'metrics' ? 'metrics' : 'overview'))
+// sharing + the tier-2 iframe). Comments (add-case-collaboration slice
+// 2.1) hosts the collaboration surface: the members panel + the comment
+// thread, live via SSE. Activity is the changelog view over the audit
+// plane (slices 2.1 + 3.3).
+type CaseTab = 'overview' | 'metrics' | 'comments' | 'activity'
+const tab = computed<CaseTab>(() => {
+  const t = route.query.tab
+  if (t === 'metrics' || t === 'comments' || t === 'activity') return t
+  return 'overview'
+})
 function setTab(t: CaseTab) {
   router.replace({ query: t === 'overview' ? {} : { tab: t } })
+}
+
+// --- collaboration standing (the server decides; these only keep the
+// UI from offering what it would refuse) -------------------------------------
+const auth = useAuthStore()
+const collabWrite = computed(() => canCollabWrite(auth.profile, project.value))
+const moderation = computed(() => canModerateCollab(auth.profile, project.value))
+const meActor = computed(() => myActor(auth.profile))
+const meUser = computed(() => myUserId(auth.profile))
+async function onMembersChanged() {
+  // owner moves surface in the header badge + the list enrichment
+  try {
+    const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/testcases`, {
+      params: { filter: `id==${caseId.value}`, limit: 1 },
+    })
+    detail.value = env.data[0] ?? detail.value
+  } catch {
+    /* the badge is enhancement */
+  }
 }
 </script>
 
@@ -236,6 +267,11 @@ function setTab(t: CaseTab) {
               class="badge muted"
               :title="activeMute ? `muted: ${activeMute.reason}` : 'muted'"
             >muted</span>
+            <span
+              v-if="detail?.ownerName"
+              class="badge owner"
+              :title="`owner: ${detail.ownerName}`"
+            >{{ detail.ownerName }}</span>
           </div>
           <h1 class="title">
             {{ detail?.name || detail?.fullName || caseId }}
@@ -383,6 +419,26 @@ function setTab(t: CaseTab) {
         >
           Metrics
         </button>
+        <button
+          class="ctab"
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'comments'"
+          data-testid="case-tab-comments"
+          @click="setTab('comments')"
+        >
+          Comments
+        </button>
+        <button
+          class="ctab"
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'activity'"
+          data-testid="case-tab-activity"
+          @click="setTab('activity')"
+        >
+          Activity
+        </button>
         <router-link
           v-if="tab === 'metrics'"
           class="ctab-open"
@@ -492,10 +548,43 @@ function setTab(t: CaseTab) {
       </template>
 
       <MetricHistoryPanel
-        v-else
+        v-else-if="tab === 'metrics'"
         :project="project"
         :case-id="caseId"
         data-testid="case-metrics-tab"
+      />
+
+      <!-- collaboration (add-case-collaboration 2.1): members panel + the
+           comment thread; two columns on wide screens, stacked when narrow -->
+      <div
+        v-else-if="tab === 'comments'"
+        class="collab-grid"
+        data-testid="case-collab"
+      >
+        <CaseCommentsPanel
+          class="collab-main"
+          :project="project"
+          :case-id="caseId"
+          :can-write="collabWrite"
+          :can-moderate="moderation"
+          :my-actor="meActor"
+        />
+        <aside class="collab-side">
+          <CaseMembersPanel
+            :project="project"
+            :case-id="caseId"
+            :can-write="collabWrite"
+            :my-user-id="meUser"
+            @changed="onMembersChanged"
+          />
+        </aside>
+      </div>
+
+      <CaseChangelogPanel
+        v-else-if="tab === 'activity'"
+        :project="project"
+        :case-id="caseId"
+        data-testid="case-activity-tab"
       />
     </template>
   </section>
@@ -650,6 +739,32 @@ function setTab(t: CaseTab) {
 }
 .ctab-open:hover {
   text-decoration: underline;
+}
+/* collaboration layout (slice 2.1): thread reads as the main column,
+ * responsibility rides beside it; collapses to stacked under ~900px */
+.collab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--tor-space-4);
+  align-items: start;
+}
+.collab-side {
+  position: sticky;
+  top: var(--tor-space-3);
+}
+@media (max-width: 900px) {
+  .collab-grid {
+    grid-template-columns: 1fr;
+  }
+  .collab-side {
+    position: static;
+    order: -1; /* who owns the case reads first on narrow screens */
+  }
+}
+.badge.owner {
+  color: var(--color-nav-item-text-active);
+  background: var(--color-accent-bg-subtle);
+  border: 1px solid var(--color-accent-border);
 }
 .chart-card,
 .timeline-card {

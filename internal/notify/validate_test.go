@@ -26,6 +26,12 @@ func TestValidateSubscription(t *testing.T) {
 	}{
 		{"ok", func(*Subscription) {}, ""},
 		{"ok wildcard", func(s *Subscription) { s.EventType = WildcardEvent }, ""},
+		// add-case-collaboration slice 3.1: the comment trio joins the
+		// subscribable set; membership events deliberately do NOT (yet).
+		{"ok case comment created", func(s *Subscription) { s.EventType = "case.comment.created" }, ""},
+		{"ok case comment edited", func(s *Subscription) { s.EventType = "case.comment.edited" }, ""},
+		{"ok case comment deleted", func(s *Subscription) { s.EventType = "case.comment.deleted" }, ""},
+		{"member events not subscribable", func(s *Subscription) { s.EventType = "case.member.added" }, "eventType"},
 		{"ok per-run digest no predicate", func(s *Subscription) {
 			s.Digest = DigestPerRun
 			s.Predicate = ""

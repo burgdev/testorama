@@ -21,6 +21,16 @@ const (
 	kVocab            // string column with a closed vocabulary
 	kProp             // testRun property (string storage; numeric/date discovery per literal)
 	kPropNum
+	// kSet (add-case-collaboration slice 3.2): set-membership over a
+	// related row set (case members) — == / != / =in= / =out= compile to
+	// EXISTS / NOT EXISTS subqueries. `sub` carries the EXISTS template
+	// whose %s slot takes the value predicate (= ? / IN (…)).
+	kSet
+	// kSub: substring search over a related text set (comment bodies) —
+	// == is CONTAINS (escaped LIKE, case-insensitive), != is
+	// does-not-contain. `sub` carries the EXISTS template with a %s slot
+	// for the LIKE predicate; single value only.
+	kSub
 )
 
 var statusVocab = []string{"passed", "failed", "broken", "skipped", "unknown"}
@@ -66,6 +76,9 @@ type fieldDef struct {
 	kind  fieldKind // coercion kind
 	prop  string    // property key for kProp/kPropNum
 	vocab []string
+	// sub is the kSet/kSub EXISTS template (fields.go/compile.go seam):
+	// one %s placeholder for the value predicate. Empty for column kinds.
+	sub string
 	// orderExpr overrides expr for ORDER BY and the keyset cursor when
 	// the filter projection and the sort key differ (verdict filters on
 	// the presented string but sorts by severity rank). Empty = use expr.
@@ -145,6 +158,19 @@ var caseFields = map[string]fieldDef{
 	"flaky":          {expr: "COALESCE((SELECT a.flaky_ever FROM case_aggregates a WHERE a.case_id = c.id), 0) > 0", kind: kBool},
 	"muted":          {expr: "EXISTS(SELECT 1 FROM mutes mu WHERE mu.case_id = c.id AND (mu.until IS NULL OR mu.until > (SELECT now FROM n)))", kind: kBool},
 	"id":             {expr: "c.id", kind: kString},
+	// Collaboration filters (add-case-collaboration slice 3.2): member
+	// set membership + comment-body substring. The owner/member/reviewer/
+	// watcher predicates are EXISTS shapes: `owner==<userId>` (and
+	// =in=/=out=) select cases carrying that member; `!=` / `=out=` are
+	// the honest complement (an owner-less case IS "not owned by x").
+	// `comment==<term>` is CONTAINS over live (non-deleted) comment
+	// bodies, case-insensitive, LIKE wildcards escaped — a search term,
+	// never an exact-body match.
+	"owner":    {kind: kSet, label: "owner member (user id)", sub: `EXISTS (SELECT 1 FROM case_members cm WHERE cm.case_id = c.id AND cm.role = 'owner' AND cm.user_id %s)`},
+	"reviewer": {kind: kSet, label: "reviewer member (user id)", sub: `EXISTS (SELECT 1 FROM case_members cm WHERE cm.case_id = c.id AND cm.role = 'reviewer' AND cm.user_id %s)`},
+	"watcher":  {kind: kSet, label: "watcher member (user id)", sub: `EXISTS (SELECT 1 FROM case_members cm WHERE cm.case_id = c.id AND cm.role = 'watcher' AND cm.user_id %s)`},
+	"member":   {kind: kSet, label: "any member, any role (user id)", sub: `EXISTS (SELECT 1 FROM case_members cm WHERE cm.case_id = c.id AND cm.user_id %s)`},
+	"comment":  {kind: kSub, label: "comment body contains (case-insensitive)", sub: `EXISTS (SELECT 1 FROM case_comments cc WHERE cc.case_id = c.id AND cc.deleted_at IS NULL AND lower(cc.body) %s ESCAPE '\')`},
 }
 
 // resolveTestRun returns the def for a testRun-context field: built-in first,

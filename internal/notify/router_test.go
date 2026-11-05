@@ -685,6 +685,57 @@ func TestRouterVisibilityFailClosed(t *testing.T) {
 
 // TestRouterVisibilityRunlessPasses: run-less events (the defect set)
 // never hit the gate — the boundary governs run data.
+// TestRouterCaseCommentEvents (add-case-collaboration slice 3.1): the
+// case.comment.* trio is subscribable and routable — an exact-type
+// subscription delivers immediately, the wildcard fans them in, the
+// predicate filters on the payload (caseId), and per-run digests fold
+// run-less rows like the defect set (buffered and flushed by the SAME
+// pass — no run exists whose finish could release them). Run-less
+// events never hit the visibility gate (the boundary governs run data).
+func TestRouterCaseCommentEvents(t *testing.T) {
+	f := newFixture(t)
+	f.sub("user:dev1", "case.comment.created", "chan.exact", DigestImmediate, "")
+	f.sub("group:qa", WildcardEvent, "chan.any", DigestPerRun, "caseId == case-42")
+	insertEvent(t, f.db, "e1", "case.comment.created", "p1", "",
+		`{"caseId":"case-42","commentId":"c-1","author":"user:u1"}`)
+	insertEvent(t, f.db, "e2", "case.comment.edited", "p1", "",
+		`{"caseId":"case-42","commentId":"c-1"}`)
+	insertEvent(t, f.db, "e3", "case.comment.deleted", "p1", "",
+		`{"caseId":"case-99","commentId":"c-9"}`)
+	gateHit := false
+	f.router.Visible = func(context.Context, string, string, string) (bool, error) {
+		gateHit = true
+		return false, nil
+	}
+
+	if err := f.pass(); err != nil {
+		t.Fatalf("pass: %v", err)
+	}
+	// Exact type: only the create delivers (edit/delete do not match).
+	if got := f.deliverer.count("chan.exact"); got != 1 {
+		t.Fatalf("exact-type deliveries = %d, want 1", got)
+	}
+	// Per-run + predicate (case-42 only): e1+e2 buffered, flushed by the
+	// same pass (run-less), folded into ONE digest delivery, latest e2.
+	if got := f.deliverer.count("chan.any"); got != 1 {
+		t.Fatalf("run-less per-run deliveries = %d, want 1", got)
+	}
+	d := f.deliverer.last("chan.any")
+	if d.Event.ID != "e2" || d.BatchCount != 2 || d.Reason != "per-run digest" {
+		t.Fatalf("digest context: %+v", d)
+	}
+	if gateHit {
+		t.Fatal("run-less case event hit the visibility gate")
+	}
+	// Cursor advanced: a second pass is a no-op.
+	if err := f.pass(); err != nil {
+		t.Fatalf("second pass: %v", err)
+	}
+	if got := f.deliverer.count("chan.exact") + f.deliverer.count("chan.any"); got != 2 {
+		t.Fatalf("re-delivery after advance: %d", got)
+	}
+}
+
 func TestRouterVisibilityRunlessPasses(t *testing.T) {
 	f := newFixture(t)
 	f.sub("user:dev1", "defect.created", "chan.ok", DigestImmediate, "")

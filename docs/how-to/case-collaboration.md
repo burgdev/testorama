@@ -93,6 +93,31 @@ Display names are captured at write (auth=none deployments render
 member lists too); removing a member (DELETE) is immediate and
 reflected in the case payload.
 
+In the web UI the cases list carries an **Owner** column (a quiet
+`assign me` action sits in it for owner-less cases when you hold the
+editor role), and the case's **Comments** tab carries the members
+panel with the same one-click self-assign.
+
+### Filtering by membership or comment text
+
+The cases list RSQL surface exposes the collaboration layer:
+
+```text
+GET /api/v1/projects/acme/testcases?filter=owner==u-42
+GET /api/v1/projects/acme/testcases?filter=member=in=(u-42,u-7)
+GET /api/v1/projects/acme/testcases?filter=reviewer==u-7
+GET /api/v1/projects/acme/testcases?filter=comment==im910
+```
+
+`owner` / `reviewer` / `watcher` / `member` are set filters:
+`==` and `=in=` select cases carrying those users; `!=` and `=out=`
+are the honest complements (an owner-less case matches
+`owner!=someone`). `comment==<term>` matches cases with at least one
+live comment containing the term (case-insensitive substring; `%`
+and `_` in the term are literal; deleted comment bodies never
+match). Ordering by these filters refuses with a 400 — they are set
+predicates, not columns.
+
 ## The change log
 
 `GET .../testcases/{case}/changelog` renders one chronological,
@@ -108,14 +133,19 @@ with actor, action, and field-level before/after snapshots:
       "before": {"body": "old text"}, "after": {"body": "new text"},
       "createdAt": 1793741509000 },
     { "id": "…", "actor": "user:u-7", "action": "case.member.set",
-      "after": {"userId": "u-42", "role": "owner"}, "createdAt": … }
+      "after": {"userId": "u-42", "role": "owner"}, "createdAt": … },
+    { "id": "…", "actor": "anonymous", "action": "testcase.hide",
+      "before": {"hidden": false}, "after": {"hidden": true}, "createdAt": … }
   ],
-  "page": {"limit": 50, "offset": 0, "total": 2}
+  "page": {"limit": 50, "offset": 0, "total": 3}
 }
 ```
 
-Audit rows are immutable — nothing can be edited away. (Later, case
-field edits from manual authoring join the same log.)
+Case-field edits are part of the log: hide, unhide, purge and the
+auto-resurrect rows (target `testcase:<id>`) land in the same view
+with their field-level snapshots. Audit rows are immutable — nothing
+can be edited away. (When manual test authoring arrives, its edits
+join the same log through the same audit plane.)
 
 ## Live updates
 
@@ -126,3 +156,12 @@ and refresh the thread when your case's events arrive:
 ```sh
 curl -N "$URL/api/v1/events?topics=project.acme" -H "Authorization: Bearer $TOKEN"
 ```
+
+The notification router tails the same outbox: subscriptions may
+select `case.comment.created`, `case.comment.edited` or
+`case.comment.deleted` (immediate, per-run or daily digest; the
+events are run-less, so per-run digests flush on the next pass —
+the defect rule). Predicates filter on the payload (`caseId`,
+`commentId`, `author`). In the web UI the case detail's **Comments**
+tab and **Activity** tab live-update from these frames; the
+notifications settings page lists the three types in its picker.

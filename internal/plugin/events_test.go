@@ -120,6 +120,24 @@ func TestManifestSubscriptionsValidate(t *testing.T) {
 			t.Fatalf("SubscribesTo wrong")
 		}
 	})
+	// add-case-collaboration slice 3.1: the comment trio joins the wire
+	// contract (mirroring notify.SubscribableEvents); membership events do
+	// not. A plugin may subscribe to comment events without any run scope.
+	t.Run("case comment trio", func(t *testing.T) {
+		m := base
+		m.Capabilities = []string{"events"}
+		m.Subscriptions = []string{"case.comment.created", "case.comment.edited", "case.comment.deleted"}
+		if err := m.Validate(); err != nil {
+			t.Fatalf("case comment subscriptions rejected: %v", err)
+		}
+		if !m.SubscribesTo("case.comment.created") {
+			t.Fatal("SubscribesTo(case.comment.created) = false")
+		}
+		m.Subscriptions = []string{"case.member.added"}
+		if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "not a subscribable") {
+			t.Fatalf("want unknown-event error, got %v", err)
+		}
+	})
 }
 
 // TestPluginEventDeliverRoundTrip: a healthy events plugin subscribed to
