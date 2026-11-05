@@ -1,10 +1,34 @@
+## 1. L1 — detail anatomy (items 1+3+4)
 
-## 9. The compare phases (the designer's plan)
+- [ ] 1.1 Item 1: the meta collapsibles return (TABS trimmed to data tabs; MetadataSection/CollapsibleSection re-mounted; non-empty-only; show-more >8; Summary stays default; the v2 comment updated)
+- [ ] 1.2 Item 3: traceback clip + the expanding "..." row; download/fullscreen on the error-block title (inline keeps in-body); the wrap toggle w/ pressed label
+- [ ] 1.3 Item 4 AFTER 1.1: the failing test against the NEW DOM first (likely offerFilterTags false or the LabelBadges target), then the fix
 
-- [ ] 9.C1 Attachment compare: ImageCompare/ImageDiff reuse + canvas diff util + OnionSkin + TextCompare (jsdiff; owns package.json)
-- [ ] 9.C2 Direct-compare restyle in the item-1 anatomy (after C1, same files)
-- [ ] 9.C3 The run-pairing API (GET .../testruns/{run}/compare?base= — SQL join, transitions, default-base, adversarial tests)
-- [ ] 9.C4 The compare page + Diff mode (needs C2+C3+item-6's RunSwitcher)
-- [ ] 9.C5 ReportPane extraction from TestRunReportView (after items 1-8)
-- [ ] 9.C6 Dual mode (linked selection, counterpart states, narrow tabs)
-- [ ] 9.C7 Polish + evidence + docs + the trailing-slash 404 fix
+## 2. L2 — history (item 5; Go half parallel, UI half after L1)
+
+- [ ] 2.1 BACKEND (B1): the history SQL returns labels+properties per attempt (OpenAPI delta; Go tests: hidden-scoped, project-scoped)
+- [ ] 2.2 UI: dates (absTime + relative tooltip); the client-side filter input over the loaded attempts (the token parser extracted to lib/, AND with the status RSQL); the UNION picker (pinia + user-pref persistence); chosen labels as quick chips
+
+## 3. L3 — report view (items 2+7+8; TestRunReportView single-owner)
+
+- [ ] 3.1 Item 2: the left-pane tabs (Summary/Infos/Defects/Attachments w/ counts) replacing RunOverviewView's collapsibles
+- [ ] 3.2 Item 7: live re-sort (verify the zone: ResultsTreeSidebar's one-shot sort vs the flat refetch; a computed re-sort or key bump)
+- [ ] 3.3 Item 8: flat full-ID subtitle; retry collapse to the last attempt (start-time) + icon/count (verify the vendored retries anatomy first; retryOf on the wire)
+
+## 4. L4 — run context (item 6; after L3 on the view)
+
+- [ ] 4.1 RunSwitcher.vue (standalone, role/exclude props; status+labels+quick filter, keyboard-complete) + the breadcrumb; the run-list source supports filter
+
+## 5-9. The compare phases (unchanged; B3: C1 is the SOLE package.json owner while running — orchestrator confirms the zone; B4: the C3 route sits under /api/v1, SPA route new, old link redirects)
+
+- [ ] 5.C1 Attachment compare (owns package.json: jsdiff)
+- [ ] 5.C2 Direct-compare restyle (after C1)
+- [ ] 5.C3 The pairing API (per specs/compare)
+- [ ] 5.C4 The page + Diff mode (needs C2+C3+L4)
+- [ ] 5.C5 ReportPane extraction (after L3+L4)
+- [ ] 5.C6 Dual mode
+- [ ] 5.C7 Polish + evidence + docs + the trailing-slash 404 fix
+
+## 10. Ship
+
+- [ ] 10.1 Review (sonnet-5.5), fix round, commit, demo rebuild, archive; the user's 6 screenshots pinned under .parity/v3-inputs/
