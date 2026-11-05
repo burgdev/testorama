@@ -1,0 +1,731 @@
+// it_ui_paths_golden_test.go — the UI-path ⊆ golden contract test
+// (add-integration-hardening Tier 1.2).
+//
+// The server's OpenAPI golden is bidirectionally enforced against the mux
+// (TestOpenAPIGolden + TestOpenAPITableMatchesMountedRoutes), but the WEB
+// side was unanchored: hand-written path strings in views/stores could
+// drift from the API silently. This test walks every string and template
+// literal under web/src that contains /api/v1, normalizes interpolations
+// to path parameters, resolves the HTTP verb from the call site (or the
+// attribute contract), and asserts every UI-emittable (method, path)
+// exists in the committed golden api/openapi-v1.json. A route rename, a
+// removed endpoint, or a new UI call against an undocumented surface
+// reds this test — UI and API can no longer drift apart quietly.
+//
+// Extraction is a small state-machine lexer (not grep): comments are
+// skipped so doc-comment examples like "/api/v1/projects/{p}/filters"
+// never count as call sites, and template literals are parsed with
+// ${…} nesting so a ternary inside an interpolation
+// (`/…/${hidden ? 'hide' : 'unhide'}`) expands to its concrete segment
+// alternatives instead of a false wildcard.
+package server_test
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// --- golden side ---------------------------------------------------------
+
+type goldenAPI struct {
+	// shapes maps normalized shape ("api/v1/projects/*/filters") to the
+	// concrete golden path and its documented methods.
+	shapes map[string]goldenPath
+}
+
+type goldenPath struct {
+	raw     string
+	methods map[string]bool
+}
+
+func loadGolden(t *testing.T) goldenAPI {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "api", "openapi-v1.json"))
+	if err != nil {
+		t.Fatalf("read openapi golden: %v", err)
+	}
+	var doc struct {
+		Paths map[string]map[string]json.RawMessage `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("parse openapi golden: %v", err)
+	}
+	g := goldenAPI{shapes: map[string]goldenPath{}}
+	for path, ops := range doc.Paths {
+		methods := map[string]bool{}
+		for m := range ops {
+			switch strings.ToUpper(m) {
+			case "GET", "POST", "PUT", "PATCH", "DELETE":
+				methods[strings.ToUpper(m)] = true
+			}
+		}
+		if len(methods) == 0 {
+			continue
+		}
+		g.shapes[shapeKey(splitSegments(path))] = goldenPath{raw: path, methods: methods}
+	}
+	if len(g.shapes) < 100 {
+		t.Fatalf("golden looks wrong: only %d paths", len(g.shapes))
+	}
+	return g
+}
+
+// splitSegments breaks a path into segments, dropping empties and
+// mapping every {param} (golden) or * (UI wildcard) to "*".
+func splitSegments(path string) []string {
+	cut := path
+	if i := strings.Index(cut, "?"); i >= 0 {
+		cut = cut[:i]
+	}
+	segs := strings.Split(cut, "/")
+	out := make([]string, 0, len(segs))
+	for _, s := range segs {
+		if s == "" {
+			continue
+		}
+		if strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}") {
+			s = "*"
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func shapeKey(segs []string) string { return strings.Join(segs, "/") }
+
+// match reports whether a UI shape matches this golden shape: same
+// length, and per segment a wildcard on EITHER side absorbs the other
+// (a UI ${…} is an unknown instantiation; a golden {param} is
+// instantiated by a concrete UI segment like default_dashboard).
+func uiMatches(ui, gold []string) bool {
+	if len(ui) != len(gold) {
+		return false
+	}
+	for i := range ui {
+		if ui[i] == "*" || gold[i] == "*" {
+			continue
+		}
+		if ui[i] != gold[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// --- JS lexer: literal extraction with comment/template awareness -------
+
+type litPart struct {
+	text     string // static text (possibly "")
+	interp   string // interpolation expression ("" for text parts)
+	isInterp bool
+}
+
+type literal struct {
+	file  string
+	line  int
+	raw   string
+	parts []litPart // template literals only; plain strings get one text part
+	isTpl bool
+}
+
+type token struct {
+	kind tokenKind // code | literal | comment
+	text string
+	lit  literal
+}
+
+type tokenKind int
+
+const (
+	tokCode tokenKind = iota
+	tokLiteral
+	tokComment
+)
+
+var httpVerbs = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true}
+
+// lexJS tokenizes JavaScript/TypeScript source: comments are skipped as
+// tokens, strings and template literals become literal tokens (template
+// interiors lexed with ${} nesting), everything else accumulates as code
+// tokens. Offsets are tracked so call sites can be reported file:line.
+func lexJS(src, file string) []token {
+	var toks []token
+	line := 1
+	i := 0
+	n := len(src)
+	var code strings.Builder
+	codeLine := line
+	flushCode := func() {
+		if code.Len() > 0 {
+			toks = append(toks, token{kind: tokCode, text: code.String()})
+			_ = codeLine
+			code.Reset()
+		}
+	}
+	addLine := func(s string) { line += strings.Count(s, "\n") }
+
+	for i < n {
+		c := src[i]
+		switch {
+		case c == '/' && i+1 < n && src[i+1] == '/':
+			// Line comment — but not a protocol-relative URL ("//host")
+			// inside code; those only occur inside strings, already lexed.
+			flushCode()
+			j := strings.IndexByte(src[i:], '\n')
+			if j < 0 {
+				j = n - i
+			}
+			addLine(src[i : i+j])
+			toks = append(toks, token{kind: tokComment, text: src[i : i+j]})
+			i += j
+		case c == '/' && i+1 < n && src[i+1] == '*':
+			flushCode()
+			j := strings.Index(src[i+2:], "*/")
+			end := n
+			if j >= 0 {
+				end = i + 2 + j + 2
+			}
+			addLine(src[i:end])
+			toks = append(toks, token{kind: tokComment, text: src[i:end]})
+			i = end
+		case c == '\'' || c == '"':
+			flushCode()
+			quote := c
+			j := i + 1
+			var val strings.Builder
+			for j < n {
+				if src[j] == '\\' && j+1 < n {
+					val.WriteByte(src[j+1])
+					if src[j+1] == '\n' {
+						line++
+					}
+					j += 2
+					continue
+				}
+				if src[j] == quote {
+					break
+				}
+				if src[j] == '\n' {
+					line++
+				}
+				val.WriteByte(src[j])
+				j++
+			}
+			lit := literal{file: file, line: line, raw: "'" + val.String(), parts: []litPart{{text: val.String()}}}
+			toks = append(toks, token{kind: tokLiteral, text: val.String(), lit: lit})
+			i = j + 1
+		case c == '`':
+			flushCode()
+			startLine := line
+			parts, consumed := lexTemplate(src, i, &line)
+			var raw strings.Builder
+			for _, p := range parts {
+				if p.isInterp {
+					raw.WriteString("${" + p.interp + "}")
+				} else {
+					raw.WriteString(p.text)
+				}
+			}
+			lit := literal{file: file, line: startLine, raw: "`" + raw.String(), parts: parts, isTpl: true}
+			toks = append(toks, token{kind: tokLiteral, text: raw.String(), lit: lit})
+			i += consumed
+		default:
+			if code.Len() == 0 {
+				codeLine = line
+			}
+			if c == '\n' {
+				line++
+			}
+			code.WriteByte(c)
+			i++
+		}
+	}
+	flushCode()
+	return toks
+}
+
+// lexTemplate parses a template literal starting at src[start]=='`',
+// returning its parts (text and ${expr} interleaved, exprs lexed with
+// nested brace/string awareness) and the total consumed length
+// (including both backticks).
+func lexTemplate(src string, start int, line *int) ([]litPart, int) {
+	var parts []litPart
+	i := start + 1
+	n := len(src)
+	var text strings.Builder
+	for i < n {
+		c := src[i]
+		if c == '\\' && i+1 < n {
+			text.WriteByte(src[i+1])
+			i += 2
+			continue
+		}
+		if c == '`' {
+			parts = append(parts, litPart{text: text.String()})
+			return parts, i + 1 - start
+		}
+		if c == '\n' {
+			*line++
+		}
+		if c == '$' && i+1 < n && src[i+1] == '{' {
+			parts = append(parts, litPart{text: text.String()})
+			text.Reset()
+			expr, consumed := lexBraced(src, i+2, line)
+			parts = append(parts, litPart{interp: expr, isInterp: true})
+			i += 2 + consumed
+			continue
+		}
+		text.WriteByte(c)
+		i++
+	}
+	parts = append(parts, litPart{text: text.String()})
+	return parts, n - start
+}
+
+// lexBraced consumes a balanced {...} block (the interior of ${…}),
+// tracking nested braces and nested strings/templates so braces inside
+// strings never close the block early.
+func lexBraced(src string, start int, line *int) (string, int) {
+	depth := 1
+	i := start
+	n := len(src)
+	for i < n {
+		switch src[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return src[start:i], i + 1 - start
+			}
+		case '\n':
+			*line++
+		case '\'', '"':
+			quote := src[i]
+			i++
+			for i < n && src[i] != quote {
+				if src[i] == '\\' && i+1 < n {
+					i++
+				}
+				if src[i] == '\n' {
+					*line++
+				}
+				i++
+			}
+		case '`':
+			// Nested template literal inside the expression.
+			_, consumed := lexTemplate(src, i, line)
+			i += consumed
+			continue
+		}
+		i++
+	}
+	return src[start:], n - start
+}
+
+// --- UI side: extract (method, shape) uses ------------------------------
+
+type uiUse struct {
+	file   string
+	line   int
+	method string
+	shapes [][]string
+	raw    string
+}
+
+// extractUIPaths walks web/src (.ts/.js/.vue) and returns every
+// /api/v1-bearing literal the UI can emit as a call site.
+func extractUIPaths(t *testing.T, root string) []uiUse {
+	t.Helper()
+	var uses []uiUse
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		switch filepath.Ext(path) {
+		case ".ts", ".js":
+		case ".vue":
+		default:
+			return nil
+		}
+		raw, rerr := os.ReadFile(path)
+		if rerr != nil {
+			return rerr
+		}
+		rel, _ := filepath.Rel(root, path)
+		uses = append(uses, extractFromFile(string(raw), rel)...)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", root, err)
+	}
+	return uses
+}
+
+// extractFromFile splits .vue files into script blocks (lexed as JS) and
+// template blocks (attribute scan); .ts/.js files lex whole.
+func extractFromFile(src, file string) []uiUse {
+	var uses []uiUse
+	if strings.HasSuffix(file, ".vue") {
+		scriptRe := regexp.MustCompile(`(?s)<script[^>]*>(.*?)</script>`)
+		scriptSpans := [][2]int{}
+		for _, m := range scriptRe.FindAllStringSubmatchIndex(src, -1) {
+			scriptSpans = append(scriptSpans, [2]int{m[2], m[3]})
+			body := src[m[2]:m[3]]
+			baseLine := 1 + strings.Count(src[:m[2]], "\n")
+			uses = append(uses, usesFromTokens(lexJS(body, file), baseLine, src[m[2]:m[3]], file)...)
+		}
+		uses = append(uses, templateAttrUses(src, file, scriptSpans)...)
+		return uses
+	}
+	uses = append(uses, usesFromTokens(lexJS(src, file), 1, src, file)...)
+	return uses
+}
+
+// methodPrevCodeRe matches a code token ending in `method:` — the object
+// key right before a verb string literal (e.g. api(path, { method:
+// 'POST' })). Bound to the token end so `myMethod:` etc. don't match.
+var methodPrevCodeRe = regexp.MustCompile(`(?:^|[^\w$.])method\s*:\s*$`)
+
+// usesFromTokens collects path literals and resolves each one's HTTP
+// verb by scanning forward through the same call expression: the first
+// `method: 'VERB'` before the call's closing paren (or the next path
+// literal) wins; otherwise the client default GET applies.
+func usesFromTokens(toks []token, baseLine int, src, file string) []uiUse {
+	var uses []uiUse
+	for idx, tk := range toks {
+		if tk.kind != tokLiteral || !strings.Contains(tk.text, "/api/v1") {
+			continue
+		}
+		use := uiUse{file: file, line: baseLine + tk.lit.line - 1, method: "GET", raw: tk.lit.raw}
+		use.shapes = templateShapes(tk.lit)
+		if len(use.shapes) == 0 {
+			continue
+		}
+		// Verb resolution: walk forward, tracking bracket depth over code
+		// tokens; a depth-negative ')' closes the call.
+		depth := 0
+		for j := idx + 1; j < len(toks) && j < idx+400; j++ {
+			nx := toks[j]
+			if nx.kind == tokLiteral {
+				if strings.Contains(nx.text, "/api/v1") {
+					break // next call site owns what follows
+				}
+				if httpVerbs[strings.ToUpper(nx.text)] {
+					// The preceding code token must end with `method:`.
+					for k := j - 1; k > idx; k-- {
+						if toks[k].kind == tokCode {
+							if methodPrevCodeRe.MatchString(strings.TrimRight(toks[k].text, " \t\n\r")) {
+								use.method = strings.ToUpper(nx.text)
+							}
+							break
+						}
+					}
+				}
+				continue
+			}
+			if nx.kind != tokCode {
+				continue
+			}
+			for _, r := range nx.text {
+				switch r {
+				case '(', '[', '{':
+					depth++
+				case ')', ']', '}':
+					depth--
+				}
+			}
+			if depth < 0 {
+				break
+			}
+		}
+		uses = append(uses, use)
+	}
+	return uses
+}
+
+// templateShapes normalizes a literal's parts into concrete path-shape
+// variants. Each ${expr} interpolation becomes one segment: the quoted
+// string alternatives inside the expression (ternary branches like
+// ${hidden ? 'hide' : 'unhide'}) expand to one variant each; any other
+// expression becomes a wildcard segment. The path is anchored at the
+// first /api/v1 in static text (a leading ${apiBase()} is dropped) and
+// cut at the first text-level '?' (query strings are the params option's
+// job, not path shape).
+func templateShapes(lit literal) [][]string {
+	// Anchor: first static part containing /api/v1; interpolations before
+	// it are dropped (base-URL prefixes).
+	anchorIdx := -1
+	anchorOff := -1
+	for i, p := range lit.parts {
+		if p.isInterp {
+			continue
+		}
+		if k := strings.Index(p.text, "/api/v1"); k >= 0 {
+			anchorIdx, anchorOff = i, k
+			break
+		}
+	}
+	if anchorIdx < 0 {
+		// /api/v1 only inside an interpolation expression — not a path
+		// literal this contract can reason about; treat as no use.
+		return nil
+	}
+	start := lit.parts[anchorIdx].text[anchorOff:]
+	if q := strings.Index(start, "?"); q >= 0 {
+		start = start[:q] // query string — the params option's job, not shape
+	}
+	variants := [][]string{splitSegments(start)}
+	queryStarted := strings.Contains(lit.parts[anchorIdx].text[anchorOff:], "?")
+	for k := anchorIdx + 1; k < len(lit.parts); k++ {
+		p := lit.parts[k]
+		if queryStarted {
+			break // everything past the first '?' is query material
+		}
+		if !p.isInterp {
+			text := p.text
+			if q := strings.Index(text, "?"); q >= 0 {
+				text = text[:q]
+				queryStarted = true
+			}
+			for i, v := range variants {
+				variants[i] = append(v, splitSegments(text)...)
+			}
+			continue
+		}
+		// An interpolation whose preceding static text already reached
+		// the '?' is query material (e.g. `series?${qs.toString()}`), not a
+		// path segment.
+		if prev := lit.parts[k-1]; !prev.isInterp && strings.Contains(prev.text, "?") {
+			break // query interpolation — not a path segment
+		}
+		alts := quotedAlternatives(p.interp)
+		var next [][]string
+		for _, v := range variants {
+			if len(alts) > 0 {
+				for _, a := range alts {
+					nv := make([]string, 0, len(v)+1)
+					nv = append(nv, v...)
+					nv = append(nv, splitSegments(a)...)
+					next = append(next, nv)
+				}
+			} else {
+				nv := make([]string, 0, len(v)+1)
+				nv = append(nv, v...)
+				nv = append(nv, "*")
+				next = append(next, nv)
+			}
+		}
+		variants = next
+		if len(variants) > 64 {
+			return nil // pathological generator; refuse to guess
+		}
+	}
+	out := variants[:0]
+	for _, v := range variants {
+		if len(v) > 0 {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// quotedAlternatives returns the quoted string literals inside an
+// interpolation expression — the concrete segment choices of a ternary
+// or || chain. Empty means "not enumerable" (wildcard).
+func quotedAlternatives(expr string) []string {
+	quoteRe := regexp.MustCompile(`'([^']*)'|"([^"]*)"`)
+	var alts []string
+	for _, m := range quoteRe.FindAllStringSubmatch(expr, 4) {
+		if m[1] != "" {
+			alts = append(alts, m[1])
+		} else if m[2] != "" {
+			alts = append(alts, m[2])
+		}
+	}
+	return alts
+}
+
+// templateAttrUses scans .vue template blocks for path-carrying
+// attributes the browser or a child component fetches: href/src
+// navigation (GET) and export/import path bindings (the ExportImportCard
+// contract: export GET, import POST). Display-only attributes (hint
+// texts) are intentionally not in the allowlist.
+var vuePathAttrRe = regexp.MustCompile(`(?i)([:\w-]*(?:href|src|export-path|import-path))\s*=\s*"([^"]*)"`)
+
+func templateAttrUses(src, file string, scriptSpans [][2]int) []uiUse {
+	inScript := func(i int) bool {
+		for _, s := range scriptSpans {
+			if i >= s[0] && i < s[1] {
+				return true
+			}
+		}
+		return false
+	}
+	var uses []uiUse
+	for _, m := range vuePathAttrRe.FindAllStringSubmatchIndex(src, -1) {
+		if inScript(m[0]) {
+			continue
+		}
+		attr := src[m[2]:m[3]]
+		val := src[m[4]:m[5]]
+		if !strings.Contains(val, "/api/v1") {
+			continue
+		}
+		method := "GET"
+		if strings.Contains(strings.ToLower(attr), "import") {
+			method = "POST" // ExportImportCard POSTs the import path
+		}
+		line := 1 + strings.Count(src[:m[0]], "\n")
+		lit := literal{file: file, line: line, raw: attr + `="` + val + `"`, parts: []litPart{{text: val}}}
+		if strings.HasPrefix(strings.TrimSpace(val), "`") {
+			inner := "`" + strings.TrimSpace(val)
+			l := 1
+			parts, _ := lexTemplate(inner, 0, &l)
+			lit.parts = parts
+			lit.isTpl = true
+		}
+		shapes := templateShapes(lit)
+		if len(shapes) == 0 {
+			continue
+		}
+		uses = append(uses, uiUse{file: file, line: line, method: method, shapes: shapes, raw: lit.raw})
+	}
+	return uses
+}
+
+// uiPathKnownInflight tolerates UI call sites whose server side rides an
+// OPEN openspec change in this shared worktree (parallel lanes ship web
+// pieces ahead of the golden). Every entry names its owning change and
+// is SELF-CLEANING: once the route lands in the golden, the entry turns
+// stale and fails the test until removed — the allowlist only shrinks.
+var uiPathKnownInflight = map[string]string{
+	// shape + "|" + method -> owning openspec change, e.g.
+	// "api/v1/admin/spaces|GET": "add-spaces",
+	// (entries are removed the moment the golden gains the route — the
+	// staleness assertion below enforces it)
+}
+
+// --- the contract test ---------------------------------------------------
+
+func TestUIPathsSubsetOfGolden(t *testing.T) {
+	webSrc := filepath.Join("..", "..", "web", "src")
+	if _, err := os.Stat(webSrc); err != nil {
+		t.Skipf("web/src not present (%v) — UI contract test needs the SPA sources", err)
+	}
+	golden := loadGolden(t)
+	uses := extractUIPaths(t, webSrc)
+	if len(uses) < 40 {
+		t.Fatalf("extraction found only %d API call sites — the lexer is broken", len(uses))
+	}
+
+	drift := 0
+	inflight := 0
+	for _, u := range uses {
+		for _, shape := range u.shapes {
+			matched := false
+			for _, gp := range golden.shapes {
+				if uiMatches(shape, splitSegments(gp.raw)) && gp.methods[u.method] {
+					matched = true
+					break
+				}
+			}
+			if matched {
+				continue
+			}
+			if owner, ok := uiPathKnownInflight[shapeKey(shape)+"|"+u.method]; ok {
+				inflight++
+				_ = owner
+				continue
+			}
+			drift++
+			t.Errorf("UI path not in golden: %s %s (%s:%d near %s)",
+				u.method, "/"+shapeKey(shape), u.file, u.line, truncateFor(u.raw, 90))
+		}
+	}
+	// Self-cleaning: an allowlist entry whose route HAS landed in the
+	// golden is stale — remove it (this is how the list only shrinks).
+	for key, owner := range uiPathKnownInflight {
+		parts := strings.SplitN(key, "|", 2)
+		shape, method := parts[0], parts[1]
+		for _, gp := range golden.shapes {
+			if uiMatches(splitSegments(shape), splitSegments(gp.raw)) && gp.methods[method] {
+				t.Errorf("stale in-flight allowlist entry %q (%s): %s %s IS in the golden now — remove the entry",
+					key, owner, method, gp.raw)
+			}
+		}
+	}
+	if drift == 0 {
+		t.Logf("contract holds: %d UI call sites ⊆ golden (%d paths, %d in-flight allowances)", len(uses), len(golden.shapes), inflight)
+	}
+}
+
+// TestUIPathsCoverConsumerSurfaces is the reverse direction's smoke: the
+// surfaces the dispatch names (testruns list/detail, results, tree,
+// cases, dashboards data, suggest, metrics) must each have at least one
+// live UI call site — a surface silently dropping its UI wiring (the
+// hand-written-path failure mode) can't hide behind an empty view.
+func TestUIPathsCoverConsumerSurfaces(t *testing.T) {
+	webSrc := filepath.Join("..", "..", "web", "src")
+	if _, err := os.Stat(webSrc); err != nil {
+		t.Skipf("web/src not present (%v)", err)
+	}
+	uses := extractUIPaths(t, webSrc)
+	surfaces := []struct {
+		name  string
+		match func(method, shape string) bool
+	}{
+		{"testruns list", func(m, s string) bool {
+			return m == "GET" && s == "api/v1/projects/*/testruns"
+		}},
+		{"testrun detail", func(m, s string) bool {
+			return m == "GET" && s == "api/v1/projects/*/testruns/*"
+		}},
+		{"results", func(m, s string) bool {
+			return m == "GET" && s == "api/v1/projects/*/testruns/*/results"
+		}},
+		{"results tree", func(m, s string) bool {
+			return m == "GET" && s == "api/v1/projects/*/testruns/*/results/tree"
+		}},
+		{"cases", func(m, s string) bool {
+			return m == "GET" && s == "api/v1/projects/*/testcases"
+		}},
+		{"dashboards data", func(m, s string) bool {
+			return m == "POST" && s == "api/v1/projects/*/dashboards/data"
+		}},
+		{"query suggest", func(m, s string) bool {
+			return m == "GET" && s == "api/v1/query/suggest"
+		}},
+		{"metrics", func(m, s string) bool {
+			return m == "GET" && s == "api/v1/projects/*/metrics"
+		}},
+	}
+	for _, surf := range surfaces {
+		found := false
+		for _, u := range uses {
+			for _, shape := range u.shapes {
+				if surf.match(u.method, shapeKey(shape)) {
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Errorf("surface %q has no UI call site — the view wiring is gone", surf.name)
+		}
+	}
+}
+
+func truncateFor(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "…"
+}
