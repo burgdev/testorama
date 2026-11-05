@@ -1,0 +1,130 @@
+{
+  "attachments": [
+    {
+      "link": {
+        "contentLength": 67,
+        "contentType": "image/png",
+        "ext": "",
+        "id": "ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a",
+        "missed": false,
+        "name": "screenshot",
+        "originalFileName": "screenshot",
+        "used": true
+      },
+      "type": "attachment"
+    }
+  ],
+  "breadcrumbs": [
+    [
+      "Auth tests"
+    ]
+  ],
+  "categories": [],
+  "duration": 1500,
+  "environment": "default",
+  "error": {},
+  "flaky": false,
+  "fullName": "AuthTests.user can log in",
+  "groupedLabels": {
+    "epic": [
+      "auth"
+    ],
+    "severity": [
+      "critical"
+    ],
+    "suite": [
+      "Auth tests"
+    ]
+  },
+  "history": [],
+  "historyId": "hist-login-1",
+  "id": "r1a40e257106268e2ffe1a6aa",
+  "isRetry": false,
+  "known": false,
+  "labels": [
+    {
+      "name": "epic",
+      "value": "auth"
+    },
+    {
+      "name": "severity",
+      "value": "critical"
+    },
+    {
+      "name": "suite",
+      "value": "Auth tests"
+    }
+  ],
+  "links": [
+    {
+      "name": "ISS-1",
+      "type": "issue",
+      "url": "https://example.com/ISS-1"
+    }
+  ],
+  "muted": false,
+  "name": "user can log in",
+  "order": 1,
+  "parameters": [
+    {
+      "excluded": false,
+      "hidden": false,
+      "masked": false,
+      "name": "env",
+      "value": "staging"
+    }
+  ],
+  "retries": [],
+  "retriesCount": 0,
+  "retry": false,
+  "setup": [],
+  "start": 1767139200000,
+  "status": "passed",
+  "steps": [
+    {
+      "hasSimilarErrorInSubSteps": false,
+      "name": "open login page",
+      "parameters": [],
+      "status": "passed",
+      "stepId": "s19dbb70e642e610315911c87",
+      "steps": [],
+      "type": "step"
+    },
+    {
+      "hasSimilarErrorInSubSteps": false,
+      "name": "submit credentials",
+      "parameters": [],
+      "status": "passed",
+      "stepId": "s07197a6fefe57b00222a0d9d",
+      "steps": [],
+      "type": "step"
+    },
+    {
+      "link": {
+        "contentLength": 67,
+        "contentType": "image/png",
+        "ext": "",
+        "id": "ebf4f635a17d10d6eb46ba680b70142419aa3220f228001a036d311a22ee9d2a",
+        "missed": false,
+        "name": "screenshot",
+        "originalFileName": "screenshot",
+        "used": true
+      },
+      "type": "attachment"
+    }
+  ],
+  "stop": 1767139201500,
+  "teardown": [],
+  "testCase": {
+    "allureId": "",
+    "fullName": "AuthTests.user can log in",
+    "id": "c10fe2adb04b0bee9e0a081f2",
+    "name": "user can log in"
+  },
+  "testorama": {
+    "caseId": "c10fe2adb04b0bee9e0a081f2",
+    "metrics": [],
+    "project": "golden"
+  },
+  "titlePath": []
+}
