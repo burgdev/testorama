@@ -98,7 +98,16 @@
    deploy how-to), and db.Open() WARNS at boot when SHOW lc_collate
    reports a non-C locale (byte-wise is then not guaranteed; ids still
    function, only ordering/compare cost degrades). SQLite is BINARY by
-   default — nothing to do.
+   default — nothing to do. CLARIFICATION (user: "I can still use any
+   language in the database?"): YES — ENCODING (UTF8) governs storage
+   and is untouched; LC_COLLATE only changes ORDER semantics (byte
+   order: Z before a, ä after a — machine order, not dictionary order);
+   the one real trade-off is LC_CTYPE='C' folding only ASCII
+   (UPPER('straße'), ILIKE 'täst') — a non-issue for our workload
+   (ASCII ids, exact-match RSQL, app-side search); if dictionary-order
+   human text ever matters, per-column ICU collation
+   (COLLATE "de-x-icu") opts JUST that column in, regardless of the
+   database default, at zero cost to the ids.
 11. **Partition-shaped PKs from day one (user ruling: "It's easier to
    plan for that now")**: the hot-plane tables are CREATED with the
    composite PK (created_at, bigint_id) instead of bare bigint — zero
