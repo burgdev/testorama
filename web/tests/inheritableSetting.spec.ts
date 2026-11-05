@@ -86,6 +86,7 @@ describe('InheritableSetting — the source selector', () => {
     // the winner under each mode: inherit takes the space, pinned SKIPS
     // it (global answers), manual takes this project
     expect(w.find('[data-testid="inherit-eff-demo_key"]').text()).toContain('compact')
+    // pi-lens-ignore: typescript(2353)
     await w.setProps({ mode: 'pinned' })
     expect(w.find('[data-testid="inherit-eff-demo_key"]').text()).toContain('dark')
     expect(w.find('[data-testid="inherit-eff-demo_key"]').text()).not.toContain('compact')
@@ -221,6 +222,7 @@ describe('InheritableSetting — the source selector', () => {
     ] })
     await w2.find('[data-testid="inherit-mode-demo_key"]').trigger('keydown', { key: 'ArrowRight' })
     expect(w2.emitted('update:mode')?.at(-1)).toEqual(['manual'])
+    // pi-lens-ignore: typescript(2353)
     await w2.setProps({ mode: 'manual' })
     await w2.find('[data-testid="manual-mode-demo_key"]').trigger('keydown', { key: 'ArrowLeft' })
     expect(w2.emitted('reset')).toHaveLength(1)
