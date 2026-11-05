@@ -120,3 +120,45 @@ is empty — a focus-style leak, not real selection.
 - [ ] 11. The missing-error-body bug (repro + awesome pair + fix)
 - [ ] 12. Screenshot pairs per item (both themes, ≥1920px where layout-relevant) + Opus critic round before ship
 - [ ] 13. Review (sonnet-5.5), fix round, commit, push, demo rebuild, archive
+
+## Amendments (the sonnet-5.5 spec review — SPEC-READY after these)
+
+Acceptance detail per item: 1) cards/list toggle persists per-user
+(localStorage, default cards); no testid/URL churn; sweep journeys+specs
+for "Dashboard". 2) the param is ?nav=0 (default ON) DERIVED bare —
+meta.bare comes OFF the report route (the ?embed=1 pattern); nav=off
+hides the Overview button too; the view's ThemeToggle renders only when
+the shell is absent. 3) the divider resizes the LEFT tree pane; min
+300px / max 60vw; role=separator + arrow-key resize; width persists
+(localStorage). 4) full width = no max-width cap at 1920 AND 2560px,
+screenshot assertions at both. 5) Allure-builder citation required;
+mixed-tree fixture asserts suite-folder and bare tests at the SAME
+depth. 6) repro FIRST (hypothesis: not .trow:focus-visible — that hits
+one element; suspect a shared class/token); assertion: ≤1 .trow with
+.selected/aria-selected, ring never a status token; regression spec.
+7) per-tab emptiness defined (Matrix 0 entries, Retries 0, History 0,
+Metrics no-data, Attachments 0); aria-disabled + keyboard-skipped.
+10) state = a Set; RSQL status=in=(failed,broken); last-untoggle falls
+back to Total; the single-thumb is replaced by per-button on-states.
+11) keyboard + Esc; Filter composes into the existing token parser
+(view :372). 12) demo-run repro + awesome pair + a regression test
+pinning the found cause. 13) meta tabs named: Summary, Parameters,
+Links, Labels, Environment.
+
+CONFLICT RESOLUTIONS: item 2 replaces meta.bare (legacy bare routes
+unchanged — scenario added); item 9 needs an EXPLICIT MODIFIED
+requirement in add-grouping-settings' spec (available vs visible as two
+concepts, default = visible-by-default, remember-last DURABLE across
+sessions, hidden-remembered falls back to first visible).
+
+DESIGN DECISIONS (reviewer + orchestrator): Q1 = CARD (Allure's own
+empty state). Q2 = DEDICATED severity ramp (blocker, critical, normal,
+minor, trivial — muted, NOT status-hued; critical=failed-red would
+collide with status in the same row; the user asked for "its OWN style
+and color"); tokens recorded in DESIGN.md.
+
+LANE SPLIT (the review's sequencing): C+6 = the add-grouping-settings
+lane (tree/settings + phantom-selection — same files, one owner);
+A+D+12-first = one lane (nav/chrome + detail-pane tabs/severity/tags,
+item 12 diagnostic first); B-then-E = one lane (split/fill then
+filters/popup — TestRunReportView.vue is single-owner there).
