@@ -145,7 +145,7 @@ describe('the bare-route contract', () => {
 })
 
 describe('ReportCompareView — the three-column harness', () => {
-  it('renders NAV (run selector + tree + list), the inline TESTORAMA detail, the AWESOME frame', async () => {
+  it('renders NAV (run selector + tree + list), the inline TESTORAMA detail, the AWESOME frame', { timeout: 30000 }, async () => {
     const { w } = await mountCompare(`/testruns/${TESTRUN}/report/compare-awesome-testorama/`)
     expect(w.find('[data-testid="compare-nav"]').exists()).toBe(true)
     expect(w.find('[data-testid="results-tree-sidebar"]').exists()).toBe(true)

@@ -35,13 +35,18 @@ func jsonUnmarshalPayload(raw string, v any) error { return json.Unmarshal([]byt
 func failingAfterSource(t *testing.T, dir string, failAfter int64) (*httptest.Server, *int64) {
 	t.Helper()
 	var bodyFetches int64
-	var healed bool
+	// healed flips ONCE, atomically: the walk pool fetches result files
+	// CONCURRENTLY (openspec add-import-parallel), so the fixture's
+	// handlers must be safe for overlapping requests — exactly one
+	// request (the CAS winner that crosses failAfter) fails, everything
+	// before and after serves.
+	var healed atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			if strings.HasSuffix(p, "-result.json") && !healed {
-				if n := atomic.AddInt64(&bodyFetches, 1); n > failAfter {
-					healed = true // the transient episode: one failure, then recovery
+			if strings.HasSuffix(p, "-result.json") && !healed.Load() {
+				if n := atomic.AddInt64(&bodyFetches, 1); n > failAfter && healed.CompareAndSwap(false, true) {
+					// the transient episode: one failure, then recovery
 					http.Error(w, "source changed mid-stream", http.StatusServiceUnavailable)
 					return
 				}
