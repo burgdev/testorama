@@ -33,6 +33,8 @@ vi.mock('vue-router', () => {
 
 const { useAuthStore } = await import('@/stores/auth')
 const LoginView = (await import('@/views/LoginView.vue')).default
+// the router mock's shared query object (set per-test for ?sso=/?next=)
+const routerMock = (await import('vue-router')) as unknown as { _query: Record<string, string> }
 
 const USER_SESSION = {
   data: {
@@ -186,5 +188,105 @@ describe('LoginView — the login door', () => {
       method: 'POST',
       body: { login: 'alice', password: 'pw', session_name: 'test-browser' },
     })
+  })
+})
+
+describe('LoginView — the OIDC door (add-mcp-oidc)', () => {
+  const { _query } = routerMock
+
+  function mockPlane(opts: { configured?: boolean; issuer?: string } = {}) {
+    apiMock.mockImplementation((p: string) => {
+      if (p === '/api/v1/me') return Promise.reject(Object.assign(new Error('login required'), { status: 401 }))
+      if (p === '/api/v1/auth/sessions') return Promise.reject(Object.assign(new Error('unauthorized'), { status: 401 }))
+      if (p === '/api/v1/auth/oidc/status')
+        return Promise.resolve({ configured: opts.configured ?? true, issuer: opts.issuer ?? 'https://sso.example.com' })
+      return Promise.reject(new Error(`unexpected call ${p}`))
+    })
+  }
+
+  async function mountLogin() {
+    const w = mount(LoginView, { attachTo: document.body })
+    await flushPromises()
+    return w
+  }
+
+  it('no issuer configured (status configured=false) renders NO sso button', async () => {
+    mockPlane({ configured: false })
+    const w = await mountLogin()
+    expect(w.find('[data-testid="login-oidc-button"]').exists()).toBe(false)
+  })
+
+  it('an issuer configured renders the sso button with the issuer host hint', async () => {
+    mockPlane({ issuer: 'https://sso.example.com' })
+    const w = await mountLogin()
+    expect(w.find('[data-testid="login-oidc-button"]').exists()).toBe(true)
+    expect(w.text()).toContain('sso.example.com')
+  })
+
+  it('the sso button navigates the browser to /auth/oidc/login (carrying ?next=)', async () => {
+    mockPlane()
+    _query.next = '/next-path'
+    const hrefSpy = vi.fn()
+    let href = ''
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        origin: 'http://localhost:5173',
+        get href() {
+          return href
+        },
+        set href(v: string) {
+          href = v
+          hrefSpy(v)
+        },
+      },
+    })
+    const w = await mountLogin()
+    await w.find('[data-testid="login-oidc-button"]').trigger('click')
+    expect(hrefSpy).toHaveBeenCalledWith('http://localhost:5173/api/v1/auth/oidc/login?next=%2Fnext-path')
+    delete _query.next
+  })
+
+  it('?sso=ok claims the cookie session into the Bearer slot (POST /auth/oidc/session) and routes through', async () => {
+    mockPlane()
+    _query.sso = 'ok'
+    // the FIRST /me is the signed-out probe (no Bearer yet); after the
+    // claim stores the token, the reload answers the user profile.
+    apiMock.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('login required'), { status: 401 })))
+    apiMock.mockImplementation((p: string) => {
+      if (p === '/api/v1/me') return Promise.resolve(USER_SESSION)
+      if (p === '/api/v1/auth/sessions') return Promise.reject(Object.assign(new Error('unauthorized'), { status: 401 }))
+      if (p === '/api/v1/auth/oidc/status') return Promise.resolve({ configured: true, issuer: 'https://sso.example.com' })
+      if (p === '/api/v1/auth/oidc/session')
+        return Promise.resolve({ token: 'tor_sso_secret', expires_at: 99, user: USER_SESSION.data.user })
+      return Promise.reject(new Error(`unexpected call ${p}`))
+    })
+    const events: string[] = []
+    window.addEventListener('tor:keychange', () => events.push('keychange'))
+    await mountLogin()
+    expect(apiMock).toHaveBeenCalledWith('/api/v1/auth/oidc/session', { method: 'POST' })
+    expect(storeKeyMock).toHaveBeenCalledWith('tor_sso_secret')
+    expect(events).toHaveLength(1)
+    delete _query.sso
+  })
+
+  it('?sso=err&reason=no-account shows the honest mapped message', async () => {
+    mockPlane()
+    _query.sso = 'err'
+    _query.reason = 'no-account'
+    const w = await mountLogin()
+    expect(w.find('[data-testid="login-sso-error"]').text()).toContain('No Testorama account matches')
+    delete _query.sso
+    delete _query.reason
+  })
+
+  it('?sso=err with an unknown reason falls back to the generic issuer message', async () => {
+    mockPlane()
+    _query.sso = 'err'
+    _query.reason = 'mystery'
+    const w = await mountLogin()
+    expect(w.find('[data-testid="login-sso-error"]').text()).toContain('issuer reported an error')
+    delete _query.sso
+    delete _query.reason
   })
 })

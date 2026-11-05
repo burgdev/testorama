@@ -12,9 +12,10 @@
  * Allure atoms used: Counter (the count badge), ArrowButton (the
  * chevron) — islands through PreactIsland like every composed atom.
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { allureIcons, Button, Counter, SvgIcon } from '@allurereport/web-components/core'
+import TagLabelPopup from './TagLabelPopup.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -24,50 +25,54 @@ const props = withDefaults(
     limit?: number
     /** start expanded */
     open?: boolean
+    /** offer the Filter action on value chips (add-report-refinements
+     *  item 11): the Labels section passes the token `name:value` up to
+     *  the report's search bar; Parameters never filter (not in the
+     *  report's label-token vocabulary) */
+    filterEnabled?: boolean
   }>(),
-  { limit: 8, open: true },
+  { limit: 8, open: true, filterEnabled: false },
 )
+
+const emit = defineEmits<{
+  /** a value chip's Filter action — the search token (name:value) */
+  filter: [token: string]
+}>()
 
 const opened = ref(props.open)
 const showAll = ref(false)
 
-/** the chip that last copied (drives the check-icon feedback) */
-const copiedValue = ref('')
-let copiedTimer: ReturnType<typeof setTimeout> | undefined
-
-/** copy with the legacy fallback: navigator.clipboard is undefined on
- *  insecure origins (http://host:port) — execCommand works there */
-async function copyValue(v: string) {
-  let ok = false
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(v)
-      ok = true
-    }
-  } catch {
-    ok = false
+/** ITEM 11 (tag/label popup): clicking a value chip opens the action
+ *  popup — Copy (the old hover-revealed copy button moved in) and,
+ *  when filterEnabled, Filter by `name:value`. One popup at a time,
+ *  keyed by the value's identity; the anchor element gets focus back
+ *  on close (Esc/outside) so keyboard users never lose their place. */
+const openKey = ref('')
+let openAnchor: HTMLElement | null = null
+function toggleValuePopup(key: string, el: EventTarget | null) {
+  if (openKey.value === key) {
+    closeValuePopup()
+    return
   }
-  if (!ok) {
-    const ta = document.createElement('textarea')
-    ta.value = v
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    try {
-      ok = document.execCommand('copy')
-    } catch {
-      ok = false
-    }
-    ta.remove()
-  }
-  if (ok) {
-    copiedValue.value = v
-    clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => (copiedValue.value = ''), 1800)
-  }
+  openKey.value = key
+  openAnchor = (el as HTMLElement | null) ?? null
 }
-onBeforeUnmount(() => clearTimeout(copiedTimer))
+function closeValuePopup() {
+  const anchor = openAnchor
+  openKey.value = ''
+  openAnchor = null
+  void nextTick(() => anchor?.focus())
+}
+function valueToken(name: string, v: string): string | undefined {
+  return props.filterEnabled ? `${name}:${v}` : undefined
+}
+function onValueFilter(token: string) {
+  emit('filter', token)
+  closeValuePopup()
+}
+onBeforeUnmount(() => {
+  openAnchor = null
+})
 
 const visibleRows = computed(() =>
   showAll.value ? props.rows : props.rows.slice(0, props.limit),
@@ -114,28 +119,31 @@ const overflow = computed(() => props.rows.length - props.limit)
         >
           <span class="meta-kv-name">{{ row.name }}</span>
           <span class="meta-kv-values">
-            <!-- value chips carry a hover-revealed COPY button (user round
-                 7): epic [Demo ⧉]: one-click copy of the single value -->
+            <!-- value chips open the ITEM-11 action popup on click
+                 (keyboard too — real buttons): Copy inside it (the old
+                 hover copy button moved in) + Filter when offered -->
             <span
               v-for="v in row.values"
               :key="v"
-              class="meta-kv-value"
-              :title="v"
+              class="meta-kv-anchor"
             >
-              <span class="meta-kv-text">{{ v }}</span>
               <button
                 type="button"
-                class="meta-kv-copy"
-                :class="{ copied: copiedValue === v }"
-                :title="`Copy ${v}`"
-                :aria-label="`Copy ${v}`"
-                @click.stop="copyValue(v)"
+                class="meta-kv-value"
+                :title="v"
+                :data-testid="`label-value-${row.name}:${v}`"
+                :aria-expanded="openKey === `${row.name}:${v}`"
+                @click="toggleValuePopup(`${row.name}:${v}`, $event.currentTarget)"
               >
-                <PreactIsland
-                  :comp="SvgIcon"
-                  :island-props="{ id: copiedValue === v ? allureIcons.lineGeneralCheck : allureIcons.lineGeneralCopy3, size: 'xs' }"
-                />
+                <span class="meta-kv-text">{{ v }}</span>
               </button>
+              <TagLabelPopup
+                v-if="openKey === `${row.name}:${v}`"
+                :text="v"
+                :token="valueToken(row.name, v)"
+                @filter="onValueFilter"
+                @close="closeValuePopup"
+              />
             </span>
           </span>
         </div>
@@ -256,12 +264,20 @@ const overflow = computed(() => props.rows.length - props.limit)
 }
 /* values render as quiet pills (Awesome 3.16's metadata look — opus
  * round 3, fix 1: bold plain text was the clearest not-Awesome tell);
- * padding follows Awesome's chip rhythm (user-checked). Each chip hides
- * a copy button that appears on hover (user round 7) */
+ * padding follows Awesome's chip rhythm (user-checked). ITEM 11: the
+ * pill is a BUTTON now — it opens the action popup (Copy inside it,
+ * the old hover copy button is gone) */
+.meta-kv-anchor {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
 .meta-kv-value {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  font: inherit;
   font-size: var(--tor-text-sm);
   font-weight: 400;
   color: var(--color-text-primary);
@@ -269,42 +285,21 @@ const overflow = computed(() => props.rows.length - props.limit)
   border: 1px solid var(--tor-chip-border);
   border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
+  cursor: pointer;
   /* user round 17: long values get … not two lines; full text via the
    * parent's title attr (the chip text node truncates) */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 240px;
-  flex: 0 1 auto;
   min-width: 0;
 }
-.meta-kv-copy {
-  display: inline-flex;
-  align-items: center;
-  border: 0;
-  background: none;
-  padding: 1px;
-  margin-left: 2px;
-  border-radius: 3px;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+.meta-kv-value:hover {
+  border-color: var(--color-border-strong);
 }
-.meta-kv-value:hover .meta-kv-copy {
-  opacity: 1;
-}
-.meta-kv-copy:hover {
-  color: var(--color-text-primary);
-  background: var(--tor-chip-bg);
-}
-.meta-kv-copy:focus-visible {
-  opacity: 1;
+.meta-kv-value:focus-visible {
   outline: 2px solid var(--color-focus-ring);
-}
-.meta-kv-copy :deep(.preact-island),
-.meta-kv-copy :deep(svg) {
-  display: inline-flex;
+  outline-offset: 1px;
 }
 .meta-more {
   align-self: flex-start;

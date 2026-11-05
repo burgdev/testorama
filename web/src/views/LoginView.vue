@@ -6,6 +6,14 @@
  * coordinates storage + tor:keychange); then ?next= (or the projects
  * landing) reloads under the new principal.
  *
+ * OIDC single sign-on (add-mcp-oidc): when the server has an issuer
+ * configured (GET /auth/oidc/status), a second door appears —
+ * "Continue with single sign-on" navigates to /auth/oidc/login and the
+ * IdP round-trip lands back here with ?sso=ok (the SPA claims the
+ * httpOnly session cookie into its Bearer slot) or ?sso=err&reason=…
+ * (an honest message per reason; the server maps every failure to a
+ * reason slug). The password door stays primary; SSO is additive.
+ *
  * Honest failure states, never an oracle:
  *  - 401 → "login failed" + the server guidance (wrong login/password,
  *    or the account is disabled / has no password)
@@ -17,6 +25,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { api, storeKey } from '@/api/client'
+import { apiBase } from '@/lib/runtimeEnv'
+import type { LoginResponse } from '@/api/types'
 import TorIcon from '@/components/TorIcon.vue'
 
 const route = useRoute()
@@ -33,6 +44,63 @@ const error = ref('')
 
 /** probe on mount: sessions answers 401 (plane active) vs 503 (none) */
 const planeActive = ref(true)
+
+/** the OIDC door: present only when the server has an issuer configured */
+const oidcConfigured = ref(false)
+const oidcIssuer = ref('')
+const ssoError = ref('')
+const ssoBusy = ref(false)
+
+/** honest per-reason copy for the callback's outcome (the server maps
+ *  every failure to a slug; unknown slugs fall back to the generic) */
+const SSO_REASONS: Record<string, string> = {
+  state: 'The sign-in round-trip could not be verified (state mismatch or replay). Start the sign-in again.',
+  exchange: 'The single sign-on issuer refused the sign-in code. Start the sign-in again.',
+  'no-account': 'No Testorama account matches your single sign-on email. Ask an admin to create one.',
+  'email-unverified': 'The issuer reports your email as unverified. Verify it there, then sign in again.',
+  idp: 'The single sign-on issuer reported an error. Try again or contact the operator.',
+}
+
+/** the issuer host for the door's hint line (never the full URL) */
+const oidcHost = computed(() => {
+  try {
+    return oidcIssuer.value ? new URL(oidcIssuer.value).host : ''
+  } catch {
+    return ''
+  }
+})
+
+function nextPath(): string {
+  const n = typeof route.query.next === 'string' ? route.query.next : ''
+  return n.startsWith('/') && !n.startsWith('//') ? n : ''
+}
+
+/** navigate the browser into the OIDC flow (full page: the IdP owns
+ *  the next two screens); the callback returns to /login?sso=… */
+function startSso() {
+  if (ssoBusy.value) return
+  const base = apiBase() || window.location.origin
+  const next = nextPath()
+  const q = next ? `?next=${encodeURIComponent(next)}` : ''
+  window.location.href = `${base}/api/v1/auth/oidc/login${q}`
+}
+
+/** ?sso=ok: exchange the httpOnly session cookie for the Bearer slot
+ *  (same-origin POST), then proceed exactly like a password login. */
+async function claimSso() {
+  ssoBusy.value = true
+  ssoError.value = ''
+  try {
+    const res = await api<LoginResponse>('/api/v1/auth/oidc/session', { method: 'POST' })
+    storeKey(res.token)
+    window.dispatchEvent(new CustomEvent('tor:keychange'))
+    await auth.load()
+    finish()
+  } catch (err) {
+    ssoError.value = (err as Error).message
+    ssoBusy.value = false
+  }
+}
 
 onMounted(async () => {
   await auth.load()
@@ -51,6 +119,24 @@ onMounted(async () => {
       unavailable.value = e.guidance || e.message
     } else {
       planeActive.value = true // 401 = the door exists, sign in
+    }
+  }
+  if (planeActive.value) {
+    // The OIDC probe is best-effort: OFF servers answer configured=false,
+    // a broken probe never blocks the password door.
+    try {
+      const res = await api<{ configured?: boolean; issuer?: string }>('/api/v1/auth/oidc/status')
+      oidcConfigured.value = !!res.configured
+      oidcIssuer.value = res.issuer ?? ''
+    } catch {
+      oidcConfigured.value = false
+    }
+    const sso = typeof route.query.sso === 'string' ? route.query.sso : ''
+    if (sso === 'ok') {
+      await claimSso()
+    } else if (sso === 'err') {
+      const reason = typeof route.query.reason === 'string' ? route.query.reason : ''
+      ssoError.value = SSO_REASONS[reason] ?? SSO_REASONS.idp
     }
   }
 })
@@ -175,6 +261,46 @@ async function submit() {
           Bearer credential. Personal API keys live in Settings.
         </p>
       </form>
+
+      <!-- the OIDC door (add-mcp-oidc): rendered only when the server
+           configured an issuer — the divider keeps the password door
+           primary and SSO additive -->
+      <template v-if="oidcConfigured">
+        <div
+          class="divider"
+          role="separator"
+          aria-label="or"
+        >
+          <span>or</span>
+        </div>
+        <button
+          class="ghost sso"
+          type="button"
+          :disabled="ssoBusy"
+          data-testid="login-oidc-button"
+          @click="startSso"
+        >
+          {{ ssoBusy ? 'Completing sign-in…' : 'Continue with single sign-on' }}
+        </button>
+        <p
+          v-if="oidcHost"
+          class="hint"
+        >
+          Single sign-on through <span class="tor-mono">{{ oidcHost }}</span>.
+        </p>
+        <p
+          v-if="ssoError"
+          class="error"
+          role="alert"
+          data-testid="login-sso-error"
+        >
+          <TorIcon
+            name="alert"
+            :size="13"
+          />
+          {{ ssoError }}
+        </p>
+      </template>
     </div>
   </section>
 </template>
@@ -310,5 +436,32 @@ h1 {
 .ghost:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+
+/* the OIDC door: full-width secondary button under a hairline divider
+   (the password form stays the primary path; SSO is the added door) */
+.ghost.sso {
+  align-self: stretch;
+  justify-content: center;
+  height: 34px;
+  font-size: var(--tor-text-base);
+}
+.ghost.sso:focus-visible {
+  border-color: var(--color-focus-ring);
+  outline: none;
+}
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border-subtle);
 }
 </style>

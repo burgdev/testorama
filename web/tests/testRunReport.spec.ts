@@ -23,6 +23,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@/composables/useTheme', async () => {
@@ -102,6 +104,23 @@ const searchIndex = [
   { id: 'rb', name: 'test_cart', fullName: 'test_demo#test_cart', labels: 'env:staging staging' },
 ]
 
+/** the synthesized per-result doc (the detail pane's one fetch) — enough
+ *  shape for the tag chips: the item-11 popup wiring test reads it */
+const detailDoc = {
+  id: 'ra',
+  name: 'test_login',
+  fullName: 'test_demo#test_login',
+  status: 'failed',
+  start: 100,
+  stop: 105,
+  duration: 5,
+  historyId: 'h1',
+  labels: [{ name: 'tag', value: 'smoke' }],
+  groupedLabels: { tag: ['smoke'] },
+  parameters: [],
+  links: [],
+}
+
 function mockApi() {
   apiMock.mockReset()
   apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
@@ -116,6 +135,14 @@ function mockApi() {
       }
     }
     const u = eff.toString()
+    if (u.includes('/data/test-results/')) {
+      // per-result: only ra carries the tag (the popup wiring test);
+      // every other result gets its own name (the pager/name tests)
+      const rid = decodeURIComponent(u.split('/data/test-results/')[1]!.replace(/\.json$/, ''))
+      if (rid === 'ra') return detailDoc
+      const row = rows.find((r) => r.id === rid)
+      return { ...detailDoc, id: rid, name: row?.name ?? '', labels: [], groupedLabels: {} }
+    }
     if (u.includes('/results/tree') && eff.searchParams.get('node')) return treeChildren(eff.searchParams.get('node')!)
     if (u.includes('/results/tree')) return treeRoot()
     if (u.includes('search-index.json')) return searchIndex
@@ -169,11 +196,43 @@ afterEach(() => {
 })
 
 describe('the URL law', () => {
-  it('the report route is BARE (own viewport — no spanning app chrome) and resolves', async () => {
-    expect(routes.find((r) => r.name === 'testrun-report')?.meta?.bare).toBe(true)
+  it('the report route renders WITHOUT meta.bare — the shell is derived: default ON, ?nav=0 bare (item 2)', async () => {
+    // meta.bare is OFF the route (add-report-refinements item 2): the
+    // app shell stays on by default; ?nav=0 derives bare in App.vue
+    // (the ?embed=1 pattern — pinned in reportCompareView.spec)
+    expect(routes.find((r) => r.name === 'testrun-report')?.meta?.bare).toBeUndefined()
     const { w } = await mountReport()
     expect(w.find('[data-testid="testrun-report"]').exists()).toBe(true)
     w.unmount()
+  })
+
+  it('item 4 hand-off: the report route is UNCAPPED under the shell (meta.uncapped — no 1440 column cap)', async () => {
+    // the shell's .content column caps at 1440 (wide: 1920) — the
+    // two-panel report spans the FULL content width at any viewport
+    // (item 4's absolute no-cap law at 1920 AND 2560)
+    expect(routes.find((r) => r.name === 'testrun-report')?.meta?.uncapped).toBe(true)
+    // the shell honors it (jsdom runs no styles — pin the class binding
+    // + the rule at their source, the scrollLaw pattern)
+    const appVue = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
+    expect(appVue).toContain("uncapped: route.meta.uncapped === true")
+    expect(appVue).toMatch(/\.content\.uncapped\s*\{[^}]*max-width:\s*none/s)
+  })
+
+  it('item 2 shell coupling: default keeps Overview + suppresses the view ThemeToggle; ?nav=0 flips both', async () => {
+    // DEFAULT (shell present): the Overview back button is there, and
+    // the view's own ThemeToggle is SUPPRESSED (the shell's topbar
+    // carries the one control — never a duplicate)
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="report-overview-btn"]').exists()).toBe(true)
+    expect(w.findComponent({ name: 'ThemeToggle' }).exists()).toBe(false)
+    w.unmount()
+
+    // ?nav=0 (bare): no shell — no Overview back button, and the view
+    // renders its own ThemeToggle again
+    const bare = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
+    expect(bare.w.find('[data-testid="report-overview-btn"]').exists()).toBe(false)
+    expect(bare.w.findComponent({ name: 'ThemeToggle' }).exists()).toBe(true)
+    bare.w.unmount()
   })
 
   it('the bare /testruns/{id}/report SPA route is GONE — the legacy mounts redirect instead', () => {
@@ -553,6 +612,168 @@ describe('the legacy redirect', () => {
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('report-external')
     expect(router.currentRoute.value.params.resultId).toBe('rb')
+    w.unmount()
+  })
+})
+
+describe('the draggable split + pane fill (add-report-refinements items 3+4)', () => {
+  it('the divider is a WAI-ARIA separator with live values; ←/→ resize ±32px and persist; double-click resets', async () => {
+    localStorage.removeItem('tor.report.treeWidth')
+    const { w } = await mountReport()
+    const div = w.find('[data-testid="report-split"]')
+    expect(div.exists()).toBe(true)
+    expect(div.attributes('role')).toBe('separator')
+    expect(div.attributes('aria-orientation')).toBe('vertical')
+    expect(Number(div.attributes('aria-valuemin'))).toBe(300)
+    expect(Number(div.attributes('aria-valuemax'))).toBeGreaterThanOrEqual(Number(div.attributes('aria-valuemin')))
+    const start = Number(div.attributes('aria-valuenow'))
+    expect(start).toBeGreaterThanOrEqual(300)
+    await div.trigger('keydown', { key: 'ArrowRight' })
+    expect(Number(div.attributes('aria-valuenow'))).toBe(start + 32)
+    await div.trigger('keydown', { key: 'ArrowLeft' })
+    expect(Number(div.attributes('aria-valuenow'))).toBe(start)
+    // persistence: the keyboard resize landed in localStorage
+    expect(localStorage.getItem('tor.report.treeWidth')).toBe(String(start))
+    await div.trigger('keydown', { key: 'Home' })
+    expect(Number(div.attributes('aria-valuenow'))).toBe(300)
+    await div.trigger('dblclick')
+    expect(Number(div.attributes('aria-valuenow'))).toBe(start)
+    w.unmount()
+  })
+
+  it('a pointer drag resizes the LEFT pane; persistence lands on release and survives a remount', async () => {
+    localStorage.removeItem('tor.report.treeWidth')
+    const { w } = await mountReport()
+    const el = w.find('[data-testid="report-split"]').element
+    el.dispatchEvent(new MouseEvent('pointerdown', { clientX: 340, bubbles: true }))
+    await flushPromises()
+    expect(el.getAttribute('data-dragging')).toBeDefined()
+    el.dispatchEvent(new MouseEvent('pointermove', { clientX: 500, bubbles: true }))
+    await flushPromises()
+    expect(el.getAttribute('aria-valuenow')).toBe('500')
+    // persists on RELEASE, never per move
+    expect(localStorage.getItem('tor.report.treeWidth')).toBeNull()
+    el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+    await flushPromises()
+    expect(el.getAttribute('data-dragging')).toBeNull()
+    expect(localStorage.getItem('tor.report.treeWidth')).toBe('500')
+    w.unmount()
+    const { w: w2 } = await mountReport()
+    expect(w2.find('[data-testid="report-split"]').attributes('aria-valuenow')).toBe('500')
+    w2.unmount()
+  })
+
+  it('the drag clamps: never below 300px, never above 60vw', async () => {
+    localStorage.removeItem('tor.report.treeWidth')
+    const { w } = await mountReport()
+    const el = w.find('[data-testid="report-split"]').element
+    el.dispatchEvent(new MouseEvent('pointerdown', { clientX: 340, bubbles: true }))
+    el.dispatchEvent(new MouseEvent('pointermove', { clientX: 20, bubbles: true }))
+    await flushPromises()
+    expect(el.getAttribute('aria-valuenow')).toBe('300')
+    el.dispatchEvent(new MouseEvent('pointermove', { clientX: 5000, bubbles: true }))
+    await flushPromises()
+    // jsdom's viewport is 1024 → 60vw = 614
+    expect(el.getAttribute('aria-valuenow')).toBe('614')
+    el.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+    w.unmount()
+  })
+
+  it('no record: the CARD treatment — nothing selected and stale links both render the card', async () => {
+    const { w } = await mountReport()
+    expect(w.find('[data-testid="report-empty-card"]').exists()).toBe(true)
+    expect(w.find('[data-testid="report-empty-card"]').classes()).toContain('rp-detail-card')
+    expect(w.text()).toContain('Select a test')
+    w.unmount()
+    const { w: wm } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#nope`)
+    await flushPromises()
+    expect(wm.find('[data-testid="report-select-missing"]').classes()).toContain('rp-detail-card')
+    wm.unmount()
+  })
+})
+
+describe('multi-status filter (add-report-refinements item 10)', () => {
+  it('statuses toggle as a SET: failed+broken compose status=in=(failed,broken) on the wire, in canonical order', async () => {
+    const { w } = await mountReport()
+    // click order deliberately NOT canonical — the composition is
+    await w.find('[data-testid="status-broken"]').trigger('click')
+    await w.find('[data-testid="status-failed"]').trigger('click')
+    await flushPromises()
+    const last = apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree')).at(-1)!
+    const params = (last[1] as { params?: Record<string, string | undefined> })?.params
+    expect(params?.filter).toBe('status=in=(failed,broken)')
+    // both pressed; Total is not — per-button on-states, no sliding thumb
+    expect(w.find('[data-testid="status-failed"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="status-broken"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="status-total"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-testid="status-failed"]').classes()).toContain('on')
+    expect(w.find('.rp-seg-thumb').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the CLIENT side carries the set semantics too (flat mode shows failed AND broken rows)', async () => {
+    const { w } = await mountReport()
+    await w.find('[data-testid="status-broken"]').trigger('click')
+    await w.find('[data-testid="status-failed"]').trigger('click')
+    await w.find('[data-testid="report-search"]').setValue('test')
+    await flushPromises()
+    const names = w.findAll('.rp-flat .trow').map((r) => r.text())
+    expect(names.some((t) => t.includes('test_login'))).toBe(true) // failed
+    expect(names.some((t) => t.includes('test_broken'))).toBe(true) // broken
+    expect(names.some((t) => t.includes('test_cart'))).toBe(false) // passed
+    w.unmount()
+  })
+
+  it('the LAST untoggle falls back to Total; a Total click clears every other status', async () => {
+    const { w } = await mountReport()
+    await w.find('[data-testid="status-failed"]').trigger('click')
+    await w.find('[data-testid="status-failed"]').trigger('click')
+    await flushPromises()
+    let last = apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree')).at(-1)!
+    expect(((last[1] as { params?: Record<string, string | undefined> })?.params)?.filter).toBeUndefined()
+    expect(w.find('[data-testid="status-total"]').attributes('aria-pressed')).toBe('true')
+    // two picks again, then Total clears BOTH
+    await w.find('[data-testid="status-failed"]').trigger('click')
+    await w.find('[data-testid="status-broken"]').trigger('click')
+    await w.find('[data-testid="status-total"]').trigger('click')
+    await flushPromises()
+    last = apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree')).at(-1)!
+    expect(((last[1] as { params?: Record<string, string | undefined> })?.params)?.filter).toBeUndefined()
+    expect(w.find('[data-testid="status-failed"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-testid="status-broken"]').attributes('aria-pressed')).toBe('false')
+    w.unmount()
+  })
+
+  it('the set composes with retry/flaky on the wire (; ANDs the constraints)', async () => {
+    const { w } = await mountReport()
+    await w.find('[data-testid="status-failed"]').trigger('click')
+    await w.find('[data-testid="status-broken"]').trigger('click')
+    await w.find('[data-testid="quick-retry"]').trigger('click')
+    await flushPromises()
+    const last = apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree')).at(-1)!
+    const params = (last[1] as { params?: Record<string, string | undefined> })?.params
+    expect(params?.filter).toBe('status=in=(failed,broken);retry==true')
+    w.unmount()
+  })
+})
+
+describe('the tag/label popup → the search bar (add-report-refinements item 11, view wiring)', () => {
+  it('a tag chip Filter composes tag:<value> into the search bar and narrows the flat list', async () => {
+    const { w } = await mountReport(`/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
+    await flushPromises()
+    const chip = w.find('[data-testid="result-tag-smoke"]')
+    expect(chip.exists()).toBe(true)
+    expect(chip.element.tagName).toBe('BUTTON')
+    await chip.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(true)
+    await w.find('[data-testid="tlp-filter"]').trigger('click')
+    await flushPromises()
+    // the token landed as a chip IN the bar (the :372 token parser's
+    // grammar) and the flat list filtered to the tagged result
+    expect(w.find('.rp-tagchip').text()).toContain('tag:smoke')
+    expect(w.findAll('.rp-flat .trow').length).toBe(1)
+    expect(w.find('.rp-flat').text()).toContain('test_login')
     w.unmount()
   })
 })

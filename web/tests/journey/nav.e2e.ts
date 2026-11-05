@@ -15,17 +15,27 @@ test.beforeEach(async ({ page }) => {
   await appReady(page)
 })
 
-test('landing: /projects renders the projects overview (both seeded projects)', async ({ page, clean }) => {
+test('landing: /projects renders the projects overview in CARDS by default; the toggle swaps to the list (item 1)', async ({ page, clean }) => {
+  // default view: the project cards (both seeded projects visible)
+  const cards = page.getByTestId('projects-cards')
+  await expect(cards.getByText('demo', { exact: true })).toBeVisible()
+  await expect(cards.getByText('mobile', { exact: true })).toBeVisible()
+  // the toggle swaps to the list table and the projects stay reachable
+  await page.getByTestId('projects-view-list').click()
   const table = page.getByRole('table')
   await expect(table.getByText('demo', { exact: true })).toBeVisible()
   await expect(table.getByText('mobile', { exact: true })).toBeVisible()
   clean('projects landing')
 })
 
-test('nav: Dashboard lands on the projects overview', async ({ page, clean }) => {
-  await page.locator('nav.sidenav a.nav-item', { hasText: /^Dashboard$/ }).click()
+test('nav: Projects leads the nav (formerly Dashboard), Dashboards is 2nd (item 1)', async ({ page, clean }) => {
+  const items = page.locator('nav.sidenav a.nav-item')
+  // the first two items are Projects then Dashboards (the user's order)
+  await expect(items.nth(0)).toContainText('Projects')
+  await expect(items.nth(1)).toContainText('Dashboards')
+  await page.locator('nav.sidenav a.nav-item', { hasText: /^Projects$/ }).click()
   await expect(page).toHaveURL(/\/projects$/)
-  clean('nav Dashboard')
+  clean('nav Projects')
 })
 
 test('nav: Test runs lists the seeded runs', async ({ page, clean }) => {

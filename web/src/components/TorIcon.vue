@@ -57,6 +57,9 @@ import {
   ChevronUp,
   Tag,
   Link2,
+  Plug,
+  LayoutGrid,
+  Rows3,
 } from 'lucide-vue-next'
 
 const REGISTRY: Record<string, Component> = {
@@ -108,6 +111,9 @@ const REGISTRY: Record<string, Component> = {
   'chevron-up': ChevronUp,
   tag: Tag,
   link: Link2,
+  plug: Plug,
+  grid: LayoutGrid,
+  rows: Rows3,
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })

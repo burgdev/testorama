@@ -60,8 +60,13 @@ Grouping keys:
 | `file` | the case's source file (the upload's result file name) |
 | any label key | e.g. `severity`, `owner`, `ALLURE_ID` — Allure-3-style flexible grouping |
 
-Missing values group under `Unknown …` nodes (Allure viewer convention)
-and sort last. `path` is opaque — treat it as a token and echo it
+Missing levels are **skipped, never rendered as `Unknown …` nodes** —
+the exact behavior of the vendored Allure report's tree builder
+(`@allurereport/plugin-api`, `byLabels` drops absent levels per
+result): a result missing intermediate labels attaches to its nearest
+known ancestor, and a result with no labels for the grouping is a
+result leaf at the root. A node can therefore hold groups and result
+leaves side by side. `path` is opaque — treat it as a token and echo it
 verbatim (values containing `/` are escaped).
 
 **Counts** are per-node and always over the node's full subtree
@@ -83,6 +88,22 @@ paths.
 **Caps**: `limit` bounds the children returned per node (default 200,
 max 1000); `truncated: true` plus `totalChildren` tell the UI more
 exist.
+
+**Which tabs exist** is a project setting (`add-grouping-settings`,
+evolved by add-report-refinements item 9): the tree API's companion
+endpoint serves the effective list — the project's `grouping_options`
+(an ordered subset of `suites | behaviors | packages`; absent → Suites
+only, empty → the hide-all) mapped to `group_by` keys. Flat is not in
+the list — it is the web's always-offered display mode:
+
+```sh
+curl -H "$tor" "http://localhost:8080/api/v1/projects/demo/results/groupings"
+# {"data":[{"key":"suite","label":"Suites"}]}
+```
+
+The web renders exactly these tabs, in this order — see
+[settings planes](settings-planes.md#grouping-tabs-grouping_options)
+for editing the setting.
 
 ## The standalone report URL
 

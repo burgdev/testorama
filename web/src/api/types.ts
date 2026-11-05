@@ -294,6 +294,9 @@ export interface ResultDetail {
   /** allure description field — free markdown (report-UX slice 3; the
    * synthesized doc carries it once the reports lane lands the pickup) */
   description?: string
+  /** the run's environment name ("default" in synthesized docs) — the
+   *  Environment tab's data (add-report-refinements item 13) */
+  environment?: string
   testCase?: { id: string; name?: string; fullName?: string }
   history: { id: string; name?: string; status: string; timestamp: number; duration: number }[]
   retries: { id: string; name?: string; status: string; start: number; duration: number }[]

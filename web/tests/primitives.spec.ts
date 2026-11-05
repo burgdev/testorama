@@ -1,13 +1,15 @@
 /**
- * Primitive component tests (openspec add-ui-nav → add-ui-refactor):
+ * Primitive component tests (openspec add-ui-nav → add-ui-refactor,
+ * relabel + view toggle add-report-refinements item 1):
  * - CounterBar renders segments in the fixed status order (screen-reader
  *   order equals visual order) and drops zero counters;
  * - StatusLabel falls back to the raw status string when the vocabulary
  *   does not know it (ingested reports can carry anything);
- * - DashboardView (the promoted projects overview) lists projects with
- *   health and never auto-redirects (it is a nav destination);
- * - the nav contract: Dashboard · Test runs · Test cases · Defects, no
- *   Reports entry — the viewer opens from test runs only.
+ * - DashboardView (the promoted Projects overview) lists projects with
+ *   health, never auto-redirects (it is a nav destination), and offers
+ *   the cards/list toggle (localStorage, default cards);
+ * - the nav contract: Projects · Dashboards · Test runs · Test cases ·
+ *   Defects, no Reports entry — the viewer opens from test runs only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -39,6 +41,7 @@ vi.mock('vue-router', async (importOriginal) => {
 
 beforeEach(() => {
   apiMock.mockReset()
+  localStorage.removeItem('tor-projects-view')
 })
 afterEach(() => {
   document.body.innerHTML = ''
@@ -116,7 +119,7 @@ describe('DashboardView (promoted projects overview)', () => {
     lastTestRunAt: 1,
   })
 
-  it('is a destination, not a stopover: a single-project server stays on the Dashboard', async () => {
+  it('is a destination, not a stopover: a single-project server stays on the Projects landing', async () => {
     const wrapper = await mountLanding([proj('solo')])
     expect(replace).not.toHaveBeenCalled()
     expect(push).not.toHaveBeenCalled()
@@ -124,25 +127,52 @@ describe('DashboardView (promoted projects overview)', () => {
     wrapper.unmount()
   })
 
-  it('project rows navigate to Test runs (FIRST_SECTION) on click', async () => {
+  it('item 1: CARDS by default — a card per project; the toggle swaps to the list table and persists (localStorage)', async () => {
+    const wrapper = await mountLanding([proj('alpha'), proj('beta')])
+    // default view: cards, no table
+    expect(wrapper.find('[data-testid="projects-cards"]').exists()).toBe(true)
+    expect(wrapper.find('.pcard').exists()).toBe(true)
+    expect(wrapper.find('.tablewrap').exists()).toBe(false)
+    // a card click opens the project's Test runs
+    await wrapper.find('.pcard').trigger('click')
+    expect(push).toHaveBeenCalledWith({ name: FIRST_SECTION, params: { project: 'alpha' } })
+    // the toggle swaps to the list table
+    await wrapper.find('[data-testid="projects-view-list"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.tablewrap').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="projects-cards"]').exists()).toBe(false)
+    expect(localStorage.getItem('tor-projects-view')).toBe('list')
+    // the row navigation keeps working in list view
+    push.mockClear()
+    const row = wrapper.find('tbody tr')
+    await row.trigger('click')
+    expect(push).toHaveBeenCalledWith({ name: FIRST_SECTION, params: { project: 'alpha' } })
+    // the choice reloads: a fresh mount starts on the stored view
+    wrapper.unmount()
+    const second = await mountLanding([proj('alpha'), proj('beta')])
+    expect(second.find('.tablewrap').exists()).toBe(true)
+    second.unmount()
+  })
+
+  it('project cards and rows navigate to Test runs (FIRST_SECTION) on click', async () => {
     replace.mockClear()
     push.mockClear()
     const wrapper = await mountLanding([proj('alpha'), proj('beta')])
-    const row = wrapper.find('tbody tr')
-    await row.trigger('click')
+    const card = wrapper.find('.pcard')
+    await card.trigger('click')
     expect(push).toHaveBeenCalledWith({ name: FIRST_SECTION, params: { project: 'alpha' } })
     wrapper.unmount()
   })
 })
 
-describe('nav contract (add-ui-refactor spine)', () => {
-  it('Dashboard leads, Test runs carries the play icon, Reports is gone', () => {
+describe('nav contract (add-ui-refactor spine, add-report-refinements item 1)', () => {
+  it('Projects leads (formerly Dashboard), Dashboards is 2nd, Test runs carries the play icon, Reports is gone', () => {
     expect(NAV_ITEMS.map((i) => i.label)).toEqual([
-      'Dashboard',
+      'Projects',
+      'Dashboards',
       'Test runs',
       'Test cases',
       'Defects',
-      'Dashboards',
   ])
     expect(NAV_ITEMS[0]).toMatchObject({ name: 'dashboard', global: true })
     expect(NAV_ITEMS.find((i) => i.name === 'testruns')?.icon).toBe('play')
@@ -156,7 +186,7 @@ describe('nav contract (add-ui-refactor spine)', () => {
     }
   })
 
-  it('project switches land on the first project-scoped section, not the Dashboard', () => {
+  it('project switches land on the first project-scoped section, not the Projects landing', () => {
     expect(FIRST_SECTION).toBe('testruns')
   })
 })

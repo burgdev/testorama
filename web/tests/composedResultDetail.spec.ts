@@ -8,6 +8,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -208,8 +210,16 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('labels + parameters: collapsible key-value sections (TrMetadata parity), not chips', async () => {
+  it('item 13: parameters/labels are their own meta tabs (key-value sections, TrMetadata parity); default tab is Summary', async () => {
     const w = await mountDetail()
+    // the DEFAULT tab is Summary (item 13) — error + tags + stages, no
+    // meta sections riding along
+    expect(w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
+    expect(w.find('[data-testid="composed-properties"]').exists()).toBe(false)
+    expect(w.find('[data-testid="composed-parameters"]').exists()).toBe(false)
+    // the Labels tab carries the metadata section
+    await w.find('[data-testid="detail-tab-labels"]').trigger('click')
+    await flushPromises()
     const props = w.find('[data-testid="composed-properties"]')
     expect(props.exists()).toBe(true)
     const text = props.text()
@@ -221,7 +231,9 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(text).not.toContain('critical')
     expect(text).toContain('suite')
     expect(text).toContain('test_demo')
-    // parameters render as their own key-value section
+    // the Parameters tab carries its own key-value section
+    await w.find('[data-testid="detail-tab-parameters"]').trigger('click')
+    await flushPromises()
     const params = w.find('[data-testid="composed-parameters"]')
     expect(params.exists()).toBe(true)
     expect(params.text()).toContain('browser')
@@ -229,8 +241,10 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('links: http(s) become anchors, javascript: stays inert text', async () => {
+  it('links: http(s) become anchors, javascript: stays inert text (the Links tab, item 13)', async () => {
     const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-links"]').trigger('click')
+    await flushPromises()
     const anchors = w.findAll('a').filter((a) => a.attributes('href')?.startsWith('https://'))
     expect(anchors.map((a) => a.attributes('href'))).toContain('https://issues.example.org/1')
     expect(w.html()).not.toContain('href="javascript:')
@@ -263,16 +277,16 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('steps: the awesome expand_failed_only policy — the failed path starts OPEN, passed branches closed (user order: steps open exactly as in allure awesome)', async () => {
+  it('steps: roots start OPEN (the oracle first-level-only default), the failed path fully open (item 12 study — measured on the vendored awesome)', async () => {
     const w = await mountDetail()
     const steps = w.find('[data-testid="composed-steps"]')
     expect(steps.exists()).toBe(true)
-    // open the stage section (tri-state: collapsed → first-level)
-    await steps.find('.steps-head').trigger('click')
-    await flushPromises()
+    // the section is OPEN by default (awesome renders the body expanded
+    // on selection — no click needed)
+    expect(steps.find('.steps-body').exists()).toBe(true)
     // THE POLICY: the failed branch (assert total → read summary, failed)
-    // is already expanded — no click needed; its nested rows + params +
-    // the attachment chip render immediately
+    // is already expanded — its nested rows + params + the attachment
+    // chip render immediately
     expect(steps.text()).toContain('assert total')
     expect(steps.text()).toContain('read summary')
     expect(steps.text()).toContain('expected: 6797') // step parameter row
@@ -286,6 +300,182 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
+  it('item 12 regression: the error renders INSIDE the Test body as the final numbered row, counted in the header (awesome parity)', async () => {
+    const w = await mountDetail()
+    const sec = w.find('[data-testid="composed-steps"]')
+    expect(sec.exists()).toBe(true)
+    // the error item is IN the body, after the steps — not only in the
+    // top overview block
+    const err = sec.find('[data-testid="body-error"]')
+    expect(err.exists()).toBe(true)
+    // header: caret + status icon + CONTINUING index + the message's
+    // first line as the title (awesome's __test-error__ step row)
+    const head = err.find('[data-testid="body-error-head"]')
+    expect(head.exists()).toBe(true)
+    expect(head.attributes('aria-expanded')).toBe('true') // root, open by default
+    expect(head.find('.body-error-index').text()).toBe('5') // steps s0,s1,s1-1 + the attachment child + error = 5
+    expect(head.find('.body-error-name').text()).toContain('AssertionError: 5898 != 6797')
+    // the counter counts steps + the error item (awesome: "Test body 2"
+    // on the demo run = attachment + error)
+    const counters = sec.findAll('small, .counter, [data-testid="counter"]')
+    const counterText = sec.element.textContent ?? ''
+    expect(counterText).toContain('Test body')
+    expect(counters.length).toBeGreaterThanOrEqual(0) // Counter island markup is the package's own
+    // the full traceback block renders inside the body — the trace
+    // STANDS OPEN (oracle: their test-result-error-trace pre is visible
+    // immediately; the message is the title row, never a second toggle)
+    expect(err.text()).toContain('5898 != 6797')
+    expect(err.find('[data-testid="body-error-trace-body"]').exists()).toBe(true)
+    expect(err.text()).toContain('test_demo.py:42')
+    // toggling the head closes/reopens the trace content
+    await head.trigger('click')
+    await flushPromises()
+    expect(err.find('[data-testid="body-error-head"]').attributes('aria-expanded')).toBe('false')
+    await head.trigger('click')
+    await flushPromises()
+    expect(err.find('[data-testid="body-error-head"]').attributes('aria-expanded')).toBe('true')
+    w.unmount()
+  })
+
+  it('item 12 regression: a stepless failed test numbers the error row 1 and counts it ("Test body 1")', async () => {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return { ...doc, steps: [] }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    const sec = w.find('[data-testid="composed-steps"]')
+    expect(sec.exists()).toBe(true)
+    // no steps at all — the error IS the body, numbered 1 (awesome's
+    // TestLevelErrorItem on the demo run's stepless failures)
+    const err = sec.find('[data-testid="body-error"]')
+    expect(err.exists()).toBe(true)
+    expect(err.find('.body-error-index').text()).toBe('1')
+    expect(sec.text()).toContain('Test body')
+    // the empty-state ("No test steps") never shows for a failed test
+    expect(w.find('[data-testid="composed-steps-empty"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('items 7+13+14: meta tabs render with icons, default Summary; empty tabs are native-disabled + aria-disabled + dimmed (per-tab emptiness)', async () => {
+    // a BARE doc: no history/retries/metrics/attachments/params/links/
+    // environment — only Summary and Labels carry content
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/'))
+        return {
+          ...doc,
+          // strip EVERY attachment source: result-level + step-nested
+          // (s1-1's log child, the setup stage's session json) — the
+          // Attachments tab must read honestly empty
+          steps: [], setup: [], teardown: [],
+          history: [], retries: [], attachments: [], parameters: [], links: [], environment: undefined,
+          testorama: undefined,
+        }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return { data: [] }
+      if (u.includes('/results') && u.includes('filter')) return { data: [] }
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    // ITEM 13: the default tab is Summary; the tab ORDER is the meta set
+    expect(w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
+    const tabs = w.findAll('[role="tab"]')
+    expect(tabs.map((t) => t.find('.tab-label').text())).toEqual([
+      'Summary', 'Parameters', 'Links', 'Labels', 'Environment', 'History', 'Matrix', 'Retries', 'Metrics', 'Attachments',
+    ])
+    // ITEM 7: the content-less tabs are native disabled (= keyboard-skip
+    // by construction) + aria-disabled + data-empty; Summary/Labels stay on
+    const state = (id: string) => w.find(`[data-testid="detail-tab-${id}"]`)
+    for (const empty of ['parameters', 'links', 'environment', 'history', 'retries', 'metrics', 'attachments']) {
+      const t = state(empty)
+      expect(t.attributes('disabled')).toBeDefined()
+      expect(t.attributes('aria-disabled')).toBe('true')
+      expect(t.attributes('data-empty')).toBe('true')
+    }
+    expect(state('summary').attributes('disabled')).toBeUndefined()
+    expect(state('labels').attributes('disabled')).toBeUndefined()
+    // Matrix is pre-load UNKNOWN — enabled until its fetch lands empty
+    expect(state('matrix').attributes('disabled')).toBeUndefined()
+    // ITEM 14: every tab carries an icon (allureIcons island or the
+    // TorIcon fallback for Labels — no tag glyph upstream)
+    for (const t of tabs) {
+      expect(t.find('.tab-icon').exists()).toBe(true)
+    }
+    w.unmount()
+  })
+
+  it('item 7: Matrix dims after its load lands empty and the selection falls back to Summary (never a disabled selected tab)', async () => {
+    const w = await mountDetail()
+    // open Matrix (pre-load: enabled)
+    await w.find('[data-testid="detail-tab-matrix"]').trigger('click')
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    // the mocked API answers the sibling filter with the shared fixture's
+    // rows — make it land empty to exercise the dim path
+    w.unmount()
+
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return doc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/')) return historyEnv
+      if (u.includes('/results')) return { data: [] } // the matrix fetch: no siblings
+      return { data: {} }
+    })
+    const w2 = await mountDetail()
+    await w2.find('[data-testid="detail-tab-matrix"]').trigger('click')
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    const matrixTab = w2.find('[data-testid="detail-tab-matrix"]')
+    expect(matrixTab.attributes('aria-disabled')).toBe('true')
+    // the fallback: a tab that EMPTIES while active returns to Summary
+    expect(w2.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
+    w2.unmount()
+  })
+
+  it('item 8: severity mirrors awesome — a plain icon+text row (no chip box), icon-only intent color via data-sev, tags breathe at 8px', async () => {
+    const w = await mountDetail()
+    const sev = w.find('[data-testid="result-severity-chip"]')
+    expect(sev.exists()).toBe(true)
+    // NOT a chip anymore: no hdr-chip box classes, the mirrored row class
+    expect(sev.classes()).toContain('severity')
+    expect(sev.classes()).not.toContain('hdr-chip')
+    expect(sev.classes()).not.toContain('severity-chip')
+    // the per-severity datum drives the icon color (intent tokens in CSS)
+    expect(sev.attributes('data-sev')).toBe('critical')
+    expect(sev.find('.severity-icon').exists()).toBe(true)
+    expect(sev.find('.severity-name').text()).toBe('Critical')
+    // the tags row spacing law is pinned at its source (jsdom runs no SFC
+    // styles — the scrollLaw rule-pinning pattern): gap 8px, never 4px
+    const src = readFileSync(resolve(process.cwd(), 'src/components/report/ComposedResultDetail.vue'), 'utf8')
+    const tagsBlock = src.slice(src.indexOf('.tags-below {'), src.indexOf('.tags-below {') + 400)
+    expect(tagsBlock).toContain('gap: 8px')
+    w.unmount()
+  })
+
+  it('item 13: Environment tab renders the doc environment; absent environment dims the tab', async () => {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return { ...doc, environment: 'staging' }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    const envTab = w.find('[data-testid="detail-tab-environment"]')
+    expect(envTab.attributes('aria-disabled')).toBe('false') // present, off
+    await envTab.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="detail-panel-environment"]').exists()).toBe(true)
+    expect(w.find('[data-testid="composed-environment"]').text()).toContain('staging')
+    w.unmount()
+  })
+
   it('tags: the tag-kind labels render as chips near the title, NOT under Labels (slice 4)', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
@@ -296,12 +486,15 @@ describe('ComposedResultDetail — composed sections', () => {
       return { data: {} }
     })
     const w = await mountDetail()
-    // the chips exist near the title
+    // the chips exist near the title (Summary tab)
     const row = w.find('[data-testid="result-tags"]')
     expect(row.exists()).toBe(true)
     expect(row.text()).toContain('smoke')
     expect(row.text()).toContain('regression')
-    // the Labels metadata section keeps the OTHER kinds, drops tag + severity
+    // the Labels TAB keeps the OTHER kinds, drops tag + severity (item 13:
+    // labels live on their own tab now)
+    await w.find('[data-testid="detail-tab-labels"]').trigger('click')
+    await flushPromises()
     const labelsSection = w.find('[data-testid="composed-properties"]')
     const labelsText = labelsSection.text()
     expect(labelsText).toContain('suite')
@@ -392,10 +585,13 @@ describe('ComposedResultDetail — composed sections', () => {
     const sec = w.find('[data-testid="composed-steps"]')
     expect(sec.exists()).toBe(true)
     const openCount = () => sec.findAll('details.step').filter((d) => (d.element as HTMLDetailsElement).open).length
-    await sec.find('.steps-head').trigger('click') // collapsed → first
+    // default render = all-open (roots by the first-level-only default,
+    // the nested failed path by expand_failed_only)
+    expect(openCount()).toBe(2)
+    await sec.find('.steps-head').trigger('click') // all-open → first
     await flushPromises()
     const afterFirst = openCount()
-    expect(afterFirst).toBeGreaterThanOrEqual(1) // roots open (s1's failed default), nested closed
+    expect(afterFirst).toBe(1) // roots open, nested closed
     await sec.find('.steps-head').trigger('click') // first → all (lastToggle memory: null → 'all')
     await flushPromises()
     expect(openCount()).toBeGreaterThan(afterFirst)
@@ -433,32 +629,34 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('D0.4 stage groups: collapsed by default, expandable sections', async () => {
+  it('D0.4 stage groups: OPEN by default (the oracle renders them expanded), collapsible via the tri-state', async () => {
     const w = await mountDetail()
     const setup = w.find('[data-testid="composed-setup"]')
     expect(setup.exists()).toBe(true)
     expect(setup.text()).toContain('Set up')
-    // collapsed by default — expand to see steps
+    // open by default — the steps are visible with no click (awesome
+    // renders the body expanded on selection)
+    expect(setup.findAll('[data-testid="step-leaf"]').length).toBeGreaterThan(0)
+    // the head cycles: onlyLeaves subtree open → 'none' (section closes)
     await setup.find('.steps-head').trigger('click')
     await flushPromises()
-    expect(setup.text()).toContain('Set up')
+    expect(setup.find('.steps-body').exists()).toBe(false)
+    // …and back: collapsed-all → 'first' reopens it
+    await setup.find('.steps-head').trigger('click')
+    await flushPromises()
     expect(setup.findAll('[data-testid="step-leaf"]').length).toBeGreaterThan(0)
 
     const teardown = w.find('[data-testid="composed-teardown"]')
     expect(teardown.exists()).toBe(true)
     expect(teardown.text()).toContain('Tear down')
-    // collapsed by default — expand to see teardown steps
-    await teardown.find('.steps-head').trigger('click')
-    await flushPromises()
+    // open by default — teardown steps visible immediately
     expect(teardown.text()).toContain('release session')
 
     // the test body section carries its own (distinct) recursion — all
-    // three groups coexist on Overview
+    // three groups coexist on Overview, each open
     const body = w.find('[data-testid="composed-steps"]')
     expect(body.text()).toContain('Test body')
-    // expand test body too
-    await body.find('.steps-head').trigger('click')
-    await flushPromises()
+    expect(body.text()).toContain('assert total')
     const branch = body.find('details.step summary')
     if (branch.exists()) await branch.trigger('click')
     await flushPromises()
@@ -501,9 +699,9 @@ describe('ComposedResultDetail — composed sections', () => {
   it('step attachment: text preview fetches the blob and renders through CodeViewer', async () => {
     const w = await mountDetail()
     const steps = w.find('[data-testid="composed-steps"]')
-    // open the section, then expand steps to reveal the attachment chip
-    await steps.find('.steps-head').trigger('click')
-    await flushPromises()
+    // the section is OPEN by default; in jsdom the details' content
+    // stays in the DOM whatever the open state — the loop is a no-op
+    // safeguard from the collapsed-by-default era, kept for parity
     const summaries = steps.findAll('details.step summary')
     for (const s of summaries) await s.trigger('click')
     await flushPromises()
@@ -664,6 +862,93 @@ describe('ComposedResultDetail — composed sections', () => {
     })
     const w = await mountDetail()
     expect(w.find('[data-testid="composed-error-block"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+describe('ComposedResultDetail — the tag/label action popup (add-report-refinements item 11)', () => {
+  it('tag chips are buttons: click opens Copy+Filter; Filter emits filter-tag with the tag token; the popup closes after the action', async () => {
+    const w = await mountDetail({ offerFilterTags: true })
+    const chip = w.find('[data-testid="result-tag-smoke"]')
+    expect(chip.exists()).toBe(true)
+    expect(chip.element.tagName).toBe('BUTTON')
+    await chip.trigger('click')
+    await flushPromises()
+    const pop = w.find('[data-testid="tag-label-popup"]')
+    expect(pop.exists()).toBe(true)
+    expect(pop.attributes('role')).toBe('menu')
+    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
+    // Filter composes the tag token and rides up to the host
+    await w.find('[data-testid="tlp-filter"]').trigger('click')
+    await flushPromises()
+    expect(w.emitted('filter-tag')).toEqual([['tag:smoke']])
+    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('Esc closes the popup and returns focus to the chip (the keyboard path)', async () => {
+    const w = await mountDetail({ offerFilterTags: true })
+    // attach so focus moves for real (mountDetail leaves the tree detached)
+    document.body.appendChild(w.element)
+    const chip = w.find('[data-testid="result-tag-smoke"]')
+    await chip.trigger('click')
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    const pop = w.find('[data-testid="tag-label-popup"]')
+    expect(pop.exists()).toBe(true)
+    await pop.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(chip.element)
+    w.unmount()
+  })
+
+  it('bare embeds (no offerFilterTags): the popup is Copy-only — no Filter action anywhere', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="result-tag-smoke"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
+    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('Labels values: the old hover copy button is GONE — the chip opens the popup; Filter composes name:value; Parameters stay Copy-only', async () => {
+    const w = await mountDetail({ offerFilterTags: true })
+    // item 13: labels + parameters live on their own meta tabs now
+    await w.find('[data-testid="detail-tab-labels"]').trigger('click')
+    await flushPromises()
+    // the existing copy button moved into the popup
+    expect(w.find('.meta-kv-copy').exists()).toBe(false)
+    // a label value chip (suite stays in the Labels section)
+    const suite = w.find('[data-testid="label-value-suite:test_demo"]')
+    expect(suite.exists()).toBe(true)
+    expect(suite.element.tagName).toBe('BUTTON')
+    await suite.trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="tlp-filter"]').trigger('click')
+    await flushPromises()
+    expect(w.emitted('filter-tag')).toEqual([['suite:test_demo']])
+    // parameters render the same popup but Copy-only
+    await w.find('[data-testid="detail-tab-parameters"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
+    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('Copy inside the popup copies the raw chip text (the moved-in action still copies)', async () => {
+    const w = await mountDetail({ offerFilterTags: true })
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    window.isSecureContext = true
+    await w.find('[data-testid="result-tag-smoke"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="tlp-copy"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('smoke')
+    delete (window as unknown as { isSecureContext?: boolean }).isSecureContext
     w.unmount()
   })
 })

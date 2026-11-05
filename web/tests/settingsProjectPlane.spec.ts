@@ -144,9 +144,11 @@ function bedges(badges: { text: () => string }[]): string[] {
 }
 
 describe('ReportDefaultsForm', () => {
-  it('feeds defaultGroupBy from the server\u2019s group-by options and PUTs on change', async () => {
+  it('feeds defaultGroupBy from the server\u2019s group-by options (constrained to the active grouping tabs) and PUTs on change', async () => {
     stubApi({
       '/report/settings': { data: { defaultGroupBy: 'behaviors' } },
+      // grouping_options (add-grouping-settings): behaviors + suites on
+      '/settings': { data: [{ key: 'grouping_options', value: ['behaviors', 'suites'], updatedAt: 1, updatedBy: 'ci' }] },
       'group-by': { data: [
         { key: 'behaviors', label: 'Behaviors (epic / feature / story)', source: 'builtin' },
         { key: 'suite', label: 'Suites', source: 'builtin' },
@@ -156,8 +158,9 @@ describe('ReportDefaultsForm', () => {
     const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
     const select = w.findComponent(NSelect)
-    // options feed from the server's group-by endpoint (never a hand list)
-    expect((select.props('options') as { label: string; value: string }[]).map((o) => o.value)).toEqual(['behaviors', 'suite', 'epic'])
+    // options feed from the server's group-by endpoint, FILTERED to the
+    // active tabs (epic is a registry kind outside the tab list)
+    expect((select.props('options') as { label: string; value: string }[]).map((o) => o.value)).toEqual(['behaviors', 'suite'])
     expect((select.props('options') as { label: string; value: string }[]).find((o) => o.value === 'behaviors')?.label).toContain('Behaviors')
     await select.vm.$emit('update:value', 'suite')
     await flushPromises()

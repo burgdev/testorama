@@ -9,7 +9,7 @@
  * web/tests/journey/seed-journey.sh — makes suite vs behaviors trees
  * genuinely differ), and the status tabs filter it.
  */
-import { test, expect, appReady, expandGroup } from './helpers'
+import { test, expect, appReady, expandGroup, selectResultByName } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/projects/demo/testruns')
@@ -95,4 +95,155 @@ test('search: the report search narrows to matching results', async ({ page, cle
   await expect(flat).toContainText('api/login')
   await expect(flat).not.toContainText('perf/load')
   clean('report search')
+})
+
+/**
+ * add-report-refinements lane B+E journeys: the draggable split + full
+ * fill (item 3+4, wide-viewport assertions at 1920 AND 2560), the
+ * multi-status SET filter (item 10 — the real server-side RSQL), and
+ * the tag/label popup composing into the search bar (item 11).
+ */
+test('multi-status (item 10): Failed AND Broken compose one in= filter; the last untoggle falls back to Total; Total clears', async ({ page, clean }) => {
+  await page.locator('a.ref', { hasText: 'ci-nightly#1' }).click()
+  await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
+  await expect(page.locator('[data-testid="tree-node-api/login"]')).toBeVisible()
+
+  const treeUrls: string[] = []
+  page.on('request', (req) => {
+    if (req.url().includes('/results/tree')) treeUrls.push(decodeURIComponent(req.url()))
+  })
+  const lastUrl = () => treeUrls.at(-1) ?? ''
+
+  await page.getByTestId('status-broken').click()
+  await page.getByTestId('status-failed').click()
+  // the wire carries the SET: one in= constraint ORing both members
+  await expect
+    .poll(() => lastUrl().includes('status=in=(failed,broken)'))
+    .toBe(true)
+  // per-button on-states: both pressed, Total is not (no slider thumb)
+  await expect(page.getByTestId('status-failed')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('status-broken')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('status-total')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.rp-seg-thumb')).toHaveCount(0)
+  // the tree keeps the failed leaf, drops the passed sibling
+  await expect(page.locator('[data-testid="tree-node-api/login"]')).toBeVisible()
+  await expect(page.locator('[data-testid="tree-node-api/logout"]')).toHaveCount(0)
+
+  // untoggling the LAST status falls back to Total (everything back)
+  await page.getByTestId('status-broken').click()
+  await page.getByTestId('status-failed').click()
+  await expect(page.getByTestId('status-total')).toHaveAttribute('aria-pressed', 'true')
+  await expect
+    .poll(() => !lastUrl().includes('status='))
+    .toBe(true)
+  await expect(page.locator('[data-testid="tree-node-api/logout"]')).toBeVisible()
+
+  // two picks again, then Total CLEARS both
+  await page.getByTestId('status-failed').click()
+  await page.getByTestId('status-broken').click()
+  await page.getByTestId('status-total').click()
+  await expect(page.getByTestId('status-failed')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByTestId('status-broken')).toHaveAttribute('aria-pressed', 'false')
+  await expect
+    .poll(() => !lastUrl().includes('status='))
+    .toBe(true)
+  clean('multi-status filter set')
+})
+
+test('split + fill (items 3+4): the divider resizes the LEFT pane, width persists, and the detail fills it at 1920 AND 2560px', async ({ page, clean }) => {
+  // two full viewport iterations (loads + reloads + drags) outrun the
+  // default 30s — the hide journey's 90s precedent
+  test.setTimeout(90_000)
+  // The FILL law is pane-relative: the detail body spans its pane minus
+  // the tree minus the 6px divider track — verified at BOTH widths. (The
+  // ABSOLUTE no-cap check at 2560 — body > 1200px — is BLOCKED on lane
+  // A+D's item-2: under nav=on the shell's .content column caps the
+  // report at 1440px (1392 measured at 1920 AND 2560, centered), and
+  // their ?nav=0 / ?embed=1 bare paths do not currently render the
+  // report — mid-flight. Flagged in the lane report.)
+  for (const vp of [
+    { width: 1920, height: 1080 },
+    { width: 2560, height: 1440 },
+  ]) {
+    await page.setViewportSize(vp)
+    await page.goto('/projects/demo/testruns')
+    // each iteration measures from the DEFAULT split (the previous
+    // iteration persists its drag — clear it so the fill law sees 460px)
+    await page.evaluate(() => localStorage.removeItem('tor.report.treeWidth'))
+    await appReady(page)
+    await page.locator('a.ref', { hasText: 'ci-nightly#1' }).click()
+    await expect(page.getByTestId('testrun-report')).toBeVisible()
+
+    const split = page.getByTestId('report-split')
+    await expect(split).toBeVisible()
+    await expect(split).toHaveAttribute('role', 'separator')
+
+    // ITEM 4 — the fill: no max-width cap. The body must span the whole
+    // detail pane (pane − tree − the 6px divider track); the old 110ch
+    // cap pinned it near ~900px regardless of pane size. The nav=on shell
+    // owns its own chrome width (lane A+D, item 2), so the fill law is
+    // PANE-relative — and at 2560 the pane clears any ~900px cap outright.
+    await selectResultByName(page, 'api/login')
+    const rp = await page.locator('.rp').boundingBox()
+    const tree = await page.locator('.rp-left').boundingBox()
+    const body = await page.locator('.rp-detail-body').boundingBox()
+    expect(
+      Math.abs(body!.width - (rp!.width - tree!.width - 6)),
+      `detail fills the pane at ${vp.width}px (pane ${rp!.width}, tree ${tree!.width}, body ${body!.width})`,
+    ).toBeLessThanOrEqual(4)
+
+    // ITEM 3 — the drag: pointer to the pane's midpoint width (the
+    // width is PANE-relative: clientX minus the pane's left edge — the
+    // nav=on shell owns 384px before it), clamped bounds hold
+    const rpBox = await page.locator('.rp').boundingBox()
+    const box = await split.boundingBox()
+    const target = Math.round(vp.width / 2)
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + 200)
+    await page.mouse.down()
+    await page.mouse.move(rpBox!.x + target, box!.y + 200, { steps: 8 })
+    await page.mouse.up()
+    await expect(split).toHaveAttribute('aria-valuenow', String(target))
+
+    // keyboard ±32 + the localStorage persistence law
+    await split.focus()
+    await page.keyboard.press('ArrowRight')
+    const stored = String(Math.round(vp.width / 2) + 32)
+    await expect(split).toHaveAttribute('aria-valuenow', stored)
+    expect(await page.evaluate(() => localStorage.getItem('tor.report.treeWidth'))).toBe(stored)
+    await page.reload()
+    await expect(page.getByTestId('report-split')).toHaveAttribute('aria-valuenow', stored)
+
+    // the bounds: Home floors at the 300px minimum
+    await page.getByTestId('report-split').focus()
+    await page.keyboard.press('Home')
+    await expect(page.getByTestId('report-split')).toHaveAttribute('aria-valuenow', '300')
+  }
+  clean('split + fill wide viewports')
+})
+
+test('tag/label popup (item 11): Copy + Filter — Filter composes the token into the search bar', async ({ page, clean }) => {
+  // journey-charts#1: the result carries suite/story/package labels
+  await page.locator('a.ref', { hasText: 'journey-charts#1' }).click()
+  await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
+  await selectResultByName(page, 'charts/echarts-renders')
+
+  // a label value chip opens the tooltip-style action popup
+  await page.getByTestId('label-value-story:Rendering').click()
+  const pop = page.getByTestId('tag-label-popup')
+  await expect(pop).toBeVisible()
+  await expect(pop.getByTestId('tlp-copy')).toBeVisible()
+
+  // Filter composes story:rendering into the search bar (the token
+  // parser's grammar) and the flat list narrows to the story's result
+  await pop.getByTestId('tlp-filter').click()
+  await expect(page.getByTestId('report-search')).toHaveValue(/story:rendering/)
+  await expect(page.locator('.rp-flat')).toBeVisible()
+  await expect(page.locator('.rp-flat')).toContainText('charts/echarts-renders')
+
+  // Esc closes: reopen, Escape, the popup is gone
+  await page.getByTestId('label-value-story:Rendering').click()
+  await expect(pop).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(pop).toHaveCount(0)
+  clean('tag/label popup filter')
 })

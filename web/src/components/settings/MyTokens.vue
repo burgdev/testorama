@@ -6,14 +6,20 @@
  * effective scopes and refuses excess naming the scope — that refusal is
  * shown verbatim), the one-time tor_… reveal, revoke with confirm.
  *
+ * The MCP endpoint row (add-mcp-oidc): the hosted /mcp URL an agent
+ * client configures alongside a token minted here — copyable, with the
+ * how-to pointer. Same-origin by default; split deployments read the
+ * rewritten env.js apiBase.
+ *
  * auth=none honesty: the server answers 503 login-unavailable in none
  * mode (a minted token would be inert — none mode short-circuits to the
  * anonymous admin principal before any token work). That renders as the
  * quiet guidance state; a real-auth server shows the full flow.
  */
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { NModal } from 'naive-ui'
 import { api } from '@/api/client'
+import { apiBase } from '@/lib/runtimeEnv'
 import { useToastStore } from '@/stores/toast'
 import { relTime, absTime } from '@/lib/format'
 import TorIcon from '@/components/TorIcon.vue'
@@ -53,6 +59,22 @@ async function load() {
     }
   } finally {
     loading.value = false
+  }
+}
+
+/** the hosted MCP endpoint URL agents configure (Settings row,
+ * add-mcp-oidc): same-origin by default, the API origin when a split
+ * deployment rewrote env.js. */
+const mcpUrl = computed(() => `${apiBase() || window.location.origin}/mcp`)
+const mcpCopied = ref(false)
+
+async function copyMcpUrl() {
+  try {
+    await navigator.clipboard.writeText(mcpUrl.value)
+    mcpCopied.value = true
+    setTimeout(() => (mcpCopied.value = false), 2000)
+  } catch {
+    /* clipboard unavailable — the URL stays selectable for manual copy */
   }
 }
 
@@ -142,6 +164,43 @@ async function revoke(t: PatToken) {
         Mint token
       </button>
     </header>
+
+    <!-- the MCP endpoint row: what an agent client needs besides a
+         token — the hosted /mcp URL (copy button, how-to pointer) -->
+    <div
+      v-if="!unavailable"
+      class="mcprow"
+      data-testid="mcp-url-row"
+    >
+      <div class="mcp-label">
+        <TorIcon
+          name="plug"
+          :size="14"
+        />
+        <span>MCP endpoint</span>
+      </div>
+      <code
+        class="mcp-url tor-mono"
+        data-testid="mcp-url"
+      >{{ mcpUrl }}</code>
+      <button
+        class="ghost"
+        type="button"
+        :aria-label="`Copy ${mcpUrl}`"
+        data-testid="mcp-url-copy"
+        @click="copyMcpUrl"
+      >
+        {{ mcpCopied ? 'Copied' : 'Copy' }}
+      </button>
+    </div>
+    <p
+      v-if="!unavailable"
+      class="mcp-hint"
+    >
+      Point MCP clients (Claude, Cursor, pi…) at this URL with a token from
+      below — or with your single sign-on session when the server has one
+      configured. See the <a href="/docs/how-to/mcp">agent how-to</a>.
+    </p>
 
     <p
       v-if="loading"
@@ -411,6 +470,41 @@ async function revoke(t: PatToken) {
 .quiet p {
   margin: 0;
   font-size: var(--tor-text-sm);
+}
+
+/* the MCP endpoint row: a quiet strip (canvas background, hairline
+   border) between the head and the table — label + mono URL + copy */
+.mcprow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  padding: 7px 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-canvas);
+}
+.mcp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+.mcp-url {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+.mcp-hint {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.mcp-hint a {
+  color: var(--color-link-text);
 }
 .quiet :deep(svg) {
   flex: none;

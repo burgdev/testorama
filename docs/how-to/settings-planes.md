@@ -65,6 +65,34 @@ curl -X PUT -H "Authorization: Bearer $KEY" \
 curl -X DELETE "$API/api/v1/projects/acme/settings/theme"   # one key
 ```
 
+### Grouping tabs (`grouping_options`)
+
+The report/tree hierarchy tabs are a project setting
+(`add-grouping-settings`, evolved by `add-report-refinements` item 9):
+an **ordered array** over the tab vocabulary
+`suites | behaviors | packages` — duplicates and unknown values refuse
+with a 400 naming the accepted list (`files` was dropped from the
+dropdown by the user's refinement). Absent: the default — one tab,
+**Suites** (plus the always-offered Flat list). Present but EMPTY: the
+**hide-all** — only Flat renders. The web renders exactly these tabs,
+in this order, on every report surface; **Flat** itself is a display
+mode pinned first in the dropdown, always offered and never a setting
+entry; the user's last choice (tab, Flat, or custom label) is
+remembered durably per user (`grouping_last` on the user-pref plane).
+
+```sh
+curl -X PUT -H "Authorization: Bearer $KEY" \
+  -d '{"values":{"grouping_options":["behaviors","suites"]}}' \
+  "$API/api/v1/projects/acme/settings"
+curl "$API/api/v1/projects/acme/results/groupings"
+# {"data":[{"key":"behaviors","label":"Behaviors"},
+#          {"key":"suite","label":"Suites"}]}
+```
+
+The Settings page edits this in **Report defaults** (the single source
+for grouping) — the same card sets which tab a report opens with
+(`default_group_by`, constrained to the active tabs).
+
 ## The label-kind registry
 
 Every project has a registry of label kinds — the preseeded Allure

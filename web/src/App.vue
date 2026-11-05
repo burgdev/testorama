@@ -52,8 +52,17 @@ const filterable = computed(() => route.meta.filterable === true)
  *  — the tier-2 viewer augmentation iframes the metrics page same-origin
  *  and the app chrome (sidenav/topbar) would eat the small frame.
  *  BARE routes (route meta.bare — the dev compare harness) render the
- *  same shell: a fullscreen surface that owns its own chrome. */
-const embedMode = computed(() => route.query.embed === '1' || route.meta.bare === true)
+ *  same shell: a fullscreen surface that owns its own chrome.
+ *  DERIVED BARE (add-report-refinements item 2): the testrun report
+ *  keeps its shell by DEFAULT; ?nav=0 strips it — the same pattern as
+ *  ?embed=1, per-URL instead of route meta (legacy meta.bare routes are
+ *  unchanged; the report route itself carries no meta.bare anymore). */
+const embedMode = computed(
+  () =>
+    route.query.embed === '1' ||
+    route.meta.bare === true ||
+    (route.name === 'testrun-report' && route.query.nav === '0'),
+)
 const filter = computed(() => (route.query.filter as string) ?? '')
 
 /** one navigation per filter change; a manual edit clears the saved pill
@@ -499,7 +508,7 @@ function initials(name: string): string {
       <main
         id="main"
         class="content"
-        :class="{ wide: route.meta.wide === true }"
+        :class="{ wide: route.meta.wide === true, uncapped: route.meta.uncapped === true }"
       >
         <router-view />
       </main>
@@ -753,6 +762,12 @@ function initials(name: string): string {
  * large screens (the design system's content-width upper bound) */
 .content.wide {
   max-width: 1920px;
+}
+/* UNCAPPED views (add-report-refinements item 4 hand-off): the two-panel
+ * report spans the full content width — NO cap, at 1920 and at 2560
+ * alike (the pane split, not a page column, is the width governor) */
+.content.uncapped {
+  max-width: none;
 }
 
 

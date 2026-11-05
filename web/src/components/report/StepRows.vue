@@ -34,14 +34,20 @@ import TracebackView from './TracebackView.vue'
 import { expansionOf } from './stepExpansion'
 
 
-const props = defineProps<{
-  steps: ViewerStep[]
-  testrunId: string
-  resultId: string
-  /** the stable identity the per-result expansion state keys on —
-   *  switching results and back KEEPS the user's place (awesome parity) */
-  resultUid: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    steps: ViewerStep[]
+    testrunId: string
+    resultId: string
+    /** the stable identity the per-result expansion state keys on —
+     *  switching results and back KEEPS the user's place (awesome parity) */
+    resultUid: string
+    /** true at the section's top level (roots default OPEN — the oracle's
+     * first-level-only render), false in nested recursion */
+    root?: boolean
+  }>(),
+  { root: true },
+)
 
 function isAttachment(s: ViewerStep): boolean {
   return s.type === 'attachment' && !!s.link
@@ -91,7 +97,7 @@ const expansion = computed(() => expansionOf(props.resultUid))
 
 const rows = computed(() => {
   return props.steps.map((step, i) => {
-    return { step, open: expansion.value.isOpen(step, i) }
+    return { step, open: expansion.value.isOpen(step, i, props.root) }
   })
 })
 
@@ -209,6 +215,7 @@ function toggleStep(step: ViewerStep, index: number) {
             :testrun-id="testrunId"
             :result-id="resultId"
             :result-uid="resultUid"
+            :root="false"
           />
         </div>
       </details>

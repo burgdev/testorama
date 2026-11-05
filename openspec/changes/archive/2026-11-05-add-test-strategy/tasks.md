@@ -36,7 +36,7 @@
 
 ## 4. Ship
 
-- [ ] 4.1 Review (glm-5.3 max), fix round, commit, push, archive
+- [x] 4.1 Review (claude-sonnet-5-5): FIX-FIRST 6 items → all closed (this commit), fix round, commit, push, archive
   — fix round done in-lane (4 product bugs found by the battery and
     fixed: attachment-prefetch stale-set 404s, api() 204 explosion,
     echarts modal branch missing + x-vue-echarts display:block,

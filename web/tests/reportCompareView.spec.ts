@@ -119,25 +119,28 @@ function awesomeFrame(w: ReturnType<typeof mount>) {
 }
 
 describe('the bare-route contract', () => {
-  it('report-compare carries meta.bare (the fullscreen harness)', () => {
+  it('report-compare carries meta.bare (the fullscreen harness); the report route is DERIVED bare (?nav=0, item 2)', () => {
     const r = routes.find((x) => x.name === 'report-compare')
     expect(r?.meta?.bare).toBe(true)
     // the legacy style mounts redirect (add-report-redesign URL law) —
     // they are NOT bare (the redirect view renders in the app shell
     // until it lands on the bare report route)
     expect(routes.find((x) => x.name === 'report-legacy-testorama')?.meta?.bare).toBeUndefined()
-    // the report itself is BARE: it owns its whole viewport (left-only
-    // header — no app topbar spanning both panels)
-    expect(routes.find((x) => x.name === 'testrun-report')?.meta?.bare).toBe(true)
+    // the report route itself carries NO meta.bare anymore
+    // (add-report-refinements item 2): the shell stays ON by default and
+    // ?nav=0 derives bare in App.vue — the ?embed=1 pattern, per-URL
+    expect(routes.find((x) => x.name === 'testrun-report')?.meta?.bare).toBeUndefined()
     expect(routes.find((x) => x.name === 'report-external')?.meta?.bare).toBe(true)
   })
 
-  it('App.vue serves the embed shell for bare routes (no sidenav/topbar)', () => {
+  it('App.vue serves the embed shell for bare routes AND the report ?nav=0 (no sidenav/topbar)', () => {
     // jsdom does not run SFC styles, so pin the contract at its source
     // (scrollLaw's rule-pinning pattern): the bare check must include
-    // route.meta.bare, not just ?embed=1 (vitest's cwd is web/)
+    // route.meta.bare AND the derived report ?nav=0 (vitest's cwd is web/)
     const appVue = readFileSync(resolve(process.cwd(), 'src/App.vue'), 'utf8')
-    expect(appVue).toContain("route.query.embed === '1' || route.meta.bare === true")
+    expect(appVue).toContain("route.query.embed === '1'")
+    expect(appVue).toContain('route.meta.bare === true')
+    expect(appVue).toContain("route.name === 'testrun-report' && route.query.nav === '0'")
   })
 })
 

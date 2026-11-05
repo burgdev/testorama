@@ -59,6 +59,13 @@ export interface ExpandableNode {
   isRoot: boolean
 }
 
+/** the test-level error item's node key — Awesome's own id for the
+ * synthetic error step (`__test-error__:{resultId}`; our store is already
+ * per-result, so the bare key suffices). The error item is a ROOT node
+ * of the body stage: opened by default when failed (their Mr(policy,
+ * failed) under the default expand_failed_only policy). */
+export const TEST_ERROR_KEY = '__test-error__'
+
 export function collectExpandable(steps: ViewerStep[], isRoot = true): ExpandableNode[] {
   const out: ExpandableNode[] = []
   steps.forEach((s, i) => {
@@ -97,25 +104,45 @@ function forResult(resultUid: string): ResultExpansion {
 export function expansionOf(resultUid: string) {
   const r = forResult(resultUid)
   return {
-    isOpen(step: ViewerStep, index: number): boolean {
-      return r.open.get(stepKey(step, index)) ?? openedByDefault(step)
+    /** a node's open state: an explicit toggle wins; otherwise ROOTS
+     * default OPEN (the measured oracle default — the vendored dist
+     * renders the body as first-level-only on a fresh load: every root
+     * row open regardless of status, nested rows closed) and non-roots
+     * fall back to the expand_failed_only policy */
+    isOpen(step: ViewerStep, index: number, isRoot = false): boolean {
+      return r.open.get(stepKey(step, index)) ?? (isRoot || openedByDefault(step))
     },
     toggle(step: ViewerStep, index: number): void {
       const key = stepKey(step, index)
       r.open.set(key, !this.isOpen(step, index))
     },
+    /** the test-level error item (item 12): a root node of the body
+     * stage, open by default — toggled through the same store so its
+     * state survives result switches and rides the stage tri-state */
+    errorItemOpen(): boolean {
+      return r.open.get(TEST_ERROR_KEY) ?? true
+    },
+    toggleErrorItem(): void {
+      r.open.set(TEST_ERROR_KEY, !this.errorItemOpen())
+    },
     /** apply a stage-level toggle state to the whole subtree (their
-     * applySubtreeToggleState): 'first' = roots only, honoring each root's
+     * applySubtreeToggleState): 'first' = roots only (incl. the error
+     * item when the stage is the body), honoring each root's
      * openedByDefault; 'all'/'none' = every expandable node */
     applyStage(stageId: string, steps: ViewerStep[], state: 'first' | 'all' | 'none'): void {
       const nodes = collectExpandable(steps)
       for (const n of nodes) {
         if (state === 'first') {
-          if (n.isRoot) r.open.set(n.key, true)
-          else r.open.set(n.key, false)
+          r.open.set(n.key, n.isRoot)
         } else {
           r.open.set(n.key, state === 'all')
         }
+      }
+      // the error item is collected into the SAME node list by Awesome
+      // (their Er(): "error"-typed body items join the expandable set) —
+      // 'first'/'all' open it (a root), 'none' closes it
+      if (stageId === 'body') {
+        r.open.set(TEST_ERROR_KEY, state !== 'none')
       }
       if (state !== 'first') r.lastStageToggle.set(stageId, state)
     },
@@ -124,7 +151,9 @@ export function expansionOf(resultUid: string) {
       const nodes = collectExpandable(steps)
       const root = nodes.find((n) => n.isRoot)
       if (!root || !nodes.length) return 'first'
-      const isOpen = (n: ExpandableNode) => r.open.get(n.key) ?? n.openedByDefault
+      // the fallback mirrors isOpen: roots default open (the oracle's
+      // first-level-only default), non-roots honor expand_failed_only
+      const isOpen = (n: ExpandableNode) => r.open.get(n.key) ?? (n.isRoot || n.openedByDefault)
       const collapsedAll = !isOpen(root)
       const firstLevelOnly =
         isOpen(root) && nodes.filter((n) => !n.isRoot).every((n) => !isOpen(n))

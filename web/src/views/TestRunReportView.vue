@@ -20,8 +20,12 @@
  *   RIGHT — full-height details, prev/next + n/total top right, the big
  *           "Select a test" empty state. No header spans both panels.
  *
- * BARE route: the app shell's sidenav/topbar never render here — the
- * report owns its whole viewport (meta.bare), like Awesome's own page.
+ * CHROME (add-report-refinements item 2): the app shell (sidenav +
+ * topbar) is ON by default — ?nav=0 renders the report BARE (App.vue's
+ * derived embed mode) and then the report owns its whole viewport, like
+ * Awesome's own page. Shell-aware bits: with the shell present the
+ * view's own theme toggle is SUPPRESSED (the topbar carries one — no
+ * duplicate); bare (?nav=0) hides the Overview back button too.
  *
  * Reuse law (allure-parity): status icons/markers via TreeItemIcon +
  * SvgIcon/allureIcons islands; tree rows are TreeNodeRow; the detail is
@@ -78,6 +82,12 @@ const showParams = computed(() => {
   return p
 })
 
+/** the app shell's presence (item 2): default ON; ?nav=0 renders bare
+ *  (App.vue's derived embed mode). With the shell present the view's
+ *  own ThemeToggle is suppressed (the topbar has one — never a
+ *  duplicate); bare hides the Overview back button too. */
+const shellPresent = computed(() => route.query.nav !== '0')
+
 // --- boot: the run itself + its report status ---------------------------------
 
 const run = ref<TestRunDetail | null>(null)
@@ -120,6 +130,101 @@ const hasFailures = computed(() => {
   const c = run.value?.counters
   return !!c && (c.failed > 0 || c.broken > 0)
 })
+
+// --- the draggable split (add-report-refinements item 3) ------------------------
+// The divider resizes the LEFT tree pane — Allure's own split is the
+// interaction oracle (its sideBySide gutter: pointer capture, col-resize
+// cursor, localStorage-persisted sizes, double-click reset). Bounds are
+// the spec's: min 300px / max 60vw; ←/→ move ±32px (role=separator,
+// WAI-ARIA focusable separator); the width persists per-user in
+// localStorage. The default is today's clamp(340px, 30vw, 460px).
+const SPLIT_MIN = 300
+const SPLIT_STEP = 32
+const SPLIT_KEY = 'tor.report.treeWidth'
+
+const viewportW = ref(window.innerWidth)
+const splitMax = computed(() => Math.max(SPLIT_MIN, Math.round(viewportW.value * 0.6)))
+function clampSplit(w: number): number {
+  return Math.round(Math.max(SPLIT_MIN, Math.min(splitMax.value, w)))
+}
+function splitDefault(): number {
+  return Math.round(Math.min(460, Math.max(340, viewportW.value * 0.3)))
+}
+function storedSplit(): number | null {
+  try {
+    const v = Number.parseFloat(localStorage.getItem(SPLIT_KEY) ?? '')
+    return Number.isFinite(v) ? clampSplit(v) : null
+  } catch {
+    return null // storage unavailable (private mode) — the default stands
+  }
+}
+const treeWidth = ref<number>(storedSplit() ?? splitDefault())
+function persistSplit() {
+  try {
+    localStorage.setItem(SPLIT_KEY, String(treeWidth.value))
+  } catch {
+    /* no storage — the width still applies for this view */
+}
+}
+function setTreeWidth(w: number, persist = true) {
+  treeWidth.value = clampSplit(w)
+  if (persist) persistSplit()
+}
+
+/** the grid: LEFT pane | 6px divider track | the detail (fills) — the
+ *  ≤980px media query overrides the whole template (single column,
+ *  divider hidden); the CSS var feeds only the two-column base rule. */
+const rpColumns = computed(() => `${treeWidth.value}px 6px minmax(0, 1fr)`)
+
+const rpEl = ref<HTMLElement | null>(null)
+const splitDragging = ref(false)
+function splitPointerDown(e: PointerEvent) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  splitDragging.value = true
+  document.documentElement.classList.add('rp-split-dragging')
+  try {
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  } catch {
+    /* pointer capture unavailable (jsdom) — the move handler still runs */
+  }
+  splitPointerMove(e)
+}
+function splitPointerMove(e: PointerEvent) {
+  if (!splitDragging.value) return
+  const left = rpEl.value?.getBoundingClientRect().left ?? 0
+  setTreeWidth(e.clientX - left, false) // persist on release, never per move
+}
+function splitPointerEnd() {
+  if (!splitDragging.value) return
+  splitDragging.value = false
+  document.documentElement.classList.remove('rp-split-dragging')
+  persistSplit()
+}
+/** keyboard resize (the spec's ←/→ ±32px; Home/End hit the bounds) */
+function onSplitKeydown(e: KeyboardEvent) {
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault()
+    setTreeWidth(treeWidth.value - SPLIT_STEP)
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault()
+    setTreeWidth(treeWidth.value + SPLIT_STEP)
+  } else if (e.key === 'Home') {
+    e.preventDefault()
+    setTreeWidth(SPLIT_MIN)
+  } else if (e.key === 'End') {
+    e.preventDefault()
+    setTreeWidth(splitMax.value)
+  }
+}
+/** double-click resets to the default split (Allure's own gutter reset) */
+function resetSplit() {
+  setTreeWidth(splitDefault())
+}
+function onViewportResize() {
+  viewportW.value = window.innerWidth
+  // re-clamp only (the stored pick survives for the big window again)
+  if (treeWidth.value > splitMax.value) treeWidth.value = splitMax.value
+}
 
 // --- the flat results set (pager + search + summary derivations) ---------------
 
@@ -312,30 +417,36 @@ watch(
 
 // --- filters ---------------------------------------------------------------------
 
-type StatusFilter = '' | 'failed' | 'broken' | 'passed' | 'skipped' | 'unknown'
-const statusFilter = ref<StatusFilter>('')
+/** MULTI-STATUS FILTER (add-report-refinements item 10): the status
+ *  row is a SET — Failed AND Broken compose. The state is a Set (every
+ *  write re-canonicalizes to STATUS_KEYS order); Total IS the empty
+ *  set (the last untoggle falls back to it; clicking Total clears the
+ *  others). The old single sliding thumb was honest for one selection
+ *  and dishonest for many — each button now carries its own on-state. */
+type StatusKey = 'failed' | 'broken' | 'passed' | 'skipped'
+const STATUS_KEYS: readonly StatusKey[] = ['failed', 'broken', 'passed', 'skipped']
+const statusSet = ref(new Set<string>())
+const statusActive = computed(() => statusSet.value.size > 0)
 
-/** SEGMENT SLIDER (ux-overhaul P2, the missing motion set): the active
- *  status segment's thumb, measured off the live buttons and slid with
- *  transform+width (compositor-friendly; layout is never animated).
- *  A resize tick re-measures; missing layout (pre-mount) hides it.
- *  Reduced-motion: the CSS transition collapses to instant. */
-const SEGMENT_KEYS = ['', 'failed', 'broken', 'passed', 'skipped'] as const
-const segBtns = ref<Array<HTMLButtonElement | null>>([])
-const segTick = ref(0)
-const segThumbStyle = computed(() => {
-  void segTick.value
-  // 'unknown' has no segment (no chip renders for it) — indexOf returns
-  // -1 and the lookup lands on undefined → hidden thumb, which is right
-  const el = segBtns.value[(SEGMENT_KEYS as readonly string[]).indexOf(statusFilter.value)] ?? null
-  if (!el || !el.offsetParent) return { opacity: '0' }
-  return {
-    width: `${el.offsetWidth}px`,
-    transform: `translateX(${el.offsetLeft}px)`,
-    opacity: '1',
+function toggleStatus(key: '' | StatusKey) {
+  if (key === '') {
+    statusSet.value = new Set() // Total excludes any selection — it clears
+    return
   }
+  const next = new Set(statusSet.value)
+  if (next.has(key)) next.delete(key) // the last untoggle lands back on Total
+  else next.add(key)
+  statusSet.value = new Set(STATUS_KEYS.filter((k) => next.has(k)))
+}
+
+/** the wire constraint: ONE status per result, so the members OR —
+ *  in= — never the ';' AND join (two statuses ANDed match zero rows).
+ *  A single member stays on the bare == form. */
+const statusRsql = computed(() => {
+  const keys = STATUS_KEYS.filter((k) => statusSet.value.has(k))
+  if (!keys.length) return ''
+  return keys.length === 1 ? `status==${keys[0]}` : `status=in=(${keys.join(',')})`
 })
-let segOnResize: (() => void) | null = null
 const retryOnly = ref(false)
 const flakyOnly = ref(false)
 type TransitionKind = '' | 'new' | 'fixed' | 'regressed' | 'malfunctioned'
@@ -355,7 +466,7 @@ const TRANSITIONS: { value: Exclude<TransitionKind, ''>; label: string; icon: st
  *  derivations over the flat set (flat mode replaces the tree). */
 const treeFilter = computed(() =>
   [
-    statusFilter.value ? `status==${statusFilter.value}` : '',
+    statusRsql.value,
     retryOnly.value ? 'retry==true' : '',
     flakyOnly.value ? 'flaky==true' : '',
   ]
@@ -403,6 +514,9 @@ function addTagChip(value: string) {
   searchInput.value = `${words ? words + ' ' : ''}${[...tags].join(' ')}`
   void nextTick(() => searchBox.value?.focus())
 }
+/** ITEM 11: the detail's tag/label popup Filter lands here — the SAME
+ *  chip path the tags-menu uses (the search bar's token parser at the
+ *  input is the single grammar; the bar composes words + tokens). */
 
 /** remove one tag token from the input (chip ×) */
 function removeTag(value: string) {
@@ -488,7 +602,7 @@ function matchesSearch(r: ResultItem): boolean {
 
 const visibleList = computed(() => {
   let rows = results.value
-  if (statusFilter.value) rows = rows.filter((r) => r.status === statusFilter.value)
+  if (statusActive.value) rows = rows.filter((r) => statusSet.value.has(r.status))
   if (retryOnly.value) rows = rows.filter((r) => !!r.retryOf)
   if (flakyOnly.value) rows = rows.filter((r) => r.flaky)
   if (transition.value !== '') rows = rows.filter((r) => transitionMap.value.get(r.caseId) === transition.value)
@@ -497,8 +611,17 @@ const visibleList = computed(() => {
 })
 
 /** flat mode replaces the tree while a client-side filter is active
- *  (search / transition — the tree API cannot express them). */
-const flatMode = computed(() => searchActive.value || transition.value !== '')
+ *  (search / transition — the tree API cannot express them) or when the
+ *  user PICKS Flat in the hierarchy dropdown (add-report-refinements
+ *  item 9: "Flat must be selectable") — the dropdown itself stays
+ *  mounted in flat-by-choice so switching back is one click. */
+const flatChoice = ref('')
+
+function onHierarchyChoice(v: string) {
+  flatChoice.value = v === 'flat' ? 'flat' : ''
+}
+
+const flatMode = computed(() => searchActive.value || transition.value !== '' || flatChoice.value === 'flat')
 
 const flatNodes = computed(() =>
   visibleList.value.map((r) => ({
@@ -754,7 +877,7 @@ watch(
       selected.value = null
       selectedExtra.value = null
       selectMissing.value = false
-      statusFilter.value = ''
+      statusSet.value = new Set()
       retryOnly.value = false
       flakyOnly.value = false
       transition.value = ''
@@ -793,14 +916,13 @@ function onDocClick(e: MouseEvent) {
 }
 onMounted(() => {
   document.addEventListener('click', onDocClick)
-  segOnResize = () => {
-    segTick.value++
-  }
-  window.addEventListener('resize', segOnResize)
+  // the split: keep the bounds honest when the viewport changes
+  window.addEventListener('resize', onViewportResize)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
-  if (segOnResize) window.removeEventListener('resize', segOnResize)
+  window.removeEventListener('resize', onViewportResize)
+  document.documentElement.classList.remove('rp-split-dragging')
 })
 
 const sortMenuOpen = ref(false)
@@ -846,10 +968,10 @@ function onBrowserKeydown(e: KeyboardEvent) {
 // --- clear-all filters --------------------------------------------------------------------
 
 const anyFilter = computed(
-  () => !!statusFilter.value || retryOnly.value || flakyOnly.value || transition.value !== '' || searchActive.value,
+  () => statusActive.value || retryOnly.value || flakyOnly.value || transition.value !== '' || searchActive.value,
 )
 function clearFilters() {
-  statusFilter.value = ''
+  statusSet.value = new Set()
   retryOnly.value = false
   flakyOnly.value = false
   transition.value = ''
@@ -905,6 +1027,7 @@ const durationText = computed(() => {
 
   <div
     v-else
+    ref="rpEl"
     class="rp"
     data-testid="testrun-report"
   >
@@ -912,7 +1035,10 @@ const durationText = computed(() => {
     <aside class="rp-left">
       <header class="rp-head">
         <div class="rp-headrow">
+          <!-- ITEM 2: the Overview back button is shell chrome — bare
+               (?nav=0) hides it together with the app nav it belongs to -->
           <button
+            v-if="shellPresent"
             type="button"
             class="rp-back"
             data-testid="report-overview-btn"
@@ -926,7 +1052,10 @@ const durationText = computed(() => {
             <span>Overview</span>
           </button>
           <span class="rp-head-spacer" />
-          <ThemeToggle />
+          <!-- ITEM 2: the view's own toggle renders ONLY when the shell
+               is absent (?nav=0) — with the shell on, the topbar's
+               ThemeToggle is the one control, never a duplicate -->
+          <ThemeToggle v-if="!shellPresent" />
           <span
             class="rp-menuwrap"
             @keydown="onPopoverKey"
@@ -1477,46 +1606,51 @@ const durationText = computed(() => {
             </span>
           </div>
 
-          <!-- ONE status row (ux-overhaul P1-9, awesome parity): label +
-               FILLED count badge per status — the badge carries the
-               status color (no dot beside the label); the SLIDING THUMB
-               (ux-overhaul P2, the segment slider) marks the active
-               segment and travels between them on selection — purposeful
-               motion: the filter's position is the state. Sort by rides
-               INLINE at the right end (the full-width Order select row
-               is gone) -->
+          <!-- ONE status row (awesome parity): label + FILLED count badge
+               per status — the badge carries the status color (no dot
+               beside the label). MULTI-SELECT (item 10): a SET, not a
+               slider — Total IS the empty set (on when nothing is
+               picked; clicking it clears the others), every status
+               button toggles independently with its OWN on-state (the
+               single sliding thumb could not represent two picks and
+               was replaced). Sort by rides INLINE at the right end. -->
           <div
             class="rp-statusrow"
             role="group"
             aria-label="Filter by status"
             @keydown="onPopoverKey"
           >
-            <span
-              class="rp-seg-thumb"
-              :style="segThumbStyle"
-              aria-hidden="true"
-            />
             <button
-              v-for="(s, si) in [
-                { key: '', label: 'Total', n: counters?.total ?? resultsTotal },
+              type="button"
+              class="rp-sbtn"
+              :class="{ on: !statusActive }"
+              :aria-pressed="!statusActive"
+              :data-testid="'status-total'"
+              @click="toggleStatus('')"
+            >
+              Total <b
+                class="rp-badge tor-nums total"
+              >{{ counters?.total ?? resultsTotal }}</b>
+            </button>
+            <button
+              v-for="s in [
                 { key: 'failed', label: 'Failed', n: counters?.failed ?? 0 },
                 { key: 'broken', label: 'Broken', n: counters?.broken ?? 0 },
                 { key: 'passed', label: 'Passed', n: counters?.passed ?? 0 },
                 { key: 'skipped', label: 'Skipped', n: counters?.skipped ?? 0 },
               ]"
               :key="s.key"
-              :ref="(el) => { if (el) segBtns[si] = el as HTMLButtonElement }"
               type="button"
               class="rp-sbtn"
-              :class="[s.key, { on: statusFilter === s.key }]"
-              :aria-pressed="statusFilter === s.key"
-              :disabled="s.key !== '' && !s.n"
-              :data-testid="`status-${s.key || 'total'}`"
-              @click="statusFilter = statusFilter === s.key ? '' : (s.key as StatusFilter)"
+              :class="[s.key, { on: statusSet.has(s.key) }]"
+              :aria-pressed="statusSet.has(s.key)"
+              :disabled="!s.n"
+              :data-testid="`status-${s.key}`"
+              @click="toggleStatus(s.key as StatusKey)"
             >
               {{ s.label }} <b
                 class="rp-badge tor-nums"
-                :class="s.key || 'total'"
+                :class="s.key"
               >{{ s.n }}</b>
             </button>
           </div>
@@ -1539,16 +1673,18 @@ const durationText = computed(() => {
             loading results…
           </p>
           <ResultsTreeSidebar
-            v-show="!flatMode"
+            v-show="!searchActive && transition === ''"
             :project="project"
             :testrun-id="testrunId"
             :filter="treeFilter"
             :show-hidden="showHidden"
             :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
+            :offer-flat="true"
             flow
             @select="(node: TreeNode | null) => {
               if (node?.type === 'result' && node.result) selectResult(node.result)
             }"
+            @group-by="onHierarchyChoice"
           />
           <div
             v-if="flatMode"
@@ -1600,6 +1736,31 @@ const durationText = computed(() => {
         </div>
       </div>
     </aside>
+
+    <!-- the DRAGGABLE SPLIT (item 3): resizes the LEFT pane. A WAI-ARIA
+         focusable separator — ←/→ ±32px, Home/End the bounds, drag via
+         pointer capture; double-click resets (Allure's own gutter
+         behavior). The visible line is the ::before; the hit area is
+         wider (negative margins over both panes). -->
+    <div
+      class="rp-divider"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the tree pane"
+      tabindex="0"
+      :aria-valuemin="SPLIT_MIN"
+      :aria-valuemax="splitMax"
+      :aria-valuenow="treeWidth"
+      data-testid="report-split"
+      :data-dragging="splitDragging || undefined"
+      @pointerdown="splitPointerDown"
+      @pointermove="splitPointerMove"
+      @pointerup="splitPointerEnd"
+      @pointercancel="splitPointerEnd"
+      @lostpointercapture="splitPointerEnd"
+      @dblclick="resetSplit"
+      @keydown="onSplitKeydown"
+    />
 
     <!-- ══ RIGHT: full-height details, pager top right ══ -->
     <section
@@ -1706,6 +1867,8 @@ const durationText = computed(() => {
             :project="project"
             :testrun-id="testrunId"
             :result="selected"
+            offer-filter-tags
+            @filter-tag="addTagChip"
           />
         </div>
         <div
@@ -1717,20 +1880,29 @@ const durationText = computed(() => {
         </div>
         <div
           v-else-if="selectMissing"
-          class="rp-detail-state"
+          class="rp-detail-card"
           data-testid="report-select-missing"
         >
-          <p>The linked result does not exist in this testrun.</p>
+          <p class="rp-card-title">
+            The linked result does not exist in this testrun.
+          </p>
           <p class="rp-dim">
             It may have been pruned, or the link is stale.
           </p>
         </div>
-        <EmptyState
+        <!-- no record → the CARD treatment (item 4, Q1 resolved: Allure's
+             own empty state is a card on the pane — a distinct surface,
+             not a full-bleed void) -->
+        <div
           v-else
-          class="rp-empty"
-          title="Select a test"
-          hint="Pick a result from the tree: its steps, errors and attachments render here."
-        />
+          class="rp-detail-card"
+          data-testid="report-empty-card"
+        >
+          <EmptyState
+            title="Select a test"
+            hint="Pick a result from the tree: its steps, errors and attachments render here."
+          />
+        </div>
       </div>
     </section>
 
@@ -1813,6 +1985,8 @@ const durationText = computed(() => {
             :project="project"
             :testrun-id="testrunId"
             :result="selected"
+            offer-filter-tags
+            @filter-tag="addTagChip"
           />
         </div>
       </div>
@@ -1822,10 +1996,13 @@ const durationText = computed(() => {
 
 <style scoped>
 /* ── the two-panel grid: left owns the header; the right pane is
- * ── full-height details. The page NEVER scrolls (per-pane law). */
+ * ── full-height details. The page NEVER scrolls (per-pane law).
+ * ── The LEFT width is the draggable split's state (item 3): the CSS
+ * ── var feeds only this base rule — the ≤980px media override below
+ * ── replaces the whole template (single column, divider hidden). */
 .rp {
   display: grid;
-  grid-template-columns: clamp(340px, 30vw, 460px) minmax(0, 1fr);
+  grid-template-columns: v-bind(rpColumns);
   height: 100dvh;
   min-height: 0;
   background: var(--color-bg-primary);
@@ -1834,9 +2011,50 @@ const durationText = computed(() => {
   .rp {
     grid-template-columns: minmax(0, 1fr);
   }
-  .rp-right {
+  .rp-divider {
     display: none; /* narrow: the browser is the surface (the external
                       route serves chrome-free details) */
+  }
+  .rp-right {
+    display: none;
+  }
+}
+
+/* the DRAGGABLE SPLIT (item 3): a 6px grid track whose ELEMENT reaches
+ * 5px into each pane (a 16px hit area) while the visible line stays
+ * 1px at the pane boundary. col-resize + pointer capture = Allure's
+ * own gutter mechanics; focus thickens the line into the indicator. */
+.rp-divider {
+  position: relative;
+  z-index: 5;
+  margin-inline: -5px;
+  cursor: col-resize;
+  touch-action: none; /* the drag owns touch pointers, no scroll steal */
+}
+.rp-divider::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px; /* the left pane's visual edge */
+  width: 1px;
+  background: var(--color-border-subtle);
+  transition: background var(--tor-motion-fast) var(--tor-ease-out);
+}
+.rp-divider:hover::before,
+.rp-divider[data-dragging]::before {
+  background: var(--color-border-strong);
+}
+.rp-divider:focus-visible {
+  outline: none; /* the line below IS the focus indicator */
+}
+.rp-divider:focus-visible::before {
+  width: 2px;
+  background: var(--color-focus-ring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-divider::before {
+    transition: none;
   }
 }
 
@@ -1891,7 +2109,8 @@ const durationText = computed(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-right: 1px solid var(--color-border-subtle);
+  /* the split's ::before line IS the pane boundary now (a border here
+   * would double the divider) */
   background: var(--color-bg-raised);
 }
 
@@ -2482,31 +2701,15 @@ const durationText = computed(() => {
 }
 
 /* status counts row (awesome parity): label + FILLED count badge per
- * status — borderless chips, the ACTIVE one carries the outline; the
- * Sort-by trigger rides inline at the row's right end (P1-9) */
+ * status — borderless chips; MULTI-SELECT (item 10): each picked
+ * status carries its OWN on-state (accent band) — the single sliding
+ * thumb is gone (it cannot represent a set) */
 .rp-statusrow {
   position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
   flex-wrap: wrap;
-}
-/* the SLIDING THUMB (segment slider): the active segment's band —
- * travels between chips on selection; chips stay transparent-bordered */
-.rp-seg-thumb {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 0;
-  border-radius: var(--tor-radius-control);
-  background: var(--color-accent-bg-subtle);
-  border: 1px solid var(--color-accent-border);
-  transition:
-    transform var(--tor-motion-fast) var(--tor-ease-out),
-    width var(--tor-motion-fast) var(--tor-ease-out),
-    opacity var(--tor-motion-fast) linear;
-  pointer-events: none;
 }
 .rp-sbtn {
   position: relative;
@@ -2536,14 +2739,13 @@ const durationText = computed(() => {
   opacity: 0.4;
   cursor: default;
 }
-/* the thumb carries the active band — the chip itself stays chrome-free */
+/* the ON state is per-button now (the accent band lives ON the chip,
+ * same tokens as the quick-filter buttons — one visual language for
+ * “this filter is active”) */
 .rp-sbtn.on {
-  color: var(--color-text-primary);
-}
-@media (prefers-reduced-motion: reduce) {
-  .rp-seg-thumb {
-    transition: none;
-  }
+  color: var(--color-intent-primary-text);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
 }
 /* the filled count badge: the tree-row pill vocabulary (stadium, filled
  * status pair, bold numeral — the dot next to the label is gone; the
@@ -2708,10 +2910,12 @@ const durationText = computed(() => {
 .rp-detail-body {
   /* THE DETAIL CROSSFADE (ux-overhaul P2): 120ms — a selection change
    * swaps the pane fast, reading as a crossfade against the resting
-   * pane; the keyed remount replays it per result */
+   * pane; the keyed remount replays it per result.
+   * NO MAX-WIDTH CAP (item 4): the detail fills the pane at every
+   * width — 1920 and 2560 verified by screenshot assertions; the
+   * readable-length law yields to the user's explicit fill order. */
   animation: rp-fade-in var(--tor-motion-fast) var(--tor-ease-out);
   padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
-  max-width: 110ch;
 }
 .rp-detail-state {
   padding: var(--tor-space-6);
@@ -2724,8 +2928,24 @@ const durationText = computed(() => {
 .rp-detail-state p {
   margin: 0;
 }
-.rp-empty {
-  min-height: 70%;
+/* the NO-RECORD CARD (item 4, Q1 resolved — Allure's own empty state
+ * is a card): one centered raised card on the pane, never a full-bleed
+ * void; both no-record surfaces (nothing selected / stale link) wear it */
+.rp-detail-card {
+  margin: var(--tor-space-6) auto 0;
+  width: min(520px, calc(100% - var(--tor-space-6)));
+  padding: var(--tor-space-4) var(--tor-space-4) var(--tor-space-6);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-pane);
+  background: var(--color-bg-raised);
+  box-shadow: var(--tor-shadow-sm);
+  text-align: center;
+}
+.rp-card-title {
+  margin: 0 0 var(--tor-space-1);
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
 }
 
 /* confirm dialog */
@@ -2838,5 +3058,13 @@ const durationText = computed(() => {
     transition: none !important;
     animation: none !important;
   }
+}
+/* the split drag (item 3), UNSCOPED: while dragging, every element
+ * under the pointer reads col-resize and no text selection leaks —
+ * pointer capture keeps the events, this keeps the cursor honest. */
+html.rp-split-dragging,
+html.rp-split-dragging * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 </style>

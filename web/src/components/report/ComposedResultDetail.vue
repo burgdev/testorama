@@ -15,22 +15,35 @@
  *   TrTabs parity   tab labels carry Counter islands (History/Retries/
  *                   Metrics/Attachments) — counts on every tab.
  *   TrOverview      top error block FIRST (status-tinted bg + 2px left
- *   parity          accent bar — TrError's exact treatment), then
- *                   Parameters and Labels as collapsible key-value
- *                   MetadataSections (NOT chips — the sonnet critique's
- *                   #2: solid info-blue pills dominated the panel), then
- *                   links, then the three stage groups as collapsible
- *                   section headers over Awesome-style step rows.
+ *   parity          accent bar — TrError's exact treatment), then the
+ *                   three stage groups as collapsible section headers
+ *                   over Awesome-style step rows.
  *
- * D0.4 tabs stay ours: Overview / History / Retries / Metrics /
- * Attachments (History = case attempts across testruns with the D6
- * dimension chips; Metrics = the case's series per metric ref, echarts
- * through the shared wrapper — THIS result highlighted). One
+ * add-report-refinements (lane D):
+ *   ITEM 13  the meta sections became TABS: Summary (default) /
+ *           Parameters / Links / Labels / Environment, ahead of the
+ *           D0.4 set (History / Matrix / Retries / Metrics /
+ *           Attachments).
+ *   ITEM 7   content-less tabs are dimmed + native-disabled
+ *           (keyboard-skip by construction) + aria-disabled, per-tab
+ *           emptiness defined (Matrix only after its load lands).
+ *   ITEM 14  an icon on EVERY tab (allureIcons; Lucide fallback for
+ *           Labels — no tag glyph upstream).
+ *   ITEM 8   severity mirrors the measured awesome treatment: a plain
+ *           icon+text row, ONLY the icon colored (per-severity INTENT
+ *           tokens — never a status hue, no chip box); tags breathe at
+ *           8px. The ITEM 12 error item renders inside the Test body
+ *           as the final numbered root row (stepExpansion store).
+ *
+ * D0.4 tabs stay ours beyond the meta set: History / Matrix / Retries /
+ * Metrics / Attachments (History = case attempts across testruns with
+ * the D6 dimension chips; Metrics = the case's series per metric ref,
+ * echarts through the shared wrapper — THIS result highlighted). One
  * implementation, three mounts (D0.4): the results pane, the report
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
@@ -47,13 +60,14 @@ import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Counter, Heading, IconButton, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons } from '@allurereport/web-components/core'
+import { Counter, Heading, IconButton, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import { fetchResultDoc } from './resultDoc'
 import AttachmentChip from './AttachmentChip.vue'
 import MetadataSection from './MetadataSection.vue'
+import TagLabelPopup from './TagLabelPopup.vue'
 import StepRows from './StepRows.vue'
 import TracebackView from './TracebackView.vue'
 import LabelBadges from './LabelBadges.vue'
@@ -78,8 +92,13 @@ const props = withDefaults(
      *  supplied by list-aware hosts (the compare harness, the style view);
      *  absent in bare embeds */
     neighbors?: { prev?: ResultItem; next?: ResultItem; index: number; total: number }
+    /** offer the tag/label chips' Filter action (add-report-refinements
+     *  item 11): the two-panel report passes true — its Filter composes
+     *  the token into the search bar; bare embeds (external view, compare)
+     *  get Copy-only popups */
+    offerFilterTags?: boolean
   }>(),
-  { neighbors: undefined },
+  { neighbors: undefined, offerFilterTags: false },
 )
 
 // --- the ONE doc fetch per selection ----------------------------------------
@@ -119,18 +138,29 @@ onBeforeUnmount(() => {
   xseq++
 })
 
-// --- tabs (D0.4) — Counter badges on every tab (TrTabs parity) ----------------
+// --- tabs (D0.4; meta tabs + icons + emptiness: add-report-refinements
+ // items 7+13+14) — the TrTabs parity counters ride the countable tabs
 
-type Tab = 'overview' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'history', label: 'History' },
-  { key: 'matrix', label: 'Matrix' },
-  { key: 'retries', label: 'Retries' },
-  { key: 'metrics', label: 'Metrics' },
-  { key: 'attachments', label: 'Attachments' },
+/** TAB ICONS (item 14): awesome's own tabs carry none — icons are the
+ *  user's explicit order, so they come from allureIcons first (the icon
+ *  law: one visual language with the embedded reports); Lucide (TorIcon)
+ *  is the documented fallback where allureIcons lacks the concept
+ *  (Labels has no tag glyph upstream). */
+type TabDef = { key: Tab; label: string; icon?: string; torIcon?: string }
+type Tab = 'summary' | 'parameters' | 'links' | 'labels' | 'environment' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
+const TABS: TabDef[] = [
+  { key: 'summary', label: 'Summary', icon: allureIcons.lineGeneralChecklist3 },
+  { key: 'parameters', label: 'Parameters', icon: allureIcons.lineGeneralSettings1 },
+  { key: 'links', label: 'Links', icon: allureIcons.lineGeneralLink1 },
+  { key: 'labels', label: 'Labels', torIcon: 'tag' },
+  { key: 'environment', label: 'Environment', icon: allureIcons.lineGeneralInfoCircle },
+  { key: 'history', label: 'History', icon: allureIcons.lineTimeClockStopwatch },
+  { key: 'matrix', label: 'Matrix', icon: allureIcons.lineArrowsSwitchVertical1 },
+  { key: 'retries', label: 'Retries', icon: allureIcons.lineArrowsRefreshCcw1 },
+  { key: 'metrics', label: 'Metrics', icon: allureIcons.lineChartsBarChartSquare },
+  { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
 ]
-const activeTab = ref<Tab>('overview')
+const activeTab = ref<Tab>('summary')
 
 const historyCount = computed(() => doc.value?.history?.length ?? 0)
 const retriesCount = computed(() => doc.value?.retries?.length ?? 0)
@@ -144,9 +174,45 @@ function tabCount(key: Tab): number {
     case 'retries': return retriesCount.value
     case 'metrics': return metricsCount.value
     case 'attachments': return attachmentsCount.value
+    case 'parameters': return paramRows.value.length
+    case 'links': return doc.value?.links?.length ?? 0
+    case 'labels': return labelRows.value.length
     default: return 0
   }
 }
+
+/** ITEM 7 (empty-tab honesty): per-tab emptiness — a tab without
+ *  content is dimmed, non-clickable (native disabled = keyboard-skip)
+ *  and aria-disabled. Definitions per the amendment: Matrix 0 entries
+ *  (only once loaded — pre-load the answer is honestly unknown),
+ *  Retries 0, History 0, Metrics no-data, Attachments 0, and the meta
+ *  tabs (13) are empty when their sections carry nothing. Summary is
+ *  never empty (error/steps/empty-state — it IS the fallback). */
+const matrixLoaded = ref(false)
+function tabEmpty(key: Tab): boolean {
+  switch (key) {
+    case 'parameters': return paramRows.value.length === 0
+    case 'links': return !(doc.value?.links?.length)
+    case 'labels': return labelRows.value.length === 0
+    case 'environment': return !environmentRows.value.length
+    case 'history': return historyCount.value === 0
+    case 'matrix': return matrixLoaded.value && matrixRows.value.length === 0
+    case 'retries': return retriesCount.value === 0
+    case 'metrics': return metricsCount.value === 0
+    case 'attachments': return attachmentsCount.value === 0
+    default: return false // summary: never empty
+  }
+}
+
+/** a tab that EMPTIES while active (the Matrix case: fetch lands 0
+ *  entries) falls back to Summary — a disabled tab can never stay
+ *  selected (the aria-selected/disabled contradiction). */
+watch(
+  () => [activeTab.value, tabEmpty(activeTab.value)] as const,
+  ([tab, empty]) => {
+    if (empty && tab !== 'summary') activeTab.value = 'summary'
+  },
+)
 
 // --- the metric slot (testorama block → case-scoped sparklines) --------------
 
@@ -218,7 +284,12 @@ async function copyFullName() {
   }
 }
 
-const emit = defineEmits<{ navigate: [resultId: string] }>()
+const emit = defineEmits<{
+  navigate: [resultId: string]
+  /** a tag/label popup Filter action (item 11): the search token rides
+   *  up to the host that owns a search bar (the two-panel report) */
+  'filter-tag': [token: string]
+}>()
 
 /** TrStatus parity: icon + capitalized text, status-tinted */
 const statusLabel = computed(() => {
@@ -321,13 +392,16 @@ async function goToHistoryDot(dot: { id: string }) {
   }
 }
 
-/** a selection change resets the tab (opus #6: the tab used to persist
- * across results — a failed test could open on its empty Attachments
- * tab while its error block sat invisible on Overview) */
+/** a selection change resets the tab (opus #6 + item 13: the tab used
+ * to persist across results — a failed test could open on its empty
+ * Attachments tab while its error block sat invisible on Summary) and
+ * the Matrix emptiness back to honestly-unknown (item 7: pre-load the
+ * tab cannot dim on speculation) */
 watch(
   () => props.result.id,
   () => {
-    activeTab.value = 'overview'
+    activeTab.value = 'summary'
+    matrixLoaded.value = false
   },
 )
 
@@ -375,6 +449,31 @@ const hiddenTags = computed(() => allTags.value.slice(MAX_TAGS))
 const hiddenTagCount = computed(() => hiddenTags.value.length)
 const expandedTags = ref(false)
 
+/** ITEM 11 (the tag popup): clicking a tag chip opens the action popup
+ *  — Copy (the raw value) + Filter by `tag:<value>` (only where the
+ *  host offers filtering). One popup at a time; the chip regains focus
+ *  on close. */
+const openTag = ref('')
+let openTagAnchor: HTMLElement | null = null
+function toggleTagPopup(value: string, el: EventTarget | null) {
+  if (openTag.value === value) {
+    closeTagPopup()
+    return
+  }
+  openTag.value = value
+  openTagAnchor = (el as HTMLElement | null) ?? null
+}
+function closeTagPopup() {
+  const anchor = openTagAnchor
+  openTag.value = ''
+  openTagAnchor = null
+  void nextTick(() => anchor?.focus())
+}
+function onTagFilter(token: string) {
+  if (props.offerFilterTags) emit('filter-tag', token)
+  closeTagPopup()
+}
+
 /** TrMetadata parity: grouped labels as key → values rows — minus the
  *  kinds promoted out of the metadata list (tag + severity → their header
  *  treatments) AND hidden kinds (bug-5: the registry governs visibility;
@@ -394,6 +493,14 @@ const labelRows = computed(() => {
 const paramRows = computed(() =>
   (doc.value?.parameters ?? []).map((p) => ({ name: p.name, values: [String(p.value ?? '')] })),
 )
+
+/** ITEM 13 (Environment tab): the doc's environment block — the
+ *  synthesized doc carries a single environment name ("default");
+ *  absent ⇒ the tab is empty (dimmed, item 7). */
+const environmentRows = computed(() => {
+  const env = doc.value?.environment
+  return env ? [{ name: 'environment', values: [env] }] : []
+})
 
 /** only http(s) links become anchors (ingested link urls are user
  *  input — review F6: startsWith would admit httpx: schemes) */
@@ -425,9 +532,9 @@ function stageToggle(stageId: string, steps: ViewerStep[], sectionOpen: boolean)
   return next !== 'none'
 }
 
-const setupOpen = ref(false)
-const testOpen = ref(false)
-const teardownOpen = ref(false)
+const setupOpen = ref(true)
+const testOpen = ref(true)
+const teardownOpen = ref(true)
 
 const setupSteps = computed(() => doc.value?.setup ?? [])
 const testSteps = computed(() => doc.value?.steps ?? [])
@@ -435,6 +542,24 @@ const teardownSteps = computed(() => doc.value?.teardown ?? [])
 
 function stepCount(steps: ViewerStep[]): number {
   return steps.reduce((n, s) => n + 1 + stepCount(s.steps ?? []), 0)
+}
+
+// --- the test-level error item (item 12, awesome parity) -----------------------
+
+/** Awesome renders the result's own error INSIDE the Test body as a
+ *  FINAL numbered step row (their TrBodyItems appends an "error"-typed
+ *  item after the steps; data-tr-focus-id `__test-error__:{resultId}`).
+ *  The counter counts it too: attachment + error on the demo run reads
+ *  "Test body 2". Root row, open by default when failed (Mr(policy,
+ *  failed) under expand_failed_only), driven through the per-result
+ *  expansion store so it survives result switches. */
+const hasBodyError = computed(() => failed.value && Boolean(errorMessage.value || errorTrace.value))
+const bodyCount = computed(() => stepCount(testSteps.value) + (hasBodyError.value ? 1 : 0))
+const bodyErrorIndex = computed(() => stepCount(testSteps.value) + 1)
+const errorTitle = computed(() => errorMessage.value.split('\n')[0] || 'Error')
+const errorItemOpen = computed(() => expansion.value.errorItemOpen())
+function toggleErrorItem() {
+  expansion.value.toggleErrorItem()
 }
 
 // --- the attachments tab: EVERY attachment of the result, one list ------------
@@ -564,6 +689,7 @@ async function loadMatrix() {
   const fullName = doc.value?.fullName || props.result.fullName
   if (!fullName) {
     matrixRows.value = []
+    matrixLoaded.value = true // honestly empty — the tab may dim (item 7)
     return
   }
   matrixLoading.value = true
@@ -579,7 +705,10 @@ async function loadMatrix() {
     if (mySeq !== xseq) return
     matrixError.value = (err as Error).message
   } finally {
-    if (mySeq === xseq) matrixLoading.value = false
+    if (mySeq === xseq) {
+      matrixLoading.value = false
+      matrixLoaded.value = true
+    }
   }
 }
 
@@ -783,17 +912,27 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               />
             </span>
           </span>
+          <!-- ITEM 8 (awesome mirror, measured on the vendored dist + the
+               live demo run): severity is NOT a chip — a plain icon+text
+               row (their rjsNCUai: flex, gap 6, text-secondary, 12px
+               bold label) where ONLY THE ICON carries a color, per
+               severity, through INTENT tokens (blocker=danger,
+               critical=warning, normal=icon-secondary, minor=primary,
+               trivial=success — their severity-* classes). No dedicated
+               severity ramp; never a status hue. -->
           <span
             v-if="severity"
-            class="hdr-chip severity-chip"
+            class="severity"
+            :data-sev="severity.toLowerCase()"
             :title="`Severity: ${severity}`"
             data-testid="result-severity-chip"
           >
             <PreactIsland
+              class="severity-icon"
               :comp="SvgIcon"
               :island-props="{ id: severityIcon, size: 's' }"
             />
-            {{ severityLabel }}
+            <span class="severity-name">{{ severityLabel }}</span>
           </span>
           <PreactIsland
             v-if="doc.flaky"
@@ -836,7 +975,11 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
              synthesized doc carries `description` (reports lane pickup). -->
         <DescriptionSection :description="doc?.description" />
 
-        <!-- tab bar (D0.4) with Counter badges (TrTabs parity) -->
+        <!-- tab bar (D0.4 + items 7/13/14): Counter badges (TrTabs
+             parity), ICONS on every tab (item 14 — the user's order;
+             awesome carries none), and empty-tab honesty (item 7): a tab
+             without content is native-disabled (keyboard-skip by
+             construction) + aria-disabled + dimmed -->
         <div
           class="tabs"
           role="tablist"
@@ -849,9 +992,24 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             type="button"
             role="tab"
             :aria-selected="activeTab === t.key"
+            :disabled="tabEmpty(t.key)"
+            :aria-disabled="tabEmpty(t.key)"
+            :data-empty="tabEmpty(t.key)"
             :data-testid="`detail-tab-${t.key}`"
             @click="activeTab = t.key"
           >
+            <PreactIsland
+              v-if="t.icon"
+              class="tab-icon"
+              :comp="SvgIcon"
+              :island-props="{ id: t.icon, size: 'xs' }"
+            />
+            <TorIcon
+              v-else-if="t.torIcon"
+              class="tab-icon"
+              :name="t.torIcon"
+              :size="13"
+            />
             <span class="tab-label">{{ t.label }}</span>
             <PreactIsland
               v-if="tabCount(t.key) > 0"
@@ -862,12 +1020,14 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         </div>
       </header>
 
-      <!-- OVERVIEW: error → parameters → labels → links → stage groups → metrics -->
+      <!-- SUMMARY (13: the former Overview minus the meta sections that
+           became their own tabs): error → tags → stage groups. Meta
+           lives in Parameters/Links/Labels/Environment now. -->
       <div
-        v-if="activeTab === 'overview'"
+        v-if="activeTab === 'summary'"
         class="tabpanel"
         role="tabpanel"
-        data-testid="detail-panel-overview"
+        data-testid="detail-panel-summary"
       >
         <!-- the top error block FIRST (TrOverview order) with TrError's
              interaction: header (bold status-colored title + copy), the
@@ -912,7 +1072,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 
         
         <!-- TAGS (work order A): below the title, above the labels —
-             the +N chip opens the full list as an inline expansion -->
+             the +N chip opens the full list as an inline expansion.
+             ITEM 11: every tag chip is a BUTTON opening the action popup
+             (Copy + Filter by tag:<value> where the host offers it) -->
         <div
           v-if="allTags.length"
           class="tags-below"
@@ -921,9 +1083,24 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           <span
             v-for="t in expandedTags ? allTags : visibleTags"
             :key="t"
-            class="hdr-chip tag-chip"
-            :title="t"
-          >{{ t }}</span>
+            class="tag-anchor"
+          >
+            <button
+              type="button"
+              class="hdr-chip tag-chip"
+              :title="t"
+              :data-testid="`result-tag-${t}`"
+              :aria-expanded="openTag === t"
+              @click="toggleTagPopup(t, $event.currentTarget)"
+            >{{ t }}</button>
+            <TagLabelPopup
+              v-if="openTag === t"
+              :text="t"
+              :token="offerFilterTags ? `tag:${t}` : undefined"
+              @filter="onTagFilter"
+              @close="closeTagPopup"
+            />
+          </span>
           <button
             v-if="hiddenTagCount > 0 || expandedTags"
             class="hdr-chip tag-chip more-chip"
@@ -936,45 +1113,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           </button>
         </div>
 
-        <!-- parameters + labels: collapsible key-value sections -->
-        <MetadataSection
-          v-if="paramRows.length"
-          title="Parameters"
-          :rows="paramRows"
-          data-testid="composed-parameters"
-        />
-        <MetadataSection
-          v-if="labelRows.length"
-          title="Labels"
-          :rows="labelRows"
-          data-testid="composed-properties"
-        />
-
-        <section
-          v-if="doc.links?.length"
-          class="sec links-sec"
-          aria-label="Links"
-        >
-          <div class="chips">
-            <template
-              v-for="l in doc.links"
-              :key="`${l.name}-${l.url}`"
-            >
-              <a
-                v-if="isHttpUrl(l.url)"
-                class="link-chip"
-                :href="l.url"
-                target="_blank"
-                rel="noopener noreferrer"
-              >{{ l.name || l.url }}</a>
-              <span
-                v-else
-                class="link-chip inert"
-                :title="'non-http link not made clickable'"
-              >{{ l.name || l.url }}</span>
-            </template>
-          </div>
-        </section>
+        <!-- ITEM 13: parameters, labels and links moved OUT of the summary
+             into their own meta tabs (below); the summary carries error →
+             tags → stage groups only -->
 
         <!-- the three stage groups: collapsible section headers over
              Awesome-style step rows (attachments render inline) -->
@@ -1077,9 +1218,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               />
             </span>
             <PreactIsland
-              v-if="testSteps.length"
+              v-if="bodyCount > 0"
               :comp="Counter"
-              :island-props="{ count: stepCount(testSteps), size: 's' }"
+              :island-props="{ count: bodyCount, size: 's' }"
             />
           </button>
           <div
@@ -1093,30 +1234,66 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               :result-id="result.id"
               :result-uid="resultUid"
             />
-            <!-- Awesome's TestLevelErrorItem (user round 9: a failed test
-                 with no steps still shows Test body 1 — the error AS the
-                 body, amber-left block) -->
+            <!-- ITEM 12 (awesome parity): the result's own error renders
+                 INSIDE the Test body as the FINAL numbered step row — their
+                 TrBodyItems appends an "error"-typed item after the steps
+                 (data-tr-focus-id __test-error__:{resultId}), counted in the
+                 header counter ("Test body 2" = attachment + error on the
+                 demo run). Root row: caret + status icon + continuing index
+                 + the message's first line; content = the shared traceback
+                 block (message as the trace toggle). Renders for EVERY
+                 failed/broken result with an error, steps or not — the old
+                 v-else (error only when stepless) was the item-12 bug. -->
             <div
-              v-else
+              v-if="hasBodyError"
               class="body-error"
               :class="`err-${doc.status}`"
               data-testid="body-error"
             >
-              <div class="body-error-head">
+              <button
+                type="button"
+                class="body-error-head"
+                :aria-expanded="errorItemOpen"
+                data-testid="body-error-head"
+                @click="toggleErrorItem"
+              >
+                <span
+                  class="body-error-caret"
+                  aria-hidden="true"
+                >
+                  <PreactIsland
+                    :comp="ArrowButton"
+                    :island-props="{ isOpened: errorItemOpen, iconSize: 'xs', buttonSize: 'xs' }"
+                  />
+                </span>
                 <PreactIsland
+                  class="body-error-icon"
                   :comp="TreeItemIcon"
                   :island-props="{ status: doc.status }"
                 />
-                <span class="body-error-name">{{ errorMessage || 'Error' }}</span>
+                <span class="body-error-index tor-nums">{{ bodyErrorIndex }}</span>
+                <span
+                  class="body-error-name"
+                  :title="errorMessage || 'Error'"
+                >{{ errorTitle }}</span>
+              </button>
+              <div
+                v-if="errorItemOpen"
+                class="body-error-content"
+              >
+                <!-- oracle anatomy: the body item's content is the TRACE
+                     STANDING OPEN (their test-result-error-trace pre — no
+                     collapsed-message toggle; the message is the title
+                     row). Empty message so TracebackView renders the
+                     trace expanded, keeping our deliberate strip extras
+                     (syntax toggle / download / fullscreen, slice 5) -->
+                <TracebackView
+                  :message="''"
+                  :trace="errorTrace || errorMessage"
+                  variant="block"
+                  testid="body-error-trace"
+                />
               </div>
-              <!-- the shared traceback (slice 5): message + trace with the
-                   full strip (toggle/download/fullscreen) -->
-              <TracebackView
-                :message="errorMessage"
-                :trace="errorTrace"
-                variant="block"
-                testid="body-error-trace"
-              />
             </div>
           </div>
         </section>
@@ -1194,9 +1371,86 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           </div>
         </section>
 
-        <!-- NOTE (user call): NO metrics section on the Overview — the
+        <!-- NOTE (user call): NO metrics section on the Summary — the
              Metrics TAB is the surface (attachment-driven custom metric
              cards land later); the tab badge carries the count -->
+      </div>
+
+      <!-- PARAMETERS (item 13): the meta sections as their own tabs -->
+      <div
+        v-else-if="activeTab === 'parameters'"
+        class="tabpanel"
+        role="tabpanel"
+        data-testid="detail-panel-parameters"
+      >
+        <MetadataSection
+          title="Parameters"
+          :rows="paramRows"
+          data-testid="composed-parameters"
+        />
+      </div>
+
+      <!-- LINKS (item 13) -->
+      <div
+        v-else-if="activeTab === 'links'"
+        class="tabpanel"
+        role="tabpanel"
+        data-testid="detail-panel-links"
+      >
+        <section
+          class="sec links-sec"
+          aria-label="Links"
+        >
+          <div class="chips">
+            <template
+              v-for="l in doc.links"
+              :key="`${l.name}-${l.url}`"
+            >
+              <a
+                v-if="isHttpUrl(l.url)"
+                class="link-chip"
+                :href="l.url"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ l.name || l.url }}</a>
+              <span
+                v-else
+                class="link-chip inert"
+                :title="'non-http link not made clickable'"
+              >{{ l.name || l.url }}</span>
+            </template>
+          </div>
+        </section>
+      </div>
+
+      <!-- LABELS (item 13) -->
+      <div
+        v-else-if="activeTab === 'labels'"
+        class="tabpanel"
+        role="tabpanel"
+        data-testid="detail-panel-labels"
+      >
+        <MetadataSection
+          title="Labels"
+          :rows="labelRows"
+          :filter-enabled="offerFilterTags"
+          data-testid="composed-properties"
+          @filter="onTagFilter"
+        />
+      </div>
+
+      <!-- ENVIRONMENT (item 13): the doc's environment block -->
+      <div
+        v-else-if="activeTab === 'environment'"
+        class="tabpanel"
+        role="tabpanel"
+        data-testid="detail-panel-environment"
+      >
+        <MetadataSection
+          title="Environment"
+          :rows="environmentRows"
+          data-testid="composed-environment"
+        />
       </div>
 
       <!-- HISTORY: the case's attempts across testruns (OURS) -->
@@ -1688,16 +1942,69 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.severity-chip {
-  color: var(--color-status-failed-text);
-  border-color: var(--color-status-failed-border, var(--color-border-default));
-  background: var(--color-status-failed-bg-subtle, var(--color-control-bg));
-  font-weight: 500;
+/* ITEM 8 (awesome mirror): severity is a plain icon+text row — the
+ * chip skin is gone. Only the ICON carries color, per severity, via
+ * INTENT tokens (their severity-* classes: blocker=danger-text,
+ * critical=warning-text, normal=icon-secondary, minor=primary-text,
+ * trivial=success-text). Label: 12px/600 secondary — their exact
+ * treatment (measured on the vendored dist + live demo run). */
+.severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px; /* the separator from the status pill (their padding) */
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.severity-icon :deep(svg),
+.severity-icon :deep(.preact-island) {
+  display: inline-flex;
+}
+.severity[data-sev='blocker'] .severity-icon {
+  color: var(--color-intent-danger-text);
+}
+.severity[data-sev='critical'] .severity-icon {
+  color: var(--color-intent-warning-text);
+}
+.severity[data-sev='normal'] .severity-icon {
+  color: var(--color-icon-secondary, var(--color-text-muted));
+}
+.severity[data-sev='minor'] .severity-icon {
+  color: var(--color-intent-primary-text);
+}
+.severity[data-sev='trivial'] .severity-icon {
+  color: var(--color-intent-success-text);
+}
+.severity-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
 }
 .tag-chip {
   background: var(--color-accent-bg-subtle);
   border-color: var(--color-accent-border);
   color: var(--color-intent-primary-text);
+}
+/* ITEM 11: tag chips are BUTTONS now (they open the action popup) —
+ * button-reset + pointer + focus ring; the anchor span positions the
+ * popup under its own chip */
+.tag-anchor {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+button.tag-chip {
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+button.tag-chip:hover {
+  border-color: var(--color-accent-border, var(--color-border-strong));
+  filter: brightness(0.97);
+}
+button.tag-chip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .tag-chip.more-chip {
   background: var(--color-control-bg);
@@ -1844,6 +2151,29 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 .tab:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
+}
+/* ITEM 7 (empty-tab honesty): dimmed + no pointer; native disabled makes
+ * the tab keyboard-skip by construction (no extra tabindex games) */
+.tab:disabled,
+.tab[aria-disabled='true'] {
+  color: var(--color-text-muted);
+  opacity: 0.55;
+  cursor: default;
+  border-bottom-color: transparent;
+}
+.tab:disabled:hover {
+  color: var(--color-text-muted);
+}
+/* ITEM 14: the tab icon — quiet, aligned with the label (xs like their
+ * inline icons; never the selected accent — the label carries state) */
+.tab-icon :deep(.preact-island),
+.tab-icon :deep(svg),
+.tab-icon {
+  display: inline-flex;
+  color: var(--color-text-secondary);
+}
+.tab:disabled .tab-icon {
+  color: var(--color-text-muted);
 }
 .tab-label {
   min-width: 0;
@@ -2182,7 +2512,54 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 .body-error-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 4px 2px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--tor-radius-control);
+}
+.body-error-head:hover {
+  background: color-mix(in oklab, var(--color-bg-primary) 45%, transparent);
+}
+.body-error-head:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.body-error-caret {
+  flex: none;
+  display: inline-flex;
+}
+.body-error-caret :deep(.preact-island),
+.body-error-caret :deep(svg) {
+  display: inline-flex;
+}
+.body-error-icon {
+  flex: none;
+  display: inline-flex;
+  width: 24px;
+  height: 20px;
+  align-items: center;
+  color: var(--color-text-primary);
+}
+.body-error-icon :deep(.preact-island),
+.body-error-icon :deep(svg) {
+  display: inline-flex;
+}
+/* their Code-size-s row index — same treatment as the step rows' */
+.body-error-index {
+  flex: none;
+  font-family: var(--tor-font-mono);
+  font-size: 12px;
+  color: var(--color-text-muted);
+  min-width: 12px;
+  text-align: center;
+}
+.body-error-content {
   min-width: 0;
 }
 .body-error-name {
@@ -2318,7 +2695,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 .tags-below {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  /* ITEM 8: tags rendered too close together (user's pass) — 4px read
+   * as one blob; 8px separates chips while keeping the group compact */
+  gap: 8px;
   padding: 0 24px;
   min-height: 22px;
 }

@@ -3,8 +3,9 @@
  * shareable by URL.
  *
  * URL anatomy (openspec add-ui-nav + add-ui-refactor, user decisions):
- *   /projects                     Dashboard (the promoted projects overview
- *                                 — health + recent runs; the app landing)
+ *   /projects                     Projects (the promoted projects overview
+ *                                 — health + recent runs; the app landing;
+ *                                 relabeled from "Dashboard", item 1)
  *   /projects/{name}              project home → redirects to Test runs
  *   /projects/{name}/testruns     Test runs (+ /{testrunId} detail — the
  *                                 run overview — and /{testrunId}/report —
@@ -90,13 +91,21 @@ export const routes: RouteRecordRaw[] = [
   // nav destination, never an interstitial). URL law:
   // /projects/{p}/testruns/{id}/report/#<result-hash> — the hash is the
   // view's own selection semantic (replaceState, never history spam).
-  // BARE: the report owns its whole viewport (left-only header — no app
-  // topbar spanning both panels), exactly like the embedded shell mounts.
+  // CHROME (add-report-refinements item 2): the app shell (topbar +
+  // sidenav) stays ON by default; ?nav=0 renders the report BARE (own
+  // viewport, no spanning app chrome) — a DERIVED bare like ?embed=1
+  // (App.vue), NOT route meta: the shell decision travels in the URL,
+  // shareable and per-link. With the shell on, the view's own header
+  // drops its duplicate theme toggle; with nav=0 the Overview back
+  // button is gone too (nothing to go "back" to without the shell).
+  // UNCAPPED (item 4 hand-off): the two-pane report spans the FULL
+  // content width — no max-width cap at 1920 nor 2560 (meta.uncapped;
+  // the shell's .content column otherwise caps at 1440).
   {
     path: '/projects/:project/testruns/:testrunId/report',
     name: 'testrun-report',
     component: () => import('@/views/TestRunReportView.vue'),
-    meta: { bare: true },
+    meta: { uncapped: true },
   },
   // open-external (add-report-redesign): a chrome-free standalone page
   // rendering ONLY one test's details — shareable for showing someone.
