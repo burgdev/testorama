@@ -2294,6 +2294,92 @@
         },
         "type": "object"
       },
+      "HistoryItem": {
+        "description": "One attempt of a case's cross-testrun history: the result row plus its owning testRun context, the attempt's labels and the run's public properties (report-v3 history mode — the picker's union vocabulary)",
+        "properties": {
+          "labels": {
+            "items": {
+              "description": "",
+              "properties": {
+                "name": {
+                  "description": "label kind",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "testrun": {
+            "description": "",
+            "properties": {
+              "createdAt": {
+                "description": "",
+                "format": "int64",
+                "type": "integer"
+              },
+              "externalRef": {
+                "description": "",
+                "type": "string"
+              },
+              "id": {
+                "description": "",
+                "type": "string"
+              },
+              "lifecycle": {
+                "description": "",
+                "type": "string"
+              },
+              "properties": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "public run properties (key→value, last source wins, _-prefixed internal keys stripped)",
+                "type": "object"
+              },
+              "title": {
+                "description": "",
+                "type": "string"
+              },
+              "verdict": {
+                "description": "presented verdict",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "HistoryList": {
+        "description": "Paged case history (attempts newest first)",
+        "properties": {
+          "data": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/ResultItem"
+                },
+                {
+                  "$ref": "#/components/schemas/HistoryItem"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "links": {
+            "$ref": "#/components/schemas/Links"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "type": "object"
+      },
       "ImportBody": {
         "description": "",
         "properties": {
@@ -18089,7 +18175,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResultList"
+                  "$ref": "#/components/schemas/HistoryList"
                 }
               }
             },
@@ -18116,7 +18202,7 @@
             "description": "Not found"
           }
         },
-        "summary": "A case's result history (retry chains, flakiness)",
+        "summary": "A case's result history (retry chains, flakiness): each attempt carries its labels and the owning run's public properties — the report-v3 history-mode payload (dates, the union picker over labels+properties, quick filter chips)",
         "tags": [
           "query"
         ]

@@ -1217,18 +1217,24 @@ func (s *Service) ListCases(ctx context.Context, project string, o ListOpts) (*L
 }
 
 // HistoryItem is one result row with its testRun context. Labels carries
-// the entry's label pairs ({name, value} — name is the label kind) for
-// badge display; one bounded IN-list read per page, never a fan-out join
-// that would corrupt the LIMIT/cursor paging.
+// the entry's label pairs ({name, value} — name is the label kind) and
+// TestRun.Properties the owning run's PUBLIC property pairs (key→value,
+// last source wins, `_`-prefixed internal keys stripped — the same
+// posture as the testRun detail) — the report-v3 history-mode payload
+// (item 5: the picker over the UNION of labels+properties across runs,
+// the chosen subset rendering per attempt). Each rides one bounded
+// IN-list read per page, never a fan-out join that would corrupt the
+// LIMIT/cursor paging.
 type HistoryItem struct {
 	ResultItem
 	TestRun struct {
-		ID          string `json:"id"`
-		ExternalRef string `json:"externalRef,omitempty"`
-		Title       string `json:"title,omitempty"`
-		Lifecycle   string `json:"lifecycle"`
-		Verdict     string `json:"verdict,omitempty"`
-		CreatedAt   int64  `json:"createdAt"`
+		ID          string            `json:"id"`
+		ExternalRef string            `json:"externalRef,omitempty"`
+		Title       string            `json:"title,omitempty"`
+		Lifecycle   string            `json:"lifecycle"`
+		Verdict     string            `json:"verdict,omitempty"`
+		CreatedAt   int64             `json:"createdAt"`
+		Properties  map[string]string `json:"properties"`
 	} `json:"testrun"`
 	Labels []model.Label `json:"labels"`
 }
@@ -1390,11 +1396,15 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 	if err := rows.Err(); err != nil {
 		return nil, s.internalQ(err)
 	}
-	// Per-entry labels (label-badge display, add-settings-ux item 4): one
-	// IN-list read over the page's result ids, deterministic order — the
-	// rows themselves already passed the boundary, so the pairs add no
-	// new surface.
+	// Per-entry labels + run properties (report-v3 history mode, item 5):
+	// two bounded IN-list reads over the page's ids — the rows themselves
+	// already passed the boundary and hidden gates, so the pairs add no
+	// new surface (a hidden run's props never ride: its row is not on the
+	// page; under show=hidden the maintainer sees the row AND its props).
 	if err := s.fillHistoryLabels(ctx, res.Items); err != nil {
+		return nil, s.internalQ(err)
+	}
+	if err := s.fillHistoryProps(ctx, res.Items); err != nil {
 		return nil, s.internalQ(err)
 	}
 	if hasMore && len(res.Items) > 0 {
@@ -1437,6 +1447,57 @@ func (s *Service) fillHistoryLabels(ctx context.Context, items []HistoryItem) er
 		}
 		if i, ok := byID[resultID]; ok {
 			items[i].Labels = append(items[i].Labels, l)
+		}
+	}
+	return rows.Err()
+}
+
+// fillHistoryProps attaches each entry's owning-run PUBLIC properties
+// (report-v3 item 5): one IN-list read over the page's DISTINCT run
+// ids — retries of one run share a run, so distinct ids are ≤ rows.
+// Ordering (key, source) makes the last source the winner per key
+// (last-source-wins, the testRun detail's rule); `_`-prefixed internal
+// keys never ride. Entries always carry a map (never nil), so the
+// client can index without guards.
+func (s *Service) fillHistoryProps(ctx context.Context, items []HistoryItem) error {
+	for i := range items {
+		items[i].TestRun.Properties = map[string]string{}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	idx := make(map[string][]int, len(items)) // run id → item indexes
+	ph := make([]string, 0, len(items))
+	args := make([]any, 0, len(items))
+	seen := map[string]bool{}
+	for i := range items {
+		rid := items[i].TestRun.ID
+		if rid == "" || seen[rid] {
+			continue
+		}
+		seen[rid] = true
+		ph = append(ph, "?")
+		args = append(args, rid)
+	}
+	for i := range items {
+		idx[items[i].TestRun.ID] = append(idx[items[i].TestRun.ID], i)
+	}
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		"SELECT testrun_id, key, value FROM testrun_properties WHERE testrun_id IN ("+strings.Join(ph, ", ")+") ORDER BY testrun_id, key, source"), args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var runID, k, v string
+		if err := rows.Scan(&runID, &k, &v); err != nil {
+			return err
+		}
+		if strings.HasPrefix(k, "_") {
+			continue // internal keys are not history payload
+		}
+		for _, i := range idx[runID] {
+			items[i].TestRun.Properties[k] = v
 		}
 	}
 	return rows.Err()

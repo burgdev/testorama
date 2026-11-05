@@ -162,6 +162,93 @@ EOF
   rm -rf "$tmp"
 fi
 
+# ── journey-v3l3#1: the report-v3 L3 list evidence (items 2+7+8) ────────
+# A retried case (3 attempts, one historyId: fail → fail → pass — the
+# retry-collapse + icon/count pair target) beside plain cases with full
+# names (the flat subtitle evidence). The flat pair: OURS collapses to
+# the last attempt with the retry badge; AWESOME's own tree carries its
+# per-case retries badge — the same-run anatomy comparison.
+if id=$(create_testrun "journey-v3l3#1" "Journey v3 list"); then
+  tmp=$(mktemp -d)
+  cat > "$tmp/results.json" <<EOF
+[{"uuid":"v3l3-retry-a-$NOW","historyId":"v3l3-retry-$NOW",
+  "name":"v3/retried-case","fullName":"com.journey.v3.ListTest.retriedCase",
+  "status":"failed","stage":"finished","start":$NOW,"stop":$((NOW + 900)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}],
+  "statusDetails":{"message":"AssertionError: attempt one fails"}},
+ {"uuid":"v3l3-retry-b-$NOW","historyId":"v3l3-retry-$NOW",
+  "name":"v3/retried-case","fullName":"com.journey.v3.ListTest.retriedCase",
+  "status":"failed","stage":"finished","start":$((NOW + 1000)),"stop":$((NOW + 1900)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}],
+  "statusDetails":{"message":"AssertionError: attempt two fails"}},
+ {"uuid":"v3l3-retry-c-$NOW","historyId":"v3l3-retry-$NOW",
+  "name":"v3/retried-case","fullName":"com.journey.v3.ListTest.retriedCase",
+  "status":"passed","stage":"finished","start":$((NOW + 2000)),"stop":$((NOW + 2600)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}]},
+ {"uuid":"v3l3-plain-fail-$NOW","historyId":"v3l3-plain-fail-$NOW",
+  "name":"v3/plain-failure","fullName":"com.journey.v3.ListTest.plainFailure",
+  "status":"failed","stage":"finished","start":$((NOW + 3000)),"stop":$((NOW + 3400)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}],
+  "statusDetails":{"message":"TimeoutError: the page did not settle"}},
+ {"uuid":"v3l3-plain-pass-$NOW","historyId":"v3l3-plain-pass-$NOW",
+  "name":"v3/plain-pass","fullName":"com.journey.v3.ListTest.plainPass",
+  "status":"passed","stage":"finished","start":$((NOW + 3500)),"stop":$((NOW + 3700)),
+  "labels":[{"name":"suite","value":"Journey / V3 list"}]}]
+EOF
+  post_results "$id" "$tmp/results.json"
+  finish_run "$id"
+  say "journey-v3l3#1 seeded ($id): retry chain (3 attempts) + plain cases (the L3 pair target)"
+  rm -rf "$tmp"
+fi
+
+# ── journey-v3h#1/#2: the report-v3 HISTORY evidence (item 5) ──────────
+# TWO runs carrying the SAME case (one historyId) with different
+# platform labels and different run properties — the history tab's
+# union picker (labels + properties across runs) and the parity pair
+# target (ours vs awesome's TrHistory on the same case). The pair is
+# atomic: resolved by ref, seeded only when BOTH are absent.
+find_run_id() { # <external_ref> → echoes id (empty when absent)
+  curl -sf "$BASE/api/v1/projects/$PROJECT/testruns?limit=100&show=hidden" \
+    | python3 -c "
+import json,sys
+ref='$1'
+data=json.load(sys.stdin).get('data') or []
+run=next((r for r in data if r.get('externalRef')==ref), None)
+print(run['id'] if run else '')"
+}
+if [ -z "$(find_run_id "journey-v3h#1")" ] && [ -z "$(find_run_id "journey-v3h#2")" ]; then
+  id1=$(create_testrun "journey-v3h#1" "Journey v3 history (Elara)")
+  id2=$(create_testrun "journey-v3h#2" "Journey v3 history (im910)")
+  tmp=$(mktemp -d)
+  seed_hist_run() { # <run-id> <platform> <build-name> <extra-prop-line>
+    cat > "$tmp/env.properties" <<EOF
+build.name=$3
+env=staging
+$4
+EOF
+    cat > "$tmp/result.json" <<EOF
+{"uuid":"journey-v3h-$1-$NOW","historyId":"journey-v3h-history-$NOW",
+ "name":"v3/history-mode","fullName":"com.journey.v3.HistoryTest.historyMode",
+ "status":"passed","stage":"finished","start":$((NOW + 5000)),"stop":$((NOW + 6500)),
+ "labels":[{"name":"suite","value":"Journey / V3 history"},
+           {"name":"platform","value":"$2"}]}
+EOF
+    code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+      -F "result=@$tmp/result.json;filename=journey-v3h-result.json;type=application/json" \
+      -F "env=@$tmp/env.properties;filename=environment.properties;type=text/plain" \
+      "$BASE/api/v1/projects/$PROJECT/testruns/$1/results")
+    if [ "$code" = 200 ]; then
+      finish_run "$1"
+      say "journey-v3h: run $1 seeded (platform $2, build $3)"
+    else
+      say "journey-v3h run $1 upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+    fi
+  }
+  seed_hist_run "$id1" "Elara"   "nightly #41" "deploy.region=us"
+  seed_hist_run "$id2" "im910" "nightly #42" "deploy.region=eu"
+  rm -rf "$tmp"
+fi
+
 # ── grouping tabs: Behaviors enabled for the demo project ─────────────
 # The settings-driven grouping dropdown (add-grouping-settings) ships
 # Suites-only by default; the grouping-tabs and echarts journeys switch

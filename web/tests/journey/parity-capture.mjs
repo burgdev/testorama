@@ -65,6 +65,48 @@ const VIEWS = [
     path: () => `/testruns/${v3RunId}/report/awesome/`,
     selectNode: 'v3/detail-anatomy',
   },
+  // report-v3 L3 (items 2+7+8): the LIST surfaces on the retry-chain
+  // run — ours in FLAT mode (per-case rows: the last attempt + the
+  // full-ID subtitle + the retry icon/count badge, item 8) against
+  // awesome's own per-case tree (the retries-badge oracle), plus ours
+  // with the new run-summary tabs (item 2 — ours beyond awesome, the
+  // context shot pins the strip + the height-capped panel beside the
+  // tree).
+  {
+    name: 'flat-v3',
+    path: () => `/projects/demo/testruns/${v3l3RunId}/report/`,
+    flat: true,
+  },
+  {
+    name: 'awesome-v3l3',
+    path: () => `/testruns/${v3l3RunId}/report/awesome/`,
+    settle: 2500, // the viewer's boot paint on a freshly synthesized run
+  },
+  {
+    name: 'pane-tabs-v3',
+    path: () => `/projects/demo/testruns/${v3l3RunId}/report/`,
+  },
+  // report-v3 L2 (item 5): the HISTORY surfaces — ours with the history
+  // tab open (absolute dates, the client-side filter input, the union
+  // picker's platform column engaged so the quick chips render) against
+  // awesome's own TrHistory (the anatomy oracle: status icon + absolute
+  // date + duration per attempt, external link at the right).
+  {
+    name: 'history-v3',
+    path: () => `/projects/demo/testruns/${v3hRunId}/report/`,
+    selectNode: 'v3/history-mode',
+    historyTab: true,
+  },
+  {
+    name: 'awesome-v3h',
+    path: () => `/testruns/${v3hRunId}/report/awesome/`,
+    selectNode: 'v3/history-mode',
+    historyTab: true,
+    // the awesome tree boots collapsed at the SUITE level — the leaf is
+    // only reachable after expanding its suite row
+    expandSuite: 'Journey / V3 history',
+    settle: 2500, // the viewer's boot paint on a freshly synthesized run
+  },
 ]
 
 const THEMES = ['light', 'dark']
@@ -81,6 +123,11 @@ const VIEWPORTS = [
 
 const runId = await findRun(runRef)
 const v3RunId = await findRun('journey-v3#1').catch(() => runId) // v3 pair target (seed-journey.sh)
+// report-v3 L3 (items 2+7+8) pair target: the retry-chain run
+const v3l3RunId = await findRun('journey-v3l3#1').catch(() => runId)
+// report-v3 L2 (item 5) pair target: the two-run history case (the
+// newest run carries both attempts' history)
+const v3hRunId = await findRun('journey-v3h#2').catch(() => runId)
 console.log(`parity: run ${runRef} (${runId}) → ${outDir}`)
 
 const browser = await chromium.launch()
@@ -88,7 +135,15 @@ try {
   for (const theme of THEMES) {
     for (const vp of VIEWPORTS) {
       const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } })
-      await ctx.addInitScript((t) => localStorage.setItem('theme', t), theme)
+      // theme via the storage key EACH viewer reads: ours is
+      // testorama.theme (useTheme's STORAGE; the plain "theme" key is only
+      // the design-system MIRROR we write), awesome bootstraps from
+      // "theme". Set BOTH — before this fix every "dark" capture of OUR
+      // viewer rendered light (the key never matched).
+      await ctx.addInitScript((t) => {
+        localStorage.setItem('theme', t)
+        localStorage.setItem('testorama.theme', t)
+      }, theme)
       const page = await ctx.newPage()
       for (const view of VIEWS) {
         if (vp.only && !vp.only.includes(view.name)) continue
@@ -105,7 +160,22 @@ try {
             console.log(`parity: grouping ${view.grouping} not offered — skipping the switch`)
           }
         }
+        if (view.flat) {
+          // OUR hierarchy dropdown: switch to the FLAT mode (item 8's
+          // per-case list with the retry collapse)
+          try {
+            await page.locator('[data-testid="tree-group-by"]').first().click({ timeout: 4000 })
+            await page.locator('[data-testid="tree-group-flat"]').first().click({ timeout: 4000 })
+            await page.waitForTimeout(800)
+          } catch {
+            console.log('parity: flat entry not offered — skipping the switch')
+          }
+        }
         if (view.select || view.selectNode) {
+          if (view.expandSuite) {
+            await page.getByText(view.expandSuite, { exact: true }).first().click({ timeout: 4000 }).catch(() => {})
+            await page.waitForTimeout(600)
+          }
           // select the seeded failure in whichever tree renders (the v3
           // views pin their own node)
           const nodeName = view.selectNode ?? 'api/login'
@@ -125,10 +195,52 @@ try {
           await page.getByTestId('err-message').click({ timeout: 4000 }).catch(() => {})
           await page.waitForTimeout(400)
         }
-        await page.waitForTimeout(400) // settle animations
+        // report-v3 item 5: open the HISTORY tab on both viewers (ours:
+        // detail-tab-history; awesome: test-result-tab-history) and, on
+        // ours, engage the union picker's platform column so the quick
+        // chips render in the pair (best effort — the picker is a
+        // preference, not a precondition)
+        if (view.historyTab) {
+          for (const sel of ['[data-testid="detail-tab-history"]', '[data-testid="test-result-tab-history"]']) {
+            await page.locator(sel).first().click({ timeout: 4000 }).catch(() => {})
+          }
+          await page.waitForTimeout(600)
+          if (view.name === 'history-v3') {
+            // pick the platform column so the quick chips render in the
+            // pair — IDEMPOTENT (the choice is a DURABLE user pref: a
+            // re-run must not toggle it off) and switched back after, so
+            // the chore never leaves the shared demo user with a stale
+            // column choice (the flat-mode switchback rule)
+            await page.locator('[data-testid="history-key-picker-toggle"]').first().click({ timeout: 4000 }).catch(() => {})
+            await page.waitForTimeout(300)
+            const row = page.locator('[data-testid="history-key-platform"]').first()
+            const wasChecked = await row.getAttribute('aria-checked').catch(() => null)
+            if (wasChecked !== 'true') await row.click({ timeout: 4000 }).catch(() => {})
+            await page.locator('[data-testid="history-key-picker-toggle"]').first().click({ timeout: 4000 }).catch(() => {})
+            await page.waitForTimeout(400)
+            view._cleanupColumns = wasChecked !== 'true' // switch back after the shot
+          }
+        }
+        await page.waitForTimeout(view.settle ?? 400) // settle animations (or the view's own boot wait)
         const file = join(outDir, `${view.name}${vp.suffix}-${theme}.png`)
         await page.screenshot({ path: file, fullPage: false })
         console.log(`parity: ${file}`)
+        if (view._cleanupColumns) {
+          // chore hygiene: undo the platform column pick (the durable
+          // pref belongs to the demo user, not the chore)
+          await page.locator('[data-testid="history-key-picker-toggle"]').first().click({ timeout: 4000 }).catch(() => {})
+          await page.locator('[data-testid="history-key-platform"]').first().click({ timeout: 4000 }).catch(() => {})
+          await page.locator('[data-testid="history-key-picker-toggle"]').first().click({ timeout: 4000 }).catch(() => {})
+          view._cleanupColumns = false
+        }
+        if (view.flat) {
+          // chore hygiene: the Flat pick is DURABLY remembered (per-user
+          // pref) — switch back to Suites so the chore never leaves the
+          // shared demo user stranded in flat mode (the journeys boot
+          // every report from that memory)
+          await page.locator('[data-testid="tree-group-by"]').first().click({ timeout: 4000 }).catch(() => {})
+          await page.locator('[data-testid="tree-group-suite"]').first().click({ timeout: 4000 }).catch(() => {})
+        }
         // unknown-skip law (add-grouping-settings): no "unknown" text may
         // render in either viewer's tree — printed evidence per view (ours:
         // the tree column; awesome: its own page — the run under capture

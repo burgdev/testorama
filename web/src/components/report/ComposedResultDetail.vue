@@ -76,8 +76,10 @@ import MetadataSection from './MetadataSection.vue'
 import TagLabelPopup from './TagLabelPopup.vue'
 import StepRows from './StepRows.vue'
 import TracebackView from './TracebackView.vue'
-import LabelBadges from './LabelBadges.vue'
+import HistoryKeyPicker from './HistoryKeyPicker.vue'
 import DescriptionSection from './DescriptionSection.vue'
+import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
+import { historyFilterHints, matchesHistory } from '@/lib/historyFilter'
 import { expansionOf } from './stepExpansion'
 
 // The /core import above evaluates the design system's theme module,
@@ -606,34 +608,25 @@ const allAttachments = computed<FlatAttachment[]>(() => {
   })
 })
 
-// --- the history tab (OURS, D6 dimension chips, server-side filters) ----------
+// --- the history tab (OURS; report-v3 item 5: dates + the client-side
+// filter + the union picker over labels/properties) -------------------------
 
 const historyRows = ref<HistoryItem[]>([])
 const historyLoading = ref(false)
 const historyError = ref('')
 const historyStatusFilter = ref<Set<string>>(new Set())
+/** the CLIENT-SIDE token filter over the loaded attempts (report-v3
+ *  2.2): same grammar as the filter bar (lib/rsql via lib/historyFilter),
+ *  evaluated locally — label.<kind> and run properties, which the
+ *  server's results grammar does not carry, are filterable here */
+const historyText = ref('')
+/** the active quick-chip token (a chosen label pair clicked on a row:
+ *  `label.<kind>==<value>` — one at a time, toggled off by re-click) */
+const historyQuick = ref('')
+/** parse feedback for the input (a number/date field fed a bad literal) */
+const historyHints = computed(() => historyFilterHints(historyText.value))
+const historyPrefs = useHistoryPrefs()
 let hseq = 0
-
-/** the D6 dimension vocabulary of THIS result: labels + parameters + the
- *  env label — displayed as chips. The FILTERABLE subset drives the
- *  server-side filter (status — a first-class results filter key); label/
- *  param/env KEY filters are not in the results filter vocabulary yet
- *  (ledgered in tasks.md — needs internal/query work, another lane). */
-const dimensionChips = computed(() => {
-  const d = doc.value
-  if (!d) return [] as { text: string; kind: 'label' | 'param' | 'env' }[]
-  const out: { text: string; kind: 'label' | 'param' | 'env' }[] = []
-  for (const l of d.labels ?? []) {
-    if (l.name === 'env') out.push({ text: `env: ${l.value}`, kind: 'env' })
-  }
-  for (const l of d.labels ?? []) {
-    if (l.name !== 'env') out.push({ text: `${l.name}: ${l.value}`, kind: 'label' })
-  }
-  for (const p of d.parameters ?? []) {
-    out.push({ text: `${p.name}: ${String(p.value ?? '')}`, kind: 'param' })
-  }
-  return out
-})
 
 const historyFilter = computed(() => {
   const statuses = [...historyStatusFilter.value]
@@ -643,6 +636,51 @@ const historyFilter = computed(() => {
   // History list whenever two chips were active).
   return statuses.map((s) => `status==${s}`).join(',')
 })
+
+/** the client-side view: quick chip AND text tokens over the LOADED
+ *  attempts (the status chips stay server-side — they refetch); the
+ *  composition is the spec's AND-with-the-status-RSQL */
+const visibleHistory = computed(() => {
+  const parts = [historyQuick.value, historyText.value.trim()].filter(Boolean)
+  const expr = parts.join(';')
+  if (!expr) return historyRows.value
+  return historyRows.value.filter((h) => matchesHistory(h, expr))
+})
+
+/** the chosen label/property columns for THIS project (the union
+ *  picker's committed subset, persisted per user) */
+const historyColumns = computed(() => historyPrefs.columnsFor(props.project))
+
+/** per-attempt dims in chosen order: label pairs and run-property
+ *  values present on THIS attempt (absent keys render nothing) */
+function historyDims(h: HistoryItem): { lane: 'label' | 'prop'; key: string; value: string }[] {
+  const out: { lane: 'label' | 'prop'; key: string; value: string }[] = []
+  for (const token of historyColumns.value) {
+    const p = parseHistoryColumnKey(token)
+    if (!p) continue
+    if (p.lane === 'label') {
+      for (const l of h.labels ?? []) {
+        if (l.name === p.key) out.push({ lane: 'label', key: p.key, value: l.value })
+      }
+    } else {
+      const v = h.testrun?.properties?.[p.key]
+      if (v !== undefined) out.push({ lane: 'prop', key: p.key, value: v })
+    }
+  }
+  return out
+}
+
+/** quick filter chip: the chosen LABELS double as one-click filters
+ *  (click platform=Elara → only Elara attempts); re-click clears */
+function toggleQuickChip(kind: string, value: string) {
+  const token = `label.${kind}==${value}`
+  historyQuick.value = historyQuick.value === token ? '' : token
+}
+
+function clearClientFilter() {
+  historyText.value = ''
+  historyQuick.value = ''
+}
 
 async function loadHistory() {
   const mySeq = ++hseq
@@ -669,7 +707,10 @@ async function loadHistory() {
 }
 
 watch([activeTab, historyFilter], ([tab]) => {
-  if (tab === 'history') void loadHistory()
+  if (tab === 'history') {
+    void historyPrefs.load()
+    void loadHistory()
+  }
 })
 
 function toggleStatusChip(status: string) {
@@ -1500,7 +1541,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           class="chipbar"
           aria-label="History filters"
         >
-          <span class="chipbar-label">filter:</span>
+          <span class="chipbar-label">status:</span>
           <button
             v-for="s in STATUS_CHIPS"
             :key="s"
@@ -1514,18 +1555,49 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             {{ s }}
           </button>
           <span
-            class="chipbar-note"
-            title="label/param/env key filters are not in the results filter vocabulary yet: ledgered"
-          >dims:</span>
-          <span class="chips">
-            <PreactIsland
-              v-for="c in dimensionChips.slice(0, 8)"
-              :key="c.text"
-              :comp="Tag"
-              :island-props="{ skin: c.kind === 'param' ? 'secondary' : 'neutral', children: c.text }"
-            />
-          </span>
+            class="chipbar-sep"
+            aria-hidden="true"
+          />
+          <!-- report-v3 item 5: the client-side token filter over the
+               LOADED attempts (same grammar as the filter bar; ANDs with
+               the status chips above) -->
+          <input
+            v-model="historyText"
+            class="hfilter"
+            type="search"
+            spellcheck="false"
+            aria-label="Filter the loaded attempts"
+            placeholder="filter: platform==Elara"
+            data-testid="history-filter-input"
+          >
+          <button
+            v-if="historyQuick || historyText"
+            class="hclear"
+            type="button"
+            data-testid="history-filter-clear"
+            @click="clearClientFilter"
+          >
+            clear
+          </button>
+          <HistoryKeyPicker
+            :rows="historyRows"
+            :project="project"
+          />
         </div>
+        <p
+          v-if="historyHints.length"
+          class="chipbar-note hints"
+          data-testid="history-filter-hints"
+        >
+          {{ historyHints.join(' · ') }}
+        </p>
+        <p
+          v-else-if="(historyQuick || historyText) && historyRows.length"
+          class="chipbar-note"
+          data-testid="history-filter-count"
+        >
+          {{ visibleHistory.length }} of {{ historyRows.length }} attempts
+        </p>
         <p
           v-if="historyLoading"
           class="empty-note"
@@ -1541,12 +1613,12 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           History failed to load: {{ historyError }}
         </p>
         <ul
-          v-else-if="historyRows.length"
+          v-else-if="historyRows.length && visibleHistory.length"
           class="rows"
           data-testid="composed-history"
         >
           <li
-            v-for="h in historyRows"
+            v-for="h in visibleHistory"
             :key="h.id"
             class="row"
             :class="{ current: h.id === result.id }"
@@ -1573,22 +1645,69 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 class="row-link current-run"
               >this testrun</span>
             </span>
-            <span class="row-meta tor-nums">{{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}</span>
-            <!-- label badges (item 4): only the picked kinds, only when the
-                 entry carries them — HistoryItem.labels is dark until the
-                 history API carries labels (flagged gap, not hacked) -->
-            <LabelBadges
-              :labels="h.labels"
-              :project="project"
-            />
+            <!-- item 5: DATES not "n times ago" — absolute, the relative
+                 age as the tooltip -->
+            <span
+              class="row-meta tor-nums"
+              :title="relTime(h.createdAt)"
+              data-testid="history-row-date"
+            >{{ humanDuration(h.duration) }} · {{ absTime(h.createdAt) }}</span>
+            <!-- the chosen subset renders per attempt: LABELS as quick
+                 filter chips (click platform=Elara → only Elara), run
+                 properties as quiet chips -->
+            <span class="row-dims">
+              <template
+                v-for="d in historyDims(h)"
+                :key="`${d.lane}:${d.key}=${d.value}`"
+              >
+                <button
+                  v-if="d.lane === 'label'"
+                  class="dimchip quick"
+                  type="button"
+                  :class="{ active: historyQuick === `label.${d.key}==${d.value}` }"
+                  :aria-pressed="historyQuick === `label.${d.key}==${d.value}`"
+                  :title="`Filter to ${d.key}: ${d.value}`"
+                  :data-testid="`history-dim-${d.key}`"
+                  @click="toggleQuickChip(d.key, d.value)"
+                >({{ d.key }}|{{ d.value }})</button>
+                <span
+                  v-else
+                  class="dimchip prop"
+                  :title="`run property ${d.key}`"
+                  :data-testid="`history-prop-${d.key}`"
+                >{{ d.key }}={{ d.value }}</span>
+              </template>
+            </span>
             <router-link
               v-if="h.id !== result.id"
               class="row-compare"
               :to="{ name: 'compare-results', params: { project: project }, query: { left: result.id, leftRun: testrunId, right: h.id, rightRun: h.testrun?.id || testrunId } }"
               title="Compare this result with the current one"
             >vs</router-link>
+            <!-- the pair critic's P2-1: the current attempt carries no vs
+                 link, so the date column drifted between rows — a hidden
+                 ghost holds the slot, dates align down the list -->
+            <span
+              v-else
+              class="row-compare ghost"
+              aria-hidden="true"
+            >vs</span>
           </li>
         </ul>
+        <p
+          v-else-if="historyRows.length"
+          class="empty-note"
+        >
+          No attempts match the current filter.
+          <button
+            class="state-btn"
+            type="button"
+            data-testid="history-filter-clear-empty"
+            @click="clearClientFilter"
+          >
+            Clear filter
+          </button>
+        </p>
         <p
           v-else
           class="empty-note"
@@ -2665,9 +2784,102 @@ button.tag-chip:focus-visible {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
 }
+.fchip:not(.active):hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
 .fchip:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
+}
+.chipbar-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--color-border-default);
+}
+/* the client-side token filter (report-v3 item 5): a boxed control in
+ * the toolbar — mono (it is a query language), grows to fill */
+.hfilter {
+  flex: 1;
+  min-width: 200px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font-family: var(--tor-font-mono);
+  font-size: var(--tor-text-xs);
+}
+.hfilter:focus {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -1px;
+  border-color: var(--color-border-strong);
+}
+.hfilter::placeholder {
+  color: var(--color-text-muted);
+  font-family: var(--tor-font-ui);
+  opacity: 0.9;
+  /* the pair critic's P2: a clipped placeholder cuts mid-token —
+   * ellipsis keeps the hint honest on narrow panes */
+  text-overflow: ellipsis;
+}
+.hclear {
+  border: 0;
+  background: none;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+  padding: 1px 4px;
+  flex: none;
+}
+.hclear:hover {
+  color: var(--color-link-text-hover);
+}
+.chipbar-note.hints {
+  color: var(--color-text-secondary);
+}
+/* per-attempt dims (report-v3 item 5): the chosen subset — labels as
+ * clickable quick-filter chips (accent when active), run properties as
+ * quiet mono chips */
+.row-dims {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.dimchip {
+  padding: 0 7px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font-family: var(--tor-font-mono);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+button.dimchip.quick {
+  cursor: pointer;
+}
+button.dimchip.quick:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+button.dimchip.quick:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+button.dimchip.quick.active {
+  color: var(--color-intent-primary-text);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
 }
 
 .atts {
@@ -2735,11 +2947,17 @@ button.tag-chip:focus-visible {
   text-decoration: none;
   border: 1px solid var(--tor-chip-border);
   border-radius: var(--tor-radius-control);
-  padding: 0 4px;
+  padding: 0 5px;
+  /* breathing room from the panel's right edge (the pair critic's
+   * cramped-vs note) */
+  margin-right: 4px;
 }
 .row-compare:hover {
   color: var(--color-link-text-hover);
   background: var(--tor-chip-bg);
+}
+.row-compare.ghost {
+  visibility: hidden;
 }
 </style>
 

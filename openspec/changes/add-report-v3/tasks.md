@@ -6,8 +6,8 @@
 
 ## 2. L2 — history (item 5; Go half parallel, UI half after L1)
 
-- [ ] 2.1 BACKEND (B1): the history SQL returns labels+properties per attempt (OpenAPI delta; Go tests: hidden-scoped, project-scoped)
-- [ ] 2.2 UI: dates (absTime + relative tooltip); the client-side filter input over the loaded attempts (the token parser extracted to lib/, AND with the status RSQL); the UNION picker (pinia + user-pref persistence); chosen labels as quick chips
+- [x] 2.1 BACKEND (B1): the history SQL returns labels+properties per attempt (OpenAPI delta; Go tests: hidden-scoped, project-scoped)
+- [x] 2.2 UI: dates (absTime + relative tooltip); the client-side filter input over the loaded attempts (the token parser extracted to lib/, AND with the status RSQL); the UNION picker (pinia + user-pref persistence); chosen labels as quick chips
 
 ## 3. L3 — report view (items 2+7+8; TestRunReportView single-owner)
 

@@ -178,8 +178,8 @@ func apiRoutes() []apiRoute {
 			Tags: query, RespRef: "CaseList", CSV: true,
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
 				{"order", "sort keys"}, {"group_by", "facet key to group over"}, {"format", "json (default) or csv"}}},
-		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/results", Summary: "A case's result history (retry chains, flakiness)",
-			Tags: query, RespRef: "ResultList",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/results", Summary: "A case's result history (retry chains, flakiness): each attempt carries its labels and the owning run's public properties — the report-v3 history-mode payload (dates, the union picker over labels+properties, quick filter chips)",
+			Tags: query, RespRef: "HistoryList",
 			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/properties", Summary: "Distinct testRun-property keys with value samples and run counts",
 			Tags: query, RespRef: "PropertyList"},
@@ -1091,6 +1091,18 @@ func buildSchemas() map[string]any {
 		}),
 		"ResultList": obj("Paged results", map[string]any{
 			"data": arr(ref("ResultItem")), "page": ref("PageInfo"), "links": ref("Links"),
+		}),
+		"HistoryItem": obj("One attempt of a case's cross-testrun history: the result row plus its owning testRun context, the attempt's labels and the run's public properties (report-v3 history mode — the picker's union vocabulary)", map[string]any{
+			"testrun": obj("", map[string]any{
+				"id": str(""), "externalRef": str(""), "title": str(""),
+				"lifecycle": str(""), "verdict": str("presented verdict"), "createdAt": num(""),
+				"properties": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "public run properties (key→value, last source wins, _-prefixed internal keys stripped)"},
+			}),
+			"labels": arr(obj("", map[string]any{"name": str("label kind"), "value": str("")})),
+		}),
+		"HistoryList": obj("Paged case history (attempts newest first)", map[string]any{
+			"data": arr(map[string]any{"allOf": []any{ref("ResultItem"), ref("HistoryItem")}}),
+			"page": ref("PageInfo"), "links": ref("Links"),
 		}),
 		"TreeNode": obj("One tree child: a group (aggregated counters, children via ?node=<path>) or a result leaf", map[string]any{
 			"type":       str("group | result"),

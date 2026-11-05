@@ -133,11 +133,13 @@ const seriesEnv = {
   },
 }
 
-/** case history answer (the History tab's server-side rows) */
+/** case history answer (the History tab's server-side rows) — the
+ *  report-v3 2.1 wire payload: labels + the owning run's properties
+ *  per attempt (different runs carry different keys — the union) */
 const historyEnv = {
   data: [
-    { ...result, id: 'r2a1072eb744ab', createdAt: 1793600000000, testrun: { id: 'l1', title: 'current run', lifecycle: 'finished', createdAt: 1793600000000 } },
-    { ...result, id: 'rprior', createdAt: 1793590000000, status: 'passed', testrun: { id: 'lprior', title: 'nightly #41', lifecycle: 'finished', createdAt: 1793590000000 } },
+    { ...result, id: 'r2a1072eb744ab', createdAt: 1793600000000, testrun: { id: 'l1', title: 'current run', lifecycle: 'finished', createdAt: 1793600000000, properties: { 'build.name': 'nightly #42', env: 'staging' } }, labels: [{ name: 'platform', value: 'Elara' }] },
+    { ...result, id: 'rprior', createdAt: 1793590000000, status: 'passed', testrun: { id: 'lprior', title: 'nightly #41', lifecycle: 'finished', createdAt: 1793590000000, properties: { 'build.name': 'nightly #41', 'deploy.region': 'eu' } }, labels: [{ name: 'platform', value: 'im910' }, { name: 'suite', value: 'checkout' }] },
   ],
 }
 
@@ -147,11 +149,12 @@ async function mountDetail(
 ) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const { routes } = await import('@/router/routes')
+  const { createPinia } = await import('pinia')
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push('/projects/demo/testruns/l1')
   const w = mount(ComposedResultDetail, {
     props: { project: 'demo', testrunId: 'l1', result, ...props },
-    global: { plugins: [router], stubs },
+    global: { plugins: [createPinia(), router], stubs },
   })
   await flushPromises()
   return w
@@ -865,11 +868,12 @@ describe('ComposedResultDetail — composed sections', () => {
     })
     const { createRouter, createMemoryHistory } = await import('vue-router')
     const { routes } = await import('@/router/routes')
+    const { createPinia } = await import('pinia')
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push('/projects/demo/testruns/l1')
     const w = mount(ComposedResultDetail, {
       props: { project: 'demo', testrunId: 'l1', result },
-      global: { plugins: [router] },
+      global: { plugins: [createPinia(), router] },
     })
     await flushPromises()
     const dots = w.findAll('.info-history-item')
@@ -912,6 +916,154 @@ describe('ComposedResultDetail — composed sections', () => {
     // nothing. Multiple chips must join with ',' (OR).
     expect(params?.filter).toBe('status==failed,status==broken')
     expect(params?.filter).not.toContain(';')
+    w.unmount()
+  })
+
+  it('v3 item 5: rows show ABSOLUTE dates with the relative age as the tooltip', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    const dates = w.findAll('[data-testid="history-row-date"]')
+    expect(dates).toHaveLength(2)
+    // absolute: the formatted instant, not "n times ago"
+    expect(dates[0].text()).toMatch(/\d{4}|Nov|Dec|Oct/) // locale-formatted absolute time
+    expect(dates[0].text()).not.toContain('ago')
+    // relative: the tooltip carries the age
+    expect(dates[0].attributes('title')).toMatch(/ago|just now/)
+    w.unmount()
+  })
+
+  it('v3 item 5: the filter input evaluates CLIENT-SIDE (same token grammar) — no refetch, honest count, clear', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    const callsBefore = apiMock.mock.calls.length
+    const input = w.find('[data-testid="history-filter-input"]')
+    await input.setValue('status==passed')
+    await flushPromises()
+    // NO new API call: the loaded attempts filtered locally
+    expect(apiMock.mock.calls.length).toBe(callsBefore)
+    expect(w.findAll('[data-testid="composed-history"] .row')).toHaveLength(1)
+    expect(w.find('[data-testid="composed-history"]').text()).toContain('nightly #41')
+    // the count is honest: 1 of 2
+    expect(w.find('[data-testid="history-filter-count"]').text()).toBe('1 of 2 attempts')
+    await input.setValue('status==bogus')
+    await flushPromises()
+    expect(w.find('[data-testid="composed-history"]').exists()).toBe(false)
+    expect(w.text()).toContain('No attempts match the current filter')
+    await w.find('[data-testid="history-filter-clear"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-testid="composed-history"] .row')).toHaveLength(2)
+    w.unmount()
+  })
+
+  it('v3 item 5: date-range and run-property tokens filter client-side (the server grammar cannot)', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    const input = w.find('[data-testid="history-filter-input"]')
+    // exact ms range: only the PRIOR attempt (older timestamp)
+    await input.setValue(`created=ge=1793590000000;created=le=1793599000000`)
+    await flushPromises()
+    expect(w.findAll('[data-testid="composed-history"] .row')).toHaveLength(1)
+    expect(w.find('[data-testid="composed-history"]').text()).toContain('nightly #41')
+    // run property: build.name selects the run (a key the results
+    // grammar does not carry)
+    await input.setValue('build.name==nightly #42')
+    await flushPromises()
+    expect(w.findAll('[data-testid="composed-history"] .row')).toHaveLength(1)
+    expect(w.find('[data-testid="composed-history"]').text()).toContain('this testrun')
+    // label lane: platform picks the Elara attempt
+    await input.setValue('label.platform==Elara')
+    await flushPromises()
+    expect(w.findAll('[data-testid="composed-history"] .row')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('v3 item 5: the union picker lists labels+properties ACROSS runs and persists the chosen subset per project', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
+    await flushPromises()
+    // the UNION: platform+suite (labels), build.name+env+deploy.region
+    // (properties — deploy.region only exists on run lprior)
+    for (const key of ['platform', 'suite']) {
+      expect(w.find(`[data-testid="history-key-${key}"]`).exists()).toBe(true)
+    }
+    for (const key of ['build.name', 'env', 'deploy.region']) {
+      expect(w.find(`[data-testid="history-prop-${key}"]`).exists()).toBe(true)
+    }
+    // choosing platform + deploy.name renders per attempt: the values
+    // each attempt actually carries
+    await w.find('[data-testid="history-key-platform"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-key-picker-toggle"]').trigger('click') // close
+    await flushPromises()
+    const chips = w.findAll('[data-testid="history-dim-platform"]')
+    expect(chips).toHaveLength(2)
+    expect(chips[0].text()).toBe('(platform|Elara)')
+    expect(chips[1].text()).toBe('(platform|im910)')
+    // the choice rides the user-pref plane: ONE per-project map under
+    // history_columns
+    const put = apiMock.mock.calls.find(([p, o]) => p === '/api/v1/me/prefs' && (o as { method?: string })?.method === 'PUT')
+    expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { history_columns: { demo: ['label.platform'] } } } }))
+    w.unmount()
+  })
+
+  it('v3 item 5: chosen LABELS are quick filter chips — click platform=Elara → only Elara attempts (pressed state, toggle off)', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-key-platform"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
+    await flushPromises()
+    const chip = w.find('[data-testid="history-dim-platform"]')
+    expect(chip.attributes('aria-pressed')).toBe('false')
+    await chip.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="history-dim-platform"]').attributes('aria-pressed')).toBe('true')
+    expect(w.findAll('[data-testid="composed-history"] .row')).toHaveLength(1)
+    expect(w.find('[data-testid="composed-history"]').text()).toContain('this testrun') // the Elara attempt is the current one
+    // toggle off: both rows return
+    await w.find('[data-testid="history-dim-platform"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-testid="composed-history"] .row')).toHaveLength(2)
+    w.unmount()
+  })
+
+  it('v3 item 5: chosen run PROPERTIES render as quiet chips (not interactive)', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-prop-build.name"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
+    await flushPromises()
+    const propChips = w.findAll('[data-testid="history-prop-build.name"]')
+    expect(propChips).toHaveLength(2)
+    expect(propChips[0].text()).toBe('build.name=nightly #42')
+    expect(propChips[0].attributes('title')).toBe('run property build.name')
+    expect(propChips[0].element.tagName).toBe('SPAN') // labels are buttons, properties are not
+    w.unmount()
+  })
+
+  it('v3 item 5: a bad literal gets an honest hint (the count stays honest)', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="history-filter-input"]').setValue('duration==soon')
+    await flushPromises()
+    const hints = w.find('[data-testid="history-filter-hints"]')
+    expect(hints.exists()).toBe(true)
+    expect(hints.text()).toContain('duration needs a number')
+    // the bad filter matches nothing — never silently everything
+    expect(w.find('[data-testid="composed-history"]').exists()).toBe(false)
     w.unmount()
   })
 

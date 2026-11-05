@@ -22,11 +22,13 @@ and what works with external (link-mode) reports.
 and a 3-dot menu with *Open in Allure*, *Full size*, *Open external*
 and *Hide run*), then:
 
-- **Collapsible run-summary sections** — *Test summary* (pass rate +
-  status counters), *Global infos* (the run's properties), *Result*
-  (verdict, finish, rendered links), *Defects* (defects linked to this
-  run's failing cases), *Attachments* (attachments on the failing
-  results).
+- **Run-summary tabs** — *Summary* (pass rate + status counters, the
+  flaky/new/known chips and the run's rendered links), *Infos* (the
+  run's properties), *Defects* (defects linked to this run's failing
+  cases), *Attachments* (attachments on the failing results). Each tab
+carries an icon and a count badge; the panel is height-capped so long
+lists scroll inside it, never push the tree. The verdict/finish story
+lives in the header itself — there is deliberately no *Result* tab.
 - A **search bar** that carries tags *inside* it: plain words match
   test names, `key:value` tokens (or the tag menu's picks) match the
   run's labels.
@@ -37,7 +39,9 @@ and *Hide run*), then:
   Skipped) — click one to filter.
 - **Order** (run order by default) and the **tree** with its
   hierarchy dropdown (Suites, Behaviors, Packages, Files, or any label
-  key — the project's report-settings default applies).
+  key — the project's report-settings default applies). Changing the
+  order re-sorts the tree **live** — open branches re-slot in place,
+  no close/reopen.
 
 **Right panel** — the selected test's details at full height, with
 prev/next (`←`/`→` work too) and an `n / total` counter top right. With
@@ -45,6 +49,28 @@ nothing selected it shows a big *Select a test* empty state.
 
 The tree opens **level 1** automatically, and when the run has a
 failure it opens down to the first failed or broken result.
+
+## The flat list
+
+Search, a Transition filter, or picking **Flat** in the hierarchy
+dropdown replaces the tree with the flat list — one row **per test**:
+
+- A retried test collapses to its **last attempt** (start-time rule):
+  the row carries that attempt's status and duration, a small
+  **retry badge** (⟳ + the number of earlier attempts) beside the
+  duration, and the test's **full ID** (`fullName`) as a small
+  monospace subtitle under the name.
+- The **Retry** quick filter reads the case level — it shows tests
+  *with* retries, and the pager walks the collapsed rows.
+
+## Live runs update as results stream in
+
+While a run is live, the report rides the server's event stream: every
+newly ingested result (and each counter tick) triggers one debounced
+true-up — the counters, the flat set, the defect links and every open
+tree branch re-read in the active order, so rows slide into place as
+results arrive. The selection and your open branches are never yanked;
+reconnects (proxies stripping SSE) true up through the same path.
 
 ## Beyond the two panels
 
@@ -57,6 +83,16 @@ failure it opens down to the first failed or broken result.
 - **History deep-links**: every history entry (in a test's History tab,
   or the dots beside its status) opens the *exact same test* in the
   target run — the link carries `#<result-hash>`.
+- **History power** (report v3): each attempt shows its **date**
+  (absolute, the relative age on hover), and the toolbar filters the
+  loaded attempts **client-side** with the same token grammar as the
+  filter bar — `status==failed`, `label.platform==Elara`, a run
+  property like `build.name==nightly`, or a date range
+  (`created=ge=2026-11-01;created=le=2026-11-05`). The **columns**
+  picker chooses which labels and properties render per attempt, from
+  the union across the history's runs (runs can carry different
+  keys); chosen labels double as one-click filter chips. The choice is
+  yours alone and persists per project.
 
 ## Hiding a run from the report
 
@@ -96,11 +132,12 @@ so reports read identically to upstream Allure.
 ## Keyboard and a11y notes
 
 - Tree rows take focus: `↑`/`↓` walk rows, `→`/`←` expand and collapse,
-  `Enter` selects; `←`/`←` on the details pane page through tests
+  `Enter` selects; `←`/`→` on the details pane page through tests
   (prev/next).
-- Collapsible sections are real buttons with `aria-expanded`; the
-  filter toggles carry `aria-pressed`; dialogs are `role=dialog` with
-  `aria-modal` and `Esc` closes them.
+- The run-summary tabs are a WAI-ARIA tab strip (`role=tab` /
+  `role=tabpanel`); the detail's collapsible meta sections are real
+  buttons with `aria-expanded`; the filter toggles carry `aria-pressed`;
+  dialogs are `role=dialog` with `aria-modal` and `Esc` closes them.
 - Reduced-motion preferences collapse every transition to an instant
   state change.
 
