@@ -25,7 +25,19 @@ import (
 // deliberately absent from the public OpenAPI table. It must stay empty:
 // anything here is a conscious, reviewed decision to run an undocumented
 // API plane (add an entry only with a comment saying why).
-var undocumentedAPIPrefixes []string
+//
+// add-storage-analytics-retention (TEMPORARY, orchestrator-gated): the
+// usage API + the pin rung ship as code (handlers, auth specs, tests)
+// while a PARALLEL LANE owns api/openapi-v1.json — this change must not
+// regenerate the golden. The follow-up pass moves these into apiRoutes
+// (server/openapi.go) + regenerates the artifact with `just openapi` and
+// DELETES these entries (adding them to the OpenAPI table first, so the
+// golden regen and the prefix removal land together).
+var undocumentedAPIPrefixes = []string{
+	"/api/v1/admin/usage",                                 // GET — storage usage analytics (A8)
+	"/api/v1/projects/{project}/testruns/{testRun}/pin",   // POST — retention pin rung
+	"/api/v1/projects/{project}/testruns/{testRun}/unpin", // POST — retention pin rung
+}
 
 // muxPattern collects every pattern registered on mux by walking the
 // ServeMux routing tree (host level → method level → path segments).

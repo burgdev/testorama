@@ -47,6 +47,16 @@ var runtimeCreated = map[string]bool{
 	"goose_db_version": true, // goose's own bookkeeping table
 }
 
+// systemCatalogs are database-engine catalogs, not schema tables — the
+// DB-bytes probe reads them (add-storage-analytics-retention A7: the
+// Postgres whole-DB size sums pg_total_relation_size over the
+// pg_class × pg_namespace catalog join). They can never have a
+// migration CREATE TABLE.
+var systemCatalogs = map[string]bool{
+	"pg_class":     true,
+	"pg_namespace": true,
+}
+
 // manuallyResolvedCTEs names CTEs whose definition lives in a different
 // Go string fragment than their use (composed queries); the scanner
 // can't see the join, so the resolution is recorded here with its site.
@@ -189,7 +199,7 @@ func TestMigrationsCoverAllStaticallyReferencedTables(t *testing.T) {
 
 	var missing []string
 	for name, ref := range referenced {
-		if created[name] || ctes[name] || runtimeCreated[name] {
+		if created[name] || ctes[name] || runtimeCreated[name] || systemCatalogs[name] {
 			continue
 		}
 		if _, ok := manuallyResolvedCTEs[name]; ok {
