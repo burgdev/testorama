@@ -8,10 +8,10 @@ SQLite default / Postgres optional, embedded Allure viewer, Vue 3 SPA in
 **Working a lane (implement / fix / review / continue)? Read
 `.agents/skills/testorama-lane/SKILL.md` first.** Skills live under
 `.agents/skills/` and are added only with the owner's approval.
-`.claude/skills/` exists ONLY as symlink twins of `.agents/skills/*`
-(Claude-Code discoverability — the user: "link .agents skills into
-code"; guarded by `scripts/check-skill-links.sh` in the CI lane); no
-real skill content ever lives in `.claude/`, and there is still no
+`.claude/skills` is a SINGLE symlink to `../.agents/skills`
+(Claude-Code discoverability — the user: "just link .agents/skills to
+.claude"; guarded by `scripts/check-skill-links.sh` in the CI lane);
+no real skill content ever lives in `.claude/`, and there is still no
 `CLAUDE.md`.
 
 ## Commands — always through just
