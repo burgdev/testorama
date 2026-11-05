@@ -52,3 +52,4 @@ web/tests/journey/.artifacts/
 /testorama
 /.dogfood/
 .parity/
+.demo-auth/
