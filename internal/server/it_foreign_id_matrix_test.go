@@ -17,8 +17,6 @@ package server_test
 
 import (
 	"bytes"
-	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -53,12 +51,19 @@ func TestForeignIDMatrixIT(t *testing.T) {
 
 	// --- the table, derived from the golden route list ---------------
 	rows := foreignMatrixRows(t, s)
-	fired := 0
+	fired, shapeOnly := 0, 0
 	for _, row := range rows {
 		row := row
-		t.Run(row.method+" "+row.path, func(t *testing.T) {
-			status, raw := fireForeign(t, e, row)
+		if row.shapeOnly {
+			shapeOnly++
+		} else {
 			fired++
+		}
+		t.Run(row.method+" "+row.path, func(t *testing.T) {
+			if row.shapeOnly {
+				t.Logf("shape-only probe: the id is fabricated (no %q-owned row exists — 404 for ANY project); asserts 404 shape + leak-free body, pins nothing about ownership", fmOwner)
+			}
+			status, raw := fireForeign(t, e, row)
 			if row.accept.status != 0 {
 				// documented non-404 answer (upserts, idempotent purges,
 				// empty lists) — assert the documented shape instead.
@@ -84,9 +89,9 @@ func TestForeignIDMatrixIT(t *testing.T) {
 		})
 	}
 	if fired < 60 {
-		t.Fatalf("matrix fired only %d ops — the route scan is broken", fired)
+		t.Fatalf("matrix fired only %d ownership-pinning ops (+%d shape-only probes) — the route scan is broken", fired, shapeOnly)
 	}
-	t.Logf("foreign-id matrix: %d ops fired against %q with %q-owned ids", fired, fmVictim, fmOwner)
+	t.Logf("foreign-id matrix: %d ownership-pinning ops + %d shape-only probes fired against %q with %q-owned ids", fired, shapeOnly, fmVictim, fmOwner)
 }
 
 // fmRow is one matrix probe.
@@ -95,6 +100,11 @@ type fmRow struct {
 	path   string // expanded concrete path (project = victim)
 	body   string
 	hdr    map[string]string
+	// shapeOnly marks a probe whose foreign id is FABRICATED (never
+	// inserted under fmOwner): it 404s for ANY project, so it pins the
+	// route's 404 shape and leak-free body but nothing about ownership.
+	// Counted and logged separately — never as an ownership pin.
+	shapeOnly bool
 	// accept documents a route whose honest answer for a foreign id is
 	// NOT 404 (status + optional required body substring + the reason).
 	accept fmAccept
@@ -106,6 +116,19 @@ type fmAccept struct {
 	status   int
 	wantBody string
 	why      string
+}
+
+// carriesFabricated reports whether the expanded path rides a
+// fabricated seed id (remote-import job id, tus upload id, metric
+// name): those were never inserted under fmOwner, so they 404 for ANY
+// project — the probe pins route shape, not ownership (review 5.4).
+func (s *fmSeeds) carriesFabricated(expanded string) bool {
+	for _, fabricated := range []string{s.remoteImport, s.tusUpload, s.metricName} {
+		if fabricated != "" && strings.Contains(expanded, fabricated) {
+			return true
+		}
+	}
+	return false
 }
 
 // foreignMatrixRows walks OpenAPIRoutes() and expands every
@@ -232,10 +255,11 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 			continue // tus protocol discovery answers 200 by design
 		}
 		row := fmRow{
-			method: rt.Method,
-			path:   "/api/v1/projects/" + fmVictim + expanded + queries[rt.Method+" "+suffix],
-			body:   bodies[rt.Method+" "+suffix],
-			accept: accept[rt.Method+" "+suffix],
+			method:    rt.Method,
+			path:      "/api/v1/projects/" + fmVictim + expanded + queries[rt.Method+" "+suffix],
+			body:      bodies[rt.Method+" "+suffix],
+			accept:    accept[rt.Method+" "+suffix],
+			shapeOnly: s.carriesFabricated(expanded),
 		}
 		if strings.Contains(rt.Path, "/attachments/upload") {
 			row.hdr = tusHdr
@@ -304,7 +328,10 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 	q := func(sqlStr string, args ...any) string {
 		var v string
 		if err := e.dbh.Read.QueryRowContext(t.Context(), e.dbh.Rebind(sqlStr), args...).Scan(&v); err != nil {
-			t.Fatalf("seed query: %v", err)
+			// Name the SQL: every one-shot miss used to print the same
+			// "seed query: no rows" line, masking WHICH read raced (the
+			// 5.5 flake hid behind this).
+			t.Fatalf("seed query [%s]: %v", truncateFor(sqlStr, 64), err)
 		}
 		return v
 	}
@@ -423,8 +450,16 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 	// A user for the members plane.
 	s.user = apiCreateUser(t, e, "fmuser", "password-one", false)
 
-	// Triage suggestion: the seeded failed result should surface one.
-	s.suggestion = q(`SELECT id FROM triage_suggestions WHERE project_id = ? LIMIT 1`, fmOwner)
+	// Triage suggestion: the seeded failed result surfaces one via the
+	// ASYNC outbox consumer (internal/triage Consumer tail loop, spec
+	// 12) 50–150ms behind the finish response — a one-shot read races
+	// it (the pre-5.5 ~50% flake). Bounded poll, suggestion row only;
+	// the other q() reads are synchronous (verified 12/12 immediate).
+	eventually(t, "the seeded failed result's triage suggestion", func() bool {
+		return e.dbh.Read.QueryRowContext(t.Context(), e.dbh.Rebind(
+			`SELECT id FROM triage_suggestions WHERE project_id = ? LIMIT 1`), fmOwner).
+			Scan(&s.suggestion) == nil
+	})
 
 	// Tracker (global config, but referenced by name from project routes).
 	s.trackerName = "fm-tracker"
@@ -437,14 +472,12 @@ func seedForeignBundle(t *testing.T, e *authEnv) *fmSeeds {
 	// Remote-import job id + tus upload id: full protocol weight is
 	// covered by the dedicated remoteimport/tus ITs; the matrix needs a
 	// valid-SHAPE foreign id, so it uses the deterministic id forms.
+	// Both (with metricName above) render their rows SHAPE-ONLY — see
+	// fmSeeds.carriesFabricated — they are labeled and excluded from the
+	// ownership-pinning count.
 	s.remoteImport = "jm-fm-nonexistent"
 	s.tusUpload = "fm-tus-nonexistent"
 
-	if s.suggestion == "" {
-		// No failed result → no suggestion; the matrix still demands a
-		// value. Fail loudly: the seed must produce one.
-		t.Fatal("no triage suggestion seeded — the failed-result probe didn't surface one")
-	}
 	return s
 }
 
@@ -506,7 +539,3 @@ func TestForeignIDHiddenAndDeletedSweeps(t *testing.T) {
 		}
 	}
 }
-
-// suppress unused-import churn during matrix growth.
-var _ = fmt.Sprintf
-var _ = json.Marshal

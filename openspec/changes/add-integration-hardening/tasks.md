@@ -38,8 +38,8 @@
 
 ## 5. Review round (sonnet-5.5, GREEN + 4 items)
 
-- [ ] 5.1 Table test for extractFromFile: commented-out path ignored, nested ternary expands, unknown path emitted
-- [ ] 5.2 Attachment dedup: count blob keys, assert one per distinct content (alias must not double-blob)
-- [ ] 5.3 Pin exact step contexts: deep log = two levels, step log = one
-- [ ] 5.4 Matrix shape-only rows labeled/dropped; remove unused import suppressors
-- [ ] 5.5 BLOCKED→open bug: TestForeignIDMatrixIT/HiddenAndDeletedSweeps FAIL at clean HEAD (7ee8e45) — seed q() gets 'no rows' after a 200 upload; repro at /tmp/catchup2 (archive + file); three orchestrator probes (poll-for-results, poll-for-case-linkage) moved the failure but did not fix — likely async two-stage ingest / case-reconcile timing; owned by the drift-fix lane (query/service.go seam)
+- [x] 5.1 Table test for extractFromFile: commented-out path ignored, nested ternary expands, unknown path emitted
+- [x] 5.2 Attachment dedup: count blob keys, assert one per distinct content (alias must not double-blob)
+- [x] 5.3 Pin exact step contexts: deep log = two levels, step log = one
+- [x] 5.4 Matrix shape-only rows labeled/dropped; remove unused import suppressors
+- [x] 5.5 FIXED (drift-fix lane): TestForeignIDMatrixIT/HiddenAndDeletedSweeps flaked ~50% — root cause was NOT test_results/case linkage (both synchronous, instrumented 12/12 immediate) but the seed's one-shot read of `triage_suggestions`: match-on-ingest runs in the async outbox consumer (internal/triage Consumer tail loop, spec 12) 50–150ms behind the finish response, and every `q()` miss prints the same `seed query: no rows` line — masking the real query. Fix: bounded poll via the package `eventually` helper (it_foreign_id_matrix_test.go, seedForeignBundle) for the suggestion row only. Evidence: instrumented capture 12/12 (triage_suggestions only, recovered 50–150ms); tree 6/6 green; fresh HEAD archive + fix 6/6 green

@@ -204,11 +204,26 @@ func TestAttachmentConservationEveryFieldClass(t *testing.T) {
 			"att-h.txt": {"teardown log"},
 		},
 	}
-	// Step-scoped names must surface INLINE (folded into their own
-	// step's children), not only in the flat attachments array.
-	wantInline := map[string][]string{
-		"classic nested attachments": {"step log", "deep log"},
-		"staged nested attachments":  {"setup log", "install log", "body log", "click log", "teardown log"},
+	// Step-scoped names must surface INLINE, folded into their own
+	// step's children — and at the EXACT tree depth (review item 5.3):
+	// the context pins the doc key plus the full step-name path, not
+	// just a "steps:" prefix. 'deep log' must sit TWO levels down
+	// (steps → outer step → inner step), 'step log' ONE; the staged
+	// carrier folds testStage under "steps", beforeStages under
+	// "setup", afterStages under "teardown", each nested step one
+	// level deeper.
+	wantContext := map[string]map[string]string{
+		"classic nested attachments": {
+			"step log": "steps:steps/outer step",            // one step level: child of the outer step
+			"deep log": "steps:steps/outer step/inner step", // two step levels: child of the nested inner step
+		},
+		"staged nested attachments": {
+			"setup log":    "steps:setup/prepare env",
+			"install log":  "steps:setup/prepare env/install dep",
+			"body log":     "steps:steps/the test",
+			"click log":    "steps:steps/the test/click",
+			"teardown log": "steps:teardown/teardown",
+		},
 	}
 
 	for resultName, perSource := range want {
@@ -275,35 +290,65 @@ func TestAttachmentConservationEveryFieldClass(t *testing.T) {
 			}
 		}
 
-		// Inline folding: the step-scoped classes render inside their
-		// step's children (the context records the tree path).
-		for _, name := range wantInline[resultName] {
-			inline := false
+		// Inline folding, exact depth: among the surfaces each name
+		// legitimately rides (the flat attachments array + the CLI-parity
+		// fold of result links at the steps root), the step-scoped ones
+		// MUST include the pinned context path — the full doc-key +
+		// step-name trail, not just a "steps:" prefix.
+		for name, wantCtx := range wantContext[resultName] {
+			found := false
+			var at []string
 			for _, l := range links {
-				if l.name == name && strings.HasPrefix(l.context, "steps:") {
-					inline = true
-					break
+				if l.name != name {
+					continue
+				}
+				at = append(at, l.context)
+				if l.context == wantCtx {
+					found = true
 				}
 			}
-			if !inline {
-				t.Errorf("%q: step-scoped attachment %q never folds inline (contexts: %v) — the viewer's step tree loses it",
-					resultName, name, contextsOf(links))
+			if !found {
+				t.Errorf("%q: attachment %q never surfaces at its exact folding context %q (surfaces at %v) — the step folding depth drifted",
+					resultName, name, wantCtx, at)
 			}
 		}
 	}
 
-	// Dedup conservation: the alias (same source, second name) shares
-	// ONE blob — exactly one blobs/ key per distinct content.
-	if n := len(contents); n != 8 {
-		t.Fatalf("fixture drift: %d sources, want 8", n)
+	// Dedup conservation with the STORE as the oracle (review item
+	// 5.2): list the store's blob keys and assert there is exactly one
+	// per DISTINCT ingested content — the alias link (same source under
+	// a second name) must not create a second blob. Counting keys is
+	// the non-vacuous form: a per-link or per-name storage layout (or a
+	// dedup regression) reds here immediately.
+	distinct := map[string]bool{}
+	for _, content := range contents {
+		sum := sha256.Sum256(content)
+		distinct[hex.EncodeToString(sum[:])] = true
 	}
-	sum := sha256.Sum256(contents["att-a.txt"])
-	hash := hex.EncodeToString(sum[:])
-	for _, other := range []string{"att-b.txt", "att-c.txt", "att-d.txt", "att-e.txt", "att-f.txt", "att-g.txt", "att-h.txt"} {
-		o := sha256.Sum256(contents[other])
-		if hex.EncodeToString(o[:]) == hash {
-			t.Fatalf("fixture drift: %s collides with att-a.txt — dedup assertion is vacuous", other)
+	objs, lerr := e.st.List(e.ctx, "blobs/")
+	if lerr != nil {
+		t.Fatalf("list blobs/: %v", lerr)
+	}
+	stored := map[string]bool{}
+	for _, o := range objs {
+		hash := strings.TrimPrefix(o.Key, "blobs/")
+		stored[hash] = true
+		if !distinct[hash] {
+			t.Errorf("store carries blob %s — NOT one of the %d distinct ingested contents (fabricated or drifted hash)", o.Key, len(distinct))
 		}
+	}
+	for hash := range distinct {
+		if !stored[hash] {
+			t.Errorf("distinct ingested content %s has NO blobs/ key — dropped at store time (%d keys present)", hash, len(objs))
+		}
+	}
+	if len(objs) != len(distinct) {
+		keys := make([]string, 0, len(objs))
+		for _, o := range objs {
+			keys = append(keys, o.Key)
+		}
+		t.Errorf("DEDUP BROKEN: %d blob keys in the store, want exactly %d (one per distinct content — the alias must not double-blob): %v",
+			len(objs), len(distinct), keys)
 	}
 }
 

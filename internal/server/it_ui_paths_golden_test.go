@@ -723,6 +723,90 @@ func TestUIPathsCoverConsumerSurfaces(t *testing.T) {
 	}
 }
 
+// TestExtractFromFileSyntheticSources pins the lexer's drift-catching
+// properties on synthetic sources (review item 5.1) — a regression in
+// any of the three would make the golden contract test pass VACUOUSLY
+// instead of catching drift:
+//
+//   - a commented-out /api/v1 path is NOT a call site (the lexer must
+//     stay comment-aware — a grep regression would count it);
+//   - a nested ternary interpolation expands to BOTH concrete branches
+//     (a wildcard regression would collapse 'hide'/'unhide' into one
+//     '*' variant and stop pinning the segment);
+//   - a path no golden knows is still EMITTED — emission is the drift
+//     signal; a regression that filtered uses by known routes would
+//     silently break the whole contract.
+func TestExtractFromFileSyntheticSources(t *testing.T) {
+	type wantUse struct {
+		method string
+		shape  string
+		line   int
+	}
+	cases := []struct {
+		name string
+		file string
+		src  string
+		want []wantUse
+	}{
+		{
+			name: "commented-out paths are not call sites",
+			file: "synthetic.ts",
+			src: "// retired: fetch('/api/v1/ghost/retired', { method: 'POST' })\n" +
+				"/* '/api/v1/ghost/blocked' — kept for archaeology only */\n" +
+				"export const live = () => fetch('/api/v1/live/path');\n",
+			want: []wantUse{{method: "GET", shape: "api/v1/live/path", line: 3}},
+		},
+		{
+			name: "nested ternary interpolation expands both branches",
+			file: "synthetic.ts",
+			src: "const hideUnhide = (pid, rid, hidden) =>\n" +
+				"  api(`/api/v1/projects/${pid}/testruns/${rid}/${hidden ? 'hide' : 'unhide'}`, { method: 'POST' });\n",
+			want: []wantUse{
+				{method: "POST", shape: "api/v1/projects/*/testruns/*/hide", line: 2},
+				{method: "POST", shape: "api/v1/projects/*/testruns/*/unhide", line: 2},
+			},
+		},
+		{
+			name: "unknown path is emitted (drift signal)",
+			file: "synthetic.ts",
+			src:  "export const driftProbe = () => fetch('/api/v1/never/shipped/endpoint');\n",
+			want: []wantUse{{method: "GET", shape: "api/v1/never/shipped/endpoint", line: 1}},
+		},
+	}
+	keyOf := func(u wantUse) string { return u.method + " " + u.shape }
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			uses := extractFromFile(tc.src, tc.file)
+			got := map[string]wantUse{}
+			for _, u := range uses {
+				for _, shape := range u.shapes {
+					k := keyOf(wantUse{method: u.method, shape: shapeKey(shape)})
+					if prev, dup := got[k]; dup {
+						t.Errorf("duplicate use %s (lines %d and %d)", k, prev.line, u.line)
+					}
+					got[k] = wantUse{method: u.method, shape: shapeKey(shape), line: u.line}
+				}
+			}
+			for _, w := range tc.want {
+				g, ok := got[keyOf(w)]
+				if !ok {
+					t.Errorf("missing use %s — the lexer dropped a drift-relevant call site (got %v)",
+						keyOf(w), got)
+					continue
+				}
+				if g.line != w.line {
+					t.Errorf("use %s attributed to line %d, want %d (file:line attribution drifted)",
+						keyOf(w), g.line, w.line)
+				}
+				delete(got, keyOf(w))
+			}
+			for k := range got {
+				t.Errorf("unexpected use %s — a commented-out or fabricated path counted as a call site", k)
+			}
+		})
+	}
+}
+
 func truncateFor(s string, n int) string {
 	if len(s) <= n {
 		return s
