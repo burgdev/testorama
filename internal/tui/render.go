@@ -64,6 +64,12 @@ func (m *Model) boxed(title, hints string, lines []string) string {
 // the layout looks intentional at any terminal size (a cramped little
 // box floating at the top reads as broken).
 func (m *Model) boxedFill(title, hints string, lines []string, wantInterior int) string {
+	return m.boxedWFill(m.boxInteriorW(), title, hints, lines, wantInterior)
+}
+
+// boxedWFill is boxedFill at an explicit interior width.
+func (m *Model) boxedWFill(inner int, title, hints string, lines []string, wantInterior int) string {
+	inner = maxInt(inner, 10)
 	if wantInterior > len(lines) {
 		padded := make([]string, len(lines), wantInterior)
 		copy(padded, lines)
@@ -72,7 +78,6 @@ func (m *Model) boxedFill(title, hints string, lines []string, wantInterior int)
 		}
 		lines = padded
 	}
-	inner := m.boxInteriorW()
 	bd := lipgloss.Color(m.theme.pal.Dim)
 	ac := lipgloss.Color(m.theme.pal.Accent)
 	dimStyle := m.theme.rend.NewStyle().Foreground(bd)
@@ -204,8 +209,6 @@ func (m *Model) mainPane() string {
 			return m.boxed("result", "", []string{m.theme.dim.Render("no result selected")})
 		}
 		return m.resultDetailPane()
-	case viewSuites:
-		return m.suitesPane()
 	case viewCases:
 		return m.casesPane()
 	case viewCaseDetail:
@@ -377,8 +380,12 @@ func (m *Model) legendLine(c Counts) string {
 
 // --- run detail ----------------------------------------------------------------
 
-// detailPane: run header facts + results table, boxed with the run's
-// name as the title.
+// detailPane: the run detail (2.3) — a compact full-width header, then
+// the SPLIT VIEW: results list/tree left (~40%), the followed result's
+// detail right (the detail tracks the cursor, debounced + cached).
+// [e] hides the list (detail full width); narrow terminals (<100 cols)
+// keep the classic single-pane flow (list here, full-screen detail on
+// enter — one pane at a time).
 func (m *Model) detailPane() string {
 	d := m.detail
 	if d.err != "" && d.run.ID == "" {
@@ -393,6 +400,34 @@ func (m *Model) detailPane() string {
 	if r.ID == "" { // still fetching
 		return m.boxed("testrun", "", []string{m.theme.dim.Render("loading testrun " + d.id + "…")})
 	}
+	if !m.splitCapable() || d.listOff {
+		// one pane at a time: the classic boxed flow (list) or the
+		// detail alone ([e] toggled the list away)
+		one := m.detailSingleBox()
+		if m.splitCapable() && d.listOff {
+			// [e]: the side pane renders full width
+			inner := m.boxInteriorW()
+			one = m.sideBoxFull(inner)
+		}
+		return one
+	}
+	head := m.detailHeadLines()
+	paneH := m.detailPaneH(len(head))
+	lw := m.splitLeftInner()
+	rw := m.splitRightInner()
+	left := m.leftBox(lw, paneH)
+	right := m.sideBox(rw, paneH)
+	gutter := strings.Repeat(" ", 1)
+	body := lipgloss.JoinHorizontal(lipgloss.Top, left, gutter, right)
+	return strings.Join(head, "\n") + "\n" + body
+}
+
+// detailSingleBox is the narrow-terminal run detail: the header facts +
+// results table in ONE box (the classic flow — enter opens the
+// full-screen result view).
+func (m *Model) detailSingleBox() string {
+	d := m.detail
+	r := d.run
 	var lines []string
 	name := truncateRunes(r.Name(), maxInt(m.boxInteriorW()-4, 12))
 	lines = append(lines, m.theme.title.Render(name)+m.theme.dim.Render("  "+r.ID))
@@ -416,22 +451,44 @@ func (m *Model) detailPane() string {
 		lines = append(lines, line)
 	}
 	lines = append(lines, "")
-	lines = append(lines, m.theme.subtle.Render(fmt.Sprintf(
-		"results — %d in this testrun · filter %s (%d shown) — ↵ steps",
-		d.total, resultFilters[d.filter].label, len(m.filteredResults()))))
-	if d.err != "" {
-		// the results fetch failed — show it where the table would be
-		// (with the retry binding), never as "no results loaded"
-		lines = append(lines, m.theme.errStyle.Render(truncateRunes(d.err, m.boxInteriorW())))
-		lines = append(lines, m.theme.dim.Render("r retry"))
-	} else if len(d.results) == 0 {
-		lines = append(lines, m.theme.dim.Render("no results loaded (or none match the filter)"))
+	if d.grouped && d.tree != nil {
+		// the grouped tree in the single box (narrow grouped mode)
+		lines = append(lines, m.theme.subtle.Render(fmt.Sprintf("tree: %s — %d results", firstNonEmpty(d.tree.groupBy, "…"), d.tree.results)))
+		if d.tree.err != "" {
+			lines = append(lines, m.theme.errStyle.Render(truncateRunes(d.tree.err, m.boxInteriorW())))
+		} else if !d.tree.loaded {
+			lines = append(lines, m.theme.dim.Render("loading tree…"))
+		} else {
+			treeH := maxInt(m.detailTableHeight()-2, 2)
+			d.tree.ensureVisible(treeH)
+			lines = append(lines, d.tree.render(m, m.boxInteriorW(), treeH)...)
+		}
 	} else {
-		// the table header sits at this interior index → screen line
-		tableLineIdx := len(lines)
-		lines = append(lines, m.tableLines(d.table, 2+tableLineIdx)...)
+		lines = append(lines, m.theme.subtle.Render(fmt.Sprintf(
+			"results — %d in this testrun · filter %s (%d shown) — ↵ steps",
+			d.total, resultFilters[d.filter].label, len(m.filteredResults()))))
+		if d.err != "" {
+			// the results fetch failed — show it where the table would be
+			// (with the retry binding), never as "no results loaded"
+			lines = append(lines, m.theme.errStyle.Render(truncateRunes(d.err, m.boxInteriorW())))
+			lines = append(lines, m.theme.dim.Render("r retry"))
+		} else if len(d.results) == 0 {
+			lines = append(lines, m.theme.dim.Render("no results loaded (or none match the filter)"))
+		} else {
+			// the table header sits at this interior index → screen line
+			tableLineIdx := len(lines)
+			lines = append(lines, m.tableLines(d.table, 2+tableLineIdx)...)
+		}
 	}
-	return m.boxed("testrun · "+name, "↵ steps · 1-5 filter · esc back", lines)
+	return m.boxed("testrun · "+name, "↵ steps · 1-5 filter · g tree · esc back", lines)
+}
+
+// sideBoxFull is the [e] state: the side detail at the full pane width.
+func (m *Model) sideBoxFull(inner int) string {
+	paneH := m.detailPaneH(len(m.detailHeadLines()))
+	head := m.detailHeadLines()
+	box := m.sideBox(inner, paneH)
+	return strings.Join(head, "\n") + "\n" + box
 }
 
 // searchLine renders the active search notice for table panes.
@@ -522,7 +579,7 @@ func (r *resultDetailState) ensureVisible(h int) {
 }
 
 // resultDetailPane: metadata + error block + the three-group steps tree
-// + attachments + the history strip.
+// + attachments + the history strip (the full-screen result view).
 func (m *Model) resultDetailPane() string {
 	r := m.result
 	var lines []string
@@ -535,14 +592,26 @@ func (m *Model) resultDetailPane() string {
 	if !r.loaded {
 		return m.boxed("result", "", []string{m.theme.dim.Render("loading result " + r.row.ID + "…")})
 	}
-	d := &r.doc
+	lines = m.resultDetailLines(r, m.boxInteriorW(), m.height-4)
+	// fill: the frame spans the screen — a short tree never leaves the
+	// box floating small at the top
+	return m.boxedFill("result · "+truncateRunes(resultName(r.row), 40),
+		"↵ expand · o open attachment · e/c all · esc back", lines,
+		maxInt(m.height-4, len(lines)))
+}
 
+// resultDetailLines renders one result's body at an explicit pane size —
+// the shared heart of the full-screen result view and the split's right
+// pane (the side pane passes ITS width/height).
+func (m *Model) resultDetailLines(r *resultDetailState, w, h int) []string {
+	d := &r.doc
+	var lines []string
 	// ADAPTIVE fixed header: the budget drops lines as the pane shrinks
 	// (trace → params → meta) so the steps tree keeps its room — the tree
 	// is the pane's heart, the header is decoration.
-	budget := resultFixedHeader(m.height)
+	budget := resultFixedHeader(h)
 	// name + status line with the modifier chips (always)
-	lines = append(lines, m.theme.title.Render(truncateRunes(resultName(r.row), maxInt(m.boxInteriorW()-2, 12))))
+	lines = append(lines, m.theme.title.Render(truncateRunes(resultName(r.row), maxInt(w-2, 12))))
 	statusLine := statusSymbolStyled(m, d.Status) + " " + m.theme.Status(d.Status)
 	if d.Flaky || r.row.Flaky {
 		statusLine += "  " + m.theme.accent.Render("✦ flaky")
@@ -556,7 +625,7 @@ func (m *Model) resultDetailPane() string {
 	}
 	lines = append(lines, statusLine)
 
-	// metadata: case, labels (≥16 rows)
+	// metadata: case, labels (taller panes)
 	if budget >= 7 {
 		meta := []string{m.theme.dim.Render("case " + d.TestCase.ID)}
 		for _, l := range d.Labels {
@@ -568,7 +637,7 @@ func (m *Model) resultDetailPane() string {
 		lines = append(lines, strings.Join(meta, "  "))
 	}
 
-	// parameters (≥20 rows)
+	// parameters (taller panes)
 	if budget >= 8 && len(d.Parameters) > 0 {
 		var ps []string
 		for _, p := range d.Parameters {
@@ -579,11 +648,11 @@ func (m *Model) resultDetailPane() string {
 
 	// error block: message always with room, trace only on tall panes
 	if msg := firstNonEmpty(d.Error.Message, r.row.Message); msg != "" && budget >= 4 {
-		lines = append(lines, m.theme.failed.Render("  error ")+m.theme.errStyle.Render(truncateRunes(firstLine(msg), maxInt(m.boxInteriorW()-10, 10))))
+		lines = append(lines, m.theme.failed.Render("  error ")+m.theme.errStyle.Render(truncateRunes(firstLine(msg), maxInt(w-10, 10))))
 		if budget >= 10 && d.Error.Trace != "" {
 			traceLines := strings.Split(strings.TrimRight(d.Error.Trace, "\n"), "\n")
 			for i := 0; i < minInt(len(traceLines), 3); i++ {
-				lines = append(lines, m.theme.dim.Render("     "+truncateRunes(strings.TrimSpace(traceLines[i]), maxInt(m.boxInteriorW()-8, 10))))
+				lines = append(lines, m.theme.dim.Render("     "+truncateRunes(strings.TrimSpace(traceLines[i]), maxInt(w-8, 10))))
 			}
 			if len(traceLines) > 3 {
 				lines = append(lines, m.theme.dim.Render(fmt.Sprintf("     … (+%d more trace lines)", len(traceLines)-3)))
@@ -594,27 +663,22 @@ func (m *Model) resultDetailPane() string {
 		lines = append(lines, line)
 	}
 
-	// divider, then the steps tree (records pane geometry for clicks)
+	// divider, then the steps tree
 	fixedHeader := len(lines) + 1 // + the divider line below
-	lines = append(lines, m.theme.dim.Render(strings.Repeat("─", minInt(m.boxInteriorW(), 60))))
-	m.geom.paneTop = 2 + fixedHeader             // box border + interior offset
-	treeH := maxInt(m.height-6-fixedHeader-1, 2) // -1: history strip
+	lines = append(lines, m.theme.dim.Render(strings.Repeat("─", minInt(w, 60))))
+	treeH := maxInt(h-fixedHeader-2, 2) // history strip + the pane's own slack
 	if r.tree != nil {
 		r.ensureVisible(treeH)
-		for _, line := range r.tree.render(m, m.boxInteriorW(), treeH, r.scroll) {
+		for _, line := range r.tree.render(m, w, treeH, r.scroll) {
 			lines = append(lines, line)
 		}
 	} else {
 		lines = append(lines, m.theme.dim.Render("no steps"))
 	}
 
-	// history strip: prior verdicts of this case (newest left)
+	// history strip: prior verdicts of the case (newest left)
 	lines = append(lines, m.historyStrip(d))
-	// fill: the frame spans the screen — a short tree never leaves the
-	// box floating small at the top
-	return m.boxedFill("result · "+truncateRunes(resultName(r.row), 40),
-		"↵ expand · o open attachment · e/c all · esc back", lines,
-		maxInt(m.height-4, len(lines)))
+	return lines
 }
 
 // historyStrip renders the case's prior verdicts as a symbol strip.
@@ -636,51 +700,213 @@ func (m *Model) historyStrip(d *resultDetailDoc) string {
 	return m.theme.dim.Render("history (newest first, ages): ") + strings.Join(items, "  ")
 }
 
-// --- suites ------------------------------------------------------------------
+// --- the run detail's split view (2.3) -----------------------------------------
 
-// suitesPane: the grouped results tree of one testrun (lazy one level at
-// a time, the API's contract): group rows carry the colored symbol
-// counts; result leaves open the result detail.
-func (m *Model) suitesPane() string {
-	if m.suites == nil {
-		return m.boxed("suites", "", []string{m.theme.dim.Render("…")})
+// splitCapable reports whether the terminal is wide enough for BOTH
+// panes (<100 cols renders one pane at a time — the classic flow).
+func (m *Model) splitCapable() bool {
+	return m.width >= splitMinCols
+}
+
+// splitLeftInner is the left pane's interior width (~40% of the
+// terminal, min 34 — the results list/tree stays readable).
+func (m *Model) splitLeftInner() int {
+	return maxInt(m.width*2/5, 34)
+}
+
+// splitRightInner is the right pane's interior width (what remains of
+// the terminal beside the left box + the one-column gutter).
+func (m *Model) splitRightInner() int {
+	return maxInt(m.width-(m.splitLeftInner()+4)-1-4, 30)
+}
+
+// detailHeadLines is the run detail's compact full-width header: 2
+// lines (name+id+chips, legend+known+facts) plus the executor/search
+// lines when present — the vertical budget the split panes need.
+func (m *Model) detailHeadLines() []string {
+	r := m.detail.run
+	var lines []string
+	name := truncateRunes(r.Name(), maxInt(m.width-30, 12))
+	line1 := m.theme.title.Render(name) + " " + m.theme.dim.Render(r.ID)
+	lines = append(lines, truncateStyled(m, line1, m.width))
+	chips := m.theme.VerdictChip(r.Verdict) + " " + m.theme.LifecycleChip(r.Lifecycle)
+	if r.FinishReason != "" {
+		chips += " " + m.theme.dim.Render(r.FinishReason)
 	}
-	s := m.suites
+	line2 := chips + "  " + m.legendLine(r.Counters)
+	known := fmt.Sprintf("· ⚑ %d known · ★ %d new · %s → %s · %s",
+		r.Counters.KnownFails, r.Counters.NewFails,
+		fmtAgo(r.CreatedAt), fmtAgo(r.FinishedAt), fmtDur(runDuration(r.RunRow, timeNow())))
+	line2 += "  " + m.theme.dim.Render(known)
+	lines = append(lines, truncateStyled(m, line2, m.width))
+	if line := m.executorLine(r); line != "" {
+		lines = append(lines, truncateStyled(m, m.theme.dim.Render(line), m.width))
+	}
+	if line := m.searchLine(); line != "" {
+		lines = append(lines, truncateStyled(m, line, m.width))
+	}
+	return lines
+}
+
+// detailPaneH is the split panes' interior height below the header
+// lines (header bar + mode bar + toast slack + box borders).
+func (m *Model) detailPaneH(headLines int) int {
+	return maxInt(m.height-5-headLines, 4)
+}
+
+// leftTreeHeight is the grouped tree's viewport height inside the left
+// pane (below its count line).
+func (m *Model) leftTreeHeight() int {
+	if m.detail == nil {
+		return 4
+	}
+	return maxInt(m.detailPaneH(len(m.detailHeadLines()))-2, 2)
+}
+
+// sideTreeHeight is the side pane's steps-tree viewport height.
+func (m *Model) sideTreeHeight() int {
+	h := m.detailPaneH(len(m.detailHeadLines()))
+	return maxInt(h-resultFixedHeader(h)-2, 2)
+}
+
+// leftBox renders the left pane: the [G] picker when open, else the
+// grouped tree when grouped, else the flat results table. The title
+// carries the key hints per the audit's law (results [e], tree: suite
+// [G]).
+func (m *Model) leftBox(inner, paneH int) string {
+	d := m.detail
+	if d.picker {
+		return m.pickerGroupBox(inner, paneH)
+	}
+	if d.grouped {
+		return m.treeListBox(inner, paneH)
+	}
+	title := fmt.Sprintf("results [e] · %d of %d", len(m.filteredResults()), d.total)
+	hints := "↵ open · 1-5 filter · g tree · G grouping · tab detail"
+	var lines []string
+	if d.err != "" {
+		lines = append(lines,
+			m.theme.errStyle.Render(truncateRunes(d.err, inner)),
+			m.theme.dim.Render("r retry"))
+	} else if len(d.results) == 0 {
+		lines = append(lines, m.theme.dim.Render("no results loaded (or none match the filter)"))
+	} else {
+		// the table header's screen line: header bar + head lines + box
+		// top + the pane's own title row sits in the border — rows start
+		// right below (click geometry)
+		tableTop := 1 + len(m.detailHeadLines()) + 2
+		lines = append(lines, m.tableLines(d.table, tableTop)...)
+	}
+	return m.boxedWFill(inner, title, hints, lines, paneH)
+}
+
+// treeListBox renders the left pane's grouped tree (the folded :suites
+// view). Group rows carry their subtree counters; leaves show Name.
+func (m *Model) treeListBox(inner, paneH int) string {
+	d := m.detail
+	s := d.tree
+	title := "tree: " + firstNonEmpty(s.groupBy, "…") + " [G]"
+	hints := "↵ expand · g flat · r refresh · / find · tab detail"
 	var lines []string
 	switch {
 	case s.err != "":
 		lines = append(lines,
-			m.theme.errStyle.Render(truncateRunes(s.err, m.boxInteriorW())),
-			m.theme.dim.Render("r retry · esc back"))
+			m.theme.errStyle.Render(truncateRunes(s.err, inner)),
+			m.theme.dim.Render("r retry · g flat"))
 	case !s.loaded:
-		lines = append(lines, m.theme.dim.Render("loading suites…"))
-	default:
-		head := m.theme.dim.Render(fmt.Sprintf("%d results · group %s", s.results, s.groupBy))
-		if s.truncated {
-			head += m.theme.dim.Render(" · truncated (narrow the filter)")
+		label := "loading tree…"
+		if s.groupBy == "" {
+			label = "resolving the project's default grouping…"
 		}
-		if line := m.searchLine(); line != "" {
-			head += "  " + line
+		lines = append(lines, m.theme.dim.Render(label))
+	default:
+		head := m.theme.dim.Render(fmt.Sprintf("%d results", s.results))
+		if s.truncated {
+			head += m.theme.dim.Render(" · truncated")
 		}
 		lines = append(lines, head)
-		m.geom.paneTop = 3               // box border + head line
-		treeH := maxInt(m.height-6-2, 2) // head + strip… head only below the box title
+		treeH := maxInt(paneH-2, 2)
 		s.ensureVisible(treeH)
-		for _, line := range s.render(m, m.boxInteriorW(), treeH) {
-			lines = append(lines, line)
-		}
+		lines = append(lines, s.render(m, inner, treeH)...)
 	}
-	title := "suites · " + truncateRunes(s.runName, 30)
-	if s.groupBy != "suite" {
-		title = s.groupBy + " · " + truncateRunes(s.runName, 30)
-	}
-	return m.boxedFill(title, "↵ expand/open · / find · esc back", lines,
-		maxInt(m.height-4, len(lines)))
+	return m.boxedWFill(inner, title, hints, lines, paneH)
 }
 
-// render draws the visible suite rows (cursor marker, group rollups,
-// result leaves).
-func (s *suitesState) render(m *Model, width, height int) []string {
+// pickerGroupBox renders the [G] grouping picker (modal over the left
+// pane): the settings-derived tabs, the active one marked.
+func (m *Model) pickerGroupBox(inner, paneH int) string {
+	d := m.detail
+	var lines []string
+	for i, t := range d.pickerTabs {
+		label := t.Label
+		if t.Key == firstNonEmpty(d.groupBy, m.groupDefault) {
+			label += " · current"
+		}
+		row := "  " + label
+		if i == d.pickerCur {
+			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(label)
+		}
+		lines = append(lines, truncateStyled(m, row, inner))
+	}
+	if len(lines) == 0 {
+		lines = append(lines, m.theme.dim.Render("no groupings (settings hide-all)"))
+	}
+	return m.boxedWFill(inner, "grouping [G]", "↵ apply · esc cancel", lines, paneH)
+}
+
+// sideBox renders the right pane: the followed result's detail (error /
+// loading / the doc), or the web-parity select-a-test empty state.
+func (m *Model) sideBox(inner, paneH int) string {
+	d := m.detail
+	r := d.side
+	if r == nil {
+		if row := m.followRow(); row != nil {
+			// parked but not loaded yet (fetch in flight)
+			lines := []string{m.theme.dim.Render("loading " + truncateRunes(resultName(*row), maxInt(inner-10, 8)) + "…")}
+			return m.boxedWFill(inner, "detail", "tab results", lines, paneH)
+		}
+		lines := []string{
+			m.theme.dim.Render("select a test to see its detail"),
+			m.theme.dim.Render("the pane follows the cursor — tab focuses it"),
+		}
+		return m.boxedWFill(inner, "detail", "tab results", lines, paneH)
+	}
+	if r.err != nil {
+		return m.boxedWFill(inner, "detail", "tab results", []string{
+			m.theme.errStyle.Render(truncateRunes(r.err.Error(), inner)),
+			m.theme.dim.Render("tab results · r refresh"),
+		}, paneH)
+	}
+	lines := m.resultDetailLines(r, inner, paneH)
+	// click geometry: the tree's first row line = header bar + head
+	// lines + box top + the fixed header + divider (resultDetailLines
+	// renders fixedHeader lines then the divider then the tree)
+	budget := resultFixedHeader(paneH)
+	m.geom.paneTop = 1 + len(m.detailHeadLines()) + 1 + resultFixedHeaderLines(budget) + 1
+	title := "detail · " + truncateRunes(resultName(r.row), maxInt(inner-10, 8))
+	return m.boxedWFill(inner, title, "↵ fold · o attach · c/E fold all · tab results", lines, paneH)
+}
+
+// resultFixedHeaderLines is the header line count the fixed header
+// ACTUALLY renders at one budget (the budget drops trace/params/meta;
+// the click geometry must match what landed, not the budget itself).
+func resultFixedHeaderLines(budget int) int {
+	lines := 2 // name + status (always)
+	if budget >= 7 {
+		lines++ // meta
+	}
+	if budget >= 8 {
+		lines++ // params (only when present — the caller pads conservatively)
+	}
+	if budget >= 4 {
+		lines++ // error
+	}
+	return lines
+}
+
+// render draws the visible grouped-tree rows (cursor marker, group
+// rollups at their depth, result leaves by Name).
+func (s *treeState) render(m *Model, width, height int) []string {
 	var rows []string
 	for i, n := range s.flat {
 		marker := "  "
@@ -692,9 +918,8 @@ func (s *suitesState) render(m *Model, width, height int) []string {
 		switch {
 		case n.tn.Type == "result" && n.tn.Result != nil:
 			res := n.tn.Result
-			line = indent + statusSymbolStyled(m, res.Status) + " " + res.Name +
-				" " + m.theme.dim.Render(fmtDur(res.Duration)) +
-				" " + m.theme.dim.Render(fmtAgo(res.CreatedAt))
+			line = indent + statusSymbolStyled(m, res.Status) + " " + resultListName(*res) +
+				" " + m.theme.dim.Render(fmtDur(res.Duration))
 		default:
 			tw := "▾"
 			if !n.expanded {
@@ -718,22 +943,6 @@ func (s *suitesState) render(m *Model, width, height int) []string {
 		rows = rows[:height]
 	}
 	return rows
-}
-
-// ensureVisible scrolls the suites tree so the cursor stays inside.
-func (s *suitesState) ensureVisible(h int) {
-	if h <= 0 {
-		return
-	}
-	switch {
-	case s.cursor < s.scroll:
-		s.scroll = s.cursor
-	case s.cursor >= s.scroll+h:
-		s.scroll = s.cursor - h + 1
-	}
-	if s.scroll < 0 {
-		s.scroll = 0
-	}
 }
 
 // --- cases + history -----------------------------------------------------------
@@ -935,23 +1144,33 @@ func (m *Model) statusLeft() string {
 	switch m.view {
 	case viewRuns:
 		if m.width >= 96 {
+			// the key-hint law: label [k] next to the text
 			var chips []string
 			for i, f := range quickFilters {
 				if i == m.filter {
-					chips = append(chips, m.theme.accent.Render(fmt.Sprintf("[%s] %s", f.key, f.label)))
+					chips = append(chips, m.theme.accent.Render(fmt.Sprintf("%s [%s]", f.label, f.key)))
 				} else {
-					chips = append(chips, m.theme.dim.Render(fmt.Sprintf(" %s  %s", f.key, f.label)))
+					chips = append(chips, m.theme.dim.Render(fmt.Sprintf("%s  %s ", f.label, f.key)))
 				}
 			}
 			return strings.Join(chips, " ")
 		}
 		return m.theme.accent.Render("filter: " + quickFilters[m.filter].label)
 	case viewRunDetail:
-		if m.detail != nil {
-			return m.theme.dim.Render(fmt.Sprintf("%d of %d results · filter [%s] %s",
-				len(m.filteredResults()), m.detail.total,
-				resultFilters[m.detail.filter].key, resultFilters[m.detail.filter].label))
+		d := m.detail
+		if d == nil {
+			return ""
 		}
+		if d.grouped {
+			left := fmt.Sprintf("tree: %s [G]", firstNonEmpty(d.tree.groupBy, d.groupBy, "…"))
+			if d.tree != nil && d.tree.loaded {
+				left = fmt.Sprintf("tree: %s [G] · %d results", d.tree.groupBy, d.tree.results)
+			}
+			return m.theme.dim.Render(left)
+		}
+		return m.theme.dim.Render(fmt.Sprintf("%d of %d results · %s [%s]",
+			len(m.filteredResults()), d.total,
+			resultFilters[d.filter].label, resultFilters[d.filter].key))
 	case viewCases:
 		if m.cases != nil {
 			return m.theme.dim.Render(fmt.Sprintf("%d of %d testcases", len(m.cases.rows), m.cases.total))
@@ -976,7 +1195,7 @@ func (m *Model) hints() string {
 		return h.Render("↵ connect · esc quit")
 	case viewPicker:
 		return h.Render("/ filter · ↵ select")
-	case viewRunDetail, viewResultDetail, viewSuites, viewCases,
+	case viewRunDetail, viewResultDetail, viewCases,
 		viewCaseDetail, viewSettings, viewDashboards:
 		// the boxed bottom border already carries these views' movement
 		// hints — repeating them here wasted the line
@@ -1013,18 +1232,20 @@ func (m *Model) helpOverlay() string {
 func (m *Model) keyPairs() [][2]string {
 	return [][2]string{
 		{"↑ k / ↓ j", "move (arrows AND vim keys — everywhere)"},
-		{"g / G", "top / bottom (home / end too)"},
+		{"g / G", "run view: group tree / grouping picker · elsewhere: top / bottom"},
+		{"tab / w", "run view: switch list ↔ detail pane"},
+		{"e", "run view: toggle the results list [results e]"},
 		{"b f pgup pgdn", "page up / down · ctrl+u/d half"},
-		{"↵ l", "open · expand (list → run → steps → suites)"},
-		{"esc h", "back / clear"},
+		{"↵ l", "open · expand (list → run → steps → tree)"},
+		{"esc h", "back / clear (search → grouped → list, one step)"},
 		{"/", "search the current table (as you type)"},
 		{"n / N", "next / previous match"},
 		{":", "commands — preview with descriptions"},
 		{"", "projects · runs · suites · cases · settings · dashboards · theme · q"},
 		{"o", "open attachment (result detail)"},
 		{"↵ space", "expand/collapse the step under the cursor"},
-		{"e / c", "expand / collapse all steps"},
-		{"1-4 / 1-5", "quick filters (runs / results)"},
+		{"c / E", "collapse / expand all steps (side pane)"},
+		{"1-4 / 1-5", "quick filters (runs / results) — label [k]"},
 		{"t", "theme auto→dark→light"},
 		{"r", "refresh · ? help · q quit / back"},
 		{"mouse", "wheel scrolls · hover dims a column · click selects · header sorts"},

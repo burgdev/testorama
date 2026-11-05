@@ -133,6 +133,9 @@ func TestUnifiedMovement(t *testing.T) {
 
 func TestModelDetailNavigation(t *testing.T) {
 	m := loadedModel(t)
+	// the CLASSIC one-pane-at-a-time flow (<100 cols): runs → run detail
+	// → full-screen result → esc esc (the wide split has its own tests)
+	m = update(m, tea.WindowSizeMsg{Width: 90, Height: 30})
 	// cursor on row 0 → enter opens the run detail
 	m = update(m, key("enter"))
 	if m.view != viewRunDetail || m.detail == nil || m.detail.id != "l1" {
@@ -291,6 +294,7 @@ func TestDetailFetchErrorShowsInPane(t *testing.T) {
 // successful retry must clear the error.
 func TestResultDetailRetryBinding(t *testing.T) {
 	m := loadedModel(t)
+	m = update(m, tea.WindowSizeMsg{Width: 90, Height: 30}) // classic flow
 	m = update(m, key("enter"))
 	m = update(m, detailMsg{id: "l1", run: RunDetail{RunRow: RunRow{ID: "l1", Title: "nightly"}},
 		results: []ResultRow{{ID: "r1", FullName: "acme.Login", Status: "failed"}}})
@@ -318,6 +322,7 @@ func TestResultDetailRetryBinding(t *testing.T) {
 
 func TestModelResultDetailToggleAndAttachment(t *testing.T) {
 	m := loadedModel(t)
+	m = update(m, tea.WindowSizeMsg{Width: 90, Height: 30}) // classic flow
 	m = update(m, key("enter"))
 	m = update(m, detailMsg{id: "l1", run: RunDetail{RunRow: RunRow{ID: "l1", Title: "nightly"}},
 		results: []ResultRow{{ID: "r1", FullName: "acme.Login", Status: "failed"}}})
@@ -614,5 +619,286 @@ func TestModelEmptyState(t *testing.T) {
 	v := m.View()
 	if !strings.Contains(v, "no testruns yet") {
 		t.Fatalf("empty state: %q", v)
+	}
+}
+
+// --- 2.3: the split view ------------------------------------------------------
+
+// wideDetailModel opens the run detail at split width (120 cols) with
+// two results loaded and the cursor on row 0.
+func wideDetailModel(t *testing.T) *Model {
+	t.Helper()
+	m := loadedModel(t)
+	m = update(m, tea.WindowSizeMsg{Width: 120, Height: 34})
+	m = update(m, key("enter"))
+	if !m.splitCapable() {
+		t.Fatal("120 cols must be split-capable")
+	}
+	return update(m, detailMsg{id: "l1", run: RunDetail{RunRow: RunRow{ID: "l1", Title: "nightly", Verdict: "failed"}},
+		results: []ResultRow{
+			{ID: "r1", Name: "login", FullName: "acme.Login", Status: "failed", Duration: 10, Message: "boom"},
+			{ID: "r2", Name: "search", FullName: "acme.Search", Status: "passed", Duration: 20},
+		}, total: 2})
+}
+
+// driveCmd executes one tea.Cmd and folds its message back in.
+func driveCmd(m *Model, cmd tea.Cmd) *Model {
+	if cmd == nil {
+		return m
+	}
+	return update(m, cmd())
+}
+
+func TestSplitViewFollowFocusToggle(t *testing.T) {
+	m := wideDetailModel(t)
+
+	// the empty state before anything is followed: filter to a status
+	// with no rows → no selection → the web-parity select-a-test pane
+	m = update(m, key("4")) // broken: none
+	if v := m.View(); !strings.Contains(v, "select a test") {
+		t.Fatalf("no-selection state must show the empty pane:\n%s", v)
+	}
+	m = update(m, key("1")) // all
+
+	// enter: focus the detail, load the followed row NOW (cache miss →
+	// the preview fetch; previewMsg lands the side pane)
+	m = driveCmd(m, key2cmd(m, "enter"))
+	if m.detail.focus != focusDetail {
+		t.Fatal("enter at split width must focus the detail pane")
+	}
+	m = update(m, previewMsg{runID: "l1", rowID: "r1",
+		doc: resultDetailDoc{ID: "r1", Name: "login", FullName: "acme.Login", Status: "failed"}})
+	if m.detail.side == nil || !m.detail.side.loaded {
+		t.Fatalf("the side pane must load the followed result: %+v", m.detail.side)
+	}
+	if v := m.View(); !strings.Contains(v, "TEST BODY") || !strings.Contains(v, "acme.Login") {
+		t.Fatalf("side pane must render the detail:\n%s", v)
+	}
+	// the fullName rides the side pane; the LIST row shows Name
+	if v := m.View(); !strings.Contains(v, "login") {
+		t.Fatal("the list row must show Name")
+	}
+
+	// tab: back to the list; j parks on r2; the debounced tick loads it
+	m = update(m, key("tab"))
+	if m.detail.focus != focusList {
+		t.Fatal("tab must refocus the list")
+	}
+	m = update(m, key("j"))
+	seq := m.detail.previewSeq
+	if seq == 0 {
+		t.Fatal("cursor move must arm the preview debounce")
+	}
+	// a STALE tick (old seq) must not fetch
+	m = update(m, previewTickMsg{seq: seq - 1})
+	if m.detail.side.row.ID != "r1" {
+		t.Fatal("stale tick must not change the side pane")
+	}
+	// the CURRENT tick: cache miss for r2 → fetch cmd
+	m = driveCmd(m, func() tea.Msg { return previewTickMsg{seq: seq} })
+	if m.detail.side.row.ID != "r1" {
+		t.Fatal("tick must not swap the pane before the doc lands")
+	}
+	m = update(m, previewMsg{runID: "l1", rowID: "r2", doc: resultDetailDoc{ID: "r2", Status: "passed"}})
+	if m.detail.side == nil || m.detail.side.row.ID != "r2" {
+		t.Fatalf("the side pane must follow the cursor: %+v", m.detail.side)
+	}
+	// r1 is cached: parking back on it loads instantly (no fetch)
+	m = update(m, key("k"))
+	seq = m.detail.previewSeq
+	m = update(m, previewTickMsg{seq: seq})
+	if m.detail.side.row.ID != "r1" || m.loading {
+		t.Fatalf("cache hit must load instantly: side=%v loading=%v", m.detail.side.row.ID, m.loading)
+	}
+
+	// e: hide the list — the detail goes full width
+	m = update(m, key("e"))
+	if !m.detail.listOff || m.detail.focus != focusDetail {
+		t.Fatal("[e] must hide the list and focus the detail")
+	}
+	if v := m.View(); strings.Contains(v, "results [e]") {
+		t.Fatal("the list box must be gone")
+	}
+	// e again: the list returns with focus
+	m = update(m, key("e"))
+	if m.detail.listOff || m.detail.focus != focusList {
+		t.Fatal("[e] again must restore the list with focus")
+	}
+}
+
+// key2cmd routes one key through Update and returns the issued command.
+func key2cmd(m *Model, s string) tea.Cmd {
+	_, cmd := m.Update(key(s))
+	return cmd
+}
+
+func TestSplitNarrowKeepsClassicFlow(t *testing.T) {
+	m := loadedModel(t)
+	m = update(m, tea.WindowSizeMsg{Width: 96, Height: 30}) // <100
+	m = update(m, key("enter"))
+	m = update(m, detailMsg{id: "l1", run: RunDetail{RunRow: RunRow{ID: "l1", Title: "nightly"}},
+		results: []ResultRow{{ID: "r1", FullName: "acme.Login", Status: "failed"}}})
+	if m.splitCapable() {
+		t.Fatal("96 cols is one-pane-at-a-time")
+	}
+	m = update(m, key("enter"))
+	if m.view != viewResultDetail || m.result == nil {
+		t.Fatalf("narrow enter must open the full-screen result: %d %+v", m.view, m.result)
+	}
+}
+
+// --- 2.4: the grouped tree + the picker ----------------------------------------
+
+func rootTreeDoc() TreeResult {
+	doc := TreeResult{GroupBy: "package", Results: 16}
+	doc.Children = []TreeNode{
+		{Type: "group", Key: "pkg/a", Name: "pkg/a", Path: "pkg/a", Expandable: true,
+			Counters: Counts{Passed: 9, Failed: 2, Total: 11}},
+		{Type: "group", Key: "pkg/b", Name: "pkg/b", Path: "pkg/b", Expandable: true,
+			Counters: Counts{Passed: 5, Total: 5}},
+	}
+	return doc
+}
+
+func TestGroupedModeTreeDepthAndCounts(t *testing.T) {
+	m := wideDetailModel(t)
+	// the project default arrives (the open-detail prefetch)
+	m = update(m, groupingsMsg{defaultBy: "package",
+		tabs: []GroupingTab{{Key: "suite", Label: "Suites"}, {Key: "package", Label: "Packages"}}})
+	if m.groupDefault != "package" {
+		t.Fatalf("groupings must cache the default: %q", m.groupDefault)
+	}
+	// [g] enters grouped mode with the PROJECT default (never hardcoded)
+	m = driveCmd(m, key2cmd(m, "g"))
+	if !m.detail.grouped || m.detail.groupBy != "package" {
+		t.Fatalf("[g] must group by the project default: %q", m.detail.groupBy)
+	}
+	m = update(m, treeMsg{runID: "l1", doc: rootTreeDoc()})
+	d := m.detail
+	if !d.tree.loaded || len(d.tree.flat) != 2 {
+		t.Fatalf("root level: %+v", d.tree)
+	}
+	if d.tree.results != 16 {
+		t.Fatalf("root fetch sets the run count: %d", d.tree.results)
+	}
+	// expand pkg/a: children splice at depth 1 (the depth:0 bug)
+	childDoc := TreeResult{GroupBy: "package", Node: "pkg/a", Results: 11}
+	childDoc.Children = []TreeNode{
+		{Type: "result", Path: "pkg/a/login", Result: &ResultRow{ID: "r1", Name: "login", FullName: "acme.Login", Status: "failed"}},
+		{Type: "group", Key: "pkg/a/sub", Name: "sub", Path: "pkg/a/sub", Expandable: true},
+	}
+	m = update(m, treeMsg{runID: "l1", node: "pkg/a", doc: childDoc})
+	for _, n := range d.tree.flat {
+		if n.tn.Path == "pkg/a" && n.depth != 0 {
+			t.Fatalf("root children stay depth 0: %+v", n)
+		}
+		if (n.tn.Path == "pkg/a/login" || n.tn.Path == "pkg/a/sub") && n.depth != 1 {
+			t.Fatalf("expanded children must indent (depth 1): %s depth %d", n.tn.Path, n.depth)
+		}
+	}
+	// the per-level count overwrite: the child fetch's Results (11) must
+	// NOT drift the header count (16)
+	if d.tree.results != 16 {
+		t.Fatalf("child fetch must not overwrite the run count: %d", d.tree.results)
+	}
+	// the leaf feeds the follow (the side pane tracks the tree cursor)
+	d.tree.cursor = indexByPath(d.tree, "pkg/a/login")
+	if row := m.followRow(); row == nil || row.ID != "r1" {
+		t.Fatalf("the tree leaf must be followable: %+v", row)
+	}
+	// [r] keeps the reader's place: refresh splices saved subtrees and
+	// restores the cursor path
+	d.tree.cursor = indexByPath(d.tree, "pkg/a/sub")
+	m = driveCmd(m, key2cmd(m, "r"))
+	if d.tree.refreshKeep != "pkg/a/sub" || len(d.tree.refreshSaved) == 0 {
+		t.Fatalf("refresh must snapshot place: keep=%q saved=%d", d.tree.refreshKeep, len(d.tree.refreshSaved))
+	}
+	fresh := rootTreeDoc()
+	fresh.Children = fresh.Children[:1] // the server returns the same root
+	m = update(m, treeMsg{runID: "l1", doc: fresh})
+	if d.tree.cursor != indexByPath(d.tree, "pkg/a/sub") {
+		t.Fatalf("refresh must restore the cursor: %d", d.tree.cursor)
+	}
+	if !findSuiteNode(d.tree.roots, "pkg/a").expanded {
+		t.Fatal("refresh must keep expanded subtrees")
+	}
+	// [g] again → flat; esc from grouped exits ONE step (to the flat
+	// list, not the runs list — the esc-too-far fix)
+	m = update(m, key("g"))
+	if d.grouped {
+		t.Fatal("[g] must toggle back to flat")
+	}
+	m = update(m, key("g"))
+	m = update(m, treeMsg{runID: "l1", doc: rootTreeDoc()})
+	m = update(m, key("esc"))
+	if d.grouped || m.view != viewRunDetail {
+		t.Fatalf("esc from grouped must exit ONE step (flat list, same view): grouped=%v view=%d", d.grouped, m.view)
+	}
+	m = update(m, key("esc"))
+	if m.view != viewRuns || m.detail != nil {
+		t.Fatal("the second esc pops to the runs list")
+	}
+}
+
+func indexByPath(s *treeState, path string) int {
+	for i, n := range s.flat {
+		if n.tn.Path == path {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestGroupPickerAndSuitesFold(t *testing.T) {
+	m := wideDetailModel(t)
+	m = update(m, groupingsMsg{defaultBy: "package",
+		tabs: []GroupingTab{{Key: "suite", Label: "Suites"}, {Key: "package", Label: "Packages"}}})
+
+	// [G] opens the picker: modal, fed by the settings tabs
+	m = update(m, key("G"))
+	if !m.detail.picker || len(m.detail.pickerTabs) != 2 {
+		t.Fatalf("[G] must open the tab picker: %+v", m.detail.pickerTabs)
+	}
+	if v := m.View(); !strings.Contains(v, "grouping [G]") || !strings.Contains(v, "Suites") {
+		t.Fatalf("picker must render the tabs:\n%s", v)
+	}
+	// enter applies: the tree resets under the picked grouping
+	m = driveCmd(m, key2cmd(m, "enter"))
+	if m.detail.grouped != true || m.detail.groupBy != "package" {
+		t.Fatalf("picker enter must apply the pick: %q", m.detail.groupBy)
+	}
+	// esc cancels without applying
+	m = update(m, key("G"))
+	m = update(m, key("j"))
+	m = update(m, key("esc"))
+	if m.detail.picker {
+		t.Fatal("esc must close the picker")
+	}
+
+	// :suites folds into the run detail (the screen is gone): from the
+	// runs list it opens the selected run's detail straight grouped
+	m2 := loadedModel(t)
+	m2 = update(m2, tea.WindowSizeMsg{Width: 120, Height: 34})
+	m2 = update(m2, key(":suites")) // pasted command fills the buffer
+	m2 = driveCmd(m2, key2cmd(m2, "enter"))
+	if m2.view != viewRunDetail || m2.detail == nil || !m2.detail.grouped {
+		t.Fatalf(":suites must open the run detail grouped: view=%d grouped=%v", m2.view, m2.detail != nil && m2.detail.grouped)
+	}
+	if strings.Contains(m2.View(), "suites ·") {
+		t.Fatal("the old suites screen must be gone")
+	}
+}
+
+// TestResultListRowsShowName — the list/tree label is Name (2.4); the
+// fullName rides the detail pane.
+func TestResultListRowsShowName(t *testing.T) {
+	m := wideDetailModel(t)
+	m.rebuildDetailTable()
+	if len(m.detail.table.rows) < 1 {
+		t.Fatal("no rows")
+	}
+	row := m.detail.table.rows[0]
+	if !strings.Contains(strings.Join(row, ""), "login") || strings.Contains(strings.Join(row, ""), "acme.Login") {
+		t.Fatalf("list rows must show Name, not FullName: %q", strings.Join(row, ""))
 	}
 }

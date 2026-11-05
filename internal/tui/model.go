@@ -45,7 +45,6 @@ const (
 	viewCaseDetail
 	viewSettings
 	viewDashboards
-	viewSuites
 )
 
 func (v viewKind) title() string {
@@ -69,7 +68,7 @@ func (v viewKind) title() string {
 	case viewDashboards:
 		return "dashboards"
 	default:
-		return "suites"
+		return "testrun"
 	}
 }
 
@@ -115,10 +114,25 @@ type quickFilterResult struct {
 	match func(ResultRow) bool
 }
 
-// runDetailState is the run drill-down: header facts + the results table
-// (quick-filtered client-side; every row opens the result detail). err
-// is the LAST fetch failure rendered IN THE PANE (run or results fetch)
-// — a failed load must never look like an empty run.
+// splitFocus is which split pane takes the tree/detail keys (Tab/[w]).
+type splitFocus int
+
+const (
+	focusList splitFocus = iota
+	focusDetail
+)
+
+// splitMinCols is the terminal width at which the run detail renders
+// BOTH panes; narrower falls back to one pane at a time (the classic
+// list → full-screen result flow — the audit's <100-cols rule).
+const splitMinCols = 100
+
+// runDetailState is the run drill-down (add-tui-v2 2.3/2.4): header
+// facts + the SPLIT VIEW — results list/tree left, the selected result's
+// detail right, following the cursor (debounced fetch, cached by id) —
+// plus the grouped mode (the folded :suites tree). err is the LAST fetch
+// failure rendered IN THE PANE (run or results fetch) — a failed load
+// must never look like an empty run.
 type runDetailState struct {
 	id      string
 	run     RunDetail
@@ -128,6 +142,42 @@ type runDetailState struct {
 	table   *ttable
 	filter  int // index into resultFilters
 	sort    columnSort
+
+	// split view (2.3)
+	listOff      bool                       // [e]: the list hides — detail full width
+	focus        splitFocus                 // Tab/[w]: which pane takes the keys
+	side         *resultDetailState         // the right pane (nil = nothing selected)
+	previewSeq   int                        // debounce guard (cursor moves bump it)
+	previewCache map[string]resultDetailDoc // by result id (small FIFO cap)
+	previewOrder []string
+
+	// grouped mode (2.4): the folded :suites tree + the grouping picker
+	grouped    bool
+	groupBy    string // active grouping; "" = pending the project default
+	tree       *treeState
+	picker     bool // [G] overlay open
+	pickerTabs []GroupingTab
+	pickerCur  int
+}
+
+// treeState is the grouped-results tree of the run detail's left pane
+// (the folded :suites screen, its five bugs fixed — see applyTreeMsg):
+// lazy one level at a time (the API's contract); group rows carry their
+// subtree counters; result leaves feed the detail pane.
+type treeState struct {
+	groupBy   string
+	roots     []*suiteNode
+	flat      []*suiteNode
+	cursor    int
+	scroll    int
+	loaded    bool // root level fetched
+	err       string
+	truncated bool
+	results   int64 // the RUN's result count — root fetch only (never per level)
+	// [r] keep-place refresh: subtrees saved by path + the cursor's node
+	// path, spliced/restored when the fresh root lands
+	refreshSaved map[string][]*suiteNode
+	refreshKeep  string
 }
 
 // resultDetailState is the deep result pane: the synthesized per-result
@@ -173,28 +223,16 @@ type pickerState struct {
 	wizard  bool // came from the startup wizard (esc quits instead of popping back)
 }
 
-// suiteNode is one node of the suites tree (a group with lazily-fetched
-// children, or a result leaf).
+// suiteNode is one node of the grouped tree (a group with lazily-fetched
+// children, or a result leaf). Children carry their depth from the splice
+// (parent depth + 1) — the old :suites screen stamped depth:0 on every
+// level, so the whole tree rendered flush-left.
 type suiteNode struct {
 	tn       TreeNode
 	children []*suiteNode
 	loaded   bool // group's children fetched
 	expanded bool
 	depth    int
-}
-
-// suitesState is the grouped-results view (:suites) of one testrun.
-type suitesState struct {
-	runID, runName string
-	groupBy        string
-	roots          []*suiteNode
-	flat           []*suiteNode
-	cursor         int
-	scroll         int
-	loaded         bool // root level fetched
-	err            string
-	truncated      bool
-	results        int64
 }
 
 // columnSort is one table's mouse-driven sort (header click toggles;
@@ -228,8 +266,15 @@ type Model struct {
 	cases  *casesState
 	hist   *caseDetailState
 	picker *pickerState
-	suites *suitesState
 	help   bool
+
+	// grouping defaults (2.4): fetched lazily with the first run detail
+	// open — the project's report settings (default grouping) + the
+	// settings-derived tab list for [G]; groupingsFetched marks the
+	// one-shot (older servers 404 one or both — the fallbacks stand).
+	groupTabs        []GroupingTab
+	groupDefault     string
+	groupingsFetched bool
 
 	mode   inputMode
 	cmd    commandState
@@ -377,6 +422,34 @@ type suitesMsg struct {
 	err   error
 }
 
+// treeMsg is one fetched level of the grouped tree (the folded
+// :suites data flow, now owned by the run detail's left pane).
+type treeMsg = suitesMsg
+
+// groupingsMsg carries the project's grouping vocabulary: the tab list
+// (GET /results/groupings) + the default grouping (GET /report/settings).
+// Either half may fail independently (older servers) — the fallbacks
+// are the canonical vocabulary / "suite".
+type groupingsMsg struct {
+	tabs      []GroupingTab
+	defaultBy string
+	err       error // settings half failed
+	tabsErr   error // groupings half failed
+}
+
+// previewTickMsg fires the debounced detail-follow fetch (2.3): the
+// cursor parked on a row for the debounce window → the right pane
+// loads that result. seq guards staleness (every move bumps it).
+type previewTickMsg struct{ seq int }
+
+// previewMsg is one followed result's synthesized document.
+type previewMsg struct {
+	runID string
+	rowID string
+	doc   resultDetailDoc
+	err   error
+}
+
 type casesMsg struct {
 	rows  []CaseRow
 	total int64
@@ -482,24 +555,91 @@ func (m *Model) fetchResultDetailCmd(runID string, row ResultRow) tea.Cmd {
 	}
 }
 
-// fetchSuitesCmd fetches one level of the suites tree ("" node = root).
-func (m *Model) fetchSuitesCmd(runID, groupBy, node string) tea.Cmd {
+// fetchTreeCmd fetches one level of the grouped tree ("" node = root).
+func (m *Model) fetchTreeCmd(runID, groupBy, node string) tea.Cmd {
 	f := m.fetch
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		doc, err := f.resultsTree(ctx, runID, groupBy, node)
-		return suitesMsg{runID: runID, node: node, doc: doc, err: err}
+		return treeMsg{runID: runID, node: node, doc: doc, err: err}
 	}
 }
 
-// openSuites opens the suites view for the selected (or newest) testrun.
-// groupBy selects the grouping (suite | behaviors | package | file | any
-// label key).
-func (m *Model) openSuites(groupBy string) tea.Cmd {
-	if groupBy == "" {
-		groupBy = "suite"
+// fetchGroupingsCmd resolves the project's grouping vocabulary in one
+// round: the settings-derived tabs + the report-settings default. Each
+// half degrades independently — a 404 on /results/groupings (servers
+// predating add-grouping-settings) falls back to the canonical trio, a
+// 404 on /report/settings to "suite".
+func (m *Model) fetchGroupingsCmd() tea.Cmd {
+	f := m.fetch
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		msg := groupingsMsg{}
+		if cfg, err := f.reportSettings(ctx); err == nil {
+			msg.defaultBy = cfg.DefaultGroupBy
+		} else {
+			msg.err = err
+		}
+		if tabs, err := f.listGroupings(ctx); err == nil {
+			msg.tabs = tabs
+		} else {
+			msg.tabsErr = err
+		}
+		return msg
 	}
+}
+
+// canonicalGroupings is the closed fallback vocabulary when
+// /results/groupings is absent (the tab set the endpoint itself derives
+// from — the user's law: per default only Suites, but the picker on an
+// older server still offers the canonical set the web's settings offer).
+var canonicalGroupings = []GroupingTab{
+	{Key: "suite", Label: "Suites"},
+	{Key: "behaviors", Label: "Behaviors"},
+	{Key: "package", Label: "Packages"},
+}
+
+// applyGroupingsMsg caches the project's grouping vocabulary and
+// resolves a pending grouped entry (groupBy "" = the default was still
+// unknown when [g] fired — the tree was shown loading; now it can load).
+func (m *Model) applyGroupingsMsg(msg groupingsMsg) {
+	m.groupingsFetched = true
+	if msg.defaultBy != "" {
+		m.groupDefault = msg.defaultBy
+	}
+	tabs := msg.tabs
+	if msg.tabsErr != nil || len(tabs) == 0 {
+		tabs = canonicalGroupings
+	}
+	// the project default must be pickable even when the tab list omits
+	// it (e.g. defaultGroupBy=file, or a label key a admin pinned)
+	if m.groupDefault != "" {
+		found := false
+		for _, t := range tabs {
+			if t.Key == m.groupDefault {
+				found = true
+				break
+			}
+		}
+		if !found {
+			tabs = append([]GroupingTab{{Key: m.groupDefault, Label: m.groupDefault}}, tabs...)
+		}
+	}
+	m.groupTabs = tabs
+	if d := m.detail; d != nil && d.grouped && d.tree != nil && !d.tree.loaded && d.tree.err == "" {
+		if d.groupBy == "" {
+			d.groupBy = firstNonEmpty(m.groupDefault, "suite")
+			d.tree.groupBy = d.groupBy
+		}
+	}
+}
+
+// openDetailGrouped opens the run detail of the selected (or newest)
+// testrun straight into grouped mode (:suites after the fold — the
+// screen is gone, the tree lives in the run detail's left pane).
+func (m *Model) openDetailGrouped(groupBy string) tea.Cmd {
 	var run *RunRow
 	if m.view == viewRuns {
 		run = m.selectedRun()
@@ -514,37 +654,169 @@ func (m *Model) openSuites(groupBy string) tea.Cmd {
 		m.toast = "no testruns loaded — open a project with testruns first"
 		return nil
 	}
-	m.view = viewSuites
-	m.suites = &suitesState{runID: run.ID, runName: run.Name(), groupBy: groupBy}
-	return m.fetchSuitesCmd(run.ID, groupBy, "")
+	cmd := m.openDetail(run.ID)
+	if d := m.detail; d != nil {
+		d.grouped = true
+		d.groupBy = groupBy // may stay "" → resolved from the project default
+		d.tree = &treeState{groupBy: groupBy}
+		if groupBy != "" {
+			cmd = tea.Batch(cmd, m.fetchTreeCmd(run.ID, groupBy, ""))
+		}
+	}
+	return cmd
 }
 
-// applySuitesMsg splices one fetched level into the tree.
-func (m *Model) applySuitesMsg(msg suitesMsg) {
-	s := m.suites
-	if s == nil || s.runID != msg.runID {
+// toggleGrouped is [g]: flat list ↔ grouped tree in the left pane. The
+// first entry resolves the grouping from the PROJECT DEFAULT (the
+// report settings — never a hardcoded 'suite'); when the prefetch has
+// not landed yet the tree renders loading and groupingsMsg resolves it.
+func (m *Model) toggleGrouped() tea.Cmd {
+	d := m.detail
+	if d == nil {
+		return nil
+	}
+	d.grouped = !d.grouped
+	if !d.grouped {
+		return nil
+	}
+	if d.tree != nil && d.tree.loaded && d.tree.groupBy == d.groupBy {
+		return nil // cached tree — just show it
+	}
+	groupBy := d.groupBy
+	if groupBy == "" {
+		groupBy = firstNonEmpty(m.groupDefault, "")
+		if groupBy == "" {
+			// default still unknown: park the tree loading; the pending
+			// groupingsMsg (or a [G] pick) resolves and fetches
+			d.tree = &treeState{groupBy: ""}
+			if !m.groupingsFetched {
+				return m.fetchGroupingsCmd()
+			}
+			return nil
+		}
+		d.groupBy = groupBy
+	}
+	d.tree = &treeState{groupBy: groupBy}
+	return m.fetchTreeCmd(d.id, groupBy, "")
+}
+
+// setGrouping applies a [G] picker selection (or a pending default):
+// resets the tree under the new grouping and fetches its root (the
+// pick also ENTERS grouped mode — the picker is reachable before [g]).
+func (m *Model) setGrouping(key string) tea.Cmd {
+	d := m.detail
+	if d == nil || key == "" {
+		return nil
+	}
+	d.grouped = true
+	d.groupBy = key
+	d.tree = &treeState{groupBy: key}
+	return m.fetchTreeCmd(d.id, key, "")
+}
+
+// applyTreeMsg splices one fetched level into the grouped tree — the
+// folded :suites apply with its bugs fixed:
+//   - depth: children splice at parent.depth+1 (was depth:0 → the whole
+//     tree flush-left)
+//   - counts: `results` lands from the ROOT fetch only (was overwritten
+//     by every level fetch — the header count drifted to the expanded
+//     node's subtree size)
+func (m *Model) applyTreeMsg(msg treeMsg) {
+	d := m.detail
+	if d == nil || d.id != msg.runID || d.tree == nil {
 		return
 	}
+	s := d.tree
 	if msg.err != nil {
 		s.err = msg.err.Error()
 		return
 	}
 	s.err = ""
-	s.results = msg.doc.Results
-	s.truncated = msg.doc.Truncated
-	nodes := make([]*suiteNode, 0, len(msg.doc.Children))
-	for _, tn := range msg.doc.Children {
-		nodes = append(nodes, &suiteNode{tn: tn, depth: 0})
+	if msg.node == "" {
+		s.results = msg.doc.Results
+		s.truncated = msg.doc.Truncated
 	}
 	if msg.node == "" {
-		s.roots = nodes
+		s.roots = splicedChildren(msg.doc.Children, 0)
 		s.loaded = true
+		// [r] keep-place: splice saved subtrees back onto the fresh root
+		// (stale-but-placed beats blank-and-reset), then return the
+		// cursor to its saved node path
+		if len(s.refreshSaved) > 0 {
+			restoreTree(s.roots, s.refreshSaved)
+			keep := s.refreshKeep
+			s.refreshSaved, s.refreshKeep = nil, ""
+			if keep != "" {
+				for i, n := range s.flat {
+					if n.tn.Path == keep {
+						s.cursor = i
+						break
+					}
+				}
+			}
+		}
 	} else if n := findSuiteNode(s.roots, msg.node); n != nil {
-		n.children = nodes
+		n.children = splicedChildren(msg.doc.Children, n.depth+1)
 		n.loaded = true
 		n.expanded = true
 	}
 	s.reflatten()
+}
+
+// restoreTree re-attaches saved subtrees by node path (recursive: a
+// saved subtree's own saved descendants re-attach inside it).
+func restoreTree(nodes []*suiteNode, saved map[string][]*suiteNode) {
+	for _, n := range nodes {
+		if kids, ok := saved[n.tn.Path]; ok {
+			n.children = kids
+			n.loaded = true
+			n.expanded = true
+			restoreTree(kids, saved)
+		}
+	}
+}
+
+// splicedChildren wraps one fetched level's nodes, stamped with the
+// depth they render at.
+func splicedChildren(children []TreeNode, depth int) []*suiteNode {
+	nodes := make([]*suiteNode, 0, len(children))
+	for _, tn := range children {
+		nodes = append(nodes, &suiteNode{tn: tn, depth: depth})
+	}
+	return nodes
+}
+
+// refreshTree is [r] in grouped mode: refetch the root level WITHOUT
+// losing the reader's place — expanded, already-loaded subtrees are
+// spliced back by path after the fresh root lands, and the cursor
+// returns to the same node path when it still exists (the old screen
+// reset both to the root).
+func (m *Model) refreshTree() tea.Cmd {
+	d := m.detail
+	if d == nil || d.tree == nil {
+		return nil
+	}
+	s := d.tree
+	keepPath := ""
+	if n := s.selectedSuite(); n != nil {
+		keepPath = n.tn.Path
+	}
+	saved := map[string][]*suiteNode{}
+	var walk func(nodes []*suiteNode)
+	walk = func(nodes []*suiteNode) {
+		for _, n := range nodes {
+			if n.loaded && len(n.children) > 0 {
+				saved[n.tn.Path] = n.children
+				walk(n.children)
+			}
+		}
+	}
+	walk(s.roots)
+	s.refreshSaved = saved
+	s.refreshKeep = keepPath
+	s.loaded = false
+	m.loading = true
+	return m.fetchTreeCmd(d.id, s.groupBy, "")
 }
 
 // findSuiteNode locates a node by its expansion path.
@@ -563,7 +835,7 @@ func findSuiteNode(nodes []*suiteNode, path string) *suiteNode {
 }
 
 // reflatten rebuilds the visible-rows slice from the expansion state.
-func (s *suitesState) reflatten() {
+func (s *treeState) reflatten() {
 	s.flat = s.flat[:0]
 	var walk func(nodes []*suiteNode)
 	walk = func(nodes []*suiteNode) {
@@ -584,11 +856,27 @@ func (s *suitesState) reflatten() {
 }
 
 // selectedSuite is the row under the cursor.
-func (s *suitesState) selectedSuite() *suiteNode {
+func (s *treeState) selectedSuite() *suiteNode {
 	if s.cursor < 0 || s.cursor >= len(s.flat) {
 		return nil
 	}
 	return s.flat[s.cursor]
+}
+
+// ensureVisible scrolls the grouped tree so the cursor stays inside.
+func (s *treeState) ensureVisible(h int) {
+	if h <= 0 {
+		return
+	}
+	switch {
+	case s.cursor < s.scroll:
+		s.scroll = s.cursor
+	case s.cursor >= s.scroll+h:
+		s.scroll = s.cursor - h + 1
+	}
+	if s.scroll < 0 {
+		s.scroll = 0
+	}
 }
 
 // fetchProjectsCmd fetches the picker's rows.
@@ -754,7 +1042,9 @@ func (m *Model) pickProject(id string) tea.Cmd {
 	m.cases = nil
 	m.hist = nil
 	m.picker = nil
-	m.suites = nil
+	m.groupTabs = nil
+	m.groupDefault = ""
+	m.groupingsFetched = false
 	m.filter = 0
 	m.search = searchState{}
 	m.sort = columnSort{}
@@ -772,12 +1062,23 @@ func (m *Model) pickProject(id string) tea.Cmd {
 	return m.fetchRunsCmd()
 }
 
-// openDetail starts the drill-down fetch for id.
+// openDetail starts the drill-down fetch for id — and the split view:
+// the detail pane starts empty (the web's select-a-test empty state;
+// the cursor's first park fills it), and the project's grouping
+// vocabulary prefetches so [g]/[G] resolve against the project default,
+// never a hardcoded 'suite'.
 func (m *Model) openDetail(id string) tea.Cmd {
 	m.view = viewRunDetail
-	m.detail = &runDetailState{id: id, filter: 0, sort: columnSort{}}
+	m.detail = &runDetailState{
+		id: id, filter: 0, sort: columnSort{},
+		previewCache: map[string]resultDetailDoc{},
+	}
 	m.loading = true
-	return m.fetchDetailCmd(id)
+	cmds := []tea.Cmd{m.fetchDetailCmd(id)}
+	if !m.groupingsFetched {
+		cmds = append(cmds, m.fetchGroupingsCmd())
+	}
+	return tea.Batch(cmds...)
 }
 
 // closeDetail pops back to the list.
@@ -786,6 +1087,138 @@ func (m *Model) closeDetail() {
 	m.detail = nil
 	m.result = nil
 	m.rebuildTable()
+}
+
+// splitActive reports whether the run detail renders BOTH panes (the
+// <100-cols fallback is one pane at a time — the classic full-screen
+// flow, no side pane).
+func (m *Model) splitActive() bool {
+	return m.view == viewRunDetail && m.detail != nil && m.width >= splitMinCols && !m.detail.listOff
+}
+
+// schedulePreview arms the debounced detail-follow: every cursor move
+// bumps the sequence (dropping earlier ticks); the tick fetches only if
+// the cursor is still parked. The immediate cache hit still waits for
+// the tick — one rhythm, no flicker on fast scrolls.
+func (m *Model) schedulePreview() tea.Cmd {
+	d := m.detail
+	if d == nil {
+		return nil
+	}
+	d.previewSeq++
+	seq := d.previewSeq
+	return tea.Tick(previewDebounce, func(time.Time) tea.Msg {
+		return previewTickMsg{seq: seq}
+	})
+}
+
+// previewDebounce is the follow delay: fast j-j-j scrolling must not
+// fire a fetch per row.
+const previewDebounce = 250 * time.Millisecond
+
+// applyPreviewTick resolves one debounce tick: cache hit loads the side
+// pane instantly, miss issues the fetch (previewMsg lands it).
+func (m *Model) applyPreviewTick(msg previewTickMsg) tea.Cmd {
+	d := m.detail
+	if d == nil || msg.seq != d.previewSeq || !m.splitFollowOn() {
+		return nil
+	}
+	row := m.followRow()
+	if row == nil {
+		return nil
+	}
+	if doc, ok := d.previewCache[row.ID]; ok {
+		m.setSideDoc(row, doc)
+		return nil
+	}
+	m.loading = true
+	return m.fetchPreviewCmd(d.id, *row)
+}
+
+// splitFollowOn reports whether the right pane is visible and should
+// track the cursor (list hidden → nothing to follow).
+func (m *Model) splitFollowOn() bool {
+	return m.splitActive() && !m.detail.listOff
+}
+
+// followRow is the row the detail pane should show: the flat list's
+// selection, or the grouped tree's leaf under the cursor.
+func (m *Model) followRow() *ResultRow {
+	d := m.detail
+	if d == nil {
+		return nil
+	}
+	if d.grouped {
+		if d.tree == nil {
+			return nil
+		}
+		n := d.tree.selectedSuite()
+		if n == nil || n.tn.Type != "result" || n.tn.Result == nil {
+			return nil
+		}
+		return n.tn.Result
+	}
+	return m.selectedResult()
+}
+
+// setSideDoc loads one synthesized document into the right pane.
+func (m *Model) setSideDoc(row *ResultRow, doc resultDetailDoc) {
+	d := m.detail
+	if d == nil || row == nil {
+		return
+	}
+	name := ""
+	if d.run.ID != "" {
+		name = d.run.Name()
+	}
+	d.side = &resultDetailState{runID: d.id, runName: name, row: *row,
+		doc: doc, tree: newStepTree(&doc), loaded: true}
+}
+
+// applyPreviewMsg lands one followed document: always cached (the next
+// park on this row is instant), shown only when the cursor still sits
+// there.
+func (m *Model) applyPreviewMsg(msg previewMsg) {
+	d := m.detail
+	if d == nil || d.id != msg.runID {
+		return
+	}
+	if msg.err == nil {
+		cachePreview(d, msg.rowID, msg.doc)
+	}
+	row := m.followRow()
+	if row == nil || row.ID != msg.rowID || msg.err != nil {
+		return
+	}
+	m.setSideDoc(row, msg.doc)
+	m.loading = false
+}
+
+// cachePreview stores one document in the small FIFO cache (evicts the
+// oldest beyond 32 — a long scroll must not grow unbounded).
+func cachePreview(d *runDetailState, id string, doc resultDetailDoc) {
+	if d.previewCache == nil {
+		d.previewCache = map[string]resultDetailDoc{}
+	}
+	if _, ok := d.previewCache[id]; !ok {
+		d.previewOrder = append(d.previewOrder, id)
+		if len(d.previewOrder) > 32 {
+			delete(d.previewCache, d.previewOrder[0])
+			d.previewOrder = d.previewOrder[1:]
+		}
+	}
+	d.previewCache[id] = doc
+}
+
+// fetchPreviewCmd fetches one followed result's document.
+func (m *Model) fetchPreviewCmd(runID string, row ResultRow) tea.Cmd {
+	f := m.fetch
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		doc, err := f.resultDetail(ctx, runID, row.ID)
+		return previewMsg{runID: runID, rowID: row.ID, doc: doc, err: err}
+	}
 }
 
 // openResultDetail opens the deep result pane for one row.

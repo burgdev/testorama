@@ -263,3 +263,31 @@ func (f *fetcher) resultsTree(ctx context.Context, runID, groupBy, node string) 
 	}
 	return doc.Data, nil
 }
+
+// listGroupings fetches the settings-derived grouping tabs (GET
+// /results/groupings — the same list the web's hierarchy tabs come
+// from). Older servers predate the route: the caller falls back to the
+// canonical vocabulary, so a 404 here is an expected shape, not a
+// failure worth an error pane.
+func (f *fetcher) listGroupings(ctx context.Context) ([]GroupingTab, error) {
+	var doc struct {
+		Data []GroupingTab `json:"data"`
+	}
+	if err := f.cl.Call(ctx, "GET", f.path("/results/groupings", nil), "", nil, &doc, nil); err != nil {
+		return nil, err
+	}
+	return doc.Data, nil
+}
+
+// reportSettings fetches the project's report view settings — the
+// grouped mode's DEFAULT grouping (the web's default tab), never a
+// client-side hardcoded 'suite'.
+func (f *fetcher) reportSettings(ctx context.Context) (ReportSettings, error) {
+	var doc struct {
+		Data ReportSettings `json:"data"`
+	}
+	if err := f.cl.Call(ctx, "GET", f.path("/report/settings", nil), "", nil, &doc, nil); err != nil {
+		return ReportSettings{}, err
+	}
+	return doc.Data, nil
+}

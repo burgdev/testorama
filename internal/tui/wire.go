@@ -286,7 +286,8 @@ type resultDetailDoc struct {
 	} `json:"testCase"`
 }
 
-// --- results tree (GET /testruns/{id}/results/tree — the suites view) ------
+// --- results tree (GET /testruns/{id}/results/tree — the grouped mode)
+// ---------------------------------------------------------------------------
 
 // TreeNode is one child of a tree response: a group node (aggregated
 // counters over its subtree, children fetchable lazily via ?node=<path>)
@@ -311,4 +312,21 @@ type TreeResult struct {
 	Truncated     bool       `json:"truncated"`
 	TotalChildren int        `json:"totalChildren"`
 	Results       int64      `json:"results"`
+}
+
+// GroupingTab is one settings-derived grouping the report/tree surfaces
+// offer (GET /results/groupings: key = the tree API's group_by token,
+// label = the display name — the SAME settings-derived list the web
+// renders its hierarchy tabs from; never a client-side hardcoded array).
+type GroupingTab struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+}
+
+// ReportSettings is the project's report view settings (GET
+// /report/settings) — the TUI reads one field: DefaultGroupBy, the
+// grouping the grouped mode opens with (the web's default tab).
+type ReportSettings struct {
+	ProjectID      string `json:"projectId"`
+	DefaultGroupBy string `json:"defaultGroupBy"`
 }

@@ -74,6 +74,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.detail.total = msg.total
 		}
 		m.rebuildDetailTable()
+		// the side pane starts following the landed selection (2.3)
+		if cmd := m.schedulePreview(); cmd != nil {
+			return m, cmd
+		}
 		return m, nil
 
 	case resultDetailMsg:
@@ -120,12 +124,39 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rebuildCasesTable()
 		return m, nil
 
-	case suitesMsg:
-		if m.view != viewSuites || m.suites == nil {
+	case treeMsg:
+		// one level of the grouped tree landed (the folded :suites flow)
+		if m.view != viewRunDetail || m.detail == nil || m.detail.tree == nil {
 			return m, nil
 		}
 		m.loading = false
-		m.applySuitesMsg(msg)
+		m.applyTreeMsg(msg)
+		return m, nil
+
+	case groupingsMsg:
+		m.applyGroupingsMsg(msg)
+		// a pending grouped entry ([g] before the prefetch landed) can now
+		// resolve its grouping and fetch the root
+		if d := m.detail; d != nil && d.grouped && d.tree != nil && !d.tree.loaded {
+			gb := d.groupBy
+			if gb == "" {
+				gb = firstNonEmpty(m.groupDefault, "suite")
+				d.groupBy = gb
+				d.tree.groupBy = gb
+			}
+			return m, m.fetchTreeCmd(d.id, gb, "")
+		}
+		return m, nil
+
+	case previewTickMsg:
+		if cmd := m.applyPreviewTick(msg); cmd != nil {
+			return m, cmd
+		}
+		return m, nil
+
+	case previewMsg:
+		m.loading = false
+		m.applyPreviewMsg(msg)
 		return m, nil
 
 	case historyMsg:
@@ -292,8 +323,6 @@ func (m *Model) handleNormalKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleCasesKey(k, s)
 	case viewCaseDetail:
 		return m.handleHistoryKey(k, s)
-	case viewSuites:
-		return m.handleSuitesKey(k, s)
 	default: // settings, dashboards
 		if isBack(s) || s == "q" {
 			return m, m.back()
@@ -492,52 +521,264 @@ func (m *Model) handleListKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 }
 
 // handleDetailKey drives the run detail's results table.
+// handleDetailKey drives the run detail — the split view (2.3): keys
+// shared by both panes first (focus, list toggle, grouping), then the
+// FOCUSED pane's own keys (the side detail's steps tree vs the left
+// list/tree). The grouping picker is modal over the left pane.
 func (m *Model) handleDetailKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
+	d := m.detail
+	if d == nil {
+		return m, nil
+	}
+	// the [G] picker: modal — everything else waits
+	if d.picker {
+		return m.handlePickerGroupKey(s)
+	}
+	wide := m.splitCapable()
+	// shared keys (either focus)
 	switch s {
-	case "r":
-		if m.detail != nil {
-			id := m.detail.id
-			m.detail.err = "" // drop the stale error while refetching
-			m.loading = true
-			return m, m.fetchDetailCmd(id)
+	case "tab", "w":
+		if wide {
+			if d.focus == focusList {
+				d.focus = focusDetail
+			} else {
+				d.focus = focusList
+			}
 		}
 		return m, nil
-	case "1", "2", "3", "4", "5":
-		if m.detail != nil {
-			i := int(s[0] - '1')
-			if i < len(resultFilters) {
-				m.detail.filter = i
-				m.rebuildDetailTable()
+	case "e":
+		if wide {
+			d.listOff = !d.listOff
+			if d.listOff {
+				d.focus = focusDetail // keys go where the pane is
+			} else {
+				d.focus = focusList // the pane you just summoned
 			}
+		}
+		return m, nil
+	case "g":
+		return m, m.toggleGrouped()
+	case "G":
+		return m, m.openGroupPicker()
+	case "esc", "q":
+		// one step out at a time: search → grouped → the runs list (the
+		// old :suites screen's esc-too-far bug, structurally gone)
+		if m.search.active != "" {
+			m.clearSearch()
+			return m, nil
+		}
+		if s == "esc" && d.grouped {
+			d.grouped = false
+			return m, nil
+		}
+		m.closeDetail()
+		return m, nil
+	}
+	// the side detail's steps tree takes the keys when focused
+	if wide && d.focus == focusDetail {
+		return m.handleSideKey(s)
+	}
+	// left pane: the flat list or the grouped tree
+	if d.grouped {
+		return m.handleTreeListKey(s)
+	}
+	switch s {
+	case "r":
+		id := d.id
+		d.err = "" // drop the stale error while refetching
+		m.loading = true
+		return m, m.fetchDetailCmd(id)
+	case "1", "2", "3", "4", "5":
+		i := int(s[0] - '1')
+		if i < len(resultFilters) {
+			d.filter = i
+			m.rebuildDetailTable()
 		}
 		return m, nil
 	case "n":
 		m.nextMatch(1)
-		return m, nil
+		return m, m.schedulePreview()
 	case "N":
 		m.nextMatch(-1)
-		return m, nil
+		return m, m.schedulePreview()
 	case "enter":
-		if r := m.selectedResult(); r != nil {
-			return m, m.openResultDetail(*r)
-		}
-		return m, nil
-	case "esc", "q":
-		// q backs out of deeper views (it quits at the runs list)
-		m.closeDetail()
-		return m, nil
+		return m, m.detailActivate()
 	}
 	if isActivate(s) {
+		return m, m.detailActivate()
+	}
+	if resolveMove(s) != moveNone && d.table != nil {
+		d.table.move(resolveMove(s))
+		return m, m.schedulePreview()
+	}
+	return m, nil
+}
+
+// detailActivate is enter on the left pane's selection: wide splits
+// focus the detail (the preview already follows the cursor), narrow
+// keeps the classic full-screen result flow.
+func (m *Model) detailActivate() tea.Cmd {
+	d := m.detail
+	if d == nil {
+		return nil
+	}
+	if !m.splitCapable() {
 		if r := m.selectedResult(); r != nil {
-			return m, m.openResultDetail(*r)
+			return m.openResultDetail(*r)
+		}
+		return nil
+	}
+	d.focus = focusDetail
+	// the user asked for it — load now, not on the next debounce tick
+	if cmd := m.applyPreviewTick(previewTickMsg{seq: d.previewSeq}); cmd != nil {
+		return cmd
+	}
+	return nil
+}
+
+// handleSideKey drives the split's right pane (the followed result's
+// steps tree) — the result-detail key law, minus the keys the split
+// owns (e is the list toggle, so expand-all is E).
+func (m *Model) handleSideKey(s string) (tea.Model, tea.Cmd) {
+	d := m.detail
+	r := d.side
+	switch s {
+	case "o":
+		if r != nil && r.tree != nil {
+			if att := r.tree.selectedAttachment(); att != nil {
+				return m, m.openAttachmentCmd(r.runID, *att)
+			}
+		}
+		return m, nil
+	case "enter", " ":
+		if r == nil || r.tree == nil {
+			return m, nil
+		}
+		if att := r.tree.selectedAttachment(); att != nil {
+			return m, m.openAttachmentCmd(r.runID, *att)
+		}
+		r.tree.toggle()
+		r.ensureVisible(m.sideTreeHeight())
+		return m, nil
+	case "E":
+		if r != nil && r.tree != nil {
+			r.tree.expandAll(true)
+			r.ensureVisible(m.sideTreeHeight())
+		}
+		return m, nil
+	case "c":
+		if r != nil && r.tree != nil {
+			r.tree.expandAll(false)
+			r.ensureVisible(m.sideTreeHeight())
+		}
+		return m, nil
+	case "n":
+		m.jumpStepTree(r, 1)
+		return m, nil
+	case "N":
+		m.jumpStepTree(r, -1)
+		return m, nil
+	}
+	if r != nil && r.tree != nil && resolveMove(s) != moveNone {
+		r.tree.cursor = applyMove(r.tree.cursor, len(r.tree.flat), m.sideTreeHeight(), resolveMove(s))
+		r.ensureVisible(m.sideTreeHeight())
+	}
+	return m, nil
+}
+
+// handleTreeListKey drives the left pane's grouped tree: movement over
+// the flattened rows, enter expands groups (lazily fetching children)
+// or parks the detail on a result leaf.
+func (m *Model) handleTreeListKey(s string) (tea.Model, tea.Cmd) {
+	d := m.detail
+	if d.tree == nil {
+		return m, nil
+	}
+	su := d.tree
+	switch s {
+	case "r":
+		return m, m.refreshTree()
+	case "enter", "l", "right", " ":
+		n := su.selectedSuite()
+		if n == nil {
+			return m, nil
+		}
+		if n.tn.Type == "result" && n.tn.Result != nil {
+			return m, m.detailActivate() // leaf: the detail pane (or narrow full-screen)
+		}
+		if !n.tn.Expandable {
+			return m, nil
+		}
+		if !n.loaded && !n.expanded {
+			m.loading = true
+			return m, m.fetchTreeCmd(d.id, su.groupBy, n.tn.Path)
+		}
+		n.expanded = !n.expanded
+		su.reflatten()
+		su.ensureVisible(m.leftTreeHeight())
+		return m, nil
+	case "n":
+		m.groupedJump(1)
+		return m, m.schedulePreview()
+	case "N":
+		m.groupedJump(-1)
+		return m, m.schedulePreview()
+	}
+	if resolveMove(s) != moveNone {
+		su.cursor = applyMove(su.cursor, len(su.flat), m.leftTreeHeight(), resolveMove(s))
+		su.ensureVisible(m.leftTreeHeight())
+		return m, m.schedulePreview()
+	}
+	return m, nil
+}
+
+// handlePickerGroupKey drives the [G] grouping picker (modal).
+func (m *Model) handlePickerGroupKey(s string) (tea.Model, tea.Cmd) {
+	d := m.detail
+	switch s {
+	case "esc", "q":
+		d.picker = false
+		return m, nil
+	case "enter", " ", "l", "right":
+		d.picker = false
+		if d.pickerCur >= 0 && d.pickerCur < len(d.pickerTabs) {
+			return m, m.setGrouping(d.pickerTabs[d.pickerCur].Key)
 		}
 		return m, nil
 	}
-	if m.detail != nil && resolveMove(s) != moveNone {
-		m.detail.table.move(resolveMove(s))
-		return m, nil
+	if mv := resolveMove(s); mv != moveNone && len(d.pickerTabs) > 0 {
+		d.pickerCur = applyMove(d.pickerCur, len(d.pickerTabs), 6, mv)
 	}
 	return m, nil
+}
+
+// openGroupPicker is [G]: the settings-derived tab list (cached from
+// the open-detail prefetch; the canonical vocabulary on older servers),
+// cursor on the active grouping.
+func (m *Model) openGroupPicker() tea.Cmd {
+	d := m.detail
+	if d == nil {
+		return nil
+	}
+	tabs := m.groupTabs
+	if len(tabs) == 0 {
+		tabs = canonicalGroupings
+	}
+	cur := firstNonEmpty(d.groupBy, m.groupDefault)
+	at := 0
+	for i, t := range tabs {
+		if t.Key == cur {
+			at = i
+			break
+		}
+	}
+	d.picker = true
+	d.pickerTabs = tabs
+	d.pickerCur = at
+	if !m.groupingsFetched {
+		return m.fetchGroupingsCmd()
+	}
+	return nil
 }
 
 // handleResultKey drives the result detail's steps tree.
@@ -600,27 +841,34 @@ func (m *Model) handleResultKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 // treeJump moves the tree cursor to the next/prev row matching the
 // active search (or any row when no search is active).
 func (m *Model) treeJump(dir int) {
-	r := m.result
+	m.jumpStepTree(m.result, dir)
+}
+
+// jumpStepTree moves one steps-tree's cursor to the next/prev row
+// matching the active search (any row when none) — shared by the
+// full-screen result pane and the split's side pane.
+func (m *Model) jumpStepTree(r *resultDetailState, dir int) {
 	if r == nil || r.tree == nil || len(r.tree.flat) == 0 {
 		return
 	}
+	t := r.tree
 	match := func(n *treeNode) bool {
 		if m.search.active == "" {
 			return true
 		}
 		return searchMatch(m.search.active, n.label) || searchMatch(m.search.active, n.status)
 	}
-	i := r.tree.cursor
-	for step := 0; step < len(r.tree.flat); step++ {
+	i := t.cursor
+	for step := 0; step < len(t.flat); step++ {
 		i += dir
 		if i < 0 {
-			i = len(r.tree.flat) - 1
+			i = len(t.flat) - 1
 		}
-		if i >= len(r.tree.flat) {
+		if i >= len(t.flat) {
 			i = 0
 		}
-		if match(r.tree.flat[i]) {
-			r.tree.cursor = i
+		if match(t.flat[i]) {
+			t.cursor = i
 			r.ensureVisible(m.resultPaneHeight())
 			return
 		}
@@ -696,78 +944,22 @@ func (m *Model) handleHistoryKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleSuitesKey drives the suites tree: movement over the flattened
-// rows, enter expands groups (lazily fetching children) or opens result
-// leaves.
-func (m *Model) handleSuitesKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
-	su := m.suites
-	switch s {
-	case "esc", "q":
-		// q backs out of deeper views (it quits at the runs list)
-		m.suites = nil
-		m.view = viewRuns
-		m.rebuildTable()
-		return m, nil
-	case "r":
-		if su != nil {
-			return m, m.fetchSuitesCmd(su.runID, su.groupBy, "")
-		}
-		return m, nil
-	case "enter", "l", "right", " ":
-		if su == nil {
-			return m, nil
-		}
-		n := su.selectedSuite()
-		if n == nil {
-			return m, nil
-		}
-		if n.tn.Type == "result" && n.tn.Result != nil {
-			row := *n.tn.Result
-			m.view = viewResultDetail
-			m.result = &resultDetailState{runID: su.runID, runName: su.runName, row: row}
-			m.loading = true
-			return m, m.fetchResultDetailCmd(su.runID, row)
-		}
-		// group: toggle (fetch children lazily on first expand)
-		if !n.tn.Expandable {
-			return m, nil
-		}
-		if !n.loaded && !n.expanded {
-			m.loading = true
-			return m, m.fetchSuitesCmd(su.runID, su.groupBy, n.tn.Path)
-		}
-		n.expanded = !n.expanded
-		su.reflatten()
-		su.ensureVisible(m.resultPaneHeight())
-		return m, nil
-	case "n":
-		m.suitesJump(1)
-		return m, nil
-	case "N":
-		m.suitesJump(-1)
-		return m, nil
-	}
-	if su != nil && resolveMove(s) != moveNone {
-		su.cursor = applyMove(su.cursor, len(su.flat), m.resultPaneHeight(), resolveMove(s))
-		su.ensureVisible(m.resultPaneHeight())
-	}
-	return m, nil
-}
-
-// suitesJump moves the suites cursor to the next/prev row matching the
-// active search (any row when no search is active).
-func (m *Model) suitesJump(dir int) {
-	su := m.suites
-	if su == nil || len(su.flat) == 0 {
+// groupedJump moves the grouped tree's cursor to the next/prev row matching
+// the active search (any row when no search is active) — the folded
+// :suites jump, now over the run detail's left pane.
+func (m *Model) groupedJump(dir int) {
+	d := m.detail
+	if d == nil || d.tree == nil || len(d.tree.flat) == 0 {
 		return
 	}
+	su := d.tree
 	match := func(n *suiteNode) bool {
 		if m.search.active == "" {
 			return true
 		}
 		name := n.tn.Name
 		if n.tn.Result != nil {
-			name = n.tn.Result.FullName
+			name = resultName(*n.tn.Result)
 		}
 		return searchMatch(m.search.active, name)
 	}
@@ -782,7 +974,7 @@ func (m *Model) suitesJump(dir int) {
 		}
 		if match(su.flat[i]) {
 			su.cursor = i
-			su.ensureVisible(m.resultPaneHeight())
+			su.ensureVisible(m.leftTreeHeight())
 			return
 		}
 	}
@@ -833,8 +1025,19 @@ func (m *Model) wheel(n int) (tea.Model, tea.Cmd) {
 		m.result.ensureVisible(m.resultPaneHeight())
 		return m, nil
 	}
+	// the split's focused pane (2.3): the side tree scrolls itself
+	if m.view == viewRunDetail && m.detail != nil && m.splitCapable() &&
+		m.detail.focus == focusDetail && m.detail.side != nil && m.detail.side.tree != nil {
+		r := m.detail.side
+		r.tree.cursor = applyMove(r.tree.cursor, len(r.tree.flat), m.sideTreeHeight(), wheelMove(n))
+		r.ensureVisible(m.sideTreeHeight())
+		return m, nil
+	}
 	if t := m.activeTable(); t != nil {
 		t.move(wheelMove(n))
+		if m.view == viewRunDetail {
+			return m, m.schedulePreview()
+		}
 	}
 	return m, nil
 }
@@ -896,8 +1099,10 @@ func (m *Model) click(x, y int) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	// table rows: select; re-click activates
-	if m.geom.tableTop >= 0 && y > m.geom.tableTop {
+	// table rows: select; re-click activates (the run detail's table is
+	// hidden while the grouped tree shows — clicks route to the tree)
+	if m.geom.tableTop >= 0 && y > m.geom.tableTop &&
+		!(m.view == viewRunDetail && m.detail != nil && (m.detail.grouped || m.detail.picker)) {
 		t := m.activeTable()
 		if t == nil || t.len() == 0 {
 			return m, nil
@@ -908,8 +1113,36 @@ func (m *Model) click(x, y int) (tea.Model, tea.Cmd) {
 		}
 		was := t.cursor
 		t.setCursor(idx)
+		if m.view == viewRunDetail {
+			// the split pane follows the click (2.3)
+			if cmd := m.schedulePreview(); cmd != nil {
+				return m, cmd
+			}
+		}
 		if was == idx {
 			return m, m.activate()
+		}
+		return m, nil
+	}
+	// side-pane steps tree (the split's right pane): select; re-click
+	// toggles/opens — same law as the full-screen result view
+	if m.view == viewRunDetail && m.splitCapable() && m.detail != nil &&
+		m.detail.side != nil && m.detail.side.tree != nil &&
+		x >= m.splitLeftInner()+4+1 && y >= m.geom.paneTop && m.geom.paneTop >= 0 {
+		r := m.detail.side
+		idx := y - m.geom.paneTop + r.scroll
+		flat := r.tree.flat
+		if idx < 0 || idx >= len(flat) {
+			return m, nil
+		}
+		was := r.tree.cursor
+		r.tree.cursor = idx
+		if was == idx {
+			if att := r.tree.selectedAttachment(); att != nil {
+				return m, m.openAttachmentCmd(r.runID, *att)
+			}
+			r.tree.toggle()
+			r.ensureVisible(m.sideTreeHeight())
 		}
 		return m, nil
 	}
@@ -944,9 +1177,7 @@ func (m *Model) activate() tea.Cmd {
 			return m.openDetail(r.ID)
 		}
 	case viewRunDetail:
-		if r := m.selectedResult(); r != nil {
-			return m.openResultDetail(*r)
-		}
+		return m.detailActivate()
 	case viewCases:
 		if c := m.selectedCase(); c != nil {
 			return m.openCaseDetail(*c)
@@ -1182,7 +1413,13 @@ func (m *Model) rebuildDetailTable() {
 	if m.detail == nil {
 		return
 	}
+	// split-aware geometry: the left pane's width when both panes show
 	w := m.tableWidth()
+	h := m.detailTableHeight()
+	if m.splitCapable() && !m.detail.listOff {
+		w = m.splitLeftInner() - 2 // -2: the table's ❯ gutter (tableWidth's law)
+		h = m.detailPaneH(len(m.detailHeadLines())) - 2
+	}
 	nameW := maxInt(w-(2+8+8), 12)
 	cols := []tcol{
 		{title: "st", width: 2, key: "status"},
@@ -1191,17 +1428,18 @@ func (m *Model) rebuildDetailTable() {
 		{title: m.detailSortMarker("dur", "dur"), width: 8, key: "dur"},
 	}
 	if m.detail.table == nil {
-		m.detail.table = newTTable(cols, m.detailTableHeight())
+		m.detail.table = newTTable(cols, h)
 	} else {
 		m.detail.table.cols = cols
-		m.detail.table.height = m.detailTableHeight()
+		m.detail.table.height = h
 	}
 	rows := make([][]string, 0)
 	for _, f := range m.filteredResults() {
 		rows = append(rows, []string{
 			statusSymbolStyled(m, f.Status) + " ",
 			m.theme.Status(cell(f.Status, 8)),
-			cell(resultName(f), nameW),
+			// Name in the row (2.4) — the full path lives in the detail
+			cell(resultListName(f), nameW),
 			cell(fmtDur(f.Duration), 8),
 		})
 	}
@@ -1323,6 +1561,16 @@ func resultName(r ResultRow) string {
 		return r.FullName
 	}
 	return r.Name
+}
+
+// resultListName is the LIST/tree label (2.4): Name first — the row is
+// scannable (the suite/package context is the row's position); the full
+// path stays in the detail pane's header.
+func resultListName(r ResultRow) string {
+	if r.Name != "" {
+		return r.Name
+	}
+	return r.FullName
 }
 
 // cell renders one table cell: value padded to width-1 plus one trailing

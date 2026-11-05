@@ -48,7 +48,8 @@ func TestViewListShowsVerdictsAndSplit(t *testing.T) {
 
 func TestViewDetailShowsFacts(t *testing.T) {
 	m := loadedModel(t)
-	m = update(m, key("enter")) // row 0: nightly, failed
+	m = update(m, tea.WindowSizeMsg{Width: 90, Height: 30}) // the single-pane facts layout
+	m = update(m, key("enter"))                             // row 0: nightly, failed
 	d := RunDetail{}
 	d.ID = "l1"
 	d.Title = "nightly"
@@ -86,6 +87,7 @@ func TestViewDetailShowsFacts(t *testing.T) {
 
 func TestViewResultDetailTree(t *testing.T) {
 	m := loadedModel(t)
+	m = update(m, tea.WindowSizeMsg{Width: 90, Height: 30}) // the full-screen result view
 	m = update(m, key("enter"))
 	m = update(m, detailMsg{id: "l1", run: RunDetail{RunRow: RunRow{ID: "l1", Title: "nightly", Verdict: "failed"}},
 		results: []ResultRow{{ID: "r1", FullName: "acme.Login", Status: "failed", Duration: 1200, Message: "boom\nsecond"}}})
