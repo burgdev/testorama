@@ -1,0 +1,92 @@
+# Serverless deploy: testorama-srv (headless, Postgres-only, fast-start)
+
+## Why
+
+The user: "spec the serverless version. I think we can drop sqlite there
+as well (so no ui and web ui). maybe a testorama-srv. Anything else we
+could drop? Needs to be optimized for fast startup." Target platforms:
+Scaleway Serverless Containers (stateless, PORT=8080 injected, ~80
+concurrent requests/instance, scale-to-zero, ephemeral FS) and
+equivalents (Cloud Run, Container Apps).
+
+## The binary: testorama-srv
+
+Same codebase, one build flavor (`just build srv` →
+`cmd/testorama-srv`, build tag `srv`). DROPPED in this flavor:
+
+1. **The embedded web UI** — no dist embed (nil distFS); `/` answers a
+   JSON notice + redirect to `ui.external_url` when set (the hosted SPA
+   rides security-gates SG-2's cross-site bearer mode).
+2. **SQLite** — the modernc driver excluded (PG-only; serverless has
+   ephemeral FS — a file DB is wrong there anyway). Boot REFUSES a
+   sqlite:// DSN in this flavor with a clear error.
+3. **The TUI** — bubbletea/lipgloss and the whole terminal client:
+   never needed server-side, a large binary chunk.
+4. **The CLI surface** — upload/import/login subcommands dropped; the
+   srv binary serves (API + SSE + tus + MCP + jobs). The full `testo`
+   binary remains the CLI.
+
+Keep: everything server-side — the API, report synthesis, SSE, tus,
+MCP, notifications, the ops jobs (leader-gated, below).
+
+## Fast startup (the optimization law for this flavor)
+
+- Target: **< 500 ms cold start to readyz** (measured; a startup test
+  asserts the budget from a cold binary against a live PG).
+- `-ldflags "-s -w"` + the drops above → target binary ≤ 20 MB.
+- **Migrations OFF by default** (`--no-migrate` implied): a one-off
+  deploy step (or the advisory-lock leader runs them once) — boot never
+  waits on DDL.
+- **Lazy heavy init**: DB pool + S3 client created on first use;
+  healthz answers before them; readyz flips when the first probe
+  succeeds (PG round-trip).
+- Static distroless/scratch image, single COPY, no shell.
+- Env-only config (no TOML file read on the cold path).
+
+## Serverless-correctness (the real work — shared with plain HA)
+
+1. **Cross-instance SSE**: the live hub subscribes via Postgres
+   LISTEN/NOTIFY bridged from the existing outbox — ingest on instance
+   A fans out to SSE clients on instance B. Single-instance deployments
+   keep the in-process path (fast-path when only one listener).
+2. **Jobs = a one-shot mode, not in-process (user round: "Should we
+   use a serverless job for the jobs?")**: scale-to-zero means no
+   resident leader — `serve` mode in this flavor DISABLES the
+   in-process scheduler entirely (a pure request container). The same
+   binary gains `testorama-srv jobs`: one full pass (migrations first,
+   then gc + quota + audit-prune) → exit 0 — driven by ANY platform
+   scheduler (Scaleway Serverless Jobs schedule, Cloud Scheduler →
+   Run Job, k8s CronJob, plain cron). The advisory lock REMAINS as an
+   overlap guard (cron firing mid-pass). The self-host full binary
+   keeps the in-process scheduler unchanged.
+3. **State audit**: live-run state and tus chunk state verified
+   DB-backed (no in-memory ownership that a second instance can't
+   see); anything found in-memory moves to the DB.
+4. **SSE heartbeats** (platform request timeouts) + docs: min=1
+   instance for prod latency-sensitive deploys; min=0 for dev.
+
+## Deploy recipe (docs/how-to/serverless.md)
+
+Scaleway Serverless Containers (canonical example) + Cloud Run parity:
+managed PG + S3-compatible object storage, PORT env, healthz/readyz
+probes, concurrency ≈ default, the srv image. The SPA deploys to static
+hosting pointing at the container URL (cross-site bearer mode).
+
+## Tasks
+
+- [ ] 1. The srv build flavor: cmd/testorama-srv + tags (no UI embed,
+      no sqlite driver, no TUI, no CLI surface); binary ≤ 20 MB
+- [ ] 2. ui.external_url redirect + the JSON notice; env-only config
+- [ ] 3. LISTEN/NOTIFY SSE bridge from the outbox (fast-path single listener)
+- [x] 4. RULING: jobs = one-shot mode (serve disables the in-process scheduler; testorama-srv jobs runs one pass for any platform scheduler; advisory lock = overlap guard) — implementation task below
+- [ ] 4b. Implement the jobs one-shot mode + serve-mode scheduler-off + the lock guard
+- [ ] 5. Live-run/tus state audit → DB-backed where in-memory
+- [ ] 6. SSE heartbeats; startup-budget test (< 500 ms to readyz)
+- [ ] 7. Dockerfile.srv (distroless static) + docs/how-to/serverless.md
+      + zensical nav
+- [ ] 8. Review (sonnet-5.5), fix round, commit, archive
+
+## Sequencing
+
+After add-security-gates SG-2 (the cross-site bearer mode this rides);
+items 3-5 are standalone HA wins and may land earlier opportunistically.
