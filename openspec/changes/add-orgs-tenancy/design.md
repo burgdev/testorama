@@ -57,6 +57,16 @@
    else). Today's separate virtual_projects table (name UNIQUE
    globally) already allows real-vs-virtual slug collisions — this
    fixes that. Cross-org virtual projects stay forbidden (B3).
+6b. **Slug SCOPE (user-ruled): ONLY orgs, spaces, projects carry
+   slugs — NOTHING ELSE.** Users, groups, defects, dashboards, runs,
+   results, cases, filters, PATs… are ID-ONLY in URLs and APIs (usr_,
+   grp_, dfc_, dsh_, run_, res_…); they get NO slug columns at all
+   (login/email are identity columns, not slugs — never URL-facing).
+   Soft forwarding applies to exactly the three slug-bearing entities:
+   project + space renames → slug_history last-resort 301 to the id
+   URL; org renames change the HOST → the root-plane host redirect
+   table (301). Current owner of a name always wins; aliases yield
+   and prune; no permanent reservation anywhere.
 7. **FK law**: org_id NOT NULL + FK everywhere, always stamped by the
    middleware; query functions take orgID as a required argument.
 7. **Blob ledger**: keys `{org}/blobs/{hash}`, ledger (org_id, hash);
