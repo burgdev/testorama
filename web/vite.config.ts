@@ -2,6 +2,16 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+// Build provenance (the badge): the gitignored .buildstamp.json is
+// written by scripts/gen-web-buildinfo.sh (just web build); the define
+// bakes it into the bundle. Absent → the tracked buildInfo.ts defaults
+// render 'dev' — no dirty tree, no merge conflicts.
+import { readFileSync } from 'node:fs'
+let buildStamp: { sha?: string; ts?: string } = {}
+try {
+  buildStamp = JSON.parse(readFileSync(new URL('./.buildstamp.json', import.meta.url), 'utf8'))
+} catch { /* no stamp → dev defaults */ }
+
 const apiTarget = process.env.TOR_API_TARGET ?? 'http://127.0.0.1:8080'
 
 /** style-route SHELLS that resolve to OUR SPA (report-styles.ts): when
@@ -18,6 +28,10 @@ const SPA_SHELL_STYLES = /\/report\/(testorama|compare-awesome-testorama)\/?($|\
 // spawned by `just web-dev` (DEMO_PORT default 8080; TOR_API_TARGET for a
 // server started another way).
 export default defineConfig({
+  define: {
+    __BUILD_SHA__: JSON.stringify(buildStamp.sha ?? 'dev'),
+    __BUILD_TS__: JSON.stringify(buildStamp.ts ?? ''),
+  },
   plugins: [vue()],
   resolve: {
     alias: {

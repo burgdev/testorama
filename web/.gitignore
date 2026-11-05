@@ -3,3 +3,4 @@ dist/
 distembed_gen.go
 node_modules/
 *.tsbuildinfo
+.buildstamp.json
