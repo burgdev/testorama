@@ -32,4 +32,4 @@
       `healed` flag raced under concurrent fetches (atomic CAS now);
       tarFetcher's shared staged file got an Open→Close lock (the
       pool never overlaps staged archives — local file, no latency).
-- [ ] 1.4 Review (sonnet-5.5), fix round, commit, demo rebuild, archive
+- [x] 1.4 Review (claude-sonnet-5-5) inline → all findings closed → commit → demo (no UI change, binary rebuilt) → archived

@@ -159,10 +159,19 @@ state imported/deduped counts.
 
 `POST /api/v1/projects/{p}/remote-import` SHALL accept an import with no run named and resolve the testrun identity server-side in tier order: an explicit body `ref` (resolve-or-create, the batch-lane ref semantics), else the report's executor context (`buildName`+`buildOrder` → `job#buildOrder`, probed from the classified source before the stream so a late-batch executor cannot be missed), else a server-assigned ref `UP-<8hex>` = hex(sha256(normalized-url))[:8]. The `UP-` prefix SHALL mark server-assigned provenance as a convention, not a reserved namespace.
 
+The enqueue's project gate SHALL carry the same auto-create awareness the batch-upload lane has (resolve-or-create provisioning): with auto-create on, an enqueue for a not-yet-seen project name SHALL answer `202` and the job's first ingest batch SHALL provision the project row; with auto-create off, it SHALL answer `404 project-not-found` with guidance naming the explicit-create door. The project-scoped STATUS route SHALL ride the same gate so a poll in the window between enqueue and first batch answers the job rather than a project 404. The run-scoped enqueue keeps the plain existence gate (an import targets an existing run).
+
 #### Scenario: Explicit ref resolve-or-create
 
 - **WHEN** the body carries `ref` on a project-scoped import and no run with that external_ref exists in the project
 - **THEN** the first ingest batch creates the run under exactly that ref and the import lands there
+
+#### Scenario: URL import into a NEW project (the auto-create seam)
+
+- **WHEN** auto-create is on and a project-scoped import is enqueued for a project that does not exist yet
+- **THEN** the enqueue answers `202`, the first ingest batch provisions the project row, and the import lands there — exactly like a `--results-dir` upload to the same name
+- **WHEN** auto-create is off and the project was not created explicitly
+- **THEN** the enqueue answers `404 project-not-found` with guidance pointing at `POST /api/v1/projects` or the auto-create flag, and no job state is minted
 
 #### Scenario: Executor-derived identity wins over assignment
 
@@ -211,7 +220,6 @@ The assigned-ref hash input SHALL normalize the URL: scheme and host lowercased,
 - **WHEN** the server job stays `running` past `--job-timeout`
 - **THEN** the CLI exits naming the job id and the status route to re-check, stating that the server job continues — never implying the import died
 
-
 ### Requirement: Ref salting opt-in
 
 The server SHALL support a boot-time imports.ref_salt_url (default false) and a per-project override: when active, tier-2 (executor-derived) refs are salted as <job>#<order>@<8hex> (the normalized-URL sha256 prefix - the same hash tier 3 mints). Explicit refs and UP- assignments SHALL NOT be salted. Same-URL imports converge under the salt; distinct artifact URLs split branch collisions.
@@ -230,3 +238,4 @@ A remote-import job that fails after at least one batch landed SHALL finalize it
 #### Scenario: mid-stream failure finalizes with honest counts
 - WHEN a job fails after N batches landed
 - THEN the run is finished with those counts and a healed re-import converges to completeness
+

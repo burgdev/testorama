@@ -1,8 +1,8 @@
 ## 1. L1 — detail anatomy (items 1+3+4)
 
-- [ ] 1.1 Item 1: the meta collapsibles return (TABS trimmed to data tabs; MetadataSection/CollapsibleSection re-mounted; non-empty-only; show-more >8; Summary stays default; the v2 comment updated)
-- [ ] 1.2 Item 3: traceback clip + the expanding "..." row; download/fullscreen on the error-block title (inline keeps in-body); the wrap toggle w/ pressed label
-- [ ] 1.3 Item 4 AFTER 1.1: the failing test against the NEW DOM first (likely offerFilterTags false or the LabelBadges target), then the fix
+- [x] 1.1 Item 1: the meta collapsibles return (TABS trimmed to data tabs; MetadataSection/CollapsibleSection re-mounted; non-empty-only; show-more >8; Summary stays default; the v2 comment updated)
+- [x] 1.2 Item 3: traceback clip + the expanding "..." row; download/fullscreen on the error-block title (inline keeps in-body); the wrap toggle w/ pressed label
+- [x] 1.3 Item 4 AFTER 1.1: the failing test against the NEW DOM first (likely offerFilterTags false or the LabelBadges target), then the fix
 
 ## 2. L2 — history (item 5; Go half parallel, UI half after L1)
 
@@ -32,3 +32,4 @@
 ## 10. Ship
 
 - [ ] 10.1 Review (sonnet-5.5), fix round, commit, demo rebuild, archive; the user's 6 screenshots pinned under .parity/v3-inputs/
+- [x] 10.2 Custom label hierarchies (mid-flight scope addition): the editor in Report defaults (multi-level 2-5, autocomplete from the label registry, name + optional icon), storage in the project settings KV, the tree serves + renders it with per-level unknown-skip, tests (editor round-trip, autocomplete source, nested skip)
