@@ -31,3 +31,5 @@ Consulted when opening new lanes; items leave this file when a change adopts the
 
 - [ ] TRACKER LEAK (root cause of the 20m full-suite timeouts): initTracker starts 2 loops on context.Background() (server.go:377) that retry against every closed test DB for the whole run (291k-1M WARN lines) — needs a lifecycle-bound context; flagged by integration-hardening lane
 - [ ] Existence oracle: POST /requirements/sources/{id}/hide classifies before ownership-check (400-vs-404) — flagged by the foreign-id matrix
+
+- [ ] TestReportStyleSPAsShellCSP fails at clean-HEAD archives back to at least 2c8e89c (style shell CSP = "" in tests) — BUT the live demo (HEAD binary) serves the full CSP incl. script-src 'self' on the same path. Equality-contract test (style == app shell). Environment-vs-ancient-break undetermined: bisect data + repro dirs in /tmp/bisect-*; needs a lane with server-history context.
