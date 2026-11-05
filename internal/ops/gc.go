@@ -1,31 +1,52 @@
 // GC + retention ladder purge (spec 03, authoritative; single maintenance
 // job under the registry's DB lease, spec 09). Phases:
 //
-//	A. ladder purge, per project, outermost layer first:
-//	   1. attachments (rules first-match → large-size → floor); expired
-//	      refs tombstone (deleted_at) — metadata stays, blob dies with its
-//	      last live referrer (max retention over referrers);
-//	   2. raw (status-aware: passed/skipped at raw.passed, failures at
-//	      raw.failed); per-result tombstones, raw objects deleted once every
-//	      result in a file is pruned (no-result files — quarantine/context —
-//	      purge at raw.failed);
-//	   3. result rows at raw TTL + grace (hard delete; testRun counters stay);
-//	   4. testRun rows at testRun TTL (cascade hard-deletes the tombstones —
-//	      the tombstone → hard-delete phase). Aggregates live forever.
-//	B. mark-and-sweep blob GC: mark the referenced-hash set from live ref
-//	   rows, list blobs/, and delete unreferenced blobs older than the
-//	   grace window — with a per-blob reference RE-CHECK immediately before
-//	   each delete (put-if-absent re-write semantics close the concurrent
-//	   upload race by construction; the re-check covers the residue).
+//  0. guard projection (add-storage-analytics-retention A6): before any
+//     mutation, project the TTL run deletions; the org keep-floor of 2
+//     runs is exempted by construction, and a sweep projected to delete
+//     >50% of the org's runs refuses without the dry-run confirm token.
+//     A. ladder purge, per project, outermost layer first (shared with the
+//     quota job — the sweep runs BEFORE quota evaluation, A5; see
+//     runRetentionPurge):
+//  1. attachments (rules first-match → large-size → floor); expired
+//     refs tombstone (deleted_at) — metadata stays, blob dies with its
+//     last live referrer (max retention over referrers);
+//  2. raw (status-aware: passed/skipped at raw.passed, failures at
+//     raw.failed); per-result tombstones, raw objects deleted once every
+//     result in a file is pruned (no-result files — quarantine/context —
+//     purge at raw.failed);
+//  3. result rows at raw TTL + grace (hard delete; testRun counters stay);
+//  4. testRun rows at testRun TTL (cascade hard-deletes the tombstones —
+//     the tombstone → hard-delete phase). Aggregates live forever.
+//     B. mark-and-sweep blob GC: mark the referenced-hash set from live ref
+//     rows, list blobs/, and delete unreferenced blobs older than the
+//     grace window — with a per-blob reference RE-CHECK immediately before
+//     each delete (put-if-absent re-write semantics close the concurrent
+//     upload race by construction; the re-check covers the residue).
 //
-// Dry-run mode computes and reports every phase without mutating.
+// PIN RUNG (add-storage-analytics-retention): every TTL phase exempts
+// pinned runs (testruns.pinned) — a pin keeps the run's data from the
+// ladder sweep and from quota enforcement, never changes visibility
+// (hidden stays hidden — pin ≠ un-hide), never resurrects tombstoned
+// layers, and pinned bytes keep counting toward quota (A5). The
+// DELETE-intent lane (hidden+purge, add-deletion-hiding) stays pin-blind
+// by design: an explicit, irreversible user delete with its own grace
+// window is not a ladder sweep, and pinning cannot cancel it.
+//
+// Dry-run mode computes and reports every phase without mutating — the
+// SAME code path, non-mutating (A6): the confirm token a >50% projection
+// returns in dry-run is the one the enforcing run demands.
 package ops
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
@@ -42,6 +63,9 @@ type GCOptions struct {
 	GraceDays int
 	// MaxDeletesPerSec rate-limits storage deletes (default 100; 0 = unlimited).
 	MaxDeletesPerSec int
+	// Confirm carries the dry-run confirm token past the >50% mass-
+	// deletion guard (A6). Empty = refuse when the guard trips.
+	Confirm string
 	// Metrics optionally wires testorama_gc_deleted_blobs_total.
 	Metrics *obs.Metrics
 	// Now is the clock (tests inject; default time.Now).
@@ -49,6 +73,17 @@ type GCOptions struct {
 	// Log is the logger (default slog.Default).
 	Log *slog.Logger
 }
+
+// ErrSweepConfirmRequired is the >50% mass-deletion guard refusal (A6):
+// the sweep projected to delete more than half the org's runs and
+// opts.Confirm did not carry the token the dry-run reported. The summary
+// returned alongside carries the token for the retry.
+var ErrSweepConfirmRequired = errors.New("gc: mass-deletion guard: projected sweep deletes over 50% of the org's runs; re-run with the dry-run confirm token")
+
+// OrgKeepFloor is the org keep-floor (A6): the TTL sweep never takes the
+// org below this many runs — the newest runs are exempt by construction,
+// so even a degenerate one-day ladder leaves a minimum viable history.
+const OrgKeepFloor = 2
 
 // GCSummary is the run report (audit row, job.finished payload, CLI print).
 type GCSummary struct {
@@ -64,12 +99,20 @@ type GCSummary struct {
 	BlobsOrphanDeleted    int64 `json:"blobs_orphan_deleted"`
 	BytesFreed            int64 `json:"bytes_freed"`
 	Errors                int64 `json:"errors"`
+	// Mass-deletion guard state (A6): the projection (TTL run deletions
+	// after pin + keep-floor exemptions) vs the org total, and the token
+	// the enforcing run must carry when the >50% guard trips.
+	RunsTotal     int64  `json:"runs_total"`
+	RunsProjected int64  `json:"runs_projected"`
+	MassDeletion  bool   `json:"mass_deletion"`           // projected > 50% of the org's runs
+	ConfirmToken  string `json:"confirm_token,omitempty"` // present when MassDeletion
 }
 
 // DefaultGCGraceDays is the spec-03 sweep grace default.
 const DefaultGCGraceDays = 7
 
-// RunGC executes the retention ladder purge + mark-and-sweep blob GC.
+// RunGC executes the guard projection, the retention ladder purge (phase
+// A, shared with the quota job) and the mark-and-sweep blob GC.
 func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionView, opts GCOptions) (*GCSummary, error) {
 	if opts.GraceDays <= 0 {
 		opts.GraceDays = DefaultGCGraceDays
@@ -88,32 +131,114 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 	}
 	s := &GCSummary{DryRun: opts.DryRun}
 
+	// Phase 0 — the mass-deletion guard (A6): project the TTL run
+	// deletions BEFORE anything mutates. The projection mirrors the TTL
+	// branch of purgeTestRunRows exactly (same pin + keep-floor exemptions),
+	// so the confirm token binds the very set the enforcing run deletes;
+	// drift between projection and execution means a changed world, and a
+	// changed world must re-run the dry-run.
 	projects, err := listProjects(ctx, d)
 	if err != nil {
 		return nil, err
 	}
+	if err := guardSweep(ctx, d, view, projects, opts, s); err != nil {
+		return s, err
+	}
+	if err := runRetentionPurge(ctx, d, store, view, projects, opts, s); err != nil {
+		return s, err
+	}
+	if err := sweepBlobs(ctx, d, store, opts, s); err != nil {
+		return s, err
+	}
+	return s, nil
+}
+
+// runRetentionPurge is phase A of the sweep — the ladder walk, per
+// project, outermost layer first. Shared verbatim with the quota job
+// (A5: the retention sweep runs BEFORE quota evaluation — one deletion
+// policy, ordered triggers; the quota job calls this first, then
+// reconciles + enforces against post-sweep usage).
+func runRetentionPurge(ctx context.Context, d *db.DB, store storage.Storage, view RetentionView,
+	projects []string, opts GCOptions, s *GCSummary) error {
 	for _, p := range projects {
 		ladder := view.LadderFor(p)
 		if err := purgeAttachments(ctx, d, p, ladder, view.RulesFor(p), opts, s); err != nil {
-			return nil, err
+			return err
 		}
 		if err := purgeRaw(ctx, d, store, p, ladder, opts, s); err != nil {
-			return nil, err
+			return err
 		}
 		if err := purgeResultRows(ctx, d, p, ladder, opts, s); err != nil {
-			return nil, err
+			return err
 		}
 		if err := purgeTestRunRows(ctx, d, p, ladder, opts, s); err != nil {
-			return nil, err
+			return err
 		}
 		if err := purgeCases(ctx, d, p, opts, s); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	if err := sweepBlobs(ctx, d, store, opts, s); err != nil {
-		return nil, err
+	return nil
+}
+
+// guardSweep evaluates the mass-deletion guards (A6) against the TTL
+// run-deletion projection. The org keep-floor of 2 runs is NOT a refusal:
+// it is baked into the projection's WHERE (the newest OrgKeepFloor runs
+// are exempt), so a sweep can never take the org below the floor. The
+// >50% guard IS a refusal: dry-run reports the token, an enforcing run
+// must echo it in opts.Confirm. DELETE-intent runs (hidden+purge) are
+// excluded from the projection by design — an explicit user delete with
+// its own grace window is not a sweep decision to confirm.
+func guardSweep(ctx context.Context, d *db.DB, view RetentionView, projects []string, opts GCOptions, s *GCSummary) error {
+	var total int64
+	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM testruns`).Scan(&total); err != nil {
+		return fmt.Errorf("gc: guard org total: %w", err)
 	}
-	return s, nil
+	s.RunsTotal = total
+	var ids []string
+	for _, p := range projects {
+		cutoff := daysBefore(opts.Now().UnixMilli(), view.LadderFor(p).TestRunDays)
+		rows, err := d.Read.QueryContext(ctx, d.Rebind(
+			`SELECT id FROM testruns WHERE `+ttlRunWhere), p, cutoff)
+		if err != nil {
+			return fmt.Errorf("gc: guard projection: %w", err)
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+	}
+	s.RunsProjected = int64(len(ids))
+	if total == 0 || int64(len(ids))*2 <= total {
+		return nil // under the 50% line: no confirm needed
+	}
+	s.MassDeletion = true
+	s.ConfirmToken = sweepConfirmToken(ids)
+	if opts.DryRun || opts.Confirm == s.ConfirmToken {
+		return nil // dry-run just reports; a confirmed run proceeds
+	}
+	opts.Log.Warn("gc: mass-deletion guard refused the sweep",
+		"projected", len(ids), "total", total, "confirm_required", true)
+	return ErrSweepConfirmRequired
+}
+
+// sweepConfirmToken binds a confirm to the exact projected run set: the
+// enforcing run recomputes it from its own projection — matching means
+// the world did not move between preview and execution.
+func sweepConfirmToken(ids []string) string {
+	sorted := append([]string(nil), ids...)
+	sort.Strings(sorted)
+	h := sha256.Sum256([]byte("testorama-sweep-confirm/v1|" + strings.Join(sorted, ",")))
+	return hex.EncodeToString(h[:])
 }
 
 func listProjects(ctx context.Context, d *db.DB) ([]string, error) {
@@ -151,6 +276,25 @@ func purgeGraceCutoff(opts GCOptions) int64 {
 // purgeTestRunRows): a testRun still ingesting — soak lanes, long manual
 // runs — must not have its refs tombstoned mid-run once stored_at crosses
 // the gate; the next sweep after it finishes takes them.
+// pinnedRunGuard keeps the TTL ladder away from pinned runs (the pin
+// rung, add-storage-analytics-retention): %s is the alias of the table
+// carrying testrun_id. The DELETE-intent lanes (hidden+purge) stay
+// pin-blind — an explicit user delete is not a ladder sweep.
+const pinnedRunGuard = ` NOT EXISTS (SELECT 1 FROM testruns pin WHERE pin.id = %s.testrun_id AND pin.pinned = 1)`
+
+// ttlRunWhere is the TTL branch of the testRun purge AND the guard
+// projection (they must mirror each other exactly — see guardSweep):
+// non-live, unpinned, past the ladder cutoff, and outside the org
+// keep-floor. The floor's subquery shields the OrgKeepFloor newest
+// NON-LIVE runs (live runs are already TTL-exempt and must not consume
+// floor slots — a fleet with 2 live runs would otherwise leave its
+// finished history unshielded; hidden runs DO count: hidden ≠ retained
+// is law, they are real runs). id DESC breaks created_at ties so the
+// shielded set is deterministic.
+var ttlRunWhere = fmt.Sprintf(`project_id = ? AND lifecycle != 'live' AND pinned = 0 AND created_at < ?
+	AND id NOT IN (SELECT floor.id FROM testruns floor WHERE floor.lifecycle != 'live'
+		ORDER BY floor.created_at DESC, floor.id DESC LIMIT %d)`, OrgKeepFloor)
+
 func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladder, rules []Rule, opts GCOptions, s *GCSummary) error {
 	nowMs := opts.Now().UnixMilli()
 	// Candidate gate = the EARLIEST possible expiry: the large tier and
@@ -164,13 +308,15 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 			gate = r.PurgeAfterDays
 		}
 	}
-	rows, err := d.Read.QueryContext(ctx, d.Rebind(`
+	rows, err := d.Read.QueryContext(ctx, d.Rebind(fmt.Sprintf(`
 		SELECT a.id, a.name, a.mime, a.size, a.stored_at, a.hash,
 		       COALESCE(r.full_name, ''), COALESCE(r.status, '')
 		FROM attachments a
 		LEFT JOIN test_results r ON r.id = a.result_id
 		WHERE a.project_id = ? AND a.deleted_at IS NULL AND a.stored_at < ?
-		  AND NOT EXISTS (SELECT 1 FROM testruns l WHERE l.id = a.testrun_id AND l.lifecycle = 'live')`),
+		  AND NOT EXISTS (SELECT 1 FROM testruns l WHERE l.id = a.testrun_id AND l.lifecycle = 'live')
+		  AND%s`,
+		fmt.Sprintf(pinnedRunGuard, "a"))),
 		project, daysBefore(nowMs, gate))
 	if err != nil {
 		return fmt.Errorf("gc: attachments scan: %w", err)
@@ -287,15 +433,16 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
 	nowMs := opts.Now().UnixMilli()
 	// Candidate testRuns: anything at least raw.passed old (the earliest
-	// layer); live testRuns are exempt. DELETE intent (add-deletion-hiding)
-	// joins the candidate set early: a hidden+purge run — or a run holding
-	// hidden+purge results — past the grace window walks the same raw
-	// tombstone + file-deletion path regardless of age.
+	// layer), live and PINNED testRuns exempt from the TTL branch. DELETE
+	// intent (add-deletion-hiding) joins the candidate set early and stays
+	// pin-blind: a hidden+purge run — or a run holding hidden+purge
+	// results — past the grace window walks the same raw tombstone +
+	// file-deletion path regardless of age or pin.
 	grace := purgeGraceCutoff(opts)
 	rows, err := d.Read.QueryContext(ctx, d.Rebind(`
-		SELECT id, created_at FROM testruns
+		SELECT id, created_at, pinned FROM testruns
 		WHERE project_id = ? AND lifecycle != 'live' AND (
-			created_at < ?
+			(pinned = 0 AND created_at < ?)
 			OR (hidden = 1 AND purge = 1 AND hidden_at < ?)
 			OR EXISTS (SELECT 1 FROM test_results pr WHERE pr.testrun_id = testruns.id
 				AND pr.hidden = 1 AND pr.purge = 1 AND pr.hidden_at < ?))`),
@@ -306,11 +453,12 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 	type testRun struct {
 		id        string
 		createdAt int64
+		pinned    bool
 	}
 	var testRuns []testRun
 	for rows.Next() {
 		var l testRun
-		if err := rows.Scan(&l.id, &l.createdAt); err != nil {
+		if err := rows.Scan(&l.id, &l.createdAt, &l.pinned); err != nil {
 			rows.Close()
 			return err
 		}
@@ -367,18 +515,19 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 				}
 				continue
 			}
+			// TTL tombstoning is pin-exempt (the DELETE-intent branch above is
+			// not): a pinned run's raw lives until the pin goes.
 			ttl := ladder.RawTTLFor(r.status)
-			if r.createdAt >= daysBefore(nowMs, ttl) {
-				continue
-			}
-			if opts.DryRun {
-				continue // counted via RawObjectsDeleted estimate below
-			}
-			if _, err := d.Write.ExecContext(ctx, d.Rebind(
-				`UPDATE test_results SET raw_deleted_at = ? WHERE id = ? AND raw_deleted_at IS NULL`),
-				nowMs, r.id); err != nil {
-				s.Errors++
-				opts.Log.Warn("gc: raw tombstone failed", "result", r.id, "err", err.Error())
+			if !l.pinned && r.createdAt < daysBefore(nowMs, ttl) {
+				if opts.DryRun {
+					continue // counted via RawObjectsDeleted estimate below
+				}
+				if _, err := d.Write.ExecContext(ctx, d.Rebind(
+					`UPDATE test_results SET raw_deleted_at = ? WHERE id = ? AND raw_deleted_at IS NULL`),
+					nowMs, r.id); err != nil {
+					s.Errors++
+					opts.Log.Warn("gc: raw tombstone failed", "result", r.id, "err", err.Error())
+				}
 			}
 		}
 
@@ -423,7 +572,10 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 			if hasResults && liveResults {
 				continue // some result still needs its raw
 			}
-			if !hasResults && l.createdAt >= testRunFailedCutoff {
+			// No-result files (quarantine/context) of a PINNED run stay too —
+			// the TTL branch is pin-exempt; only result-linked deletions (above)
+			// can take a pinned run's files.
+			if !hasResults && (l.pinned || l.createdAt >= testRunFailedCutoff) {
 				continue // quarantine/context: keep until raw.failed age
 			}
 			if opts.DryRun {
@@ -508,10 +660,10 @@ func purgeResultRows(ctx context.Context, d *db.DB, project string, ladder Ladde
 		// results past the grace window whatever their age or status.
 		base := fmt.Sprintf(
 			`%s FROM test_results WHERE project_id = ? AND (
-				(created_at < ? AND status IN (%s))
+				(created_at < ? AND status IN (%s) AND%s)
 				OR (hidden = 1 AND purge = 1 AND hidden_at < ?)
 			) AND NOT EXISTS (SELECT 1 FROM testruns l WHERE l.id = test_results.testrun_id AND l.lifecycle = 'live')`,
-			dryVerb, marks)
+			dryVerb, marks, fmt.Sprintf(pinnedRunGuard, "test_results"))
 		// Placeholder order is positional: project, created_at cutoff, the
 		// status marks, then the hidden_at grace cutoff.
 		args := append(append([]any{project, daysBefore(nowMs, c.days)}, toAny(c.statuses)...), purgeGraceCutoff(opts))
@@ -537,12 +689,15 @@ func purgeResultRows(ctx context.Context, d *db.DB, project string, ladder Ladde
 // purgeTestRunRows deletes expired testRun rows; the cascade is the
 // tombstone → hard-delete phase (attachment tombstones, results, raw
 // registry rows all die with their testRun). Aggregates survive forever.
+// The TTL branch is ttlRunWhere (pin-exempt, org keep-floor exempt) — the
+// same fragment the guard projection mirrors; the DELETE-intent OR
+// (add-deletion-hiding) is pin-blind by design.
 func purgeTestRunRows(ctx context.Context, d *db.DB, project string, ladder Ladder, opts GCOptions, s *GCSummary) error {
 	cutoff := daysBefore(opts.Now().UnixMilli(), ladder.TestRunDays)
 	// The DELETE-intent OR (add-deletion-hiding): purge-marked runs die
 	// past the grace window whatever their age — the irreversible half of
 	// a DELETE (hide now, GC later).
-	const runWhere = `project_id = ? AND lifecycle != 'live' AND (created_at < ? OR (hidden = 1 AND purge = 1 AND hidden_at < ?))`
+	runWhere := `((` + ttlRunWhere + `) OR (hidden = 1 AND purge = 1 AND hidden_at < ?))`
 	if opts.DryRun {
 		var n int64
 		if err := d.Read.QueryRowContext(ctx, d.Rebind(

@@ -1,0 +1,480 @@
+<script setup lang="ts">
+/**
+ * Storage (openspec add-storage-analytics-retention): the org-wide usage
+ * analytics view. One pane, three bands: the org totals strip (the UNION
+ * of distinct blob hashes, whole-DB bytes with the probe method, pinned
+ * bytes), the retention + sweep band (the effective ladder, overrides,
+ * the next-sweep estimate), and the per-project table with trend
+ * sparklines from usage_snapshots.
+ *
+ * Label laws are part of the data (A3/A7) and render as copy, not
+ * tooltips: per-project bytes are NOT additive (the org total is the
+ * union), and per-project DB bytes are row-proportional estimates.
+ * Design: product register, restrained; panes lift with the sm shadow +
+ * 1px border per DESIGN.md; tabular figures on every number.
+ */
+import { computed, onMounted, ref } from 'vue'
+import { fetchUsage, type UsageProjectCard, type UsageTrendPoint, type UsageView } from '@/api/usage'
+import { ApiError } from '@/api/client'
+import { humanBytes } from '@/lib/format'
+import MetricSparkline from '@/components/MetricSparkline.vue'
+import ErrorState from '@/components/ErrorState.vue'
+import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
+
+const DAYS = 14
+
+const loading = ref(true)
+const loadErr = ref<{ message: string; guidance?: string } | null>(null)
+const view = ref<UsageView | null>(null)
+
+const ladderKeys: Array<[keyof UsageView['retention'], string]> = [
+  ['attachments_large_days', 'large attachments'],
+  ['attachments_days', 'attachments'],
+  ['raw_passed_days', 'raw, passed'],
+  ['raw_failed_days', 'raw, failed'],
+  ['result_grace_days', 'result grace'],
+  ['testrun_days', 'run rows'],
+]
+
+async function load(): Promise<void> {
+  loading.value = true
+  loadErr.value = null
+  try {
+    view.value = await fetchUsage({ scope: 'org', days: DAYS })
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 403 || e.status === 401)) {
+      loadErr.value = {
+        message: 'Storage analytics are on the admin plane',
+        guidance: 'use an admin key, or ask for a key with the usage:read grant',
+      }
+    } else if (e instanceof Error) {
+      loadErr.value = { message: e.message, guidance: 'the usage read touches the ledger and the snapshots table only; retry is safe' }
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+const projects = computed<UsageProjectCard[]>(() => view.value?.projects ?? [])
+
+/** sparkline points from the snapshot trend (day → epoch ms) */
+function points(trend: UsageTrendPoint[]): { t: number; v: number }[] {
+  return trend.map(p => ({ t: Date.parse(`${p.day}T00:00:00Z`), v: p.blob_bytes }))
+}
+
+const quota = computed(() => view.value?.quota)
+const quotaPct = computed(() => {
+  const q = quota.value
+  if (!q || !q.pct || q.pct <= 0) return 0
+  return Math.min(q.pct * 100, 100)
+})
+const quotaLabel = computed(() => {
+  const q = quota.value
+  if (!q || !q.bytes) return 'no quota configured'
+  const pctText = q.pct != null ? `${(q.pct * 100).toFixed(0)}%` : ''
+  return `${humanBytes(q.used)} of ${humanBytes(q.bytes)}${pctText ? ` · ${pctText}` : ''}`
+})
+
+const nextSweep = computed(() => {
+  const n = view.value?.next_sweep
+  if (!n) return ''
+  const at = new Date(n.at)
+  const rel = at.getTime() > Date.now() ? `in ${Math.max(1, Math.round((at.getTime() - Date.now()) / 3600000))} h` : 'past due'
+  return `~${rel} (daily at ${n.anchor} local, estimate)`
+})
+
+onMounted(load)
+</script>
+
+<template>
+  <section class="storage">
+    <header class="head">
+      <h1 class="title">
+        Storage
+      </h1>
+      <p class="sub">
+        External blobs and database bytes, per org and project, from the blob ledger and daily
+        snapshots
+      </p>
+    </header>
+
+    <LoadingSkeleton v-if="loading" />
+
+    <ErrorState
+      v-else-if="loadErr"
+      :message="loadErr.message"
+      :guidance="loadErr.guidance"
+      @retry="load"
+    />
+
+    <template v-else-if="view">
+      <!-- org totals: a compact stat strip, not a card grid -->
+      <section class="pane strip">
+        <div class="stat">
+          <span class="stat-label">Org blobs</span>
+          <span class="tor-nums stat-value">{{ humanBytes(view.blob_bytes) }}</span>
+          <span class="stat-note">union of distinct blobs, dedupe-aware</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Pinned</span>
+          <span class="tor-nums stat-value">{{ humanBytes(view.pinned_blob_bytes) }}</span>
+          <span class="stat-note">pin-protected, counts toward quota</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Database</span>
+          <span class="tor-nums stat-value">{{ humanBytes(view.db_bytes) }}</span>
+          <span class="stat-note">whole DB, {{ view.db_bytes_method }}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Rows</span>
+          <span class="tor-nums stat-value">{{ view.result_rows.toLocaleString() }}</span>
+          <span class="stat-note">{{ view.attachment_count.toLocaleString() }} live attachment refs</span>
+        </div>
+      </section>
+
+      <!-- quota + retention + sweep band -->
+      <section class="pane band">
+        <div class="quota">
+          <span class="stat-label">Quota</span>
+          <template v-if="quota && quota.bytes">
+            <div
+              class="bar"
+              role="img"
+              :aria-label="`quota use ${quotaLabel}`"
+            >
+              <div
+                class="bar-fill"
+                :class="{ soft: quota.over_soft, unreachable: quota.quota_unreachable }"
+                :style="{ width: `${quotaPct}%` }"
+              />
+            </div>
+            <span class="tor-nums quota-text">{{ quotaLabel }}</span>
+            <span
+              v-if="quota.quota_unreachable"
+              class="flag"
+            >quota unreachable: keep rules or pins protect everything deletable</span>
+          </template>
+          <span
+            v-else
+            class="quota-text"
+          >{{ quotaLabel }}</span>
+        </div>
+        <dl class="ladder">
+          <div class="ladder-row">
+            <dt>Retention ladder</dt>
+            <dd class="tor-nums">
+              <span
+                v-for="([k, label], i) in ladderKeys"
+                :key="k"
+              >{{ i ? ' · ' : '' }}{{ view.retention[k] }}d {{ label }}</span>
+            </dd>
+          </div>
+          <div class="ladder-row">
+            <dt>Next sweep</dt>
+            <dd>{{ nextSweep }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- per-project table -->
+      <section class="pane table-pane">
+        <div class="table-head">
+          <h2 class="table-title">
+            Projects
+          </h2>
+          <p class="table-note">
+            Per-project blob bytes are dedupe-aware per project and NOT additive: a blob shared by
+            two projects counts in each row, once in the org total. DB bytes per project are
+            estimates ({{ projects[0]?.db_bytes_method ?? 'row-proportional' }}).
+          </p>
+        </div>
+        <table class="tor-nums">
+          <thead>
+            <tr>
+              <th scope="col">
+                Project
+              </th>
+              <th scope="col">
+                Blobs
+              </th>
+              <th scope="col">
+                Trend ({{ DAYS }}d)
+              </th>
+              <th scope="col">
+                Pinned
+              </th>
+              <th scope="col">
+                DB, estimated
+              </th>
+              <th scope="col">
+                Rows
+              </th>
+              <th scope="col">
+                Quota
+              </th>
+              <th scope="col">
+                Retention
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="p in projects"
+              :key="p.id"
+            >
+              <th scope="row">
+                {{ p.id }}
+              </th>
+              <td>{{ humanBytes(p.blob_bytes) }}</td>
+              <td>
+                <MetricSparkline
+                  v-if="points(p.trend).length > 1"
+                  :name="`${p.id} blob bytes`"
+                  :points="points(p.trend)"
+                />
+                <span
+                  v-else
+                  class="no-trend"
+                >no snapshots yet</span>
+              </td>
+              <td>{{ humanBytes(p.pinned_blob_bytes) }}</td>
+              <td>{{ humanBytes(p.db_bytes) }}</td>
+              <td>{{ p.result_rows.toLocaleString() }}</td>
+              <td>
+                <span
+                  v-if="p.quota && p.quota.bytes"
+                  :class="{ soft: p.quota.over_soft }"
+                >{{ humanBytes(p.quota.used) }} / {{ humanBytes(p.quota.bytes) }}</span>
+                <span
+                  v-else
+                  class="muted"
+                >none</span>
+              </td>
+              <td>
+                <span
+                  v-if="p.retention.override"
+                  class="override"
+                >shortened</span>
+                <span
+                  v-else
+                  class="muted"
+                >org default</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.storage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.head .title {
+  font-size: 24px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.head .sub {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.pane {
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  box-shadow: var(--tor-shadow-sm);
+  padding: 16px;
+}
+
+/* totals strip: one row, dividers, no card grid */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 24px 4px 0;
+  margin-right: 24px;
+  border-right: 1px solid var(--color-border-subtle);
+  min-width: 140px;
+}
+
+.stat:last-child {
+  border-right: none;
+  margin-right: 0;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.stat-value {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.stat-note {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* quota + ladder band */
+.band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.quota {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 260px;
+  flex: 1;
+}
+
+.bar {
+  height: 8px;
+  border-radius: 6px;
+  background: var(--color-bg-canvas);
+  border: 1px solid var(--color-border-subtle);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--color-intent-primary-bg);
+  border-radius: 6px;
+  transition: width 200ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.bar-fill.soft {
+  background: var(--color-status-failed-bg, #c0392b);
+}
+
+.bar-fill.unreachable {
+  background: var(--color-status-broken-bg, #a23b38);
+}
+
+.quota-text {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.flag {
+  font-size: 12px;
+  color: var(--color-text-primary);
+  background: var(--color-accent-bg-subtle);
+  border: 1px solid var(--color-accent-border);
+  border-radius: 6px;
+  padding: 2px 8px;
+  width: fit-content;
+}
+
+.ladder {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 2;
+  min-width: 320px;
+}
+
+.ladder-row {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.ladder-row dt {
+  color: var(--color-text-muted);
+  min-width: 110px;
+}
+
+.ladder-row dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+/* per-project table */
+.table-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.table-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.table-note {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin: 0;
+  max-width: 75ch;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: middle;
+  font-weight: 400;
+}
+
+thead th {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+tbody tr:last-child td,
+tbody tr:last-child th {
+  border-bottom: none;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.no-trend {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.override {
+  color: var(--color-nav-item-text-active);
+}
+
+.quota .soft {
+  color: var(--color-status-failed-text, inherit);
+}
+</style>

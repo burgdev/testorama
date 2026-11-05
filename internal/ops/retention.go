@@ -5,10 +5,19 @@
 // globs, case: full-name globs). The ladder is validated monotonic where
 // layers nest (see Ladder.Validate); invalid patterns are rejected at
 // config load.
+//
+// add-storage-analytics-retention amendments: per-project ladder
+// overrides may only SHORTEN relative to the org (global) default
+// (Ladder.ShortenOnly, enforced on every config write/load), and the
+// "pin forever" vocabulary maps to the testruns.pinned rung — a pinned
+// run is exempt from the TTL purge walks and quota enforcement tiers
+// (see gc.go/quota.go); pin never changes visibility and pinned bytes
+// keep counting toward quota.
 package ops
 
 import (
 	"fmt"
+	"log/slog"
 	"path"
 	"strconv"
 	"strings"
@@ -88,6 +97,35 @@ func (l Ladder) Validate() error {
 			l.TestRunDays, max)
 	}
 	return nil
+}
+
+// ShortenOnly enforces the override direction (add-storage-analytics-
+// retention A1/A6): a per-project ladder may only SHORTEN retention
+// relative to the org (self-host: global) default — a project may keep
+// LESS, never more. Every TTL day that exceeds the base extends that
+// tier past the org policy, and a LARGER large_size_bytes moves blobs
+// from the short large tier onto the longer attachments floor (also an
+// extension), so both directions are violations. Violations do NOT
+// halt the org (the fix-first ruling): the caller CLAMPS the project to
+// the org default with a loud warning — the house self-heal precedent —
+// while Ladder.Validate failures (non-monotonic ladders) stay fatal.
+func (l Ladder) ShortenOnly(base Ladder) (violations []string) {
+	for name, v := range map[string][2]int{
+		"attachments_large_days": {l.AttachmentsLargeDays, base.AttachmentsLargeDays},
+		"attachments_days":       {l.AttachmentsDays, base.AttachmentsDays},
+		"raw_passed_days":        {l.RawPassedDays, base.RawPassedDays},
+		"raw_failed_days":        {l.RawFailedDays, base.RawFailedDays},
+		"result_grace_days":      {l.ResultGraceDays, base.ResultGraceDays},
+		"testrun_days":           {l.TestRunDays, base.TestRunDays},
+	} {
+		if v[0] > v[1] {
+			violations = append(violations, fmt.Sprintf("%s (%d > %d)", name, v[0], v[1]))
+		}
+	}
+	if l.LargeSizeBytes > base.LargeSizeBytes {
+		violations = append(violations, fmt.Sprintf("large_size_mb (%d > %d bytes)", l.LargeSizeBytes, base.LargeSizeBytes))
+	}
+	return violations
 }
 
 // RawTTLFor returns the raw-layer TTL for a result status.
@@ -296,7 +334,8 @@ func RetentionFromEnv(getenv func(string) string) (EnvLadder, error) {
 // ResolveRetention combines defaults < config dir < env (spec 09) into the
 // effective view (retention ladders/rules AND the byte quotas). dir may be
 // nil (env-only deployment). The resolved global ladder is validated
-// monotonic; per-project ladders validate the same way.
+// monotonic; per-project ladders validate the same way and may only
+// SHORTEN relative to the global default (Ladder.ShortenOnly).
 func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, error) {
 	view := RetentionView{Global: DefaultLadder(), Projects: map[string]ProjectRetention{}, AuditDays: auth.DefaultAuditDays,
 		Quota: resolveQuota(env.QuotaBytes, env.QuotaSet, dir)}
@@ -385,6 +424,22 @@ func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, erro
 			if pr.Ladder != view.Global {
 				if err := pr.Ladder.Validate(); err != nil {
 					return view, fmt.Errorf("retention: project %s: %w", id, err)
+				}
+				// Overrides only SHORTEN (A1/A6). A STALE override that now
+				// extends past the org default (the org default was lowered
+				// after the project file was written) does NOT halt the org —
+				// the fix-first ruling: CLAMP the project to the org default
+				// for this resolution with a loud warning (the house self-heal
+				// precedent: stale custom:<id> tokens vanish, never 500), and
+				// gc/quota continue for every other project. The warning
+				// re-emits per resolution until the file is fixed — loud on
+				// purpose.
+				if violations := pr.Ladder.ShortenOnly(view.Global); len(violations) > 0 {
+					slog.Warn("retention: stale project override extends past the org default — clamped to the org default",
+						"project", id, "violations", strings.Join(violations, ", "))
+					pr = ProjectRetention{Ladder: view.Global} // the ORG DEFAULT, whole: ladder and rules both
+					view.Projects[id] = pr
+					continue // nothing else from this project file applies this run
 				}
 			}
 			for _, rf := range pf.Attachments.Rules {

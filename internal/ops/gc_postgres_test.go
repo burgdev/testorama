@@ -100,6 +100,12 @@ func TestPostgresRunGCRoundTrip(t *testing.T) {
 			onFile string
 		}{{"big.bin", "application/octet-stream", 200, 400, "res.json"}},
 	})
+	// Keep-floor fillers: the newest 2 runs org-wide are TTL-exempt, so a
+	// single-run world never sees its run purge — L1 needs two younger runs.
+	for _, id := range []string{"F1", "F2"} {
+		e.exec(`INSERT INTO testruns (id, project_id, title, lifecycle, finish_reason, finished_at, created_at)
+		        VALUES (?, 'p1', 'filler', 'finished', 'explicit', ?, ?)`, id, e.ago(1), e.ago(2))
+	}
 	s, err := RunGC(ctx, d, st, view, e.opts)
 	if err != nil {
 		t.Fatalf("pg gc: %v", err)
@@ -114,7 +120,7 @@ func TestPostgresRunGCRoundTrip(t *testing.T) {
 		}
 	}
 	var testRuns int
-	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM testruns`).Scan(&testRuns); err != nil || testRuns != 0 {
-		t.Fatalf("testRuns left: %d %v", testRuns, err)
+	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM testruns WHERE id = 'L1'`).Scan(&testRuns); err != nil || testRuns != 0 {
+		t.Fatalf("expired run left: %d %v", testRuns, err)
 	}
 }

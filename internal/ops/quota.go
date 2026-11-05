@@ -20,7 +20,10 @@
 //	   oldest-first (stored_at / created_at) within each tier, AGE-BLIND
 //	   (the ladder's day cutoffs do not apply), stopping the moment the
 //	   scope is within its limit. Live testRuns are never touched (the
-//	   same guard as the gc purge); keep-rule protection holds through
+//	   same guard as the gc purge), nor are PINNED runs (add-storage-
+//	   analytics-retention: pinned bytes keep counting toward quota —
+//	   a scope over quota with only pinned/keep-protected data remaining
+//	   is quota-unreachable); keep-rule protection holds through
 //	   the rows tier (a result carrying a live keep-rule attachment is
 //	   never hard-deleted). The attachment tiers TOMBSTONE refs and
 //	   decrement the ledger (the ladder's own deletion verb — the bytes
@@ -42,6 +45,7 @@ package ops
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -51,6 +55,7 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/obs"
+	"github.com/burgdev/testorama/internal/storage"
 )
 
 // DefaultQuotaSoftPct is the soft-limit threshold (usage/quota at which the
@@ -366,14 +371,27 @@ type QuotaSummary struct {
 	RowsDeleted int64    `json:"result_rows_deleted"`   // rows-tier hard deletes
 	BytesFreed  int64    `json:"bytes_freed"`           // ledger usage reduction achieved
 	SoftOver    []string `json:"soft_over,omitempty"`   // scopes ≥ 80% after the pass
-	Unreachable []string `json:"unreachable,omitempty"` // scopes keep rules keep over quota
-	Errors      int64    `json:"errors"`
+	Unreachable []string `json:"unreachable,omitempty"` // scopes keep rules/pins keep over quota
+	// Pre-quota sweep (A5: retention runs BEFORE quota evaluation).
+	SweepRunsDeleted int64 `json:"sweep_runs_deleted"` // TTL run deletions the sweep phase took
+	SweepRefused     bool  `json:"sweep_refused"`      // mass-deletion guard refused the sweep; enforcement skipped this run
+	SnapshotWritten  bool  `json:"snapshot_written"`   // today's usage_snapshots bucket upserted
+	// The refused guard's own state (fix-first ruling #5), threaded so an
+	// unattended operator SEES why enforcement skipped — the job.finished
+	// payload, the audit row and the log line all carry them.
+	MassDeletion bool   `json:"mass_deletion"`           // true when the refusal was the >50% guard
+	ConfirmToken string `json:"confirm_token,omitempty"` // the dry-run token to echo for the confirming sweep
+	Errors       int64  `json:"errors"`
 }
 
-// RunQuota executes one quota pass (reconcile → usage → enforcement →
-// gauges). view carries the ladders/rules (enforcement reuses them
-// verbatim) and the quota limits (view.Quota).
-func RunQuota(ctx context.Context, d *db.DB, view RetentionView, opts QuotaOptions) (*QuotaSummary, error) {
+// RunQuota executes one quota pass (sweep → reconcile → usage →
+// enforcement → gauges + snapshot). view carries the ladders/rules
+// (enforcement reuses them verbatim) and the quota limits (view.Quota).
+// store is required for the pre-quota retention sweep (A5: the sweep
+// runs BEFORE quota evaluation, on the SAME purge code path the gc job
+// walks — one deletion policy, ordered triggers; raw objects the sweep
+// frees die here, blob objects at the next gc mark-and-sweep).
+func RunQuota(ctx context.Context, d *db.DB, store storage.Storage, view RetentionView, opts QuotaOptions) (*QuotaSummary, error) {
 	if opts.SoftPct <= 0 || opts.SoftPct > 1 {
 		opts.SoftPct = DefaultQuotaSoftPct
 	}
@@ -388,12 +406,50 @@ func RunQuota(ctx context.Context, d *db.DB, view RetentionView, opts QuotaOptio
 	}
 	s := &QuotaSummary{DryRun: opts.DryRun, GlobalQuota: view.Quota.GlobalBytes}
 
+	// Phase 0 — the retention sweep BEFORE quota evaluation (A5): the
+	// same guard-gated ladder purge the gc job walks, so time-expired
+	// bytes leave the ledger before quota decides anything. A guard
+	// refusal (mass deletion >50% without a confirm token) skips
+	// enforcement for this run — age-blind deletion on un-swept usage
+	// would delete data the sweep was about to free — but usage, gauges
+	// and the snapshot still emit (read-only).
+	projects, err := listProjects(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	// GraceDays rides along (fix-first #1): without it the DELETE-intent
+	// lane's grace cutoff collapses to "now" and hidden+purge items die
+	// immediately — the pre-quota sweep must honor the same 7-day undo
+	// window the gc job does.
+	gcOpts := GCOptions{DryRun: opts.DryRun, GraceDays: DefaultGCGraceDays,
+		MaxDeletesPerSec: 100, Metrics: opts.Metrics, Now: opts.Now, Log: opts.Log}
+	var gcS GCSummary
+	if err := guardSweep(ctx, d, view, projects, gcOpts, &gcS); err != nil {
+		if !errors.Is(err, ErrSweepConfirmRequired) {
+			return nil, err
+		}
+		s.SweepRefused = true
+		// The ruling (fix-first #5): the refusal must be VISIBLE to an
+		// unattended operator — thread the guard's mass_deletion flag and
+		// confirm token into this job's own summary (job.finished payload
+		// + audit row) so "why did enforcement skip" answers itself.
+		s.MassDeletion = gcS.MassDeletion
+		s.ConfirmToken = gcS.ConfirmToken
+		opts.Log.Warn("quota: pre-quota sweep refused by the mass-deletion guard — enforcement skipped this run",
+			"projected", gcS.RunsProjected, "total", gcS.RunsTotal,
+			"mass_deletion", gcS.MassDeletion, "confirm_token", gcS.ConfirmToken,
+			"hint", "run `job run gc --dry-run`, then set TESTORAMA_GC_CONFIRM for the confirming sweep")
+	} else if err := runRetentionPurge(ctx, d, store, view, projects, gcOpts, &gcS); err != nil {
+		return nil, err
+	} else {
+		s.SweepRunsDeleted = gcS.TestRunsDeleted
+	}
+
 	// A. drift reconcile — always in enforcing runs: the ledger is the
 	// quota's accounting truth, and enforcement decisions must not act on
 	// drifted numbers. Dry-run never mutates (planning only): the ledger
 	// is read as-is and the drift counters stay zero.
 	var fixes, drift int64
-	var err error
 	if !opts.DryRun {
 		fixes, drift, err = ReconcileLedger(ctx, d, opts.Log)
 		if err != nil {
@@ -403,38 +459,39 @@ func RunQuota(ctx context.Context, d *db.DB, view RetentionView, opts QuotaOptio
 	s.LedgerFixed, s.LedgerDrift = fixes, drift
 
 	// B/C. enforcement per explicitly-quota'd project, then the fleet
-	// ceiling (oldest-first tier walk inside each scope).
-	projects, err := listProjects(ctx, d)
-	if err != nil {
-		return nil, err
-	}
+	// ceiling (oldest-first tier walk inside each scope). SKIPPED when the
+	// pre-quota sweep was refused by the mass-deletion guard: acting on
+	// un-swept usage would age-blind-delete data the sweep was about to
+	// free (A5 ordering, conservative direction).
 	unreachable := map[string]bool{}
-	for _, p := range projects {
-		limit, ok := view.Quota.For(p)
-		if !ok || limit <= 0 {
-			continue
+	if !s.SweepRefused {
+		for _, p := range projects {
+			limit, ok := view.Quota.For(p)
+			if !ok || limit <= 0 {
+				continue
+			}
+			over, err := enforceQuotaScope(ctx, d, view, opts, s, false, p, limit)
+			if err != nil {
+				return nil, err
+			}
+			if over {
+				unreachable[p] = true
+				s.Unreachable = append(s.Unreachable, p)
+				opts.Log.Warn("quota: unreachable — keep rules or pins protect everything deletable",
+					"project", p, "limit_bytes", limit)
+			}
 		}
-		over, err := enforceQuotaScope(ctx, d, view, opts, s, false, p, limit)
-		if err != nil {
-			return nil, err
-		}
-		if over {
-			unreachable[p] = true
-			s.Unreachable = append(s.Unreachable, p)
-			opts.Log.Warn("quota: unreachable — keep rules protect everything deletable",
-				"project", p, "limit_bytes", limit)
-		}
-	}
-	if view.Quota.GlobalBytes > 0 {
-		over, err := enforceQuotaScope(ctx, d, view, opts, s, true, "", view.Quota.GlobalBytes)
-		if err != nil {
-			return nil, err
-		}
-		if over {
-			unreachable["global"] = true
-			s.Unreachable = append(s.Unreachable, "global")
-			opts.Log.Warn("quota: global ceiling unreachable — keep rules protect everything deletable",
-				"limit_bytes", view.Quota.GlobalBytes)
+		if view.Quota.GlobalBytes > 0 {
+			over, err := enforceQuotaScope(ctx, d, view, opts, s, true, "", view.Quota.GlobalBytes)
+			if err != nil {
+				return nil, err
+			}
+			if over {
+				unreachable["global"] = true
+				s.Unreachable = append(s.Unreachable, "global")
+				opts.Log.Warn("quota: global ceiling unreachable — keep rules or pins protect everything deletable",
+					"limit_bytes", view.Quota.GlobalBytes)
+			}
 		}
 	}
 
@@ -458,6 +515,20 @@ func RunQuota(ctx context.Context, d *db.DB, view RetentionView, opts QuotaOptio
 		}
 	}
 	emitQuotaObservability(opts, view, projects, per, global, unreachable, s)
+
+	// E. usage snapshot (add-storage-analytics-retention): today's
+	// usage_snapshots bucket from the ledger numbers this pass already
+	// computed — no second usage math, no storage-backend calls. Dry-run
+	// NEVER writes (fix-first #2: preview must not mutate, snapshots
+	// included). Best effort: a failed snapshot write logs, never fails
+	// the quota run.
+	if !opts.DryRun {
+		if err := WriteUsageSnapshots(ctx, d, opts.Now(), per, global); err != nil {
+			opts.Log.Warn("quota: usage snapshot write failed", "err", err.Error())
+		} else {
+			s.SnapshotWritten = true
+		}
+	}
 	return s, nil
 }
 
@@ -528,8 +599,10 @@ var rawTierStatuses = map[quotaTier][]string{
 // limit by walking the ladder tier by tier — attachments.large → the
 // attachments floor → raw.passed → raw.failed → rows — oldest-first
 // (stored_at / created_at) within tier, AGE-BLIND: the ladder's day
-// cutoffs do not apply, only its tier order and per-project keep rules
-// (never violated). Attachment tiers tombstone refs (the ladder's own
+// cutoffs do not apply, only its tier order, per-project keep rules
+// (never violated) and the pin rung (pinned runs' data is never the
+// quota's to delete; its bytes still count, so pins can make a scope
+// quota-unreachable). Attachment tiers tombstone refs (the ladder's own
 // deletion verb — the blob objects die at the next GC sweep); the raw
 // tiers mark raw pruned (raw_deleted_at; the objects die at the next GC
 // sweep); the rows tier hard-deletes result rows, maintaining the ledger
@@ -676,10 +749,10 @@ func quotaWalkAttachments(ctx context.Context, d *db.DB, view RetentionView, opt
 			FROM attachments a
 			JOIN blobs b ON b.hash = a.hash
 			LEFT JOIN test_results r ON r.id = a.result_id
-			WHERE a.deleted_at IS NULL%s AND %s
+			WHERE a.deleted_at IS NULL%s AND %s AND%s
 			  AND (a.stored_at > ? OR (a.stored_at = ? AND a.id > ?))
 			ORDER BY a.stored_at, a.id
-			LIMIT %d`, scopeWhere(global, project, "a"), fmt.Sprintf(liveTestRunGuard, "a"), quotaPageSize)),
+			LIMIT %d`, scopeWhere(global, project, "a"), fmt.Sprintf(liveTestRunGuard, "a"), fmt.Sprintf(pinnedRunGuard, "a"), quotaPageSize)),
 			append(scopeArgs(global, project), curStored, curStored, curID)...)
 		if err != nil {
 			return false, fmt.Errorf("quota: candidate scan: %w", err)
@@ -789,10 +862,10 @@ func quotaWalkRawTier(ctx context.Context, d *db.DB, opts QuotaOptions, s *Quota
 		rows, err := d.Read.QueryContext(ctx, d.Rebind(fmt.Sprintf(`
 			SELECT r.id, r.created_at
 			FROM test_results r
-			WHERE r.raw_deleted_at IS NULL AND r.status IN (%s)%s AND %s
+			WHERE r.raw_deleted_at IS NULL AND r.status IN (%s)%s AND %s AND%s
 			  AND (r.created_at > ? OR (r.created_at = ? AND r.id > ?))
 			ORDER BY r.created_at, r.id
-			LIMIT %d`, marks, scopeWhere(global, project, "r"), fmt.Sprintf(liveTestRunGuard, "r"), quotaPageSize)),
+			LIMIT %d`, marks, scopeWhere(global, project, "r"), fmt.Sprintf(liveTestRunGuard, "r"), fmt.Sprintf(pinnedRunGuard, "r"), quotaPageSize)),
 			append(append(toAny(statuses), scopeArgs(global, project)...), curCreated, curCreated, curID)...)
 		if err != nil {
 			return fmt.Errorf("quota: raw scan: %w", err)
@@ -855,10 +928,10 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 		rows, err := d.Read.QueryContext(ctx, d.Rebind(fmt.Sprintf(`
 			SELECT r.id, r.project_id, COALESCE(r.full_name, ''), r.created_at
 			FROM test_results r
-			WHERE TRUE%s AND %s
+			WHERE TRUE%s AND %s AND%s
 			  AND (r.created_at > ? OR (r.created_at = ? AND r.id > ?))
 			ORDER BY r.created_at, r.id
-			LIMIT %d`, scopeWhere(global, project, "r"), fmt.Sprintf(liveTestRunGuard, "r"), quotaPageSize)),
+			LIMIT %d`, scopeWhere(global, project, "r"), fmt.Sprintf(liveTestRunGuard, "r"), fmt.Sprintf(pinnedRunGuard, "r"), quotaPageSize)),
 			append(scopeArgs(global, project), curCreated, curCreated, curID)...)
 		if err != nil {
 			return false, fmt.Errorf("quota: rows scan: %w", err)

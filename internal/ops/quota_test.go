@@ -136,7 +136,7 @@ func (e *quotaEnv) bootstrapLedger() {
 
 func (e *quotaEnv) runQuota() *QuotaSummary {
 	e.t.Helper()
-	s, err := RunQuota(context.Background(), e.d, e.view, e.opts)
+	s, err := RunQuota(context.Background(), e.d, e.store, e.view, e.opts)
 	if err != nil {
 		e.t.Fatalf("quota: %v", err)
 	}
@@ -709,6 +709,13 @@ func (e *quotaEnv) resultExists(id string) bool {
 // unprotected results' raw was already sacrificed when their rows go.
 func TestQuotaLadderRawAndRowsExhaustion(t *testing.T) {
 	e := newQuotaEnv(t)
+	// The pre-quota retention sweep (A5) must be a no-op here — this test
+	// pins the QUOTA ladder walking to exhaustion age-blind, not the TTL
+	// ladder: raise raw/result TTLs past every seeded age (30d).
+	ladder := e.view.Global
+	ladder.RawPassedDays, ladder.RawFailedDays, ladder.ResultGraceDays = 90, 180, 30
+	ladder.TestRunDays = 210
+	e.view.Global = ladder
 	rule, err := ParseRule("*.log", true, 0, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -791,6 +798,13 @@ func TestQuotaLadderRawAndRowsExhaustion(t *testing.T) {
 // the scope is within its limit.
 func TestQuotaLadderStopsBeforeRawWhenAttachmentsSuffice(t *testing.T) {
 	e := newQuotaEnv(t)
+	// The pre-quota retention sweep (A5) must be a no-op in this world —
+	// this test pins the QUOTA tier order, not the TTL ladder: raise the
+	// raw/result TTLs past every seeded age (10d) so only quota acts.
+	ladder := e.view.Global
+	ladder.RawPassedDays, ladder.RawFailedDays, ladder.ResultGraceDays = 90, 180, 30
+	ladder.TestRunDays = 210
+	e.view.Global = ladder
 	e.seedProject("p1", []qAtt{
 		{name: "old-a", mime: "text/plain", size: 100, ageDays: 30},
 		{name: "old-b", mime: "text/plain", size: 100, ageDays: 20},

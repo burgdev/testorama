@@ -173,9 +173,13 @@ describe('nav contract (add-ui-refactor spine, add-report-refinements item 1)', 
       'Test runs',
       'Test cases',
       'Defects',
+      'Storage',
   ])
     expect(NAV_ITEMS[0]).toMatchObject({ name: 'dashboard', global: true })
     expect(NAV_ITEMS.find((i) => i.name === 'testruns')?.icon).toBe('play')
+    // storage analytics is org-plane + admin-scoped (add-storage-analytics-
+    // retention): global like Projects, never project-scoped
+    expect(NAV_ITEMS.find((i) => i.name === 'storage')).toMatchObject({ global: true, icon: 'database' })
     // Reports is not a destination: the viewer opens from test runs only
     expect(NAV_ITEMS.some((i) => i.label === 'Reports')).toBe(false)
     expect(NAV_ITEMS.some((i) => i.label === 'Live')).toBe(false)

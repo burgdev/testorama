@@ -90,6 +90,13 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 		}
 		anchor = a
 	}
+	// The >50% mass-deletion guard's confirm token (add-storage-analytics-
+	// retention A6): run `job run gc --dry-run`, read summary.confirm_token,
+	// then set TESTORAMA_GC_CONFIRM=<token> for the next enforcing run (the
+	// token binds to the projected run set — a changed world refuses
+	// again). One-shot by design; unset it after the confirmed sweep. A
+	// CLI --confirm flag is the follow-up ergonomic (commands plane).
+	gcOpts.Confirm = strings.TrimSpace(os.Getenv("TESTORAMA_GC_CONFIRM"))
 	runGC := func(ctx context.Context) (map[string]any, error) {
 		view, err := dd.Retention()
 		if err != nil {
@@ -106,6 +113,10 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 				"testruns_deleted":       summary.TestRunsDeleted,
 				"blobs_deleted":          summary.BlobsDeleted,
 				"bytes_freed":            summary.BytesFreed,
+				"runs_total":             summary.RunsTotal,
+				"runs_projected":         summary.RunsProjected,
+				"mass_deletion":          summary.MassDeletion,
+				"confirm_token":          summary.ConfirmToken,
 				"errors":                 summary.Errors}
 			return out, err
 		}
@@ -179,7 +190,7 @@ func (dd DefaultDeps) registerQuota(r *Registry) error {
 				return nil, fmt.Errorf("retention config invalid, run skipped: %w", err)
 			}
 			quotaOpts.Now = dd.Now
-			summary, err := RunQuota(ctx, dd.DB, view, quotaOpts)
+			summary, err := RunQuota(ctx, dd.DB, dd.Store, view, quotaOpts)
 			if summary != nil {
 				return map[string]any{
 					"dry_run":                summary.DryRun,
@@ -193,6 +204,11 @@ func (dd DefaultDeps) registerQuota(r *Registry) error {
 					"bytes_freed":            summary.BytesFreed,
 					"soft_over":              summary.SoftOver,
 					"unreachable":            summary.Unreachable,
+					"sweep_runs_deleted":     summary.SweepRunsDeleted,
+					"sweep_refused":          summary.SweepRefused,
+					"mass_deletion":          summary.MassDeletion,
+					"confirm_token":          summary.ConfirmToken,
+					"snapshot_written":       summary.SnapshotWritten,
 					"errors":                 summary.Errors,
 				}, err
 			}

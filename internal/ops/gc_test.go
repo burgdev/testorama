@@ -198,6 +198,19 @@ func attachmentHash(t *testing.T, content []byte) string {
 
 // namedBytes is the seed's deterministic attachment content for (name, n)
 // so tests can recompute the hash of a seeded blob.
+// seedFloorFillers inserts two fresh finished runs (F1, F2) so the org
+// keep-floor (add-storage-analytics-retention: the OrgKeepFloor newest
+// runs org-wide are exempt from the TTL purge) no longer shields the
+// seeded L1 — single-run worlds can never see a TTL run deletion anymore,
+// which is the floor working as spec'd.
+func (e *gcEnv) seedFloorFillers() {
+	e.t.Helper()
+	for _, id := range []string{"F1", "F2"} {
+		e.exec(`INSERT INTO testruns (id, project_id, title, lifecycle, finish_reason, finished_at, created_at)
+		        VALUES (?, 'p1', 'filler', 'finished', 'explicit', ?, ?)`, id, e.ago(1), e.ago(2))
+	}
+}
+
 func namedBytes(name string, n int) []byte {
 	out := make([]byte, n)
 	for i := range out {
@@ -254,6 +267,10 @@ func TestRetentionLadderEndToEnd(t *testing.T) {
 			})
 			bigHash := attachmentHash(t, namedBytes("big.bin", len(big)))
 			smallHash := attachmentHash(t, namedBytes("small.json", len(small)))
+			// Keep-floor fillers (add-storage-analytics-retention): the 2
+			// newest runs org-wide are exempt from the TTL purge, so the
+			// seeded L1 needs two younger runs above it to ever fall.
+			e.seedFloorFillers()
 			e.runGC()
 
 			att30 := c.age >= 30
@@ -608,6 +625,7 @@ func TestGCDryRunMutatesNothing(t *testing.T) {
 			onFile string
 		}{{"big.bin", "application/octet-stream", len(b), 400, "res.json"}},
 	})
+	e.seedFloorFillers() // keep-floor: L1 must fall outside the 2 newest org-wide
 	e.opts.DryRun = true
 	s := e.runGC()
 	// Dry-run reports the phases it can decide independently. The sweep and
@@ -619,7 +637,7 @@ func TestGCDryRunMutatesNothing(t *testing.T) {
 	if e.attDeleted("a1") || e.rawPruned("r1") {
 		t.Fatal("dry run must not tombstone")
 	}
-	if n := e.count(`SELECT COUNT(*) FROM testruns`); n != 1 {
+	if n := e.count(`SELECT COUNT(*) FROM testruns`); n != 3 { // L1 + the two floor fillers
 		t.Fatalf("dry run must not delete testRuns, left %d", n)
 	}
 	if !e.blobExists(attachmentHash(t, b)) {
@@ -721,6 +739,7 @@ func TestGCResultRowsOfLiveTestRunSurvive(t *testing.T) {
 			age    int
 		}{{"res.json", "passed", 400}},
 	})
+	e.seedFloorFillers() // keep-floor: L1 must fall outside the 2 newest org-wide
 	e.exec(`UPDATE testruns SET lifecycle = 'live', finished_at = NULL WHERE id = 'L1'`)
 	e.runGC()
 	if n := e.count(`SELECT COUNT(*) FROM test_results WHERE id = 'r1'`); n != 1 {
