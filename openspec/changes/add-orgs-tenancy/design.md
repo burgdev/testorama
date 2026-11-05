@@ -80,6 +80,22 @@
 - **Login without enumeration**: the login form never discloses whether
   an email belongs to an org; OIDC start URLs accept an org hint but
   respond uniformly on failure. Rate-limited per IP + per org.
+- **Soft forwarding for renamed slugs (user round: "You would not do a
+  forwarding?" — after seeing TestOps' numeric urls
+  sandbox.testops.cloud/project/35/testplans)**: YES — GitHub-style,
+  best-effort, zero permanent reservation. A project_slug_history
+  table (org_id, project_id, old_slug) is the LAST-RESORT resolver:
+  a stale landing segment that matches no current slug checks history
+  → 301 to the project's ID url (pro_…, immutable forever). Priority
+  rule: the CURRENT owner of a name always wins — creating a new
+  project with a freed name claims it and the alias yields (shadowed,
+  then pruned). Net: post-rename landing links forward instead of
+  404; names are never locked; deep links were already immortal
+  (live id resolution). TestOps' bare numeric urls are the
+  zero-machinery extreme — our id urls (pro_01JD…, immutable,
+  non-sequential — their sequential numbers are a volume oracle)
+  already give that property first-class; slugs stay the DEFAULT for
+  readability, with forwarding closing the last gap.
 - **Slug-in-URL vs id-in-URL (user round: "do we even need it? Or just
   use a short id? …ClickUp urls …we can give a warning on renaming, or
   even add redirects (then it is still not possible to setup a new
