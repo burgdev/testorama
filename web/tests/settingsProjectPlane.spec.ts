@@ -109,6 +109,28 @@ describe('ReportDefaultsForm — the grouping row inherits (W2)', () => {
     expect(put?.[1]).toEqual(expect.objectContaining({ body: { values: { grouping_options: ['suites'] } } }))
   })
 
+  it('DRAFT RESET: Inherit with an unsaved Manual draft and NO stored row folds locally (no dead DELETE)', async () => {
+    stubApi({
+      '/report/settings': { data: {} },
+      '/settings': { data: [] }, // nothing stored
+      'group-by': { data: [{ key: 'suite', label: 'Suites', source: 'builtin' }] },
+    })
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    // open a draft, dirty it (add behaviors), then back to Inherit
+    await w.find('[data-testid="manual-mode-grouping_options"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="report-tab-add-behaviors"]').trigger('click')
+    await w.find('[data-testid="inherit-mode-grouping_options"]').trigger('click')
+    await flushPromises()
+    // the server 404s a missing key: the client must not even ask
+    const del = apiMock.mock.calls.find(([, o]) => (o as { method?: string })?.method === 'DELETE')
+    expect(del).toBeUndefined()
+    // the editor folds, the preview states the inherited truth again
+    expect(w.find('[data-testid="report-grouping-tabs"]').exists()).toBe(false)
+    expect(w.find('[data-testid="inherit-eff-grouping_options"]').text()).toContain('the built-in default')
+  })
+
   it('a stored row renders manual; picking Inherit DELETEs the override (the audit\u2019s two-step and wrong-tooltip fixes)', async () => {
     stubApi({
       '/report/settings': { data: {} },

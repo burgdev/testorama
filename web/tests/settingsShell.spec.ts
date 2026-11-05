@@ -1,13 +1,16 @@
 /**
- * SettingsView IA spec (add-settings-ux P2 — the GitHub-model rework):
- * the LEFT settings navbar groups sections by plane (project > user >
- * global — a LIST, space slots in without redesign), ?section=
- * deep-links, the legacy ?tab= redirects, placeholders render honest
- * "soon" cards (no dead links), and the project selector rides the
- * project-plane sections.
+ * SettingsView IA spec (add-settings-inheritance-ux W1 — the scope +
+ * topic rework): the SCOPE switchER (Global / Space / Project, URL
+ * driven) rides above ONE topic list identical at every scope; My
+ * account splits out (preferences, tokens, sessions, notifications);
+ * placeholders are gone; topics without a surface at the current scope
+ * render the ONE consistent empty state, which can switch scope
+ * keeping the section; legacy ?tab= / retired ?section= keys redirect.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
@@ -17,11 +20,15 @@ vi.mock('@/api/client', () => ({
   storeKey: () => {},
 }))
 
-const routeQuery: Record<string, string> = {}
+// REACTIVE route query: the view's scope/section state derives from
+// route.query, so simulating browser Back = mutating the query and
+// letting the computeds re-run (the real router does exactly this)
+const routeQuery = reactive<Record<string, string>>({})
 const replaceMock = vi.fn()
+const pushMock = vi.fn()
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: {}, query: routeQuery }),
-  useRouter: () => ({ replace: replaceMock, push: vi.fn(), resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
+  useRouter: () => ({ replace: replaceMock, push: pushMock, resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
 }))
 
 vi.mock('@/composables/useTheme', async () => {
@@ -37,6 +44,7 @@ beforeEach(() => {
   for (const k of Object.keys(routeQuery)) delete routeQuery[k]
   apiMock.mockImplementation((path: string) => {
     if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [{ id: 'demo', createdAt: 1, testruns: 1 }] })
+    if (path === '/api/v1/admin/spaces') return Promise.resolve({ data: [{ id: 'sp1', name: 'Payments', position: 0 }] })
     if (path === '/api/v1/status') return Promise.resolve({ data: { version: 'v1.2.3' } })
     return Promise.resolve({ data: [] })
   })
@@ -51,79 +59,244 @@ async function mountView() {
   return w
 }
 
-describe('SettingsView — the GitHub-model section IA', () => {
-  it('renders the left nav grouped by plane with the space group', async () => {
+describe('SettingsView — the scope + topic IA', () => {
+  it('renders the scope switcher with project as the default scope, and ONE topic list + My account', async () => {
     const w = await mountView()
-    const groups = w.findAll('.nav-group').map((g) => g.text().replace(/no project|demo/, '').trim())
-    expect(groups).toEqual(['Project', 'User', 'Space', 'Global'])
-    const labels = w.findAll('.nav-item-label').map((l) => l.text())
-    expect(labels).toEqual([
-      'General', 'Labels and properties', 'Filters', 'Requirements',
-      'My preferences', 'My tokens',
-      'Spaces',
-      'Runtime settings', 'Integrations', 'Members', 'Notifications', 'Gates', 'Danger zone',
+    // the scope switcher: three segments, Project on by default
+    expect(w.find('[data-testid="settings-scope-project"]').classes()).toContain('on')
+    expect(w.find('[data-testid="settings-scope-global"]').attributes('aria-checked')).toBe('false')
+    expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(true)
+
+    // the nav: the scope caption group + the SAME topic list, then My account
+    const groups = w.findAll('.nav-group').map((g) => g.text())
+    expect(groups).toEqual(['Project · demo', 'My account'])
+    const topicLabels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
+    expect(topicLabels).toEqual([
+      'General', 'Labels and properties', 'Filters', 'Requirements', 'Variables', 'Spaces',
+      'Preferences', 'Tokens', 'Sessions', 'Notifications',
     ])
-    // the growth sections carry an honest soon-chip, no dead links
-    const soon = w.findAll('.nav-soon')
-    expect(soon.length).toBe(3)  // Members, Gates, Danger zone (Notifications went live in M6)
-    expect(w.find('a[href*="admin"]').exists()).toBe(false)
+    // placeholders are GONE (P5): no soon chips, no dead sections
+    expect(w.findAll('.nav-soon').length).toBe(0)
+    expect(w.find('[data-testid="settings-soon-members"]').exists()).toBe(false)
   })
 
-  it('General (default) shows the project selector + the general sections', async () => {
+  it('General at project scope shows the report + metrics editors and the export card', async () => {
     const w = await mountView()
-    expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(true)
-    expect(w.text()).toContain('Project defaults')
     expect(w.text()).toContain('Report defaults')
     expect(w.text()).toContain('Metrics extraction')
+    expect(w.text()).toContain('Export / import')
   })
 
-  it('?section=labels deep-links and switches the pane', async () => {
+  it('the topic list is IDENTICAL at global scope (P1: topics never move when the scope changes)', async () => {
+    routeQuery.scope = 'global'
+    const w = await mountView()
+    const labels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
+    expect(labels).toEqual([
+      'General', 'Labels and properties', 'Filters', 'Requirements', 'Variables', 'Spaces',
+      'Preferences', 'Tokens', 'Sessions', 'Notifications',
+    ])
+    // General at global scope is the runtime settings surface
+    expect(w.text()).toContain('Runtime settings')
+    expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(false)
+  })
+
+  it('?section=labels deep-links; section switches write ?section= and keep the scope context', async () => {
     routeQuery.section = 'labels'
     const w = await mountView()
     expect(w.find('[data-testid="settings-nav-labels"]').attributes('aria-current')).toBe('page')
     expect(w.text()).toContain('Label kinds')
-    expect(w.text()).not.toContain('Project defaults')
+    expect(w.text()).not.toContain('Report defaults')
+
+    await w.find('[data-testid="settings-nav-filters"]').trigger('click')
+    await flushPromises()
+    const lastCall = pushMock.mock.calls[pushMock.mock.calls.length - 1][0]
+    expect(lastCall.query.section).toBe('filters')
+    expect(lastCall.query.scope).toBe('project')
+    expect(lastCall.query.project).toBe('demo')
   })
 
-  it('the legacy ?tab= redirects to a representative section', async () => {
-    routeQuery.tab = 'admin'
+  it('switching scope keeps the section (topics stay in place) and writes ?scope=', async () => {
+    routeQuery.section = 'requirements'
     const w = await mountView()
-    expect(w.find('[data-testid="settings-nav-runtime"]').attributes('aria-current')).toBe('page')
+    await w.find('[data-testid="settings-scope-global"]').trigger('click')
+    await flushPromises()
+    const lastCall = pushMock.mock.calls[pushMock.mock.calls.length - 1][0]
+    expect(lastCall.query).toEqual({ section: 'requirements', scope: 'global' })
+  })
+
+  it('legacy ?tab=admin redirects to the global scope General section', async () => {
+    routeQuery.tab = 'admin'
+    routeQuery.section = 'runtime'
+    const w = await mountView()
+    await flushPromises()
+    const redirect = replaceMock.mock.calls.find(([q]) => q.query?.scope === 'global')
+    expect(redirect).toBeTruthy()
+    expect(redirect![0].query.section).toBe('general')
+    // the derived state is correct even before the redirect lands
+    expect(w.find('[data-testid="settings-scope-global"]').classes()).toContain('on')
     expect(w.text()).toContain('Runtime settings')
   })
 
-  it('user sections render without the project selector', async () => {
-    routeQuery.section = 'preferences'
+  it('legacy ?tab=user lands on My preferences; ?section=integrations remaps to Variables', async () => {
+    routeQuery.tab = 'user'
     const w = await mountView()
+    expect(w.find('[data-testid="settings-nav-preferences"]').attributes('aria-current')).toBe('page')
     expect(w.text()).toContain('My preferences')
-    expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(false)
+    w.unmount()
+
+    for (const k of Object.keys(routeQuery)) delete routeQuery[k]
+    routeQuery.scope = 'global'
+    routeQuery.section = 'integrations'
+    const w2 = await mountView()
+    expect(w2.find('[data-testid="settings-nav-variables"]').attributes('aria-current')).toBe('page')
+    expect(w2.text()).toContain('{var')
   })
 
-  it('the space plane renders the Spaces section (deep-link)', async () => {
-    routeQuery.section = 'spaces'
+  it('My account sections render at any scope (Notifications moved out of the global plane, P4)', async () => {
+    routeQuery.section = 'notifications'
+    routeQuery.scope = 'project'
     const w = await mountView()
-    expect(w.find('[data-testid="settings-nav-spaces"]').attributes('aria-current')).toBe('page')
-    expect(w.find('[data-testid="spaces-section"]').exists()).toBe(true)
-    expect(w.find('[data-testid="settings-project-select"]').exists()).toBe(false)
+    expect(w.find('[data-testid="settings-nav-notifications"]').attributes('aria-current')).toBe('page')
+    expect(w.text()).toContain('Notifications')
   })
 
-  it('placeholder sections render their honest soon-card', async () => {
-    routeQuery.section = 'members'
+  it('space scope: the space picker rides the switcher and labels shows the teaching empty state', async () => {
+    routeQuery.scope = 'space'
+    routeQuery.space = 'sp1'
+    routeQuery.section = 'labels'
     const w = await mountView()
-    expect(w.find('[data-testid="settings-soon-members"]').exists()).toBe(true)
-    expect(w.text()).toContain('users & groups land with the admin milestone')
+    expect(w.find('[data-testid="settings-scope-space"]').classes()).toContain('on')
+    expect(w.find('[data-testid="settings-space-select"]').exists()).toBe(true)
+    expect(w.find('.nav-group').text()).toBe('Space · Payments')
+    // no label registry at space scope: the ONE empty state, with a switch action
+    expect(w.find('[data-testid="scope-empty"]').exists()).toBe(true)
+    expect(w.text()).toContain('Labels live at the project scope')
+    await w.find('[data-testid="scope-empty-action"]').trigger('click')
+    await flushPromises()
+    const lastCall = pushMock.mock.calls[pushMock.mock.calls.length - 1][0]
+    expect(lastCall.query).toEqual({ section: 'labels', scope: 'project' })
   })
 
-  it('section switches write ?section= to the URL', async () => {
+  it('space scope with no spaces visible: the guidance state offers the global Spaces topic', async () => {
+    apiMock.mockImplementation((path: string) => {
+      if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [{ id: 'demo', createdAt: 1, testruns: 1 }] })
+      if (path === '/api/v1/admin/spaces') return Promise.reject(new Error('scope beyond your own'))
+      return Promise.resolve({ data: [] })
+    })
+    routeQuery.scope = 'space'
     const w = await mountView()
+    expect(w.find('[data-testid="scope-empty"]').text()).toContain('No space selected')
+    await w.find('[data-testid="scope-empty-action"]').trigger('click')
+    await flushPromises()
+    const lastCall = pushMock.mock.calls[pushMock.mock.calls.length - 1][0]
+    expect(lastCall.query).toEqual({ section: 'spaces', scope: 'global' })
+  })
+
+  it('project scope without projects: the honest no-projects state, offering global settings', async () => {
+    apiMock.mockImplementation((path: string) => {
+      if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [] })
+      if (path === '/api/v1/admin/spaces') return Promise.resolve({ data: [] })
+      return Promise.resolve({ data: [] })
+    })
+    const w = await mountView()
+    expect(w.find('[data-testid="scope-empty"]').text()).toContain('No projects yet')
+  })
+
+  it('Requirements routes per scope: project editor, global editor (W4)', async () => {
+    routeQuery.section = 'requirements'
+    const w2 = await mountView()
+    expect(w2.text()).toContain('Traceability sources')
+    expect(w2.text()).toContain('Global sources are the shared base')
+    w2.unmount()
+
+    for (const k of Object.keys(routeQuery)) delete routeQuery[k]
+    routeQuery.scope = 'global'
+    routeQuery.section = 'requirements'
+    const w3 = await mountView()
+    expect(w3.find('[data-testid="global-req-sources"]').exists()).toBe(true)
+    expect(w3.text()).toContain('The base list every project inherits')
+  })
+
+  it('BACK/FORWARD HONESTY: scope and section switches PUSH history; Back restores the prior scope', async () => {
+    routeQuery.scope = 'project'
+    routeQuery.project = 'demo'
+    routeQuery.section = 'labels'
+    const w = await mountView()
+    expect(w.find('[data-testid="settings-scope-project"]').classes()).toContain('on')
+
+    // a scope switch is a PUSH (a history entry), never a replace
+    await w.find('[data-testid="settings-scope-global"]').trigger('click')
+    await flushPromises()
+    expect(pushMock).toHaveBeenCalledTimes(1)
+    expect(pushMock.mock.calls[0][0].query).toEqual({ section: 'labels', scope: 'global' })
+    expect(replaceMock).not.toHaveBeenCalled() // Back stays inside Settings
+
+    // simulate the browser Back: the router restores the previous URL
+    routeQuery.scope = 'project'
+    await nextTick()
+    expect(w.find('[data-testid="settings-scope-project"]').classes()).toContain('on')
+    expect(w.find('[data-testid="settings-scope-global"]').classes()).not.toContain('on')
+
+    // a section switch pushes too — Back walks the sections, not exits
+    pushMock.mockClear()
+    routeQuery.section = 'labels'
+    await nextTick()
     await w.find('[data-testid="settings-nav-filters"]').trigger('click')
     await flushPromises()
-    const lastCall = replaceMock.mock.calls[replaceMock.mock.calls.length - 1][0]
-    expect(lastCall.query.section).toBe('filters')
-    // ?project= survives the section switch (project context kept)
+    expect(pushMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('the legacy redirect runs BEFORE the API calls (synchronous, first in onMounted)', async () => {
+    routeQuery.tab = 'admin'
+    // mount WITHOUT flushing: the redirect must already have fired
+    const w = mount(SettingsView, { attachTo: document.body })
+    expect(replaceMock).toHaveBeenCalled()
+    expect(replaceMock.mock.calls[0][0].query).toEqual({ scope: 'global', section: 'general' })
+    await flushPromises()
+    w.unmount()
+  })
+
+  it('LEGACY EDGE: a valid ?section= wins over ?tab= (tab=project + section=labels keeps labels)', async () => {
+    routeQuery.tab = 'project'
+    routeQuery.section = 'labels'
+    const w = await mountView()
+    // the derived state keeps the VALID section; only the tab is dropped
+    expect(w.find('[data-testid="settings-nav-labels"]').attributes('aria-current')).toBe('page')
+    expect(w.text()).toContain('Label kinds')
+    expect(w.text()).not.toContain('Runtime settings')
+    const redirect = replaceMock.mock.calls[replaceMock.mock.calls.length - 1][0]
+    expect(redirect.query).toEqual({ section: 'labels' })
+  })
+
+  it('RADIO KEYBOARD: the scope switcher roves — arrows cycle with wrap, Home/End jump, selection follows focus', async () => {
+    routeQuery.scope = 'project'
     routeQuery.project = 'demo'
-    await w.find('[data-testid="settings-nav-general"]').trigger('click')
-    const final = replaceMock.mock.calls[replaceMock.mock.calls.length - 1][0]
-    expect(final.query.project).toBe('demo')
+    const w = await mountView()
+    // roving tabindex: the checked scope is the tab stop, the rest -1
+    expect(w.find('[data-testid="settings-scope-project"]').attributes('tabindex')).toBe('0')
+    expect(w.find('[data-testid="settings-scope-global"]').attributes('tabindex')).toBe('-1')
+
+    // ArrowRight from the LAST option wraps to the first (global)
+    await w.find('[data-testid="settings-scope-project"]').trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(pushMock.mock.calls[pushMock.mock.calls.length - 1][0].query.scope).toBe('global')
+
+    // ArrowLeft from global wraps to project
+    routeQuery.scope = 'global'
+    await nextTick()
+    await w.find('[data-testid="settings-scope-global"]').trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    expect(pushMock.mock.calls[pushMock.mock.calls.length - 1][0].query.scope).toBe('project')
+
+    // Home jumps to the first option (global); an unhandled key does nothing
+    routeQuery.scope = 'space'
+    await nextTick()
+    await w.find('[data-testid="settings-scope-space"]').trigger('keydown', { key: 'Home' })
+    await flushPromises()
+    expect(pushMock.mock.calls[pushMock.mock.calls.length - 1][0].query.scope).toBe('global')
+    const before = pushMock.mock.calls.length
+    await w.find('[data-testid="settings-scope-global"]').trigger('keydown', { key: 'x' })
+    await flushPromises()
+    expect(pushMock.mock.calls.length).toBe(before)
   })
 })

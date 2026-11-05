@@ -28,6 +28,10 @@ inheritable keys have NO consumer outside the settings page itself.
   update:mode/update:value/reset; editor slot; segmented selector —
   manual shows the editor immediately (no unlock step); link/layers
   icon; per-row effective preview listing every layer's would-be value.
+  LANDED DEVIATION (review round): no update:value emit — the editor is
+  a slot, so value edits flow through the slot's own events; a value
+  emit would be a dead contract. Revisit when A1's registry editors
+  generate editors without slots.
 - API: GET /settings/registry (typed defs, levels); PUT /projects/{p}/
   settings/{key}/source {mode,value?}; GET /projects/{p}/settings/
   resolved + /spaces/{id}/settings/resolved at project-READ access.

@@ -20,7 +20,7 @@
  * effective value through InheritableSetting; this view only picks
  * WHICH plane a pane edits.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
@@ -28,6 +28,7 @@ import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
 import { useProjectsStore } from '@/stores/projects'
 import { useTheme } from '@/composables/useTheme'
 import ScopeEmptyState from '@/components/settings/ScopeEmptyState.vue'
+import { radioKeyNav } from '@/components/settings/rovingRadio'
 
 // section components (re-mounted by section + scope target)
 import ReportDefaultsForm from '@/components/settings/ReportDefaultsForm.vue'
@@ -53,6 +54,14 @@ const buildSha: string = BUILD_SHA
 const buildTs: string = BUILD_TS
 
 type ScopeKind = 'global' | 'space' | 'project'
+
+/** the scope switcher's radio order (visual + keyboard share it) */
+const SCOPE_OPTIONS: ScopeKind[] = ['global', 'space', 'project']
+const SCOPE_LABEL: Record<ScopeKind, string> = {
+  global: 'Global',
+  space: 'Space',
+  project: 'Project',
+}
 
 interface SectionDef {
   key: string
@@ -117,6 +126,9 @@ const spaces = ref<SpaceRecord[]>([])
 const version = ref('')
 
 onMounted(async () => {
+  // the legacy redirect is synchronous and FIRST: a ?tab= link must
+  // never wait on the API calls below (review round: redirect timing)
+  normalizeLegacyQuery()
   projects.load()
   // the space picker list: admin-scoped today (P9: the read moves to
   // project-read with the /resolved API); a refusal degrades the Space
@@ -133,7 +145,6 @@ onMounted(async () => {
   } catch {
     /* status needs admin scope; hide silently */
   }
-  normalizeLegacyQuery()
 })
 
 /** one-time redirect of legacy links (?tab=, retired ?section= keys) */
@@ -146,7 +157,9 @@ function normalizeLegacyQuery() {
   let scope = validScope
   if (tab === 'admin') scope = 'global'
   let section = SECTION_REMAP[rawSection] ?? rawSection
-  if (tab && TAB_SECTION[tab]) section = TAB_SECTION[tab]
+  // the tab fallback applies ONLY when no valid section rides the link
+  // (review round: ?tab=project&section=labels kept labels, not general)
+  if (!sectionKeys.has(section) && tab && TAB_SECTION[tab]) section = TAB_SECTION[tab]
   if (!sectionKeys.has(section)) section = ''
   const needsRedirect =
     Boolean(tab) ||
@@ -214,14 +227,16 @@ function baseQuery(): Record<string, string> {
 }
 
 function goSection(key: string) {
-  router.replace({ query: { ...baseQuery(), section: key } })
+  // PUSH, not replace: every section is a history entry — Back walks
+  // the sections you visited instead of exiting Settings (review round)
+  router.push({ query: { ...baseQuery(), section: key } })
 }
 
 function goScope(kind: ScopeKind, id?: string) {
   const q: Record<string, string> = { section: section.value, scope: kind }
   if (kind === 'space' && id) q.space = id
   if (kind === 'project' && id) q.project = id
-  router.replace({ query: q })
+  router.push({ query: q })
 }
 
 function switchProject(id: string | null) {
@@ -232,9 +247,31 @@ function switchSpace(id: string | null) {
   if (id) goScope('space', id)
 }
 
+/** one scope pick from click OR keyboard: the id args ride along */
+function pickScope(kind: ScopeKind) {
+  goScope(kind, kind === 'space' ? spaceId.value || undefined : kind === 'project' ? projectId.value || undefined : undefined)
+}
+
+const scopeRowEl = ref<HTMLElement | null>(null)
+
+/** the WAI-ARIA radio keyboard on the scope switcher: arrows cycle,
+ *  Home/End jump, selection follows focus (roving tabindex in the
+ *  template: the checked scope is the tab stop) */
+function onScopeKey(e: KeyboardEvent) {
+  const next = radioKeyNav(
+    e.key,
+    SCOPE_OPTIONS.map((value) => ({ value })),
+    scopeKind.value,
+  )
+  if (next === undefined || next === scopeKind.value) return
+  e.preventDefault()
+  pickScope(next)
+  nextTick(() => scopeRowEl.value?.querySelector<HTMLButtonElement>(`[data-scope="${next}"]`)?.focus())
+}
+
 /** ScopeEmptyState actions land here: one router write, the section kept */
 function onEmptyNavigate(query: Record<string, string>) {
-  router.replace({ query: { section: section.value, ...query } })
+  router.push({ query: { section: section.value, ...query } })
 }
 </script>
 
@@ -252,42 +289,26 @@ function onEmptyNavigate(query: Record<string, string>) {
 
     <!-- the SCOPE SWITCHER: what these settings apply to -->
     <div
+      ref="scopeRowEl"
       class="scoperow"
       role="radiogroup"
       aria-label="Settings scope"
+      @keydown="onScopeKey"
     >
       <button
+        v-for="opt in SCOPE_OPTIONS"
+        :key="opt"
         type="button"
         role="radio"
         class="scopebtn"
-        :class="{ on: scopeKind === 'global' }"
-        :aria-checked="scopeKind === 'global'"
-        data-testid="settings-scope-global"
-        @click="goScope('global')"
+        :class="{ on: scopeKind === opt }"
+        :aria-checked="scopeKind === opt"
+        :tabindex="scopeKind === opt ? 0 : -1"
+        :data-scope="opt"
+        :data-testid="`settings-scope-${opt}`"
+        @click="pickScope(opt)"
       >
-        Global
-      </button>
-      <button
-        type="button"
-        role="radio"
-        class="scopebtn"
-        :class="{ on: scopeKind === 'space' }"
-        :aria-checked="scopeKind === 'space'"
-        data-testid="settings-scope-space"
-        @click="goScope('space', spaceId || undefined)"
-      >
-        Space
-      </button>
-      <button
-        type="button"
-        role="radio"
-        class="scopebtn"
-        :class="{ on: scopeKind === 'project' }"
-        :aria-checked="scopeKind === 'project'"
-        data-testid="settings-scope-project"
-        @click="goScope('project', projectId || undefined)"
-      >
-        Project
+        {{ SCOPE_LABEL[opt] }}
       </button>
 
       <NSelect

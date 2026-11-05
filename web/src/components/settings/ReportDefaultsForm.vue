@@ -18,7 +18,8 @@ import { NAutoComplete, NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
-import InheritableSetting, { type InheritLayer, type InheritMode } from './InheritableSetting.vue'
+import InheritableSetting from './InheritableSetting.vue'
+import type { InheritLayer, InheritMode } from './inheritable'
 import type { ReportSettings } from '@/api/types'
 
 /** GET /results/group-by rows: {key, label, source} */
@@ -89,9 +90,17 @@ function onGroupingMode(mode: InheritMode) {
   if (mode === 'manual') manualDraft.value = true
 }
 
-/** dropping the override: DELETE the row, every report renders the
- *  built-in Suites-only default again */
+/** dropping the override: a PURE draft (Manual opened, nothing stored,
+ *  never saved) folds back locally — the server 404s a DELETE for a
+ *  missing key and there is nothing to delete anyway (review round);
+ *  a stored row DELETEs and reloads, every report renders the built-in
+ *  Suites-only default again */
 async function resetTabs() {
+  if (!hasStoredTabs.value) {
+    manualDraft.value = false
+    tabs.value = [...loadedTabs.value]
+    return
+  }
   savingTabs.value = true
   try {
     await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/grouping_options`, { method: 'DELETE' })

@@ -25,23 +25,10 @@
  * Persistence stays with the parent: mode changes emit update:mode,
  * dropping this scope's override emits reset. The editor is a slot.
  */
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
-
-export type InheritScope = 'project' | 'space' | 'global'
-export type InheritMode = 'inherit' | 'pinned' | 'manual'
-
-/** one layer of the resolution chain (outermost first) */
-export interface InheritLayer {
-  plane: 'global' | 'space' | 'project' | 'default'
-  /** the value this layer contributes; undefined + set=false = not set */
-  value?: unknown
-  set?: boolean
-  /** display override (e.g. the space's name); defaults to the plane word */
-  name?: string
-  /** pre-formatted value for the preview/list (e.g. tab labels) */
-  display?: string
-}
+import { radioKeyNav, type RovingOption } from './rovingRadio'
+import type { InheritLayer, InheritMode, InheritScope } from './inheritable'
 
 const props = withDefaults(
   defineProps<{
@@ -140,6 +127,32 @@ function pick(mode: InheritMode) {
   else emit('update:mode', mode)
 }
 
+/** the selector's options (data-driven: the pin only exists when offered) */
+const segOptions = computed<RovingOption<InheritMode>[]>(() => {
+  const opts: RovingOption<InheritMode>[] = [{ value: 'inherit' }]
+  if (props.scope === 'project' && props.pinnable) opts.push({ value: 'pinned' })
+  opts.push({ value: 'manual' })
+  return opts
+})
+
+/** the roving tab stop: an off-contract mode (a pinned without the pin
+ *  offered) still roves from a real option */
+const rovingMode = computed<InheritMode>(() =>
+  segOptions.value.some((o) => o.value === props.mode) ? props.mode : 'inherit')
+
+const selectorEl = ref<HTMLElement | null>(null)
+
+/** the WAI-ARIA radio keyboard: arrows cycle, Home/End jump, selection
+ *  follows focus (focus moves to the newly checked segment) */
+function onSelectorKey(e: KeyboardEvent) {
+  if (!props.canEdit) return
+  const next = radioKeyNav(e.key, segOptions.value, rovingMode.value)
+  if (next === undefined || next === rovingMode.value) return
+  e.preventDefault()
+  pick(next)
+  nextTick(() => selectorEl.value?.querySelector<HTMLButtonElement>(`[data-seg="${next}"]`)?.focus())
+}
+
 /** manual at global scope: no selector at all (the root plane) */
 const showSelector = computed(() => props.scope !== 'global')
 </script>
@@ -161,9 +174,11 @@ const showSelector = computed(() => props.scope !== 'global')
 
       <div
         v-if="showSelector"
+        ref="selectorEl"
         class="inh-selector"
         role="radiogroup"
         :aria-label="`${def.label} source`"
+        @keydown="onSelectorKey"
       >
         <button
           type="button"
@@ -171,8 +186,10 @@ const showSelector = computed(() => props.scope !== 'global')
           class="seg"
           :class="{ on: mode === 'inherit' }"
           :aria-checked="mode === 'inherit'"
+          :tabindex="rovingMode === 'inherit' ? 0 : -1"
           :disabled="!canEdit"
           :title="inheritTitle"
+          data-seg="inherit"
           :data-testid="`inherit-mode-${def.key}`"
           @click="pick('inherit')"
         >
@@ -189,8 +206,10 @@ const showSelector = computed(() => props.scope !== 'global')
           class="seg"
           :class="{ on: mode === 'pinned' }"
           :aria-checked="mode === 'pinned'"
+          :tabindex="rovingMode === 'pinned' ? 0 : -1"
           :disabled="!canEdit"
           title="Pinned: this project skips the space plane and follows global directly"
+          data-seg="pinned"
           :data-testid="`pin-mode-${def.key}`"
           @click="pick('pinned')"
         >
@@ -206,7 +225,9 @@ const showSelector = computed(() => props.scope !== 'global')
           class="seg"
           :class="{ on: mode === 'manual' }"
           :aria-checked="mode === 'manual'"
+          :tabindex="rovingMode === 'manual' ? 0 : -1"
           :disabled="!canEdit"
+          data-seg="manual"
           :data-testid="`manual-mode-${def.key}`"
           @click="pick('manual')"
         >
