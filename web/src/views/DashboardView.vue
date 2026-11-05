@@ -120,11 +120,14 @@ function retry() {
     />
     <template v-else>
       <!-- recent runs: health at a glance (newest run per project).
-           NOTE the class name: `.recent-runs`, NOT `.recent`: the
-           projects table's highlighted row used to share the name and
-           this flex-column block leaked into it (ux-overhaul P1-1). -->
+           SINGLE-PROJECT COLLAPSE (ux-overhaul P3): with one project the
+           rail duplicated the table row beneath it (same run, same
+           counters): it renders only when there is more than one project
+           to cross-compare. NOTE the class name: `.recent-runs`, NOT
+           `.recent`: the projects table's highlighted row used to share
+           the name and this flex-column block leaked into it (P1-1). -->
       <section
-        v-if="recentRuns.length"
+        v-if="recentRuns.length && projects.items.length > 1"
         class="recent-runs"
         aria-label="Recent runs"
       >

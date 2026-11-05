@@ -322,7 +322,7 @@ function leafOrder(child: TreeNode): number | undefined {
   width: 18px;
   height: 18px;
   color: var(--color-text-muted);
-  transition: transform 120ms ease-out;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
   flex: none;
   /* work order B: larger, thicker chevrons */
   font-weight: 600;

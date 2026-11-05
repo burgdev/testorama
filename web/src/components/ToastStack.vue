@@ -21,7 +21,7 @@ const { toasts } = storeToRefs(store)
       data-testid="toast"
     >
       <TorIcon
-        :name="t.kind === 'error' ? 'alert' : t.kind === 'success' ? 'star' : 'help'"
+        :name="t.kind === 'error' ? 'alert' : t.kind === 'success' ? 'check' : 'help'"
         :size="14"
       />
       <span class="toast-text">{{ t.text }}</span>

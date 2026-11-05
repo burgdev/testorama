@@ -1600,42 +1600,48 @@ const durationText = computed(() => {
       <div class="rp-rightbar">
         <span class="rp-right-spacer" />
         <!-- prev/next + position sit TOP-RIGHT (the proposal's exact
-             wording); full-size/external follow after a soft separator -->
+             wording); full-size/external follow after a soft separator.
+             PAGER CONTEXT HIDES UNTIL A TEST IS SELECTED (ux-overhaul
+             P3): with nothing picked, "N tests" beside dead arrows was
+             noise — the empty state below already says it. -->
+        <template v-if="selected">
+          <span
+            class="rp-pager-pos tor-nums"
+            data-testid="report-pager-pos"
+          >{{ pagerContext.index >= 0 ? `${pagerContext.index + 1} / ${pagerContext.total}` : `${pagerContext.total} tests` }}</span>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="!pagerContext.prev"
+            title="Previous test (←)"
+            aria-label="Previous test"
+            data-testid="report-prev"
+            @click="goNeighbor(-1)"
+          >
+            <TorIcon
+              name="chevron-up"
+              :size="15"
+            />
+          </button>
+          <button
+            type="button"
+            class="rp-iconbtn"
+            :disabled="!pagerContext.next"
+            title="Next test (→)"
+            aria-label="Next test"
+            data-testid="report-next"
+            @click="goNeighbor(1)"
+          >
+            <TorIcon
+              name="chevron-down"
+              :size="15"
+            />
+          </button>
+        </template>
         <span
-          class="rp-pager-pos tor-nums"
-          data-testid="report-pager-pos"
-        >{{
-          selected && pagerContext.index >= 0 ? `${pagerContext.index + 1} / ${pagerContext.total}` : `${pagerContext.total} tests`
-        }}</span>
-        <button
-          type="button"
-          class="rp-iconbtn"
-          :disabled="!pagerContext.prev"
-          title="Previous test (←)"
-          aria-label="Previous test"
-          data-testid="report-prev"
-          @click="goNeighbor(-1)"
-        >
-          <TorIcon
-            name="chevron-up"
-            :size="15"
-          />
-        </button>
-        <button
-          type="button"
-          class="rp-iconbtn"
-          :disabled="!pagerContext.next"
-          title="Next test (→)"
-          aria-label="Next test"
-          data-testid="report-next"
-          @click="goNeighbor(1)"
-        >
-          <TorIcon
-            name="chevron-down"
-            :size="15"
-          />
-        </button>
-        <span class="rp-right-sep" />
+          v-if="selected"
+          class="rp-right-sep"
+        />
         <button
           type="button"
           class="rp-iconbtn"

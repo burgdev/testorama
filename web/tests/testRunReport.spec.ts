@@ -186,9 +186,12 @@ describe('the URL law', () => {
     expect(legacy.some((r) => r.name === 'report-style-testorama')).toBe(false)
   })
 
-  it('no hash: nothing selected — the big "Select a test" empty state', async () => {
+  it('no hash: nothing selected — the big "Select a test" empty state; the pager hides until a test is picked (P3)', async () => {
     const { w } = await mountReport()
-    expect(w.find('[data-testid="report-pager-pos"]').text()).toContain('4 tests')
+    // P3: "N tests" next to dead arrows was noise — the pager context
+    // (pos + prev/next + separator) renders only with a selection
+    expect(w.find('[data-testid="report-pager-pos"]').exists()).toBe(false)
+    expect(w.find('[data-testid="report-prev"]').exists()).toBe(false)
     expect(w.text()).toContain('Select a test')
     // full-size / external stay disabled without a selection
     expect(w.find('[data-testid="report-fullsize"]').attributes('disabled')).toBeDefined()

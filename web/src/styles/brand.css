@@ -16,6 +16,14 @@
 /* brand ramp (teal from the logo gradient) + spring (live/brand moments
  * only — never a status hue) */
 :root {
+  /* THEME SWITCH (ux-overhaul P3, audit S10): the package's color
+   * transitions ride --color-change-transition-duration (150ms) — on a
+   * scheme flip hundreds of components fade at once and mid-frame every
+   * surface sits between schemes (the wash). One override at the seam:
+   * 120ms, matching our fast token — effectively instant, still smooth
+   * for a hover tint. */
+  --color-change-transition-duration: var(--tor-motion-fast);
+
   --tor-teal-50: #e9f6f6;
   --tor-teal-100: #cdeaea;
   --tor-teal-200: #a3d6d7;
