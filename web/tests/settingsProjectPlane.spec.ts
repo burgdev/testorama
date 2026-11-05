@@ -295,3 +295,114 @@ describe('FilterGroupsEditor', () => {
     )
   })
 })
+
+describe('ReportDefaultsForm — custom label hierarchies (report-v3)', () => {
+  const REGISTRY = {
+    data: [
+      { kind: 'platform' }, { kind: 'subplatform' }, { kind: 'severity' }, { kind: 'suite' },
+    ],
+  }
+
+  /** the form's full API surface in one stub: the label registry (the
+   *  autocomplete source) + the settings KV rows + report defaults */
+  function stubForm(kv: { key: string; value: unknown }[]) {
+    apiMock.mockImplementation((path: string) => {
+      if (path.includes('/settings/label-kinds')) return Promise.resolve(REGISTRY)
+      if (path.includes('/report/settings')) return Promise.resolve({ data: { defaultGroupBy: 'suite' } })
+      if (path.includes('/settings')) return Promise.resolve({ data: kv })
+      if (path.includes('group-by')) {
+        return Promise.resolve({ data: [{ key: 'suite', label: 'Suites', source: 'builtin' }] })
+      }
+      return Promise.resolve({})
+    })
+  }
+
+  it('loads stored hierarchies; a stored custom token renders by NAME in the tab chips', async () => {
+    stubForm([
+      { key: 'grouping_options', value: ['suites', 'custom:plat'] },
+      { key: 'custom_groupings', value: [
+        { id: 'plat', name: 'Platform tree', icon: 'layers', levels: ['platform', 'subplatform'] },
+      ] },
+    ])
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    // the stored hierarchy renders as an editable row (icon + name + levels)
+    const row = w.find('[data-testid="custom-grouping-plat"]')
+    expect(row.exists()).toBe(true)
+    expect((row.find('[data-testid="custom-grouping-plat-name"]').element as HTMLInputElement).value).toBe('Platform tree')
+    expect(row.findAll('.clevel')).toHaveLength(2)
+    // the tab chip carries the hierarchy NAME, not the raw token
+    expect(w.find('[data-testid="report-tab-custom:plat"] .tabname').text()).toBe('Platform tree')
+    w.unmount()
+  })
+
+  it('the editor round-trip: add → name → autocomplete levels from the registry → save PUTs definitions + tokens together', async () => {
+    stubForm([{ key: 'grouping_options', value: ['suites'] }])
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+
+    // add a hierarchy: two empty levels by default (the 2-level law)
+    await w.find('[data-testid="custom-grouping-add"]').trigger('click')
+    await flushPromises()
+    const row = w.find('[data-testid="custom-grouping-hierarchy"]')
+    expect(row.exists()).toBe(true)
+    expect(row.findAll('.clevel')).toHaveLength(2)
+
+    // name it (the id follows the name's slug at save)
+    await row.find('[data-testid="custom-grouping-hierarchy-name"]').setValue('Platform tree')
+
+    // the AUTOCOMPLETE SOURCE: typing 'plat' offers the registry's
+    // matching keys (platform AND subplatform — both contain 'plat'),
+    // never the unrelated ones
+    const { NAutoComplete } = await import('naive-ui')
+    const acs = row.findAllComponents(NAutoComplete)
+    expect(acs).toHaveLength(2)
+    await acs[0]!.vm.$emit('update:value', 'plat')
+    await flushPromises()
+    const offered = (acs[0]!.props('options') as { label: string; value: string }[]).map((o) => o.value)
+    expect(offered).toContain('platform')
+    expect(offered).toContain('subplatform')
+    expect(offered).not.toContain('severity')
+    expect(offered).not.toContain('suite')
+    await acs[0]!.vm.$emit('update:value', 'platform')
+    await acs[1]!.vm.$emit('update:value', 'subplatform')
+    await flushPromises()
+
+    // save: ONE PUT carrying the definitions AND the tab tokens — the
+    // new hierarchy's token appended (visible by default)
+    await w.find('[data-testid="custom-grouping-save"]').trigger('click')
+    await flushPromises()
+    const put = apiMock.mock.calls.find(
+      ([p, o]) => String(p).endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
+    )
+    expect(put).toBeTruthy()
+    const body = (put![1] as { body: { values: Record<string, unknown> } }).body.values
+    expect(body.custom_groupings).toEqual([
+      { id: 'platform-tree', name: 'Platform tree', icon: undefined, levels: ['platform', 'subplatform'] },
+    ])
+    expect(body.grouping_options).toEqual(['suites', 'custom:platform-tree'])
+    w.unmount()
+  })
+
+  it('deleting a hierarchy drops its definition AND its tab token in the same save', async () => {
+    stubForm([
+      { key: 'grouping_options', value: ['suites', 'custom:plat'] },
+      { key: 'custom_groupings', value: [
+        { id: 'plat', name: 'Platform tree', levels: ['platform', 'subplatform'] },
+      ] },
+    ])
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    await w.find('[data-testid="custom-grouping-plat-rm"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="custom-grouping-save"]').trigger('click')
+    await flushPromises()
+    const put = apiMock.mock.calls.find(
+      ([p, o]) => String(p).endsWith('/settings') && (o as { method?: string })?.method === 'PUT',
+    )
+    const body = (put![1] as { body: { values: Record<string, unknown> } }).body.values
+    expect(body.custom_groupings).toEqual([])
+    expect(body.grouping_options).toEqual(['suites']) // no stale token left behind
+    w.unmount()
+  })
+})

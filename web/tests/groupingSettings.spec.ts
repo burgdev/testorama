@@ -373,3 +373,33 @@ describe('ReportDefaultsForm surfaces grouping_options', () => {
     w.unmount()
   })
 })
+
+describe('custom label hierarchies ride the grouping dropdown (report-v3)', () => {
+  it('a custom:<id> grouping renders with its NAME + ICON and drives the tree with its token', async () => {
+    stubApi({
+      groupings: {
+        data: [
+          { key: 'suite', label: 'Suites' },
+          { key: 'custom:plat', label: 'Platform tree', icon: 'layers' },
+        ],
+      },
+    })
+    const w = mountSidebar()
+    await flushPromises()
+    const labels = await menuLabels(w)
+    expect(labels).toContain('Platform tree')
+    // the optional icon rides the menu item (the settings editor's pick)
+    const item = w.find('[data-testid="tree-group-custom:plat"]')
+    expect(item.exists()).toBe(true)
+    expect(item.find('.tree-menu-item-icon').exists()).toBe(true)
+    // picking it fetches the tree under the CUSTOM token — the server
+    // resolves the label-key chain
+    await item.trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      expect.stringContaining('/results/tree'),
+      expect.objectContaining({ params: expect.objectContaining({ group_by: 'custom:plat' }) }),
+    )
+    w.unmount()
+  })
+})

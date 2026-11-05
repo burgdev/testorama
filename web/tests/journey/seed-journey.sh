@@ -14,6 +14,11 @@
 #   journey-hide#1    a dedicated hide/unhide target — hiding a demo-
 #                     seed run would change what every OTHER journey
 #                     sees (shared server, serial journeys, honest state)
+#   journey-v3#1      the report-v3 detail-anatomy evidence: a FAILED
+#                     result with a 40-line trace (the item-3 clip),
+#                     labels+tag, parameters and links (the item-1
+#                     collapsible meta sections) — the parity pair
+#                     (ours vs awesome) selects it
 #
 # Idempotent the demo-seed way: each testrun is created only if its ref
 # does not exist yet (create answers 200 instead of 201) — re-running
@@ -117,6 +122,43 @@ EOF
   post_results "$id" "$tmp/results.json"
   finish_run "$id"
   say "journey-hide#1 seeded ($id): dedicated hide/unhide target"
+  rm -rf "$tmp"
+fi
+
+# ── journey-v3#1: the report-v3 detail-anatomy pair target ────────────────
+if id=$(create_testrun "journey-v3#1" "Journey v3 anatomy"); then
+  tmp=$(mktemp -d)
+  # a 40-line python trace: the item-3 line clip (~15) must engage on
+  # OUR viewer while the awesome pair side shows its own full-trace
+  # treatment; labels+parameters+links exercise every item-1 section
+  python3 - > "$tmp/trace.txt" <<'PY'
+frames = [f"  File \"mod_{i}.py\", line {i + 1}, in step_{i}" for i in range(38)]
+print("Traceback (most recent call last):")
+print("\n".join(frames))
+print("AssertionError: expected 4 items in the cart, got 3")
+PY
+  TRACE=$(python3 -c "import json;print(json.dumps(open('$tmp/trace.txt').read().strip()))")
+  cat > "$tmp/results.json" <<EOF
+[{"uuid":"journey-v3-anatomy-$NOW","name":"v3/detail-anatomy",
+  "fullName":"com.journey.v3.AnatomyTest.detailAnatomy",
+  "status":"failed","stage":"finished","start":$NOW,"stop":$((NOW + 2100)),
+  "labels":[
+    {"name":"suite","value":"Journey / V3"},
+    {"name":"story","value":"Anatomy"},
+    {"name":"epic","value":"Reporting"},
+    {"name":"severity","value":"critical"},
+    {"name":"tag","value":"nightly"},
+    {"name":"tag","value":"regression"}],
+  "parameters":[{"name":"browser","value":"chromium"},{"name":"viewport","value":"1440x900"}],
+  "links":[{"name":"V3-1: cart drops the last item","url":"https://issues.example.org/V3-1","type":"issue"}],
+  "statusDetails":{"message":"AssertionError: expected 4 items in the cart, got 3",
+    "trace":$TRACE},
+  "steps":[{"name":"open cart","status":"passed","start":$NOW,"stop":$((NOW + 700)),"parameters":[],"attachments":[],"steps":[]},
+   {"name":"count items","status":"failed","start":$((NOW + 700)),"stop":$((NOW + 2100)),"parameters":[],"attachments":[],"steps":[]}]}]
+EOF
+  post_results "$id" "$tmp/results.json"
+  finish_run "$id"
+  say "journey-v3#1 seeded ($id): long trace + full meta (the v3 pair target)"
   rm -rf "$tmp"
 fi
 

@@ -6,6 +6,8 @@
 package query
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -267,5 +269,72 @@ func TestResolveTreeGrouper(t *testing.T) {
 	}
 	if _, aerr := resolveTreeGrouper(`bad"key`); aerr == nil || aerr.Code != "bad-group-by" {
 		t.Errorf("malformed key err = %v, want bad-group-by", aerr)
+	}
+}
+
+// TestCustomTreeGrouper (report-v3 custom label hierarchies): the
+// custom:<id> group_by resolves to its label-key levels, unknown ids
+// 400 honestly, and — the spec's scenario — the per-level unknown-skip
+// attaches a result missing a mid-level key to its nearest known
+// ancestor (no "Unknown subplatform" node).
+func TestCustomTreeGrouper(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+	// pi-lens-ignore: typecheck
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		CustomGroupingKey: mustJSON(t, []CustomGrouping{{
+			ID: "plat", Name: "Platform tree", Levels: []string{"platform", "subplatform"},
+		}})}); aerr != nil {
+		t.Fatal(aerr)
+	}
+
+	levels, aerr := s.resolveCustomTreeGrouper(ctx, "proj", "custom:plat")
+	if aerr != nil || len(levels) != 2 || levels[0].key != "platform" || levels[1].key != "subplatform" {
+		t.Fatalf("custom grouper = %+v err=%v, want platform > subplatform", levels, aerr)
+	}
+	if _, aerr := s.resolveCustomTreeGrouper(ctx, "proj", "custom:gone"); aerr == nil || aerr.Code != "bad-group-by" {
+		t.Fatalf("unknown custom id err = %v, want bad-group-by", aerr)
+	}
+
+	// the nested-skip law on the custom levels (groupTree is pure): a
+	// result with BOTH keys nests fully; a platform-only result attaches
+	// UNDER ITS PLATFORM NODE at the level it has; a key-less result is a
+	// root leaf — never an unknown-mid node
+	rows := []treeRow{
+		mkRow("r1", "full", "passed", 1, false, "Elara", "gpu"),
+		mkRow("r2", "plat-only", "failed", 2, false, "Elara", ""),
+		mkRow("r3", "bare", "passed", 3, false, "", ""),
+	}
+	res, err := groupTree(levels, rows, nil, DefaultTreeChildren, "custom:plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// root children: the Elara group + the bare leaf
+	if len(res.Children) != 2 {
+		t.Fatalf("root children = %+v, want Elara + the bare leaf", res.Children)
+	}
+	elara := res.Children[0]
+	if elara.Type != "group" || elara.Key != "Elara" || elara.Counters.Total != 2 {
+		t.Fatalf("Elara = %+v, want the 2-result group", elara)
+	}
+	if res.Children[1].Type != "result" || res.Children[1].Result.ID != "r3" {
+		t.Fatalf("bare row = %+v, want a root leaf", res.Children[1])
+	}
+	// Elara's children: the gpu subplatform group + the platform-only
+	// leaf riding directly under its platform node (the unknown-skip)
+	sub, err := groupTree(levels, rows, []string{"Elara"}, DefaultTreeChildren, "custom:plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sub.Children) != 2 {
+		t.Fatalf("Elara children = %+v, want the gpu group + the plat-only leaf", sub.Children)
+	}
+	kinds := map[string]string{}
+	for _, c := range sub.Children {
+		kinds[c.Name] = c.Type
+	}
+	if kinds["gpu"] != "group" || kinds["plat-only"] != "result" {
+		t.Fatalf("Elara child kinds = %v, want gpu=group + plat-only=result (no unknown node)", kinds)
 	}
 }

@@ -120,21 +120,33 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 		// plural tab vocabulary. Subset, duplicates refused, order verbatim;
 		// an EMPTY array is the stored hide-all (only the web's always-
 		// offered Flat list remains); the honest 400 names the accepted list.
+		// report-v3 custom hierarchies extend the vocabulary: a
+		// "custom:<id>" token references a custom_groupings definition —
+		// shape-checked here (the id), existence-checked at READ (a token
+		// whose definition is gone renders nothing, self-healing).
 		list, ok := v.([]any)
 		if !ok {
 			return badReq("bad-settings-value",
-				"grouping_options must be an ordered array of grouping tabs (accepted: %s)", groupingTabVocab)
+				"grouping_options must be an ordered array of grouping tabs (accepted: %s | custom:<id>)", groupingTabVocab)
 		}
-		if len(list) > len(groupingTabs) {
+		if len(list) > len(groupingTabs)+customGroupingMax {
 			return badReq("bad-settings-value",
-				"grouping_options lists %d tabs but only %d exist (accepted: %s)", len(list), len(groupingTabs), groupingTabVocab)
+				"grouping_options lists %d tabs but at most %d exist (accepted: %s | custom:<id>)", len(list), len(groupingTabs)+customGroupingMax, groupingTabVocab)
 		}
 		seen := map[string]bool{}
 		for _, e := range list {
 			s, ok := e.(string)
-			if !ok || groupingTabKeys[s] == "" {
+			if !ok {
 				return badReq("bad-settings-value",
-					"grouping_options entries must be grouping tabs (accepted: %s)", groupingTabVocab)
+					"grouping_options entries must be grouping tabs (accepted: %s | custom:<id>)", groupingTabVocab)
+			}
+			if _, custom := parseCustomGroupingToken(s); custom {
+				// shape only: the definition lookup is the read side's job
+				// (the editor writes both keys in one PUT; a stale token
+				// self-heals by vanishing from the effective list)
+			} else if groupingTabKeys[s] == "" {
+				return badReq("bad-settings-value",
+					"grouping_options entries must be grouping tabs (accepted: %s | custom:<id>)", groupingTabVocab)
 			}
 			if seen[s] {
 				return badReq("bad-settings-value",
@@ -142,6 +154,15 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 			}
 			seen[s] = true
 		}
+	case CustomGroupingKey:
+		// report-v3 custom label hierarchies: the DEFINITIONS the
+		// grouping_options tokens reference (shape above; cross-key
+		// consistency is the read side's self-heal).
+		var list []CustomGrouping
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return badReq("bad-settings-value", "custom_groupings must be an array of {id, name, icon?, levels}")
+		}
+		return validateCustomGroupings(list)
 	case StaleKey:
 		// The removed-tests window (add-deletion-hiding): a non-negative
 		// integer of days; 0 disables the "not seen in N days" facet.
@@ -680,11 +701,141 @@ var groupingTabKeys = func() map[string]string {
 	return m
 }()
 
+// --- custom label hierarchies (report-v3 scope addition) -----------------------
+
+// CustomGroupingKey is the project-settings KV key carrying the custom
+// hierarchy DEFINITIONS: [{id, name, icon?, levels: [label keys]}]. The
+// grouping_options list then references a hierarchy by the token
+// "custom:<id>" — the definition owns the name/icon/levels, the options
+// list owns tab membership + order (the same split every builtin has:
+// code registry vs the ordered setting).
+const CustomGroupingKey = "custom_groupings"
+
+// customGroupingIDRe: the id shape embedded in grouping_options tokens
+// (and matched by the tree's group_by resolver).
+var customGroupingIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+// customGroupingIconRe: the icon is OPTIONAL and the curated TorIcon
+// vocabulary is client UX (unknown names simply render nothing
+// client-side) — but the SERVER pins the shape: kebab-case [a-z0-9-],
+// ≤32 chars, the exact shape of every TorIcon registry key, so spaces,
+// uppercase and punctuation never reach storage or the group_by API.
+var customGroupingIconRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// CustomGroupingIDPrefix marks a group_by / grouping_options token as a
+// custom-hierarchy reference.
+const CustomGroupingIDPrefix = "custom:"
+
+// CustomGrouping is one user-defined label hierarchy (the user's law:
+// "label.platform > label.subplatform … plus a name, maybe an icon").
+type CustomGrouping struct {
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Icon   string   `json:"icon,omitempty"`
+	Levels []string `json:"levels"` // label KEYS, outer → inner
+}
+
+// customGroupingLevelMin/Max pin the multi-level law (2-5).
+const (
+	customGroupingLevelMin = 2
+	customGroupingLevelMax = 5
+	customGroupingMax      = 20 // per project — the dropdown stays honest
+)
+
+// validateCustomGroupings checks the whole custom_groupings value shape:
+// 2-5 label-key levels each, unique ids, unique levels within one
+// hierarchy (a repeated key nests nothing new), sane name length, and
+// the icon, when present, a kebab-case TorIcon-name shape (≤32).
+// Label keys are NOT checked against the registry here: a hierarchy may
+// reference a key that exists only in OTHER runs' labels (the registry
+// is the autocomplete SOURCE, not the vocabulary bound).
+func validateCustomGroupings(list []CustomGrouping) *ingest.APIError {
+	if len(list) > customGroupingMax {
+		return badReq("bad-settings-value", "custom_groupings lists %d hierarchies (max %d)", len(list), customGroupingMax)
+	}
+	seenIDs := map[string]bool{}
+	for _, g := range list {
+		if !customGroupingIDRe.MatchString(g.ID) {
+			return badReq("bad-settings-value", "custom_groupings id %q must be [a-z0-9-] (max 64 chars)", g.ID)
+		}
+		if seenIDs[g.ID] {
+			return badReq("bad-settings-value", "custom_groupings lists id %q twice", g.ID)
+		}
+		seenIDs[g.ID] = true
+		if strings.TrimSpace(g.Name) == "" || len(g.Name) > 64 {
+			return badReq("bad-settings-value", "custom_groupings %q name must be 1-64 chars", g.ID)
+		}
+		if g.Icon != "" && !customGroupingIconRe.MatchString(g.Icon) {
+			return badReq("bad-settings-value", "custom_groupings %q icon %q must be kebab-case [a-z0-9-] (max 32 chars)", g.ID, g.Icon)
+		}
+		if len(g.Levels) < customGroupingLevelMin || len(g.Levels) > customGroupingLevelMax {
+			return badReq("bad-settings-value", "custom_groupings %q needs %d-%d levels (got %d)",
+				g.ID, customGroupingLevelMin, customGroupingLevelMax, len(g.Levels))
+		}
+		seenLevels := map[string]bool{}
+		for _, lv := range g.Levels {
+			if len(lv) > 128 || strings.ContainsAny(lv, `"'\\`+"\x00") || lv == "" {
+				return badReq("bad-settings-value", "custom_groupings %q level %q is not a label key", g.ID, lv)
+			}
+			if seenLevels[lv] {
+				return badReq("bad-settings-value", "custom_groupings %q repeats level %q", g.ID, lv)
+			}
+			seenLevels[lv] = true
+		}
+	}
+	return nil
+}
+
+// parseCustomGroupings decodes the stored custom_groupings value;
+// malformed stored rows answer nil (shapes are validated at write — a
+// corrupt row renders nothing rather than 500ing every report).
+func parseCustomGroupings(raw json.RawMessage) []CustomGrouping {
+	if len(raw) == 0 {
+		return nil
+	}
+	var list []CustomGrouping
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil
+	}
+	return list
+}
+
+// customGroupingToken builds the grouping_options/tree token for an id.
+func customGroupingToken(id string) string { return CustomGroupingIDPrefix + id }
+
+// parseCustomGroupingToken splits a "custom:<id>" token; ok=false on any
+// other token.
+func parseCustomGroupingToken(tok string) (id string, ok bool) {
+	id, ok = strings.CutPrefix(tok, CustomGroupingIDPrefix)
+	if !ok || !customGroupingIDRe.MatchString(id) {
+		return "", false
+	}
+	return id, true
+}
+
 // GroupingTab is one settings-derived grouping tab the report/tree
-// surfaces offer (key = the tree API's group_by token).
+// surfaces offer (key = the tree API's group_by token; icon rides the
+// custom hierarchies — the editor's optional TorIcon name).
 type GroupingTab struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
+	Icon  string `json:"icon,omitempty"`
+}
+
+// ListCustomGroupings reads the project's custom hierarchy definitions
+// (absent → nil; a malformed stored row renders nothing — shapes are
+// validated at write, and self-healing beats a 500 on every report).
+func (s *Service) ListCustomGroupings(ctx context.Context, project string) ([]CustomGrouping, *ingest.APIError) {
+	entries, aerr := s.ListProjectSettings(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	for _, e := range entries {
+		if e.Key == CustomGroupingKey {
+			return parseCustomGroupings(e.Value), nil
+		}
+	}
+	return nil, nil
 }
 
 // defaultGroupings is the answer when the setting is ABSENT — the
@@ -712,10 +863,13 @@ func (s *Service) EffectiveGroupings(ctx context.Context, project string) ([]Gro
 		return nil, aerr
 	}
 	var raw json.RawMessage
+	var rawCustom json.RawMessage
 	for _, e := range entries {
-		if e.Key == "grouping_options" {
+		switch e.Key {
+		case "grouping_options":
 			raw = e.Value
-			break
+		case CustomGroupingKey:
+			rawCustom = e.Value
 		}
 	}
 	if len(raw) == 0 {
@@ -725,8 +879,23 @@ func (s *Service) EffectiveGroupings(ctx context.Context, project string) ([]Gro
 	if err := json.Unmarshal(raw, &setting); err != nil {
 		return defaultGroupings, nil // stored shapes are validated at write
 	}
+	// custom:<id> tokens resolve against the definitions; a token whose
+	// definition is gone (deleted hierarchy, stale token) VANISHES — the
+	// self-heal (the editor rewrites both keys in one PUT, but a stale
+	// row from an older client must never 500 a report)
+	customs := parseCustomGroupings(rawCustom)
+	customByID := make(map[string]CustomGrouping, len(customs))
+	for _, c := range customs {
+		customByID[c.ID] = c
+	}
 	out := make([]GroupingTab, 0, len(setting))
 	for _, tok := range setting {
+		if id, ok := parseCustomGroupingToken(tok); ok {
+			if c, defined := customByID[id]; defined {
+				out = append(out, GroupingTab{Key: customGroupingToken(c.ID), Label: c.Name, Icon: c.Icon})
+			}
+			continue
+		}
 		for _, t := range groupingTabs {
 			if t.Setting == tok {
 				out = append(out, GroupingTab{Key: t.Key, Label: t.Label})
@@ -738,12 +907,14 @@ func (s *Service) EffectiveGroupings(ctx context.Context, project string) ([]Gro
 }
 
 // GroupByOption is one offered results-tree grouping: a named composite
-// (builtin) or a registry label kind (use_tree, not hidden, not draft —
-// drafts stay out of the options until confirmed: noise control).
+// (builtin), a registry label kind (use_tree, not hidden, not draft —
+// drafts stay out of the options until confirmed: noise control), or a
+// CUSTOM hierarchy (report-v3: label-key chains defined in settings).
 type GroupByOption struct {
 	Key    string `json:"key"`
 	Label  string `json:"label"`
-	Source string `json:"source"` // builtin | label-kind
+	Source string `json:"source"` // builtin | label-kind | custom
+	Icon   string `json:"icon,omitempty"`
 }
 
 // GroupByOptions lists the tree group_by options for a project.
@@ -794,6 +965,16 @@ func (s *Service) GroupByOptions(ctx context.Context, project string) ([]GroupBy
 			label = k.Kind
 		}
 		out = append(out, GroupByOption{Key: k.Kind, Label: label, Source: "label-kind"})
+	}
+	// report-v3 custom hierarchies ride after the registry kinds: the
+	// definitions live in the project KV (name/icon/levels); the tree
+	// resolves the same "custom:<id>" token
+	customs, aerr := s.ListCustomGroupings(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	for _, c := range customs {
+		out = append(out, GroupByOption{Key: customGroupingToken(c.ID), Label: c.Name, Source: "custom", Icon: c.Icon})
 	}
 	return out, nil
 }

@@ -49,6 +49,22 @@ const VIEWS = [
   { name: 'tree-behaviors', path: (id) => `/projects/demo/testruns/${id}/report/`, grouping: 'behaviors' },
   { name: 'awesome', path: (id) => `/testruns/${id}/report/awesome/` },
   { name: 'awesome-selected', path: (id) => `/testruns/${id}/report/awesome/`, select: true },
+  // report-v3 detail anatomy (items 1+3): the SAME long-trace result on
+  // both viewers — ours clips behind the "…" row with the meta sections
+  // inline (Parameters/Labels/Links collapsibles + the error-block title
+  // actions), awesome shows its own TrOverview/TrError treatment. Pairs
+  // are the evidence (allure-parity skill law 3).
+  {
+    name: 'detail-v3',
+    path: () => `/projects/demo/testruns/${v3RunId}/report/`,
+    selectNode: 'v3/detail-anatomy',
+    expandTrace: true,
+  },
+  {
+    name: 'awesome-v3',
+    path: () => `/testruns/${v3RunId}/report/awesome/`,
+    selectNode: 'v3/detail-anatomy',
+  },
 ]
 
 const THEMES = ['light', 'dark']
@@ -64,6 +80,7 @@ const VIEWPORTS = [
 ]
 
 const runId = await findRun(runRef)
+const v3RunId = await findRun('journey-v3#1').catch(() => runId) // v3 pair target (seed-journey.sh)
 console.log(`parity: run ${runRef} (${runId}) → ${outDir}`)
 
 const browser = await chromium.launch()
@@ -88,16 +105,25 @@ try {
             console.log(`parity: grouping ${view.grouping} not offered — skipping the switch`)
           }
         }
-        if (view.select) {
-          // select the seeded failure (api/login) in whichever tree renders
-          const leaf = page.locator('[data-testid="tree-node-api/login"]').first()
+        if (view.select || view.selectNode) {
+          // select the seeded failure in whichever tree renders (the v3
+          // views pin their own node)
+          const nodeName = view.selectNode ?? 'api/login'
+          const leaf = page.locator(`[data-testid="tree-node-${nodeName}"]`).first()
           try {
             await leaf.click({ timeout: 4000 })
           } catch {
             // awesome's own tree: rows are its components — click by text
-            await page.getByText('api/login', { exact: true }).first().click({ timeout: 4000 }).catch(() => {})
+            await page.getByText(nodeName, { exact: true }).first().click({ timeout: 4000 }).catch(() => {})
           }
           await page.waitForTimeout(800)
+        }
+        // report-v3 item 3: reveal the trace (the message is the toggle)
+        // so the pair shows the clipped body + the "…" row, not the
+        // collapsed title line
+        if (view.expandTrace) {
+          await page.getByTestId('err-message').click({ timeout: 4000 }).catch(() => {})
+          await page.waitForTimeout(400)
         }
         await page.waitForTimeout(400) // settle animations
         const file = join(outDir, `${view.name}${vp.suffix}-${theme}.png`)

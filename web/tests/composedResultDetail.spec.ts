@@ -210,18 +210,18 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('item 13: parameters/labels are their own meta tabs (key-value sections, TrMetadata parity); default tab is Summary', async () => {
+  it('v3 item 1: the meta sections return INLINE — Parameters/Labels/Links/Environment render in the Summary body (the default tab), never as tabs', async () => {
     const w = await mountDetail()
-    // the DEFAULT tab is Summary (item 13) — error + tags + stages, no
-    // meta sections riding along
+    // the DEFAULT tab is Summary — and the meta sections ride IN it now
     expect(w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
-    expect(w.find('[data-testid="composed-properties"]').exists()).toBe(false)
-    expect(w.find('[data-testid="composed-parameters"]').exists()).toBe(false)
-    // the Labels tab carries the metadata section
-    await w.find('[data-testid="detail-tab-labels"]').trigger('click')
-    await flushPromises()
+    expect(w.find('[data-testid="composed-properties"]').exists()).toBe(true)
+    expect(w.find('[data-testid="composed-parameters"]').exists()).toBe(true)
+    // v2's meta tabs are GONE from the strip
+    for (const gone of ['parameters', 'links', 'labels', 'environment']) {
+      expect(w.find(`[data-testid="detail-tab-${gone}"]`).exists()).toBe(false)
+    }
+    // the Labels section carries the metadata grid
     const props = w.find('[data-testid="composed-properties"]')
-    expect(props.exists()).toBe(true)
     const text = props.text()
     expect(text).toContain('epic')
     expect(text).toContain('Demo')
@@ -231,9 +231,7 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(text).not.toContain('critical')
     expect(text).toContain('suite')
     expect(text).toContain('test_demo')
-    // the Parameters tab carries its own key-value section
-    await w.find('[data-testid="detail-tab-parameters"]').trigger('click')
-    await flushPromises()
+    // the Parameters section carries its own key-value grid
     const params = w.find('[data-testid="composed-parameters"]')
     expect(params.exists()).toBe(true)
     expect(params.text()).toContain('browser')
@@ -241,16 +239,87 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('links: http(s) become anchors, javascript: stays inert text (the Links tab, item 13)', async () => {
+  it('v3 item 1: sections are collapsible, open by default, and show-more over 8 rows (Allure metadata rhythm)', async () => {
+    const many: ResultDetail = {
+      ...doc,
+      parameters: Array.from({ length: 10 }, (_, i) => ({ name: `param${i}`, value: i })),
+    }
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return many
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
     const w = await mountDetail()
-    await w.find('[data-testid="detail-tab-links"]').trigger('click')
+    const params = w.find('[data-testid="composed-parameters"]')
+    // OPEN by default (aria-expanded on the section header)
+    expect(params.find('[data-testid="metadata-toggle-parameters"]').attributes('aria-expanded')).toBe('true')
+    // >8 rows: only 8 render + Show more; expanding reveals the rest
+    expect(params.findAll('.meta-kv')).toHaveLength(8)
+    expect(params.text()).not.toContain('param9')
+    await params.find('[data-testid="metadata-show-more"]').trigger('click')
     await flushPromises()
-    const anchors = w.findAll('a').filter((a) => a.attributes('href')?.startsWith('https://'))
+    expect(w.find('[data-testid="composed-parameters"]').findAll('.meta-kv')).toHaveLength(10)
+    expect(w.find('[data-testid="composed-parameters"]').text()).toContain('param9')
+    // the header toggles the section CLOSED (the collapsible anatomy)
+    await w.find('[data-testid="metadata-toggle-parameters"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="composed-parameters"]').find('.meta-grid').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('v3 item 1: non-empty-only — a doc without parameters/links/environment renders NEITHER section', async () => {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/'))
+        return { ...doc, parameters: [], links: [], environment: undefined }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    expect(w.find('[data-testid="composed-parameters"]').exists()).toBe(false)
+    expect(w.find('[data-testid="composed-links"]').exists()).toBe(false)
+    expect(w.find('[data-testid="composed-environment"]').exists()).toBe(false)
+    // labels still render (the doc carries epic/suite)
+    expect(w.find('[data-testid="composed-properties"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('links: http(s) become anchors, javascript: stays inert text (the Links section, v3 item 1)', async () => {
+    const w = await mountDetail()
+    const links = w.find('[data-testid="composed-links"]')
+    expect(links.exists()).toBe(true)
+    const anchors = links.findAll('a').filter((a) => a.attributes('href')?.startsWith('https://'))
     expect(anchors.map((a) => a.attributes('href'))).toContain('https://issues.example.org/1')
     expect(w.html()).not.toContain('href="javascript:')
     // the non-http link stays readable as INERT text (its name), never an anchor
-    expect(w.text()).toContain('sneaky')
-    expect(w.findAll('a').some((a) => (a.attributes('href') ?? '').startsWith('javascript'))).toBe(false)
+    expect(links.text()).toContain('sneaky')
+    expect(links.findAll('a').some((a) => (a.attributes('href') ?? '').startsWith('javascript'))).toBe(false)
+    w.unmount()
+  })
+
+  it('v3 item 1: the Links section shows-more over 8 links (its own expander inside the slot body)', async () => {
+    const manyLinks = Array.from({ length: 11 }, (_, i) => ({
+      name: `issue-${i}`,
+      url: `https://issues.example.org/${i}`,
+      type: 'issue',
+    }))
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return { ...doc, links: manyLinks }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    const links = w.find('[data-testid="composed-links"]')
+    expect(links.findAll('.link-chip')).toHaveLength(8)
+    expect(links.text()).not.toContain('issue-10')
+    await links.find('[data-testid="links-show-more"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="composed-links"]').findAll('.link-chip')).toHaveLength(11)
     w.unmount()
   })
 
@@ -359,9 +428,9 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('items 7+13+14: meta tabs render with icons, default Summary; empty tabs are native-disabled + aria-disabled + dimmed (per-tab emptiness)', async () => {
-    // a BARE doc: no history/retries/metrics/attachments/params/links/
-    // environment — only Summary and Labels carry content
+  it('v3 items 7+14: the trimmed tab strip (Summary + data tabs) renders with icons; empty data tabs are native-disabled + aria-disabled + dimmed', async () => {
+    // a BARE doc: no history/retries/metrics/attachments — only Summary
+    // and Labels carry content
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/data/test-results/'))
@@ -380,27 +449,27 @@ describe('ComposedResultDetail — composed sections', () => {
       return { data: {} }
     })
     const w = await mountDetail()
-    // ITEM 13: the default tab is Summary; the tab ORDER is the meta set
+    // v3 item 1: the tab strip = Summary + the DATA tabs only
     expect(w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
     const tabs = w.findAll('[role="tab"]')
     expect(tabs.map((t) => t.find('.tab-label').text())).toEqual([
-      'Summary', 'Parameters', 'Links', 'Labels', 'Environment', 'History', 'Matrix', 'Retries', 'Metrics', 'Attachments',
+      'Summary', 'History', 'Matrix', 'Retries', 'Metrics', 'Attachments',
     ])
-    // ITEM 7: the content-less tabs are native disabled (= keyboard-skip
-    // by construction) + aria-disabled + data-empty; Summary/Labels stay on
+    // ITEM 7: the content-less data tabs are native disabled (=
+    // keyboard-skip by construction) + aria-disabled + data-empty;
+    // Summary stays on
     const state = (id: string) => w.find(`[data-testid="detail-tab-${id}"]`)
-    for (const empty of ['parameters', 'links', 'environment', 'history', 'retries', 'metrics', 'attachments']) {
+    for (const empty of ['history', 'retries', 'metrics', 'attachments']) {
       const t = state(empty)
       expect(t.attributes('disabled')).toBeDefined()
       expect(t.attributes('aria-disabled')).toBe('true')
       expect(t.attributes('data-empty')).toBe('true')
     }
     expect(state('summary').attributes('disabled')).toBeUndefined()
-    expect(state('labels').attributes('disabled')).toBeUndefined()
     // Matrix is pre-load UNKNOWN — enabled until its fetch lands empty
     expect(state('matrix').attributes('disabled')).toBeUndefined()
     // ITEM 14: every tab carries an icon (allureIcons island or the
-    // TorIcon fallback for Labels — no tag glyph upstream)
+    // TorIcon fallback — no tag glyph upstream)
     for (const t of tabs) {
       expect(t.find('.tab-icon').exists()).toBe(true)
     }
@@ -458,7 +527,7 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('item 13: Environment tab renders the doc environment; absent environment dims the tab', async () => {
+  it('v3 item 1: the Environment section renders the doc environment inline; absent environment renders no section', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/data/test-results/')) return { ...doc, environment: 'staging' }
@@ -467,16 +536,12 @@ describe('ComposedResultDetail — composed sections', () => {
       return { data: {} }
     })
     const w = await mountDetail()
-    const envTab = w.find('[data-testid="detail-tab-environment"]')
-    expect(envTab.attributes('aria-disabled')).toBe('false') // present, off
-    await envTab.trigger('click')
-    await flushPromises()
-    expect(w.find('[data-testid="detail-panel-environment"]').exists()).toBe(true)
+    expect(w.find('[data-testid="composed-environment"]').exists()).toBe(true)
     expect(w.find('[data-testid="composed-environment"]').text()).toContain('staging')
     w.unmount()
   })
 
-  it('tags: the tag-kind labels render as chips near the title, NOT under Labels (slice 4)', async () => {
+  it('tags: the tag-kind labels render as chips near the title, NOT in the Labels section (slice 4)', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/data/test-results/'))
@@ -486,15 +551,13 @@ describe('ComposedResultDetail — composed sections', () => {
       return { data: {} }
     })
     const w = await mountDetail()
-    // the chips exist near the title (Summary tab)
+    // the chips exist near the title (the summary body)
     const row = w.find('[data-testid="result-tags"]')
     expect(row.exists()).toBe(true)
     expect(row.text()).toContain('smoke')
     expect(row.text()).toContain('regression')
-    // the Labels TAB keeps the OTHER kinds, drops tag + severity (item 13:
-    // labels live on their own tab now)
-    await w.find('[data-testid="detail-tab-labels"]').trigger('click')
-    await flushPromises()
+    // the Labels SECTION (inline, v3 item 1) keeps the OTHER kinds,
+    // drops tag + severity
     const labelsSection = w.find('[data-testid="composed-properties"]')
     const labelsText = labelsSection.text()
     expect(labelsText).toContain('suite')
@@ -912,11 +975,10 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     w.unmount()
   })
 
-  it('Labels values: the old hover copy button is GONE — the chip opens the popup; Filter composes name:value; Parameters stay Copy-only', async () => {
+  it('Labels values (the INLINE section, v3 item 1): the old hover copy button is GONE — the chip opens the popup; Filter composes name:value; Parameters stay Copy-only', async () => {
     const w = await mountDetail({ offerFilterTags: true })
-    // item 13: labels + parameters live on their own meta tabs now
-    await w.find('[data-testid="detail-tab-labels"]').trigger('click')
-    await flushPromises()
+    // the labels + parameters sections ride the summary body now — no
+    // tab switch, the default tab carries them
     // the existing copy button moved into the popup
     expect(w.find('.meta-kv-copy').exists()).toBe(false)
     // a label value chip (suite stays in the Labels section)
@@ -929,8 +991,6 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     await flushPromises()
     expect(w.emitted('filter-tag')).toEqual([['suite:test_demo']])
     // parameters render the same popup but Copy-only
-    await w.find('[data-testid="detail-tab-parameters"]').trigger('click')
-    await flushPromises()
     await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
@@ -981,6 +1041,206 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     await flushPromises()
     expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
     w.element.remove()
+    w.unmount()
+  })
+})
+
+describe('ComposedResultDetail — report-v3 item 4: the label popup against the NEW DOM (the remounted meta sections)', () => {
+  // written against the v3 anatomy FIRST: the label chips must sit in
+  // the Summary body (the DEFAULT tab — v2 parked them behind a tab
+  // switch, which is where the user's "click shows nothing" round
+  // landed) and the Copy+Filter popup must open straight from there
+  it('a label chip in the Summary-body Labels section opens Copy + Filter with NO tab navigation (offerFilterTags host)', async () => {
+    const w = await mountDetail({ offerFilterTags: true })
+    // the chip is on the default panel — the whole point of the remount
+    expect(w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
+    const chip = w.find('[data-testid="label-value-suite:test_demo"]')
+    expect(chip.exists()).toBe(true)
+    await chip.trigger('click')
+    await flushPromises()
+    const pop = w.find('[data-testid="tag-label-popup"]')
+    expect(pop.exists()).toBe(true)
+    expect(pop.attributes('role')).toBe('menu')
+    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
+    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(true)
+    // Filter composes the label token and rides up to the host
+    await w.find('[data-testid="tlp-filter"]').trigger('click')
+    await flushPromises()
+    expect(w.emitted('filter-tag')).toEqual([['suite:test_demo']])
+    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('bare embeds (no offerFilterTags): the same inline chip is Copy-only — Filter never offered where no search bar exists', async () => {
+    const w = await mountDetail()
+    await w.find('[data-testid="label-value-suite:test_demo"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
+    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the popup sweep: every meta section that SHOULD filter does (Labels yes; Parameters + Environment stay Copy-only — not in the label-token vocabulary)', async () => {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return { ...doc, environment: 'staging' }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+    const w = await mountDetail({ offerFilterTags: true })
+    // Labels: Copy + Filter
+    await w.find('[data-testid="label-value-epic:Demo"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(true)
+    await w.find('[data-testid="label-value-epic:Demo"]').trigger('click') // toggle shut
+    await flushPromises()
+    // Parameters: Copy only
+    await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
+    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
+    await flushPromises()
+    // Environment: Copy only
+    await w.find('[data-testid="label-value-environment:staging"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tlp-copy"]').exists()).toBe(true)
+    expect(w.find('[data-testid="tlp-filter"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the header TAG chips keep the popup on the same default panel (tags + labels, one surface)', async () => {
+    const w = await mountDetail({ offerFilterTags: true })
+    await w.find('[data-testid="result-tag-smoke"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="tag-label-popup"]').exists()).toBe(true)
+    await w.find('[data-testid="tlp-filter"]').trigger('click')
+    await flushPromises()
+    expect(w.emitted('filter-tag')).toEqual([['tag:smoke']])
+    w.unmount()
+  })
+})
+
+describe('ComposedResultDetail — report-v3 item 3: the error-block title owns Download + Fullscreen; long traces clip', () => {
+  const LONG_TRACE = [
+    'Traceback (most recent call last):',
+    ...Array.from({ length: 40 }, (_, i) => `  File "mod_${i}.py", line ${i + 1}, in step_${i}`),
+    'AssertionError: boom at the end',
+  ].join('\n')
+
+  function longDoc(): void {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/data/test-results/')) return { ...doc, error: { message: 'AssertionError: boom at the end', trace: LONG_TRACE } }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      return { data: {} }
+    })
+  }
+
+  it('the title carries Copy + Download + Fullscreen; the strip keeps only wrap + syntax (stripActions=false)', async () => {
+    const w = await mountDetail()
+    const block = w.find('[data-testid="composed-error-block"]')
+    expect(block.exists()).toBe(true)
+    expect(w.find('[data-testid="err-download"]').exists()).toBe(true)
+    expect(w.find('[data-testid="err-fullscreen"]').exists()).toBe(true)
+    // the strip: the wrap toggle + the syntax island — download and
+    // fullscreen islands are GONE from the strip
+    const strip = block.find('.tbv-strip-actions')
+    expect(strip.exists()).toBe(true)
+    expect(strip.find('[data-testid="err-wrap"]').exists()).toBe(true)
+    expect(strip.text()).not.toContain('Download')
+    expect(strip.text()).not.toContain('fullscreen')
+    w.unmount()
+  })
+
+  it('the title Fullscreen opens the shared dialog with the FULL trace (no clip inside the dialog)', async () => {
+    longDoc()
+    const w = await mountDetail()
+    await w.find('[data-testid="err-fullscreen"] button').trigger('click')
+    await flushPromises()
+    const dlg = document.querySelector('[data-testid="err-dialog"]')
+    expect(dlg).toBeTruthy()
+    expect(dlg?.textContent).toContain('mod_39') // the dialog clips nothing
+    w.unmount()
+  })
+
+  it('the title Download fires the client-side Blob download through the shared TracebackView', async () => {
+    const createObjectURL = vi.fn(() => 'blob:mock')
+    const revokeObjectURL = vi.fn()
+    Object.assign(URL, { createObjectURL, revokeObjectURL })
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {})
+    const w = await mountDetail()
+    await w.find('[data-testid="err-download"] button').trigger('click')
+    await flushPromises()
+    expect(createObjectURL).toHaveBeenCalledTimes(1)
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock')
+    anchorClick.mockRestore()
+    w.unmount()
+  })
+
+  it('long traces CLIP behind the "…" row (block body ~15 lines); expanding shows the tail; the dialog shows all', async () => {
+    longDoc()
+    const w = await mountDetail()
+    // open the trace (the message is the toggle)
+    await w.find('[data-testid="err-message"]').trigger('click')
+    await flushPromises()
+    const body = w.find('[data-testid="err-body"]')
+    expect(body.exists()).toBe(true)
+    // the clip row: "… N more lines", aria-expanded=false
+    const clip = body.find('[data-testid="err-clip"]')
+    expect(clip.exists()).toBe(true)
+    expect(clip.attributes('aria-expanded')).toBe('false')
+    expect(clip.text()).toMatch(/… \d+ more lines/)
+    // the tail is hidden while clipped
+    expect(body.text()).not.toContain('mod_39')
+    expect(body.text()).not.toContain('boom at the end')
+    // expanding reveals the tail (the scroll contract lands on the error)
+    await clip.trigger('click')
+    await flushPromises()
+    const body2 = w.find('[data-testid="err-body"]')
+    expect(body2.text()).toContain('mod_39')
+    expect(body2.text()).toContain('boom at the end')
+    expect(body2.find('[data-testid="err-clip"]').attributes('aria-expanded')).toBe('true')
+    expect(body2.find('[data-testid="err-clip"]').text()).toContain('show less')
+    // and back
+    await body2.find('[data-testid="err-clip"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="err-body"]').text()).not.toContain('mod_39')
+    w.unmount()
+  })
+
+  it('the wrap toggle: aria-pressed flips, the body + message gain the wrap class (pressed-state label)', async () => {
+    const w = await mountDetail()
+    const wrapBtn = w.find('[data-testid="err-wrap"]')
+    expect(wrapBtn.exists()).toBe(true)
+    expect(wrapBtn.attributes('aria-pressed')).toBe('false')
+    expect(wrapBtn.text()).toContain('Wrap')
+    await w.find('[data-testid="err-message"]').trigger('click') // reveal the body
+    await flushPromises()
+    expect(w.find('[data-testid="err-body"]').classes()).not.toContain('tbv-wrap')
+    await wrapBtn.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="err-wrap"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="err-body"]').classes()).toContain('tbv-wrap')
+    expect(w.find('[data-testid="err-message"]').classes()).toContain('tbv-wrap')
+    w.unmount()
+  })
+
+  it('the body-error mount (inside the Test body) KEEPS its in-strip download/fullscreen — only the top block title owns the moved actions', async () => {
+    const w = await mountDetail()
+    const bodyError = w.find('[data-testid="body-error"]')
+    expect(bodyError.exists()).toBe(true)
+    const strip = bodyError.find('.tbv-strip-actions')
+    expect(strip.exists()).toBe(true)
+    // stripActions defaults true there: the strip still carries the
+    // download + fullscreen islands (aria-labels pin them)
+    expect(strip.html()).toContain('Download traceback')
+    expect(strip.html()).toContain('Open traceback fullscreen')
+    // and the top block title did not fork a second set into the body item
+    expect(bodyError.find('[data-testid="err-download"]').exists()).toBe(false)
+    expect(bodyError.find('[data-testid="err-fullscreen"]').exists()).toBe(false)
     w.unmount()
   })
 })

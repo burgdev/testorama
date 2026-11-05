@@ -113,3 +113,90 @@ describe('TracebackView', () => {
     w.unmount()
   })
 })
+
+describe('TracebackView — report-v3 item 3 (clip, wrap, moved actions)', () => {
+  const LONG_TRACE = [
+    'Traceback (most recent call last):',
+    ...Array.from({ length: 30 }, (_, i) => `  File "mod_${i}.py", line ${i + 1}, in step_${i}`),
+    'AssertionError: the tail line',
+  ].join('\n')
+
+  it('block variant: bodies over the clip render the head + the "…" row; expanding reveals the tail, the dialog shows all', async () => {
+    const w = await mountTb({ trace: LONG_TRACE, testid: 'clip' })
+    // the message toggle reveals the trace
+    await w.find('[data-testid="clip-message"]').trigger('click')
+    await flushPromises()
+    const body = w.find('[data-testid="clip-body"]')
+    expect(body.exists()).toBe(true)
+    const clipRow = body.find('[data-testid="clip-clip"]')
+    expect(clipRow.exists()).toBe(true)
+    expect(clipRow.attributes('aria-expanded')).toBe('false')
+    expect(clipRow.text()).toMatch(/^… \d+ more lines$/)
+    // clipped: the tail frames are absent, the head present
+    expect(body.text()).not.toContain('mod_29')
+    expect(body.text()).toContain('mod_0')
+    // expand → the tail lands (and the row flips to show-less)
+    await clipRow.trigger('click')
+    await flushPromises()
+    const body2 = w.find('[data-testid="clip-body"]')
+    expect(body2.text()).toContain('mod_29')
+    expect(body2.text()).toContain('the tail line')
+    expect(body2.find('[data-testid="clip-clip"]').attributes('aria-expanded')).toBe('true')
+    expect(body2.find('[data-testid="clip-clip"]').text()).toContain('show less')
+    // the exposed openFullscreen → the DIALOG carries the FULL trace
+    const vm = w.vm as unknown as { openFullscreen: () => void }
+    vm.openFullscreen()
+    await flushPromises()
+    const dlg = document.querySelector('[data-testid="clip-dialog"]')
+    expect(dlg?.textContent).toContain('mod_29')
+    w.unmount()
+  })
+
+  it('block variant: at or under the clip there is NO "…" row (the clip is a long-trace affordance only)', async () => {
+    const w = await mountTb({ trace: PY_TRACE, testid: 'short' })
+    await w.find('[data-testid="short-message"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="short-clip"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('inline variant: the LINE clip does not apply (the max-height clamp is the inline mechanism)', async () => {
+    const w = await mountTb({ variant: 'inline', trace: LONG_TRACE, testid: 'inl' })
+    // the inline body renders the full text behind its height clamp
+    expect(w.find('[data-testid="inl-body"]').text()).toContain('mod_29')
+    expect(w.find('[data-testid="inl-clip"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the wrap toggle: aria-pressed + the wrap class on message and body; the pressed look tints the control', async () => {
+    const w = await mountTb({ testid: 'wrp' })
+    const btn = w.find('[data-testid="wrp-wrap"]')
+    expect(btn.attributes('aria-pressed')).toBe('false')
+    expect(btn.text()).toContain('Wrap') // a labeled control, not icon-only
+    await w.find('[data-testid="wrp-message"]').trigger('click')
+    await flushPromises()
+    await btn.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="wrp-wrap"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-testid="wrp-body"]').classes()).toContain('tbv-wrap')
+    expect(w.find('[data-testid="wrp-message"]').classes()).toContain('tbv-wrap')
+    w.unmount()
+  })
+
+  it('stripActions=false: the strip keeps wrap + syntax only — download/fullscreen are the HOST\u2019s (exposed methods)', async () => {
+    const w = await mountTb({ testid: 'host', stripActions: false })
+    const strip = w.find('.tbv-strip-actions')
+    expect(strip.exists()).toBe(true)
+    expect(strip.find('[data-testid="host-wrap"]').exists()).toBe(true)
+    expect(strip.html()).not.toContain('Download traceback')
+    expect(strip.html()).not.toContain('Open traceback fullscreen')
+    // the exposed methods stay the wiring surface for the host title
+    const vm = w.vm as unknown as { download: () => void; openFullscreen: () => void }
+    expect(typeof vm.download).toBe('function')
+    expect(typeof vm.openFullscreen).toBe('function')
+    vm.openFullscreen()
+    await flushPromises()
+    expect(document.querySelector('[data-testid="host-dialog"]')).toBeTruthy()
+    w.unmount()
+  })
+})

@@ -50,6 +50,7 @@ import { api } from '@/api/client'
 import type { TreeLevelCap, TreeResult, TreeNode } from '@/api/types'
 import { orderLeavesByStart } from '@/lib/treeOrder'
 import TreeNodeRow from './TreeNodeRow.vue'
+import TorIcon from '@/components/TorIcon.vue'
 
 const props = defineProps<{
   project: string
@@ -69,8 +70,9 @@ const props = defineProps<{
   /** the hierarchy dropdown's option list — the grouping_options SEAM
    *  (openspec add-report-redesign task 3.3): when a parent passes its
    *  own list it wins; otherwise the sidebar fetches the tree API's
-   *  settings-derived groupings itself (add-grouping-settings). */
-  groupingOptions?: { value: string; label: string }[]
+   *  settings-derived groupings itself (add-grouping-settings). The
+   *  optional icon rides CUSTOM hierarchies (report-v3). */
+  groupingOptions?: { value: string; label: string; icon?: string }[]
   /** offer the FLAT entry (add-report-refinements item 9): the report's
    *  flat-list mode, pinned first and always visible — the host that
    *  renders a flat list on the same surface passes true. */
@@ -116,9 +118,8 @@ const emit = defineEmits<{
  *  the offerFlat prop: the two-panel report offers it (its flat list
  *  renders under the dropdown); embeds like the compare view keep
  *  their grouped nav only. */
-const FLAT_OPTION = { value: 'flat', label: 'Flat' } as const
-
-const fetchedGroupings = ref<{ value: string; label: string }[]>([
+const FLAT_OPTION: { value: string; label: string; icon?: string } = { value: 'flat', label: 'Flat' }
+const fetchedGroupings = ref<{ value: string; label: string; icon?: string }[]>([
   { value: 'suite', label: 'Suites' },
 ])
 
@@ -472,7 +473,7 @@ watch(
 async function fetchGroupings() {
   if (!props.project) return
   const [env, rep, prefs] = await Promise.all([
-    api<{ data?: { key: string; label: string }[] }>(
+    api<{ data?: { key: string; label: string; icon?: string }[] }>(
       `/api/v1/projects/${encodeURIComponent(props.project)}/results/groupings`,
     ).catch(() => null),
     props.groupBy !== undefined
@@ -487,7 +488,7 @@ async function fetchGroupings() {
   if (env && Array.isArray(env.data)) {
     // an EMPTY list is the stored hide-all — take it verbatim (only the
     // pinned Flat entry remains); the placeholder stays only on failure
-    fetchedGroupings.value = env.data.map((g) => ({ value: g.key, label: g.label }))
+    fetchedGroupings.value = env.data.map((g) => ({ value: g.key, label: g.label, icon: g.icon }))
   }
   // the durable pref is a per-project MAP under one key (a pick in
   // project A must not overwrite project B's memory)
@@ -730,6 +731,14 @@ function select(node: TreeNode) {
             :data-testid="`tree-group-${g.value}`"
             @click="pickFixed(g.value)"
           >
+            <!-- report-v3 custom hierarchies carry their optional icon —
+                 the same TorIcon name the settings editor picked -->
+            <TorIcon
+              v-if="g.icon"
+              :name="g.icon"
+              :size="13"
+              class="tree-menu-item-icon"
+            />
             <span class="tree-menu-item-label">{{ g.label }}</span>
             <span
               v-if="!customLabel.trim() && groupBy === g.value"
@@ -959,8 +968,17 @@ function select(node: TreeNode) {
   color: var(--color-intent-primary-text);
   background: var(--color-accent-bg-subtle);
 }
+.tree-menu-item-icon {
+  flex: none;
+  color: var(--color-text-muted);
+}
+.tree-menu-item.active .tree-menu-item-icon {
+  color: var(--color-intent-primary-text);
+}
 .tree-menu-item-label {
   min-width: 0;
+  flex: 1;
+  text-align: left;
 }
 .tree-menu-check {
   flex: none;

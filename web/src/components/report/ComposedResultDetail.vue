@@ -19,21 +19,27 @@
  *                   three stage groups as collapsible section headers
  *                   over Awesome-style step rows.
  *
- * add-report-refinements (lane D):
- *   ITEM 13  the meta sections became TABS: Summary (default) /
- *           Parameters / Links / Labels / Environment, ahead of the
- *           D0.4 set (History / Matrix / Retries / Metrics /
- *           Attachments).
+ * add-report-refinements (lane D) → report-v3 item 1 sweep:
+ *   META     v2 turned Summary/Parameters/Links/Labels/Environment
+ *   INLINE   into tabs; v3 returns them as COLLAPSIBLE SECTIONS in the
+ *            main detail body (Allure's TrOverview anatomy: parameters →
+ *            labels → links, ours adds environment) — open by default,
+ *            show-more over 8 rows, rendered ONLY when non-empty.
+ *   TABS     the strip trims to the data tabs (History/Matrix/Retries/
+ *            Metrics/Attachments); Summary (error/steps) stays the
+ *            default tab; icons + emptiness-dimming stay (items 7+14).
+ *   ITEM 3   the top error block's title owns Download + Fullscreen
+ *            (next to Copy; TracebackView stripActions=false), long
+ *            traces clip behind a "…" row, and a wrap toggle rides the
+ *            strip — all inside TracebackView.
  *   ITEM 7   content-less tabs are dimmed + native-disabled
- *           (keyboard-skip by construction) + aria-disabled, per-tab
- *           emptiness defined (Matrix only after its load lands).
- *   ITEM 14  an icon on EVERY tab (allureIcons; Lucide fallback for
- *           Labels — no tag glyph upstream).
+ *            (keyboard-skip by construction) + aria-disabled, per-tab
+ *            emptiness defined (Matrix only after its load lands).
  *   ITEM 8   severity mirrors the measured awesome treatment: a plain
- *           icon+text row, ONLY the icon colored (per-severity INTENT
- *           tokens — never a status hue, no chip box); tags breathe at
- *           8px. The ITEM 12 error item renders inside the Test body
- *           as the final numbered root row (stepExpansion store).
+ *            icon+text row, ONLY the icon colored (per-severity INTENT
+ *            tokens — never a status hue, no chip box); tags breathe at
+ *            8px. The ITEM 12 error item renders inside the Test body
+ *            as the final numbered root row (stepExpansion store).
  *
  * D0.4 tabs stay ours beyond the meta set: History / Matrix / Retries /
  * Metrics / Attachments (History = case attempts across testruns with
@@ -60,7 +66,7 @@ import { absTime, humanDuration, relTime, stripAnsi } from '@/lib/format'
 import { resultReportPath } from '@/lib/reportUrls'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Counter, Heading, IconButton, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
+import { Button, Counter, Heading, IconButton, StatusLabel, SvgIcon, Tag, TreeItemIcon, allureIcons, ArrowButton } from '@allurereport/web-components/core'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon from '@/components/TorIcon.vue'
@@ -138,22 +144,20 @@ onBeforeUnmount(() => {
   xseq++
 })
 
-// --- tabs (D0.4; meta tabs + icons + emptiness: add-report-refinements
- // items 7+13+14) — the TrTabs parity counters ride the countable tabs
+// --- tabs (D0.4; icons + emptiness: add-report-refinements items 7+14;
+ // report-v3 item 1: the META tabs are gone — Parameters/Links/Labels/
+ // Environment render as collapsible sections in the Summary body; the
+ // strip carries Summary + the data tabs) — the TrTabs parity counters
+ // ride the countable tabs
 
 /** TAB ICONS (item 14): awesome's own tabs carry none — icons are the
  *  user's explicit order, so they come from allureIcons first (the icon
  *  law: one visual language with the embedded reports); Lucide (TorIcon)
- *  is the documented fallback where allureIcons lacks the concept
- *  (Labels has no tag glyph upstream). */
+ *  is the documented fallback where allureIcons lacks the concept. */
 type TabDef = { key: Tab; label: string; icon?: string; torIcon?: string }
-type Tab = 'summary' | 'parameters' | 'links' | 'labels' | 'environment' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
+type Tab = 'summary' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
 const TABS: TabDef[] = [
   { key: 'summary', label: 'Summary', icon: allureIcons.lineGeneralChecklist3 },
-  { key: 'parameters', label: 'Parameters', icon: allureIcons.lineGeneralSettings1 },
-  { key: 'links', label: 'Links', icon: allureIcons.lineGeneralLink1 },
-  { key: 'labels', label: 'Labels', torIcon: 'tag' },
-  { key: 'environment', label: 'Environment', icon: allureIcons.lineGeneralInfoCircle },
   { key: 'history', label: 'History', icon: allureIcons.lineTimeClockStopwatch },
   { key: 'matrix', label: 'Matrix', icon: allureIcons.lineArrowsSwitchVertical1 },
   { key: 'retries', label: 'Retries', icon: allureIcons.lineArrowsRefreshCcw1 },
@@ -174,9 +178,6 @@ function tabCount(key: Tab): number {
     case 'retries': return retriesCount.value
     case 'metrics': return metricsCount.value
     case 'attachments': return attachmentsCount.value
-    case 'parameters': return paramRows.value.length
-    case 'links': return doc.value?.links?.length ?? 0
-    case 'labels': return labelRows.value.length
     default: return 0
   }
 }
@@ -185,16 +186,13 @@ function tabCount(key: Tab): number {
  *  content is dimmed, non-clickable (native disabled = keyboard-skip)
  *  and aria-disabled. Definitions per the amendment: Matrix 0 entries
  *  (only once loaded — pre-load the answer is honestly unknown),
- *  Retries 0, History 0, Metrics no-data, Attachments 0, and the meta
- *  tabs (13) are empty when their sections carry nothing. Summary is
- *  never empty (error/steps/empty-state — it IS the fallback). */
+ *  Retries 0, History 0, Metrics no-data, Attachments 0. The v3 meta
+ *  sections never tab (item 1) — they simply do not render when empty.
+ *  Summary is never empty (error/steps/empty-state — it IS the
+ *  fallback). */
 const matrixLoaded = ref(false)
 function tabEmpty(key: Tab): boolean {
   switch (key) {
-    case 'parameters': return paramRows.value.length === 0
-    case 'links': return !(doc.value?.links?.length)
-    case 'labels': return labelRows.value.length === 0
-    case 'environment': return !environmentRows.value.length
     case 'history': return historyCount.value === 0
     case 'matrix': return matrixLoaded.value && matrixRows.value.length === 0
     case 'retries': return retriesCount.value === 0
@@ -507,6 +505,23 @@ const environmentRows = computed(() => {
 function isHttpUrl(u: string): boolean {
   return /^https?:\/\//.test(u)
 }
+
+/** report-v3 item 1: the Links section's own show-more (the section
+ *  mounts through MetadataSection's #body slot — anchors, not kv-popup
+ *  chips — so the slice + the expander live here; limit matches the
+ *  metadata show-more rhythm: 8) */
+const LINK_LIMIT = 8
+const linksExpanded = ref(false)
+const visibleLinks = computed(() => {
+  const l = doc.value?.links ?? []
+  return linksExpanded.value ? l : l.slice(0, LINK_LIMIT)
+})
+const linkOverflow = computed(() => (doc.value?.links?.length ?? 0) - LINK_LIMIT)
+
+/** report-v3 item 3: the top error block's TracebackView — the title
+ *  buttons (Download/Fullscreen, next to Copy) call its exposed methods
+ *  (the strip itself keeps only wrap + syntax via strip-actions=false) */
+const errTraceRef = ref<{ download: () => void; openFullscreen: () => void } | null>(null)
 
 // --- the three stage groups (D0.4: first-class, collapsible sections) ----------
 
@@ -975,7 +990,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
              synthesized doc carries `description` (reports lane pickup). -->
         <DescriptionSection :description="doc?.description" />
 
-        <!-- tab bar (D0.4 + items 7/13/14): Counter badges (TrTabs
+        <!-- tab bar (D0.4 + items 7/14; v3 item 1: the meta tabs are GONE —
+             only Summary + the data tabs remain): Counter badges (TrTabs
              parity), ICONS on every tab (item 14 — the user's order;
              awesome carries none), and empty-tab honesty (item 7): a tab
              without content is native-disabled (keyboard-skip by
@@ -1020,9 +1036,11 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         </div>
       </header>
 
-      <!-- SUMMARY (13: the former Overview minus the meta sections that
-           became their own tabs): error → tags → stage groups. Meta
-           lives in Parameters/Links/Labels/Environment now. -->
+      <!-- SUMMARY (report-v3 item 1: v2's meta tabs came home): error →
+           tags → the meta sections as COLLAPSIBLE sections (Parameters →
+           Labels → Links → Environment — Awesome's TrOverview order;
+           environment is ours beyond parity) → stage groups. Each section
+           renders ONLY when non-empty, opens by default, show-more > 8. -->
       <div
         v-if="activeTab === 'summary'"
         class="tabpanel"
@@ -1056,17 +1074,45 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   :island-props="{ icon: allureIcons.lineGeneralCopy3, style: 'ghost', size: 's', iconSize: 's', title: 'Copy error', 'aria-label': 'Copy error message and trace', onClick: copyError }"
                 />
               </span>
+              <!-- report-v3 item 3: Download + Fullscreen live on the
+                   error-block TITLE now (next to Copy) — the strip keeps
+                   only wrap + syntax; the buttons call the shared
+                   TracebackView's exposed handlers -->
+              <span
+                v-if="errorTrace"
+                title="Download (message + trace)"
+                data-testid="err-download"
+              >
+                <PreactIsland
+                  :comp="IconButton"
+                  :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: () => errTraceRef?.download() }"
+                />
+              </span>
+              <span
+                v-if="errorTrace"
+                title="Open fullscreen"
+                data-testid="err-fullscreen"
+              >
+                <PreactIsland
+                  :comp="IconButton"
+                  :island-props="{ icon: allureIcons.lineLayoutsMaximize2, style: 'ghost', size: 's', iconSize: 's', title: 'Open fullscreen', 'aria-label': 'Open traceback fullscreen', onClick: () => errTraceRef?.openFullscreen() }"
+                />
+              </span>
             </span>
           </div>
           <!-- THE traceback (slice 5): the shared TracebackView — message
-               (highlighted, the toggle) + trace w/ language strip, syntax↔text
-               toggle, download, fullscreen. The old inline machinery
-               (traceOpen/traceHighlight/traceModal/traceIslandProps) retired. -->
+               (highlighted, the toggle) + trace w/ language strip, wrap +
+               syntax toggles, the v3 line clip. Download/fullscreen sit on
+               the title above (strip-actions=false). The old inline
+               machinery (traceOpen/traceHighlight/traceModal/
+               traceIslandProps) retired. -->
           <TracebackView
+            ref="errTraceRef"
             :message="errorMessage"
             :trace="errorTrace"
             variant="block"
             testid="err"
+            :strip-actions="false"
           />
         </section>
 
@@ -1114,9 +1160,68 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           </button>
         </div>
 
-        <!-- ITEM 13: parameters, labels and links moved OUT of the summary
-             into their own meta tabs (below); the summary carries error →
-             tags → stage groups only -->
+        <!-- ITEM 13 → v3 item 1: parameters, labels, links and environment
+             RETURN as collapsible sections in the main body (they were
+             v2's meta tabs); the summary carries error → tags → these →
+             stage groups. Order = Awesome's TrOverview (parameters →
+             labels → links); environment trails (ours beyond parity).
+             Only non-empty sections render. -->
+        <MetadataSection
+          v-if="paramRows.length"
+          title="Parameters"
+          :rows="paramRows"
+          data-testid="composed-parameters"
+        />
+        <MetadataSection
+          v-if="labelRows.length"
+          title="Labels"
+          :rows="labelRows"
+          :filter-enabled="offerFilterTags"
+          data-testid="composed-properties"
+          @filter="onTagFilter"
+        />
+        <MetadataSection
+          v-if="doc.links?.length"
+          title="Links"
+          :count="doc.links.length"
+          data-testid="composed-links"
+        >
+          <template #body>
+            <div class="chips">
+              <template
+                v-for="l in visibleLinks"
+                :key="`${l.name}-${l.url}`"
+              >
+                <a
+                  v-if="isHttpUrl(l.url)"
+                  class="link-chip"
+                  :href="l.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >{{ l.name || l.url }}</a>
+                <span
+                  v-else
+                  class="link-chip inert"
+                  :title="'non-http link not made clickable'"
+                >{{ l.name || l.url }}</span>
+              </template>
+            </div>
+            <PreactIsland
+              v-if="linkOverflow > 0"
+              class="meta-more"
+              :comp="Button"
+              :island-props="{ text: linksExpanded ? 'Show less' : 'Show more', style: 'ghost', size: 's' }"
+              data-testid="links-show-more"
+              @click="linksExpanded = !linksExpanded"
+            />
+          </template>
+        </MetadataSection>
+        <MetadataSection
+          v-if="environmentRows.length"
+          title="Environment"
+          :rows="environmentRows"
+          data-testid="composed-environment"
+        />
 
         <!-- the three stage groups: collapsible section headers over
              Awesome-style step rows (attachments render inline) -->
@@ -1287,7 +1392,10 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                      collapsed-message toggle; the message is the title
                      row). Empty message so TracebackView renders the
                      trace expanded, keeping our deliberate strip extras
-                     (syntax toggle / download / fullscreen, slice 5) -->
+                     (wrap / syntax toggles + in-strip download/fullscreen
+                     — this nested mount is NOT the error block; only the
+                     top block's title owns the moved actions, slice 5 +
+                     v3 item 3) -->
                 <TracebackView
                   :message="''"
                   :trace="errorTrace || errorMessage"
@@ -1377,82 +1485,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
              cards land later); the tab badge carries the count -->
       </div>
 
-      <!-- PARAMETERS (item 13): the meta sections as their own tabs -->
-      <div
-        v-else-if="activeTab === 'parameters'"
-        class="tabpanel"
-        role="tabpanel"
-        data-testid="detail-panel-parameters"
-      >
-        <MetadataSection
-          title="Parameters"
-          :rows="paramRows"
-          data-testid="composed-parameters"
-        />
-      </div>
-
-      <!-- LINKS (item 13) -->
-      <div
-        v-else-if="activeTab === 'links'"
-        class="tabpanel"
-        role="tabpanel"
-        data-testid="detail-panel-links"
-      >
-        <section
-          class="sec links-sec"
-          aria-label="Links"
-        >
-          <div class="chips">
-            <template
-              v-for="l in doc.links"
-              :key="`${l.name}-${l.url}`"
-            >
-              <a
-                v-if="isHttpUrl(l.url)"
-                class="link-chip"
-                :href="l.url"
-                target="_blank"
-                rel="noopener noreferrer"
-              >{{ l.name || l.url }}</a>
-              <span
-                v-else
-                class="link-chip inert"
-                :title="'non-http link not made clickable'"
-              >{{ l.name || l.url }}</span>
-            </template>
-          </div>
-        </section>
-      </div>
-
-      <!-- LABELS (item 13) -->
-      <div
-        v-else-if="activeTab === 'labels'"
-        class="tabpanel"
-        role="tabpanel"
-        data-testid="detail-panel-labels"
-      >
-        <MetadataSection
-          title="Labels"
-          :rows="labelRows"
-          :filter-enabled="offerFilterTags"
-          data-testid="composed-properties"
-          @filter="onTagFilter"
-        />
-      </div>
-
-      <!-- ENVIRONMENT (item 13): the doc's environment block -->
-      <div
-        v-else-if="activeTab === 'environment'"
-        class="tabpanel"
-        role="tabpanel"
-        data-testid="detail-panel-environment"
-      >
-        <MetadataSection
-          title="Environment"
-          :rows="environmentRows"
-          data-testid="composed-environment"
-        />
-      </div>
+      <!-- (v2's Parameters/Links/Labels/Environment tab panels retired —
+           report-v3 item 1: the sections render inside the Summary body
+           above, only when non-empty) -->
 
       <!-- HISTORY: the case's attempts across testruns (OURS) -->
       <div
@@ -2280,11 +2315,22 @@ button.tag-chip:focus-visible {
 .body-error :deep(.preact-island pre) {
   margin: 0;
   padding: 0;
-  max-height: 200px;
   overflow: auto;
   font-family: var(--tor-font-mono);
   font-size: 12px; /* measured: their message/trace is 12px mono */
   background: transparent;
+}
+/* item 3: the TRACE body is governed by TracebackView's LINE CLIP (~15
+ * lines + the "…" row) — no stacked height cap (a scrollbar inside a
+ * clipped slab reads as two clip affordances fighting). The MESSAGE
+ * (the assert/exception line) keeps a generous containment cap. */
+.err :deep(.tbv-message pre),
+.body-error :deep(.tbv-message pre) {
+  max-height: 200px;
+}
+.err :deep(.tbv-body pre),
+.body-error :deep(.tbv-body pre) {
+  max-height: none;
 }
 .err :deep(pre[class*='language-']),
 .err :deep(pre[class*='language-'] code) {
@@ -2572,11 +2618,16 @@ button.tag-chip:focus-visible {
 .body-error :deep(.preact-island pre) {
   margin: 0;
   padding: 2px 6px;
-  max-height: 260px;
   overflow: auto;
   font-family: var(--tor-font-mono);
   font-size: 13px;
   background: transparent;
+}
+.body-error :deep(.tbv-message pre) {
+  max-height: 200px;
+}
+.body-error :deep(.tbv-body pre) {
+  max-height: none;
 }
 .body-error :deep(pre[class*='language-']),
 .body-error :deep(pre[class*='language-'] code) {

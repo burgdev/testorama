@@ -12,7 +12,7 @@
  * Allure atoms used: Counter (the count badge), ArrowButton (the
  * chevron) — islands through PreactIsland like every composed atom.
  */
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useSlots } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { allureIcons, Button, Counter, SvgIcon } from '@allurereport/web-components/core'
 import TagLabelPopup from './TagLabelPopup.vue'
@@ -20,18 +20,25 @@ import TagLabelPopup from './TagLabelPopup.vue'
 const props = withDefaults(
   defineProps<{
     title: string
-    rows: { name: string; values: string[] }[]
+    /** key-value rows for the default grid body; optional when the
+     * #body slot replaces the grid (the v3 Links section renders its
+     * anchor chips through the slot — same section anatomy, different
+     * body) */
+    rows?: { name: string; values: string[] }[]
     /** collapsed-row limit (Awesome: 8) */
     limit?: number
     /** start expanded */
     open?: boolean
+    /** the Counter badge value; defaults to rows.length (slot mounts
+     * pass their own count — Links counts its links) */
+    count?: number
     /** offer the Filter action on value chips (add-report-refinements
      *  item 11): the Labels section passes the token `name:value` up to
      *  the report's search bar; Parameters never filter (not in the
      *  report's label-token vocabulary) */
     filterEnabled?: boolean
   }>(),
-  { limit: 8, open: true, filterEnabled: false },
+  { rows: () => [], limit: 8, open: true, count: undefined, filterEnabled: false },
 )
 
 const emit = defineEmits<{
@@ -78,6 +85,8 @@ const visibleRows = computed(() =>
   showAll.value ? props.rows : props.rows.slice(0, props.limit),
 )
 const overflow = computed(() => props.rows.length - props.limit)
+const totalCount = computed(() => props.count ?? props.rows.length)
+const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 </script>
 
 <template>
@@ -95,7 +104,7 @@ const overflow = computed(() => props.rows.length - props.limit)
       <span class="meta-title">{{ title }}</span>
       <PreactIsland
         :comp="Counter"
-        :island-props="{ count: rows.length, size: 's' }"
+        :island-props="{ count: totalCount, size: 's' }"
       />
       <span
         class="meta-chevron"
@@ -111,7 +120,17 @@ const overflow = computed(() => props.rows.length - props.limit)
       v-if="opened"
       class="meta-body"
     >
-      <div class="meta-grid">
+      <!-- v3 item 1: a #body slot mount replaces the kv grid wholesale
+           (Links renders anchor chips + its own show-more inside); the
+           default body stays the Awesome metadata grid -->
+      <slot
+        v-if="hasBodySlot"
+        name="body"
+      />
+      <div
+        v-else
+        class="meta-grid"
+      >
         <div
           v-for="row in visibleRows"
           :key="row.name"
@@ -150,7 +169,7 @@ const overflow = computed(() => props.rows.length - props.limit)
         </div>
       </div>
       <PreactIsland
-        v-if="overflow > 0"
+        v-if="overflow > 0 && !hasBodySlot"
         class="meta-more"
         :comp="Button"
         :island-props="{ text: showAll ? 'Show less' : 'Show more', style: 'ghost', size: 's' }"
@@ -193,14 +212,15 @@ const overflow = computed(() => props.rows.length - props.limit)
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
-/* the disclosure chevron rides the RIGHT edge and appears on hover
- * (user round 12 — Awesome's MetadataButton behavior) */
+/* the disclosure chevron rides the RIGHT edge (user round 12). Oracle
+ * exact (awesome MetadataButton styles.scss): VISIBLE when closed (the
+ * collapsed state needs its "there's more" cue), opacity 0 when open
+ * and revealed on hover — the affordance never fights the content */
 .meta-chevron {
   margin-left: auto;
   flex: none;
   display: inline-flex;
   color: var(--color-text-muted);
-  opacity: 0;
   transition: opacity var(--tor-motion-fast) var(--tor-ease-out), transform var(--tor-motion-fast) var(--tor-ease-out);
 }
 .meta-chevron :deep(.preact-island) {
@@ -209,6 +229,9 @@ const overflow = computed(() => props.rows.length - props.limit)
 .meta-head:hover .meta-chevron,
 .meta-head:focus-visible .meta-chevron {
   opacity: 1;
+}
+.meta-head[aria-expanded='true'] .meta-chevron {
+  opacity: 0;
 }
 .meta-chevron :deep(svg) {
   transition: transform var(--tor-motion-fast) var(--tor-ease-out);
@@ -239,9 +262,11 @@ const overflow = computed(() => props.rows.length - props.limit)
 }
 /* measured from the vendored pane (per-section sweep S4): key column
  * 30% / value 60% with a 10% gutter; the KEY carries the row height
- * (padding 8px 0 → 32px rows) */
+ * (padding 8px 0 → 32px rows). BLOCK-level grid (not inline) so the
+ * 30% resolves against the full cell — value columns line up ACROSS
+ * rows (the vision-critic pair caught per-row inline sizing drifting) */
 .meta-kv {
-  display: inline-grid;
+  display: grid;
   grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
   column-gap: 10%;
   min-width: 0;

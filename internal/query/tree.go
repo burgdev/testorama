@@ -113,7 +113,9 @@ type treeLevel struct {
 //     metrics group_by join uses the same first-value rule, so the
 //     two surfaces agree.
 
-// resolveTreeGrouper maps group_by to its levels.
+// resolveTreeGrouper maps group_by to its levels. The CUSTOM hierarchy
+// token (custom:<id>, report-v3) needs the project's definitions — see
+// resolveCustomTreeGrouper; this pure map stays for the fixed groupers.
 func resolveTreeGrouper(groupBy string) ([]treeLevel, *ingest.APIError) {
 	switch groupBy {
 	case "file":
@@ -135,6 +137,43 @@ func resolveTreeGrouper(groupBy string) ([]treeLevel, *ingest.APIError) {
 			Message: fmt.Sprintf("invalid group_by %q (want suite | behaviors | package | file | a label key)", groupBy)}
 	}
 	return []treeLevel{{key: groupBy}}, nil
+}
+
+// resolveCustomTreeGrouper resolves a custom:<id> group_by to its
+// label-key levels (report-v3 custom hierarchies). Unknown id (or a
+// definition that no longer passes its own write-time shape) → the same
+// honest 400 the fixed groupers give a bad key. The unknown-level SKIP
+// law applies per level for free: groupTree partitions on EFFECTIVE
+// paths (empty level values dropped), so a result missing a mid-level
+// key attaches to its nearest known ancestor — no "Unknown <level>"
+// nodes, exactly like the built-in composites.
+func (s *Service) resolveCustomTreeGrouper(ctx context.Context, project, gb string) ([]treeLevel, *ingest.APIError) {
+	bad := &ingest.APIError{Status: 400, Code: "bad-group-by",
+		Message: fmt.Sprintf("invalid group_by %q (unknown custom hierarchy)", gb)}
+	id, ok := parseCustomGroupingToken(gb)
+	if !ok {
+		return nil, bad
+	}
+	customs, aerr := s.ListCustomGroupings(ctx, project)
+	if aerr != nil {
+		return nil, aerr
+	}
+	for _, c := range customs {
+		if c.ID != id {
+			continue
+		}
+		// defense in depth: the KV shape is validated at write, but a
+		// hand-edited/stale row must 400 cleanly, never build a junk tree
+		if ve := validateCustomGroupings([]CustomGrouping{c}); ve != nil {
+			return nil, bad
+		}
+		levels := make([]treeLevel, len(c.Levels))
+		for i, k := range c.Levels {
+			levels[i] = treeLevel{key: k}
+		}
+		return levels, nil
+	}
+	return nil, bad
 }
 
 // --- node path codec -----------------------------------------------------------
@@ -346,7 +385,13 @@ func (s *Service) ResultsTree(ctx context.Context, project, testRun string, o Tr
 		return nil, &ingest.APIError{Status: 400, Code: "bad-group-by",
 			Message: "group_by selects the tree grouping (suite | behaviors | package | file | any label key)"}
 	}
-	levels, aerr := resolveTreeGrouper(gb)
+	var levels []treeLevel
+	var aerr *ingest.APIError
+	if _, custom := parseCustomGroupingToken(gb); custom {
+		levels, aerr = s.resolveCustomTreeGrouper(ctx, project, gb)
+	} else {
+		levels, aerr = resolveTreeGrouper(gb)
+	}
 	if aerr != nil {
 		return nil, aerr
 	}

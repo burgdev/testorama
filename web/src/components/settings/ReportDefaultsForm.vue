@@ -14,9 +14,10 @@
  *                   (GET /results/group-by), never a hand-list.
  */
 import { computed, onMounted, ref, watch } from 'vue'
-import { NSelect } from 'naive-ui'
+import { NAutoComplete, NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
+import TorIcon from '@/components/TorIcon.vue'
 import type { ReportSettings } from '@/api/types'
 
 /** GET /results/group-by rows: {key, label, source} */
@@ -46,7 +47,15 @@ const TABS: { token: string; label: string }[] = [
   { token: 'behaviors', label: 'Behaviors' },
   { token: 'packages', label: 'Packages' },
 ]
-const tabLabel = (token: string) => TABS.find((t) => t.token === token)?.label ?? token
+/** a tab chip's label: the builtin vocabulary, or the custom hierarchy's
+ *  NAME (custom:<id> tokens — report-v3) */
+const tabLabel = (token: string) => {
+  if (token.startsWith('custom:')) {
+    const id = token.slice('custom:'.length)
+    return customs.value.find((c) => c.id === id)?.name || id
+  }
+  return TABS.find((t) => t.token === token)?.label ?? token
+}
 
 /** the editor's working copy (ordered tokens); loadedTabs is what the
  *  server had when the form loaded — save() compares against it */
@@ -54,7 +63,138 @@ const tabs = ref<string[]>(['suites'])
 const loadedTabs = ref<string[]>(['suites'])
 const savingTabs = ref(false)
 
-const inactiveTabs = computed(() => TABS.filter((t) => !tabs.value.includes(t.token)).map((t) => t.token))
+const inactiveTabs = computed(() =>
+  [...TABS.map((t) => t.token), ...customs.value.map((c) => `custom:${c.id}`)].filter(
+    (tok) => !tabs.value.includes(tok),
+  ),
+)
+
+// --- custom label hierarchies (report-v3 scope addition) ---------------------
+
+/** ONE user-defined hierarchy (the user's law: "label.platform >
+ *  label.subplatform … plus a name. Maybe an icon as well?"). The save
+ * writes BOTH keys in one PUT: the definitions + the grouping_options
+ * tokens (a new hierarchy's token appends to the tabs; a deleted one's
+ * token drops) — the server's read side self-heals stale tokens, but
+ * the editor never leaves one behind. */
+interface CustomGrouping {
+  id: string
+  name: string
+  icon?: string
+  levels: string[]
+}
+const customs = ref<CustomGrouping[]>([])
+const loadedCustoms = ref<CustomGrouping[]>([])
+const savingCustoms = ref(false)
+/** the autocomplete source: the project's label registry (the spec's
+ *  "autocomplete from the project's EXISTING label keys") */
+const labelKeys = ref<string[]>([])
+
+/** the icon vocabulary — a curated TorIcon subset (one visual language;
+ *  the tree dropdown renders the same name) */
+const ICONS = ['layers', 'tag', 'grid', 'rows', 'projects', 'charts', 'gauge', 'terminal', 'link', 'plug']
+const iconOptions = [{ label: 'no icon', value: '' }, ...ICONS.map((ic) => ({ label: ic, value: ic }))]
+
+const CUSTOM_MIN = 2
+const CUSTOM_MAX = 5
+const CUSTOM_MAX_COUNT = 20
+
+const customsDirty = computed(() => JSON.stringify(customs.value) !== JSON.stringify(loadedCustoms.value))
+
+/** level autocomplete options: the registry keys, minus the keys
+ *  already picked at OTHER levels of THIS hierarchy (each level a
+ *  distinct key), filtered by the user's typing — typing 'plat' offers
+ *  'platform' (the spec's scenario) */
+function levelOptions(g: CustomGrouping, i: number): { label: string; value: string }[] {
+  const q = (g.levels[i] ?? '').toLowerCase()
+  const used = new Set(g.levels.filter((_, j) => j !== i))
+  return labelKeys.value
+    .filter((k) => !used.has(k))
+    .filter((k) => !q || k.toLowerCase().includes(q))
+    .slice(0, 12)
+    .map((k) => ({ label: k, value: k }))
+}
+
+function addCustom() {
+  if (customs.value.length >= CUSTOM_MAX_COUNT) return
+  const base = 'hierarchy'
+  let id = base
+  let n = 2
+  while (customs.value.some((c) => c.id === id)) id = `${base}-${n++}`
+  customs.value = [...customs.value, { id, name: '', levels: ['', ''] }]
+}
+
+function removeCustom(id: string) {
+  customs.value = customs.value.filter((c) => c.id !== id)
+  // the token goes with the definition (the editor never leaves a stale
+  // token for the read side to self-heal)
+  tabs.value = tabs.value.filter((t) => t !== `custom:${id}`)
+}
+
+function addLevel(g: CustomGrouping) {
+  if (g.levels.length < CUSTOM_MAX) g.levels = [...g.levels, '']
+}
+
+function removeLevel(g: CustomGrouping, i: number) {
+  if (g.levels.length > CUSTOM_MIN) g.levels = g.levels.filter((_, j) => j !== i)
+}
+
+/** the name → id slug (server law: [a-z0-9-]); collisions get -2, -3… */
+function slugify(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
+  if (!slug) return 'hierarchy'
+  let id = slug
+  let n = 2
+  while (customs.value.some((c) => c.id === id)) id = `${slug}-${n++}`
+  return id
+}
+
+async function saveCustoms() {
+  // client-side mirrors of the server's shape law (the honest 400 names
+  // the rest): 2-5 distinct non-empty levels, a name, valid ids
+  for (const g of customs.value) {
+    if (!g.name.trim()) {
+      toast.error('Every hierarchy needs a name')
+      return
+    }
+    if (g.levels.length < CUSTOM_MIN || g.levels.some((l) => !l.trim())) {
+      toast.error(`“${g.name || g.id}” needs ${CUSTOM_MIN}-${CUSTOM_MAX} filled levels`)
+      return
+    }
+    if (new Set(g.levels).size !== g.levels.length) {
+      toast.error(`“${g.name}” repeats a level key`)
+      return
+    }
+  }
+  savingCustoms.value = true
+  try {
+    // ids follow the slug of the (possibly just-typed) name; a NEW
+    // hierarchy's token appends to the tabs — visible by default,
+    // hide-able like every tab (the item-9 law)
+    customs.value = customs.value.map((g) => ({ ...g, id: g.id && loadedCustoms.value.some((c) => c.id === g.id) ? g.id : slugify(g.name) || g.id }))
+    for (const c of customs.value) {
+      const tok = `custom:${c.id}`
+      if (!tabs.value.includes(tok)) tabs.value = [...tabs.value, tok]
+    }
+    const values: Record<string, unknown> = {
+      custom_groupings: customs.value.map(({ id, name, icon, levels }) => ({
+        id, name: name.trim(), icon: icon || undefined, levels,
+      })),
+      grouping_options: tabs.value,
+    }
+    await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings`, {
+      method: 'PUT',
+      body: { values },
+    })
+    loadedCustoms.value = JSON.parse(JSON.stringify(customs.value))
+    loadedTabs.value = [...tabs.value]
+    toast.success('Custom hierarchies saved')
+  } catch (err) {
+    toast.error(`Custom hierarchies not saved: ${(err as Error).message}`)
+  } finally {
+    savingCustoms.value = false
+  }
+}
 
 /** the default group-by vocabulary: the ACTIVE tabs only (a default
  *  outside the tab list could never render) — the stored value stays
@@ -69,7 +209,8 @@ const groupByOptions = computed(() => {
 })
 
 /** setting token → tree API group_by key (the plural→singular map the
- *  server performs in EffectiveGroupings) */
+ *  server performs in EffectiveGroupings); a custom:<id> token IS the
+ *  group_by key already */
 function keyOf(token: string): string {
   switch (token) {
     case 'suites':
@@ -107,6 +248,15 @@ async function load() {
       ? (stored as string[])
       : ['suites']
     loadedTabs.value = [...tabs.value]
+    // the custom hierarchy definitions (report-v3): shape mirrors the
+    // server's; a malformed row renders nothing (self-heal parity)
+    const rawCustoms = kv.data?.find((e) => e.key === 'custom_groupings')?.value
+    const parsed = Array.isArray(rawCustoms) ? rawCustoms : []
+    customs.value = parsed
+      .filter((c): c is CustomGrouping =>
+        Boolean(c) && typeof c === 'object' && typeof (c as CustomGrouping).id === 'string' && Array.isArray((c as CustomGrouping).levels))
+      .map((c) => ({ id: c.id, name: c.name ?? '', icon: c.icon, levels: [...c.levels] }))
+    loadedCustoms.value = JSON.parse(JSON.stringify(customs.value))
   } catch (err) {
     toast.error(`Report defaults not loaded: ${(err as Error).message}`)
   } finally {
@@ -114,8 +264,28 @@ async function load() {
   }
 }
 
-onMounted(load)
-watch(() => props.project, load)
+/** the level autocomplete source: the project's label registry (the
+ *  spec's "autocomplete from the project's EXISTING label keys") —
+ *  loaded once per project alongside the settings */
+async function loadLabelKeys() {
+  try {
+    const res = await api<{ data?: { kind: string; hidden?: boolean }[] }>(
+      `/api/v1/projects/${encodeURIComponent(props.project)}/settings/label-kinds`,
+    )
+    labelKeys.value = (res.data ?? []).filter((k) => !k.hidden).map((k) => k.kind)
+  } catch {
+    labelKeys.value = [] // registry unreadable — free-text levels still work
+  }
+}
+
+onMounted(() => {
+  void load()
+  void loadLabelKeys()
+})
+watch(() => props.project, () => {
+  void load()
+  void loadLabelKeys()
+})
 
 async function save(v: string | null) {
   if (!v) return
@@ -271,6 +441,151 @@ async function saveTabs() {
         >
           {{ savingTabs ? 'saving…' : 'Save tabs' }}
         </button>
+      </div>
+    </div>
+
+    <!-- CUSTOM LABEL HIERARCHIES (report-v3, the user's law: "label.platform
+         > label.subplatform … autocomplete from project labels … plus a
+         name, maybe an icon"): multi-level (2-5) label-KEY chains that
+         join the grouping tabs like any builtin -->
+    <div class="row">
+      <label
+        id="cg-lbl"
+        class="lbl"
+      >Custom hierarchies</label>
+      <div
+        class="customs"
+        aria-labelledby="cg-lbl"
+        data-testid="custom-groupings"
+      >
+        <p
+          v-if="!customs.length"
+          class="customs-empty"
+        >
+          None yet: group by any label chain, e.g. platform > subplatform.
+        </p>
+        <div
+          v-for="g in customs"
+          :key="g.id"
+          class="cgroup"
+          :data-testid="`custom-grouping-${g.id}`"
+        >
+          <div class="cgroup-head">
+            <span
+              class="cicon-preview"
+              :title="g.icon || 'no icon'"
+              aria-hidden="true"
+            >
+              <TorIcon
+                v-if="g.icon"
+                :name="g.icon"
+                :size="14"
+              />
+            </span>
+            <NSelect
+              :value="g.icon ?? null"
+              :options="iconOptions"
+              :aria-label="`Icon for ${g.name || g.id}`"
+              size="small"
+              placeholder="no icon"
+              class="cicon"
+              :consistent-menu-width="false"
+              :data-testid="`custom-grouping-${g.id}-icon`"
+              @update:value="(v: string | null) => (g.icon = v ?? undefined)"
+            />
+            <input
+              v-model="g.name"
+              n
+              class="cname"
+              type="text"
+              placeholder="Hierarchy name"
+              :aria-label="`Name for the custom hierarchy ${g.id}`"
+              :data-testid="`custom-grouping-${g.id}-name`"
+              maxlength="64"
+            >
+            <button
+              type="button"
+              class="crm"
+              :aria-label="`Delete the ${g.name || g.id} hierarchy`"
+              :data-testid="`custom-grouping-${g.id}-rm`"
+              @click="removeCustom(g.id)"
+            >
+              ✕
+            </button>
+          </div>
+          <ol class="clevels">
+            <li
+              v-for="(_, li) in g.levels"
+              :key="li"
+              class="clevel"
+            >
+              <span class="clevel-n tor-nums">{{ li + 1 }}</span>
+              <span
+                class="clevel-ac"
+                :data-testid="`custom-grouping-${g.id}-level-${li + 1}`"
+              >
+                <NAutoComplete
+                  :value="g.levels[li]"
+                  :options="levelOptions(g, li)"
+                  :input-props="{ 'aria-label': `Level ${li + 1} label key for ${g.name || g.id}` }"
+                  placeholder="label key (e.g. platform)"
+                  size="small"
+                  clearable
+                  @update:value="(v: string) => (g.levels[li] = v)"
+                />
+              </span>
+              <span
+                v-if="li > 0"
+                class="clevel-ctl"
+              >
+                <button
+                  type="button"
+                  class="tbtn rm"
+                  :disabled="g.levels.length <= CUSTOM_MIN || savingCustoms"
+                  :aria-label="`Remove level ${li + 1} from ${g.name || g.id}`"
+                  :data-testid="`custom-grouping-${g.id}-level-${li + 1}-rm`"
+                  @click="removeLevel(g, li)"
+                >✕</button>
+              </span>
+            </li>
+          </ol>
+          <button
+            v-if="g.levels.length < CUSTOM_MAX"
+            type="button"
+            class="cadd-level"
+            :disabled="savingCustoms"
+            :data-testid="`custom-grouping-${g.id}-add-level`"
+            @click="addLevel(g)"
+          >
+            + level
+          </button>
+        </div>
+        <div class="customs-actions">
+          <button
+            v-if="customs.length < CUSTOM_MAX_COUNT"
+            type="button"
+            class="cadd"
+            :disabled="savingCustoms"
+            data-testid="custom-grouping-add"
+            @click="addCustom"
+          >
+            + New hierarchy
+          </button>
+          <button
+            type="button"
+            class="tabsave"
+            :disabled="savingCustoms || (!customsDirty && !customs.length)"
+            data-testid="custom-grouping-save"
+            @click="saveCustoms"
+          >
+            {{ savingCustoms ? 'saving…' : 'Save hierarchies' }}
+          </button>
+        </div>
+        <p class="customs-note">
+          Levels autocomplete from this project's label registry; a result
+          missing a mid-level key attaches under its nearest known parent
+          (no Unknown nodes). Saving adds the hierarchy to the tabs above.
+        </p>
       </div>
     </div>
 
@@ -442,5 +757,135 @@ async function saveTabs() {
 .tabsave:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* the custom-hierarchy editor (report-v3): definition rows with their
+ * level chain — the same chip/control rhythm as the tabs editor above */
+.customs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  flex: 1;
+  min-width: 0;
+}
+.customs-empty,
+.customs-note {
+  margin: 0;
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-muted);
+}
+.customs-note {
+  font-size: var(--tor-text-xs);
+}
+.customs-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+}
+.cgroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
+}
+.cgroup-head {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  min-width: 0;
+}
+.cicon {
+  width: 128px;
+  flex: none;
+}
+.cicon-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-secondary);
+  flex: none;
+}
+.cname {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.cname:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.crm {
+  border: 0;
+  background: none;
+  padding: 4px;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  flex: none;
+}
+.crm:hover {
+  background: var(--color-intent-danger-bg-subtle);
+  color: var(--color-intent-danger-text);
+}
+.clevels {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.clevel {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  min-width: 0;
+}
+.clevel-n {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.clevel-ac {
+  flex: 1;
+  min-width: 0;
+}
+.clevel-ac :deep(.n-auto-complete) {
+  width: 100%;
+}
+.clevel-ctl {
+  flex: none;
+}
+.cadd-level,
+.cadd {
+  align-self: flex-start;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  padding: 2px 10px;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.cadd-level:hover,
+.cadd:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
 }
 </style>

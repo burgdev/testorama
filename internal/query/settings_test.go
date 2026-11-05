@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 )
 
@@ -694,5 +695,150 @@ func TestUserExportImport(t *testing.T) {
 	entries, _ := s.ListUserPrefs(ctx, "key:k2")
 	if len(entries) != 1 || string(entries[0].Value) != `"dark"` {
 		t.Fatalf("user import result: %+v", entries)
+	}
+}
+
+// TestCustomGroupingsKV (report-v3 custom label hierarchies): the
+// definitions' shape law (2-5 label-key levels, id/name/icon bounds,
+// unique ids + levels), the grouping_options custom:<id> tokens, and the
+// read-side self-heal (a token whose definition is gone vanishes).
+func TestCustomGroupingsKV(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+
+	good := []CustomGrouping{{
+		ID: "platform-tree", Name: "Platform tree", Icon: "layers",
+		Levels: []string{"platform", "subplatform"},
+	}}
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		CustomGroupingKey: mustJSON(t, good)}); aerr != nil {
+		t.Fatalf("set custom_groupings: %v", aerr)
+	}
+	got, aerr := s.ListCustomGroupings(ctx, "proj")
+	if aerr != nil || len(got) != 1 || got[0].ID != "platform-tree" || len(got[0].Levels) != 2 {
+		t.Fatalf("ListCustomGroupings = %+v err=%v", got, aerr)
+	}
+
+	// refused shapes: 1 level (below the multi-level law), 6 levels,
+	// duplicate levels, duplicate ids, bad id, empty name, junk level key
+	for _, bad := range [][]CustomGrouping{
+		{{ID: "x", Name: "X", Levels: []string{"a"}}},
+		{{ID: "x", Name: "X", Levels: []string{"a", "b", "c", "d", "e", "f"}}},
+		{{ID: "x", Name: "X", Levels: []string{"a", "a"}}},
+		{{ID: "x", Name: "X", Levels: []string{"a", "b"}}, {ID: "x", Name: "Y", Levels: []string{"c", "d"}}},
+		{{ID: "Bad Id", Name: "X", Levels: []string{"a", "b"}}},
+		{{ID: "x", Name: " ", Levels: []string{"a", "b"}}},
+		{{ID: "x", Name: "X", Levels: []string{"a", `b"c`}}},
+	} {
+		if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+			CustomGroupingKey: mustJSON(t, bad)}); aerr == nil || aerr.Status != 400 {
+			t.Fatalf("bad custom_groupings %#v accepted (%v)", bad, aerr)
+		}
+	}
+
+	// grouping_options accepts custom:<id> tokens among the builtins
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		"grouping_options": mustJSON(t, []string{"suites", "custom:platform-tree"})}); aerr != nil {
+		t.Fatalf("custom token in grouping_options: %v", aerr)
+	}
+	// shape-checked tokens: a malformed custom id is refused; a non-string
+	// entry still is; duplicates still are
+	for _, badTok := range []any{
+		[]string{"custom:Bad Id"},
+		[]string{"custom:"},
+		[]string{"custom:platform-tree", "custom:platform-tree"},
+	} {
+		if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+			"grouping_options": mustJSON(t, badTok)}); aerr == nil || aerr.Status != 400 {
+			t.Fatalf("bad grouping_options %#v accepted (%v)", badTok, aerr)
+		}
+	}
+
+	// the effective list resolves the token to name + icon, order verbatim
+	tabs, aerr := s.EffectiveGroupings(ctx, "proj")
+	if aerr != nil {
+		t.Fatalf("EffectiveGroupings: %v", aerr)
+	}
+	if len(tabs) != 2 || tabs[0].Key != "suite" || tabs[1].Key != "custom:platform-tree" ||
+		tabs[1].Label != "Platform tree" || tabs[1].Icon != "layers" {
+		t.Fatalf("effective tabs = %+v, want Suites + the custom (name+icon)", tabs)
+	}
+
+	// SELF-HEAL: deleting the definition makes the stale token vanish
+	// (no 500, no ghost tab) — the editor rewrites both keys, older
+	// clients may not
+	if aerr := s.DeleteProjectSetting(ctx, "proj", CustomGroupingKey); aerr != nil {
+		t.Fatalf("delete definitions: %v", aerr)
+	}
+	tabs, aerr = s.EffectiveGroupings(ctx, "proj")
+	if aerr != nil || len(tabs) != 1 || tabs[0].Key != "suite" {
+		t.Fatalf("after delete tabs = %+v err=%v, want Suites only", tabs, aerr)
+	}
+
+	// GroupByOptions lists customs (source=custom) after the builtins
+	if aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+		CustomGroupingKey: mustJSON(t, good)}); aerr != nil {
+		t.Fatalf("re-set definitions: %v", aerr)
+	}
+	opts, aerr := s.GroupByOptions(ctx, "proj")
+	if aerr != nil {
+		t.Fatalf("GroupByOptions: %v", aerr)
+	}
+	var found *GroupByOption
+	for i := range opts {
+		if opts[i].Key == "custom:platform-tree" {
+			found = &opts[i]
+		}
+	}
+	if found == nil || found.Source != "custom" || found.Label != "Platform tree" || found.Icon != "layers" {
+		t.Fatalf("custom option = %+v, want source=custom with name+icon", found)
+	}
+}
+
+// TestCustomGroupingIconShape (fix round, adversarial): the icon is
+// OPTIONAL; when present the server pins the SHAPE (kebab-case
+// [a-z0-9-], ≤32 — the shape of every TorIcon registry key). The
+// curated vocabulary itself is client UX — an unknown name renders
+// nothing client-side — but spaces, uppercase, punctuation and
+// overlong values must never reach storage or the tree API.
+func TestCustomGroupingIconShape(t *testing.T) {
+	s := newSettingsTestService(t)
+	seedSettingsProject(t, s)
+	ctx := context.Background()
+	set := func(icon string) *ingest.APIError {
+		return s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
+			CustomGroupingKey: mustJSON(t, []CustomGrouping{{
+				ID: "g", Name: "G", Icon: icon, Levels: []string{"a", "b"},
+			}})})
+	}
+
+	// valid shapes round-trip: absent, single word, multi-segment kebab,
+	// digits, leading digit, the 32-char boundary
+	for _, icon := range []string{
+		"", "layers", "flask-conical", "git2", "3d", "chevron-up", strings.Repeat("a", 32),
+	} {
+		if aerr := set(icon); aerr != nil {
+			t.Fatalf("valid icon %q refused: %v", icon, aerr)
+		}
+		got, aerr := s.ListCustomGroupings(ctx, "proj")
+		if aerr != nil || len(got) != 1 || got[0].Icon != icon {
+			t.Fatalf("icon %q did not round-trip: %+v err=%v", icon, got, aerr)
+		}
+	}
+
+	// adversarial shapes are refused 400: spaces (inner, leading,
+	// trailing, only-space), uppercase, punctuation, leading hyphen,
+	// the 33-char overage, non-ASCII
+	for _, icon := range []string{
+		"two words", " leading", "tag ", " ",
+		"Layers", "ALERT",
+		"tag!", "tag_v2", "tag/v2", "tag.v2", "tag:v2", "tag,v2",
+		"-tag", "🎉",
+		strings.Repeat("a", 33),
+	} {
+		if aerr := set(icon); aerr == nil || aerr.Status != 400 {
+			t.Fatalf("bad icon %q accepted (%v)", icon, aerr)
+		}
 	}
 }

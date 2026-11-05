@@ -11,10 +11,19 @@
  * - ASSERT messages render highlighted WITHOUT a toggle (assertOnly).
  * - MAX-HEIGHT clamp (inline variant) + AUTO-SCROLL TO THE END on open —
  *   tracebacks put the actual error at the bottom.
- * - LARGE mode: a fullscreen dialog for long tracebacks.
+ * - LINE CLIP (block variant, report-v3 item 3): bodies over
+ *   TRACE_CLIP_LINES render clipped with an expanding "…" row — long
+ *   traces stop dominating the pane; the fullscreen dialog shows all.
+ * - WRAP toggle (item 3): pre-wrap on message + trace, aria-pressed with
+ *   the pressed state visible on the control.
  * - DOWNLOAD: client-side Blob (the text is already in the doc — no
  *   server roundtrip). No external raw URL API exists today (noted as a
  *   gap for the reports lane if shareable links are wanted).
+ * - ACTIONS placement (item 3): with stripActions=false the strip keeps
+ *   only wrap + syntax — download/fullscreen move to the HOST's title
+ *   (the error-block title in ComposedResultDetail, next to Copy; the
+ *   exposed openFullscreen()/download() are the wiring). The inline
+ *   variant keeps its in-body controls.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { NModal } from 'naive-ui'
@@ -22,6 +31,7 @@ import { PreactIsland } from '@/lib/preactIsland'
 import { h as ph } from 'preact'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { IconButton, allureIcons } from '@allurereport/web-components/core'
+import { TextWrap } from 'lucide-vue-next'
 import LangIcon from './LangIcon.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
@@ -37,13 +47,29 @@ const props = withDefaults(
     assertOnly?: boolean
     /** testid namespace (defaults: traceback-*) */
     testid?: string
+    /** keep download + fullscreen in the strip? false = the HOST owns
+     *  them (report-v3 item 3: the error-block title renders them next
+     *  to Copy; wrap + syntax stay in the strip) */
+    stripActions?: boolean
   }>(),
-  { message: '', trace: '', variant: 'block', testid: 'traceback' },
+  { message: '', trace: '', variant: 'block', testid: 'traceback', stripActions: true },
 )
+
+/** report-v3 item 3: the clip. Block-variant bodies over this many LINES
+ *  render clipped behind an expanding "…" row (~15: the pane keeps the
+ *  error's own frames + the exception line without a wall of text; the
+ *  dialog is the see-everything surface). */
+const TRACE_CLIP_LINES = 15
 
 const highlight = ref(true)
 const expanded = ref(false)
 const fullscreen = ref(false)
+/** item 3: line-wrap mode (pre-wrap + anywhere-breaking on message and
+ *  trace, body and dialog alike) — off by default: code scrolls, prose
+ *  wraps */
+const wrap = ref(false)
+/** item 3: the clip expander state (block variant) */
+const allLines = ref(false)
 const bodyEl = ref<HTMLElement | null>(null)
 
 /** block variant (the overview/global failure): the MESSAGE is the toggle
@@ -92,9 +118,36 @@ const traceIslandProps = computed(() => ({
   children: ph(
     'code',
     { class: highlight.value && lang.value ? `language-${lang.value}` : 'language-text' },
+    renderedTrace.value,
+  ),
+}))
+
+/** the DIALOG always shows every line (the clip is a body-surface
+ *  affordance; fullscreen IS the expansion) */
+const fullTraceIslandProps = computed(() => ({
+  children: ph(
+    'code',
+    { class: highlight.value && lang.value ? `language-${lang.value}` : 'language-text' },
     props.trace ?? '',
   ),
 }))
+
+/** item 3: the clipped body — block variants over TRACE_CLIP_LINES show
+ *  the first TRACE_CLIP_LINES lines until the "…" row expands them */
+const traceLines = computed(() => (props.trace ?? '').split('\n'))
+const overClip = computed(
+  () => props.variant === 'block' && !props.assertOnly && traceLines.value.length > TRACE_CLIP_LINES,
+)
+const renderedTrace = computed(() =>
+  overClip.value && !allLines.value ? traceLines.value.slice(0, TRACE_CLIP_LINES).join('\n') : (props.trace ?? ''),
+)
+const hiddenLineCount = computed(() => traceLines.value.length - TRACE_CLIP_LINES)
+function toggleAllLines() {
+  allLines.value = !allLines.value
+  // the scroll contract: the actual error sits at the END — expanding
+  // lands the viewport on it, not back on frame 1
+  if (allLines.value) void scrollToBottom()
+}
 
 /** the download payload: message + trace exactly as rendered */
 const downloadText = computed(() => {
@@ -133,9 +186,13 @@ watch([fullscreen, expanded], ([fs]) => {
 
 const clamped = computed(() => props.variant === 'inline' && !expanded.value && (props.trace?.length ?? 0) > 0)
 
-/** exposed for tests: the island buttons carry the real handlers; the
- *  download itself (Blob + anchor + revoke) is component logic */
-defineExpose({ download })
+/** exposed for tests + the item-3 host wiring: the island buttons carry
+ * the real handlers in strip mounts; with stripActions=false the HOST
+ * title buttons call these (download itself is Blob + anchor + revoke) */
+function openFullscreen() {
+  fullscreen.value = true
+}
+defineExpose({ download, openFullscreen })
 </script>
 
 <template>
@@ -153,6 +210,7 @@ defineExpose({ download })
       v-if="props.message"
       type="button"
       class="tbv-message tbv-message-btn"
+      :class="{ 'tbv-wrap': wrap }"
       :aria-expanded="props.trace ? bodyShown : undefined"
       :data-testid="`${testid}-message`"
       @click="props.trace && props.variant === 'block' && ((expanded = !expanded), scrollToBottom())"
@@ -198,6 +256,19 @@ defineExpose({ download })
         >
           Show more
         </button>
+        <!-- item 3: the wrap toggle — aria-pressed carries the state, the
+             pressed look tints the control (label + title say which) -->
+        <button
+          class="ghost tgl"
+          type="button"
+          :aria-pressed="wrap"
+          :title="wrap ? 'Line wrap on: click to unwrap' : 'Line wrap off: click to wrap long lines'"
+          :data-testid="`${testid}-wrap`"
+          @click="wrap = !wrap"
+        >
+          <TextWrap :size="12" />
+          <span>Wrap</span>
+        </button>
         <span
           :title="highlight ? 'Syntax highlight on: click for plain text' : 'Plain text: click for syntax highlight'"
         >
@@ -206,14 +277,17 @@ defineExpose({ download })
             :island-props="{ icon: allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: highlight ? 'Syntax highlight on: click for plain text' : 'Plain text: click for syntax highlight', 'aria-label': highlight ? 'Toggle syntax highlighting, currently on' : 'Toggle syntax highlighting, currently off', onClick: () => (highlight = !highlight) }"
           />
         </span>
-        <span title="Download (message + trace)">
+        <span
+          v-if="stripActions"
+          title="Download (message + trace)"
+        >
           <PreactIsland
             :comp="IconButton"
             :island-props="{ icon: allureIcons.lineGeneralDownloadCloud, style: 'ghost', size: 's', iconSize: 's', title: 'Download (message + trace)', 'aria-label': 'Download traceback', onClick: download }"
           />
         </span>
         <span
-          v-if="variant === 'block'"
+          v-if="variant === 'block' && stripActions"
           title="Open fullscreen"
         >
           <PreactIsland
@@ -224,18 +298,36 @@ defineExpose({ download })
       </span>
     </div>
 
-    <!-- the trace body (block: revealed by the message toggle) -->
+    <!-- the trace body (block: revealed by the message toggle). The clip
+         (item 3): over TRACE_CLIP_LINES the body renders the head + the
+         "…" expander row; the dialog shows everything -->
     <div
       v-if="props.trace && bodyShown"
       ref="bodyEl"
       class="tbv-body"
-      :class="{ clamped }"
+      :class="{ clamped, 'tbv-wrap': wrap }"
       :data-testid="`${testid}-body`"
     >
+      <!-- keyed by the rendered content: a clip expand/collapse (or any
+           content change) re-mounts the island — CodeViewer's prism pass
+           runs on mount and its external DOM mutation defeats preact's
+           text diff, so a fresh mount is the honest repaint -->
       <PreactIsland
+        :key="renderedTrace"
         :comp="CodeViewer"
         :island-props="traceIslandProps"
       />
+      <button
+        v-if="overClip"
+        type="button"
+        class="tbv-clip"
+        :aria-expanded="allLines"
+        :title="allLines ? 'Collapse to the clipped lines' : `Show all ${traceLines.length} lines`"
+        :data-testid="`${testid}-clip`"
+        @click="toggleAllLines"
+      >
+        {{ allLines ? 'show less' : `… ${hiddenLineCount} more lines` }}
+      </button>
     </div>
 
     <!-- fullscreen: the same renderer, a scrollable overlay that opens AT
@@ -272,6 +364,7 @@ defineExpose({ download })
         </header>
         <div
           class="dialog-body"
+          :class="{ 'tbv-wrap': wrap }"
           data-testid="traceback-dialog-body"
         >
           <div
@@ -283,9 +376,10 @@ defineExpose({ download })
               :island-props="{ code: props.message }"
             />
           </div>
+          <!-- the DIALOG is the expansion surface: every line, no clip -->
           <PreactIsland
             :comp="CodeViewer"
-            :island-props="traceIslandProps"
+            :island-props="fullTraceIslandProps"
           />
         </div>
       </div>
@@ -397,6 +491,54 @@ defineExpose({ download })
 .ghost:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* item 3: the wrap toggle — a LABELED pressed state (aria-pressed + the
+ * accent tint) so the control says what it does to the lines right now */
+.tgl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tgl[aria-pressed='true'] {
+  color: var(--color-intent-primary-text);
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg-subtle);
+}
+.tgl:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+/* item 3: wrap mode — pre-wrap + anywhere-breaking on the code surfaces
+ * (message, body, dialog); off = horizontal scroll, the code default */
+.tbv-wrap :deep(pre),
+.tbv-wrap :deep(code) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* item 3: the "…" expander row — the continuation edge of the clipped
+ * slab (dashed hairline, mono, quiet; the whole row is the click) */
+.tbv-clip {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-top: 1px dashed var(--color-border-subtle);
+  background: none;
+  padding: 4px 8px;
+  margin-top: 2px;
+  font: inherit;
+  font-family: var(--tor-font-mono);
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  text-align: center;
+  cursor: pointer;
+}
+.tbv-clip:hover {
+  color: var(--color-text-primary);
+  background: var(--color-control-bg-hover);
+}
+.tbv-clip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
 }
 .dialog {
   width: min(860px, calc(100vw - 32px));
