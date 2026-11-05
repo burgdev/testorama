@@ -41,6 +41,13 @@ const (
 	TestCaseHidden      = "testcase.hidden"
 	TestCaseUnhidden    = "testcase.unhidden"
 	TestCaseResurrected = "testcase.resurrected"
+
+	// Retention pin rung (add-storage-analytics-retention): a pinned run
+	// is exempt from the TTL sweep and quota enforcement; pin never
+	// changes visibility, so these ride the stream like the unhide
+	// events (the run's visibility did not change).
+	TestRunPinned   = "testrun.pinned"
+	TestRunUnpinned = "testrun.unpinned"
 )
 
 // TestRunFinished reasons (normative set).

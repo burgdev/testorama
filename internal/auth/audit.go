@@ -24,6 +24,13 @@ const (
 	AuditConfigExport       = "config.export"
 	AuditConfigImport       = "config.import"
 	AuditAdminBootstrap     = "admin.bootstrap"
+
+	// Storage analytics + retention (add-storage-analytics-retention):
+	// the admin usage reads are audited (A8 — admin-plane read), and the
+	// pin rung writes are audited like every hide/unhide action.
+	AuditUsageRead = "usage.read"
+	AuditRunPin    = "testrun.pin"
+	AuditRunUnpin  = "testrun.unpin"
 )
 
 // auditBound caps the before/after snapshots (spec 08: bounded) — 4 KiB
