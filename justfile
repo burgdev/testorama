@@ -885,7 +885,7 @@ _check-committed-full:
       cd "$d"
       go build ./...
       go vet ./internal/... ./cmd/...
-      command -v golangci-lint >/dev/null && golangci-lint run ./... || true
+      if command -v golangci-lint >/dev/null; then golangci-lint run ./...; else go vet ./...; fi
       go test ./... -race -count=1 -timeout 20m
       (cd web && pnpm install --frozen-lockfile && pnpm run check && pnpm run test && pnpm run lint)
       bash scripts/token-lint.sh

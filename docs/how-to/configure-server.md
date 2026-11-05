@@ -244,3 +244,17 @@ The server logs its resolved backends at boot (`db=…`, `storage=…` in the
 `listening on` line). Runtime state is visible at
 [GET /api/v1/health](seed-and-inspect.md) — the `disk` block reflects the
 storage volume usage against `TESTORAMA_DISK_CAP`.
+
+## Relax the pre-auth per-IP cap for local load
+
+CI fleets and the journey suite's Playwright runner share an IP and can
+trip the pre-auth limiter (default 120 req/min). Set the env-only knob:
+
+```console
+$ TESTORAMA_IP_RATE_PER_MIN=600 ./bin/testorama serve
+```
+
+`0`/unset keeps the default; a negative value disables the pre-auth
+limiter entirely (a loud WARN fires at boot — never do this in
+production). There is no TOML spelling on purpose: this is a local-load
+and test knob.

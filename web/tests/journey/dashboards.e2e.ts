@@ -44,9 +44,11 @@ test('dashboards: create-from-template → board renders non-zero KPIs', async (
   await expect(page).toHaveURL(/\/projects\/demo\/dashboards$/)
   const mine = page.locator('section[aria-label="Personal dashboards"] li.row', { hasText: 'Last test runs' })
   for (let i = 0; i < 8 && (await mine.count()) > 0; i++) {
+    const before = await mine.count()
     page.once('dialog', (d) => void d.accept())
     await mine.first().locator('button.iconbtn').click()
-    await page.waitForTimeout(400)
+    // wait for the deletion to land (the row count drops), never a timer
+    await expect(mine).toHaveCount(before - 1)
   }
   await expect(mine).toHaveCount(0)
   clean('dashboard cleanup')

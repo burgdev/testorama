@@ -42,8 +42,16 @@ export const test = base.extend<{ clean: FetchAssert }>({
           failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
         }
       })
+      // network-failed/aborted fetches and page errors count too — a
+      // zero-failed-fetches guard that ignores them is half a guard
+      page.on('requestfailed', (r) => {
+        failures.push(`NETWORK ${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`)
+      })
+      page.on('pageerror', (e) => {
+        failures.push(`PAGEERROR ${String(e).slice(0, 200)}`)
+      })
       await use((where) => {
-        expect(failures, `${where}: zero failed fetches (no >=400 responses)`).toEqual([])
+        expect(failures, `${where}: zero failed fetches (no >=400, no network failures, no page errors)`).toEqual([])
       })
     },
     { auto: true },

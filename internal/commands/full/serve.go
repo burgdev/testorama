@@ -146,11 +146,17 @@ func Serve(args []string) error {
 	// Pre-auth per-IP cap override for busy LOCAL clients (the journey
 	// suite's Playwright runner, NAT'd CI fleets): TESTORAMA_IP_RATE_PER_MIN
 	// — 0/unset = the auth package's default (120/min), negative = off.
-	// Env-only on purpose: a dev/test knob (auth.IPRatePerMin), never a
-	// deployed knob — production sizing goes through the config file.
+	// Env-only on purpose: a dev/test knob (auth.IPRatePerMin); there is
+	// NO config-file spelling — this env var is the only override. A
+	// negative value disables the pre-auth limiter entirely (loudly
+	// logged below) — not for production.
 	ipRate, err := ipRatePerMinFromEnv()
 	if err != nil {
 		return err
+	}
+	if ipRate < 0 {
+		slog.Warn("pre-auth per-IP limiter DISABLED (TESTORAMA_IP_RATE_PER_MIN < 0) — not for production",
+			"ip_rate_per_min", ipRate)
 	}
 	srv := server.NewWithOptions(eff, d, st, svc, checker, server.Options{
 		Manager:      mgr,

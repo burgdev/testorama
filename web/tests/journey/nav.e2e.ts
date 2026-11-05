@@ -85,9 +85,12 @@ test('project switcher: demo → mobile rescopes the section list', async ({ pag
   clean('project switch to mobile')
 })
 
-test('login door renders (auth=none still serves the page)', async ({ page, clean }) => {
+test('login door renders with the login-unavailable notice (auth=none)', async ({ page, clean }) => {
   await page.goto('/login')
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.locator('main')).toBeVisible()
+  // the REASON the 503 allowlist entry exists: auth=none surfaces the
+  // honest login-unavailable notice, not a silent blank door
+  await expect(page.getByText(/login|unavailable|disabled/i).first()).toBeVisible()
   clean('login page')
 })
