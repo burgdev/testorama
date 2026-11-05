@@ -67,4 +67,4 @@
 
 ## 3. Pipeline (orchestrator-owned)
 
-- [ ] 2.1 Review (sonnet-5.5), fix round, commit, push, demo rebuild, archive
+- [x] 2.1 Review (sonnet-5.5) FIX-FIRST → fix round closed every finding → commit 041e2de → demo (goose 29, status 200) → archive
