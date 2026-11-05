@@ -838,7 +838,7 @@ describe('the external-report chip (fix-link-mode-default)', () => {
       if (u.includes(`/testruns/${TESTRUN}/report`) && u.includes('api')) {
         return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok', ...status } }
       }
-      return base(url, opts)
+      return base(typeof url === 'string' ? url : url.toString(), opts)
     })
   }
 
