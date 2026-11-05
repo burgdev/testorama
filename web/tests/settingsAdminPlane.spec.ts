@@ -15,6 +15,7 @@ vi.mock('@/api/client', () => ({
 }))
 
 const GlobalSettingsSection = (await import('@/components/settings/GlobalSettingsSection.vue')).default
+const GlobalRequirementsSources = (await import('@/components/settings/GlobalRequirementsSources.vue')).default
 const TemplateVarsEditor = (await import('@/components/settings/TemplateVarsEditor.vue')).default
 
 beforeEach(() => {
@@ -140,5 +141,58 @@ describe('Integrations — template variables (TemplateVarsEditor, mounted direc
     const w = mount(TemplateVarsEditor, { attachTo: document.body })
     await flushPromises()
     expect(w.find('.fileerr').text()).toContain('permission denied')
+  })
+})
+
+describe('GlobalRequirementsSources — the global base list (W4)', () => {
+  const LIST = {
+    data: [
+      { id: 'g1', name: 'Requirements', labelName: 'requirement', linkType: '', keyPattern: 'REQ-\\d+', urlTemplate: '', enabled: true, position: 0, updatedAt: 1, updatedBy: 'admin' },
+      { id: 'g2', name: 'PRs', labelName: 'pr', linkType: 'issue', keyPattern: '#\\d+', urlTemplate: 'https://git/pr/{g0}', enabled: false, position: 1, updatedAt: 2, updatedBy: 'admin' },
+    ],
+  }
+
+  it('lists the base list; disabled rows dim with the count note (projects never edit these)', async () => {
+    apiMock.mockImplementation((path: string) => {
+      if (path === '/api/v1/config/requirements-sources') return Promise.resolve(LIST)
+      return Promise.resolve({})
+    })
+    const w = mount(GlobalRequirementsSources, { attachTo: document.body })
+    await flushPromises()
+    expect(w.text()).toContain('Requirements')
+    expect(w.text()).toContain('PRs')
+    expect(w.text()).toContain('1 disabled source hides from every project')
+    expect(w.text()).toContain('they never edit these rows')
+    w.unmount()
+  })
+
+  it('creates a global source through POST /config/requirements-sources', async () => {
+    apiMock.mockImplementation((path: string) => {
+      if (path === '/api/v1/config/requirements-sources') return Promise.resolve(LIST)
+      return Promise.resolve({})
+    })
+    const w = mount(GlobalRequirementsSources, { attachTo: document.body })
+    await flushPromises()
+    await w.find('[data-testid="greq-source-add"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="greq-source-name"]').setValue('Change requests')
+    await w.find('[data-testid="greq-source-create"]').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith('/api/v1/config/requirements-sources', expect.objectContaining({
+      method: 'POST',
+      body: expect.objectContaining({ name: 'Change requests', labelName: 'requirement' }),
+    }))
+    w.unmount()
+  })
+
+  it('the empty state names the inheritance model (projects start from their own adds)', async () => {
+    apiMock.mockImplementation((path: string) => {
+      if (path === '/api/v1/config/requirements-sources') return Promise.resolve({ data: [] })
+      return Promise.resolve({})
+    })
+    const w = mount(GlobalRequirementsSources, { attachTo: document.body })
+    await flushPromises()
+    expect(w.text()).toContain('No global sources')
+    w.unmount()
   })
 })

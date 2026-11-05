@@ -361,13 +361,22 @@ describe('ReportDefaultsForm surfaces grouping_options', () => {
     w.unmount()
   })
 
-  it('no stored row renders the default: one Suites tab', async () => {
+  it('no stored row: INHERIT mode — the editor is closed, the preview carries the built-in default (W2)', async () => {
     stubApi({
       ...KV([]),
       '/report/settings': { data: { defaultGroupBy: 'suite' } },
       'group-by': { data: [{ key: 'suite', label: 'Suites', source: 'builtin' }] },
     })
     const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    // the chips editor is GONE until Manual: the preview states the
+    // inherited truth (Suites, from the built-in default)
+    expect(w.findAll('.tabchip')).toHaveLength(0)
+    const eff = w.find('[data-testid="inherit-eff-grouping_options"]').text()
+    expect(eff).toContain('Suites')
+    expect(eff).toContain('the built-in default')
+    // Manual opens the editor seeded with the default: one Suites tab
+    await w.find('[data-testid="manual-mode-grouping_options"]').trigger('click')
     await flushPromises()
     expect(w.findAll('.tabchip').map((c) => c.find('.tabname').text())).toEqual(['Suites'])
     w.unmount()

@@ -1,9 +1,10 @@
 /**
- * UserPlane spec (M1): my preferences render server-side and commit via
- * PUT /me/prefs (typed editors), clear via DELETE; the PAT surface
- * renders its honest 503 login-unavailable state in auth=none (quiet,
- * no mint button) and the full list/mint/reveal/revoke flow when
- * available.
+ * UserPlane spec: my preferences are READ-ONLY rows with clear buttons
+ * (F1: the dead editor rows are retired; the app-set keys stay
+ * visible); My sessions moved to its own My account section; the PAT
+ * surface renders its honest 503 login-unavailable state in auth=none
+ * (quiet, no mint button) and the full list/mint/reveal/revoke flow
+ * when available.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -40,72 +41,55 @@ function stubApi(routes: Record<string, unknown>) {
   })
 }
 
-describe('UserPlane — my preferences', () => {
-  it('renders the known pref keys + extra keys raw, with updated-by provenance', async () => {
+describe('UserPlane — my preferences (read + forget, F1)', () => {
+  it('renders the app-set keys as raw rows; no dead editors anywhere', async () => {
     stubApi({
       '/me/prefs': {
         data: [
-          { key: 'theme', value: 'dark', updatedAt: 1, updatedBy: 'alice' },
+          { key: 'badge_labels', value: ['platform'], updatedAt: 1, updatedBy: 'alice' },
           { key: 'custom_ui_thing', value: { nested: true }, updatedAt: 2, updatedBy: 'alice' },
         ],
       },
     })
     const w = mount(UserPlane, { props: { themeMode: 'system' }, attachTo: document.body })
     await flushPromises()
-    expect(w.text()).toContain('theme')
-    expect(w.text()).toContain('Dark')
+    expect(w.text()).toContain('badge_labels')
     expect(w.text()).toContain('alice')
-    expect(w.text()).toContain('custom_ui_thing')
     expect(w.text()).toContain('{"nested":true}')
-    // set VALUE EDITORS must actually render for unset keys — the
-    // runtime-compiler KvEditors bug shipped invisible editors (critic
-    // round 1, BLOCKER 3): pin the visible affordances, not just the keys.
-    // P1-8 (one source): default_group_by is gone from the KV plane and
-    // enum keys are selects — the one dashed set-affordance left is
-    // table_columns (the list editor)
-    const setbtns = w.findAll('.setbtn')
-    expect(setbtns.length).toBe(1) // table_columns (default_project is a select now)
-    expect(setbtns.map((b) => b.text())).toContain('unset: click to set')
-    // the enum keys render SELECTS (one control per column)
-    expect(w.findAll('.n-select').length).toBeGreaterThanOrEqual(2) // density, default_project (theme pref retired: local-only, P2)
+    // F1: the theme/density/table_columns/default_project editors are
+    // GONE (nothing consumed them) — no set-affordances, no selects
+    expect(w.findAll('.setbtn').length).toBe(0)
+    expect(w.findAllComponents(NSelect).length).toBe(0)
+    expect(w.text()).not.toContain('Table density')
   })
 
-  it('choosing a density value commits PUT /me/prefs with the picked value (P1-8: select, not cycle)', async () => {
+  it('clearing a row issues DELETE /me/prefs/{key}', async () => {
     stubApi({
-      '/me/prefs': { data: [{ key: 'density', value: 'comfortable', updatedAt: 1, updatedBy: 'alice' }] },
+      '/me/prefs': { data: [{ key: 'badge_labels', value: ['platform'], updatedAt: 1, updatedBy: 'alice' }] },
     })
     const w = mount(UserPlane, { props: { themeMode: 'system' }, attachTo: document.body })
     await flushPromises()
-    const density = w.findAllComponents(NSelect).find((s) => s.attributes('data-testid') === 'pref-density')!
-    density.vm.$emit('update:value', 'compact')
+    await w.find('[data-testid="pref-clear-badge_labels"]').trigger('click')
     await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith('/api/v1/me/prefs', {
-      method: 'PUT',
-      body: { values: { density: 'compact' } },
-    })
+    expect(apiMock).toHaveBeenCalledWith('/api/v1/me/prefs/badge_labels', expect.objectContaining({ method: 'DELETE' }))
   })
 
-  it('clearing a select (null) issues DELETE /me/prefs/{key} — unset is a first-class direction', async () => {
+  it('no prefs at all: the honest empty line (never a table of ghosts)', async () => {
+    stubApi({ '/me/prefs': { data: [] } })
+    const w = mount(UserPlane, { props: { themeMode: 'system' }, attachTo: document.body })
+    await flushPromises()
+    expect(w.find('[data-testid="prefs-empty"]').exists()).toBe(true)
+  })
+
+  it('My sessions live in their OWN My account section now (W1 split)', async () => {
     stubApi({
-      '/me/prefs': { data: [{ key: 'density', value: 'comfortable', createdAt: 1 }] },
+      '/me/prefs': { data: [] },
+      '/auth/sessions': { data: [] },
     })
     const w = mount(UserPlane, { props: { themeMode: 'system' }, attachTo: document.body })
     await flushPromises()
-    const density = w.findAllComponents(NSelect).find((s) => s.attributes('data-testid') === 'pref-density')!
-    density.vm.$emit('update:value', null)
-    await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith('/api/v1/me/prefs/density', expect.objectContaining({ method: 'DELETE' }))
-  })
-
-  it('clearing a pref issues DELETE /me/prefs/{key}', async () => {
-    stubApi({
-      '/me/prefs': { data: [{ key: 'density', value: 'compact', updatedAt: 1, updatedBy: 'alice' }] },
-    })
-    const w = mount(UserPlane, { props: { themeMode: 'system' }, attachTo: document.body })
-    await flushPromises()
-    await w.find('[data-testid="pref-clear-density"]').trigger('click')
-    await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith('/api/v1/me/prefs/density', expect.objectContaining({ method: 'DELETE' }))
+    expect(w.find('[data-testid="sessions-unavailable"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('login sessions')
   })
 })
 
