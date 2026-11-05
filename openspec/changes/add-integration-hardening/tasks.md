@@ -35,3 +35,10 @@
 
 - [x] specs/integration-hardening/spec.md delta (this change's requirements)
 - [x] Milestone report per battery in the lane handoff
+
+## 5. Review round (sonnet-5.5, GREEN + 4 items)
+
+- [ ] 5.1 Table test for extractFromFile: commented-out path ignored, nested ternary expands, unknown path emitted
+- [ ] 5.2 Attachment dedup: count blob keys, assert one per distinct content (alias must not double-blob)
+- [ ] 5.3 Pin exact step contexts: deep log = two levels, step log = one
+- [ ] 5.4 Matrix shape-only rows labeled/dropped; remove unused import suppressors
