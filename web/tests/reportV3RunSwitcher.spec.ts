@@ -17,7 +17,7 @@
  * standalone component — it never routes, it emits.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@/composables/useTheme', async () => {
@@ -75,8 +75,10 @@ const CURRENT_LISTED = listRun({ id: TESTRUN, title: 'L4 suite', externalRef: RE
 const ALL_RUNS = [CURRENT_LISTED, R_PREV, R_FOREIGN, R_OLD]
 const REF_RUNS = ALL_RUNS.filter((r) => r.externalRef === REF)
 
-/** per-test mock behavior knobs */
-let mockBehavior: { failList?: boolean; page2?: boolean } = {}
+/** per-test mock behavior knobs (holdList parks the list response on a
+ * manual gate — the mid-fetch race tests) */
+let mockBehavior: { failList?: boolean; page2?: boolean; holdList?: boolean } = {}
+let listGate: { resolve: (v: unknown) => void } | null = null
 
 function mockApi() {
   apiMock.mockReset()
@@ -123,10 +125,12 @@ function mockApi() {
     // AND the keyset cursor both honored ("the run-list source supports
     // filter")
     if (/\/testruns(\?|$)/.test(u.replace('http://x', '')) || u.endsWith('/testruns')) {
+      if (mockBehavior.holdList) return new Promise((resolve) => { listGate = { resolve } })
       if (mockBehavior.failList) throw new Error('boom')
       const filter = eff.searchParams.get('filter') ?? ''
+      const wantRef = (filter.match(/external_ref==(.+)$/) ?? [])[1]
       const after = eff.searchParams.get('after') ?? ''
-      let data = filter ? REF_RUNS : ALL_RUNS
+      let data = wantRef ? ALL_RUNS.filter((r) => r.externalRef === wantRef) : ALL_RUNS
       if (after) data = mockBehavior.page2 ? [listRun({ id: 'r-ancient', title: 'Nightly #139', externalRef: REF, createdAt: now - 172_800_000 })] : []
       const next = after ? '' : `http://x/api/v1/projects/${PROJECT}/testruns?limit=50&order=created:desc&after=CURSOR`
       return { data, page: { total: data.length }, links: { next } }
@@ -171,12 +175,13 @@ async function mountSwitcher(props: Record<string, unknown> = {}) {
 
 const listCalls = () =>
   apiMock.mock.calls.filter(([u]) => /\/testruns(\?|$)|\/testruns$/.test(String(u).replace('http://x', '')) && String(u).includes('/api/'))
-const rowIds = (w: Awaited<ReturnType<typeof mountSwitcher>>) =>
+const rowIds = (w: VueWrapper) =>
   w.findAll('[data-testid^="run-switcher-opt-"]').map((o) => o.attributes('data-testid'))
 
 beforeEach(() => {
   setActivePinia(createPinia())
   mockBehavior = {}
+  listGate = null
   mockApi()
   try {
     sessionStorage.clear()
@@ -401,5 +406,122 @@ describe('the C4 contract — role / exclude / hint', () => {
     expect(ids).toContain('run-switcher-opt-r-old')
     expect(w.find('[data-testid="run-switcher-opt-r-old"]').text()).toContain('compare base · branch')
     w.unmount()
+  })
+
+  it('the resolved-base mark is for DEFAULT resolutions only: an explicit base carries no chip (the review ruling)', async () => {
+    const w = await mountSwitcher({ hint: { id: 'r-old', resolved: 'explicit' } })
+    const hinted = w.find('[data-testid="run-switcher-opt-r-old"]')
+    expect(hinted.exists()).toBe(true)
+    expect(hinted.text()).not.toContain('compare base')
+    w.unmount()
+  })
+})
+
+describe('the review round — scope ownership under change', () => {
+  it('cold-open before the detail lands: a late refScope drops the unscoped cache and re-queries the lineage (BLOCKING)', async () => {
+    // mount WITHOUT refScope (the run detail has not landed): the open
+    // fetch is unscoped — the whole project
+    const w = mount(RunSwitcher, {
+      props: { project: PROJECT, current: TESTRUN, refScope: '', currentDetail: null },
+      attachTo: document.body,
+    })
+    await w.find('[data-testid="run-switcher"]').trigger('click')
+    await flushPromises()
+    expect(rowIds(w)).toContain('run-switcher-opt-r-foreign')
+    // the detail lands: refScope arrives under the OPEN popover
+    await w.setProps({ refScope: REF } as never)
+    await flushPromises()
+    expect(listCalls().some(([, o]) => (o?.params?.filter as string)?.includes(`external_ref==${REF}`))).toBe(true)
+    // the stale whole-project rows are GONE; the toggle's pressed state
+    // now tells the truth over the lineage
+    expect(rowIds(w)).not.toContain('run-switcher-opt-r-foreign')
+    expect(w.find('[data-testid="run-switcher-scope"]').attributes('aria-pressed')).toBe('true')
+    w.unmount()
+  })
+
+  it('a run switch landing on another ref keeps nothing of the old lineage (the cache resets)', async () => {
+    const w = await mountSwitcher()
+    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').exists()).toBe(true)
+    await w.setProps({ refScope: 'feature-9' } as never)
+    await flushPromises()
+    // the old ref's rows dropped; the new lineage (scoped server-side)
+    // is what renders
+    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').exists()).toBe(false)
+    expect(w.find('[data-testid="run-switcher-opt-r-foreign"]').exists()).toBe(true)
+    expect(listCalls().some(([, o]) => (o?.params?.filter as string)?.includes('external_ref==feature-9'))).toBe(true)
+    w.unmount()
+  })
+
+  it('a showHidden flip drops the cached list and re-queries under the maintainer view', async () => {
+    const w = mount(RunSwitcher, {
+      props: { project: PROJECT, current: TESTRUN, refScope: REF, currentDetail: run, showHidden: false },
+      attachTo: document.body,
+    })
+    await w.find('[data-testid="run-switcher"]').trigger('click')
+    await flushPromises()
+    expect(listCalls().every(([, o]) => o?.params?.show === undefined)).toBe(true)
+    await w.setProps({ showHidden: true } as never)
+    await flushPromises()
+    expect(listCalls().some(([, o]) => o?.params?.show === 'hidden')).toBe(true)
+    w.unmount()
+  })
+
+  it('a run switch mid-fetch: the stale response loses (seq guard) — the NEW ref owns the rows', async () => {
+    mockBehavior.holdList = true
+    const w = mount(RunSwitcher, {
+      props: { project: PROJECT, current: TESTRUN, refScope: '' },
+      attachTo: document.body,
+    })
+    await w.find('[data-testid="run-switcher"]').trigger('click')
+    await flushPromises()
+    expect(listGate).toBeTruthy() // the unscoped first fetch is in flight
+    mockBehavior.holdList = false
+    await w.setProps({ refScope: REF } as never)
+    await flushPromises() // the scoped re-query lands (the newer seq owns the list)
+    expect(rowIds(w)).not.toContain('run-switcher-opt-r-foreign')
+    // the STALE response resolves LAST — the seq guard must drop it
+    listGate!.resolve({ data: ALL_RUNS, page: { total: ALL_RUNS.length }, links: { next: '' } })
+    await flushPromises()
+    expect(rowIds(w)).not.toContain('run-switcher-opt-r-foreign')
+    expect(w.find('[data-testid="run-switcher-opt-r-prev"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the scope toggle shows the honest Loading state: rows dropped, never a stale lineage under a flipped label', async () => {
+    mockBehavior.holdList = true
+    const w = await mountSwitcher()
+    expect(listGate).toBeTruthy()
+    await w.find('[data-testid="run-switcher-scope"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="run-switcher-pop"]').text()).toContain('Loading runs…')
+    // only the merged current row survives the drop (its detail law)
+    expect(rowIds(w)).toEqual([`run-switcher-opt-${TESTRUN}`])
+    listGate!.resolve({ data: ALL_RUNS, page: { total: ALL_RUNS.length }, links: { next: '' } })
+    await flushPromises()
+    expect(rowIds(w).length).toBe(4)
+    w.unmount()
+  })
+
+  it('Escape closes from the FOOTER too (scope/Load-older focus), and focus leaving the popover closes it', async () => {
+    const w = await mountSwitcher()
+    await w.find('[data-testid="run-switcher-scope"]').trigger('keydown', { key: 'Escape' })
+    expect(w.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    w.unmount()
+
+    // focusout: focus moves from the filter input to an element OUTSIDE
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    const w2 = await mountSwitcher()
+    const input = w2.find('[data-testid="run-switcher-filter"]')
+    await input.trigger('focusout', { relatedTarget: outside })
+    expect(w2.find('[data-testid="run-switcher-pop"]').exists()).toBe(false)
+    // focus landing on the TRIGGER does not double-close (its click owns the toggle)
+    const w3 = await mountSwitcher()
+    const t3 = w3.find('[data-testid="run-switcher"]')
+    await w3.find('[data-testid="run-switcher-filter"]').trigger('focusout', { relatedTarget: t3.element })
+    expect(w3.find('[data-testid="run-switcher-pop"]').exists()).toBe(true)
+    w3.unmount()
+    w2.unmount()
+    outside.remove()
   })
 })

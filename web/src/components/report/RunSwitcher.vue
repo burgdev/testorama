@@ -41,7 +41,10 @@ import TorIcon from '@/components/TorIcon.vue'
  * rendered the moment the server ships it */
 export type SwitchRun = TestRunItem & { properties?: Record<string, string> }
 
-/** C3's compare envelope base block, verbatim shape */
+/** C3's compare envelope base block, verbatim shape. resolved gates the
+ * row mark (the review ruling): 'default' bases carry the compare-base
+ * chip — an explicit base is the user's own choice, already visible to
+ * them; the mark exists to surface what the POLICY resolved silently */
 export interface BaseHint {
   id: string
   resolved?: string
@@ -62,7 +65,8 @@ const props = withDefaults(
     refScope?: string
     /** maintainer view: ride ?show=hidden on the list fetch */
     showHidden?: boolean
-    /** C3 base metadata: marks the resolved compare base row */
+    /** C3 base metadata: marks the default-resolved compare base row
+     * (resolved='default' only — explicit choices carry no mark) */
     hint?: BaseHint | null
     /** the current run's loaded detail (trigger label + its labels) */
     currentDetail?: TestRunDetail | null
@@ -83,15 +87,21 @@ const rows = ref<SwitchRun[]>([])
 let afterCursor = ''
 let seq = 0
 /** same-ref scoping: ON when a refScope exists — which can arrive LATE
- * (the run detail lands after the switcher mounts), so a watch keeps the
- * default honest; the user's toggle is the only way OFF. The lineage is
- * the DEFAULT view (the history-adjacent navigation), "All runs" the
- * deliberate widening. */
+ * (the run detail lands after the switcher mounts) and CHANGE under a
+ * live popover (a run switch onto another ref). Either way the cached
+ * rows belong to the OLD scope — drop them and re-query while open,
+ * or the toggle would claim "Only ref X" over the whole project's
+ * stale list (the review round's cold-open race). The user's toggle is
+ * the only way OFF; the lineage is the DEFAULT view (the history-
+ * adjacent navigation), "All runs" the deliberate widening. */
 const onlyRef = ref(false)
 watch(
   () => props.refScope,
   (v) => {
     onlyRef.value = !!v
+    rows.value = []
+    afterCursor = ''
+    if (open.value) void loadPage()
   },
   { immediate: true },
 )
@@ -287,10 +297,14 @@ watch(visible, (list) => {
 })
 
 // a rescope re-queries server-side (the run-list source supports the
-// RSQL filter); the lineage toggle is the only writer after boot
+// RSQL filter); the old scope's rows are not the new scope's truth —
+// drop them so the fetch window shows the honest Loading state, never
+// a stale lineage under a flipped label
 function toggleScope() {
   onlyRef.value = !onlyRef.value
   filterText.value = ''
+  rows.value = []
+  afterCursor = ''
   void loadPage()
 }
 
@@ -310,6 +324,19 @@ function onDocPointer(e: Event) {
 onMounted(() => document.addEventListener('pointerdown', onDocPointer))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 
+/** focus leaving the popover (Tab past the footer buttons) closes it —
+ * never when focus lands INSIDE (an option, the footer) or on the
+ * trigger (its own click owns the toggle), and never on a null
+ * relatedTarget: that is a click in flight (mousedown blur), which the
+ * pointerdown listener owns — closing here would kill the pick */
+function onPopFocusout(e: FocusEvent) {
+  if (!open.value) return
+  const to = e.relatedTarget as Node | null
+  if (!to) return
+  if (popEl.value?.contains(to) || triggerEl.value?.contains(to)) return
+  close(false)
+}
+
 // the project can change under a mounted switcher (C4's page scope):
 // the cached rows belong to the old project — drop and reload on open
 watch(
@@ -318,6 +345,18 @@ watch(
     rows.value = []
     afterCursor = ''
     onlyRef.value = !!props.refScope
+    if (open.value) void loadPage()
+  },
+)
+
+// the maintainer view can flip under a mounted switcher too (following
+// a hidden run's deep link): the cached list answered the OTHER
+// visibility boundary — same ownership rule, drop + re-query
+watch(
+  () => props.showHidden,
+  () => {
+    rows.value = []
+    afterCursor = ''
     if (open.value) void loadPage()
   },
 )
@@ -361,6 +400,8 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
       ref="popEl"
       class="rs-pop"
       data-testid="run-switcher-pop"
+      @keydown.escape="close()"
+      @focusout="onPopFocusout"
     >
       <div class="rs-search">
         <TorIcon
@@ -494,9 +535,9 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
               :title="`${l.key}: ${l.value}`"
             >{{ l.key }}:{{ l.value }}</span>
             <span
-              v-if="hint && hint.id === r.id"
+              v-if="hint && hint.id === r.id && hint.resolved === 'default'"
               class="rs-mark rs-mark-base"
-              :title="hint.policy ? `the default compare base (history policy: ${hint.policy})` : 'the explicitly chosen compare base'"
+              :title="hint.policy ? `the default compare base (history policy: ${hint.policy})` : 'the default compare base under the history policy'"
             >compare base{{ hint.policy ? ` · ${hint.policy}` : '' }}</span>
             <span
               v-if="r.id === current"
@@ -610,7 +651,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-popover);
   background: var(--color-bg-overlay);
-  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
+  box-shadow: var(--tor-shadow-overlay);
   animation: rs-in 120ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 @keyframes rs-in {
@@ -747,15 +788,15 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
   color: var(--color-text-secondary);
-  font-size: 11px;
-  line-height: 17px;
+  font-size: var(--tor-text-xs);
+  line-height: 18px;
 }
 .rs-mark {
   flex: none;
   padding: 0 6px;
   border-radius: var(--tor-radius-control);
-  font-size: 11px;
-  line-height: 17px;
+  font-size: var(--tor-text-xs);
+  line-height: 18px;
   white-space: nowrap;
 }
 .rs-mark-current {
@@ -785,7 +826,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
   background: var(--color-control-bg);
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--tor-text-xs);
   line-height: 18px;
   padding: 0 8px;
   margin-left: 6px;
@@ -824,7 +865,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
 }
 .rs-count {
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--tor-text-xs);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -18,6 +18,11 @@
 ## 4. L4 — run context (item 6; after L3 on the view)
 
 - [x] 4.1 RunSwitcher.vue (standalone, role/exclude props; status+labels+quick filter, keyboard-complete) + the breadcrumb; the run-list source supports filter
+  - Review ruling (fix round): the resolved-base row mark renders for
+    DEFAULT resolutions only (hint.resolved === 'default'; the C3
+    envelope's policy key present exactly then) — an explicit base is
+    the user's own choice, already visible to them; the mark exists to
+    surface what the history policy resolved silently
 
 ## 5-9. The compare phases (unchanged; B3: C1 is the SOLE package.json owner while running — orchestrator confirms the zone; B4: the C3 route sits under /api/v1, SPA route new, old link redirects)
 
