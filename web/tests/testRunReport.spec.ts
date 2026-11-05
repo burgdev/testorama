@@ -377,18 +377,79 @@ describe('the left panel contract', () => {
     w.unmount()
   })
 
-  it('the collapsible summary sections ride the left stack', async () => {
+  it('report-v3 item 2: the run-summary TABS replace v2’s collapsibles (no result tab; Summary default; panels switch)', async () => {
     const { w } = await mountReport()
-    expect(w.find('[data-testid="summary-section-test-summary"]').exists()).toBe(true)
-    expect(w.find('[data-testid="summary-section-global-infos"]').exists()).toBe(true)
-    expect(w.find('[data-testid="summary-section-result"]').exists()).toBe(true)
-    expect(w.find('[data-testid="summary-section-defects"]').exists()).toBe(true)
-    expect(w.find('[data-testid="summary-section-attachments"]').exists()).toBe(true)
-    // open state is a real button with aria-expanded (interaction law)
-    const btn = w.find('[data-testid="summary-section-global-infos"] button')
-    expect(btn.attributes('aria-expanded')).toBeDefined()
-    await btn.trigger('click')
-    expect(btn.attributes('aria-expanded')).toBe('true')
+    // the strip: exactly the four tabs, real tab semantics
+    const tabs = w.findAll('[data-testid^="pane-tab-"]')
+    expect(tabs.map((t) => t.attributes('data-testid'))).toEqual([
+      'pane-tab-summary',
+      'pane-tab-infos',
+      'pane-tab-defects',
+      'pane-tab-attachments',
+    ])
+    expect(tabs[0]!.attributes('role')).toBe('tab')
+    // Summary is the DEFAULT (the spec scenario) and its panel shows the
+    // pass-rate story; the dropped Result section's links live here too
+    expect(tabs[0]!.attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-testid="pane-panel-summary"]').exists()).toBe(true)
+    expect(w.find('[data-testid="pane-panel-summary"]').text()).toContain('passed')
+    // NO result tab and NO v2 collapsibles anywhere
+    expect(w.find('[data-testid="summary-section-result"]').exists()).toBe(false)
+    expect(w.findAll('[data-testid^="summary-section-"]').length).toBe(0)
+    // switching tabs swaps the panel: Infos carries the run properties
+    // (env.* keys render prefix-stripped — the v2 display rule kept)
+    await tabs[1]!.trigger('click')
+    expect(w.find('[data-testid="pane-panel-infos"]').exists()).toBe(true)
+    expect(w.find('[data-testid="pane-panel-infos"]').text()).toContain('chromium')
+    expect(w.find('[data-testid="pane-panel-infos"]').text()).toContain('executor.name')
+    expect(tabs[1]!.attributes('aria-selected')).toBe('true')
+    expect(tabs[0]!.attributes('aria-selected')).toBe('false')
+    w.unmount()
+  })
+
+  it('report-v3 review: the tab strip is the FULL WAI-ARIA pattern — roving tabindex, ←/→/Home/End, panel linkage', async () => {
+    // isolation: the previous test's tab pick persists in sessionStorage
+    // (the session law) — this test pins the keyboard walk from Summary
+    try {
+      sessionStorage.clear()
+    } catch {
+      /* storage unavailable — the default stands */
+    }
+    const { w } = await mountReport()
+    const strip = w.find('.rp-pane-tabs')
+    const tab = (key: string) => w.find(`[data-testid="pane-tab-${key}"]`)
+    // ROVING tabindex: the selected tab is the strip's tab stop
+    expect(tab('summary').attributes('tabindex')).toBe('0')
+    expect(tab('infos').attributes('tabindex')).toBe('-1')
+    // the panel is labelled by the selected tab (real id linkage)
+    expect(w.find('[data-testid="pane-panel-summary"]').attributes('aria-labelledby')).toBe('pane-tab-summary')
+    expect(tab('summary').attributes('id')).toBe('pane-tab-summary')
+    // → moves selection + focus to Infos (automatic activation)
+    await strip.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(tab('infos').attributes('aria-selected')).toBe('true')
+    expect(tab('summary').attributes('aria-selected')).toBe('false')
+    expect(tab('infos').attributes('tabindex')).toBe('0')
+    expect(tab('summary').attributes('tabindex')).toBe('-1')
+    expect(document.activeElement?.id).toBe('pane-tab-infos')
+    expect(w.find('[data-testid="pane-panel-infos"]').attributes('aria-labelledby')).toBe('pane-tab-infos')
+    // ← steps back to Summary; ← AGAIN wraps to the LAST tab
+    await strip.trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    expect(tab('summary').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.id).toBe('pane-tab-summary')
+    await strip.trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    expect(tab('attachments').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.id).toBe('pane-tab-attachments')
+    await strip.trigger('keydown', { key: 'Home' })
+    await flushPromises()
+    expect(tab('summary').attributes('aria-selected')).toBe('true')
+    expect(document.activeElement?.id).toBe('pane-tab-summary')
+    // End lands on the last tab again
+    await strip.trigger('keydown', { key: 'End' })
+    await flushPromises()
+    expect(tab('attachments').attributes('aria-selected')).toBe('true')
     w.unmount()
   })
 

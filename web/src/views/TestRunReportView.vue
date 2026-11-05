@@ -13,12 +13,26 @@
  * LAYOUT (proposal "Two-panel layout with left-only header"):
  *   LEFT  — the ONLY header (nav collapsed into it, Allure style: a
  *           back-to-overview outline button, theme toggle, 3-dot menu),
- *           then collapsible run-summary sections, then a STICKY filter
- *           cluster (full-width search with tags IN the bar, quick
- *           filters Retry/Flaky/Transition, status counts, order-by),
- *           then the tree with its hierarchy dropdown.
+ *           then the run-summary TABS (report-v3 item 2: Summary /
+ *           Infos / Defects / Attachments, icons + counts — the v2
+ *           collapsibles became these; the RESULT section is GONE, the
+ *           header carries verdict + lifecycle + finish), then a STICKY
+ *           filter cluster (full-width search with tags IN the bar,
+ *           quick filters Retry/Flaky/Transition, status counts,
+ *           order-by), then the tree with its hierarchy dropdown.
  *   RIGHT — full-height details, prev/next + n/total top right, the big
  *           "Select a test" empty state. No header spans both panels.
+ *
+ * report-v3 L3 laws landing here:
+ *   item 7  LIVE ORDERING — the Sort-by key drives the TREE too (the
+ *           sidebar re-sorts loaded levels in place), and SSE frames
+ *           (result.ingested / testrun.progress for THIS run) trigger a
+ *           debounced true-up so the list re-orders as results stream
+ *           in: no parent close/open, no manual refresh.
+ *   item 8  FLAT VIEW — one row per CASE: the LAST attempt (start-time
+ *           rule) with the full-ID subtitle + the retry icon/count
+ *           badge (awesome's tree-leaf-retries anatomy); the retry
+ *           quick filter reads the case level (cases WITH retries).
  *
  * CHROME (add-report-refinements item 2): the app shell (sidenav +
  * topbar) is ON by default — ?nav=0 renders the report BARE (App.vue's
@@ -36,10 +50,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
-import { api } from '@/api/client'
+import { api, storedKey } from '@/api/client'
 import type {
   Defect,
   ListEnvelope,
+  LiveEvent,
   ReportStatus,
   ResultItem,
   TestRunDetail,
@@ -49,9 +64,9 @@ import { absTime, humanBytes, humanDuration, passRatePct, relTime } from '@/lib/
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
 import { useToastStore } from '@/stores/toast'
+import { useLiveStore } from '@/stores/live'
 import { PreactIsland } from '@/lib/preactIsland'
-import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
-import CollapsibleSection from '@/components/report/CollapsibleSection.vue'
+import { Counter, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
 import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
@@ -294,13 +309,11 @@ async function fetchResults() {
     if (mySeq !== rseq) return
     results.value = env.data
     resultsTotal.value = env.page?.total ?? env.data.length
-    // the flat set is now HONESTLY this run's — the run-scoped
-    // attachment prefetch may fire against it (a route change with the
-    // previous run's results still in `results` made it fetch foreign
-    // ids → swallowed 404s on every run→run navigation; the journey
-    // suite's zero-failed-fetches guard caught it)
+    // the flat set is now HONESTLY this run's — the run-scoped tab data
+    // (defects/attachments) is the [run, results] watcher's job (review
+    // round: this used to fire attachments here AND in the watcher —
+    // double the per-result fetches per settle)
     resultsRun.value = testrunId.value
-    void fetchAttachments()
   } catch {
     if (mySeq !== rseq) return
     results.value = []
@@ -627,6 +640,50 @@ const visibleList = computed(() => {
   return rows
 })
 
+/** ITEM 8 (report-v3): the flat list is PER-CASE — retries collapse to
+ *  the LAST attempt (start-time rule, ties by ingest seq — the same
+ *  truth the wire's is_latest maintains, re-derived client-side so a
+ *  partially loaded page still orders honestly). One row per case:
+ *  the latest attempt's status/duration/name, the retries COUNT from
+ *  the loaded set (the number of attempts before it — the synthesizer's
+ *  retriesCount semantics), and the FULL-ID subtitle. Filters read the
+ *  ROW (the case's latest attempt): what you see is what filters — a
+ *  status filter over cases never resurrects a superseded failure, and
+ *  Retry means "cases with retries" (awesome's retryTests). */
+interface FlatRow {
+  result: ResultItem
+  subtitle: string
+  retries: number
+}
+const flatRows = computed<FlatRow[]>(() => {
+  const byCase = new Map<string, ResultItem[]>()
+  for (const r of results.value) {
+    const list = byCase.get(r.caseId)
+    if (list) list.push(r)
+    else byCase.set(r.caseId, [r])
+  }
+  const rows: FlatRow[] = []
+  for (const attempts of byCase.values()) {
+    let last = attempts[0]!
+    for (const r of attempts) {
+      if (r.startMs > last.startMs || (r.startMs === last.startMs && r.seq > last.seq)) last = r
+    }
+    rows.push({ result: last, subtitle: last.fullName || last.stableKey, retries: attempts.length - 1 })
+  }
+  return rows
+})
+
+const visibleFlatRows = computed(() =>
+  flatRows.value.filter(
+    (row) =>
+      (!statusActive.value || statusSet.value.has(row.result.status)) &&
+      (!retryOnly.value || row.retries > 0) &&
+      (!flakyOnly.value || row.result.flaky) &&
+      (transition.value === '' || transitionMap.value.get(row.result.caseId) === transition.value) &&
+      (!searchActive.value || matchesSearch(row.result)),
+  ),
+)
+
 /** flat mode replaces the tree while a client-side filter is active
  *  (search / transition — the tree API cannot express them) or when the
  *  user PICKS Flat in the hierarchy dropdown (add-report-refinements
@@ -641,14 +698,16 @@ function onHierarchyChoice(v: string) {
 const flatMode = computed(() => searchActive.value || transition.value !== '' || flatChoice.value === 'flat')
 
 const flatNodes = computed(() =>
-  visibleList.value.map((r) => ({
+  visibleFlatRows.value.map((row) => ({
     type: 'result' as const,
-    key: r.id,
-    name: r.name ?? r.fullName ?? r.stableKey,
-    path: r.id,
+    key: row.result.id,
+    name: row.result.name ?? row.result.fullName ?? row.result.stableKey,
+    path: row.result.id,
     counters: { total: 1, passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0 },
     expandable: false,
-    result: r,
+    result: row.result,
+    subtitle: row.subtitle,
+    retries: row.retries,
   })),
 )
 
@@ -656,8 +715,16 @@ const pagerContext = computed(() => {
   const sel = selected.value
   // guard: computeds can observe a mid-transition (non-array) moment —
   // the unhandled-rejection the full suite surfaced at teardown
+  // ITEM 8: in flat mode the pager walks the COLLAPSED rows (the list
+  // the reader sees — one per case); the tree surface keeps the attempt
+  // set (its rows ARE attempts)
+  const visibleFlat = Array.isArray(visibleFlatRows.value) ? visibleFlatRows.value.map((r) => r.result) : []
   const visible = Array.isArray(visibleList.value) ? visibleList.value : []
-  const list = visible.some((r) => r.id === sel?.id) ? visible : results.value
+  const list = flatMode.value
+    ? visibleFlat
+    : visible.some((r) => r.id === sel?.id)
+      ? visible
+      : results.value
   const idx = sel ? list.findIndex((r) => r.id === sel.id) : -1
   return {
     list,
@@ -685,7 +752,78 @@ function onPanelKeydown(e: KeyboardEvent) {
   else if (e.key === 'ArrowRight') goNeighbor(1)
 }
 
-// --- summary sections (ours beyond Allure; data below) -----------------------------
+// --- ITEM 2 (report-v3): the run-summary TABS — v2's collapsible
+//     sections became a tab strip (Summary / Infos / Defects /
+//     Attachments; the RESULT section is DROPPED: the header carries
+//     verdict + lifecycle + finish reason, and its one unique payload —
+//     the rendered run links — lives at the Summary tab's foot).
+//     Anatomy = the L1 detail-tab vocabulary: allureIcons on every tab,
+//     Counter islands (TrTabs parity), Summary default. The choice is
+//     session-scoped per project (the tree grouping's persistence law).
+type PaneTab = 'summary' | 'infos' | 'defects' | 'attachments'
+const PANE_TABS: { key: PaneTab; label: string; icon: string }[] = [
+  { key: 'summary', label: 'Summary', icon: allureIcons.lineGeneralChecklist3 },
+  { key: 'infos', label: 'Infos', icon: allureIcons.lineGeneralInfoCircle },
+  { key: 'defects', label: 'Defects', icon: allureIcons.lineDevBug2 },
+  { key: 'attachments', label: 'Attachments', icon: allureIcons.lineFilesFileAttachment2 },
+]
+const paneTabKey = () => `tor.report.paneTab:${project.value}`
+function restorePaneTab(): PaneTab {
+  try {
+    const v = sessionStorage.getItem(paneTabKey())
+    return PANE_TABS.some((t) => t.key === v) ? (v as PaneTab) : 'summary'
+  } catch {
+    return 'summary' // storage unavailable (private mode) — the default stands
+  }
+}
+const paneTab = ref<PaneTab>(restorePaneTab())
+watch(paneTab, (v) => {
+  try {
+    sessionStorage.setItem(paneTabKey(), v)
+  } catch {
+    /* no storage — the pick still applies for this view */
+  }
+})
+
+/** WAI-ARIA tabs, the full pattern (review round): ROVING tabindex
+ *  (0 on the selected tab, -1 on the rest) + ←/→/Home/End — selection
+ *  follows focus (automatic activation, the ARIA Authoring Practices
+ *  guidance for short strips). The buttons keep native Enter/Space.
+ *  Real ids + aria-labelledby link strip and panel. */
+const paneTabsEl = ref<HTMLElement | null>(null)
+function onPaneTabsKeydown(e: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  e.preventDefault()
+  const idx = PANE_TABS.findIndex((t) => t.key === paneTab.value)
+  const move = (n: number) => (n + PANE_TABS.length) % PANE_TABS.length
+  const next =
+    e.key === 'ArrowLeft'
+      ? move(idx - 1)
+      : e.key === 'ArrowRight'
+        ? move(idx + 1)
+        : e.key === 'Home'
+          ? 0
+          : PANE_TABS.length - 1
+  if (next === idx) return
+  paneTab.value = PANE_TABS[next]!.key
+  void nextTick(() => paneTabsEl.value?.querySelector<HTMLButtonElement>(`#pane-tab-${paneTab.value}`)?.focus())
+}
+
+/** the tab badges (TrTabs parity — Counter islands; hidden when 0):
+ *  Summary = the run's result total, Infos = properties, Defects /
+ *  Attachments = their row counts. */
+function paneTabCount(key: PaneTab): number {
+  switch (key) {
+    case 'summary':
+      return counters.value?.total ?? 0
+    case 'infos':
+      return propRows.value.env.length + propRows.value.rest.length
+    case 'defects':
+      return defectsRows.value.length
+    case 'attachments':
+      return attachmentsRows.value.length
+  }
+}
 
 const counters = computed(() => run.value?.counters ?? null)
 /** THE pass rate (shared passRatePct): passed/total — one definition,
@@ -704,16 +842,40 @@ const propRows = computed(() => {
 })
 
 // defects tied to this run's failing cases (bounded fan-out; one row per
-// defect, its failing cases noted)
+// defect, its failing cases noted).
+// OWNERSHIP + GUARDS (review round): the [run, results] watcher below
+// is the ONE caller — fetchResults/refreshLive never call it (each
+// settle used to fire defects TWICE: once directly, once through the
+// watcher their writes re-triggered). The dseq guard makes a late
+// stale response harmless, and the early-return paths CLEAR the rows:
+// a live run losing its last failure must drop its stale defect rows
+// and the tab's count badge with them.
 const defectsRows = ref<Defect[]>([])
 const defectsLoading = ref(false)
+let dseq = 0
 const DEFECT_CASE_CAP = 30
 const ATTACHMENT_RESULT_CAP = 30
 
 async function fetchDefects() {
-  if (!hasFailures.value) return
+  const mySeq = ++dseq
+  // no failures to triage, or the flat set still belongs to the
+  // PREVIOUS run (the same stale-set law as fetchAttachments). The
+  // early-return paths CLEAR rows + loading: they are the CURRENT
+  // owner — a superseded in-flight call's finally is seq-guarded out
+  // (a stuck "Loading defects…" was the review round's catch)
+  if (!hasFailures.value || resultsRun.value !== testrunId.value) {
+    defectsRows.value = []
+    defectsLoading.value = false
+    return
+  }
   const cases = [...new Set(results.value.filter((r) => r.status === 'failed' || r.status === 'broken').map((r) => r.caseId))].slice(0, DEFECT_CASE_CAP)
-  if (!cases.length) return
+  if (!cases.length) {
+    if (mySeq === dseq) {
+      defectsRows.value = [] // no failing cases: no defects, honestly
+      defectsLoading.value = false
+    }
+    return
+  }
   defectsLoading.value = true
   try {
     const lists = await Promise.all(
@@ -723,11 +885,12 @@ async function fetchDefects() {
         }).catch((): ListEnvelope<Defect> => ({ data: [] })),
       ),
     )
+    if (mySeq !== dseq) return // a newer call owns the rows
     const byId = new Map<string, Defect>()
     for (const l of lists) for (const d of l.data) if (!byId.has(d.id)) byId.set(d.id, d)
     defectsRows.value = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt)
   } finally {
-    defectsLoading.value = false
+    if (mySeq === dseq) defectsLoading.value = false
   }
 }
 
@@ -744,15 +907,27 @@ interface RunAttachment {
 }
 const attachmentsRows = ref<RunAttachment[]>([])
 const attachmentsLoading = ref(false)
+let aseq = 0
 
 async function fetchAttachments() {
-  if (!hasFailures.value) return
-  // stale-set guard: `results` may still hold the PREVIOUS run's flat
-  // set while the new run's fetch is in flight — fetching run-scoped
-  // attachments with it asks the server for foreign result ids (404s)
-  if (resultsRun.value !== testrunId.value) return
+  const mySeq = ++aseq
+  // no failing results, or the flat set still belongs to the PREVIOUS
+  // run — both clear honestly (a live run losing its last failure must
+  // not keep stale attachment rows), loading included (same ownership
+  // law as fetchDefects)
+  if (!hasFailures.value || resultsRun.value !== testrunId.value) {
+    attachmentsRows.value = []
+    attachmentsLoading.value = false
+    return
+  }
   const failing = results.value.filter((r) => r.status === 'failed' || r.status === 'broken').slice(0, ATTACHMENT_RESULT_CAP)
-  if (!failing.length) return
+  if (!failing.length) {
+    if (mySeq === aseq) {
+      attachmentsRows.value = []
+      attachmentsLoading.value = false
+    }
+    return
+  }
   attachmentsLoading.value = true
   try {
     const lists = await Promise.all(
@@ -762,6 +937,7 @@ async function fetchAttachments() {
         ).catch(() => ({ data: [] })),
       ),
     )
+    if (mySeq !== aseq) return // a newer call owns the rows
     const rows: RunAttachment[] = []
     failing.forEach((r, i) => {
       for (const a of lists[i]?.data ?? []) {
@@ -770,7 +946,7 @@ async function fetchAttachments() {
     })
     attachmentsRows.value = rows
   } finally {
-    attachmentsLoading.value = false
+    if (mySeq === aseq) attachmentsLoading.value = false
   }
 }
 
@@ -802,6 +978,17 @@ async function confirmHide() {
       })
       toast.success('Run hidden: counters re-derived everywhere')
       hideConfirm.value = false
+      // ITEM 7: a hidden run has nothing live to watch — drop the SSE
+      // consumer + any pending settle BEFORE navigating (a racing settle
+      // would refetch the now-hidden run and 404; the journey's
+      // zero-failed-fetches guard caught exactly this race)
+      liveUnsub?.()
+      liveUnsub = null
+      if (liveTimer) {
+        clearTimeout(liveTimer)
+        liveTimer = null
+      }
+      liveSeq++
       // review fix 3: land on the TEST RUNS LIST, never the hidden run's
       // own detail (?show=hidden is maintainer-gated — a non-maintainer
       // would 404), and REPLACE so Back cannot return to a hidden report
@@ -885,6 +1072,65 @@ const externalHref = computed(() =>
   selected.value ? externalResultPath(project.value, testrunId.value, selected.value.id) : '',
 )
 
+// --- ITEM 7 (report-v3): LIVE ORDERING — SSE true-up -----------------------------
+// As results stream into a live run (result.ingested) or its counters
+// move (testrun.progress), the report true-scales up: run counters +
+// verdict, the flat set (re-fetched IN THE ACTIVE ORDER), defects, and
+// the tree (the sidebar's refresh re-reads every open level — the
+// re-sort happens in the active order, so rows slide, never yank).
+// Debounced (a burst of uploads is ONE true-up) and seq-guarded; the
+// store's resume advisory (reconnect / polling fallback) rides the same
+// path. One consumer on the shared connection (the store owns it).
+// Declared BEFORE the boot watcher: that watcher is immediate — it
+// subscribes during setup, so the state it touches must already exist.
+const live = useLiveStore()
+const treeRef = ref<{ refresh: () => Promise<void> } | null>(null)
+let liveUnsub: (() => void) | null = null
+let liveTimer: ReturnType<typeof setTimeout> | null = null
+let liveSeq = 0
+const LIVE_SETTLE_MS = 1200
+
+function scheduleLiveRefresh() {
+  if (liveTimer) return
+  liveTimer = setTimeout(() => {
+    liveTimer = null
+    void refreshLive()
+  }, LIVE_SETTLE_MS)
+}
+
+async function refreshLive() {
+  const mySeq = ++liveSeq
+  // defects/attachments ride the [run, results] watcher (their owner —
+  // review round: calling fetchDefects here AND letting the watcher
+  // re-fire on run/results writes doubled the fan-out per settle)
+  await Promise.all([fetchRun(), fetchResults()])
+  if (mySeq !== liveSeq) return // a newer settle owns the state
+  await treeRef.value?.refresh()
+}
+
+function onLiveEvent(ev: LiveEvent) {
+  if (ev.event === 'result.ingested' || ev.event === 'testrun.progress') scheduleLiveRefresh()
+}
+
+function subscribeLive() {
+  liveUnsub?.()
+  // a pending settle belongs to the PREVIOUS run's scope — drop it with
+  // the old consumer (a run switch mid-debounce would refetch the stale
+  // run; harmless with the seq guard, but the fetches are pure noise)
+  if (liveTimer) {
+    clearTimeout(liveTimer)
+    liveTimer = null
+  }
+  liveUnsub = live.subscribe(
+    {
+      topics: [`testrun.${testrunId.value}`],
+      onEvent: onLiveEvent,
+      onResume: scheduleLiveRefresh, // reconnect/polling-fallback/resume: true-up
+    },
+    { apiKey: () => storedKey() },
+  )
+}
+
 // --- lifecycle: boot everything, reset on run change -------------------------------------
 
 watch(
@@ -902,12 +1148,24 @@ watch(
       transitionMap.value = new Map()
       fullSize.value = false
       hideConfirm.value = false
+      // the run-scoped tab data belongs to the OLD run — drop it now (a
+      // stale Defects badge under the new run's header for the fetch
+      // window is a lie, even a brief one)
+      defectsRows.value = []
+      attachmentsRows.value = []
+      // ITEM 2: the pane tab is session-scoped PER PROJECT — a run switch
+      // inside the same project keeps it, a project switch restores that
+      // project's own pick (the tree grouping's law)
+      paneTab.value = restorePaneTab()
     }
     void fetchRun()
     void fetchResults()
     void fetchSearchIndex()
-    void fetchDefects()
-    void fetchAttachments()
+    // defects/attachments ride the [run, results] watcher (their owner)
+    // — the boot calls raced empty anyway (run+results not yet landed)
+    // ITEM 7: the SSE consumer is scoped to THIS run — re-scope on every
+    // run switch (the store's shared connection widens/narrows with it)
+    subscribeLive()
     // a hash sitting in the URL selects once the list lands (deep link)
     if (hashRid()) void resolveRid(hashRid())
   },
@@ -918,6 +1176,26 @@ watch(
 watch(results, () => {
   const rid = hashRid()
   if (rid && (!selected.value || selected.value.id !== rid)) void resolveRid(rid)
+})
+
+// the run-scoped TAB data (item 2) true-scales when the run AND the flat
+// set land: fetchDefects/fetchAttachments read BOTH (hasFailures from the
+// run, the failing cases from the flat set) — at boot they race empty
+// and early-return, so the Defects/Attachments tabs would sit empty
+// forever (the v2 sections' latent bug, surfaced by item 2's count
+// badges). This watcher is their ONE owner (a settle's fetchRun+
+// fetchResults writes re-fire it — defects/attachments follow every
+// true-up exactly once, never once per caller). Short trailing debounce:
+// the pair of writes inside one settle coalesces, and rapid order flips
+// cost one fan-out, not one per flip. Seq guards make overlaps safe.
+let tabDataTimer: ReturnType<typeof setTimeout> | null = null
+watch([() => run.value, results], () => {
+  if (tabDataTimer) clearTimeout(tabDataTimer)
+  tabDataTimer = setTimeout(() => {
+    tabDataTimer = null
+    void fetchDefects()
+    void fetchAttachments()
+  }, 250)
 })
 
 // order changes refetch the flat set (the pager follows the new order)
@@ -954,6 +1232,17 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportResize)
   rpObserver?.disconnect()
   document.documentElement.classList.remove('rp-split-dragging')
+  // ITEM 7: the SSE consumer dies with the view; a pending settle never
+  // fires (and the seq guard would drop it anyway)
+  liveUnsub?.()
+  liveUnsub = null
+  if (liveTimer) clearTimeout(liveTimer)
+  liveSeq++
+  // the debounced tab-data fetch dies with the view too (a post-unmount
+  // fan-out is pure noise on the next page's fetch budget)
+  if (tabDataTimer) clearTimeout(tabDataTimer)
+  dseq++
+  aseq++
 })
 
 const sortMenuOpen = ref(false)
@@ -1014,6 +1303,7 @@ const durationText = computed(() => {
   if (!r?.startedAt) return ''
   return humanDuration((r.endedAt ?? Date.now()) - r.startedAt)
 })
+
 </script>
 
 <template>
@@ -1203,13 +1493,54 @@ const durationText = computed(() => {
       </header>
 
       <div class="rp-scroll">
-        <!-- collapsible run-summary sections (ours beyond Allure) -->
-        <div class="rp-sections">
-          <CollapsibleSection
-            title="Test summary"
-            :open="true"
-            :count="counters?.total"
+        <!-- ITEM 2 (report-v3): the run-summary TABS — v2's collapsible
+             sections became tabs (icons + counts; no RESULT tab: the
+             header carries verdict + lifecycle + finish). The strip is
+             the L1 detail-tab vocabulary; the panel is height-capped so
+             the tree keeps its room (long lists scroll inside). -->
+        <div
+          ref="paneTabsEl"
+          class="rp-pane-tabs"
+          role="tablist"
+          aria-label="Run summary sections"
+          @keydown="onPaneTabsKeydown"
+        >
+          <button
+            v-for="t in PANE_TABS"
+            :id="`pane-tab-${t.key}`"
+            :key="t.key"
+            type="button"
+            class="rp-pane-tab"
+            role="tab"
+            :aria-selected="paneTab === t.key"
+            :tabindex="paneTab === t.key ? 0 : -1"
+            :data-testid="`pane-tab-${t.key}`"
+            @click="paneTab = t.key"
           >
+            <PreactIsland
+              class="rp-pane-tab-icon"
+              :comp="SvgIcon"
+              :island-props="{ id: t.icon, size: 'xs' }"
+            />
+            <span class="rp-pane-tab-label">{{ t.label }}</span>
+            <PreactIsland
+              v-if="paneTabCount(t.key) > 0"
+              :comp="Counter"
+              :island-props="{ count: paneTabCount(t.key), size: 's' }"
+            />
+          </button>
+        </div>
+        <div
+          :id="`pane-panel-${paneTab}`"
+          class="rp-pane-panel"
+          role="tabpanel"
+          :data-testid="`pane-panel-${paneTab}`"
+          :aria-labelledby="`pane-tab-${paneTab}`"
+        >
+          <!-- SUMMARY: the pass-rate story + flaky/new/known chips + the
+               run's rendered links (the dropped Result tab's one unique
+               payload — its verdict/finish lines live in the header) -->
+          <div v-if="paneTab === 'summary'">
             <div
               v-if="counters"
               class="rp-summary"
@@ -1249,63 +1580,6 @@ const durationText = computed(() => {
                   :island-props="{ id: allureIcons.lineDevBug2, size: 'xs' }"
                 /> known <b class="tor-nums">{{ counters.knownFails }}</b></span>
               </div>
-            </div>
-            <p
-              v-else
-              class="rp-none"
-            >
-              No counters yet.
-            </p>
-          </CollapsibleSection>
-
-          <CollapsibleSection
-            title="Global infos"
-            :count="propRows.env.length + propRows.rest.length || undefined"
-          >
-            <dl
-              v-if="propRows.env.length || propRows.rest.length"
-              class="rp-props"
-            >
-              <template
-                v-for="[k, v] in propRows.env"
-                :key="k"
-              >
-                <dt class="tor-mono">
-                  {{ k.replace(/^env\.|^environment\./, '') }}
-                </dt>
-                <dd>{{ v }}</dd>
-              </template>
-              <template
-                v-for="[k, v] in propRows.rest"
-                :key="k"
-              >
-                <dt class="tor-mono">
-                  {{ k }}
-                </dt>
-                <dd>{{ v }}</dd>
-              </template>
-            </dl>
-            <p
-              v-else
-              class="rp-none"
-            >
-              No properties recorded on this testrun.
-            </p>
-          </CollapsibleSection>
-
-          <CollapsibleSection title="Result">
-            <div
-              v-if="run"
-              class="rp-resultstory"
-            >
-              <p class="rp-resultline">
-                <StatusChip
-                  :status="run.verdict || 'unknown'"
-                  compact
-                />
-                <span class="tor-nums">{{ absTime(run.finishedAt || run.createdAt) }}</span>
-                <span class="rp-dim">· {{ run.finishReason && run.finishReason !== 'explicit' ? `finished by ${run.finishReason}` : run.lifecycle }}</span>
-              </p>
               <ul
                 v-if="resultLinks.length"
                 class="rp-links"
@@ -1324,19 +1598,50 @@ const durationText = computed(() => {
                   /> {{ l.name }}</a>
                 </li>
               </ul>
-              <p
-                v-else
-                class="rp-none"
-              >
-                No rendered links for this testrun.
-              </p>
             </div>
-          </CollapsibleSection>
+            <p
+              v-else
+              class="rp-none"
+            >
+              No counters yet.
+            </p>
+          </div>
 
-          <CollapsibleSection
-            title="Defects"
-            :count="defectsRows.length || undefined"
+          <!-- INFOS: the run's properties (env.* first, plain keys after) -->
+          <dl
+            v-else-if="paneTab === 'infos'"
+            class="rp-props"
           >
+            <template v-if="propRows.env.length || propRows.rest.length">
+              <template
+                v-for="[k, v] in propRows.env"
+                :key="k"
+              >
+                <dt class="tor-mono">
+                  {{ k.replace(/^env\.|^environment\./, '') }}
+                </dt>
+                <dd>{{ v }}</dd>
+              </template>
+              <template
+                v-for="[k, v] in propRows.rest"
+                :key="k"
+              >
+                <dt class="tor-mono">
+                  {{ k }}
+                </dt>
+                <dd>{{ v }}</dd>
+              </template>
+            </template>
+            <p
+              v-else
+              class="rp-none"
+            >
+              No properties recorded on this testrun.
+            </p>
+          </dl>
+
+          <!-- DEFECTS: tied to this run's failing cases (bounded fan-out) -->
+          <template v-else-if="paneTab === 'defects'">
             <p
               v-if="defectsLoading"
               class="rp-none"
@@ -1375,12 +1680,11 @@ const durationText = computed(() => {
             >
               {{ hasFailures ? 'No defects linked to this run’s failing cases.' : 'No failures in this run: nothing to triage.' }}
             </p>
-          </CollapsibleSection>
+          </template>
 
-          <CollapsibleSection
-            title="Attachments"
-            :count="attachmentsRows.length || undefined"
-          >
+          <!-- ATTACHMENTS: across this run's failing results (the triage
+               surfaces; everything else lives on each result) -->
+          <template v-else>
             <p
               v-if="attachmentsLoading"
               class="rp-none"
@@ -1412,7 +1716,7 @@ const durationText = computed(() => {
             >
               {{ hasFailures ? 'No attachments on this run’s failing results.' : 'No failing results: attachments live on each result.' }}
             </p>
-          </CollapsibleSection>
+          </template>
         </div>
 
         <!-- the STICKY filter cluster (awesome pins its search+filters
@@ -1725,12 +2029,14 @@ const durationText = computed(() => {
           </p>
           <ResultsTreeSidebar
             v-show="!searchActive && transition === ''"
+            ref="treeRef"
             :project="project"
             :testrun-id="testrunId"
             :filter="treeFilter"
             :show-hidden="showHidden"
             :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
             :offer-flat="true"
+            :order="orderKey"
             flow
             @select="(node: TreeNode | null) => {
               if (node?.type === 'result' && node.result) selectResult(node.result)
@@ -1749,7 +2055,7 @@ const durationText = computed(() => {
               deriving transitions…
             </p>
             <p
-              v-else-if="!visibleList.length"
+              v-else-if="!visibleFlatRows.length"
               class="rp-none"
               data-testid="flat-empty"
             >
@@ -1772,6 +2078,8 @@ const durationText = computed(() => {
                   :expanded="new Set<string>()"
                   :selected-path="selected?.id === n.key ? n.path : ''"
                   :selected-result-id="selected?.id"
+                  :subtitle="n.subtitle"
+                  :retries="n.retries"
                   @select="n.result && selectResult(n.result)"
                 />
               </li>
@@ -2315,8 +2623,72 @@ const durationText = computed(() => {
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.rp-sections {
+/* ── ITEM 2 (report-v3): the run-summary TAB strip — the L1 detail-tab
+ * ── vocabulary (bottom-accent underline, quiet icons, Counter islands)
+ * ── sized for the pane (the left column clamps at ~340px: tight gaps,
+ * ── horizontal overflow never grows a scrollbar) */
+.rp-pane-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--color-border-default);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+  padding: 0 var(--tor-space-2);
+  background: var(--color-bg-raised);
+}
+.rp-pane-tabs::-webkit-scrollbar {
+  display: none;
+}
+.rp-pane-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  padding: 7px 8px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  margin-bottom: -1px;
+}
+.rp-pane-tab:hover {
+  color: var(--color-text-primary);
+}
+.rp-pane-tab[aria-selected='true'] {
+  color: var(--color-intent-primary-text);
+  border-bottom-color: var(--color-intent-primary-bg);
+}
+.rp-pane-tab:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+/* the tab icon: quiet, never the selected accent (the label carries
+ * state — the detail-strip law) */
+.rp-pane-tab-icon :deep(.preact-island),
+.rp-pane-tab-icon :deep(svg),
+.rp-pane-tab-icon {
+  display: inline-flex;
+  color: var(--color-text-secondary);
+}
+.rp-pane-tab[aria-selected='true'] .rp-pane-tab-icon {
+  color: var(--color-text-secondary); /* the icon stays quiet when selected */
+}
+.rp-pane-tab-label {
+  min-width: 0;
+}
+/* the panel: height-capped so the tree keeps its room — long lists
+ * (many properties, many attachments) scroll INSIDE, never push */
+.rp-pane-panel {
+  max-height: min(40vh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
+  scrollbar-width: thin;
 }
 
 /* summary section internals */
@@ -2395,14 +2767,6 @@ const durationText = computed(() => {
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
-}
-.rp-resultline {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  margin: 0 0 var(--tor-space-2);
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-secondary);
 }
 .rp-links {
   list-style: none;
