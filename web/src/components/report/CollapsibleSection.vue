@@ -144,8 +144,8 @@ function toggle() {
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows var(--tor-motion) var(--tor-ease-out),
-    opacity var(--tor-motion) var(--tor-ease-out);
+    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out);
 }
 .csec-fold.open {
   grid-template-rows: 1fr;

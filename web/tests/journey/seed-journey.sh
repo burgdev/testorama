@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# seed-journey.sh — journey-suite seed EXTRA data (openspec
+# add-test-strategy, layer 1).
+#
+# web/scripts/demo-seed.sh seeds the product surface (runs, projects,
+# screenshot attachment, error panel); the journeys additionally need
+# three things it deliberately does not ship:
+#   journey-charts#1  a run whose PASSED result carries an ECharts
+#                     attachment (application/vnd.echarts+json) + suite/
+#                     story/package labels — the ECharts-renders journey
+#                     AND the grouping-tabs-rebind journey need real
+#                     label metadata (suite vs behaviors trees must
+#                     differ, not coincidentally match)
+#   journey-hide#1    a dedicated hide/unhide target — hiding a demo-
+#                     seed run would change what every OTHER journey
+#                     sees (shared server, serial journeys, honest state)
+#
+# Idempotent the demo-seed way: each testrun is created only if its ref
+# does not exist yet (create answers 200 instead of 201) — re-running
+# the journey recipe never duplicates.
+#
+# Usage: bash web/tests/journey/seed-journey.sh [BASE]
+#   BASE defaults to http://127.0.0.1:8891 (the journey scratch server)
+set -euo pipefail
+
+BASE="${1:-${TOR_JOURNEY_BASE:-http://127.0.0.1:8891}}"
+PROJECT=demo
+
+say() { echo "journey-seed: $*"; }
+
+curl -sf "$BASE/healthz" >/dev/null || { echo "journey-seed: server not reachable at $BASE" >&2; exit 1; }
+
+# create_testrun <ref> <title> → echoes id; rc 0 if newly created
+create_testrun() {
+  local code
+  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' -X POST \
+    -H 'Content-Type: application/json' \
+    -d "{\"external_ref\":\"$1\",\"title\":\"$2\"}" \
+    "$BASE/api/v1/projects/$PROJECT/testruns")
+  [ "$code" = 201 ] || { say "$1 already exists — skipping"; return 1; }
+  python3 -c "
+import json
+d = json.load(open('/tmp/journey-resp.json'))
+print((d.get('data') or d)['id'])"
+}
+
+post_results() { # <testrun-id> <json-array-file>
+  curl -sf -X POST -H 'Content-Type: application/json' \
+    --data-binary "@$2" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$1/results" >/dev/null
+}
+
+finish_run() {
+  curl -sf -X POST -H 'Content-Type: application/json' -d '{"finish_reason":"explicit"}' \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$1/finish" >/dev/null
+}
+
+NOW=$(date +%s000)
+
+# ── journey-charts#1: ECharts attachment + grouping labels ─────────────────
+if id=$(create_testrun "journey-charts#1" "Journey charts"); then
+  tmp=$(mktemp -d)
+  # the ECharts option attachment — a real option the chip's VChart
+  # renders (bar series; MIME application/vnd.echarts+json classifies
+  # server- and client-side as kind=echarts)
+  cat > "$tmp/chart.echarts.json" <<'EOF'
+{"title":{"text":"Journey verdicts","left":"center"},
+ "tooltip":{},
+ "xAxis":{"type":"category","data":["checkout","build","api","ui","perf"]},
+ "yAxis":{"type":"value"},
+ "series":[{"type":"bar","name":"results","data":[1,1,2,2,1]}]}
+EOF
+  # the result: PASSED (all-pass run → honest non-failure expansion) with
+  # suite/story/package labels so the grouping tabs produce DIFFERENT
+  # trees (suite → "Journey / Charts", behaviors → "Rendering").
+  # NOTE: a multipart *-result.json part carries ONE result OBJECT —
+  # arrays are quarantined as unparsable on this lane (spec 02 filename
+  # contract; arrays are for the bare-JSON batch body, like post_results).
+  cat > "$tmp/results.json" <<EOF
+{"uuid":"journey-charts-echarts-$NOW","name":"charts/echarts-renders",
+  "fullName":"com.journey.charts.RenderTest.rendersECharts",
+  "status":"passed","stage":"finished","start":$NOW,"stop":$((NOW + 900)),
+  "labels":[
+    {"name":"suite","value":"Journey / Charts"},
+    {"name":"story","value":"Rendering"},
+    {"name":"package","value":"com.journey.charts"},
+    {"name":"severity","value":"critical"}],
+  "attachments":[{"name":"chart.echarts.json","source":"chart.echarts.json",
+    "type":"application/vnd.echarts+json"}]}
+EOF
+  # FILENAME CONTRACT (spec 02): the result part must carry a
+  # *-result.json filename; the attachment's filename must match
+  # attachments[].source
+  code=$(curl -s -o /tmp/journey-resp.json -w '%{http_code}' \
+    -F "result=@$tmp/results.json;filename=journey-charts-result.json;type=application/json" \
+    -F "chart=@$tmp/chart.echarts.json;filename=chart.echarts.json;type=application/vnd.echarts+json" \
+    "$BASE/api/v1/projects/$PROJECT/testruns/$id/results")
+  if [ "$code" = 200 ]; then
+    finish_run "$id"
+    say "journey-charts#1 seeded ($id): echarts attachment + grouping labels"
+  else
+    say "journey-charts#1 results upload FAILED (status $code): $(head -c 200 /tmp/journey-resp.json)"
+  fi
+  rm -rf "$tmp"
+fi
+
+# ── journey-hide#1: the dedicated hide/unhide target ───────────────────────
+if id=$(create_testrun "journey-hide#1" "Journey hide target"); then
+  tmp=$(mktemp -d)
+  cat > "$tmp/results.json" <<EOF
+[{"uuid":"journey-hide-one-$NOW","name":"hide/one","status":"passed",
+  "stage":"finished","start":$NOW,"stop":$((NOW + 400))},
+ {"uuid":"journey-hide-two-$NOW","name":"hide/two","status":"failed",
+  "stage":"finished","start":$((NOW + 1200)),"stop":$((NOW + 1900)),
+  "statusDetails":{"message":"journey hide target failure (expected)"}}]
+EOF
+  post_results "$id" "$tmp/results.json"
+  finish_run "$id"
+  say "journey-hide#1 seeded ($id): dedicated hide/unhide target"
+  rm -rf "$tmp"
+fi
+
+say "done"

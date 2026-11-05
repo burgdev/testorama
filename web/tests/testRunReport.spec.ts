@@ -104,10 +104,16 @@ const searchIndex = [
 
 function mockApi() {
   apiMock.mockReset()
-  apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined> }) => {
+  apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
     const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
     for (const [k, v] of Object.entries(opts?.params ?? {})) {
-      if (v !== undefined) eff.searchParams.set(k, String(v))
+      // arrays serialize as REPEATED params (the order chain) — same
+      // shape the real client builds (ux-overhaul P1-9)
+      if (Array.isArray(v)) {
+        for (const item of v) eff.searchParams.append(k, String(item))
+      } else if (v !== undefined) {
+        eff.searchParams.set(k, String(v))
+      }
     }
     const u = eff.toString()
     if (u.includes('/results/tree') && eff.searchParams.get('node')) return treeChildren(eff.searchParams.get('node')!)
@@ -289,6 +295,48 @@ describe('the left panel contract', () => {
     await flushPromises()
     const after = apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree')).at(-1)!
     expect(((after[1] as { params?: Record<string, string | undefined> })?.params)?.filter).toBeUndefined()
+    w.unmount()
+  })
+
+  it('RUN ORDER = EXECUTION ORDER: the list request chains start:asc + seq tiebreak (the sort DATA BUG fix)', async () => {
+    const { w } = await mountReport()
+    const listCalls = apiMock.mock.calls.filter(([u]) =>
+      String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments'))
+    const params = (listCalls[0]![1] as { params?: { order?: string[] } })?.params
+    // never bare seq (ingest order): the watcher's upload batches land
+    // files out of execution order — start is the true source, seq the
+    // tiebreak (awesome's orderedLatest, demo run #20 pin)
+    expect(params?.order).toEqual(['start:asc', 'seq:asc'])
+    w.unmount()
+  })
+
+  it('the status row: ONE control with FILLED count badges + the inline Sort-by trigger (P1-9)', async () => {
+    const { w } = await mountReport()
+    // badges carry the status color (no dot spans anymore)
+    const badges = w.findAll('.rp-badge')
+    expect(badges.length).toBe(5) // Total Failed Broken Passed Skipped
+    expect(badges[0]!.classes()).toContain('total')
+    expect(badges[1]!.classes()).toContain('failed')
+    // badges carry the status color — no dot spans in the status row
+    // (the verdict chip elsewhere in the header keeps its own dot)
+    expect(w.find('.rp-statusrow .tor-status-dot').exists()).toBe(false)
+    // the Sort-by trigger rides INLINE at the quick-row's right end (the
+    // full-width Order row is gone)
+    const sort = w.find('[data-testid="report-order"]')
+    expect(sort.exists()).toBe(true)
+    expect(sort.element.closest('.rp-quick')).not.toBeNull()
+    expect(w.find('.rp-orderrow').exists()).toBe(false)
+    // its menu flips the order and refetches with the new key
+    await sort.trigger('click')
+    await flushPromises()
+    const nameAsc = w.find('[data-testid="order-name:asc"]')
+    expect(nameAsc.exists()).toBe(true)
+    await nameAsc.trigger('click')
+    await flushPromises()
+    const listCalls = apiMock.mock.calls.filter(([u]) =>
+      String(u).includes(`/testruns/${TESTRUN}/results`) && !String(u).includes('/tree') && !String(u).includes('/attachments'))
+    const params = (listCalls.at(-1)![1] as { params?: { order?: string[] } })?.params
+    expect(params?.order).toEqual(['name:asc'])
     w.unmount()
   })
 

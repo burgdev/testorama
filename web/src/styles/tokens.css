@@ -12,6 +12,7 @@
   /* type: UI base 14, table 13, code/ids JetBrains Mono 13 */
   --tor-font-ui: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
   --tor-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --tor-text-md: 15px;
   --tor-text-base: 14px;
   --tor-text-sm: 13px;
   --tor-text-xs: 12px;

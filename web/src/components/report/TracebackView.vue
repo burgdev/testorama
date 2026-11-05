@@ -145,7 +145,10 @@ defineExpose({ download })
     :data-testid="testid"
   >
     <!-- the title line: the assert/exception kind — always highlighted.
-         BLOCK: doubles as the trace toggle (the pinned interaction). -->
+         BLOCK: doubles as the trace toggle (the pinned interaction);
+         the chevron rides LEFT (ux-overhaul P2 — the toggle glyph
+         belongs at the row's reading edge, where every other expand
+         affordance in the report lives), rotating open/closed. -->
     <button
       v-if="props.message"
       type="button"
@@ -154,6 +157,15 @@ defineExpose({ download })
       :data-testid="`${testid}-message`"
       @click="props.trace && props.variant === 'block' && ((expanded = !expanded), scrollToBottom())"
     >
+      <span
+        v-if="props.trace && props.variant === 'block' && !props.assertOnly"
+        class="tbv-message-chev"
+        :class="{ open: bodyShown }"
+        aria-hidden="true"
+      ><TorIcon
+        name="chevron-right"
+        :size="12"
+      /></span>
       <PreactIsland
         :comp="CodeViewer"
         :island-props="{ code: props.message }"
@@ -161,8 +173,7 @@ defineExpose({ download })
       <span
         v-if="props.trace && props.variant === 'block' && !props.assertOnly"
         class="tbv-message-hint"
-        aria-hidden="true"
-      >{{ bodyShown ? '▾ hide trace' : '▸ show trace' }}</span>
+      >{{ bodyShown ? 'hide trace' : 'show trace' }}</span>
     </button>
 
     <!-- the body strip: language glyph + label + the actions (the
@@ -291,6 +302,55 @@ defineExpose({ download })
 }
 .tbv-message {
   min-width: 0;
+}
+/* the toggle row: [chevron] [highlighted message] [hint] — chevron at
+ * the LEFT reading edge (ux-overhaul P2), hint trails inline */
+.tbv-message-btn {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  min-width: 0;
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
+}
+.tbv-message-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.tbv-message-btn:hover {
+  background: color-mix(in oklab, var(--color-bg-primary) 50%, transparent);
+}
+.tbv-message-chev {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  color: var(--color-text-muted);
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.tbv-message-chev.open {
+  transform: rotate(90deg);
+}
+.tbv-message-hint {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  padding-right: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tbv-message-chev {
+    transition: none;
+  }
 }
 /* the trace body: block variant grows, inline clamps + scrolls */
 .tbv-body {

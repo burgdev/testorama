@@ -380,7 +380,7 @@ export default { name: 'SpacesSection' }
   border: 1px solid var(--color-border-default);
   border-radius: 999px;
   font-size: var(--tor-text-sm);
-  font-family: var(--tor-mono-font, monospace);
+  font-family: var(--tor-font-mono);
 }
 .chip-x {
   border: 0;

@@ -14,9 +14,10 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
-import { absTime, humanDuration } from '@/lib/format'
+import { absTime, humanDuration, passRatePct } from '@/lib/format'
 import { VChart } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
+import { STATUS_PALETTE } from '@/styles/statusPalette'
 import TorIcon from '@/components/TorIcon.vue'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 
@@ -63,21 +64,22 @@ onMounted(load)
 // --- summary numbers ---
 const counters = computed(() => run.value?.counters)
 const total = computed(() => counters.value?.total ?? 0)
-const passed = computed(() => counters.value?.passed ?? 0)
-const failed = computed(() => (counters.value?.failed ?? 0) + (counters.value?.broken ?? 0))
-const passRate = computed(() => (total.value > 0 ? (passed.value / total.value) * 100 : 0))
+const failed = computed(() => counters.value?.failed ?? 0)
+const broken = computed(() => counters.value?.broken ?? 0)
+/** THE pass rate (shared passRatePct): passed/total, both themes of
+ *  every surface agree on it; skipped never counts as passed. */
+const passRate = computed(() => {
+  const c = counters.value
+  return c ? passRatePct(c) : null
+})
 
 const donutOption = computed(() => {
   const c = counters.value
   if (!c) return null
-  const dark = resolved.value === 'dark'
-  const colors = {
-    passed: dark ? '#27ca85' : '#046c73',
-    failed: dark ? '#e05252' : '#c0392b',
-    broken: dark ? '#e68a80' : '#a23b38',
-    skipped: dark ? '#7c8887' : '#5f6b6a',
-    unknown: dark ? '#5f6b6a' : '#aab5b5',
-  }
+  // ONE status palette (ux-overhaul P1-4): the donut reads the same
+  // statusPalette.ts hexes as every other chart — passed is GREEN, never
+  // the brand teal; broken stays the salmon override; skipped slate.
+  const colors = STATUS_PALETTE[resolved.value === 'dark' ? 'dark' : 'light']
   return {
     series: [{
       type: 'pie' as const,
@@ -189,7 +191,7 @@ const durationText = computed(() => {
               class="donut"
             />
             <div class="donut-center">
-              <span class="donut-pct tor-nums">{{ passRate.toFixed(0) }}%</span>
+              <span class="donut-pct tor-nums">{{ passRate === null ? '—' : `${passRate}%` }}</span>
               <span class="donut-label">passed</span>
             </div>
           </div>
@@ -200,10 +202,19 @@ const durationText = computed(() => {
                 {{ total }}
               </dd>
             </div>
+            <!-- failed and broken stay SEPARATE (ux-overhaul P1-3): one
+                 merged red number erased the lightness distinction the
+                 salmon override exists for -->
             <div class="count failed">
               <dt>Failed</dt>
               <dd class="tor-nums">
                 {{ failed }}
+              </dd>
+            </div>
+            <div class="count broken">
+              <dt>Broken</dt>
+              <dd class="tor-nums">
+                {{ broken }}
               </dd>
             </div>
             <div
@@ -354,7 +365,7 @@ const durationText = computed(() => {
 .ov-verdict.passed { background: var(--color-status-passed-bg-subtle); color: var(--color-status-passed-text); }
 .ov-verdict.failed { background: var(--color-status-failed-bg-subtle); color: var(--color-status-failed-text); }
 .ov-verdict.broken { background: var(--color-status-broken-bg-subtle); color: var(--color-status-broken-text); }
-.ov-verdict.unstable { background: rgba(245, 158, 11, 0.12); color: var(--tor-status-unstable-text, #b45309); }
+.ov-verdict.unstable { background: var(--tor-status-unstable-bg-subtle); color: var(--tor-status-unstable-text); }
 .ov-meta { color: var(--color-text-muted); font-size: var(--tor-text-sm); }
 
 /* card grid */
@@ -400,7 +411,9 @@ const durationText = computed(() => {
 .count dt { font-size: 11px; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
 .count dd { margin: 2px 0 0; font-size: 20px; font-weight: 600; color: var(--color-text-primary); }
 .count.failed dd { color: var(--color-status-failed-text); }
-.count.flaky dd { color: var(--color-status-broken-text); }
+.count.broken dd { color: var(--color-status-broken-text); }
+/* flaky is the amber unstable family — never a status red (P1-4) */
+.count.flaky dd { color: var(--tor-status-unstable-text); }
 
 /* trend */
 .ov-trend { display: flex; flex-direction: column; }

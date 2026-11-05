@@ -55,7 +55,7 @@ export const StringEditor = defineComponent({
       }
       return h(
         'button',
-        { type: 'button', class: 'setbtn', 'aria-label': props.aria, onClick: () => (editing.value = true) },
+        { type: 'button', class: 'setbtn tor-ghost-chip', 'aria-label': props.aria, onClick: () => (editing.value = true) },
         props.placeholder,
       )
     }
@@ -101,7 +101,7 @@ export const ColumnsEditor = defineComponent({
       }
       return h(
         'button',
-        { type: 'button', class: 'setbtn', 'aria-label': props.aria, onClick: () => (editing.value = true) },
+        { type: 'button', class: 'setbtn tor-ghost-chip', 'aria-label': props.aria, onClick: () => (editing.value = true) },
         props.placeholder,
       )
     }

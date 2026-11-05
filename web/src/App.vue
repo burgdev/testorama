@@ -21,6 +21,7 @@ import {
 } from 'naive-ui'
 import TorIcon from '@/components/TorIcon.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+import BuildBadge from '@/components/BuildBadge.vue'
 import ToastStack from '@/components/ToastStack.vue'
 import FilterBuilder from '@/components/FilterBuilder.vue'
 import { useTheme } from '@/composables/useTheme'
@@ -341,6 +342,11 @@ function initials(name: string): string {
             </router-link>
           </li>
         </ul>
+        <!-- build provenance (add-test-strategy layer 4): the stamp travels
+             with the dist — an old stamp here means an old embedded bundle -->
+        <div class="sidenav-footer">
+          <BuildBadge />
+        </div>
       </nav>
 
       <header class="topbar">
@@ -568,6 +574,10 @@ function initials(name: string): string {
   flex-direction: column;
   gap: 2px;
 }
+.sidenav-footer {
+  margin-top: auto;
+  padding: var(--tor-space-2) var(--tor-space-2) 0;
+}
 .nav-item {
   display: flex;
   align-items: center;
@@ -764,6 +774,10 @@ function initials(name: string): string {
 .sidenav.mini .brand {
   justify-content: center;
 }
+.sidenav.mini .sidenav-footer {
+  /* icon rail (collapsed nav): center the stamp; tooltip carries the full value */
+  text-align: center;
+}
 .collapse-toggle {
   color: var(--color-text-muted);
 }
@@ -795,6 +809,10 @@ function initials(name: string): string {
   }
   .content {
     padding: var(--tor-space-4);
+  }
+  .sidenav-footer {
+    /* icon rail: the stamp text does not fit — the tooltip keeps it */
+    text-align: center;
   }
 }
 </style>

@@ -49,6 +49,14 @@ export function pct(ratio: number): string {
   return `${Math.round(ratio * 100)}%`
 }
 
+/** THE pass rate (ux-overhaul P1-3, awesome parity): passed/total.
+ * Skipped never counts as passed, failed and broken stay labeled
+ * separately. ONE definition for every surface — dashboards, report
+ * summaries, overviews. null when there is nothing to rate. */
+export function passRatePct(counts: { passed: number; total: number }): number | null {
+  return counts.total > 0 ? Math.round((counts.passed / counts.total) * 100) : null
+}
+
 export function compact(n: number): string {
   if (n < 1000) return String(n)
   if (n < 10_000) return `${(n / 1000).toFixed(1)}k`

@@ -31,7 +31,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NDropdown, NModal, NSelect, type DropdownOption } from 'naive-ui'
+import { NDropdown, NModal, type DropdownOption } from 'naive-ui'
 import { api } from '@/api/client'
 import type {
   Defect,
@@ -41,7 +41,7 @@ import type {
   TestRunDetail,
   TreeNode,
 } from '@/api/types'
-import { absTime, humanBytes, humanDuration, relTime } from '@/lib/format'
+import { absTime, humanBytes, humanDuration, passRatePct, relTime } from '@/lib/format'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
 import { useToastStore } from '@/stores/toast'
@@ -121,16 +121,30 @@ const resultsLoading = ref(false)
 let rseq = 0
 
 /** order-by (proposal: default = test run order). The tree is
- *  server-ordered; this drives the flat list + the prev/next pager. */
+ *  server-ordered; this drives the flat list + the prev/next pager.
+ *  RUN ORDER = EXECUTION ORDER (ux-overhaul P1-9, the sort DATA BUG):
+ *  `seq` is ingest order — the live watcher's upload batches land files
+ *  out of execution order (demo run #20: test_cart_export_csv finished
+ *  3rd, ingested 9th) — so the true source is `start` with `seq` as the
+ *  tiebreak, exactly the vendored awesome report's orderedLatest
+ *  (start asc, seq asc). The request sends BOTH keys. */
 const ORDERS = [
-  { value: 'seq:asc', label: 'Run order' },
-  { value: 'seq:desc', label: 'Newest first' },
+  { value: 'start:asc', label: 'Run order' },
+  { value: 'start:desc', label: 'Newest first' },
   { value: 'name:asc', label: 'Name A→Z' },
   { value: 'name:desc', label: 'Name Z→A' },
   { value: 'duration:desc', label: 'Slowest first' },
   { value: 'duration:asc', label: 'Fastest first' },
 ] as const
-const orderKey = ref<string>('seq:asc')
+const orderKey = ref<string>('start:asc')
+const orderLabel = computed(() => ORDERS.find((o) => o.value === orderKey.value)?.label ?? orderKey.value)
+
+/** the wire params for the current order: run-order/newest-first chain
+ *  the ingest-seq tiebreak after `start` (equal starts keep seq order —
+ *  orderedLatest semantics, awesome parity) */
+function orderParams(): (string | number)[] {
+  return orderKey.value.startsWith('start:') ? [orderKey.value, 'seq:asc'] : [orderKey.value]
+}
 
 async function fetchResults() {
   const mySeq = ++rseq
@@ -138,7 +152,7 @@ async function fetchResults() {
   try {
     const env = await api<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results`,
-      { params: { limit: FLAT_PAGE, order: orderKey.value } },
+      { params: { limit: FLAT_PAGE, order: orderParams() } },
     )
     if (mySeq !== rseq) return
     results.value = env.data
@@ -489,9 +503,11 @@ function onPanelKeydown(e: KeyboardEvent) {
 // --- summary sections (ours beyond Allure; data below) -----------------------------
 
 const counters = computed(() => run.value?.counters ?? null)
+/** THE pass rate (shared passRatePct): passed/total — one definition,
+ *  the dashboard column and this summary agree (81% vs 75% is gone) */
 const passRate = computed(() => {
   const c = counters.value
-  return c && c.total > 0 ? Math.round((c.passed / c.total) * 100) : null
+  return c ? passRatePct(c) : null
 })
 
 const propRows = computed(() => {
@@ -679,19 +695,23 @@ watch(results, () => {
 // order changes refetch the flat set (the pager follows the new order)
 watch(orderKey, () => void fetchResults())
 
-// click-outside for the two inline popovers (tags + transition)
+// click-outside for the three inline popovers (tags + transition + sort)
 function onDocClick(e: MouseEvent) {
   const t = e.target as HTMLElement
   if (!t.closest('.rp-search')) tagMenuOpen.value = false
   if (!t.closest('.rp-trans')) transitionMenuOpen.value = false
+  if (!t.closest('.rp-sortwrap')) sortMenuOpen.value = false
 }
 onMounted(() => document.addEventListener('click', onDocClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
+
+const sortMenuOpen = ref(false)
 
 function onPopoverKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     tagMenuOpen.value = false
     transitionMenuOpen.value = false
+    sortMenuOpen.value = false
   }
 }
 
@@ -1278,12 +1298,61 @@ const durationText = computed(() => {
             >
               Clear
             </button>
+            <!-- Sort by rides INLINE at the quick-row's right end
+                 (ux-overhaul P1-9: the full-width Order select row is
+                 gone; awesome's own trigger is a link-style dropdown) -->
+            <span
+              class="rp-sortwrap"
+              @keydown="onPopoverKey"
+            >
+              <button
+                type="button"
+                class="rp-sortbtn"
+                :aria-expanded="sortMenuOpen"
+                aria-haspopup="menu"
+                title="Sort order for the results list"
+                data-testid="report-order"
+                @click="sortMenuOpen = !sortMenuOpen"
+              >
+                <span class="rp-dim">Sort by</span> {{ orderLabel }} <span class="rp-caret">▾</span>
+              </button>
+              <div
+                v-if="sortMenuOpen"
+                class="rp-pop rp-pop-right rp-sort-pop"
+                role="menu"
+                aria-label="Sort results"
+              >
+                <button
+                  v-for="o in ORDERS"
+                  :key="o.value"
+                  type="button"
+                  class="rp-pop-item"
+                  role="menuitem"
+                  :class="{ active: orderKey === o.value }"
+                  :data-testid="`order-${o.value}`"
+                  @click="orderKey = o.value; sortMenuOpen = false"
+                >
+                  <span class="rp-pop-label">{{ o.label }}</span>
+                  <span
+                    v-if="orderKey === o.value"
+                    class="rp-pop-check"
+                    aria-hidden="true"
+                  >✓</span>
+                </button>
+              </div>
+            </span>
           </div>
 
+          <!-- ONE status row (ux-overhaul P1-9, awesome parity): label +
+               FILLED count badge per status — the badge carries the
+               status color (no dot beside the label), the active chip
+               gets the outline; Sort by rides INLINE at the right end
+               (the full-width Order select row is gone) -->
           <div
             class="rp-statusrow"
             role="group"
             aria-label="Filter by status"
+            @keydown="onPopoverKey"
           >
             <button
               v-for="s in [
@@ -1302,30 +1371,11 @@ const durationText = computed(() => {
               :data-testid="`status-${s.key || 'total'}`"
               @click="statusFilter = statusFilter === s.key ? '' : (s.key as StatusFilter)"
             >
-              <span
-                v-if="s.key"
-                class="tor-status-dot"
-                :class="s.key"
-                aria-hidden="true"
-              />
-              {{ s.label }} <b class="tor-nums">{{ s.n }}</b>
+              {{ s.label }} <b
+                class="rp-badge tor-nums"
+                :class="s.key || 'total'"
+              >{{ s.n }}</b>
             </button>
-          </div>
-
-          <div class="rp-orderrow">
-            <span
-              id="rp-order-label"
-              class="rp-dim"
-            >Order:</span>
-            <NSelect
-              :value="orderKey"
-              :options="[...ORDERS]"
-              size="tiny"
-              class="rp-order"
-              aria-labelledby="rp-order-label"
-              data-testid="report-order"
-              @update:value="(v: string) => (orderKey = v)"
-            />
           </div>
         </div>
 
@@ -1379,12 +1429,13 @@ const durationText = computed(() => {
               class="rp-flat"
             >
               <li
-                v-for="n in flatNodes"
+                v-for="(n, i) in flatNodes"
                 :key="n.key"
               >
                 <TreeNodeRow
                   :node="n"
                   :depth="0"
+                  :order="i + 1"
                   :children-of="new Map()"
                   :cap-of="new Map()"
                   :expanded="new Set<string>()"
@@ -2213,33 +2264,32 @@ const durationText = computed(() => {
   position: relative;
 }
 
-/* status counts row (Total/Failed/Broken/Passed/Skipped toggles) */
+/* status counts row (awesome parity): label + FILLED count badge per
+ * status — borderless chips, the ACTIVE one carries the outline; the
+ * Sort-by trigger rides inline at the row's right end (P1-9) */
 .rp-statusrow {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex-wrap: wrap;
 }
 .rp-sbtn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--color-border-default);
+  padding: 0 6px;
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
+  background: none;
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--tor-text-xs);
   cursor: pointer;
 }
-.rp-sbtn b {
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
 .rp-sbtn:hover:not(:disabled) {
   background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
 }
 .rp-sbtn:focus-visible {
   outline: 2px solid var(--color-focus-ring);
@@ -2253,32 +2303,71 @@ const durationText = computed(() => {
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
 }
-.rp-sbtn.on.failed b {
-  color: var(--color-status-failed-text);
+/* the filled count badge: the tree-row pill vocabulary (stadium, filled
+ * status pair, bold numeral — the dot next to the label is gone; the
+ * badge IS the color) */
+.rp-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
 }
-.rp-sbtn.on.broken b {
-  color: var(--color-status-broken-text);
+.rp-badge.total {
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
 }
-.rp-sbtn.on.passed b {
-  color: var(--color-status-passed-text);
+.rp-badge.failed {
+  background: var(--color-status-failed-bg);
+  color: var(--color-status-failed-on-bg);
 }
-.rp-sbtn.on.skipped b {
-  color: var(--color-text-secondary);
+.rp-badge.broken {
+  background: var(--color-status-broken-bg);
+  color: var(--color-status-broken-on-bg);
+}
+.rp-badge.passed {
+  background: var(--color-status-passed-bg);
+  color: var(--color-status-passed-on-bg);
+}
+.rp-badge.skipped {
+  background: var(--color-status-skipped-bg);
+  color: var(--color-status-skipped-on-bg);
 }
 
-/* order row */
-.rp-orderrow {
-  display: flex;
+/* inline Sort-by trigger (awesome's “Sort by: Order ⌄” link at the row's
+ * right end) + its menu (the rp-pop vocabulary) */
+.rp-sortwrap {
+  position: relative;
+  margin-left: auto;
+}
+.rp-sortbtn {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-}
-.rp-order {
-  min-width: 0;
-  flex: 1;
-}
-.rp-order :deep(.n-base-selection) {
-  --n-height: 26px !important;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-link-text);
+  font: inherit;
   font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.rp-sortbtn:hover {
+  text-decoration: underline;
+}
+.rp-sortbtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.rp-sort-pop {
+  top: calc(100% + 4px);
 }
 
 /* the browser (tree / flat list) */
@@ -2293,7 +2382,7 @@ const durationText = computed(() => {
   list-style: none;
   margin: 0;
   padding: var(--tor-space-1);
-  animation: rp-fade-in var(--tor-motion) var(--tor-ease-out);
+  animation: rp-fade-in var(--tor-motion-base) var(--tor-ease-out);
 }
 @keyframes rp-fade-in {
   from {
@@ -2348,7 +2437,7 @@ const durationText = computed(() => {
   scrollbar-width: thin;
 }
 .rp-detail-body {
-  animation: rp-fade-in var(--tor-motion) var(--tor-ease-out);
+  animation: rp-fade-in var(--tor-motion-base) var(--tor-ease-out);
   padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
   max-width: 110ch;
 }

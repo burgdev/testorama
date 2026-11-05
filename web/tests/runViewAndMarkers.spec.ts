@@ -84,7 +84,7 @@ const rows: ResultItem[] = [
 
 function mockApi() {
   apiMock.mockReset()
-  apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined> }) => {
+  apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
     const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
     for (const [k, v] of Object.entries(opts?.params ?? {})) {
       if (v !== undefined) eff.searchParams.set(k, String(v))
@@ -198,7 +198,7 @@ describe('P3-7 — the flaky toolbar toggle filters server-side', () => {
     await flushPromises()
     const calls = apiMock.mock.calls.filter(([u]) => String(u).includes('/testruns/l1/results') && !String(u).includes('/tree'))
     const last = calls.at(-1)!
-    const params = (last[1] as { params?: Record<string, string | number | undefined> })?.params
+    const params = (last[1] as { params?: Record<string, string | number | undefined | (string | number)[]> })?.params
     expect(params?.filter).toBe('flaky==true')
   })
 })

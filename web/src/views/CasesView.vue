@@ -425,7 +425,8 @@ function clearFilter() {
   display: block;
   height: 100%;
   border-radius: var(--tor-radius-pill);
-  background: var(--color-status-broken-text);
+  /* flaky = the amber unstable family, never a broken-red (P1-4) */
+  background: var(--tor-status-unstable-text);
 }
 .flakebar-fill.zero {
   background: var(--color-status-passed-text);
@@ -442,9 +443,10 @@ function clearFilter() {
   margin-left: 4px;
 }
 .badge.flaky {
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
-  border: 1px solid var(--color-status-broken-border);
+  /* amber unstable tokens — flaky is a warning, not a defect red (P1-4) */
+  color: var(--tor-status-unstable-text);
+  background: var(--tor-status-unstable-bg-subtle);
+  border: 1px solid var(--tor-status-unstable-border);
 }
 .badge.muted {
   color: var(--color-text-muted);

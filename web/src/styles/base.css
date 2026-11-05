@@ -104,6 +104,58 @@ table,
   font-size: var(--tor-text-sm);
 }
 
+/* code/error surfaces NEVER ligate (ux-overhaul): assertion text must
+ * read byte-for-byte — `!=` stays `!=`, `==` stays `==`, `=>` stays
+ * `=>`. JetBrains Mono renders those as single glyphs via calt; kill
+ * liga + calt on every code-ish element (error traces, steps,
+ * attachment code, ids/hashes). */
+pre,
+code,
+kbd,
+samp,
+.tor-mono {
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+}
+
+/* native-button reset (ux-overhaul P1-2): buttons that borrow a
+ * container's look — nav items rendered as <button>, table cells that
+ * toggle — must not paint their UA chrome. One shared reset; the
+ * surface's own classes carry everything else. */
+button.nav-item {
+  appearance: none;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* dashed ghost-chip (ux-overhaul P1-2): the unset-value affordance —
+ * KvEditors' set-button, preference cells, any "not set (click to
+ * set)" slot. One vocabulary, never per-surface re-styles. */
+.tor-ghost-chip {
+  appearance: none;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  padding: 3px 10px;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.tor-ghost-chip:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+.tor-ghost-chip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
 a {
   color: var(--color-link-text);
 }

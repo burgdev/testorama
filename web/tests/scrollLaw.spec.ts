@@ -95,7 +95,7 @@ describe('per-pane scroll law — DOM structure', () => {
   it('the report renders the two-panel grid with its own scrolling columns', { timeout: 90_000 }, async () => {
     const apiMock = vi.mocked((await import('@/api/client')).api)
     apiMock.mockReset()
-    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined> }) => {
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
       const u = String(url)
       const node = opts?.params?.node
       if (u.includes('/results/tree')) {

@@ -14,7 +14,7 @@ import { useRouter } from 'vue-router'
 import { useProjectsStore } from '@/stores/projects'
 import { api } from '@/api/client'
 import type { ListEnvelope, TestRunItem } from '@/api/types'
-import { pct, relTime } from '@/lib/format'
+import { passRatePct, relTime } from '@/lib/format'
 import StatusLabel from '@/components/StatusLabel.vue'
 import CounterBar from '@/components/CounterBar.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
@@ -69,10 +69,12 @@ const recentRuns = computed(() =>
     .slice(0, 6),
 )
 
+/** THE pass rate (shared passRatePct): passed/total — skipped never
+ *  counts as passed; the report's summary and this column agree. */
 function passRate(p: { id: string }): string {
   const l = latest.value[p.id]
-  if (!l || !l.counters.total) return '—'
-  return pct((l.counters.passed + l.counters.skipped) / l.counters.total)
+  const r = l ? passRatePct(l.counters) : null
+  return r === null ? '—' : `${r}%`
 }
 
 function open(id: string) {
@@ -117,10 +119,13 @@ function retry() {
       hint="Upload results for a project and it appears here: curl -F files=@results.zip <server>/api/v1/projects/<name>/uploads"
     />
     <template v-else>
-      <!-- recent runs: health at a glance (newest run per project) -->
+      <!-- recent runs: health at a glance (newest run per project).
+           NOTE the class name: `.recent-runs`, NOT `.recent` — the
+           projects table's highlighted row used to share the name and
+           this flex-column block leaked into it (ux-overhaul P1-1). -->
       <section
         v-if="recentRuns.length"
-        class="recent"
+        class="recent-runs"
         aria-label="Recent runs"
       >
         <h2 class="recent-title">
@@ -186,7 +191,7 @@ function retry() {
             <tr
               v-for="p in projects.items.slice(0, 20)"
               :key="p.id"
-              :class="{ recent: p.id === recentId }"
+              :class="{ 'is-recent': p.id === recentId }"
               tabindex="0"
               @click="open(p.id)"
               @keydown.enter.prevent="open(p.id)"
@@ -262,8 +267,11 @@ function retry() {
   font-size: var(--tor-text-sm);
 }
 
-/* recent-runs rail: one raised card per project's newest run */
-.recent {
+/* recent-runs rail: one raised card per project's newest run.
+ * Scoped-but-shared names are a trap: this block and the table's
+ * highlighted row shared `.recent` once — flex-column met <tr> and the
+ * row stacked (P1-1). Distinct names now. */
+.recent-runs {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
@@ -382,11 +390,11 @@ function retry() {
   outline-offset: -2px;
 }
 /* the most recently active project: one distinct RAISED row */
-.ptable tbody tr.recent {
+.ptable tbody tr.is-recent {
   background: var(--color-bg-raised);
   box-shadow: inset 0 0 0 1px var(--color-accent-border);
 }
-.ptable tbody tr.recent:hover {
+.ptable tbody tr.is-recent:hover {
   background: color-mix(in oklab, var(--color-bg-raised) 88%, var(--color-accent-bg-subtle));
 }
 .pname {

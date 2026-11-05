@@ -37,6 +37,10 @@ const props = defineProps<{
    *  When the host passes the selected result's id, leaves match on it
    *  and the path only selects GROUP rows. */
   selectedResultId?: string
+  /** the leaf's ORDER NUMBER within its group (1-based, awesome's
+   *  groupOrder — the number awesome prints on every leaf row; the
+   *  host computes it over the start-sorted sibling leaves) */
+  order?: number
 }>()
 
 const emit = defineEmits<{
@@ -80,9 +84,11 @@ const pills = computed(() => {
   return out
 })
 
-/** duration on leaves: right-aligned, dim */
+/** duration on leaves: right-aligned, dim — 0 renders as "0s"
+ *  (awesome's own formatter: sub-half-second reads 0s, never blank —
+ *  ux-overhaul P1-9: instant tests still show a duration) */
 function fmtDuration(ms: number): string {
-  if (ms <= 0) return ''
+  if (ms <= 0) return '0s'
   if (ms < 1000) return `${Math.round(ms)}ms`
   const s = ms / 1000
   if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)}s`
@@ -94,6 +100,22 @@ const duration = computed(() => {
   const r = props.node.result
   return isLeaf.value && r ? fmtDuration(r.duration) : ''
 })
+
+/** a leaf's order number: its 1-based index among the level's RESULT
+ *  children (awesome's groupOrder — groups never number). Leaves share
+ *  their level's expansion PATH (the server's contract), so the match
+ *  rides the unique result id. */
+function leafOrder(child: TreeNode): number | undefined {
+  if (child.type !== 'result' || !child.result) return undefined
+  let n = 0
+  for (const c of children.value) {
+    if (c.type === 'result' && c.result) {
+      n += 1
+      if (c.result.id === child.result.id) return n
+    }
+  }
+  return undefined
+}
 </script>
 
 <template>
@@ -126,7 +148,9 @@ const duration = computed(() => {
       class="chev-spacer"
     />
 
-    <!-- status icon + markers: LEAVES only (Allure's exact anatomy) -->
+    <!-- status icon + markers: LEAVES only (Allure's exact anatomy);
+         the ORDER NUMBER follows the icon (awesome's tree-leaf-order:
+         muted, centered, min 16px — ux-overhaul P1-9) -->
     <span
       v-if="isLeaf"
       class="sicon"
@@ -136,6 +160,11 @@ const duration = computed(() => {
         :island-props="{ status: node.result?.status || 'unknown' }"
       />
     </span>
+    <span
+      v-if="isLeaf && order !== undefined"
+      class="ord tor-nums"
+      aria-hidden="true"
+    >{{ order }}</span>
     <!-- markers: LEAVES only (Allure's exact anatomy) — ⟳ flaky
          (retries disagreed, broken-tinted) and ⟳ retry (of an earlier
          attempt, muted); NEW stays run-level (no per-result flag ships
@@ -206,6 +235,7 @@ const duration = computed(() => {
       :expanded="props.expanded"
       :selected-path="props.selectedPath"
       :selected-result-id="props.selectedResultId"
+      :order="leafOrder(child)"
       @toggle="(n: TreeNode) => emit('toggle', n)"
       @select="(n: TreeNode) => emit('select', n)"
       @load-more="(p: string) => emit('load-more', p)"
@@ -291,6 +321,17 @@ const duration = computed(() => {
 .sicon :deep(.preact-island),
 .sicon :deep(svg) {
   display: inline-flex;
+}
+
+/* the order number (awesome's tree-leaf-order): muted, centered,
+ * fixed width so the name column aligns across 1–2–3-digit orders */
+.ord {
+  flex: none;
+  min-width: 16px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  user-select: none;
 }
 
 /* label: truncate with tooltip */
@@ -403,7 +444,8 @@ const duration = computed(() => {
   color: var(--color-text-muted);
 }
 .leaf-marker.flaky {
-  color: var(--color-status-broken-text);
+  /* flaky is the amber unstable family — never a broken-red (P1-4) */
+  color: var(--tor-status-unstable-text);
 }
 .leaf-marker :deep(svg) {
   display: inline-flex;

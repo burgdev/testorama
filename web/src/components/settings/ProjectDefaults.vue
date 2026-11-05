@@ -431,14 +431,10 @@ tr.busy {
   outline: none;
 }
 .valcell :deep(.setbtn) {
-  border: 1px dashed var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: none;
-  padding: 3px 10px;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
+  /* the dashed ghost-chip vocabulary now ships globally (base.css
+   * .tor-ghost-chip — ux-overhaul P1-2); only surface sizing stays */
+  padding: 2px 10px;
+  font-size: 13px;
 }
 .valcell :deep(.setbtn:hover) {
   color: var(--color-text-primary);

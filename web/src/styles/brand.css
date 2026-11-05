@@ -71,13 +71,24 @@
   --color-nav-item-icon-active: var(--tor-teal-700);
 
   /* broken → reddish salmon, lightness-distinct from failed (NOT amber).
-   * The only status override: every other status role stays Allure-true. */
+   * The only status override: every other status role stays Allure-true.
+   * The package's own -chart pair is amber (its pre-override broken) —
+   * BOTH chart slots rebind, else history dots that read -chart go
+   * amber while badges read salmon (ux-overhaul P1-4). */
   --color-status-broken-text: #a23b38;
   --color-status-broken-bg: #c25450;
   --color-status-broken-bg-subtle: #fbeceb;
   --color-status-broken-border: #e8c4c0;
   --color-status-broken-on-bg: #fef4f3;
+  --color-status-broken-chart: #c25450;
   --color-status-broken-chart-fill: #c25450;
+
+  /* unstable / flaky (Testorama verdict + every flaky chip): amber —
+   * the warning family, never a broken-red. One token set, every
+   * flaky surface reads from here (ux-overhaul P1-4). */
+  --tor-status-unstable-text: #b45309;
+  --tor-status-unstable-bg-subtle: color-mix(in oklab, #b45309 10%, transparent);
+  --tor-status-unstable-border: color-mix(in oklab, #b45309 32%, transparent);
 
   /* skipped text lightness nudge over AA (web-brand review 4.5): the
    * package's slate #64748b measures 4.46/4.03 on primary/canvas — same
@@ -119,13 +130,20 @@
   --color-nav-item-text-active: var(--tor-spring-500);
   --color-nav-item-icon-active: var(--tor-spring-500);
 
-  /* broken → lightness-lifted salmon, distinct from dark-theme failed */
+  /* broken → lightness-lifted salmon, distinct from dark-theme failed.
+   * Both chart slots rebind (the package's own pair is amber). */
   --color-status-broken-text: #e68a80;
   --color-status-broken-bg: #8f4a44;
   --color-status-broken-bg-subtle: #33211f;
   --color-status-broken-border: #5c332f;
   --color-status-broken-on-bg: #2a1917;
+  --color-status-broken-chart: #8f4a44;
   --color-status-broken-chart-fill: #8f4a44;
+
+  /* unstable / flaky: amber on dark — same warning family, one token set */
+  --tor-status-unstable-text: #f59e0b;
+  --tor-status-unstable-bg-subtle: color-mix(in oklab, #f59e0b 12%, transparent);
+  --tor-status-unstable-border: color-mix(in oklab, #f59e0b 34%, transparent);
 
   /* dark selection stays NEUTRAL (web-brand review 4.2): the spring
    * accent on a failed row read "passed-ish" — selection is a UI state,

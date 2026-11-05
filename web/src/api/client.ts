@@ -54,7 +54,9 @@ export function storeKey(key: string): void {
 
 export interface ApiOptions {
   method?: string
-  params?: Record<string, string | number | undefined>
+  /** repeated query params (e.g. the results order chain `order=start:asc&
+   *  order=seq:asc`) pass an ARRAY value — appended, not set */
+  params?: Record<string, string | number | undefined | (string | number)[]>
   body?: unknown
   signal?: AbortSignal
 }
@@ -66,7 +68,13 @@ async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
   const url = new URL(apiBase() + path, window.location.origin)
   if (opts.params) {
     for (const [k, v] of Object.entries(opts.params)) {
-      if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
+      if (Array.isArray(v)) {
+        for (const item of v) {
+          if (item !== undefined && item !== '') url.searchParams.append(k, String(item))
+        }
+      } else if (v !== undefined && v !== '') {
+        url.searchParams.set(k, String(v))
+      }
     }
   }
   const headers: Record<string, string> = {}

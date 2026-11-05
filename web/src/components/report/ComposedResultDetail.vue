@@ -1910,45 +1910,44 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
  * status tint; message and trace render FLAT on it (Awesome's TrError
  * has no inner boxes), compact paddings, the trace separated by its
  * language header strip and capped near the fold */
+/* THE error block (ux-overhaul P2 restyle): a FULL 1px status border
+ * on the subtle tint — never a side-stripe (impeccable ban; the old
+ * :before 3px bar is gone). The trace inside sits on its own
+ * --color-bg-primary box (TracebackView's tbv-body), so message/trace
+ * read as a tinted panel with a code slab, not a stripe on text. */
 .err {
-  position: relative;
-  border-radius: 8px;
-  padding: 8px 8px 12px 16px; /* measured from the Awesome pane (S5) */
-  overflow: hidden;
+  border-radius: var(--tor-radius-card);
+  padding: 8px 10px 10px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
-.err:before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  width: 3px;
-}
 .err-failed {
   background: var(--color-status-failed-bg-subtle);
-}
-.err-failed:before {
-  background: var(--color-status-failed-chart-fill);
+  border: 1px solid var(--color-status-failed-border);
 }
 .err-broken {
   background: var(--color-status-broken-bg-subtle);
+  border: 1px solid var(--color-status-broken-border);
 }
-.err-broken:before {
-  background: var(--color-status-broken-chart-fill);
+/* the trace slab inside an error block: its own box on the PRIMARY
+ * surface — the tint stays on the panel, the code sits on the page
+ * color (ux-overhaul P2: “trace box on --color-bg-primary”) */
+.err :deep(.tbv-body),
+.body-error :deep(.tbv-body) {
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-control);
 }
-.err :deep(.preact-island pre) {
+.err :deep(.preact-island pre),
+.body-error :deep(.preact-island pre) {
   margin: 0;
   padding: 0;
   max-height: 200px;
   overflow: auto;
   font-family: var(--tor-font-mono);
   font-size: 12px; /* measured: their message/trace is 12px mono */
-  /* ONE background: the tint (user round 7) — the prism pre's own slab
-   * goes transparent so message/trace render flat like Awesome */
   background: transparent;
 }
 .err :deep(pre[class*='language-']),
@@ -2156,37 +2155,24 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 .steps-body {
   min-width: 0;
 }
-/* the synthetic body-error step: Awesome's test-level error item — flat
- * status-tinted block, left accent bar, icon + message head, trace below */
+/* the synthetic body-error step (Awesome's test-level error item):
+ * SAME restyle as the overview .err block — full 1px status border on
+ * the subtle tint, no side-stripe (ux-overhaul P2). */
 .body-error {
-  position: relative;
-  border-radius: 6px;
-  padding: 6px 8px 8px 14px;
-  overflow: hidden;
+  border-radius: var(--tor-radius-control);
+  padding: 6px 8px 8px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
-.body-error:before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  width: 3px;
-}
 .body-error.err-failed {
   background: var(--color-status-failed-bg-subtle);
-}
-.body-error.err-failed:before {
-  background: var(--color-status-failed-chart-fill);
+  border: 1px solid var(--color-status-failed-border);
 }
 .body-error.err-broken {
   background: var(--color-status-broken-bg-subtle);
-}
-.body-error.err-broken:before {
-  background: var(--color-status-broken-chart-fill);
+  border: 1px solid var(--color-status-broken-border);
 }
 .body-error-head {
   display: flex;

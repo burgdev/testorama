@@ -492,6 +492,31 @@ td {
   width: 36px;
   text-align: right;
 }
+/* KvEditors' surfaces inside the preferences table (ux-overhaul P1-2):
+ * the set-button reads the shared ghost-chip class; the VALUE INPUT
+ * gets the same treatment the project-defaults table always had —
+ * before this, unset cells here rendered with raw UA button chrome. */
+:deep(.setbtn) {
+  font-size: 13px;
+}
+:deep(.in) {
+  height: 28px;
+  width: 220px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+:deep(.in.wide) {
+  width: 320px;
+}
+:deep(.in:focus) {
+  border-color: var(--color-focus-ring);
+  outline: none;
+}
 .rawval {
   font-size: 12px;
   color: var(--color-text-secondary);

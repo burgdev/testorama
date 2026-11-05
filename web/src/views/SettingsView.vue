@@ -14,6 +14,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
+import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
 import { useProjectsStore } from '@/stores/projects'
 import { useTheme } from '@/composables/useTheme'
 import TorIcon from '@/components/TorIcon.vue'
@@ -305,6 +306,18 @@ function switchProject(id: string | null) {
             {{ version }}
           </dd>
         </template>
+        <!-- UI build stamp (add-test-strategy layer 4): compare against the
+             server version above — a stale UI stamp means the binary embeds
+             an old dist (stale-serving at a glance) -->
+        <dt>UI build</dt>
+        <dd
+          class="tor-mono"
+          data-testid="about-ui-build"
+        >
+          {{ BUILD_SHA }}<template v-if="BUILD_TS">
+            · built {{ BUILD_TS.replace('T', ' ').replace('Z', ' UTC') }}
+          </template>
+        </dd>
         <dt>API</dt>
         <dd>
           <a

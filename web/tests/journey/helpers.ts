@@ -1,0 +1,72 @@
+/**
+ * Journey helpers (openspec add-test-strategy, layer 1).
+ *
+ * THE assertion of the battery: zero failed fetches on every page. A
+ * page can render from cache/optimistic state while its API calls die
+ * (auth, 500s, wrong paths) — the user sees a lying page. Every journey
+ * therefore walks with a fetch guard attached from page creation and
+ * asserts `clean` at each step that matters.
+ *
+ * Failed = HTTP >= 400 on any fetch the page made (XHR/fetch/document),
+ * EXCEPT the designed probes below. Redirects and long-lived SSE
+ * streams are fine (200 + streaming).
+ */
+import { test as base, expect, type Page } from '@playwright/test'
+
+export type FetchAssert = (where: string) => void
+
+/**
+ * Designed non-2xx answers — the product's own contract, not failures:
+ * - GET /api/v1/auth/sessions → 503 login-unavailable: the login door
+ *   probes whether login is active; on an auth=none server this IS the
+ *   answer (openapi: "login is not active in auth mode none" with
+ *   guidance). The LoginView renders its honest notice off it.
+ */
+const DESIGNED_PROBES: Array<{ method: string; url: RegExp; status: number }> = [
+  { method: 'GET', url: /\/api\/v1\/auth\/sessions$/, status: 503 },
+]
+
+function isDesignedProbe(method: string, url: string, status: number): boolean {
+  return DESIGNED_PROBES.some(
+    (p) => p.method === method && p.url.test(url) && p.status === status,
+  )
+}
+
+/** the journey test: a Playwright test with the fetch guard wired in */
+export const test = base.extend<{ clean: FetchAssert }>({
+  clean: [
+    async ({ page }, use) => {
+      const failures: string[] = []
+      page.on('response', (r) => {
+        if (r.status() >= 400 && !isDesignedProbe(r.request().method(), r.url(), r.status())) {
+          failures.push(`${r.status()} ${r.request().method()} ${r.url()}`)
+        }
+      })
+      await use((where) => {
+        expect(failures, `${where}: zero failed fetches (no >=400 responses)`).toEqual([])
+      })
+    },
+    { auto: true },
+  ],
+})
+
+export { expect }
+
+/** wait for the SPA to be alive: the sidenav renders (app boot done) */
+export async function appReady(page: Page): Promise<void> {
+  await expect(page.locator('nav.sidenav')).toBeVisible()
+}
+
+/**
+ * Open a result in the report tree: expand until the leaf name is
+ * clickable, then click it. Tree rows are [data-testid^="tree-node-"] —
+ * the leaf testid is the node NAME, so behavior-based lookup by text is
+ * the stable contract (names are seeded data; testid attribute values
+ * change with grouping).
+ */
+export async function selectResultByName(page: Page, name: string): Promise<void> {
+  const leaf = page.locator(`[data-testid="tree-node-${name}"]`).first()
+  await expect(leaf).toBeVisible()
+  await leaf.click()
+  await expect(page.getByTestId('composed-result-detail')).toBeVisible()
+}

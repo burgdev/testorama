@@ -80,7 +80,7 @@ const leafEnv = (): { data: TreeResult } => ({
 
 beforeEach(() => {
   apiMock.mockReset()
-  apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined> }) => {
+  apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
     const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
     for (const [k, v] of Object.entries(opts?.params ?? {})) {
       if (v !== undefined) eff.searchParams.set(k, String(v))

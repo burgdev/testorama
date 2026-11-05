@@ -40,9 +40,10 @@
  * changes (the open paths are refetched); the initial-expansion law
  * applies on the first load of a run/grouping only.
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { TreeLevelCap, TreeResult, TreeNode } from '@/api/types'
+import { orderLeavesByStart } from '@/lib/treeOrder'
 import TreeNodeRow from './TreeNodeRow.vue'
 
 const props = defineProps<{
@@ -160,9 +161,14 @@ function pickFixed(value: string) {
 }
 
 function pickCustom() {
-  customLabel.value = customLabel.value || 'severity' // a sane starter key
-  menuOpen.value = false
+  // ONE group-by control (ux-overhaul P1-9): the label editor opens
+  // INLINE in the menu — no second full-width input row under it
+  labelEditing.value = true
+  void nextTick(() => labelInputEl.value?.focus())
 }
+
+const labelEditing = ref(false)
+const labelInputEl = ref<HTMLInputElement | null>( null)
 
 function onMenuKey(e: KeyboardEvent) {
   if (e.key === 'Escape') menuOpen.value = false
@@ -194,12 +200,15 @@ async function fetchLevel(node: string, limit = TREE_PAGE): Promise<TreeResult> 
 }
 
 /** land one level's children + its cap state ('' = the root); every
- *  child records the group it belongs to (select-parent's source). */
+ *  child records the group it belongs to (select-parent's source).
+ *  Leaves arrive in ingest-seq order — orderLeavesByStart re-derives
+ *  EXECUTION order (the sort-bug fix) before they land. */
 function setLevel(node: string, res: TreeResult, limit: number, parentNode?: TreeNode) {
-  if (node === '') root.value = res.children
-  else childrenOf.set(node, res.children)
+  const children = orderLeavesByStart(res.children)
+  if (node === '') root.value = children
+  else childrenOf.set(node, children)
   if (parentNode) {
-    for (const child of res.children) parentOf.set(child.path, parentNode)
+    for (const child of children) parentOf.set(child.path, parentNode)
   }
   capOf.set(node, { loaded: res.children.length, total: res.totalChildren, limit })
 }
@@ -428,6 +437,21 @@ async function toggle(node: TreeNode) {
 
 const rootCap = computed(() => capOf.get(''))
 
+/** a root-level leaf's order number (1-based among the level's RESULT
+ *  children — awesome's groupOrder; non-leaf → undefined). Leaves share
+ *  the level path, so the match rides the unique result id. */
+function leafOrderOf(node: TreeNode, siblings: TreeNode[]): number | undefined {
+  if (node.type !== 'result' || !node.result) return undefined
+  let n = 0
+  for (const c of siblings) {
+    if (c.type === 'result' && c.result) {
+      n += 1
+      if (c.result.id === node.result.id) return n
+    }
+  }
+  return undefined
+}
+
 /** the display-collapsed unknown wrapper: when the root level is exactly
  *  one unknown group, its children render at depth 0 (the wrapper itself
  *  never shows — the parity law: no synthesized "Unknown" node). */
@@ -538,23 +562,28 @@ function select(node: TreeNode) {
               aria-hidden="true"
             >✓</span>
           </button>
+          <!-- ONE group-by control (ux-overhaul P1-9): the label editor
+               opens INLINE in the menu — the old always-visible input
+               row cost the left pane a full-width row before any test -->
+          <div
+            v-if="labelEditing"
+            class="tree-menu-label-editor"
+            @keydown.stop
+          >
+            <input
+              ref="labelInputEl"
+              v-model="customLabel"
+              class="tree-label-input"
+              type="text"
+              placeholder="label key… e.g. severity"
+              title="Group by any label key (e.g. env, severity, owner)"
+              data-testid="tree-custom-label"
+              @keydown.enter.prevent="menuOpen = false"
+              @keydown.esc.prevent="menuOpen = false"
+            >
+          </div>
         </div>
       </div>
-    </div>
-    <!-- the custom label editor (always present — the quick path to any
-         label key; the menu's Custom entry focuses the same input) -->
-    <div
-      v-if="!hideGroupBy"
-      class="tree-label-row"
-    >
-      <input
-        v-model="customLabel"
-        class="tree-label-input"
-        type="text"
-        placeholder="label key…"
-        title="Group by any label key (e.g. env, severity, owner)"
-        data-testid="tree-custom-label"
-      >
     </div>
     <p
       v-if="error"
@@ -583,6 +612,7 @@ function select(node: TreeNode) {
         :cap-of="capOf"
         :expanded="expanded"
         :selected-path="selectedPath"
+        :order="leafOrderOf(n, rootNodes)"
         :selected-result-id="selectedResultId"
         @toggle="toggle"
         @select="select"
@@ -742,15 +772,15 @@ function select(node: TreeNode) {
   color: var(--color-intent-primary-text);
   font-size: 11px;
 }
-/* the custom-label editor row */
-.tree-label-row {
-  flex: none;
-  display: flex;
-  padding: 0 var(--tor-space-2) var(--tor-space-2);
-  border-bottom: 1px solid var(--color-border-subtle);
+/* the custom-label editor: INLINE in the group-by menu (one control,
+ * never a second full-width row) */
+.tree-menu-label-editor {
+  padding: 4px 6px 6px;
+  border-top: 1px solid var(--color-border-subtle);
+  margin-top: 2px;
 }
 .tree-label-input {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   height: 28px;
   border: 1px solid var(--color-border-default);

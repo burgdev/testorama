@@ -646,6 +646,7 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
                 <div
                   v-if="r.message"
                   class="rmsg"
+                  :class="`rmsg-${r.status}`"
                   :title="r.message"
                 >
                   {{ r.message }}
@@ -1069,15 +1070,27 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
 }
+/* the message line follows the ROW's status (ux-overhaul P1-4): a
+ * skip reason is never failed-red — failed/broken read their status
+ * text, skipped reads the slate, anything else stays muted. */
 .rmsg {
   font-family: var(--tor-font-mono);
   font-size: var(--tor-text-xs);
-  color: var(--color-status-failed-text);
+  color: var(--color-text-muted);
   margin-top: 2px;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.rmsg-failed {
+  color: var(--color-status-failed-text);
+}
+.rmsg-broken {
+  color: var(--color-status-broken-text);
+}
+.rmsg-skipped {
+  color: var(--color-status-skipped-text);
 }
 .rdur,
 .rwhen {
@@ -1099,7 +1112,8 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
   vertical-align: middle;
 }
 .row-marker.flaky {
-  color: var(--color-status-broken-text);
+  /* flaky is the amber unstable family — never a broken-red (P1-4) */
+  color: var(--tor-status-unstable-text);
 }
 .row-marker :deep(.preact-island),
 .row-marker :deep(svg) {
