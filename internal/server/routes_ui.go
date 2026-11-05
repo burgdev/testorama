@@ -155,10 +155,15 @@ func (s *Server) serveUIFile(w http.ResponseWriter, r *http.Request, name string
 		h.Set("Cache-Control", "no-cache")
 	}
 	if ct == "text/html; charset=utf-8" {
+		// frame-src carries blob: for the HTML-attachment viewer — the
+		// sandboxed iframe (no allow-same-origin; scripts off unless the
+		// user opts in) renders untrusted HTML via an object URL, which
+		// the sandbox keeps origin-less: blob: in frame-src is safe there
+		// and the violation the user hit (fix-csp-blob-frame).
 		h.Set("Content-Security-Policy",
 			"default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; "+
 				"style-src 'self' 'unsafe-inline'; script-src 'self'; "+
-				"connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; "+
+				"connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'self'; "+
 				"base-uri 'none'; form-action 'self'")
 	}
 	w.WriteHeader(http.StatusOK)

@@ -56,6 +56,12 @@ func TestUIShell(t *testing.T) {
 	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
 		t.Errorf("shell CSP missing default-src: %q", csp)
 	}
+	// fix-csp-blob-frame: HTML attachments render in a sandboxed iframe
+	// via an object URL — frame-src must carry blob: or the frame is
+	// blocked (the user's console violation).
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self' blob:") {
+		t.Errorf("shell CSP missing frame-src blob: %q", csp)
+	}
 
 	// Hashed asset: immutable, correct type, byte-identical body.
 	assetRe := regexp.MustCompile(`(?:src|href)="(/assets/[^"]+)"`)
