@@ -128,11 +128,13 @@ func TestGroupingOptionsKV(t *testing.T) {
 	// non-array — every refusal names the accepted list
 	for _, bad := range []any{
 		"suites",                     // not an array
+		nil,                          // null is not an array (fix-round small)
 		[]string{"suites", "nope"},   // unknown tab
 		[]string{"suites", "suites"}, // duplicate
 		[]any{"suites", 3},           // non-string entry
 		[]string{"suite"},            // singular is not the tab vocabulary
 		[]string{"files"},            // dropped from the dropdown (item 9)
+		[]string{"suites", "behaviors", "packages", "suites"}, // 4 entries: more tabs than exist (the dup also bites)
 	} {
 		aerr := s.SetProjectSettings(ctx, "proj", "alice", map[string]json.RawMessage{
 			"grouping_options": mustJSON(t, bad)})

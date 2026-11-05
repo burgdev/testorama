@@ -1,30 +1,16 @@
-## ADDED Requirements
-
-### Requirement: Grouping tabs come from settings
-
-The grouping tabs offered by the report and run-detail tree surfaces are
-the project's `grouping_options` setting, in order — never a hard-coded
-set. Absent the setting, exactly one tab exists: Suites.
-
-#### Scenario: Settings-driven tab list
-
-- **WHEN** a project sets `grouping_options` to `["behaviors","suites"]`
-- **THEN** the report tree and run-detail tree offer exactly Behaviors
-  and Suites tabs, in that order, and no other grouping tabs render
-
-#### Scenario: Default is Suites only
-
-- **WHEN** the setting is absent
-- **THEN** exactly one grouping tab renders: Suites
-
-#### Scenario: Invalid values refused honestly
-
-- **WHEN** the setting names an unknown grouper or contains duplicates
-- **THEN** the settings write is refused with the accepted-grouper list
-
 ## MODIFIED Requirements
 
 ### Requirement: Grouping tabs come from settings
+The hierarchy dropdown's grouping tabs SHALL come from the project's
+`grouping_options` setting — an ordered subset of
+`suites | behaviors | packages` (Files is no longer part of the
+vocabulary; the custom-label entry SHALL always remain) — rendered
+exactly as configured, in order. The Flat list mode SHALL always be
+offered and pinned first (a display mode, never a setting entry,
+never hide-able). An EMPTY `grouping_options` SHALL be the stored
+hide-all: only Flat (and the custom-label entry) renders. Only an
+ABSENT setting SHALL answer the default — Suites plus the always-on
+Flat.
 
 *(Evolved by add-report-refinements item 9 — the user's law, verbatim:
 "Flat must be selectable; drop Files from the dropdown; the hierarchy
@@ -32,19 +18,9 @@ grouping is CONFIGURED IN SETTINGS (grouping by level):
 flat/package/behaviour/suites are the default set, every entry
 hide-able (and hide-all), only Flat + Suites visible by default; keep
 the custom-label option; REMEMBER the user's last choice (e.g. always
-show Flat after they enabled it).")*
-
-Two distinct concepts govern the hierarchy dropdown:
-
-- **AVAILABLE** (the settings plane): `grouping_options` is an ordered
-  subset of `suites | behaviors | packages` — Files is no longer part
-  of the vocabulary, and the custom-label entry always remains.
-- **VISIBLE** (what renders): the Flat list mode is ALWAYS offered and
-  pinned first (it is a display mode, not a grouping tab — never a
-  setting entry, never hide-able); the grouping tabs render exactly as
-  configured, in order. An EMPTY `grouping_options` is the stored
-  hide-all: only Flat (and the custom-label entry) renders. Only an
-  ABSENT setting answers the default — Suites plus the always-on Flat.
+show Flat after they enabled it)." Available-vs-visible are two
+concepts: the setting governs what EXISTS; Flat and the default
+visibility govern what RENDERS.)*
 
 #### Scenario: Settings-driven tab list
 
@@ -75,30 +51,34 @@ Two distinct concepts govern the hierarchy dropdown:
 - **WHEN** the setting names an unknown grouper or contains duplicates
 - **THEN** the settings write is refused with the accepted-grouper list
 
-### Requirement: Remembered grouping choice
+## ADDED Requirements
 
-The user's last explicit grouping choice (a tab, Flat, or a custom
-label) is remembered DURABLY on the user-pref plane (`grouping_last`) —
-across sessions and devices — and restores as the opening choice. A
-remembered choice the settings no longer offer falls back to the first
-visible grouping; the project's default group_by applies only when no
-remembered choice exists.
+### Requirement: Remembered grouping choice
+The user's last explicit grouping choice SHALL be remembered durably
+per user AND per project (the user-pref plane, `grouping_last`) — a
+tab, Flat, or a custom label — and SHALL restore as the opening
+choice. A remembered choice the settings no longer offer SHALL fall
+back to the first visible grouping; the project's default group_by
+SHALL apply only when no remembered choice exists. The session mirror
+SHALL win over the stored preference when the two disagree (a failed
+preference write must not strand a stale choice).
 
 #### Scenario: Durable remember-last
 
 - **WHEN** a user picks Flat (or any offered grouping) and later opens
   the report in a fresh session
-- **THEN** the report opens with the remembered choice
+- **THEN** the report opens with the remembered choice for that project
 
 #### Scenario: Hidden-remembered fallback
 
 - **WHEN** the remembered tab was hidden from the project's settings
-- **THEN** the report opens with the first visible grouping instead
+- **THEN** the report opens with the first visible grouping (never the
+  project default) for that project
 
-## ADDED Requirement: Unknown levels never render
+### Requirement: Unknown levels never render
 
-Tree building drops parent levels whose label is unknown or absent —
-matching the vendored Allure report's tree builder — instead of
+Tree building SHALL drop parent levels whose label is unknown or absent
+— matching the vendored Allure report's tree builder — instead of
 synthesizing "unknown" nodes.
 
 #### Scenario: Missing intermediate label

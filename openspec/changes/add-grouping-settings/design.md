@@ -27,6 +27,14 @@ flagged the gap); the tree API serves fixed groupers.
 
 ## Decisions
 
+- **LEDGER (fix-round, known + accepted — do not "fix")**:
+  `grouping_options` is shape-validated on EVERY settings plane's write
+  (project, space, user — validateSettingValue is plane-agnostic) while
+  only the PROJECT plane's read (`EffectiveGroupings`) consumes it. A
+  user-pref or space row carrying the key validates but never applies.
+  Accepted: the planes are open KVs with shared shape rules; splitting
+  validation per plane would special-case one key against the registry
+  pattern. Revisit only if a plane needs its own grouping semantics.
 - **Server-driven tab list**: the tree API already knows the groupers;
   it returns the effective list (settings-derived) so web/ never
   hard-codes tabs. Rationale: one source of truth, and virtual projects
@@ -39,6 +47,11 @@ flagged the gap); the tree API serves fixed groupers.
   nodes across every grouping kind.
 - **Default**: `["suites"]` when the key is absent — the user's explicit
   choice (today's multi-tab default disappears behind the setting).
+- **Restore precedence (fix-round item 3)**: session pick (newest by
+  construction — beats a stale durable after a failed pref write) >
+  the durable per-project map (`grouping_last`, one key, project →
+  choice) > the project default. A hidden-remembered choice falls back
+  to the FIRST VISIBLE grouping, never the project default.
 
 ## Risks / Trade-offs
 

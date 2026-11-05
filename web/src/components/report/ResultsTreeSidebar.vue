@@ -174,9 +174,13 @@ const customLabel = ref('')
 const menuOpen = ref(false)
 const root = ref<TreeNode[]>([])
 const childrenOf = reactive(new Map<string, TreeNode[]>())
-/** child path → the group node whose level contains it (the only honest
- *  source of a leaf's parent — see the select-parent emit) */
+/** child path → the group node whose level contains it (groups only —
+ *  leaves live in leafParentOf, keyed by result id; see setLevel) */
 const parentOf = reactive(new Map<string, TreeNode>())
+/** leaf result id → the GROUP node whose level rendered the leaf (the
+ *  only honest source of a leaf's immediate parent — leaf paths are
+ *  shared with the parent group, fix-round item 4) */
+const leafParentOf = reactive(new Map<string, TreeNode>())
 /** cap state per expanded level path ('' = the root level): what the API
  *  returned vs what exists — truncated levels render the indicator. */
 const capOf = reactive(new Map<string, TreeLevelCap>())
@@ -215,13 +219,21 @@ const currentLabel = computed(() => {
   return options.value.find((g) => g.value === groupBy.value)?.label ?? groupBy.value
 })
 
-/** DURABLE REMEMBER-LAST (add-report-refinements item 9): every
- *  explicit pick lands on the user-pref plane (grouping_last) — across
- *  sessions and devices — plus the instant session mirror. Fire and
- *  forget: a failed pref write never blocks the pick. */
+/** DURABLE REMEMBER-LAST (add-report-refinements item 9, fix-round
+ *  item 3b): every explicit pick lands on the user-pref plane as ONE
+ *  per-project MAP under `grouping_last` — a pick in project A never
+ *  overwrites project B's memory — plus the instant session mirror.
+ *  Read-modify-write against the map cached at boot (merged locally on
+ *  write so consecutive picks need no refetch). Fire and forget: a
+ *  failed pref write never blocks the pick (the session mirror then
+ *  outranks the stale durable on the next boot). */
+const groupPrefMap = ref<Record<string, string>>({})
+
 async function rememberPickDurable(value: string) {
+  const next = { ...groupPrefMap.value, [props.project]: value }
+  groupPrefMap.value = next
   try {
-    await api('/api/v1/me/prefs', { method: 'PUT', body: { values: { grouping_last: value } } })
+    await api('/api/v1/me/prefs', { method: 'PUT', body: { values: { grouping_last: next } } })
   } catch {
     /* prefs unavailable (no auth/embed) — the session mirror stands */
   }
@@ -278,15 +290,22 @@ async function fetchLevel(node: string, limit = TREE_PAGE): Promise<TreeResult> 
 }
 
 /** land one level's children + its cap state ('' = the root); every
- *  child records the group it belongs to (select-parent's source).
- *  Leaves arrive in ingest-seq order — orderLeavesByStart re-derives
- *  EXECUTION order (the sort-bug fix) before they land. */
+ *  GROUP child records its parent in the ancestor chain, every LEAF
+ *  records its immediate parent BY RESULT ID (fix-round item 4: a
+ *  leaf's path is its parent GROUP's path — keying parentOf by that
+ *  path overwrote the group's own ancestor entry and stopped the
+ *  ancestor walk at the immediate parent; sibling leaves also shared
+ *  :key=path). Leaves arrive in ingest-seq order — orderLeavesByStart
+ *  re-derives EXECUTION order (the sort-bug fix) before they land. */
 function setLevel(node: string, res: TreeResult, limit: number, parentNode?: TreeNode) {
   const children = orderLeavesByStart(res.children)
   if (node === '') root.value = children
   else childrenOf.set(node, children)
   if (parentNode) {
-    for (const child of children) parentOf.set(child.path, parentNode)
+    for (const child of children) {
+      if (child.type === 'result' && child.result) leafParentOf.set(child.result.id, parentNode)
+      else parentOf.set(child.path, parentNode)
+    }
   }
   capOf.set(node, { loaded: res.children.length, total: res.totalChildren, limit })
 }
@@ -348,6 +367,7 @@ async function load() {
     if (mySeq !== seq) return
     childrenOf.clear()
     parentOf.clear()
+    leafParentOf.clear()
     capOf.clear() // stale per-path caps belong to the old grouper/filter
     setLevel('', res, TREE_PAGE)
     // the run's result total (post-filter): TreeStatusBar's scale
@@ -441,11 +461,14 @@ watch(
 // settings — the tab a report OPENS with) and the user's REMEMBERED
 // choice (the durable user-pref plane — add-report-refinements item 9:
 // "REMEMBER the user's last choice", across sessions and devices) on
-// mount and on project change. Restore precedence: the remembered pick
-// (flat is always valid; a hidden tab falls back to the first visible
-// grouping — "hidden-remembered falls back to first visible") > the
-// project default > the placeholder. A remembered custom label
-// (label.<key>) restores as the custom-label entry.
+// mount and on project change. Restore precedence (fix-round item 3):
+// the SESSION pick (newest by construction — it is written on every
+// pick; a failed preference write must not strand a stale durable
+// choice) > the durable per-project entry > the project default. A
+// remembered choice that is no longer OFFERED (hidden tab) falls back
+// to the FIRST VISIBLE grouping — never the project default. A
+// remembered custom label (label.<key>) restores as the custom-label
+// entry.
 async function fetchGroupings() {
   if (!props.project) return
   const [env, rep, prefs] = await Promise.all([
@@ -466,22 +489,39 @@ async function fetchGroupings() {
     // pinned Flat entry remains); the placeholder stays only on failure
     fetchedGroupings.value = env.data.map((g) => ({ value: g.key, label: g.label }))
   }
+  // the durable pref is a per-project MAP under one key (a pick in
+  // project A must not overwrite project B's memory)
   const prefEntries = Array.isArray(prefs?.data) ? prefs.data : []
-  const remembered = prefEntries.find((e) => e.key === 'grouping_last')?.value
-  const rememberedChoice = typeof remembered === 'string' ? remembered : undefined
+  const rawMap = prefEntries.find((e) => e.key === 'grouping_last')?.value
+  groupPrefMap.value = rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)
+    ? (rawMap as Record<string, string>)
+    : {}
+  const durable = groupPrefMap.value[props.project]
   const applyChoice = (choice: string) => {
     if (choice.startsWith('label.')) {
       customLabel.value = choice.slice('label.'.length)
-      return
+      return true
     }
     const valid = validGroupBy(choice)
-    if (valid && valid !== groupBy.value) groupBy.value = valid
+    if (valid) {
+      if (valid !== groupBy.value) groupBy.value = valid
+      return true
+    }
+    return false
   }
   if (!controlled.value) {
-    const durable = rememberedChoice ?? sessionGroupBy()
-    if (durable && (durable.startsWith('label.') || validGroupBy(durable)) && durable !== effectiveGroupBy.value) {
+    // session first (newest — beats a stale durable), durable fills
+    // cross-device/fresh-browser; a HIDDEN choice → first visible
+    const choice = sessionGroupBy() ?? durable
+    if (choice) {
+      if (applyChoice(choice)) {
+        sessionApplied = true
+        return
+      }
+      // hidden-remembered: the FIRST VISIBLE grouping, never the default
       sessionApplied = true
-      applyChoice(durable)
+      groupBy.value = firstGrouping()
+      customLabel.value = ''
       return
     }
   }
@@ -489,8 +529,8 @@ async function fetchGroupings() {
     const d = validGroupBy(rep?.data?.defaultGroupBy) || validGroupBy(props.defaultGroupBy)
     if (d && d !== groupBy.value && groupBy.value !== 'flat') groupBy.value = d
   }
-  // a remembered/current pick that the settings no longer offer snaps
-  // to the first visible grouping ("hidden-remembered falls back")
+  // a current pick the settings no longer offer snaps to the first
+  // visible grouping (the safety net for placeholder-era picks)
   if (!options.value.some((g) => g.value === groupBy.value) && !customLabel.value) {
     groupBy.value = firstGrouping()
   }
@@ -601,8 +641,11 @@ function select(node: TreeNode) {
   selectedResultId.value = node.type === 'result' ? node.result?.id : undefined
   selectedPath.value = node.type === 'group' ? node.path : ''
   if (node.type === 'result') {
+    // the FULL ancestor chain (fix-round item 4): start at the leaf's
+    // immediate parent (by result id), then walk parentOf by group path
+    // — the old path-keyed entry stopped the walk at the first parent
     const chain = new Set<string>()
-    let cur: TreeNode | undefined = parentOf.get(node.path)
+    let cur: TreeNode | undefined = node.result ? leafParentOf.get(node.result.id) : undefined
     let guard = 0
     while (cur && cur.path && guard++ < 24) {
       chain.add(cur.path)
@@ -612,12 +655,13 @@ function select(node: TreeNode) {
   } else {
     selectedAncestors.value = new Set()
   }
-  // a result leaf also announces its enclosing group (select-parent): the
-  // API gives leaves their parent's path verbatim, so only this map knows
-  // the true context; root-level leaves fall back to the synthetic root
+  // a result leaf also announces its enclosing group (select-parent):
+  // only leafParentOf knows the true context (leaf paths are shared
+  // with the parent group); root-level leaves fall back to the
+  // synthetic root
   if (node.type === 'result') {
     const parent =
-      parentOf.get(node.path) ??
+      (node.result ? leafParentOf.get(node.result.id) : undefined) ??
       ({
         type: 'group',
         key: '',
@@ -749,7 +793,7 @@ function select(node: TreeNode) {
       >
         <TreeNodeRow
           v-for="n in rootNodes"
-          :key="n.path"
+          :key="n.type === 'result' && n.result ? `r:${n.result.id}` : n.path"
           :node="n"
           :depth="0"
           :children-of="childrenOf"

@@ -150,10 +150,11 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     // flat is a MODE, not a grouper: the tree is never fetched with it
     const treeCallsAfter = apiMock.mock.calls.filter(([u]) => String(u).includes('/results/tree')).length
     expect(treeCallsAfter).toBe(treeCallsBefore)
-    // the durable remember-last landed on the user-pref plane
+    // the durable remember-last landed on the user-pref plane as ONE
+    // PER-PROJECT MAP (a pick in project A never overwrites project B)
     expect(apiMock).toHaveBeenCalledWith(
       '/api/v1/me/prefs',
-      expect.objectContaining({ method: 'PUT', body: { values: { grouping_last: 'flat' } } }),
+      expect.objectContaining({ method: 'PUT', body: { values: { grouping_last: { demo: 'flat' } } } }),
     )
     w.unmount()
   })
@@ -165,7 +166,7 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
         { key: 'suite', label: 'Suites' },
         { key: 'behaviors', label: 'Behaviors' },
       ] },
-      prefs: { data: [{ key: 'grouping_last', value: 'behaviors' }] },
+      prefs: { data: [{ key: 'grouping_last', value: { other: 'flat', demo: 'behaviors' } }] },
     })
     const w = mountSidebar()
     await flushPromises()
@@ -176,12 +177,52 @@ describe('the sidebar tabs come from the tree API (one source)', () => {
     w.unmount()
   })
 
-  it('a HIDDEN remembered tab falls back to the first visible grouping', async () => {
+  it('the SESSION pick beats a stale durable pref (a failed PUT must not strand the old choice)', async () => {
     sessionStorage.clear()
-    // remembered behaviors, but the settings offer only suites
+    const TWO_TABS = {
+      groupings: { data: [
+        { key: 'suite', label: 'Suites' },
+        { key: 'behaviors', label: 'Behaviors' },
+      ] },
+    }
+    stubApi(TWO_TABS)
+    const first = mountSidebar()
+    await flushPromises()
+    await first.findAll('[data-testid="tree-group-by"]')[0]!.trigger('click')
+    await flushPromises()
+    await first.find('[data-testid="tree-group-behaviors"]').trigger('click')
+    await flushPromises()
+    first.unmount()
+    // the durable map still holds the stale value (the PUT "failed" —
+    // this stub never persisted it); the session mirror is newer
     stubApi({
-      groupings: { data: [{ key: 'suite', label: 'Suites' }] },
-      prefs: { data: [{ key: 'grouping_last', value: 'behaviors' }] },
+      groupings: { data: [
+        { key: 'suite', label: 'Suites' },
+        { key: 'behaviors', label: 'Behaviors' },
+      ] },
+      prefs: { data: [{ key: 'grouping_last', value: { demo: 'suite' } }] },
+    })
+    const second = mountSidebar()
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith(
+      expect.stringContaining('/results/tree'),
+      expect.objectContaining({ params: expect.objectContaining({ group_by: 'behaviors' }) }),
+    )
+    second.unmount()
+  })
+
+  it('a HIDDEN remembered tab falls back to the FIRST VISIBLE grouping — not the project default (default ≠ first tab)', async () => {
+    sessionStorage.clear()
+    // remembered packages (hidden — not offered); first visible = suite;
+    // the project default is behaviors: the fix-round law says FIRST
+    // VISIBLE wins, never the default
+    stubApi({
+      groupings: { data: [
+        { key: 'suite', label: 'Suites' },
+        { key: 'behaviors', label: 'Behaviors' },
+      ] },
+      reportSettings: { data: { defaultGroupBy: 'behaviors' } },
+      prefs: { data: [{ key: 'grouping_last', value: { demo: 'packages' } }] },
     })
     const w = mountSidebar()
     await flushPromises()

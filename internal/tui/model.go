@@ -44,6 +44,8 @@ const (
 	viewCases
 	viewCaseDetail
 	viewSettings
+	viewAttachment
+	viewDashboards
 )
 
 func (v viewKind) title() string {
@@ -64,6 +66,10 @@ func (v viewKind) title() string {
 		return "testcase"
 	case viewSettings:
 		return "settings"
+	case viewAttachment:
+		return "attachment"
+	case viewDashboards:
+		return "dashboards"
 	default:
 		return "testrun"
 	}
@@ -210,6 +216,35 @@ type settingsState struct {
 	pickerCur  int
 }
 
+// dashState is the read-only dashboards screen (4.4): the board list,
+// the selected board's widgets (KPI tiles + text-friendly charts);
+// the builder stays web-only.
+type dashState struct {
+	boards  []DashBoard
+	cursor  int
+	loaded  bool
+	err     string
+	// the open board's rendered widget data
+	openID   string
+	widgets  []WidgetDataResult
+	dataErr  string
+}
+
+// attViewerState is the inline attachment viewer (4.1): the downloaded
+// bytes highlighted by kind, scrolled in place; [e] edits via $EDITOR
+// (the tus round-trip saves as a NEW attachment — the original never
+// mutates); every pane carries the attachment's direct web link.
+type attViewerState struct {
+	runID  string
+	att    attMeta
+	kind   hlKind
+	lines  []string // highlighted, ready to window
+	raw    []byte
+	scroll int
+	err    error
+	editPath string // the temp file under $EDITOR ("" = none)
+}
+
 // settingsSections is the section list (the web settings IA's topics).
 var settingsSections = []string{
 	"Project · General",
@@ -291,6 +326,8 @@ type Model struct {
 	hist   *caseDetailState
 	picker *pickerState
 	set    *settingsState
+	att    *attViewerState
+	dash   *dashState
 	help   bool
 
 	// grouping defaults (2.4): fetched lazily with the first run detail
@@ -512,6 +549,32 @@ type resultsMoreMsg struct {
 	rows  []ResultRow
 	total int64
 	err   error
+}
+
+// attViewMsg is the viewer's downloaded bytes (4.1).
+type attViewMsg struct {
+	runID string
+	attID string
+	raw   []byte
+	err   error
+}
+
+// attUploadedMsg is the EDIT round-trip's tus result (4.1).
+type attUploadedMsg struct {
+	err error
+}
+
+// dashListMsg is the dashboards board list (4.4).
+type dashListMsg struct {
+	boards []DashBoard
+	err    error
+}
+
+// dashDataMsg is one board's batched widget data (4.4).
+type dashDataMsg struct {
+	boardID string
+	widgets []WidgetDataResult
+	err     error
 }
 
 type sseClosedMsg struct{}

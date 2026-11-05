@@ -87,13 +87,31 @@ type treeLevel struct {
 // `.filter((layer) => layer.length > 0)` — a level whose label is
 // ABSENT is dropped from the result's chain entirely; `createTree`
 // then nests the leaf under `parentGroups`, i.e. its NEAREST KNOWN
-// ANCESTOR (a present-but-empty label value maps to "__unknown"
-// upstream; our label rows always carry values, so absent == empty
-// here). No "Unknown <level>" node is ever synthesized. We implement
+// ANCESTOR. No "Unknown <level>" node is ever synthesized. We implement
 // the same semantics as the per-row EFFECTIVE PATH: the grouper's
 // level values with empty entries removed — `groupTree` partitions on
 // those paths, so a result missing intermediate labels attaches to its
 // nearest known ancestor (or the root) and never creates unknown nodes.
+//
+// Two DELIBERATE divergences from upstream (fix-round small, stated
+// rather than aligned):
+//
+//  1. PRESENT-BUT-EMPTY label values. Upstream `byLabels` maps a
+//     present label with an undefined value to the literal group
+//     "__unknown"; we DROP empty values like absent ones. Reason: our
+//     label rows are (label, value) pairs with NOT NULL values — an
+//     empty string is indistinguishable from "no meaningful level"
+//     here, and the user's law is "do not show levels which are
+//     unknown": an empty-named group IS an unknown level.
+//
+//  2. MULTI-VALUED labels. Upstream maps a level to EVERY value of
+//     that label (flatMap) and attaches the result under EACH value's
+//     group; we take the FIRST (lowest) value only. Reason: one
+//     result, one count — our counters stay additive (a result under
+//     two sibling groups would double every aggregate in the tree,
+//     the metrics seam, and the totals the gates evaluate); the
+//     metrics group_by join uses the same first-value rule, so the
+//     two surfaces agree.
 
 // resolveTreeGrouper maps group_by to its levels.
 func resolveTreeGrouper(groupBy string) ([]treeLevel, *ingest.APIError) {

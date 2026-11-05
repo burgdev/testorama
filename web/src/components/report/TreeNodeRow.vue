@@ -113,6 +113,16 @@ const statistic = computed(() => {
   return st
 })
 
+/** the upstream status bar's props, HOISTED (fix-round small): a new
+ *  object literal per render made every selection repaint re-render
+ *  every group's island — a stable computed reference keeps Preact's
+ *  diff cheap */
+const statusBarProps = computed(() =>
+  statistic.value
+    ? { statistic: statistic.value, statusFilter: 'total', reportStatistic: { total: props.runTotal ?? statistic.value.total } }
+    : undefined,
+)
+
 /** duration on leaves: right-aligned, dim — 0 renders as "0s"
  *  (awesome's own formatter: sub-half-second reads 0s, never blank —
  *  ux-overhaul P1-9: instant tests still show a duration) */
@@ -234,10 +244,10 @@ function leafOrder(child: TreeNode): number | undefined {
          'total' shows every defined status segment; reportStatistic
          scales the bar against the run (upstream defaults). -->
     <PreactIsland
-      v-if="isBranch && statistic"
+      v-if="isBranch && statusBarProps"
       class="statusbar"
       :comp="TreeStatusBar"
-      :island-props="{ statistic, statusFilter: 'total', reportStatistic: { total: props.runTotal ?? statistic.total } }"
+      :island-props="statusBarProps"
     />
 
     <!-- duration: leaves only, right-aligned, dim -->
@@ -255,7 +265,7 @@ function leafOrder(child: TreeNode): number | undefined {
   >
     <TreeNodeRow
       v-for="child in children"
-      :key="child.path"
+      :key="child.type === 'result' && child.result ? `r:${child.result.id}` : child.path"
       :node="child"
       :depth="props.depth + 1"
       :children-of="props.childrenOf"
