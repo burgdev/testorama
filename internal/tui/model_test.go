@@ -8,6 +8,7 @@ package tui
 // project picker — all through Update with synthetic messages.
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -188,6 +189,132 @@ func TestModelDetailNavigation(t *testing.T) {
 }
 
 func viewList() viewKind { return viewRuns }
+
+// TestOpenDetailDefaultsToAllResults — the P0 visibility default: a
+// GREEN run must open showing its passes (filter[0] used to be 'fails',
+// so an all-pass run opened as an empty pane).
+func TestOpenDetailDefaultsToAllResults(t *testing.T) {
+	m := loadedModel(t)
+	m = update(m, key("enter"))
+	if m.detail == nil || m.detail.filter != 0 || resultFilters[m.detail.filter].label != "all" {
+		t.Fatalf("openDetail must default to the all filter: %+v", m.detail)
+	}
+	green := RunDetail{}
+	green.ID = "l1"
+	green.Verdict = "passed"
+	m = update(m, detailMsg{id: "l1", run: green, total: 2, results: []ResultRow{
+		{ID: "r1", FullName: "ok.One", Status: "passed"},
+		{ID: "r2", FullName: "ok.Two", Status: "passed"},
+	}})
+	if got := len(m.filteredResults()); got != 2 {
+		t.Fatalf("a green run must show its results unfiltered, got %d", got)
+	}
+	v := m.View()
+	for _, want := range []string{"ok.One", "ok.Two"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("green run detail missing %q (the silent-empty default?)", want)
+		}
+	}
+	// the failure drill-down is now key [2], all stays on [1]
+	m = update(m, key("2"))
+	if m.detail.filter != 1 || resultFilters[m.detail.filter].label != "fails" {
+		t.Fatalf("key 2 must be the fails filter: %+v", m.detail)
+	}
+	if got := len(m.filteredResults()); got != 0 {
+		t.Fatalf("fails filter on a green run: %d rows", got)
+	}
+	m = update(m, key("1"))
+	if m.detail.filter != 0 || len(m.filteredResults()) != 2 {
+		t.Fatalf("key 1 must restore all: filter=%d", m.detail.filter)
+	}
+}
+
+// TestDetailFetchErrorShowsInPane — a failed run/results fetch renders
+// IN THE PANE with the r-retry binding, never as a silent empty run.
+func TestDetailFetchErrorShowsInPane(t *testing.T) {
+	m := loadedModel(t)
+	m = update(m, key("enter"))
+
+	// the run fetch itself failed
+	m = update(m, detailMsg{id: "l1", err: errors.New("Get \"/api/v1/…\": connection refused")})
+	if m.detail.err == "" {
+		t.Fatal("run fetch error must land in the detail state")
+	}
+	if v := m.View(); !strings.Contains(v, "connection refused") || !strings.Contains(v, "r retry") {
+		t.Errorf("error pane must show the error + retry hint:\n%s", v)
+	}
+	// a stale fetch (popped back mid-flight) must not resurrect the pane
+	// (Update mutates in place — the stale drive needs its own model)
+	stale := loadedModel(t)
+	stale = update(stale, key("enter"))
+	stale = update(stale, key("esc"))
+	stale = update(stale, detailMsg{id: "l1", err: errors.New("late failure")})
+	if stale.detail != nil {
+		t.Fatal("stale detailMsg resurrected the detail pane")
+	}
+
+	// r refetches (clears the stale error while loading)
+	_, cmd := m.Update(key("r"))
+	if cmd == nil || m.detail.err != "" {
+		t.Fatal("r must issue the refetch and drop the stale error")
+	}
+
+	// the results fetch failed but the run header still renders
+	green := RunDetail{}
+	green.ID = "l1"
+	green.Title = "nightly"
+	green.Verdict = "passed"
+	m = update(m, detailMsg{id: "l1", run: green, resultsErr: errors.New("results 500")})
+	if m.detail.err == "" || len(m.detail.results) != 0 {
+		t.Fatalf("results error must be visible with nil results: %+v", m.detail)
+	}
+	v := m.View()
+	for _, want := range []string{"nightly", "results 500", "r retry"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("partial-failure pane missing %q", want)
+		}
+	}
+
+	// a clean fetch clears the error
+	m = update(m, detailMsg{id: "l1", run: green, total: 1,
+		results: []ResultRow{{ID: "r1", FullName: "ok.One", Status: "passed"}}})
+	if m.detail.err != "" || len(m.detail.results) != 1 {
+		t.Fatalf("clean fetch must clear the error: %+v", m.detail)
+	}
+	if v := m.View(); strings.Contains(v, "results 500") {
+		t.Error("stale error must not render after a clean fetch")
+	}
+}
+
+// TestResultDetailRetryBinding — the result pane's error footer
+// advertises "r retry"; the binding must exist, refetch, and a
+// successful retry must clear the error.
+func TestResultDetailRetryBinding(t *testing.T) {
+	m := loadedModel(t)
+	m = update(m, key("enter"))
+	m = update(m, detailMsg{id: "l1", run: RunDetail{RunRow: RunRow{ID: "l1", Title: "nightly"}},
+		results: []ResultRow{{ID: "r1", FullName: "acme.Login", Status: "failed"}}})
+	m = update(m, key("enter"))
+	m = update(m, resultDetailMsg{runID: "l1", rowID: "r1", err: errors.New("404 unknown report style data")})
+	if m.result.err == nil {
+		t.Fatal("result fetch error must land in the state")
+	}
+	if v := m.View(); !strings.Contains(v, "r retry") {
+		t.Errorf("the error pane must advertise the retry binding:\n%s", v)
+	}
+	// r clears the error and issues the refetch
+	_, cmd := m.Update(key("r"))
+	if cmd == nil || m.result.err != nil {
+		t.Fatal("r on the result error pane must refetch and drop the error")
+	}
+	// the retry lands → the pane renders the doc, error gone
+	doc := resultDetailDoc{ID: "r1", Status: "failed"}
+	doc.Steps = []stepNode{{Name: "submit", Status: "failed"}}
+	m = update(m, resultDetailMsg{runID: "l1", rowID: "r1", doc: doc})
+	if m.result.err != nil || !m.result.loaded || !strings.Contains(m.View(), "TEST BODY") {
+		t.Fatalf("successful retry must clear the error and render: %+v", m.result)
+	}
+}
 
 func TestModelResultDetailToggleAndAttachment(t *testing.T) {
 	m := loadedModel(t)

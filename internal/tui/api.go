@@ -111,14 +111,25 @@ func (f *fetcher) caseHistory(ctx context.Context, caseID string) ([]HistoryRow,
 	return doc.Data, doc.Page.Total, nil
 }
 
+// reportDataPrefix is the report mount's data namespace under the
+// awesome style: synthesized per-result documents + attachment bytes
+// live below a STYLE segment since 5c5fe63 (/report/{style}/data/…),
+// and a bare /report/data/… path now reads 'data' as an unknown style
+// name → 404 on every fetch. Both TUI fetches share this ONE constant
+// so a future style move is a one-line fix; 'awesome' is the
+// Allure-native contract the steps tree already parses (testorama
+// serves the same data files, but awesome is the stable vendored
+// surface — an artifact takeover never hides it).
+const reportDataPrefix = "/report/awesome/data/"
+
 // resultDetailPath is the report mount's synthesized per-result data
 // file path — the same document the embedded viewer renders (steps
 // tree, stage groups, parameters, error block, history strip). Not
 // under /api/v1, but the mount's viewerGuard accepts the same bearer
 // key; the path stays RELATIVE so the shared client prefixes the base.
 func resultDetailPath(runID, resultID string) string {
-	return "/testruns/" + url.PathEscape(runID) +
-		"/report/data/test-results/" + url.PathEscape(resultID) + ".json"
+	return "/testruns/" + url.PathEscape(runID) + reportDataPrefix +
+		"test-results/" + url.PathEscape(resultID) + ".json"
 }
 
 // resultDetail fetches the synthesized per-result document.
@@ -130,10 +141,11 @@ func (f *fetcher) resultDetail(ctx context.Context, runID, resultID string) (res
 	return doc, nil
 }
 
-// attachmentPath is the mount's attachment stream path for one blob hash.
+// attachmentPath is the mount's attachment stream path for one blob hash
+// (same style-namespaced data tree as the per-result document).
 func attachmentPath(runID, hash string) string {
-	return "/testruns/" + url.PathEscape(runID) +
-		"/report/data/attachments/" + url.PathEscape(hash)
+	return "/testruns/" + url.PathEscape(runID) + reportDataPrefix +
+		"attachments/" + url.PathEscape(hash)
 }
 
 // downloadAttachment fetches one attachment's bytes.

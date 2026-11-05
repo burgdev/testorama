@@ -381,6 +381,14 @@ func (m *Model) legendLine(c Counts) string {
 // name as the title.
 func (m *Model) detailPane() string {
 	d := m.detail
+	if d.err != "" && d.run.ID == "" {
+		// the run fetch itself failed — the whole pane is the error
+		// (with the retry binding), never a stuck "loading…" line
+		return m.boxed("testrun · "+d.id, "", []string{
+			m.theme.errStyle.Render(truncateRunes(d.err, m.boxInteriorW())),
+			m.theme.dim.Render("r retry · esc back"),
+		})
+	}
 	r := d.run
 	if r.ID == "" { // still fetching
 		return m.boxed("testrun", "", []string{m.theme.dim.Render("loading testrun " + d.id + "…")})
@@ -411,7 +419,12 @@ func (m *Model) detailPane() string {
 	lines = append(lines, m.theme.subtle.Render(fmt.Sprintf(
 		"results — %d in this testrun · filter %s (%d shown) — ↵ steps",
 		d.total, resultFilters[d.filter].label, len(m.filteredResults()))))
-	if len(d.results) == 0 {
+	if d.err != "" {
+		// the results fetch failed — show it where the table would be
+		// (with the retry binding), never as "no results loaded"
+		lines = append(lines, m.theme.errStyle.Render(truncateRunes(d.err, m.boxInteriorW())))
+		lines = append(lines, m.theme.dim.Render("r retry"))
+	} else if len(d.results) == 0 {
 		lines = append(lines, m.theme.dim.Render("no results loaded (or none match the filter)"))
 	} else {
 		// the table header sits at this interior index → screen line

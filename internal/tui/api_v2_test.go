@@ -32,7 +32,7 @@ func v2Server(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/api/v1/projects/acme/testruns/l7f3/results", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"data":[{"id":"r9a","status":"failed","duration":1},{"id":"r9b","status":"passed","duration":2}],"page":{"total":2}}`)
 	})
-	mux.HandleFunc("/testruns/l7f3/report/data/test-results/r9a.json", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/testruns/l7f3/report/awesome/data/test-results/r9a.json", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"id":"r9a","name":"Login","fullName":"acme.Login","status":"failed","start":1,"stop":2,"duration":1200,"flaky":false,
 		"parameters":[{"name":"browser","value":"chrome"}],
 		"steps":[{"name":"submit","status":"failed","steps":[],"parameters":[],"link":null}],
@@ -43,7 +43,7 @@ func v2Server(t *testing.T) *httptest.Server {
 		"retries":[],"labels":[{"name":"suite","value":"acme"}],
 		"testCase":{"id":"c1","name":"Login","fullName":"acme.Login"}}`)
 	})
-	mux.HandleFunc("/testruns/l7f3/report/data/attachments/h1", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/testruns/l7f3/report/awesome/data/attachments/h1", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("attachment bytes"))
 	})
 	return httptest.NewServer(mux)
@@ -144,10 +144,13 @@ func TestFetcherResultDetailAndAttachment(t *testing.T) {
 }
 
 func TestResultDetailPaths(t *testing.T) {
-	if got := resultDetailPath("run id", "res id"); got != "/testruns/run%20id/report/data/test-results/res%20id.json" {
+	// the style-namespaced data tree (5c5fe63): a bare /report/data/…
+	// path reads 'data' as an unknown style and 404s — pin the awesome
+	// prefix so a route move breaks here, not in a terminal session
+	if got := resultDetailPath("run id", "res id"); got != "/testruns/run%20id/report/awesome/data/test-results/res%20id.json" {
 		t.Fatalf("detail path: %q", got)
 	}
-	if got := attachmentPath("r", "h#"); got != "/testruns/r/report/data/attachments/h%23" {
+	if got := attachmentPath("r", "h#"); got != "/testruns/r/report/awesome/data/attachments/h%23" {
 		t.Fatalf("attachment path: %q", got)
 	}
 }

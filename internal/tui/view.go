@@ -52,17 +52,27 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case detailMsg:
 		m.loading = false
-		if msg.err != nil {
-			m.loadErr = msg.err.Error()
-			return m, nil
-		}
-		m.loadErr = ""
 		if m.detail == nil || m.detail.id != msg.id {
 			return m, nil // user popped back mid-fetch; drop it
 		}
-		m.detail.run = msg.run
-		m.detail.results = msg.results
-		m.detail.total = msg.total
+		switch {
+		case msg.err != nil:
+			// the run fetch failed — the error renders IN THE PANE
+			// (with r retry), never as a silent loading/empty pane
+			m.detail.err = msg.err.Error()
+		case msg.resultsErr != nil:
+			// the run header still renders; the results failure shows
+			// where the table would be
+			m.detail.err = msg.resultsErr.Error()
+			m.detail.run = msg.run
+			m.detail.results = nil
+			m.detail.total = 0
+		default:
+			m.detail.err = ""
+			m.detail.run = msg.run
+			m.detail.results = msg.results
+			m.detail.total = msg.total
+		}
 		m.rebuildDetailTable()
 		return m, nil
 
@@ -75,6 +85,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.result.err = msg.err
 			return m, nil
 		}
+		m.result.err = nil
 		m.result.doc = msg.doc
 		m.result.tree = newStepTree(&msg.doc)
 		m.result.loaded = true
@@ -486,6 +497,7 @@ func (m *Model) handleDetailKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 	case "r":
 		if m.detail != nil {
 			id := m.detail.id
+			m.detail.err = "" // drop the stale error while refetching
 			m.loading = true
 			return m, m.fetchDetailCmd(id)
 		}
@@ -532,6 +544,14 @@ func (m *Model) handleDetailKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 func (m *Model) handleResultKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 	r := m.result
 	switch s {
+	case "r":
+		// the error pane advertises "r retry" — the binding must exist
+		if r != nil {
+			r.err = nil // drop the stale error while refetching
+			m.loading = true
+			return m, m.fetchResultDetailCmd(r.runID, r.row)
+		}
+		return m, nil
 	case "esc", "q":
 		// q backs out of deeper views (it quits at the runs list)
 		return m, m.back()

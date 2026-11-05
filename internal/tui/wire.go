@@ -189,8 +189,8 @@ type historyListDoc struct {
 }
 
 // --- result detail (the report mount's synthesized per-result data
-// file — GET /testruns/{run}/report/data/test-results/{result}.json; the
-// same document the embedded viewer renders, fetched by the TUI with its
+// file — GET /testruns/{run}/report/awesome/data/test-results/{result}.json;
+// the same document the embedded viewer renders, fetched by the TUI with its
 // bearer key via the mount's viewerGuard) -------------------------------
 
 type paramPair struct {

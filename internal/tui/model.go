@@ -98,11 +98,12 @@ var quickFilters = []quickFilter{
 }
 
 // resultFilters are the run detail's quick filters over the loaded
-// results page (default: the failure set — the drill-down slice 1
-// shipped, now one keypress away from everything).
+// results page (default: ALL — a green run must open showing its
+// passes, not an empty pane; the failure drill-down is one keypress
+// away on [2]).
 var resultFilters = []quickFilterResult{
-	{"1", "fails", func(r ResultRow) bool { return r.Status == "failed" || r.Status == "broken" }},
-	{"2", "all", func(ResultRow) bool { return true }},
+	{"1", "all", func(ResultRow) bool { return true }},
+	{"2", "fails", func(r ResultRow) bool { return r.Status == "failed" || r.Status == "broken" }},
 	{"3", "failed", func(r ResultRow) bool { return r.Status == "failed" }},
 	{"4", "broken", func(r ResultRow) bool { return r.Status == "broken" }},
 	{"5", "skipped", func(r ResultRow) bool { return r.Status == "skipped" }},
@@ -115,12 +116,15 @@ type quickFilterResult struct {
 }
 
 // runDetailState is the run drill-down: header facts + the results table
-// (quick-filtered client-side; every row opens the result detail).
+// (quick-filtered client-side; every row opens the result detail). err
+// is the LAST fetch failure rendered IN THE PANE (run or results fetch)
+// — a failed load must never look like an empty run.
 type runDetailState struct {
 	id      string
 	run     RunDetail
 	results []ResultRow // the loaded page (all statuses)
 	total   int64       // server-side total of ALL results
+	err     string      // last fetch error ("" = clean)
 	table   *ttable
 	filter  int // index into resultFilters
 	sort    columnSort
@@ -346,11 +350,12 @@ type runsMsg struct {
 }
 
 type detailMsg struct {
-	id      string
-	run     RunDetail
-	results []ResultRow
-	total   int64
-	err     error
+	id         string
+	run        RunDetail
+	results    []ResultRow
+	total      int64
+	err        error // the run detail fetch failed
+	resultsErr error // the results page fetch failed (run still renders)
 }
 
 type resultDetailMsg struct {
@@ -445,7 +450,10 @@ func (m *Model) fetchRunsCmd() tea.Cmd {
 	}
 }
 
-// fetchDetailCmd fetches one run's detail + full results page.
+// fetchDetailCmd fetches one run's detail + full results page. A failed
+// results fetch is NEVER dropped silently (the old nil,0 swallow made a
+// fetch error indistinguishable from an empty run) — it rides its own
+// field so the pane can show it with a retry.
 func (m *Model) fetchDetailCmd(id string) tea.Cmd {
 	f := m.fetch
 	return func() tea.Msg {
@@ -457,7 +465,7 @@ func (m *Model) fetchDetailCmd(id string) tea.Cmd {
 		}
 		results, total, ferr := f.listResults(ctx, id, "", 500)
 		if ferr != nil {
-			results, total = nil, 0
+			return detailMsg{id: id, run: run, resultsErr: ferr}
 		}
 		return detailMsg{id: id, run: run, results: results, total: total}
 	}
