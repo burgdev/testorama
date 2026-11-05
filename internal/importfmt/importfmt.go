@@ -68,6 +68,13 @@ type Options struct {
 	// MaxTotalBytes caps the sum of emitted file bytes (default 8 GiB).
 	// Overflows fail with ErrTooManyBytes.
 	MaxTotalBytes int64
+	// Concurrency is the walk-fetch worker pool width (openspec
+	// add-import-parallel): fetched files ride a bounded reorder window
+	// and are emitted strictly in walk order. 0 = the default (6),
+	// overridable through TESTORAMA_IMPORT_CONCURRENCY (bounds 1-16;
+	// the server lane validates the env at boot — internal/config). 1
+	// restores the serial fetch path exactly.
+	Concurrency int
 }
 
 // Probe records one classification attempt (the "what was tried" of the

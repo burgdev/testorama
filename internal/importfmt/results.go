@@ -68,6 +68,15 @@ func (AllureResultsFormat) StreamImport(ctx context.Context, loc *Location, opts
 // gate; everything else ignored (counted). The gate is never fatal;
 // the output caps (Options.MaxFiles / MaxTotalBytes) fail with typed
 // errors mid-stream through the emitter's budget.
+//
+// Fetches ride the ordered pool (openspec add-import-parallel): up to
+// Options.Concurrency files fetch in parallel, but classification,
+// journal skips and the Ignored counter stay on the producer's
+// goroutine and every em.Add lands on the sink in WALK ORDER — the
+// journal/resume keys and batch composition see the exact sequence a
+// serial import produced. Every worker fetch passes through the same
+// ReadFile/ReadFileGated boundary (request timeout, path checks,
+// netguard client).
 func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emitter) (*Output, error) {
 	opts = opts.withDefaults()
 	rep := em.Report()
@@ -75,6 +84,39 @@ func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emi
 	resumed := 0 // journal-skipped result files: the location DID yield
 	// results — a full resume must not refuse as empty (the re-published
 	// source with only new attachments left is the canonical case).
+	const (
+		tagResult = iota
+		tagContext
+		tagPerf
+		tagAttachment
+	)
+	pool := newOrderedPool(ctx, loc, opts, func(fi FileInfo, tag int, res fetchResult) error {
+		if res.err != nil {
+			return res.err
+		}
+		base := path.Base(fi.Path)
+		if tag == tagAttachment {
+			if res.over {
+				rep.addSkip(base, res.size, opts.MaxAttachmentBytes)
+				return nil // skip + record, never fatal
+			}
+			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: res.data}); aerr != nil {
+				return aerr
+			}
+			rep.Attachments++
+			return nil
+		}
+		if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: res.data}); aerr != nil {
+			return aerr
+		}
+		switch tag {
+		case tagResult:
+			rep.Results++
+		case tagPerf:
+			rep.Perf++
+		}
+		return nil
+	})
 	err := loc.Walk(ctx, "", func(fi FileInfo) error {
 		base := path.Base(fi.Path)
 		switch {
@@ -83,25 +125,12 @@ func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emi
 				resumed++
 				return nil // resumed: this file's batch already landed
 			}
-			data, err := loc.ReadFile(ctx, fi.Path, opts.MaxFileBytes)
-			if err != nil {
-				return err
-			}
-			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: data}); aerr != nil {
-				return aerr
-			}
-			rep.Results++
+			return pool.visit(fi, tagResult, pool.claimSize(fi.Size), loc.fetchFull(fi.Path))
 		case ingest.IsAllure2Context(base):
 			if em.Skip(fi.Path) {
 				return nil
 			}
-			data, err := loc.ReadFile(ctx, fi.Path, opts.MaxFileBytes)
-			if err != nil {
-				return err
-			}
-			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: data}); aerr != nil {
-				return aerr
-			}
+			return pool.visit(fi, tagContext, pool.claimSize(fi.Size), loc.fetchFull(fi.Path))
 		case metrics.IsPerfFileName(base):
 			// Allure 3 performance-metric files (add-perf-metrics): run-level
 			// measurements, emitted VERBATIM (name + bytes) so they land in
@@ -112,37 +141,23 @@ func allureResultsWalk(ctx context.Context, loc *Location, opts Options, em *Emi
 			if em.Skip(fi.Path) {
 				return nil
 			}
-			data, err := loc.ReadFile(ctx, fi.Path, opts.MaxFileBytes)
-			if err != nil {
-				return err
-			}
-			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: data}); aerr != nil {
-				return aerr
-			}
-			rep.Perf++
+			return pool.visit(fi, tagPerf, pool.claimSize(fi.Size), loc.fetchFull(fi.Path))
 		case ingest.IsAllure2Attachment(base):
 			if em.Skip(fi.Path) {
 				return nil
 			}
-			data, size, over, err := loc.ReadFileGated(ctx, fi.Path, opts.MaxAttachmentBytes)
-			if err != nil {
-				return err
-			}
-			if over {
-				rep.addSkip(base, size, opts.MaxAttachmentBytes)
-				return nil // skip + record, never fatal
-			}
-			if aerr := em.Add(fi.Path, ingest.FileInput{Name: base, Content: data}); aerr != nil {
-				return aerr
-			}
-			rep.Attachments++
+			return pool.visit(fi, tagAttachment, pool.claimSize(fi.Size), loc.fetchGated(fi.Path))
 		default:
 			rep.Ignored++ // history/, containers.json, stray files: present but unused
 		}
 		return nil
 	})
 	if err != nil {
+		pool.abort()
 		return nil, err
+	}
+	if ferr := pool.finish(); ferr != nil {
+		return nil, ferr
 	}
 	if rep.Results == 0 && resumed == 0 {
 		return nil, fmt.Errorf("importfmt: %s: no allure2 result files found at %s: %w", IDAllureResults, loc.URL, ErrNoResults)

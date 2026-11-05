@@ -264,7 +264,9 @@ func a2ReportWalk(ctx context.Context, loc *Location, opts Options, em *Emitter)
 
 	// Pass 1: parse every case file (fetched even on resume — the
 	// orphan scan needs the content); index uids. Emissions skip when
-	// the journal says the file's batch landed.
+	// the journal says the file's batch landed. Fetches ride the
+	// ordered pool (walk-order emission, bounded concurrency — the
+	// same pass, faster); parse and emission stay on one goroutine.
 	type parsed struct {
 		rc   reportCase
 		file string
@@ -272,27 +274,27 @@ func a2ReportWalk(ctx context.Context, loc *Location, opts Options, em *Emitter)
 	cases := make([]parsed, 0, len(caseFiles))
 	uids := map[string]bool{}
 	attRefs := map[string]bool{}
-	for _, cf := range caseFiles {
-		data, rerr := loc.ReadFile(ctx, cf, opts.MaxFileBytes)
-		if rerr != nil {
-			if isMissing(rerr) {
+	pool := newOrderedPool(ctx, loc, opts, func(fi FileInfo, _ int, res fetchResult) error {
+		cf := fi.Path
+		if res.err != nil {
+			if isMissing(res.err) {
 				// Index named a file the host does not have: degrade, do
 				// not abort (the listing path cannot hit this — files were
 				// listed; only index-driven static imports can).
 				rep.addWarning("case file %s named by the report index is missing", cf)
-				continue
+				return nil
 			}
-			return nil, rerr
+			return res.err
 		}
 		var rc reportCase
-		if jerr := json.Unmarshal(data, &rc); jerr != nil {
-			return nil, fmt.Errorf("importfmt: parse %s: %w", cf, jerr)
+		if jerr := json.Unmarshal(res.data, &rc); jerr != nil {
+			return fmt.Errorf("importfmt: parse %s: %w", cf, jerr)
 		}
 		if rc.UID != "" && !validUID(rc.UID) {
 			// Untrusted uid (hostile case file) must never reach a path
 			// or a batch file name.
 			rep.addWarning("case file %s carries an unsafe uid %q — skipped", cf, rc.UID)
-			continue
+			return nil
 		}
 		cases = append(cases, parsed{rc: rc, file: cf})
 		if rc.UID != "" {
@@ -301,10 +303,20 @@ func a2ReportWalk(ctx context.Context, loc *Location, opts Options, em *Emitter)
 		if !em.Skip(cf) {
 			name := resultFileName(cf, rc.UID)
 			if err := emitResult(em, cf, name, rc, attRefs); err != nil {
-				return nil, err
+				return err
 			}
 			rep.Results++
 		}
+		return nil
+	})
+	for _, cf := range caseFiles {
+		if err := pool.visit(FileInfo{Path: cf}, 0, 0, loc.fetchFull(cf)); err != nil {
+			pool.abort()
+			return nil, err
+		}
+	}
+	if perr := pool.finish(); perr != nil {
+		return nil, perr
 	}
 	if len(cases) == 0 {
 		return nil, fmt.Errorf("importfmt: %s: no usable test cases under %s at %s: %w",
@@ -617,29 +629,37 @@ func importReportAttachments(ctx context.Context, loc *Location, em *Emitter,
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	pool := newOrderedPool(ctx, loc, opts, func(fi FileInfo, _ int, res fetchResult) error {
+		name := fi.Path
+		p := reportAttachDir + "/" + name
+		if res.err != nil {
+			if isMissing(res.err) {
+				rep.addWarning("attachment %s referenced by the report is missing at %s", name, p)
+				return nil
+			}
+			return fmt.Errorf("importfmt: attachment %s: %w", name, res.err)
+		}
+		if res.over {
+			rep.addSkip(name, res.size, opts.MaxAttachmentBytes)
+			return nil // skip + record, never fatal
+		}
+		if aerr := em.Add(p, ingest.FileInput{Name: name, Content: res.data}); aerr != nil {
+			return aerr
+		}
+		rep.Attachments++
+		return nil
+	})
 	for _, name := range names {
 		p := reportAttachDir + "/" + name
 		if em.Skip(p) {
 			continue // resumed: the attachment's batch already landed
 		}
-		data, size, over, err := loc.ReadFileGated(ctx, p, opts.MaxAttachmentBytes)
-		if err != nil {
-			if isMissing(err) {
-				rep.addWarning("attachment %s referenced by the report is missing at %s", name, p)
-				continue
-			}
-			return fmt.Errorf("importfmt: attachment %s: %w", name, err)
+		if err := pool.visit(FileInfo{Path: name}, 0, 0, loc.fetchGated(p)); err != nil {
+			pool.abort()
+			return err
 		}
-		if over {
-			rep.addSkip(name, size, opts.MaxAttachmentBytes)
-			continue // skip + record, never fatal
-		}
-		if aerr := em.Add(p, ingest.FileInput{Name: name, Content: data}); aerr != nil {
-			return aerr
-		}
-		rep.Attachments++
 	}
-	return nil
+	return pool.finish()
 }
 
 // environmentPropertiesFromWidget converts the environments-widget

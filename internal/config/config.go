@@ -429,6 +429,13 @@ type Imports struct {
 	MaxFiles int
 	// RequestTimeout bounds each HTTP request an import makes.
 	RequestTimeout time.Duration
+	// Concurrency is the import walk's worker-pool width (openspec
+	// add-import-parallel): file fetches run in parallel (bounded,
+	// order-preserving — batch composition and resume keys are
+	// unchanged). Env: TESTORAMA_IMPORT_CONCURRENCY, validated at
+	// boot, bounds 1..16, default 6. File-schema v1 is env-only (no
+	// testorama.toml spelling yet).
+	Concurrency int
 	// RefSaltURL salts executor-derived import refs with the source URL
 	// (add-remote-import identity, ref-collision steer): when true, a
 	// tier-2 ref becomes '<job>#<order>@<8hex>' where the 8hex is the
@@ -475,7 +482,21 @@ func DefaultImports() Imports {
 		MaxTotalBytes:     512 << 20,
 		MaxFiles:          10000,
 		RequestTimeout:    30 * time.Second,
+		Concurrency:       6,
 	}
+}
+
+// clampImportConcurrency floors a hand-built Concurrency into the
+// knob's bounds (1..16 — importfmt's pool bounds; keep the two in
+// sync).
+func clampImportConcurrency(n int) int {
+	if n < 1 {
+		return 1
+	}
+	if n > 16 {
+		return 16
+	}
+	return n
 }
 
 // WithDefaults normalizes a zero/partial Imports view onto the safe
@@ -494,6 +515,13 @@ func (i Imports) WithDefaults() Imports {
 	}
 	if i.RequestTimeout > 0 {
 		d.RequestTimeout = i.RequestTimeout
+	}
+	if i.Concurrency != 0 {
+		// Hand-built views normalize into the knob's bounds (the env
+		// spelling is validated loudly at boot; this is the defensive
+		// floor for programmatic configs — zero keeps the default, any
+		// non-zero value clamps minimally into 1..16 like importfmt).
+		d.Concurrency = clampImportConcurrency(i.Concurrency)
 	}
 	d.MaxAttachmentBytes = i.MaxAttachmentBytes // 0 = no gate, a legal value
 	d.AllowPrivateHosts = i.AllowPrivateHosts
@@ -580,6 +608,16 @@ func applyEnv(c *Config) error {
 	if err != nil {
 		return err
 	}
+	// Import walk concurrency (add-import-parallel): validated here so
+	// a typo fails at boot, not at the first remote import — the house
+	// knob discipline (bounds mirror internal/importfmt's pool).
+	importConcurrency, err := envInt("TESTORAMA_IMPORT_CONCURRENCY", c.Imports.Concurrency)
+	if err != nil {
+		return err
+	}
+	if importConcurrency < 1 || importConcurrency > 16 {
+		return fmt.Errorf("config: TESTORAMA_IMPORT_CONCURRENCY must be in 1..16, got %d", importConcurrency)
+	}
 	// Observability knobs (spec 11; env-only in v1 — no config-dir schema
 	// yet). The OTel endpoint is validated here so a typo fails at boot,
 	// not at first scrape; the file layer validates its own values at
@@ -663,6 +701,7 @@ func applyEnv(c *Config) error {
 	c.BaseURL = envOr("TESTORAMA_BASE_URL", c.BaseURL)
 	c.RateIngestPerMin = rateIngest
 	c.RateReadPerMin = rateRead
+	c.Imports.Concurrency = importConcurrency
 	c.MetricsToken = envOr("TESTORAMA_METRICS_TOKEN", "")
 	c.MetricsMaxSeries = metricsMaxSeries
 	c.OTelEndpoint = otelEndpoint

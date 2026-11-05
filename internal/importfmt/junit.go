@@ -89,6 +89,20 @@ func junitWalk(ctx context.Context, loc *Location, opts Options, em *Emitter) (*
 	out := &Output{Report: rep}
 	resumed := 0 // journal-skipped reports: the location DID yield JUnit
 	// XML — a full resume must not refuse as empty.
+	pool := newOrderedPool(ctx, loc, opts, func(fi FileInfo, _ int, res fetchResult) error {
+		if res.err != nil {
+			return res.err
+		}
+		if res.skip {
+			rep.Ignored++ // *.xml sibling whose root is not testsuites/testsuite
+			return nil
+		}
+		if aerr := em.Add(fi.Path, ingest.FileInput{Name: fi.Path, Content: res.data}); aerr != nil {
+			return aerr
+		}
+		rep.Results++
+		return nil
+	})
 	err := loc.Walk(ctx, "", func(fi FileInfo) error {
 		if fi.IsDir {
 			return nil
@@ -96,6 +110,10 @@ func junitWalk(ctx context.Context, loc *Location, opts Options, em *Emitter) (*
 		if !ingest.IsJUnit(fi.Path) {
 			rep.Ignored++ // sibling artifacts of a CI-publishing dir
 			return nil
+		}
+		if em.Skip(fi.Path) {
+			resumed++
+			return nil // resumed: this file's batch already landed
 		}
 		// Root probe on a BOUNDED prefix (the same probe Sniff uses):
 		// only JUnit-shaped files enter the batch (the batch parser would
@@ -107,30 +125,25 @@ func junitWalk(ctx context.Context, loc *Location, opts Options, em *Emitter) (*
 		// classifiable either). Files that pass are then fetched whole,
 		// byte-identical, through the fetch caps (over-cap = typed error,
 		// never a truncation).
-		ok, perr := junitFileAt(ctx, loc, fi.Path)
-		if perr != nil {
-			return perr
-		}
-		if !ok {
-			rep.Ignored++
-			return nil
-		}
-		if em.Skip(fi.Path) {
-			resumed++
-			return nil // resumed: this file's batch already landed
-		}
-		data, rerr := loc.ReadFile(ctx, fi.Path, opts.MaxFileBytes)
-		if rerr != nil {
-			return rerr
-		}
-		if aerr := em.Add(fi.Path, ingest.FileInput{Name: fi.Path, Content: data}); aerr != nil {
-			return aerr
-		}
-		rep.Results++
-		return nil
+		p := fi.Path
+		return pool.visit(fi, 0, pool.claimSize(fi.Size), func(fctx context.Context) fetchResult {
+			ok, perr := junitFileAt(fctx, loc, p)
+			if perr != nil {
+				return fetchResult{err: perr}
+			}
+			if !ok {
+				return fetchResult{skip: true}
+			}
+			data, rerr := loc.ReadFile(fctx, p, opts.MaxFileBytes)
+			return fetchResult{data: data, err: rerr}
+		})
 	})
 	if err != nil {
+		pool.abort()
 		return nil, err
+	}
+	if ferr := pool.finish(); ferr != nil {
+		return nil, ferr
 	}
 	if rep.Results == 0 && resumed == 0 {
 		return nil, fmt.Errorf("importfmt: %s: no JUnit XML reports at %s: %w", IDJUnit, loc.URL, ErrNoResults)

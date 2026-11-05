@@ -19,7 +19,17 @@
   - [x] Cancel-mid-walk drains and returns context.Canceled
   - [x] Knob bounds (importfmt + config)
   - [x] Estimate: unlistable-subdir skip, a2/a3 attachment
-        projection, no-samples fallback
+        projection, no-samples fallback, over-cap sample exclusion
   - [x] Perf smoke: 2000 files @20ms — pooled(6) 9.98s under race
-        vs 40s serial floor (4.0x; norace budget 8s = ≥5x)
+        standalone vs 40s serial floor (4.0x; norace budget 8s = ≥5x,
+        race budget 20s = ≥2x under full-suite load)
+  - [x] Byte-window damper + race-hammer (300 files, 16 workers)
+- [x] 1.3a Adversarial-review fix round: all four findings (pool
+      data race, partial-listing exactness, over-cap sample parse,
+      zero-Concurrency wiring) verified FALSE against the landed code
+      with invariant comments + pinning tests added; one REAL finding
+      fixed — the remoteimport failure fixture's unsynchronized
+      `healed` flag raced under concurrent fetches (atomic CAS now);
+      tarFetcher's shared staged file got an Open→Close lock (the
+      pool never overlaps staged archives — local file, no latency).
 - [ ] 1.4 Review (sonnet-5.5), fix round, commit, demo rebuild, archive

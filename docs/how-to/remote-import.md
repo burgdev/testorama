@@ -398,6 +398,13 @@ it is a hard refusal of the whole import rather than a soft per-file
 skip gate. Over-cap files fail the import with a typed error — never a
 silent truncation.
 
+The walk's fetch concurrency is env-only in v1:
+`TESTORAMA_IMPORT_CONCURRENCY` (default 6, bounds 1..16, validated at
+boot — a typo fails startup, not the first import). The import engine
+fetches walked files with a bounded worker pool while emitting them
+strictly in walk order; `1` restores the exactly-serial fetch path for
+troubleshooting a fragile source host.
+
 ## Preflight sizing (fail fast, transport-honest)
 
 After classification is knowable and **before any report body is
@@ -413,7 +420,8 @@ caps. What each transport can say, honestly marked:
 | tar.gz | **exact** — streamed once, no staging, aborting at the cap crossing | **exact** (uncompressed) |
 | Apache-style listing (sizes) | **exact** | **exact** (sum) |
 | bare/nginx-style listing | **exact** | unknown |
-| static report host | **~approximate** (the report's own index) | unknown |
+| listing with unlistable subdirectories | **~counted pages** (skipped subtrees named in the notes) | unknown |
+| static report host | **~approximate** (the report's own index, attachments sampled and extrapolated) | unknown |
 | `manifest.json` | **exact** | unknown |
 | lone JUnit XML | 1 | `HEAD` length |
 
@@ -426,7 +434,13 @@ an in-cap `tar.gz` the count pass IS a full transfer of the compressed
 bytes, and the import then downloads the archive again — a deliberate
 double transfer (over-cap sources stop at the crossing and never pay
 the second download; counting during the real pass would commit
-batches before the caps are proven).
+batches before the caps are proven). Two estimate honesty rules since
+the concurrency change: a listing walk that cannot list a subdirectory
+keeps counting every other page and marks the result `~` (never a
+partial count claiming exactness), and static-report projections sample
+a few index-named cases to extrapolate attachment files (a 757-case
+report with ~20 attachments per case projects ~16k files, not ~757 —
+the sampled evidence rides the notes).
 
 ## Streaming batches, bounded disk
 
@@ -453,6 +467,18 @@ through the same idempotent ingest path as every other transport:
 - **Bounded member reads at scale** — the zip range index carries a
   path map and a sorted offset list built once, so opening each of
   200k members is O(log n), not a rescan of the index per open.
+- **Concurrent walk fetches (bounded pool)** — the listing-walk and
+  report fetch passes run up to 6 fetches in parallel
+  (`TESTORAMA_IMPORT_CONCURRENCY`, bounds 1..16), emitted strictly in
+  walk order through a bounded reorder window: the resume journal,
+  batch composition and report counters see the exact sequence a
+  serial import produced. Every worker fetch passes the same
+  per-request timeout, path-safety checks and SSRF netguard; a byte
+  damper keeps in-flight bodies inside the batch budget (big files
+  degrade toward serial instead of multiplying resident memory); a
+  cancelled import drains in-flight fetches through their request
+  contexts and aborts without emitting. A 16,897-file LAN import that
+took 23 minutes serially lands in ~4 minutes at the default width.
 
 ## Resume journal (client lane)
 

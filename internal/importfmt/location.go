@@ -90,6 +90,7 @@ func (o Options) withDefaults() Options {
 		// Typed errors name the limit; CLI flags override.
 		o.MaxTotalBytes = 8 << 30
 	}
+	o.Concurrency = normalizeConcurrency(o.Concurrency)
 	if o.HTTPClient == nil {
 		o.HTTPClient = &http.Client{Timeout: o.RequestTimeout}
 	}

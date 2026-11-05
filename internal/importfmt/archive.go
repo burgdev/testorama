@@ -12,6 +12,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // openArchive indexes the URL as a zip or tar.gz. A zip on a
@@ -318,10 +319,16 @@ func tarIndex(f *os.File) ([]archiveEntry, error) {
 	return indexEntries(files)
 }
 
-// tarFetcher re-streams the staged tar.gz for each Open (tar has no index).
+// tarFetcher re-streams the staged tar.gz for each Open (tar has no
+// index). Open is serialized by a mutex: the one shared *os.File is
+// Seek(0)'d and re-streamed per call, so overlapping Opens would race
+// the file offset and interleave members — the walk pool never
+// overlaps a staged archive (see newOrderedPool), and the mutex keeps
+// the transport safe for any other concurrent caller.
 type tarFetcher struct {
 	idx  []archiveEntry
 	file *os.File
+	mu   sync.Mutex
 }
 
 func (t *tarFetcher) List(_ context.Context, dir string) ([]FileInfo, error) {
@@ -337,16 +344,23 @@ func (t *tarFetcher) Open(_ context.Context, p string) (io.ReadCloser, int64, er
 	if err != nil {
 		return nil, 0, err
 	}
+	t.mu.Lock()
+	// Every failure path releases the lock here; the happy path
+	// TRANSFERS it to the returned reader (its Close releases both).
+	fail := func(e error) (io.ReadCloser, int64, error) {
+		t.mu.Unlock()
+		return nil, 0, e
+	}
 	size := entrySize(t.idx, want, false)
 	if size < 0 {
-		return nil, 0, &FetchError{Path: want, NotFound: true}
+		return fail(&FetchError{Path: want, NotFound: true})
 	}
 	if _, err := t.file.Seek(0, io.SeekStart); err != nil {
-		return nil, 0, &FetchError{Path: want, Err: err}
+		return fail(&FetchError{Path: want, Err: err})
 	}
 	gz, err := gzip.NewReader(t.file)
 	if err != nil {
-		return nil, 0, &FetchError{Path: want, Err: err}
+		return fail(&FetchError{Path: want, Err: err})
 	}
 	tr := tar.NewReader(gz)
 	for {
@@ -356,27 +370,37 @@ func (t *tarFetcher) Open(_ context.Context, p string) (io.ReadCloser, int64, er
 		}
 		if herr != nil {
 			gz.Close()
-			return nil, 0, &FetchError{Path: want, Err: herr}
+			return fail(&FetchError{Path: want, Err: herr})
 		}
 		if hd.Typeflag == tar.TypeReg && hd.Name == want {
 			// The entry body reads through the tar reader (bounded to the
-			// entry); Close releases the gzip stream — the staged file stays
-			// open for the next Open (Close() owns it).
-			return &tarEntryRC{gz: gz, tr: tr}, size, nil
+			// entry); Close releases the gzip stream AND the fetcher lock
+			// — the staged file stays open for the next Open (Close() owns
+			// it), and the Open→Close span never overlaps another (the
+			// shared file is Seek(0)'d per Open).
+			return &tarEntryRC{tf: t, gz: gz, tr: tr}, size, nil
 		}
 	}
 	gz.Close()
-	return nil, 0, &FetchError{Path: want, NotFound: true}
+	return fail(&FetchError{Path: want, NotFound: true})
 }
 
-// tarEntryRC exposes one tar entry body as an io.ReadCloser.
+// tarEntryRC exposes one tar entry body as an io.ReadCloser. It holds
+// the fetcher's lock from Open to Close — the body streams through the
+// shared staged file.
 type tarEntryRC struct {
+	tf *tarFetcher
 	gz *gzip.Reader
 	tr *tar.Reader
 }
 
 func (t *tarEntryRC) Read(p []byte) (int, error) { return t.tr.Read(p) }
-func (t *tarEntryRC) Close() error               { return t.gz.Close() }
+
+func (t *tarEntryRC) Close() error {
+	err := t.gz.Close()
+	t.tf.mu.Unlock()
+	return err
+}
 
 // openManifest wires the manifest transport. Every entry is validated
 // against the strict manifest charset BEFORE it can reach a path: a

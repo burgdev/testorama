@@ -277,6 +277,31 @@ func collectA3Records(ctx context.Context, loc *Location, opts Options, rep *Imp
 		sorted = append(sorted, p)
 	}
 	sort.Strings(sorted)
+	// The enumerated records fetch through the ordered pool: parallel
+	// fetches, walk-order (sorted-path) emission, parse on the sink's
+	// single goroutine. The retry-chained pass below stays serial — its
+	// reads depend on records this pass produces.
+	pool := newOrderedPool(ctx, loc, opts, func(fi FileInfo, _ int, res fetchResult) error {
+		p := fi.Path
+		if res.err != nil {
+			if isMissing(res.err) {
+				rep.addWarning("result file %s named by the report index is missing", p)
+				return nil
+			}
+			return res.err
+		}
+		var rec a3Result
+		if jerr := json.Unmarshal(res.data, &rec); jerr != nil {
+			return fmt.Errorf("importfmt: parse %s: %w", p, jerr)
+		}
+		if rec.ID == "" || !validUID(rec.ID) {
+			rep.addWarning("record %s carries an unsafe id %q — skipped", p, rec.ID)
+			return nil
+		}
+		records = append(records, a3Record{source: p, rec: rec})
+		seen[rec.ID] = true
+		return nil
+	})
 	for _, p := range sorted {
 		// The record's id is derivable from the file name — a resumed
 		// run registers the id without re-fetching the bytes.
@@ -284,19 +309,13 @@ func collectA3Records(ctx context.Context, loc *Location, opts Options, rep *Imp
 			seen[strings.TrimSuffix(path.Base(p), ".json")] = true
 			continue
 		}
-		rec, skip, err := read(p)
-		if err != nil {
-			if isMissing(err) {
-				rep.addWarning("result file %s named by the report index is missing", p)
-				continue
-			}
+		if err := pool.visit(FileInfo{Path: p}, 0, 0, loc.fetchFull(p)); err != nil {
+			pool.abort()
 			return nil, err
 		}
-		if skip {
-			continue
-		}
-		records = append(records, a3Record{source: p, rec: rec})
-		seen[rec.ID] = true
+	}
+	if perr := pool.finish(); perr != nil {
+		return nil, perr
 	}
 
 	// Retry-chained attempts without their own reachable file (static
@@ -504,6 +523,26 @@ func importA3Attachments(ctx context.Context, loc *Location, em *Emitter, opts O
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	pool := newOrderedPool(ctx, loc, opts, func(fi FileInfo, _ int, res fetchResult) error {
+		name := fi.Path
+		p := childPath(a3AttachDir, name)
+		if res.err != nil {
+			if isMissing(res.err) {
+				rep.addWarning("attachment %s referenced by the report is missing at %s", name, p)
+				return nil
+			}
+			return fmt.Errorf("importfmt: attachment %s: %w", name, res.err)
+		}
+		if res.over {
+			rep.addSkip(name, res.size, opts.MaxAttachmentBytes)
+			return nil // skip + record, never fatal
+		}
+		if aerr := em.Add(p, ingest.FileInput{Name: name, Content: res.data}); aerr != nil {
+			return aerr
+		}
+		rep.Attachments++
+		return nil
+	})
 	for _, name := range names {
 		if links[name] {
 			rep.addWarning("attachment %s is marked missed in the report (bytes were absent upstream)", name)
@@ -513,24 +552,12 @@ func importA3Attachments(ctx context.Context, loc *Location, em *Emitter, opts O
 		if em.Skip(p) {
 			continue // resumed: the attachment's batch already landed
 		}
-		data, size, over, err := loc.ReadFileGated(ctx, p, opts.MaxAttachmentBytes)
-		if err != nil {
-			if isMissing(err) {
-				rep.addWarning("attachment %s referenced by the report is missing at %s", name, p)
-				continue
-			}
-			return fmt.Errorf("importfmt: attachment %s: %w", name, err)
+		if err := pool.visit(FileInfo{Path: name}, 0, 0, loc.fetchGated(p)); err != nil {
+			pool.abort()
+			return err
 		}
-		if over {
-			rep.addSkip(name, size, opts.MaxAttachmentBytes)
-			continue // skip + record, never fatal
-		}
-		if aerr := em.Add(p, ingest.FileInput{Name: name, Content: data}); aerr != nil {
-			return aerr
-		}
-		rep.Attachments++
 	}
-	return nil
+	return pool.finish()
 }
 
 // a3ShellOptions is the window.allureReportOptions block of index.html.

@@ -31,8 +31,11 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -291,52 +294,35 @@ func estimateTarGZ(ctx context.Context, loc *Location, est *Estimate) {
 // report bodies): exact count; the size sum only when every file
 // entry carries a parseable size (Apache-style tables; bare nginx
 // pages leave it unknown).
+//
+// Partial-walk honesty (openspec add-import-parallel): a subdirectory
+// whose page will not list does NOT abort the count — the walk skips
+// that subtree, keeps counting every other page and marks the result
+// approximate (~) with a note. The single-page undercount (one bad
+// subtree freezing the projection at "root files so far, exact") is
+// the bug this replaces: an estimate that skipped pages never claims
+// exactness. The IMPORT walk itself still fails loudly on an
+// unlistable directory (existing contract) — the estimate only
+// refuses to lie about what it saw.
 func estimateListing(ctx context.Context, loc *Location, est *Estimate) {
 	est.Transport = KindListing
 	lf := &listingFetcher{loc: loc}
 	var files, sum int64
 	sizesKnown := true
 	over := false
-	err := walkListing(ctx, lf, "", loc.opts.MaxWalkDepth, func(fi FileInfo) error {
-		files++
-		if fi.Size >= 0 {
-			sum += fi.Size
-		} else {
-			sizesKnown = false
-		}
-		if loc.opts.MaxFiles > 0 && files > int64(loc.opts.MaxFiles) {
-			over = true
-			return errStopWalk
-		}
-		return nil
-	})
-	if err != nil && err != errStopWalk {
-		est.note("listing walk stopped: %v", err)
-	}
-	est.Files, est.FilesExact = files, true
-	if over {
-		est.note("listing walk aborted: over the file cap at %d entries", files)
-		return
-	}
-	if sizesKnown {
-		est.Bytes, est.BytesExact = sum, true
-	} else {
-		est.Bytes = -1
-		est.note("listing carries no sizes — byte cap decided mid-stream")
-	}
-}
-
-// walkListing is Location.Walk over a bare fetcher (the Location shell
-// has no transport wired; the listing fetcher is the walk target).
-func walkListing(ctx context.Context, lf *listingFetcher, dir string, maxDepth int, fn func(FileInfo) error) error {
+	skippedDirs := 0
 	var rec func(dir string, depth int) error
 	rec = func(dir string, depth int) error {
-		if depth > maxDepth {
-			return fmt.Errorf("%w (max %d, at %q)", ErrWalkTooDeep, maxDepth, dir)
+		if depth > loc.opts.MaxWalkDepth {
+			return fmt.Errorf("%w (max %d, at %q)", ErrWalkTooDeep, loc.opts.MaxWalkDepth, dir)
 		}
 		entries, err := lf.List(ctx, dir)
 		if err != nil {
-			return err
+			if dir == "" {
+				return err // the root page is the classification probe
+			}
+			skippedDirs++ // one unlistable subtree: keep counting the rest
+			return nil
 		}
 		for _, e := range entries {
 			if e.IsDir {
@@ -345,19 +331,59 @@ func walkListing(ctx context.Context, lf *listingFetcher, dir string, maxDepth i
 				}
 				continue
 			}
-			if err := fn(e); err != nil {
-				return err
+			files++
+			if e.Size >= 0 {
+				sum += e.Size
+			} else {
+				sizesKnown = false
+			}
+			if loc.opts.MaxFiles > 0 && files > int64(loc.opts.MaxFiles) {
+				over = true
+				return errStopWalk
 			}
 		}
 		return nil
 	}
-	return rec(dir, 0)
+	err := rec("", 0)
+	if err != nil && !errors.Is(err, errStopWalk) {
+		est.note("listing walk stopped: %v", err)
+	}
+	est.Files = files
+	est.FilesExact = err == nil && skippedDirs == 0
+	if skippedDirs > 0 {
+		est.note("listing walk could not list %d subdirectories — counted the rest (~)", skippedDirs)
+		sizesKnown = false // the skipped subtrees' bytes were never seen
+	}
+	if over {
+		est.FilesExact = false
+		est.note("listing walk aborted: over the file cap at %d entries", files)
+		return
+	}
+	// PARTIAL-WALK INVARIANT: a walk that skipped subtrees or stopped
+	// early never claims exactness — skippedDirs forces Bytes unknown,
+	// and a stopped walk's partial sum rides BytesExact=FilesExact=false
+	// (rendered ~) so no cap decision trusts a partial count as measured.
+	if sizesKnown {
+		est.Bytes, est.BytesExact = sum, est.FilesExact
+	} else {
+		est.Bytes = -1
+		est.note("listing carries no sizes — byte cap decided mid-stream")
+	}
 }
 
 // estimateStaticReport approximates a static-host report (no listing,
 // no manifest — GH-Pages shape) from the report's OWN index: allure2
 // suites/timeline leaves, allure3 test-results.json entries. Counts
 // are marked approximate (attachments and retry files add more).
+//
+// The attachment blind spot (openspec add-import-parallel): the index
+// counts CASES, but the import fetches every referenced attachment
+// too — a 757-case report with ~20 attachments per case imports ~16k
+// files, and a case-only denominator lies about progress and caps.
+// The projection therefore SAMPLES a few index-listed case files
+// (bounded reads, each capped like a listing page — never a bulk
+// fetch), measures their attachment density and extrapolates with the
+// honest ~ prefix. Sampling that yields nothing keeps the case count.
 func estimateStaticReport(ctx context.Context, loc *Location, est *Estimate) bool {
 	// allure2 marker: widgets/summary.json present.
 	if _, status, _ := loc.fetchPrefix(ctx, joinURL(loc.URL, "widgets/summary.json")); status == 200 {
@@ -365,6 +391,9 @@ func estimateStaticReport(ctx context.Context, loc *Location, est *Estimate) boo
 		if uids, ok := reportCaseIndex(ctx, loc); ok {
 			est.Files, est.FilesExact = int64(len(uids)), false
 			est.note("allure2 report index: ~%d cases (attachments and retry files add more)", len(uids))
+			if sampled, perCase := sampleA2AttachmentDensity(ctx, loc, uids); sampled > 0 {
+				projectAttachmentDensity(est, sampled, perCase)
+			}
 		} else {
 			est.Files = -1
 			est.note("allure2 report index unavailable — count decided mid-stream")
@@ -379,10 +408,164 @@ func estimateStaticReport(ctx context.Context, loc *Location, est *Estimate) boo
 			est.Files, est.FilesExact = int64(len(ids)), false
 			est.Bytes = -1
 			est.note("allure3 report index: ~%d results (retry files and attachments add more)", len(ids))
+			if sampled, perCase := sampleA3AttachmentDensity(ctx, loc, ids); sampled > 0 {
+				projectAttachmentDensity(est, sampled, perCase)
+			}
 			return true
 		}
 	}
 	return false
+}
+
+// estimateSampleCases bounds the preflight attachment sampling: how
+// many index-listed case files the projection reads. Each read is
+// capped at a listing page's budget (SniffBytes × 16) — a bounded
+// metadata probe, never a report-body download.
+const estimateSampleCases = 4
+
+// projectAttachmentDensity folds a measured attachments-per-case
+// density into the estimate: cases × (1 + density), marked ~, with the
+// sampling evidence in the notes. An all-zero density (nothing
+// sampled or no attachments anywhere) keeps the case-only count.
+func projectAttachmentDensity(est *Estimate, sampled int, perCase float64) {
+	cases := est.Files
+	if cases <= 0 || perCase <= 0 {
+		return
+	}
+	projected := cases + int64(math.Ceil(float64(cases)*perCase))
+	est.Files = projected
+	est.FilesExact = false
+	est.note("sampled %d cases (~%.1f distinct attachments each): ~%d files projected",
+		sampled, perCase, projected)
+}
+
+// sampleA2AttachmentDensity reads up to estimateSampleCases case files
+// the allure2 index names and measures their distinct valid
+// attachment refs (the same refs the import fetches — test-stage
+// steps, before/after stages and legacy top-level refs included).
+// Unreadable or unparseable samples are excluded; zero good samples
+// reports no density (the caller keeps the case count).
+func sampleA2AttachmentDensity(ctx context.Context, loc *Location, uids []string) (sampled int, perCase float64) {
+	if len(uids) == 0 {
+		return 0, 0
+	}
+	k := len(uids)
+	if k > estimateSampleCases {
+		k = estimateSampleCases
+	}
+	var total int
+	for _, uid := range uids[:k] {
+		data, err := loc.ReadFile(ctx, childPath(reportCasesDir, uid+".json"), loc.opts.SniffBytes*16)
+		if err != nil {
+			continue
+		}
+		var rc reportCase
+		if json.Unmarshal(data, &rc) != nil {
+			continue // truncated-at-cap or hostile sample: exclude, never guess
+		}
+		refs := map[string]bool{}
+		countCaseRefs(&rc, refs)
+		total += len(refs)
+		sampled++
+	}
+	if sampled == 0 {
+		return 0, 0
+	}
+	return sampled, float64(total) / float64(sampled)
+}
+
+// sampleA3AttachmentDensity is the allure3 twin: samples records the
+// test-results.json index names, counts distinct live (non-missed)
+// attachment keys across body links, step entries and fixtures.
+func sampleA3AttachmentDensity(ctx context.Context, loc *Location, ids []string) (sampled int, perCase float64) {
+	if len(ids) == 0 {
+		return 0, 0
+	}
+	k := len(ids)
+	if k > estimateSampleCases {
+		k = estimateSampleCases
+	}
+	var total int
+	for _, id := range ids[:k] {
+		data, err := loc.ReadFile(ctx, childPath(a3ResultsDir, id+".json"), loc.opts.SniffBytes*16)
+		if err != nil {
+			continue
+		}
+		var rec a3Result
+		if json.Unmarshal(data, &rec) != nil {
+			continue
+		}
+		refs := map[string]bool{}
+		countA3AttLinks(&rec, refs)
+		total += len(refs)
+		sampled++
+	}
+	if sampled == 0 {
+		return 0, 0
+	}
+	return sampled, float64(total) / float64(sampled)
+}
+
+// countCaseRefs counts one allure2 case's distinct valid attachment
+// sources — the same traversal emitResult collects refs through.
+func countCaseRefs(rc *reportCase, refs map[string]bool) {
+	var step func(s reportStep)
+	step = func(s reportStep) {
+		collectRefs(s.Attachments, refs)
+		for _, sub := range s.Steps {
+			step(sub)
+		}
+	}
+	if rc.TestStage != nil {
+		for _, s := range rc.TestStage.Steps {
+			step(s)
+		}
+		collectRefs(rc.TestStage.Attachments, refs)
+	}
+	for _, st := range rc.BeforeStages {
+		collectRefs(st.Attachments, refs)
+	}
+	for _, st := range rc.AfterStages {
+		collectRefs(st.Attachments, refs)
+	}
+	for _, a := range rc.Attachments { // legacy top-level refs
+		if a.Source != "" && validUID(a.Source) {
+			refs[a.Source] = true
+		}
+	}
+}
+
+// countA3AttLinks counts one allure3 record's distinct live attachment
+// keys (body links, step entries, setup/teardown fixtures) — missed
+// links never fetch, so they never count.
+func countA3AttLinks(rec *a3Result, refs map[string]bool) {
+	var entry func(e a3StepEntry)
+	entry = func(e a3StepEntry) {
+		if key, ok := a3AttKey(e.Link); ok && !e.Link.Missed {
+			refs[key] = true
+		}
+		for _, sub := range e.Steps {
+			entry(sub)
+		}
+	}
+	for _, e := range rec.Steps {
+		entry(e)
+	}
+	for _, fx := range rec.Setup {
+		for _, e := range fx.Steps {
+			entry(e)
+		}
+	}
+	for _, fx := range rec.Teardown {
+		for _, e := range fx.Steps {
+			entry(e)
+		}
+	}
+	for _, a := range rec.Attachments {
+		if key, ok := a3AttKey(a.Link); ok && !a.Link.Missed {
+			refs[key] = true
+		}
+	}
 }
 
 // headSize resolves a resource's total length: HEAD first (Content-
