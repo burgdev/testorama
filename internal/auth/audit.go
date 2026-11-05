@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net"
+	"sync"
 
 	dbqueries "github.com/burgdev/testorama/internal/db/queries"
 	"github.com/burgdev/testorama/internal/ids"
@@ -35,6 +36,8 @@ type AuditWriter struct {
 	w       *dbqueries.Queries
 	log     *slog.Logger
 	metrics *obs.Metrics // spec 11 audit surface: testorama_audit_actions_total
+	mu      sync.Mutex
+	lastMs  int64 // last emitted timestamp: same-ms bursts stay strictly increasing
 }
 
 // NewAuditWriter binds the writer to the write pool.
@@ -71,11 +74,30 @@ func (a *AuditWriter) Record(ctx context.Context, e AuditEntry) {
 	err := a.w.InsertAudit(ctx, dbqueries.InsertAuditParams{
 		ID: ids.New(), Actor: e.Actor, Action: e.Action, Target: e.Target,
 		OldValue: boundJSON(e.Before), NewValue: boundJSON(e.After),
-		SourceIp: e.SourceIP, CreatedAt: Now().UnixMilli(),
+		SourceIp: e.SourceIP, CreatedAt: a.nextMs(),
 	})
 	if err != nil {
 		a.log.Error("audit: write failed", "action", e.Action, "err", err.Error())
 	}
+}
+
+// nextMs returns the current wall-clock millisecond, bumped past the
+// last emitted one: a burst of rows written within the same millisecond
+// still gets strictly increasing created_at values, so ORDER BY
+// created_at DESC surfaces read back in insertion order instead of
+// shuffling on the random-id tie-break (the changelog sequence went
+// nondeterministic under no-race bursts — TestCaseChangelogIT). The
+// skew a burst can introduce is bounded by its length (a handful of
+// ms) — negligible against the 180-day retention window.
+func (a *AuditWriter) nextMs() int64 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := Now().UnixMilli()
+	if now <= a.lastMs {
+		now = a.lastMs + 1
+	}
+	a.lastMs = now
+	return now
 }
 
 // boundJSON marshals v and truncates to the audit bound with a marker.
