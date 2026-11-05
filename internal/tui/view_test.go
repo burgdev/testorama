@@ -491,6 +491,26 @@ func TestWebURLDeepLinks(t *testing.T) {
 	if got := m2.webURL(); got != "http://srv:8080/settings" {
 		t.Fatalf("settings link: %q", got)
 	}
+	// dashboards → the boards index; an open board → its own route
+	// (web router: /projects/<p>/dashboards[/<board-id>])
+	m3 := loadedModel(t)
+	m3.cfg.Base = "http://srv:8080"
+	m3.dash = &dashState{}
+	m3.view = viewDashboards
+	if got := m3.webURL(); got != "http://srv:8080/projects/acme/dashboards" {
+		t.Fatalf("dashboards link: %q", got)
+	}
+	m3.dash.openID = "b7"
+	if got := m3.webURL(); got != "http://srv:8080/projects/acme/dashboards/b7" {
+		t.Fatalf("open board link: %q", got)
+	}
+	// the attachment viewer → the attachment's DIRECT link (4.2) —
+	// exactly the line the pane renders, what its `web [O]` promises
+	m3.view = viewAttachment
+	m3.att = &attViewerState{runID: "l1", att: attMeta{ID: "h1", OriginalName: "trace.zip"}}
+	if got := m3.webURL(); got != "http://srv:8080/testruns/l1/report/awesome/data/attachments/h1" {
+		t.Fatalf("attachment link: %q", got)
+	}
 }
 
 // TestSplitPrevNextResult — n/N in the focused side pane walks the list

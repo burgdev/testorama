@@ -6,6 +6,7 @@ package tui
 // clamping law.
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -163,5 +164,32 @@ func TestKeyMsgString(t *testing.T) {
 	}
 	if got := keyMsgString(tea.KeyMsg{Type: tea.KeyEnter}); got != "enter" {
 		t.Errorf("enter: %q", got)
+	}
+}
+
+// TestPaletteHelpAttachmentScope — the attachment viewer is strictly
+// result-scoped (no global attachment list to jump to), so the palette
+// carries NO :attachments entry; the palette help (the ? overlay —
+// helpSections, the single keyboard-map source) must say exactly that
+// instead of silently skipping the viewer (4.6).
+func TestPaletteHelpAttachmentScope(t *testing.T) {
+	m := newTestModel()
+	documented := false
+	for _, s := range m.helpSections() {
+		for _, p := range s.pairs {
+			if strings.Contains(p[1], "attachment") && strings.Contains(p[1], "result-scoped") {
+				documented = true
+			}
+		}
+	}
+	if !documented {
+		t.Fatal("the palette help must document the viewer's result scope (no :attachments entry)")
+	}
+	for _, spec := range commandRegistry {
+		for _, a := range spec.aliases {
+			if strings.HasPrefix(a, "attach") {
+				t.Fatalf(":attachments entry must not exist (result-scoped viewer): %s", a)
+			}
+		}
 	}
 }

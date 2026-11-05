@@ -24,6 +24,58 @@ type fetcher struct {
 	limit   int
 }
 
+// StorageUsage is the admin usage API's project-scope document
+// (add-storage-analytics-retention A7/A8) — the TUI card's read model.
+// Per-project DB bytes are row-proportional ESTIMATES (the API labels
+// them; so does the card).
+type StorageUsage struct {
+	Scope           string `json:"scope"`
+	BlobBytes       int64  `json:"blob_bytes"`
+	PinnedBlobBytes int64  `json:"pinned_blob_bytes"`
+	DBBytes         int64  `json:"db_bytes"`
+	DBBytesEstimate bool   `json:"db_bytes_estimate"`
+	DBBytesMethod   string `json:"db_bytes_method"`
+	ResultRows      int64  `json:"result_rows"`
+	AttachmentCount int64  `json:"attachment_count"`
+	Quota           *struct {
+		Bytes       int64    `json:"bytes"`
+		Used        int64    `json:"used"`
+		Pct         *float64 `json:"pct"`
+		OverSoft    bool     `json:"over_soft"`
+		Unreachable bool     `json:"quota_unreachable"`
+	} `json:"quota"`
+	Retention struct {
+		AttachmentsLargeDays int  `json:"attachments_large_days"`
+		AttachmentsDays      int  `json:"attachments_days"`
+		RawPassedDays        int  `json:"raw_passed_days"`
+		RawFailedDays        int  `json:"raw_failed_days"`
+		ResultGraceDays      int  `json:"result_grace_days"`
+		TestRunDays          int  `json:"testrun_days"`
+		Override             bool `json:"override"`
+	} `json:"retention"`
+	NextSweep *struct {
+		At       string `json:"at"`
+		Anchor   string `json:"anchor"`
+		Estimate bool   `json:"estimate"`
+	} `json:"next_sweep"`
+}
+
+// storageUsage fetches the current project's storage card from the
+// admin usage API (scope=project). The TUI key may lack usage:read —
+// the error rides the card as guidance, not a crash.
+func (f *fetcher) storageUsage(ctx context.Context) (*StorageUsage, error) {
+	q := url.Values{}
+	q.Set("scope", "project")
+	q.Set("project", f.project)
+	var doc struct {
+		Data StorageUsage `json:"data"`
+	}
+	if err := f.cl.Call(ctx, "GET", "/api/v1/admin/usage?"+q.Encode(), "", nil, &doc, nil); err != nil {
+		return nil, err
+	}
+	return &doc.Data, nil
+}
+
 func newFetcher(cl *apiclient.Client, project string, limit int) *fetcher {
 	if limit < 1 {
 		limit = 50

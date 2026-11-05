@@ -38,3 +38,32 @@ show them next to text (e.g. toggle [e])."
 - [ ] 1.2 Spec amendments from the audit + Claude (sonnet) review of the amended spec
 - [ ] 2.x implementation batches (created from the audit)
 - [ ] 3.1 Final designer pass + review, commit, archive
+
+## Blocked
+
+- **4.3 defects web-open** — task line: "WEB-OPEN for most views: a key
+  (e.g. [O]) opening the current context's deep link in $BROWSER — runs
+  list/run detail/result detail (the #hash URL law), **defects**,
+  dashboards when they land, settings".
+  State: **BLOCKED: no TUI defects view exists — deferred to a future
+  change.** The [O] deep-link law is delivered for every view the TUI
+  has (runs list, run detail, result detail, cases, dashboards,
+  attachment viewer, storage-exempt — it advertises no `web [O]`);
+  defects cannot deep-link because the TUI has no defects surface at
+  all (only defect-aware counters: knownFails/newFails).
+
+## Fix-round notes (closing review)
+
+- **4.6 palette entries**: `:dashboards` and `:storage` are registered;
+  the attachment viewer intentionally has **no `:attachments` entry** —
+  the viewer is strictly result-scoped (`o` opens one attachment from a
+  result's folded rows; there is no global attachment list to jump to).
+  Documented in the palette help (`?` overlay, tree + steps: the `o`
+  row) rather than silently skipped.
+- **4.6 settle flash**: a live run's SSE settle on the runs list arms a
+  short-lived row tint (verdict-neutral, ~2s, discrete on→off decay —
+  reduced-motion-safe; plain themes render nothing).
+- **4.3 attachment viewer [O]**: found while adding the dashboards case
+  — the viewer advertised `web [O]` but webURL had no `viewAttachment`
+  case (dead hint, same bug class); fixed to open the attachment's
+  direct web link (4.2).

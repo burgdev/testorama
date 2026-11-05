@@ -39,6 +39,9 @@ var commandRegistry = []commandSpec{
 	{name: "settings", aliases: []string{"settings"},
 		desc: "connection, theme, keybindings",
 		run:  func(m *Model, arg string) tea.Cmd { return m.gotoView(viewSettings) }},
+	{name: "storage", aliases: []string{"storage"},
+		desc: "storage card — usage, quota, retention (read-only)",
+		run:  func(m *Model, arg string) tea.Cmd { return m.gotoView(viewStorage) }},
 	{name: "theme", aliases: []string{"theme"},
 		desc: "theme [auto|light|dark] — no arg cycles",
 		run: func(m *Model, arg string) tea.Cmd {

@@ -194,6 +194,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case storageMsg:
+		// the storage card's fetch landed (add-storage-analytics-
+		// retention): doc or error, the pane renders one or the other.
+		if m.storage == nil {
+			return m, nil
+		}
+		m.storage.doc, m.storage.err = msg.doc, msg.err
+		return m, nil
+
 	case settingsSavedMsg:
 		if m.set == nil {
 			return m, nil
@@ -287,9 +296,19 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.kind == sseStatus {
 			regain = m.applySSEStatus(msg.status)
 		} else {
-			m.applySSE(msg)
+			regain = tea.Batch(regain, m.applySSE(msg))
 		}
 		return m, tea.Batch(m.listenSSE(), regain, m.refetchOnTransition(msg))
+
+	case settleFlashMsg:
+		// the settle flash's decay tick (4.6): clear only the flash this
+		// tick armed — a NEWER settle's flash keeps its own tick
+		if msg.id != m.settleID {
+			return m, nil
+		}
+		m.settleID = ""
+		m.rebuildTable()
+		return m, nil
 
 	case sseClosedMsg:
 		m.sseStat = "off"
@@ -418,9 +437,26 @@ func (m *Model) handleNormalKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleAttKey(k, s)
 	case viewDashboards:
 		return m.handleDashKey(k, s)
+	case viewStorage:
+		return m.handleStorageKey(k, s)
 	default: // settings
 		return m.handleSettingsKey(k, s)
 	}
+}
+
+// handleStorageKey drives the read-only storage card: [r] refetches,
+// esc/q leaves. No writes — the card is a view, not a policy editor.
+func (m *Model) handleStorageKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
+	switch s {
+	case "esc", "q", "h", "left":
+		return m, m.back()
+	case "r":
+		if m.storage != nil {
+			m.storage = &storageState{}
+		}
+		return m, m.fetchStorageCmd()
+	}
+	return m, nil
 }
 
 // handleAttKey drives the inline attachment viewer (4.1): scroll, [e]
@@ -489,12 +525,10 @@ func (m *Model) handleDashKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleSettingsKey drives the settings screen: sections move on the
-// left, [↵] writes the writable row (the default grouping picker),
-// [t] the theme. The keybindings copy lives in help [?] (2.5c).
 // webURL is the current view's deep link into the web UI (4.3):
 // the project page, a run's report, the #<result-id> selection hash
-// (the web's own deep-link law), or the settings plane.
+// (the web's own deep-link law), the dashboards plane, the open
+// attachment's direct link (4.2), or the settings plane.
 func (m *Model) webURL() string {
 	base := strings.TrimRight(m.cfg.Base, "/")
 	if base == "" || m.cfg.Project == "" {
@@ -526,12 +560,28 @@ func (m *Model) webURL() string {
 		}
 	case viewCases:
 		return proj + "/testcases"
+	case viewDashboards:
+		// the boards index; an open board deep-links to its own route
+		// (web router: /projects/<p>/dashboards[/<board-id>])
+		if m.dash != nil && m.dash.openID != "" {
+			return proj + "/dashboards/" + url.PathEscape(m.dash.openID)
+		}
+		return proj + "/dashboards"
+	case viewAttachment:
+		// the viewer's own direct link (4.2) — exactly the line the pane
+		// renders: every attachment always carries it
+		if v := m.att; v != nil {
+			return m.attWebURL(v.runID, v.att)
+		}
 	case viewSettings:
 		return base + "/settings"
 	}
 	return ""
 }
 
+// handleSettingsKey drives the settings screen: sections move on the
+// left, [↵] writes the writable row (the default grouping picker),
+// [t] the theme. The keybindings copy lives in help [?] (2.5c).
 func (m *Model) handleSettingsKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 	st := m.set
 	if st == nil {
@@ -1519,7 +1569,7 @@ func headerProjectX1(m *Model) int { return headerProjectX0 + maxInt(m.width/4, 
 // request a refetch (counters/verdict refresh from the source); progress
 // frames patch the matching live row in place. The slice-1 live-feed
 // pane is gone — the stream silently ticks the runs table.
-func (m *Model) applySSE(ev sseMsg) {
+func (m *Model) applySSE(ev sseMsg) tea.Cmd {
 	switch ev.event {
 	case "testrun.progress":
 		c := ev.payload.progressCounts()
@@ -1537,8 +1587,10 @@ func (m *Model) applySSE(ev sseMsg) {
 		}
 	case "testrun.finished":
 		p := ev.payload
+		settled := false // a LIVE run just settled → the runs-list flash
 		for i := range m.runs {
 			if m.runs[i].ID == p.TestRun {
+				settled = m.runs[i].Lifecycle != "finished"
 				m.runs[i].Lifecycle = "finished"
 				m.runs[i].Verdict = p.Verdict
 				m.runs[i].FinishReason = p.Reason
@@ -1548,12 +1600,20 @@ func (m *Model) applySSE(ev sseMsg) {
 				break
 			}
 		}
+		if settled {
+			// the settle flash (4.6): arm BEFORE the rebuild so the row's
+			// flash index is already on the table, then schedule the decay
+			m.settleID, m.settleAt = p.TestRun, timeNow()
+			m.rebuildTable()
+			return settleFlashTick(p.TestRun)
+		}
 		m.rebuildTable()
 	case "project.activity":
 		// view-only summaries ride lifecycle transitions — already folded
 	default:
 		// attachment.stored, testcase.*, ingest.quarantine, …: ignored v2
 	}
+	return nil
 }
 
 // applySSEStatus records the connection state; a REGAINED stream
@@ -1649,6 +1709,17 @@ func (m *Model) rebuildTable() {
 		trows = append(trows, cellsRow)
 	}
 	m.table.setRows(trows)
+	// the settle flash rides the visible runs row (4.6): the JUST-settled
+	// run's index while its flash is live; -1 once off/expired
+	m.table.flash = -1
+	if m.settleID != "" {
+		for i, r := range rows {
+			if r.ID == m.settleID && timeNow().Sub(m.settleAt) < settleFlashTTL {
+				m.table.flash = i
+				break
+			}
+		}
+	}
 }
 
 // sortMarker decorates one column title with the active sort direction.

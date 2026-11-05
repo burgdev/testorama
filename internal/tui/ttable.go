@@ -28,10 +28,11 @@ type ttable struct {
 	scroll   int // first visible row
 	height   int // visible rows
 	hoverCol int // mouse-hovered column index (-1 = none) — the dim wash
+	flash    int // the settle-flash row index (-1 = none) — 4.6
 }
 
 func newTTable(cols []tcol, height int) *ttable {
-	return &ttable{cols: cols, height: maxInt(height, 1), hoverCol: -1}
+	return &ttable{cols: cols, height: maxInt(height, 1), hoverCol: -1, flash: -1}
 }
 
 // setRows swaps the data (cursor clamped, scroll re-centered).
@@ -119,8 +120,18 @@ func (t *ttable) view(theme *Theme) string {
 		if i == t.cursor {
 			line = marker.Render("❯ ") + strings.Join(t.rows[i], "")
 			// 2.9: the cursor row's accent-tinted background — the ❯
-			// stays, the row now reads at a glance
-			line = washSpan(line, 0, lipgloss.Width(line), theme.cursorRowSeq())
+			// stays, the row now reads at a glance. The settle flash
+			// outranks it for its ~2s (the ❯ keeps its place).
+			if i != t.flash {
+				line = washSpan(line, 0, lipgloss.Width(line), theme.cursorRowSeq())
+			}
+		}
+		if i == t.flash {
+			// 4.6: the settle flash — the just-settled run's row lights
+			// briefly; the TTL tick decays it. Two discrete states, never
+			// per-frame animation (reduced-motion-safe); plain themes
+			// render nothing (settleFlashSeq's parity law).
+			line = washSpan(line, 0, lipgloss.Width(line), theme.settleFlashSeq())
 		}
 		b.WriteString(t.washed(theme, line))
 		b.WriteString("\n")

@@ -41,6 +41,25 @@ func (t *Theme) cursorRowSeq() string {
 	return "\x1b[48;2;" + itoa(r) + ";" + itoa(g) + ";" + itoa(b) + "m"
 }
 
+// settleFlashSeq is the runs-list settle flash (4.6): the just-settled
+// run's row background — one step brighter than the cursor tint, so a
+// settling row outranks the cursor for its ~2 seconds. Verdict-neutral
+// by design (a failed settle flashes exactly like a pass); the flash
+// is two discrete states (tint on → tick → gone), never per-frame
+// animation — reduced-motion-safe. Plain themes render nothing (the
+// parity law).
+func (t *Theme) settleFlashSeq() string {
+	if t.plain {
+		return "" // the plain-parity law: zero escapes
+	}
+	c := "#2E3A50" // dark: the cursor tint (#1D3336) lifted a step brighter
+	if !t.dark {
+		c = "#CBD9F0" // light: white cooled toward the flash's step
+	}
+	r, g, b := hexRGB(c)
+	return "\x1b[48;2;" + itoa(r) + ";" + itoa(g) + ";" + itoa(b) + "m"
+}
+
 // hexRGB parses #RRGGBB.
 func hexRGB(s string) (int, int, int) {
 	s = strings.TrimPrefix(s, "#")

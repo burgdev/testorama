@@ -380,6 +380,70 @@ func TestModelSSEFinishFolds(t *testing.T) {
 	}
 }
 
+// TestSettleFlashDecay — a live run's SSE settle on the runs list arms
+// the settle flash (4.6): the settled row lights (its table index +
+// tint), the matching decay tick clears it, a stale tick does not, an
+// already-finished run never arms, and an expired flash renders off.
+func TestSettleFlashDecay(t *testing.T) {
+	m := loadedModel(t)
+	if m.table.flash != -1 {
+		t.Fatalf("flash must start off: %d", m.table.flash)
+	}
+	// l3 is live in the fixture — its finish settles the row
+	m = update(m, sseMsg{kind: sseFrame, event: "testrun.finished",
+		payload: ssePayload{TestRun: "l3", Reason: "explicit", Verdict: "passed",
+			Counters: &Counts{Passed: 12, Total: 12}}})
+	if m.settleID != "l3" {
+		t.Fatalf("settle not armed: %q", m.settleID)
+	}
+	if m.table.flash != 2 { // third row of the fixture
+		t.Fatalf("flash row: %d", m.table.flash)
+	}
+	// the tint renders on the settled row — under a STYLED theme (the
+	// test env resolves Ascii/plain, where the parity law emits zero
+	// escapes and no tint at all)
+	styledR, _ := styledRenderer()
+	styled := NewTheme("dark", styledR)
+	if !strings.Contains(m.table.view(styled), styled.settleFlashSeq()) {
+		t.Fatal("the settled row must carry the flash tint")
+	}
+	if strings.Contains(m.table.view(m.theme), "\x1b[") {
+		t.Fatal("plain theme must render zero escapes (the parity law)")
+	}
+	// a stale tick (another arm's) must not clear a newer flash
+	m = update(m, settleFlashMsg{id: "other"})
+	if m.settleID != "l3" || m.table.flash != 2 {
+		t.Fatalf("stale tick must not decay the live flash: %q %d", m.settleID, m.table.flash)
+	}
+	// the matching tick decays: state off, tint gone
+	m = update(m, settleFlashMsg{id: "l3"})
+	if m.settleID != "" || m.table.flash != -1 {
+		t.Fatalf("flash must decay: %q %d", m.settleID, m.table.flash)
+	}
+	if strings.Contains(m.table.view(styled), styled.settleFlashSeq()) {
+		t.Fatal("the tint must be gone after the decay tick")
+	}
+	// a finish for an ALREADY-finished run settles nothing
+	m = update(m, sseMsg{kind: sseFrame, event: "testrun.finished",
+		payload: ssePayload{TestRun: "l1", Verdict: "failed"}})
+	if m.settleID != "" || m.table.flash != -1 {
+		t.Fatalf("an already-finished run must not arm: %q %d", m.settleID, m.table.flash)
+	}
+	// expiry by time: an armed flash past its TTL renders off even
+	// before the tick lands (the rebuild-side truth)
+	m.runs[2].Lifecycle = "live"
+	m = update(m, sseMsg{kind: sseFrame, event: "testrun.finished",
+		payload: ssePayload{TestRun: "l3", Verdict: "passed"}})
+	if m.settleID != "l3" {
+		t.Fatal("a re-live run's settle must arm again")
+	}
+	m.settleAt = timeNow().Add(-settleFlashTTL - time.Second)
+	m.rebuildTable()
+	if m.table.flash != -1 {
+		t.Fatalf("expired flash must render off: %d", m.table.flash)
+	}
+}
+
 func TestModelSSEStatusRegainTriggersRefetch(t *testing.T) {
 	m := newTestModel()
 	if cmd := m.applySSEStatus("live"); cmd != nil {

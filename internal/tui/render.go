@@ -230,6 +230,8 @@ func (m *Model) mainPane() string {
 		return m.historyPane()
 	case viewSettings:
 		return m.settingsPane()
+	case viewStorage:
+		return m.storagePane()
 	case viewAttachment:
 		return m.attViewerPane()
 	case viewDashboards:
@@ -1204,6 +1206,84 @@ func (m *Model) historyPane() string {
 
 // --- settings ------------------------------------------------------------------------------------------------------------------
 
+// tuiBytes renders byte counts for the storage card (KiB/MiB/GiB, one
+// decimal; "-" for zero/unknown).
+func tuiBytes(n int64) string {
+	if n <= 0 {
+		return "-"
+	}
+	const unit = 1024
+	v := float64(n)
+	for _, suffix := range []string{"KiB", "MiB", "GiB"} {
+		v /= unit
+		if v < unit {
+			return fmt.Sprintf("%.1f %s", v, suffix)
+		}
+	}
+	return fmt.Sprintf("%.1f TiB", v/unit)
+}
+
+// storagePane (add-storage-analytics-retention): the read-only storage
+// card — the current project's usage figures from the admin usage API.
+// Label laws render as copy: DB bytes per project are ESTIMATES, the
+// next-sweep line is an estimate, and a 403 (key without usage:read)
+// becomes guidance, not a crash.
+func (m *Model) storagePane() string {
+	st := m.storage
+	if st == nil {
+		return m.boxed("storage", "", []string{m.theme.dim.Render("…")})
+	}
+	if st.err != nil {
+		return m.boxed("storage", "r retry · esc back", []string{
+			m.theme.errStyle.Render("usage read failed"),
+			truncateRunes(st.err.Error(), maxInt(m.boxInteriorW()-2, 8)),
+			m.theme.dim.Render("the storage card needs an admin key or a usage:read grant"),
+		})
+	}
+	d := st.doc
+	if d == nil {
+		return m.boxed("storage", "", []string{m.theme.dim.Render("…")})
+	}
+	quotaLine := "none configured"
+	if d.Quota != nil && d.Quota.Bytes > 0 {
+		quotaLine = fmt.Sprintf("%s of %s", tuiBytes(d.Quota.Used), tuiBytes(d.Quota.Bytes))
+		if d.Quota.Unreachable {
+			quotaLine += " · UNREACHABLE (keep rules or pins protect everything deletable)"
+		} else if d.Quota.OverSoft {
+			quotaLine += " · over soft limit"
+		}
+	}
+	sweepLine := "unknown"
+	if d.NextSweep != nil {
+		sweepLine = fmt.Sprintf("~%s local (daily %s, estimate)",
+			strings.Replace(strings.Replace(d.NextSweep.At, "T", " ", 1), "Z", "", 1), d.NextSweep.Anchor)
+	}
+	ret := d.Retention
+	override := "org default"
+	if ret.Override {
+		override = "project override (shorten-only)"
+	}
+	rows := [][2]string{
+		{"project", m.cfg.Project},
+		{"blobs", tuiBytes(d.BlobBytes) + m.theme.dim.Render(" (dedupe-aware, distinct hashes)")},
+		{"pinned", tuiBytes(d.PinnedBlobBytes) + m.theme.dim.Render(" (counts toward quota)")},
+		{"db, est.", tuiBytes(d.DBBytes) + m.theme.dim.Render(fmt.Sprintf(" (%s — row-proportional estimate)", d.DBBytesMethod))},
+		{"rows", fmt.Sprintf("%d results · %d live attachments", d.ResultRows, d.AttachmentCount)},
+		{"quota", quotaLine},
+		{"retention", fmt.Sprintf("att %dd (large %dd) · raw %dd/%dd · rows +%dd · runs %dd",
+			ret.AttachmentsDays, ret.AttachmentsLargeDays, ret.RawPassedDays, ret.RawFailedDays,
+			ret.ResultGraceDays, ret.TestRunDays)},
+		{"policy", override},
+		{"next sweep", sweepLine},
+	}
+	var lines []string
+	for _, r := range rows {
+		lines = append(lines, "  "+m.theme.keyHint.Render(padRunes(r[0], 12))+" "+
+			truncateRunes(r[1], maxInt(m.boxInteriorW()-18, 8)))
+	}
+	return m.boxed("storage · "+m.cfg.Project, "r refresh · esc back", lines)
+}
+
 // settingsPane (2.5c): the WEB settings IA's grouping — section list
 // left, rows right (one box at narrow widths). Writable rows carry
 // their action hint; the keybindings copy is help [?] (one source).
@@ -1542,6 +1622,8 @@ func (m *Model) hints() string {
 		legend = strings.Join([]string{
 			m.hint("open", "↵"), m.hint("refresh", "r"), m.hint("web", "O"), m.hint("back", "esc"),
 		}, " ")
+	case viewStorage:
+		legend = strings.Join([]string{m.hint("refresh", "r"), m.hint("back", "esc")}, " ")
 	default:
 		legend = strings.Join([]string{m.hint("help", "?"), m.hint("quit", "q")}, " ")
 	}
@@ -1588,7 +1670,7 @@ func (m *Model) helpSections() []helpSection {
 		}},
 		{"tree + steps", [][2]string{
 			{"↵ space", "expand/collapse the node under the cursor"},
-			{"o", "open attachment"},
+			{"o", "open attachment — the viewer is result-scoped: no global :attachments entry (attachments live on results)"},
 			{"c E", "collapse / expand all steps"},
 			{"r", "refresh (keeps the tree's place)"},
 		}},

@@ -51,6 +51,7 @@ const (
 	viewSettings
 	viewAttachment
 	viewDashboards
+	viewStorage // storage analytics card (add-storage-analytics-retention, read-only)
 )
 
 func (v viewKind) title() string {
@@ -75,6 +76,8 @@ func (v viewKind) title() string {
 		return "attachment"
 	case viewDashboards:
 		return "dashboards"
+	case viewStorage:
+		return "storage"
 	default:
 		return "testrun"
 	}
@@ -235,6 +238,16 @@ type dashState struct {
 	dataErr string
 }
 
+// storageState is the read-only storage card (add-storage-analytics-
+// retention): the CURRENT PROJECT's usage figures from the admin usage
+// API (an org-plane read; a key without usage:read renders the 403
+// guidance line, never a crash). Per-project DB bytes are estimates and
+// the card labels them so.
+type storageState struct {
+	doc *StorageUsage
+	err error
+}
+
 // attViewerState is the inline attachment viewer (4.1): the downloaded
 // bytes highlighted by kind, scrolled in place; [e] edits via $EDITOR
 // (the tus round-trip saves as a NEW attachment — the original never
@@ -325,16 +338,17 @@ type Model struct {
 	loadErr  string
 	lastLoad time.Time
 
-	view   viewKind
-	detail *runDetailState
-	result *resultDetailState
-	cases  *casesState
-	hist   *caseDetailState
-	picker *pickerState
-	set    *settingsState
-	att    *attViewerState
-	dash   *dashState
-	help   bool
+	view    viewKind
+	detail  *runDetailState
+	result  *resultDetailState
+	cases   *casesState
+	hist    *caseDetailState
+	picker  *pickerState
+	set     *settingsState
+	storage *storageState
+	att     *attViewerState
+	dash    *dashState
+	help    bool
 
 	// grouping defaults (2.4): fetched lazily with the first run detail
 	// open — the project's report settings (default grouping) + the
@@ -359,6 +373,14 @@ type Model struct {
 	// toast is a transient status message (attachment opened, command
 	// errors); it clears on the next keypress.
 	toast string
+
+	// the runs-list settle flash (4.6): the run that JUST settled (a
+	// live→finished SSE frame on the runs list) — armed at settleAt,
+	// decayed by the settleFlashMsg tick (~2s). Reduced-motion-safe by
+	// construction: two discrete states (tint on → tick → tint off),
+	// never per-frame animation; plain themes render nothing at all.
+	settleID string
+	settleAt time.Time
 
 	// gfx is the terminal's admitted graphics caps (4.2) — probed once
 	// in Run before the program takes the tty; tests inject directly.
@@ -1037,6 +1059,25 @@ func (m *Model) fetchSettingsInfoCmd() tea.Cmd {
 	}
 }
 
+// fetchStorageCmd resolves the storage card's one document (the
+// current project's scope; admin usage API). The card re-fetches when
+// reopened after :projects re-roots (storage is reset with the fetcher).
+func (m *Model) fetchStorageCmd() tea.Cmd {
+	f := m.fetch
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		doc, err := f.storageUsage(ctx)
+		return storageMsg{doc: doc, err: err}
+	}
+}
+
+// storageMsg carries the storage card fetch result.
+type storageMsg struct {
+	doc *StorageUsage
+	err error
+}
+
 // saveGroupingCmd writes the project's default grouping (the settings
 // screen's one project-plane write; 2.5c).
 func (m *Model) saveGroupingCmd(key string) tea.Cmd {
@@ -1109,6 +1150,13 @@ func (m *Model) gotoView(v viewKind) tea.Cmd {
 			return m.fetchSettingsInfoCmd()
 		}
 		return nil
+	case viewStorage:
+		m.view = viewStorage
+		if m.storage == nil {
+			m.storage = &storageState{}
+			return m.fetchStorageCmd()
+		}
+		return nil
 	default:
 		return nil
 	}
@@ -1144,7 +1192,7 @@ func (m *Model) back() tea.Cmd {
 	case viewDashboards:
 		m.dash = nil
 		return m.gotoView(viewRuns)
-	case viewCases, viewSettings:
+	case viewCases, viewSettings, viewStorage:
 		return m.gotoView(viewRuns)
 	case viewPicker:
 		if m.picker != nil && m.picker.wizard {
@@ -1229,6 +1277,7 @@ func (m *Model) pickProject(id string) tea.Cmd {
 	m.picker = nil
 	m.groupTabs = nil
 	m.set = nil
+	m.storage = nil
 	m.groupDefault = ""
 	m.groupingsFetched = false
 	m.filter = 0
@@ -1520,6 +1569,23 @@ func (m *Model) schedulePreview() tea.Cmd {
 // previewDebounce is the follow delay: fast j-j-j scrolling must not
 // fire a fetch per row.
 const previewDebounce = 250 * time.Millisecond
+
+// settleFlashTTL is how long the runs-list settle flash lights the
+// settled run's row before the decay tick clears it (4.6).
+const settleFlashTTL = 2 * time.Second
+
+// settleFlashMsg decays one settle flash; id guards a NEWER settle's
+// flash — every arm ticks its own, so only the matching tick clears
+// (a stale tick predating a newer arm is a no-op).
+type settleFlashMsg struct{ id string }
+
+// settleFlashTick arms the settle flash's decay: one tick, settleFlashTTL
+// after the settle.
+func settleFlashTick(id string) tea.Cmd {
+	return tea.Tick(settleFlashTTL, func(time.Time) tea.Msg {
+		return settleFlashMsg{id: id}
+	})
+}
 
 // applyPreviewTick resolves one debounce tick: cache hit loads the side
 // pane instantly, miss issues the fetch (previewMsg lands it).
