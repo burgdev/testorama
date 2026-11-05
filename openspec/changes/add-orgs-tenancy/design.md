@@ -69,13 +69,44 @@
    and prune; no permanent reservation anywhere.
 7. **FK law**: org_id NOT NULL + FK everywhere, always stamped by the
    middleware; query functions take orgID as a required argument.
-7. **Blob ledger**: keys `{org}/blobs/{hash}`, ledger (org_id, hash);
+7b. **Blob ledger**: keys `{org}/blobs/{hash}`, ledger (org_id, hash);
    cross-org dedupe FORBIDDEN (existence oracle + refcount coupling).
-8. **Scale ladder (when, not now)**: ~10^9 result rows → RANGE
-   (created_at) monthly partitions on test_results (PK gains org_id,
-   created_at, bigint); retention = DETACH+DROP partitions (O(1), no
-   vacuum storms; tombstones live apart, so no-resurrection composes);
-   sharding = application-level cells (org→cell routing), not Citus.
+8. **Scale ladder**: ~10^9 result rows → RANGE(created_at) monthly
+   partitions on test_results (the composite PK from rule 11 makes this
+   a metadata change, not a rebuild); retention = DETACH+DROP
+   partitions (O(1), no vacuum storms; tombstones live apart, so
+   no-resurrection composes); sharding = application-level cells
+   (org→cell routing), not Citus.
+9. **SECRETS ARE NEVER ULIDs (user ruling: "API token secrets must not
+   be ULIDs. Their timestamp part is guessable. Use something like tst_
+   followed by 32+ random bytes, store only a hash, and keep a separate
+   ULID as the token's ID. Did we consider this?")**: considered and
+   ALREADY the implementation — NewToken() mints tor_ + 43 base62 ≈ 32
+   bytes crypto/rand (rejection-sampled, no timestamp); HashToken()
+   stores only a peppered sha256 (plaintext returns exactly once); the
+   key row carries its own id (the identifier), the secret is not one.
+   The CLASS LAW now pinned: every bearer secret (PATs, session tokens,
+   OIDC verifiers, CLI login codes) is prefix + 32+ random bytes,
+   hash-only at rest, NEVER ULID-shaped — ULIDs identify, secrets
+   authenticate; the two grammars must never converge.
+10. **COLLATE "C" in Postgres (user ruling)**: byte-wise comparison on
+   TEXT id columns — locale-aware collation is slower AND sorts
+   ULID/base32 correctly only under C. Portable-DDL constraint:
+   per-column `COLLATE "C"` is invalid SQLite syntax, so the collation
+   lands at the DATABASE level — the PG database is created with
+   LC_COLLATE='C' LC_CTYPE='C' TEMPLATE template0 (documented in the
+   deploy how-to), and db.Open() WARNS at boot when SHOW lc_collate
+   reports a non-C locale (byte-wise is then not guaranteed; ids still
+   function, only ordering/compare cost degrades). SQLite is BINARY by
+   default — nothing to do.
+11. **Partition-shaped PKs from day one (user ruling: "It's easier to
+   plan for that now")**: the hot-plane tables are CREATED with the
+   composite PK (created_at, bigint_id) instead of bare bigint — zero
+   cost today, and the later ALTER never rebuilds the table. At
+   partition day the UNIQUE(rid) idempotency index yields to a
+   lookup-then-insert upsert whose partition resolves FREE from the
+   res_ id's embedded timestamp prefix (the deterministic minting pays
+   off twice).
 
 ## Decisions
 
