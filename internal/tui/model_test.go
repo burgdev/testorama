@@ -840,6 +840,38 @@ func TestGroupedModeTreeDepthAndCounts(t *testing.T) {
 	}
 }
 
+// TestGroupingsHideAllIsAResult pins the fix-round law: an EMPTY tab
+// list (grouping_options=[], the stored hide-all) is a REAL answer —
+// the TUI must not mistake it for a failed fetch and resurrect the
+// canonical trio (the web offers only Flat there; the trio would
+// contradict the settings). Only a fetch ERROR falls back. [g] under
+// the hide-all still floors to suite (the TUI's grouped view needs a
+// grouper).
+func TestGroupingsHideAllIsAResult(t *testing.T) {
+	m := wideDetailModel(t)
+	// empty list, no error → stays empty (no canonical trio)
+	m = update(m, groupingsMsg{tabs: []GroupingTab{}})
+	if len(m.groupTabs) != 0 {
+		t.Fatalf("empty groupings fell back to the trio: %+v — only a fetch ERROR may fall back", m.groupTabs)
+	}
+	// a fetch error still falls back (older server without the endpoint)
+	m = update(m, groupingsMsg{tabsErr: errors.New("boom")})
+	if len(m.groupTabs) == 0 {
+		t.Fatal("fetch error must fall back to the canonical trio")
+	}
+	// [g] under the hide-all refuses honestly: no tab exists to group
+	// by — the toast names the setting, the view stays flat
+	m2 := wideDetailModel(t)
+	m2 = update(m2, groupingsMsg{tabs: []GroupingTab{}})
+	m2 = driveCmd(m2, key2cmd(m2, "g"))
+	if m2.detail.grouped {
+		t.Fatal("[g] under the hide-all must NOT enter grouped mode (nothing to group by)")
+	}
+	if m2.toast == "" {
+		t.Fatal("[g] under the hide-all must toast the settings hint")
+	}
+}
+
 func indexByPath(s *treeState, path string) int {
 	for i, n := range s.flat {
 		if n.tn.Path == path {
@@ -900,5 +932,37 @@ func TestResultListRowsShowName(t *testing.T) {
 	row := m.detail.table.rows[0]
 	if !strings.Contains(strings.Join(row, ""), "login") || strings.Contains(strings.Join(row, ""), "acme.Login") {
 		t.Fatalf("list rows must show Name, not FullName: %q", strings.Join(row, ""))
+	}
+}
+
+// TestSettingsDefaultGroupingWrite — the settings screen's one
+// project-plane write: [↵] opens the picker, the pick issues the PUT,
+// the saved settings update the screen + the grouped mode's default.
+func TestSettingsDefaultGroupingWrite(t *testing.T) {
+	m := loadedModel(t)
+	m = update(m, key(":settings"))
+	m = update(m, key("enter"))
+	m = update(m, settingsInfoMsg{report: ReportSettings{ProjectID: "acme", DefaultGroupBy: "package"}})
+	if !strings.Contains(m.View(), "default grouping") || !strings.Contains(m.View(), "package") {
+		t.Fatalf("the General section must show the default grouping:\n%s", m.View())
+	}
+	// [↵] opens the picker (cursor on the current value)
+	m = update(m, key("enter"))
+	if !m.set.picker || m.set.pickerCur < 0 {
+		t.Fatal("[↵] on General must open the grouping picker")
+	}
+	// move + apply → the PUT flies (NOT driven: the test base is
+	// unreachable; the issued cmd + the saved landing are the contract)
+	m = update(m, key("j"))
+	_, cmd := m.Update(key("enter"))
+	if cmd == nil || !m.set.saving {
+		t.Fatal("applying a pick must issue the PUT and mark saving")
+	}
+	m = update(m, settingsSavedMsg{cfg: ReportSettings{DefaultGroupBy: "behaviors"}})
+	if m.set.saving || m.set.report.DefaultGroupBy != "behaviors" || m.groupDefault != "behaviors" {
+		t.Fatalf("the save must land: %+v default=%q", m.set.report, m.groupDefault)
+	}
+	if !strings.Contains(m.toast, "behaviors") {
+		t.Fatalf("the save toast: %q", m.toast)
 	}
 }

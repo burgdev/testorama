@@ -74,11 +74,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.detail.total = msg.total
 		}
 		m.rebuildDetailTable()
-		// the side pane starts following the landed selection (2.3)
-		if cmd := m.schedulePreview(); cmd != nil {
-			return m, cmd
-		}
-		return m, nil
+		// the side pane starts following the landed selection (2.3), and
+		// a short first page (filter hidden most of it) pages on
+		cmds := []tea.Cmd{m.schedulePreview(), m.maybeFetchMoreResults()}
+		return m, tea.Batch(cmds...)
 
 	case resultDetailMsg:
 		m.loading = false
@@ -171,6 +170,43 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.hist.rows = msg.rows
 		m.hist.total = msg.total
 		m.rebuildHistoryTable()
+		return m, nil
+
+	case resultsMoreMsg:
+		m.applyResultsMore(msg)
+		return m, nil
+
+	case settingsInfoMsg:
+		if m.set == nil {
+			return m, nil
+		}
+		if msg.reportErr != nil {
+			m.set.reportErr = msg.reportErr.Error()
+		} else {
+			m.set.reportErr = ""
+			m.set.report = msg.report
+		}
+		if msg.healthErr != nil {
+			m.set.healthErr = msg.healthErr.Error()
+		} else {
+			m.set.healthErr = ""
+			m.set.health = msg.health
+		}
+		return m, nil
+
+	case settingsSavedMsg:
+		if m.set == nil {
+			return m, nil
+		}
+		m.set.saving = false
+		if msg.err != nil {
+			m.set.saveErr = msg.err.Error()
+			return m, nil
+		}
+		m.set.saveErr = ""
+		m.set.report = msg.cfg
+		m.groupDefault = msg.cfg.DefaultGroupBy // the grouped mode follows
+		m.toast = "default grouping saved: " + msg.cfg.DefaultGroupBy
 		return m, nil
 
 	case downloadDoneMsg:
@@ -299,6 +335,13 @@ func (m *Model) handleNormalKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.mode = modeSearch
 			m.search.buf = ""
 			return m, nil
+		case "O":
+			// web-open [O] (4.3): the current context's deep link
+			if u := m.webURL(); u != "" {
+				m.toast = "opening " + u
+				return m, openWebCmd(u)
+			}
+			return m, nil
 		case "t":
 			m.cycleTheme()
 			return m, nil
@@ -323,12 +366,108 @@ func (m *Model) handleNormalKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleCasesKey(k, s)
 	case viewCaseDetail:
 		return m.handleHistoryKey(k, s)
-	default: // settings, dashboards
-		if isBack(s) || s == "q" {
-			return m, m.back()
+	default: // settings
+		return m.handleSettingsKey(k, s)
+	}
+}
+
+// handleSettingsKey drives the settings screen: sections move on the
+// left, [↵] writes the writable row (the default grouping picker),
+// [t] the theme. The keybindings copy lives in help [?] (2.5c).
+// webURL is the current view's deep link into the web UI (4.3):
+// the project page, a run's report, the #<result-id> selection hash
+// (the web's own deep-link law), or the settings plane.
+func (m *Model) webURL() string {
+	base := strings.TrimRight(m.cfg.Base, "/")
+	if base == "" || m.cfg.Project == "" {
+		return ""
+	}
+	proj := base + "/projects/" + url.PathEscape(m.cfg.Project)
+	switch m.view {
+	case viewRuns:
+		return proj
+	case viewRunDetail:
+		d := m.detail
+		if d == nil {
+			return proj
+		}
+		u := proj + "/testruns/" + url.PathEscape(d.id) + "/report/"
+		// the split's followed result rides the #<rid> hash
+		if d.side != nil && d.side.row.ID != "" {
+			u += "#" + url.PathEscape(d.side.row.ID)
+		}
+		return u
+	case viewResultDetail:
+		if m.result != nil {
+			return proj + "/testruns/" + url.PathEscape(m.result.runID) +
+				"/report/#" + url.PathEscape(m.result.row.ID)
+		}
+	case viewCaseDetail:
+		if m.hist != nil && m.hist.c.ID != "" {
+			return proj + "/testcases/" + url.PathEscape(m.hist.c.ID)
+		}
+	case viewCases:
+		return proj + "/testcases"
+	case viewSettings:
+		return base + "/settings"
+	}
+	return ""
+}
+
+func (m *Model) handleSettingsKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
+	st := m.set
+	if st == nil {
+		return m, nil
+	}
+	if st.picker {
+		switch s {
+		case "esc", "q":
+			st.picker = false
+			return m, nil
+		case "enter", " ", "l", "right":
+			st.picker = false
+			if st.pickerCur >= 0 && st.pickerCur < len(st.pickerTabs) {
+				key := st.pickerTabs[st.pickerCur].Key
+				st.saving = true
+				st.saveErr = ""
+				return m, m.saveGroupingCmd(key)
+			}
+			return m, nil
+		}
+		if mv := resolveMove(s); mv != moveNone && len(st.pickerTabs) > 0 {
+			st.pickerCur = applyMove(st.pickerCur, len(st.pickerTabs), 6, mv)
 		}
 		return m, nil
 	}
+	switch s {
+	case "r":
+		return m, m.fetchSettingsInfoCmd()
+	case "enter", "l", "right":
+		if st.section == 0 { // Project · General → the grouping picker
+			tabs := m.groupTabs
+			if len(tabs) == 0 {
+				tabs = canonicalGroupings
+			}
+			cur := firstNonEmpty(st.report.DefaultGroupBy, m.groupDefault, "suite")
+			at := 0
+			for i, t := range tabs {
+				if t.Key == cur {
+					at = i
+					break
+				}
+			}
+			st.picker = true
+			st.pickerTabs = tabs
+			st.pickerCur = at
+		}
+		return m, nil
+	case "esc", "q", "h", "left":
+		return m, m.back()
+	}
+	if mv := resolveMove(s); mv != moveNone {
+		st.section = applyMove(st.section, len(settingsSections), 4, mv)
+	}
+	return m, nil
 }
 
 // editLineKeys is the shared line-editor mapping for the prompt modes.
@@ -609,7 +748,7 @@ func (m *Model) handleDetailKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 	}
 	if resolveMove(s) != moveNone && d.table != nil {
 		d.table.move(resolveMove(s))
-		return m, m.schedulePreview()
+		return m, tea.Batch(m.schedulePreview(), m.maybeFetchMoreResults())
 	}
 	return m, nil
 }
@@ -672,11 +811,28 @@ func (m *Model) handleSideKey(s string) (tea.Model, tea.Cmd) {
 			r.ensureVisible(m.sideTreeHeight())
 		}
 		return m, nil
-	case "n":
-		m.jumpStepTree(r, 1)
-		return m, nil
-	case "N":
-		m.jumpStepTree(r, -1)
+	case "n", "N":
+		if r != nil {
+			if m.search.active != "" {
+				dir := 1
+				if s == "N" {
+					dir = -1
+				}
+				m.jumpStepTree(r, dir)
+				return m, nil
+			}
+			// 4.6: n/N in the split detail = prev/next RESULT — the web's
+			// detail-pane law (the list cursor walks, the pane follows)
+			dir := 1
+			if s == "N" {
+				dir = -1
+			}
+			if d.table != nil && d.table.len() > 0 {
+				d.focus = focusList // the cursor move is a list concern
+				d.table.setCursor(d.table.cursor + dir)
+				m.detailActivate()
+			}
+		}
 		return m, nil
 	}
 	if r != nil && r.tree != nil && resolveMove(s) != moveNone {
@@ -1310,7 +1466,7 @@ func (m *Model) runByID(id string) RunRow {
 func (m *Model) rebuildTable() {
 	rows := m.filteredRuns()
 	w := m.tableWidth()
-	withAge, withKN, withCounts, withLife := w >= 76, w >= 64, w >= 48, w >= 52
+	withAge, withKN, withCounts, withLife, withDur := w >= 76, w >= 64, w >= 48, w >= 52, w >= 88
 	titleW := w - 10 // verdict ("unstable" untruncated)
 	if withLife {
 		titleW -= 10 // "finished" untruncated
@@ -1323,6 +1479,9 @@ func (m *Model) rebuildTable() {
 	}
 	if withAge {
 		titleW -= 5
+	}
+	if withDur {
+		titleW -= 7
 	}
 	titleW = maxInt(titleW, 10)
 	mk := func(base string, width int, key string) tcol {
@@ -1337,6 +1496,9 @@ func (m *Model) rebuildTable() {
 	}
 	if withKN {
 		cols = append(cols, mk("known/new", 10, "known/new"))
+	}
+	if withDur {
+		cols = append(cols, mk("dur", 7, "dur"))
 	}
 	if withAge {
 		cols = append(cols, mk("age", 5, "age"))
@@ -1359,6 +1521,9 @@ func (m *Model) rebuildTable() {
 		}
 		if withKN {
 			cellsRow = append(cellsRow, knownNewCell(r))
+		}
+		if withDur {
+			cellsRow = append(cellsRow, cell(orDash(fmtDur(runDuration(r, timeNow()))), 7))
 		}
 		if withAge {
 			cellsRow = append(cellsRow, cell(fmtAgo(r.CreatedAt), 5))
@@ -1420,10 +1585,9 @@ func (m *Model) rebuildDetailTable() {
 		w = m.splitLeftInner() - 2 // -2: the table's ❯ gutter (tableWidth's law)
 		h = m.detailPaneH(len(m.detailHeadLines())) - 2
 	}
-	nameW := maxInt(w-(2+8+8), 12)
+	nameW := maxInt(w-(10+8), 12)
 	cols := []tcol{
-		{title: "st", width: 2, key: "status"},
-		{title: m.detailSortMarker("status", "status"), width: 8, key: "status"},
+		{title: m.detailSortMarker("status", "status"), width: 10, key: "status"},
 		{title: m.detailSortMarker("testcase", "testcase"), width: nameW, key: "testcase"},
 		{title: m.detailSortMarker("dur", "dur"), width: 8, key: "dur"},
 	}
@@ -1435,9 +1599,10 @@ func (m *Model) rebuildDetailTable() {
 	}
 	rows := make([][]string, 0)
 	for _, f := range m.filteredResults() {
+		// ONE status cell: symbol + word (the old st+status pair wasted
+		// a column; narrow panes ellipsis the word, the symbol stays)
 		rows = append(rows, []string{
-			statusSymbolStyled(m, f.Status) + " ",
-			m.theme.Status(cell(f.Status, 8)),
+			statusSymbolStyled(m, f.Status) + " " + m.theme.Status(cell(f.Status, 8)),
 			// Name in the row (2.4) — the full path lives in the detail
 			cell(resultListName(f), nameW),
 			cell(fmtDur(f.Duration), 8),

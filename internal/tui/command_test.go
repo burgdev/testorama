@@ -75,10 +75,10 @@ func TestCommandExecute(t *testing.T) {
 		t.Fatal(":runs alias failed")
 	}
 	// unique prefix
-	m.cmd.buf = "das"
+	m.cmd.buf = "set"
 	_ = m.cmd.execute(m)
-	if m.view != viewDashboards {
-		t.Fatalf("prefix das → %d", m.view)
+	if m.view != viewSettings {
+		t.Fatalf("prefix set → %d", m.view)
 	}
 	// unknown
 	m.cmd.buf = "bogus"

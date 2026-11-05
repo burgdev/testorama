@@ -39,9 +39,6 @@ var commandRegistry = []commandSpec{
 	{name: "settings", aliases: []string{"settings"},
 		desc: "connection, theme, keybindings",
 		run:  func(m *Model, arg string) tea.Cmd { return m.gotoView(viewSettings) }},
-	{name: "dashboards", aliases: []string{"dashboards", "dashboard"},
-		desc: "metric dashboards (placeholder)",
-		run:  func(m *Model, arg string) tea.Cmd { return m.gotoView(viewDashboards) }},
 	{name: "theme", aliases: []string{"theme"},
 		desc: "theme [auto|light|dark] — no arg cycles",
 		run: func(m *Model, arg string) tea.Cmd {
@@ -50,6 +47,16 @@ var commandRegistry = []commandSpec{
 				return nil
 			}
 			return runThemeCommand(m, arg)
+		}},
+	{name: "web", aliases: []string{"web", "wopen"},
+		desc: "open the current view's deep link in the browser (same as [O])",
+		run: func(m *Model, arg string) tea.Cmd {
+			if u := m.webURL(); u != "" {
+				m.toast = "opening " + u
+				return openWebCmd(u)
+			}
+			m.toast = "no web link for this view"
+			return nil
 		}},
 	{name: "help", aliases: []string{"help"},
 		desc: "keyboard map",

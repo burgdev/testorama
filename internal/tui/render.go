@@ -33,21 +33,24 @@ func (m *Model) View() string {
 		return ""
 	}
 	m.geom = frameGeom{tableTop: -1, paneTop: -1}
+	if m.help {
+		// the overlay replaces the frame: the header stays, the map
+		// centers over the terminal — never appended below it (the old
+		// append scrolled the header away)
+		return m.headerBar() + "\n" + m.helpOverlay()
+	}
 	var b strings.Builder
 	b.WriteString(m.headerBar())
 	b.WriteByte('\n')
 	b.WriteString(m.mainPane())
 	b.WriteByte('\n')
-	if m.mode == modeNormal && m.view == viewRuns && !m.help {
+	if m.mode == modeNormal && m.view == viewRuns {
 		if legend := m.runsLegend(); legend != "" {
 			b.WriteString(legend)
 			b.WriteByte('\n')
 		}
 	}
 	b.WriteString(m.modeBar())
-	if m.help {
-		b.WriteString("\n" + m.helpOverlay())
-	}
 	return b.String()
 }
 
@@ -107,14 +110,19 @@ func (m *Model) boxedWFill(inner int, title, hints string, lines []string, wantI
 		}
 		rows = append(rows, dimStyle.Render("│ ")+l+strings.Repeat(" ", gap)+dimStyle.Render(" │"))
 	}
-	// bottom: ╰─ hints ───╯
+	// bottom: ╰─ hints ───╯ (an empty hints renders a clean plain
+	// border — no "╰─  ─" gap; the old empty-hint footer artifact)
 	bot := "╰─ " + dimStyle.Render(fit(hints, inner-6)) + " "
 	fill = inner + 2 - lipgloss.Width(bot)
 	if fill < 0 {
 		fill = 0
 	}
-	bot = dimStyle.Render("╰─ ") + dimStyle.Render(fit(hints, inner-6)) + " " +
-		dimStyle.Render(strings.Repeat("─", fill)) + dimStyle.Render("╯")
+	if strings.TrimSpace(hints) == "" {
+		bot = dimStyle.Render("╰─") + dimStyle.Render(strings.Repeat("─", inner)) + dimStyle.Render("╯")
+	} else {
+		bot = dimStyle.Render("╰─ ") + dimStyle.Render(fit(hints, inner-6)) + " " +
+			dimStyle.Render(strings.Repeat("─", fill)) + dimStyle.Render("╯")
+	}
 	rows = append(rows, bot)
 	return strings.Join(rows, "\n")
 }
@@ -215,8 +223,6 @@ func (m *Model) mainPane() string {
 		return m.historyPane()
 	case viewSettings:
 		return m.settingsPane()
-	case viewDashboards:
-		return m.dashboardsPane()
 	default:
 		return m.runsPane()
 	}
@@ -427,29 +433,9 @@ func (m *Model) detailPane() string {
 // full-screen result view).
 func (m *Model) detailSingleBox() string {
 	d := m.detail
-	r := d.run
-	var lines []string
-	name := truncateRunes(r.Name(), maxInt(m.boxInteriorW()-4, 12))
-	lines = append(lines, m.theme.title.Render(name)+m.theme.dim.Render("  "+r.ID))
-	chips := m.theme.VerdictChip(r.Verdict) + " " + m.theme.LifecycleChip(r.Lifecycle)
-	if r.FinishReason != "" {
-		chips += " " + m.theme.dim.Render(r.FinishReason)
-	}
-	lines = append(lines, chips+"  "+m.legendLine(r.Counters))
-	known := fmt.Sprintf("fails: ⚑ %d known · ★ %d new", r.Counters.KnownFails, r.Counters.NewFails)
-	if r.KnownFailsResolvedSince > 0 {
-		known += m.theme.dim.Render(fmt.Sprintf(" · %d known resolved since finish", r.KnownFailsResolvedSince))
-	}
-	lines = append(lines, m.theme.dim.Render(known))
-	lines = append(lines, m.theme.dim.Render(fmt.Sprintf("created %s · started %s · finished %s · duration %s",
-		fmtAgo(r.CreatedAt), fmtAgo(r.StartedAt), fmtAgo(r.FinishedAt),
-		fmtDur(runDuration(r.RunRow, timeNow())))))
-	if line := m.executorLine(r); line != "" {
-		lines = append(lines, m.theme.dim.Render(line))
-	}
-	if line := m.searchLine(); line != "" {
-		lines = append(lines, line)
-	}
+	// 2-line header + counter bar (2.6: the old 5-line block) — the
+	// same compact header the split renders, boxed
+	lines := m.detailHeadLines()
 	lines = append(lines, "")
 	if d.grouped && d.tree != nil {
 		// the grouped tree in the single box (narrow grouped mode)
@@ -480,7 +466,7 @@ func (m *Model) detailSingleBox() string {
 			lines = append(lines, m.tableLines(d.table, 2+tableLineIdx)...)
 		}
 	}
-	return m.boxed("testrun · "+name, "↵ steps · 1-5 filter · g tree · esc back", lines)
+	return m.boxed("testrun · "+truncateRunes(d.run.Name(), 40), "↵ steps · 1-5 filter · g tree · esc back", lines)
 }
 
 // sideBoxFull is the [e] state: the side detail at the full pane width.
@@ -726,6 +712,9 @@ func (m *Model) splitRightInner() int {
 func (m *Model) detailHeadLines() []string {
 	r := m.detail.run
 	var lines []string
+	// 2-line header + counter bar (2.6): title line, chips+facts line,
+	// then the counter bar — each truncates to its own line so no fact
+	// starves another at narrow widths
 	name := truncateRunes(r.Name(), maxInt(m.width-30, 12))
 	line1 := m.theme.title.Render(name) + " " + m.theme.dim.Render(r.ID)
 	lines = append(lines, truncateStyled(m, line1, m.width))
@@ -733,12 +722,15 @@ func (m *Model) detailHeadLines() []string {
 	if r.FinishReason != "" {
 		chips += " " + m.theme.dim.Render(r.FinishReason)
 	}
-	line2 := chips + "  " + m.legendLine(r.Counters)
-	known := fmt.Sprintf("· ⚑ %d known · ★ %d new · %s → %s · %s",
+	facts := fmt.Sprintf("· ⚑ %d known · ★ %d new · %s → %s · %s",
 		r.Counters.KnownFails, r.Counters.NewFails,
 		fmtAgo(r.CreatedAt), fmtAgo(r.FinishedAt), fmtDur(runDuration(r.RunRow, timeNow())))
-	line2 += "  " + m.theme.dim.Render(known)
-	lines = append(lines, truncateStyled(m, line2, m.width))
+	if r.KnownFailsResolvedSince > 0 {
+		facts += fmt.Sprintf(" · %d known resolved", r.KnownFailsResolvedSince)
+	}
+	lines = append(lines, truncateStyled(m, chips+"  "+m.theme.dim.Render(facts), m.width))
+	// the counter bar
+	lines = append(lines, truncateStyled(m, m.legendLine(r.Counters), m.width))
 	if line := m.executorLine(r); line != "" {
 		lines = append(lines, truncateStyled(m, m.theme.dim.Render(line), m.width))
 	}
@@ -884,7 +876,7 @@ func (m *Model) sideBox(inner, paneH int) string {
 	budget := resultFixedHeader(paneH)
 	m.geom.paneTop = 1 + len(m.detailHeadLines()) + 1 + resultFixedHeaderLines(budget) + 1
 	title := "detail · " + truncateRunes(resultName(r.row), maxInt(inner-10, 8))
-	return m.boxedWFill(inner, title, "↵ fold · o attach · c/E fold all · tab results", lines, paneH)
+	return m.boxedWFill(inner, title, "↵ fold · o attach · n/N result · c/E all · tab list", lines, paneH)
 }
 
 // resultFixedHeaderLines is the header line count the fixed header
@@ -984,35 +976,113 @@ func (m *Model) historyPane() string {
 	return m.boxed(title, "↵ steps · esc back", body)
 }
 
-// --- settings + dashboards -------------------------------------------------------
+// --- settings ------------------------------------------------------------------------------------------------------------------
 
+// settingsPane (2.5c): the WEB settings IA's grouping — section list
+// left, rows right (one box at narrow widths). Writable rows carry
+// their action hint; the keybindings copy is help [?] (one source).
 func (m *Model) settingsPane() string {
-	keySet := "no"
+	st := m.set
+	if st == nil {
+		return m.boxed("settings", "", []string{m.theme.dim.Render("…")})
+	}
+	if st.picker {
+		return m.settingsPickerBox()
+	}
+	// rows for the selected section
+	keySet := "anonymous (no key)"
 	if m.cfg.APIKey != "" {
-		keySet = "yes"
+		keySet = "set"
 	}
-	rows := [][2]string{
-		{"server", m.cfg.Base},
-		{"project", m.cfg.Project},
-		{"api key", keySet},
-		{"timeout", m.cfg.Timeout.String()},
-		{"page size", fmt.Sprintf("%d", m.cfg.Limit)},
-		{"theme", m.theme.Mode() + " (t cycles · :theme auto|light|dark)"},
-		{"mouse", "wheel scrolls · hover dims a column · click selects (again: activates) · header sorts"},
-		{"state", stateSummary()},
+	sectionRows := func() [][2]string {
+		switch st.section {
+		case 0: // Project · General
+			grouping := firstNonEmpty(st.report.DefaultGroupBy, m.groupDefault, "…")
+			if st.reportErr != "" {
+				grouping = "unavailable — " + truncateRunes(st.reportErr, 40)
+			}
+			rows := [][2]string{
+				{"default grouping", grouping},
+				{"action", "set [↵] — the project's grouped-tree default (writes /report/settings)"},
+			}
+			if st.saving {
+				rows = append(rows, [2]string{"saving", "…"})
+			}
+			if st.saveErr != "" {
+				rows = append(rows, [2]string{"save error", truncateRunes(st.saveErr, 48)})
+			}
+			return rows
+		case 1: // User · My preferences
+			return [][2]string{
+				{"theme", m.theme.Mode()},
+				{"action", m.hint("cycle", "t") + " · :theme auto|light|dark"},
+				{"page size", fmt.Sprintf("%d rows (startup --limit)", m.cfg.Limit)},
+			}
+		case 2: // Global · Runtime
+			health := st.health
+			if st.healthErr != "" {
+				health = "unreachable — " + truncateRunes(st.healthErr, 40)
+			}
+			return [][2]string{
+				{"server", m.cfg.Base},
+				{"health", health},
+				{"api key", keySet},
+				{"version", "not exposed by the API (needs a /api/v1/version route)"},
+			}
+		default: // Client · TUI facts
+			return [][2]string{
+				{"project", m.cfg.Project},
+				{"timeout", m.cfg.Timeout.String() + " per request"},
+				{"state", stateSummary()},
+				{"terminal", fmt.Sprintf("%d×%d", m.width, m.height)},
+				{"keybindings", m.hint("help", "?")},
+			}
+		}
+	}()
+	// the right pane: the section's rows
+	var rightLines []string
+	for _, r := range sectionRows {
+		rightLines = append(rightLines, "  "+m.theme.keyHint.Render(padRunes(r[0], 16))+" "+
+			truncateRunes(r[1], maxInt(m.boxInteriorW()-22, 8)))
 	}
+	if !m.splitCapable() {
+		return m.boxed("settings · "+settingsSections[st.section], "↑↓ sections · ↵ set · esc back", rightLines)
+	}
+	// wide: sections left, rows right
+	lw := maxInt(m.width/4, 26)
+	rw := m.width - (lw + 4) - 1 - 4
+	var leftLines []string
+	for i, s := range settingsSections {
+		row := "  " + s
+		if i == st.section {
+			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(s)
+		}
+		leftLines = append(leftLines, truncateStyled(m, row, lw))
+	}
+	paneH := maxInt(m.height-7, len(leftLines)+2)
+	left := m.boxedWFill(lw, "settings", m.hint("sections", "↑↓"), leftLines, paneH)
+	right := m.boxedWFill(rw, settingsSections[st.section], m.hint("set", "↵")+" · "+m.hint("refresh", "r"),
+		rightLines, paneH)
+	return lipgloss.JoinHorizontal(lipgloss.Top, left, " ", right)
+}
+
+// settingsPickerBox is the default-grouping picker (modal over the
+// settings screen): apply writes /report/settings.
+func (m *Model) settingsPickerBox() string {
+	st := m.set
 	var lines []string
-	for _, r := range rows {
-		lines = append(lines, "  "+m.theme.keyHint.Render(padRunes(r[0], 12))+" "+
-			truncateRunes(r[1], maxInt(m.boxInteriorW()-18, 8)))
+	for i, t := range st.pickerTabs {
+		label := t.Label
+		if t.Key == firstNonEmpty(st.report.DefaultGroupBy, m.groupDefault) {
+			label += " · current"
+		}
+		row := "  " + label
+		if i == st.pickerCur {
+			row = m.theme.accent.Render("❯ ") + m.theme.bold.Render(label)
+		}
+		lines = append(lines, truncateStyled(m, row, m.boxInteriorW()))
 	}
-	lines = append(lines, "")
-	lines = append(lines, m.theme.subtle.Render("Keybindings"))
-	for _, p := range m.keyPairs() {
-		lines = append(lines, "  "+m.theme.keyHint.Render(padRunes(p[0], 16))+"  "+
-			truncateRunes(p[1], maxInt(m.boxInteriorW()-22, 8)))
-	}
-	return m.boxed("settings", "esc back", lines)
+	return m.boxed("default grouping", "↵ save · esc cancel", lines)
 }
 
 // stateSummary names the persistence file (empty when the path is
@@ -1022,17 +1092,6 @@ func stateSummary() string {
 		return p + " — server/project/theme, never the key"
 	}
 	return "unavailable"
-}
-
-func (m *Model) dashboardsPane() string {
-	lines := []string{
-		m.theme.dim.Render("metric dashboards live in the web UI today —"),
-		"  " + m.theme.accent.Render(truncateRunes(m.cfg.Base+"/projects/"+m.cfg.Project+"/metrics", m.boxInteriorW())),
-		"",
-		m.theme.dim.Render("TUI metric charts are on the roadmap (add-tui-v2 placeholder pane);"),
-		m.theme.dim.Render("everything else here is live: :runs :suites :testcases :settings"),
-	}
-	return m.boxed("dashboards", "esc back", lines)
 }
 
 // --- mode bar --------------------------------------------------------------------
@@ -1144,13 +1203,13 @@ func (m *Model) statusLeft() string {
 	switch m.view {
 	case viewRuns:
 		if m.width >= 96 {
-			// the key-hint law: label [k] next to the text
+			// the key-hint law: label [k] next to the text (hint())
 			var chips []string
 			for i, f := range quickFilters {
 				if i == m.filter {
-					chips = append(chips, m.theme.accent.Render(fmt.Sprintf("%s [%s]", f.label, f.key)))
+					chips = append(chips, m.theme.accent.Render(m.hint(f.label, f.key)))
 				} else {
-					chips = append(chips, m.theme.dim.Render(fmt.Sprintf("%s  %s ", f.label, f.key)))
+					chips = append(chips, m.theme.dim.Render(f.label+"  "+f.key+" "))
 				}
 			}
 			return strings.Join(chips, " ")
@@ -1168,9 +1227,17 @@ func (m *Model) statusLeft() string {
 			}
 			return m.theme.dim.Render(left)
 		}
-		return m.theme.dim.Render(fmt.Sprintf("%d of %d results · %s [%s]",
-			len(m.filteredResults()), d.total,
-			resultFilters[d.filter].label, resultFilters[d.filter].key))
+		shown, loaded := len(m.filteredResults()), len(d.results)
+		base := fmt.Sprintf("%d of %d results", shown, loaded)
+		if shown != loaded {
+			// the filter/search hides rows — say so (the '23 of 23' gap)
+			base = fmt.Sprintf("%d shown of %d", shown, loaded)
+		}
+		if int64(loaded) < d.total {
+			base += fmt.Sprintf(" · %d total", d.total)
+		}
+		return m.theme.dim.Render(base + " · " +
+			m.hint(resultFilters[d.filter].label, resultFilters[d.filter].key))
 	case viewCases:
 		if m.cases != nil {
 			return m.theme.dim.Render(fmt.Sprintf("%d of %d testcases", len(m.cases.rows), m.cases.total))
@@ -1183,74 +1250,154 @@ func (m *Model) statusLeft() string {
 	return ""
 }
 
-// hints is the per-view key hint line (the box's bottom border carries
-// the movement hints; this line stays for filters + modes).
+// hint renders ONE key hint in the user's law shape: 'label [k]' —
+// plain label, the key bracketed in the hint color. Every chip, pane
+// title, and action hint composes from this (one shape everywhere).
+func (m *Model) hint(label, key string) string {
+	return label + " " + m.theme.keyHint.Render("["+key+"]")
+}
+
+// hints is the per-view context legend — ONE line at the bottom of
+// EVERY view (the audit: only the runs list had one). Composed from
+// hint() so the shape never drifts; truncated to the width.
 func (m *Model) hints() string {
-	h := m.theme.keyHint
 	if m.search.active != "" {
-		return h.Render("n/N match · esc clear · : commands")
+		return truncateRunes(strings.Join([]string{
+			m.hint("next", "n"), m.hint("prev", "N"), m.hint("clear", "esc"), m.hint("commands", ":"),
+		}, " "), m.width)
 	}
+	var legend string
 	switch m.view {
 	case viewWizardURL:
-		return h.Render("↵ connect · esc quit")
+		legend = strings.Join([]string{m.hint("connect", "↵"), m.hint("quit", "esc")}, " ")
 	case viewPicker:
-		return h.Render("/ filter · ↵ select")
-	case viewRunDetail, viewResultDetail, viewCases,
-		viewCaseDetail, viewSettings, viewDashboards:
-		// the boxed bottom border already carries these views' movement
-		// hints — repeating them here wasted the line
-		return ""
+		legend = strings.Join([]string{m.hint("filter", "/"), m.hint("select", "↵"), m.hint("retry", "r")}, " ")
 	case viewRuns:
-		switch {
-		case m.width >= 96:
-			return h.Render("↵ open · 1-4 filter · / find · : cmd · :suites · t theme · ? help · q quit")
-		case m.width >= 56:
-			return h.Render("↵ open · 1-4 filter · : cmd · ? help · q quit")
-		default:
-			return h.Render("? help · q quit")
+		legend = strings.Join([]string{
+			m.hint("open", "↵"), m.hint("filter", "1-4"), m.hint("find", "/"),
+			m.hint("web", "O"), m.hint("theme", "t"), m.hint("help", "?"), m.hint("quit", "q"),
+		}, " ")
+	case viewRunDetail:
+		d := m.detail
+		if d != nil && d.picker {
+			legend = strings.Join([]string{m.hint("apply", "↵"), m.hint("cancel", "esc")}, " ")
+		} else if d != nil && d.grouped {
+			legend = strings.Join([]string{
+				m.hint("expand", "↵"), m.hint("flat", "g"), m.hint("grouping", "G"),
+				m.hint("refresh", "r"), m.hint("detail", "tab"), m.hint("back", "esc"),
+			}, " ")
+		} else {
+			legend = strings.Join([]string{
+				m.hint("open", "↵"), m.hint("filter", "1-5"), m.hint("tree", "g"),
+				m.hint("list", "e"), m.hint("detail", "tab"), m.hint("back", "esc"),
+			}, " ")
 		}
+	case viewResultDetail:
+		legend = strings.Join([]string{
+			m.hint("fold", "↵"), m.hint("attach", "o"), m.hint("fold all", "c/E"),
+			m.hint("web", "O"), m.hint("retry", "r"), m.hint("back", "esc"),
+		}, " ")
+	case viewCases:
+		legend = strings.Join([]string{m.hint("history", "↵"), m.hint("retry", "r"), m.hint("back", "esc")}, " ")
+	case viewCaseDetail:
+		legend = strings.Join([]string{m.hint("steps", "↵"), m.hint("retry", "r"), m.hint("back", "esc")}, " ")
+	case viewSettings:
+		legend = strings.Join([]string{
+			m.hint("sections", "↑↓"), m.hint("set", "↵"), m.hint("theme", "t"),
+			m.hint("help", "?"), m.hint("back", "esc"),
+		}, " ")
 	default:
-		return h.Render("? help · q quit")
+		legend = strings.Join([]string{m.hint("help", "?"), m.hint("quit", "q")}, " ")
 	}
+	return truncateRunes(legend, m.width)
 }
 
 // --- help ----------------------------------------------------------------------
 
-// helpOverlay: the full keyboard map in a box.
-func (m *Model) helpOverlay() string {
-	lines := []string{m.theme.keyHint.Render(padRunes("keys", 16)) + "  action"}
-	for _, p := range m.keyPairs() {
-		lines = append(lines, m.theme.keyHint.Render(padRunes(p[0], 16))+"  "+p[1])
-	}
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color(m.theme.pal.Accent)).
-		Padding(1, 2).Width(minInt(m.width-4, 64))
-	return box.Render(strings.Join(lines, "\n"))
+// helpSection is one context group of the help overlay (and the
+// settings copy): the single source of the keyboard map.
+type helpSection struct {
+	name  string
+	pairs [][2]string
 }
 
-// keyPairs is the keyboard map (also the settings pane's table).
-func (m *Model) keyPairs() [][2]string {
-	return [][2]string{
-		{"↑ k / ↓ j", "move (arrows AND vim keys — everywhere)"},
-		{"g / G", "run view: group tree / grouping picker · elsewhere: top / bottom"},
-		{"tab / w", "run view: switch list ↔ detail pane"},
-		{"e", "run view: toggle the results list [results e]"},
-		{"b f pgup pgdn", "page up / down · ctrl+u/d half"},
-		{"↵ l", "open · expand (list → run → steps → tree)"},
-		{"esc h", "back / clear (search → grouped → list, one step)"},
-		{"/", "search the current table (as you type)"},
-		{"n / N", "next / previous match"},
-		{":", "commands — preview with descriptions"},
-		{"", "projects · runs · suites · cases · settings · dashboards · theme · q"},
-		{"o", "open attachment (result detail)"},
-		{"↵ space", "expand/collapse the step under the cursor"},
-		{"c / E", "collapse / expand all steps (side pane)"},
-		{"1-4 / 1-5", "quick filters (runs / results) — label [k]"},
-		{"t", "theme auto→dark→light"},
-		{"r", "refresh · ? help · q quit / back"},
-		{"mouse", "wheel scrolls · hover dims a column · click selects · header sorts"},
+// helpSections is THE keyboard map, grouped by context — keyPairs()
+// flattens it for the settings pane, the overlay renders the groups.
+// One source: help can never drift from what the settings screen says.
+func (m *Model) helpSections() []helpSection {
+	return []helpSection{
+		{"global", [][2]string{
+			{"↑ k / ↓ j", "move (arrows AND vim keys — everywhere)"},
+			{"b f pgup pgdn", "page up / down · ctrl+u/d half"},
+			{"/", "search the current table (as you type)"},
+			{"n / N", "next / previous match"},
+			{"O", "open the current view's deep link in the browser"},
+			{":", "commands — preview with descriptions"},
+			{"t", "theme auto→dark→light"},
+			{"?", "help (this overlay)"},
+			{"mouse", "wheel scrolls · hover dims a column · click selects · header sorts"},
+		}},
+		{"lists (runs · cases)", [][2]string{
+			{"↵ l", "open the selection"},
+			{"1-4 / 1-5", "quick filters — the chips' label [k]"},
+			{"r", "refresh"},
+			{"esc q", "back / quit at the list"},
+		}},
+		{"run detail (the split view)", [][2]string{
+			{"tab w", "switch list ↔ detail pane"},
+			{"e", "toggle the results list (detail full width)"},
+			{"g G", "grouped tree / grouping picker"},
+			{"↵", "open (wide: focus detail · narrow: full screen)"},
+			{"esc", "back one step (search → grouped → list)"},
+		}},
+		{"tree + steps", [][2]string{
+			{"↵ space", "expand/collapse the node under the cursor"},
+			{"o", "open attachment"},
+			{"c E", "collapse / expand all steps"},
+			{"r", "refresh (keeps the tree's place)"},
+		}},
 	}
 }
+
+// keyPairs flattens helpSections (the settings pane's copy + the
+// legacy shape).
+func (m *Model) keyPairs() [][2]string {
+	var out [][2]string
+	for _, s := range m.helpSections() {
+		for _, p := range s.pairs {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// helpOverlay: the keyboard map grouped by context, in a bordered box
+// CENTERED over the terminal (lipgloss.Place) — the frame's header
+// stays put (the old append-below scrolled it away).
+func (m *Model) helpOverlay() string {
+	const keyW = 14
+	row := func(key, action string) string {
+		return "  " + m.theme.keyHint.Render(padRunes(key, keyW)) + " " + action
+	}
+	var lines []string
+	for _, s := range m.helpSections() {
+		lines = append(lines, "", m.theme.title.Render(s.name))
+		for _, p := range s.pairs {
+			lines = append(lines, row(p[0], p[1]))
+		}
+	}
+	lines = append(lines, "", "  "+m.hint("close", "any key"))
+	boxW := minInt(m.width-8, 58)
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color(m.theme.pal.Accent)).
+		Padding(0, 1).Width(boxW).
+		Render(strings.Join(lines, "\n"))
+	// centered over the terminal area below the header bar
+	return lipgloss.Place(m.width, maxInt(m.height-1, boxHeight(box)), lipgloss.Center, lipgloss.Center, box)
+}
+
+// boxHeight counts a rendered box's line count.
+func boxHeight(s string) int { return strings.Count(s, "\n") + 1 }
 
 // --- shared line helpers ---------------------------------------------------------
 

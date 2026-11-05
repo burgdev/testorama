@@ -8,6 +8,7 @@ package tui
 // is GONE — its absence is pinned too.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -74,8 +75,8 @@ func TestViewDetailShowsFacts(t *testing.T) {
 		"failed", "finished", // chips
 		"✓ 5", "✗ 2", "⚑ 1", // legend line (detail keeps the spaced form)
 		"⚑ 1 known", "★ 1 new", // split
-		"1 known resolved since finish",                  // live badge
-		"duration",                                       // timing
+		"1 known resolved",                               // live badge (the compact header folds it)
+		"55m",                                            // duration value (runDuration at the test's clock)
 		"executor jenkins", "ci-box", "build nightly#42", // executor line
 		"acme.Login", "1.2s", // results table
 	} {
@@ -188,26 +189,47 @@ func TestViewCommandBarAndSearchBar(t *testing.T) {
 	}
 }
 
-func TestViewSettingsAndDashboards(t *testing.T) {
+func TestViewSettingsSections(t *testing.T) {
 	m := loadedModel(t)
 	m = update(m, key(":"))
 	for _, r := range "settings" {
 		m = update(m, key(string(r)))
 	}
 	m = update(m, key("enter"))
+	if m.view != viewSettings || m.set == nil {
+		t.Fatalf(":settings: view=%d set=%v", m.view, m.set)
+	}
 	v := m.View()
-	for _, want := range []string{"server", "project", "theme", "Keybindings", "mouse"} {
+	for _, want := range []string{
+		"Project · General", "User · My preferences", "Global · Runtime", "Client · TUI facts",
+		"default grouping", "set [↵]",
+	} {
 		if !strings.Contains(v, want) {
 			t.Errorf("settings missing %q", want)
 		}
 	}
+	// sections move; Global · Runtime carries the server rows
+	m = update(m, key("j"))
+	m = update(m, key("j"))
+	for _, want := range []string{"server", "health", "api key"} {
+		if !strings.Contains(m.View(), want) {
+			t.Errorf("runtime section missing %q", want)
+		}
+	}
+	// the Client section points at help [?] (no keybindings copy drift)
+	m = update(m, key("j"))
+	if !strings.Contains(m.View(), "help [?]") {
+		t.Error("the keybindings copy must be help [?]")
+	}
+	// the dashboards dead-end is GONE: unknown command + no view
+	m = update(m, key("esc"))
 	m = update(m, key(":"))
 	for _, r := range "dashboards" {
 		m = update(m, key(string(r)))
 	}
 	m = update(m, key("enter"))
-	if !strings.Contains(m.View(), "roadmap") {
-		t.Error("dashboards placeholder missing")
+	if m.cmd.err == "" || strings.Contains(m.View(), "roadmap") {
+		t.Error("dashboards must be gone (unknown command, no placeholder)")
 	}
 }
 
@@ -279,5 +301,219 @@ func TestStyledRendererStillStructured(t *testing.T) {
 		if !strings.Contains(v, want) {
 			t.Errorf("styled view missing %q", want)
 		}
+	}
+}
+
+// --- 2.5: hints everywhere + the overlay --------------------------------------
+
+// TestLegendOnEveryView — the label [k] context legend renders at the
+// bottom of EVERY view (the user's law), from the hint() shape.
+func TestLegendOnEveryView(t *testing.T) {
+	m := loadedModel(t)
+	// runs
+	if v := m.hints(); !strings.Contains(v, "open [↵]") || !strings.Contains(v, "help [?]") {
+		t.Fatalf("runs legend: %q", m.hints())
+	}
+	// run detail (wide split): the split's own keys
+	m = update(m, key("enter"))
+	m = update(m, detailMsg{id: "l1", run: RunDetail{RunRow: RunRow{ID: "l1", Title: "nightly"}},
+		results: []ResultRow{{ID: "r1", FullName: "acme.Login", Status: "failed"}}})
+	if v := m.hints(); !strings.Contains(v, "list [e]") || !strings.Contains(v, "tree [g]") {
+		t.Fatalf("run detail legend: %q", v)
+	}
+	// grouped variant
+	m.detail.grouped = true
+	if v := m.hints(); !strings.Contains(v, "flat [g]") || !strings.Contains(v, "grouping [G]") {
+		t.Fatalf("grouped legend: %q", v)
+	}
+	m.detail.grouped = false
+	// result detail
+	m = update(m, tea.WindowSizeMsg{Width: 90, Height: 30})
+	m = update(m, key("enter"))
+	if v := m.hints(); !strings.Contains(v, "attach [o]") || !strings.Contains(v, "back [esc]") {
+		t.Fatalf("result legend: %q", v)
+	}
+	m = update(m, key("esc"))
+	// cases + settings
+	m = update(m, key("esc"))
+	// cases + settings (the : commands need their enter)
+	m = update(m, key(":testcases"))
+	m = driveCmd(m, key2cmd(m, "enter"))
+	m = update(m, casesMsg{})
+	if v := m.hints(); !strings.Contains(v, "history [↵]") {
+		t.Fatalf("cases legend: %q", v)
+	}
+	m = update(m, key(":settings"))
+	m = driveCmd(m, key2cmd(m, "enter"))
+	if v := m.hints(); !strings.Contains(v, "sections [↑↓]") || !strings.Contains(v, "set [↵]") {
+		t.Fatalf("settings legend: %q", v)
+	}
+}
+
+// TestHelpOverlayCenteredAndGrouped — [?] renders the GROUPED map as a
+// centered overlay that REPLACES the frame (header stays); any key
+// closes it.
+func TestHelpOverlayCenteredAndGrouped(t *testing.T) {
+	m := loadedModel(t)
+	m = update(m, key("?"))
+	if !m.help {
+		t.Fatal("[?] must open the overlay")
+	}
+	v := m.View()
+	for _, want := range []string{"global", "lists (runs · cases)", "run detail (the split view)", "tree + steps", "close [any key]"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("overlay missing %q", want)
+		}
+	}
+	// grouped source: helpSections drives keyPairs (no drift possible)
+	if len(m.keyPairs()) == 0 {
+		t.Error("keyPairs must flatten helpSections")
+	}
+	// the frame is replaced: the runs table is GONE while the overlay
+	// is up (the old append-below kept it on screen)
+	if strings.Contains(v, "testruns ·") {
+		t.Error("the overlay must replace the frame, not append below it")
+	}
+	m = update(m, key("x")) // any key closes
+	if m.help {
+		t.Fatal("any key must close the overlay")
+	}
+}
+
+// TestRunsDurationColumn — wide runs tables carry the dur column (2.6).
+func TestRunsDurationColumn(t *testing.T) {
+	m := loadedModel(t)
+	m = update(m, tea.WindowSizeMsg{Width: 178, Height: 40})
+	v := m.View()
+	if !strings.Contains(v, "dur") {
+		t.Fatal("wide runs table must show the duration column")
+	}
+}
+
+// TestResultsStatusCellMerged — the old st+status column pair is ONE
+// cell now (symbol + word; the audit's st-column ellipsis item).
+func TestResultsStatusCellMerged(t *testing.T) {
+	m := wideDetailModel(t)
+	cols := m.detail.table.cols
+	for _, c := range cols {
+		if c.title == "st" {
+			t.Fatal("the st column must be gone (merged into status)")
+		}
+	}
+	joined := strings.Join(m.detail.table.rows[0], "")
+	if !strings.Contains(joined, "✗") || !strings.Contains(joined, "failed") {
+		t.Fatalf("the status cell carries symbol + word: %q", joined)
+	}
+}
+
+// TestResultsPagingPast500 — the cursor near the loaded end fetches the
+// next offset page; the continuation appends deduped (2.6).
+func TestResultsPagingPast500(t *testing.T) {
+	m := wideDetailModel(t)
+	rows := make([]ResultRow, 20)
+	for i := range rows {
+		rows[i] = ResultRow{ID: fmt.Sprintf("r%02d", i), Name: fmt.Sprintf("t%02d", i), Status: "passed"}
+	}
+	m = update(m, detailMsg{id: "l1", run: RunDetail{RunRow: RunRow{ID: "l1", Title: "nightly"}},
+		results: rows, total: 35})
+	m.detail.table.setCursor(19) // the loaded end
+	cmd := m.maybeFetchMoreResults()
+	if cmd == nil || !m.detail.fetchingMore {
+		t.Fatal("cursor at the loaded end must page (total 35 > loaded 20)")
+	}
+	m = update(m, resultsMoreMsg{runID: "l1", total: 35, rows: []ResultRow{
+		{ID: "r19", Name: "dupe", Status: "passed"}, // deduped
+		{ID: "r20", Name: "t20", Status: "passed"},
+	}})
+	if len(m.detail.results) != 21 || m.detail.fetchingMore {
+		t.Fatalf("continuation must append deduped: %d rows", len(m.detail.results))
+	}
+	if m.detail.total != 35 {
+		t.Fatalf("total must stand: %d", m.detail.total)
+	}
+	// more pages remain → the end cursor pages again
+	m.detail.table.setCursor(20)
+	if cmd := m.maybeFetchMoreResults(); cmd == nil {
+		t.Fatal("more pages remain — the end cursor must page again")
+	}
+	// everything loaded → no further fetch
+	m.detail.fetchingMore = false
+	m.detail.total = 21
+	if cmd := m.maybeFetchMoreResults(); cmd != nil {
+		t.Fatal("no paging past the server total")
+	}
+}
+
+// TestEmptyHintsFooterBorder — empty-hints boxes render a clean border
+// (no "╰─  ─" gap — the audit's empty footer artifact).
+func TestEmptyHintsFooterBorder(t *testing.T) {
+	m := loadedModel(t)
+	box := m.boxed("x", "", []string{"row"})
+	for _, l := range strings.Split(box, "\n") {
+		if strings.HasPrefix(l, "╰─  ") {
+			t.Fatalf("empty-hints footer gap: %q", l)
+		}
+	}
+}
+
+// --- 2.8 (4.3 + 4.6): web-open + prev/next in the split ------------------------
+
+// TestWebURLDeepLinks — every view's deep link (the #<rid> hash law).
+func TestWebURLDeepLinks(t *testing.T) {
+	m := loadedModel(t)
+	m.cfg.Base = "http://srv:8080/"
+	if got := m.webURL(); got != "http://srv:8080/projects/acme" {
+		t.Fatalf("runs link: %q", got)
+	}
+	m = update(m, key("enter"))
+	m = update(m, detailMsg{id: "l1", run: RunDetail{RunRow: RunRow{ID: "l1", Title: "n"}},
+		results: []ResultRow{{ID: "r1", Name: "login", FullName: "acme.Login", Status: "failed"}}})
+	if got := m.webURL(); got != "http://srv:8080/projects/acme/testruns/l1/report/" {
+		t.Fatalf("run detail link: %q", got)
+	}
+	// the followed result rides the hash
+	m.setSideDoc(m.followRow(), resultDetailDoc{ID: "r1"})
+	if got := m.webURL(); got != "http://srv:8080/projects/acme/testruns/l1/report/#r1" {
+		t.Fatalf("result hash link: %q", got)
+	}
+	// [O] issues the browser exec with that URL
+	m.Update(key("O"))
+	if !strings.Contains(m.toast, "#r1") {
+		t.Fatalf("the [O] toast must carry the deep link: %q", m.toast)
+	}
+	// settings → the settings plane
+	m2 := loadedModel(t)
+	m2.cfg.Base = "http://srv:8080"
+	m2 = update(m2, key(":settings"))
+	m2 = update(m2, key("enter"))
+	if got := m2.webURL(); got != "http://srv:8080/settings" {
+		t.Fatalf("settings link: %q", got)
+	}
+}
+
+// TestSplitPrevNextResult — n/N in the focused side pane walks the list
+// (the web's detail law) and the pane follows; with a search active it
+// stays the tree jump.
+func TestSplitPrevNextResult(t *testing.T) {
+	m := wideDetailModel(t)
+	m = update(m, key("tab")) // focus the detail pane
+	if m.detail.focus != focusDetail {
+		t.Fatal("tab must focus the side pane")
+	}
+	m.setSideDoc(&ResultRow{ID: "r1", Name: "login"}, resultDetailDoc{ID: "r1"})
+	m = update(m, key("n")) // next result: cursor walks, focus returns to the list
+	if m.detail.table.cursor != 1 {
+		t.Fatalf("n must walk the list cursor: %d", m.detail.table.cursor)
+	}
+	m = update(m, key("N"))
+	if m.detail.table.cursor != 0 {
+		t.Fatalf("N must walk back: %d", m.detail.table.cursor)
+	}
+	// search active → the tree jump instead (no cursor walk)
+	m.search.active = "nothing-matches"
+	before := m.detail.table.cursor
+	m = update(m, key("n"))
+	if m.detail.table.cursor != before {
+		t.Fatal("with a search active, n is the tree jump — the cursor must not walk")
 	}
 }

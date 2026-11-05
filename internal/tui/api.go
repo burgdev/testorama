@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/burgdev/testorama/internal/apiclient"
@@ -66,13 +67,22 @@ func (f *fetcher) runFailures(ctx context.Context, id string) ([]ResultRow, int6
 }
 
 // listResults fetches a run's results, optionally filtered server-side
-// (RSQL), newest-first by insertion.
+// (RSQL), newest-first by insertion; offset pages past the first 500
+// (the TUI's cursor-near-end continuation).
 func (f *fetcher) listResults(ctx context.Context, id, filter string, limit int) ([]ResultRow, int64, error) {
+	return f.listResultsOffset(ctx, id, filter, limit, 0)
+}
+
+// listResultsOffset is listResults at an explicit page offset.
+func (f *fetcher) listResultsOffset(ctx context.Context, id, filter string, limit, offset int) ([]ResultRow, int64, error) {
 	q := url.Values{}
 	if filter != "" {
 		q.Set("filter", filter)
 	}
 	q.Set("limit", fmt.Sprintf("%d", limit))
+	if offset > 0 {
+		q.Set("offset", fmt.Sprintf("%d", offset))
+	}
 	var doc resultListDoc
 	if err := f.cl.Call(ctx, "GET", f.path("/testruns/"+url.PathEscape(id)+"/results", q), "", nil, &doc, nil); err != nil {
 		return nil, 0, err
@@ -290,4 +300,35 @@ func (f *fetcher) reportSettings(ctx context.Context) (ReportSettings, error) {
 		return ReportSettings{}, err
 	}
 	return doc.Data, nil
+}
+
+// setReportSettings writes the project's default grouping (PUT
+// /report/settings — the settings screen's one project-plane write;
+// admin-gated servers refuse with 403, shown as the row's error).
+func (f *fetcher) setReportSettings(ctx context.Context, defaultGroupBy string) (ReportSettings, error) {
+	body := fmt.Sprintf(`{"defaultGroupBy":%q}`, defaultGroupBy)
+	var doc struct {
+		Data ReportSettings `json:"data"`
+	}
+	if err := f.cl.Call(ctx, "PUT", f.path("/report/settings", nil), "application/json",
+		strings.NewReader(body), &doc, nil); err != nil {
+		return ReportSettings{}, err
+	}
+	return doc.Data, nil
+}
+
+// healthCheck reads the server's liveness (GET /healthz — the Global
+// Runtime row; not under /api/v1 but public).
+func (f *fetcher) healthCheck(ctx context.Context) (string, error) {
+	var out struct {
+		Status string `json:"status"`
+		DB     string `json:"db"`
+	}
+	if err := f.cl.Call(ctx, "GET", "/healthz", "", nil, &out, nil); err != nil {
+		return "", err
+	}
+	if out.DB != "" && out.DB != "ok" {
+		return out.Status + " (db " + out.DB + ")", nil
+	}
+	return out.Status, nil
 }

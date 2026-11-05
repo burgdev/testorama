@@ -136,3 +136,24 @@ var binaryExts = map[string]bool{
 }
 
 func isBinaryExt(ext string) bool { return binaryExts[strings.ToLower(ext)] }
+
+// openWebCmd opens one URL in the user's browser ($BROWSER wins, then
+// xdg-open) — the [O] web-open law (4.3): every view's context carries
+// a deep link into the web UI.
+func openWebCmd(url string) tea.Cmd {
+	bin := os.Getenv("BROWSER")
+	if bin == "" {
+		if xdg, err := exec.LookPath("xdg-open"); err == nil {
+			bin = xdg
+		}
+	}
+	if bin == "" {
+		return func() tea.Msg {
+			return execDoneMsg{label: url + " (no browser found — $BROWSER and xdg-open are unset)"}
+		}
+	}
+	c := exec.Command(bin, url)
+	return tea.ExecProcess(c, func(err error) tea.Msg {
+		return execDoneMsg{label: url, err: err}
+	})
+}

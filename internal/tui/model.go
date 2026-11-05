@@ -1,7 +1,7 @@
 // model.go — the Bubble Tea root model (add-tui-v2, the k9s-style
 // rewrite): an ELM-architecture dashboard over one project's public v1
 // API with a view set (runs · run detail · result detail · cases · case
-// history · settings · dashboards · project picker · startup wizard),
+// history · settings · project picker · startup wizard),
 // three input modes (normal · `:` command · `/` search), one unified
 // navigation law (arrows AND vim keys everywhere — keys.go), mouse
 // (wheel scrolls, click selects, header-click sorts), attachments via
@@ -44,7 +44,6 @@ const (
 	viewCases
 	viewCaseDetail
 	viewSettings
-	viewDashboards
 )
 
 func (v viewKind) title() string {
@@ -65,8 +64,6 @@ func (v viewKind) title() string {
 		return "testcase"
 	case viewSettings:
 		return "settings"
-	case viewDashboards:
-		return "dashboards"
 	default:
 		return "testrun"
 	}
@@ -152,12 +149,13 @@ type runDetailState struct {
 	previewOrder []string
 
 	// grouped mode (2.4): the folded :suites tree + the grouping picker
-	grouped    bool
-	groupBy    string // active grouping; "" = pending the project default
-	tree       *treeState
-	picker     bool // [G] overlay open
-	pickerTabs []GroupingTab
-	pickerCur  int
+	grouped      bool
+	groupBy      string // active grouping; "" = pending the project default
+	tree         *treeState
+	picker       bool // [G] overlay open
+	pickerTabs   []GroupingTab
+	pickerCur    int
+	fetchingMore bool // a continuation page is in flight (cursor-near-end)
 }
 
 // treeState is the grouped-results tree of the run detail's left pane
@@ -192,6 +190,32 @@ type resultDetailState struct {
 	scroll  int // first visible line of the tree pane
 	loaded  bool
 	err     error
+}
+
+// settingsState is the settings screen (2.5c): the WEB's grouping —
+// sections on the left (Project · General / User · My preferences /
+// Global · Runtime / Client · TUI facts), rows on the right. Writable:
+// the theme [t] + the project's default grouping (PUT /report/settings);
+// everything else is honest display.
+type settingsState struct {
+	section    int
+	report     ReportSettings
+	reportErr  string // GET /report/settings failed (older server)
+	health     string
+	healthErr  string
+	saving     bool
+	saveErr    string
+	picker     bool // the default-grouping picker (modal, left list)
+	pickerTabs []GroupingTab
+	pickerCur  int
+}
+
+// settingsSections is the section list (the web settings IA's topics).
+var settingsSections = []string{
+	"Project · General",
+	"User · My preferences",
+	"Global · Runtime",
+	"Client · TUI facts",
 }
 
 // casesState is the testcase list.
@@ -266,6 +290,7 @@ type Model struct {
 	cases  *casesState
 	hist   *caseDetailState
 	picker *pickerState
+	set    *settingsState
 	help   bool
 
 	// grouping defaults (2.4): fetched lazily with the first run detail
@@ -465,6 +490,30 @@ type historyMsg struct {
 
 type tickMsg time.Time
 
+// settingsInfoMsg carries the settings screen's server-side facts
+// (each half degrades independently).
+type settingsInfoMsg struct {
+	report    ReportSettings
+	reportErr error
+	health    string
+	healthErr error
+}
+
+// settingsSavedMsg is the default-grouping write's result.
+type settingsSavedMsg struct {
+	cfg ReportSettings
+	err error
+}
+
+// resultsMoreMsg is one continuation page of the run's results (the
+// cursor-near-end fetch — the list pages past the first 500).
+type resultsMoreMsg struct {
+	runID string
+	rows  []ResultRow
+	total int64
+	err   error
+}
+
 type sseClosedMsg struct{}
 
 // quitCmd is the shared quit command (commands.go + ctrl+c).
@@ -610,7 +659,11 @@ func (m *Model) applyGroupingsMsg(msg groupingsMsg) {
 		m.groupDefault = msg.defaultBy
 	}
 	tabs := msg.tabs
-	if msg.tabsErr != nil || len(tabs) == 0 {
+	// The fallback fires ONLY on a fetch error (an older server without
+	// the endpoint). An EMPTY list is a REAL answer — grouping_options=[],
+	// the stored hide-all (the web offers only Flat there); resurrecting
+	// the trio would contradict the settings (fix-round item 1).
+	if msg.tabsErr != nil {
 		tabs = canonicalGroupings
 	}
 	// the project default must be pickable even when the tab list omits
@@ -686,6 +739,14 @@ func (m *Model) toggleGrouped() tea.Cmd {
 	if groupBy == "" {
 		groupBy = firstNonEmpty(m.groupDefault, "")
 		if groupBy == "" {
+			// hide-all (grouping_options=[] — a REAL answer, not an error):
+			// no tab exists to group by — refuse honestly, stay flat (the
+			// settings own the vocabulary; the fix-round law)
+			if m.groupingsFetched && len(m.groupTabs) == 0 {
+				d.grouped = false
+				m.toast = "no grouping tabs configured (grouping_options is empty) — set them in Settings › Report defaults"
+				return nil
+			}
 			// default still unknown: park the tree loading; the pending
 			// groupingsMsg (or a [G] pick) resolves and fetches
 			d.tree = &treeState{groupBy: ""}
@@ -879,6 +940,42 @@ func (s *treeState) ensureVisible(h int) {
 	}
 }
 
+// fetchSettingsInfoCmd resolves the settings screen's server-side
+// facts in one round: the project's report settings (default grouping)
+// + the server's health. Either half may fail independently (older
+// servers) — each renders in its row.
+func (m *Model) fetchSettingsInfoCmd() tea.Cmd {
+	f := m.fetch
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		msg := settingsInfoMsg{}
+		if cfg, err := f.reportSettings(ctx); err == nil {
+			msg.report = cfg
+		} else {
+			msg.reportErr = err
+		}
+		if h, err := f.healthCheck(ctx); err == nil {
+			msg.health = h
+		} else {
+			msg.healthErr = err
+		}
+		return msg
+	}
+}
+
+// saveGroupingCmd writes the project's default grouping (the settings
+// screen's one project-plane write; 2.5c).
+func (m *Model) saveGroupingCmd(key string) tea.Cmd {
+	f := m.fetch
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cfg, err := f.setReportSettings(ctx, key)
+		return settingsSavedMsg{cfg: cfg, err: err}
+	}
+}
+
 // fetchProjectsCmd fetches the picker's rows.
 func (m *Model) fetchProjectsCmd() tea.Cmd {
 	f := m.fetch
@@ -932,8 +1029,12 @@ func (m *Model) gotoView(v viewKind) tea.Cmd {
 		}
 		m.rebuildCasesTable()
 		return nil
-	case viewSettings, viewDashboards:
-		m.view = v
+	case viewSettings:
+		m.view = viewSettings
+		if m.set == nil {
+			m.set = &settingsState{}
+			return m.fetchSettingsInfoCmd()
+		}
 		return nil
 	default:
 		return nil
@@ -959,7 +1060,7 @@ func (m *Model) back() tea.Cmd {
 		if m.cases != nil {
 			m.rebuildCasesTable()
 		}
-	case viewCases, viewSettings, viewDashboards:
+	case viewCases, viewSettings:
 		return m.gotoView(viewRuns)
 	case viewPicker:
 		if m.picker != nil && m.picker.wizard {
@@ -1043,6 +1144,7 @@ func (m *Model) pickProject(id string) tea.Cmd {
 	m.hist = nil
 	m.picker = nil
 	m.groupTabs = nil
+	m.set = nil
 	m.groupDefault = ""
 	m.groupingsFetched = false
 	m.filter = 0
@@ -1060,6 +1162,57 @@ func (m *Model) pickProject(id string) tea.Cmd {
 	m.view = viewRuns
 	m.rebuildTable()
 	return m.fetchRunsCmd()
+}
+
+// maybeFetchMoreResults pages the run's results when the cursor
+// approaches the loaded page's end (2.6: paging past 500) — the next
+// offset page appends deduped; a page already in flight is skipped.
+func (m *Model) maybeFetchMoreResults() tea.Cmd {
+	d := m.detail
+	if d == nil || d.grouped || d.fetchingMore || d.table == nil || d.err != "" {
+		return nil
+	}
+	if int64(len(d.results)) >= d.total {
+		return nil // everything loaded
+	}
+	if d.table.cursor < d.table.len()-10 {
+		return nil // not near the end yet
+	}
+	d.fetchingMore = true
+	f := m.fetch
+	id, offset := d.id, len(d.results)
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		rows, total, err := f.listResultsOffset(ctx, id, "", 500, offset)
+		return resultsMoreMsg{runID: id, rows: rows, total: total, err: err}
+	}
+}
+
+// applyResultsMore appends one continuation page (deduped by id).
+func (m *Model) applyResultsMore(msg resultsMoreMsg) {
+	d := m.detail
+	if d == nil || d.id != msg.runID {
+		return
+	}
+	d.fetchingMore = false
+	if msg.err != nil {
+		return // the loaded page stands; the next move retries
+	}
+	seen := make(map[string]bool, len(d.results))
+	for _, r := range d.results {
+		seen[r.ID] = true
+	}
+	for _, r := range msg.rows {
+		if !seen[r.ID] {
+			d.results = append(d.results, r)
+			seen[r.ID] = true
+		}
+	}
+	if msg.total > 0 {
+		d.total = msg.total
+	}
+	m.rebuildDetailTable()
 }
 
 // openDetail starts the drill-down fetch for id — and the split view:
@@ -1498,6 +1651,10 @@ func sortRuns(rows []RunRow, s columnSort) {
 		}
 	case "age":
 		less = func(i, j int) bool { return rows[i].CreatedAt < rows[j].CreatedAt }
+	case "dur":
+		less = func(i, j int) bool {
+			return runDuration(rows[i], timeNow()) < runDuration(rows[j], timeNow())
+		}
 	default:
 		return
 	}
