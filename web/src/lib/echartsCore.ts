@@ -52,4 +52,14 @@ export const REGISTERED: readonly unknown[] = Object.freeze([...REGISTRATION])
 
 use(REGISTRATION)
 
+/** ECharts renders to canvas — CSS never reaches it, so chart text
+ * falls back to the canvas default font unless every option says
+ * otherwise. THE UI FONT (DESIGN.md: IBM Plex Sans everywhere) rides
+ * this root textStyle; the three VChart mounts (MetricPlot,
+ * WidgetRenderer, RunOverviewView) spread it so axis labels, legends
+ * and tooltips match the page (ux-overhaul P2: non-Plex ECharts). */
+export const CHART_TEXT_STYLE = {
+  fontFamily: "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+} as const
+
 export { VChart }

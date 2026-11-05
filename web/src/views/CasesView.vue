@@ -75,14 +75,6 @@ watch(
 )
 onBeforeUnmount(() => seq++)
 
-/** Flaky badge: the maintained trailing-window share (flakyPct 0..1). */
-function flakyLabel(c: CaseItem): string {
-  if (c.flakyPct !== undefined && c.flakyPct > 0) {
-    return `flaky ${Math.round(c.flakyPct * 100)}%`
-  }
-  return c.flaky ? 'flaky' : ''
-}
-
 /** Flakiness micro-bar share for a case — ALWAYS a value (0 when the case
  * never disagreed): every cell renders a bar, no '—' placeholders (D6). */
 function share(c: CaseItem): number {
@@ -122,7 +114,7 @@ function clearFilter() {
     <header class="head">
       <div>
         <h1 class="title">
-          Cases
+          Test cases
         </h1>
         <p
           v-if="total"
@@ -135,20 +127,9 @@ function clearFilter() {
           </template>
         </p>
       </div>
-      <button
-        class="muted-toggle"
-        :class="{ on: showHidden }"
-        type="button"
-        :aria-pressed="showHidden"
-        title="Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)"
-        @click="setShowHidden(!showHidden)"
-      >
-        <TorIcon
-          name="eye"
-          :size="13"
-        />
-        {{ showHidden ? 'showing hidden' : 'show hidden' }}
-      </button>
+      <!-- ordering (ux-overhaul P2): the FILTER first (muted only), the
+           maintainer VIEW toggle (show hidden) after a soft separator —
+           two kinds of control, never interleaved -->
       <button
         class="muted-toggle"
         :class="{ on: showMutedOnly }"
@@ -161,6 +142,24 @@ function clearFilter() {
           :size="13"
         />
         muted only
+      </button>
+      <span
+        class="head-sep"
+        aria-hidden="true"
+      />
+      <button
+        class="muted-toggle quiet"
+        :class="{ on: showHidden }"
+        type="button"
+        :aria-pressed="showHidden"
+        title="Hidden cases stay out of the list and their stats; maintainers can list them here (the server role-gates the view)"
+        @click="setShowHidden(!showHidden)"
+      >
+        <TorIcon
+          name="eye"
+          :size="13"
+        />
+        {{ showHidden ? 'showing hidden' : 'show hidden' }}
       </button>
     </header>
 
@@ -233,7 +232,13 @@ function clearFilter() {
               <div class="cname-main">
                 {{ c.name || c.fullName || c.stableKey }}
               </div>
-              <div class="cname-full tor-mono">
+              <!-- the tc: hash rides the row title only (ux-overhaul P2:
+                   the always-on mono subline was noise under every name);
+                   it still shows when nothing human exists -->
+              <div
+                v-if="!(c.name || c.fullName)"
+                class="cname-full tor-mono"
+              >
                 {{ c.stableKey }}
               </div>
             </td>
@@ -241,8 +246,10 @@ function clearFilter() {
               {{ c.runs }}
             </td>
             <td class="cflake">
-              <!-- flakiness micro-bar: ALWAYS a quantitative value (0% =
-                   steady) — no '—' cells (review D6); muted rides inline. -->
+              <!-- flakiness (ux-overhaul P2, the triple fix): ONE
+                   quantitative readout — the micro-bar + its % number; the
+                   old third representation (the flaky badge) said the
+                   same thing twice. Mute/stale badges carry the words. -->
               <span
                 class="flakebar-wrap"
                 :title="`flaky in ${Math.round(share(c) * 100)}% of the trailing window's testruns`"
@@ -260,10 +267,6 @@ function clearFilter() {
                 <span class="tor-nums flakebar-num">{{ Math.round(share(c) * 100) }}%</span>
               </span>
               <span
-                v-if="flakyLabel(c)"
-                class="badge flaky"
-              >{{ flakyLabel(c) }}</span>
-              <span
                 v-if="c.muted"
                 class="badge muted"
                 title="An active mute suppresses this case's failures"
@@ -271,12 +274,12 @@ function clearFilter() {
               <span
                 v-if="c.stale"
                 class="badge stale"
-                :title="`Not seen in a run within the project's stale window (${staleDays} days) — possibly removed from the suite`"
+                :title="`Not seen in a run within the project's stale window (${staleDays} days): possibly removed from the suite`"
               >not seen in {{ staleDays }}d</span>
               <span
                 v-if="c.hidden"
                 class="badge muted"
-                :title="`hidden by ${c.hiddenBy || 'unknown'}${c.hiddenReason ? ` — ${c.hiddenReason}` : ''}`"
+                :title="`hidden by ${c.hiddenBy || 'unknown'}${c.hiddenReason ? `: ${c.hiddenReason}` : ''}`"
               >{{ c.purge ? 'deleted†' : 'hidden' }}</span>
             </td>
             <td class="tor-nums clast">
@@ -312,6 +315,20 @@ function clearFilter() {
   margin: 2px 0 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-sm);
+}
+/* the soft separator between the filter and the maintainer view toggle
+ * (ux-overhaul P2: two kinds of control, visibly grouped) */
+.head-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--color-border-subtle);
+}
+/* the maintainer view toggle sits a step quieter than the filter */
+.muted-toggle.quiet {
+  color: var(--color-text-muted);
+}
+.muted-toggle.quiet.on {
+  color: var(--color-text-primary);
 }
 .muted-toggle {
   display: inline-flex;

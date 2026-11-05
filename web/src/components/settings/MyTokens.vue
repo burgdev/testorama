@@ -338,7 +338,7 @@ async function revoke(t: PatToken) {
         </header>
         <div class="dialog-body">
           <p class="onetime">
-            This is the only time the full token is shown — store it now.
+            This is the only time the full token is shown: store it now.
           </p>
           <div class="secretrow">
             <code class="secret tor-mono">{{ revealed?.token }}</code>

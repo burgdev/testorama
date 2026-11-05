@@ -7,7 +7,7 @@
  * stored raw option merge, deepest honesty: the override wins).
  */
 import { computed } from 'vue'
-import { VChart } from '@/lib/echartsCore'
+import { VChart, CHART_TEXT_STYLE } from '@/lib/echartsCore'
 import {
   countsBarOption,
   kpiDisplay,
@@ -63,7 +63,10 @@ const kpi = computed(() => {
 /** the stored raw option override merges over the built option (last say) */
 const finalOption = computed(() => {
   if (!option.value) return null
-  return props.widget.option ? deepMerge(option.value, props.widget.option) : option.value
+  const base = props.widget.option ? deepMerge(option.value, props.widget.option) : option.value
+  // the UI font on every chart (ux-overhaul P2): canvas text = page text;
+  // an option-level textStyle still wins key-by-key over the default
+  return { ...base, textStyle: { ...CHART_TEXT_STYLE, ...(base as { textStyle?: object }).textStyle } }
 })
 </script>
 

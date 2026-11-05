@@ -119,7 +119,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
           My notifications
         </h2>
         <p class="hint">
-          Routing rules for events you care about — which event type, to
+          Routing rules for events you care about: which event type, to
           which channel, optionally scoped by project and filtered by a
           payload predicate, digest-batched with quiet hours.
         </p>
@@ -155,7 +155,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
       v-else
       class="state"
     >
-      No channel plugins are running — a plugin with event capability must be enabled to route notifications.
+      No channel plugins are running: a plugin with event capability must be enabled to route notifications.
     </p>
 
     <!-- create form -->

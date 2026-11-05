@@ -138,7 +138,15 @@ function toggle() {
   flex: 1;
 }
 
-/* the fold: grid-rows animation (0fr→1fr). Reduced motion: instant. */
+/* the fold: grid-rows animation (0fr→1fr). Reduced motion: instant.
+ *
+ * DESIGN EXCEPTION (ux-overhaul P2, the layout-animation ban): a fold
+ * cannot be opacity/transform-only — containment IS the geometry, and
+ * animating height/max-height reflows every frame the same way while
+ * being strictly worse (both need layout; height also needs a measured
+ * cap). The fr-interpolated grid track is the least-bad fold primitive
+ * we have; the sections are small (left pane), so the per-frame cost is
+ * bounded, and reduced-motion collapses it to instant. */
 .csec-fold {
   display: grid;
   grid-template-rows: 0fr;

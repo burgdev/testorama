@@ -60,7 +60,7 @@ function removeRow(i: number) {
 async function save() {
   const dims = rows.value.filter((r) => r.key.trim())
   if (dims.length !== rows.value.length) {
-    toast.error('Dim keys cannot be empty — remove the empty rows')
+    toast.error('Dim keys cannot be empty: remove the empty rows')
     return
   }
   saving.value = true

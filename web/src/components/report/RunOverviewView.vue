@@ -15,10 +15,9 @@ import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
 import { absTime, humanDuration, passRatePct } from '@/lib/format'
-import { VChart } from '@/lib/echartsCore'
+import { VChart, CHART_TEXT_STYLE } from '@/lib/echartsCore'
 import { verdictTrendOption } from '@/lib/dashboardCharts'
 import { STATUS_PALETTE } from '@/styles/statusPalette'
-import TorIcon from '@/components/TorIcon.vue'
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 
 const router = useRouter()
@@ -35,9 +34,10 @@ const error = ref('')
 
 // trend data (the dashboards aggregate)
 const trendPoints = ref<TrendPoint[]>([])
-const trendOption = computed(() =>
-  trendPoints.value.length ? verdictTrendOption(trendPoints.value) : null,
-)
+const trendOption = computed(() => {
+  if (!trendPoints.value.length) return null
+  return { textStyle: { ...CHART_TEXT_STYLE }, ...verdictTrendOption(trendPoints.value) }
+})
 
 async function load() {
   loading.value = true
@@ -81,6 +81,7 @@ const donutOption = computed(() => {
   // the brand teal; broken stays the salmon override; skipped slate.
   const colors = STATUS_PALETTE[resolved.value === 'dark' ? 'dark' : 'light']
   return {
+    textStyle: { ...CHART_TEXT_STYLE },
     series: [{
       type: 'pie' as const,
       radius: ['70%', '90%'],
@@ -98,17 +99,24 @@ const donutOption = computed(() => {
 })
 
 // --- properties split ---
+/** ONE HOME PER DATUM (ux-overhaul P2, the three-ways fix): the
+ *  overview cards own env.* (Environment) and executor./build.*
+ *  (Executor); the detail strip below lists only the REST. */
 const allProps = computed(() => {
   const props = run.value?.properties ?? {}
   return Object.entries(props).sort(([a], [b]) => a.localeCompare(b))
 })
-const executorProps = computed(() => allProps.value.filter(([k]) => !k.startsWith('env.') && !k.startsWith('environment.')))
+const executorProps = computed(() =>
+  allProps.value.filter(([k]) => k.startsWith('executor.') || k.startsWith('build.')),
+)
+const envProps = computed(() =>
+  allProps.value.filter(([k]) => k.startsWith('env.') || k.startsWith('environment.')),
+)
 
 const showAllProps = ref(false)
-const displayedProps = computed(() => {
-  const source = showAllProps.value ? allProps.value : allProps.value.slice(0, 8)
-  return source
-})
+const displayedEnvProps = computed(() =>
+  showAllProps.value ? envProps.value : envProps.value.slice(0, 8),
+)
 
 // --- navigation ---
 /** Show report opens THE report (add-report-redesign URL law): the
@@ -142,29 +150,12 @@ const durationText = computed(() => {
       {{ error }}
     </p>
     <template v-else-if="run">
-      <!-- crumbs: same trail as the report view (consistency + a way back
-           to the runs list without the sidebar) -->
-      <nav
-        class="ov-crumbs"
-        aria-label="Breadcrumb"
-      >
-        <router-link
-          class="back"
-          :to="{ name: 'testruns', params: { project } }"
-        >
-          <TorIcon
-            name="back"
-            :size="13"
-          /> Test runs
-        </router-link>
-        <TorIcon
-          name="chevron-right"
-          :size="12"
-        />
-        <span class="tor-mono ov-crumb-ref">{{ run.externalRef || testrunId }}</span>
-      </nav>
+      <!-- NO breadcrumbs here (ux-overhaul P2, the duplicate-trail fix):
+           this view lives UNDER the app shell, whose topbar already
+           carries the Projects › project › run trail. A second in-pane
+           trail said the same thing twice. -->
       <!-- the header: title + verdict + meta + the actions slot (the
-           host page's run-management buttons — hide/unhide/delete live
+           host page's run-management buttons: hide/unhide/delete live
            here on the overview, NOT in the report) -->
       <header class="ov-head">
         <h1 class="ov-title">
@@ -246,15 +237,15 @@ const durationText = computed(() => {
           </p>
         </div>
 
-        <!-- LEFT: environment -->
+        <!-- LEFT: environment (env.* keys — one home per datum, P2) -->
         <div
-          v-if="displayedProps.length"
+          v-if="envProps.length"
           class="ov-card ov-env"
         >
           <h2>Environment</h2>
           <dl class="props">
             <div
-              v-for="[k, v] in displayedProps.filter(([key]) => key.startsWith('env.') || key.startsWith('environment.'))"
+              v-for="[k, v] in displayedEnvProps"
               :key="k"
               class="prop"
             >
@@ -265,12 +256,12 @@ const durationText = computed(() => {
             </div>
           </dl>
           <button
-            v-if="allProps.length > 8"
+            v-if="envProps.length > 8"
             class="show-all"
             type="button"
             @click="showAllProps = !showAllProps"
           >
-            {{ showAllProps ? 'Show less' : `Show all (${allProps.length})` }}
+            {{ showAllProps ? 'Show less' : `Show all (${envProps.length})` }}
           </button>
         </div>
 
@@ -282,7 +273,7 @@ const durationText = computed(() => {
           <h2>Executor</h2>
           <dl class="props">
             <div
-              v-for="[k, v] in executorProps.slice(0, 6)"
+              v-for="[k, v] in executorProps.slice(0, 8)"
               :key="k"
               class="prop"
             >
@@ -322,27 +313,8 @@ const durationText = computed(() => {
 }
 .state.bad { color: var(--color-status-failed-text); }
 
-/* header */
-.ov-crumbs {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-}
-.ov-crumbs .back {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-link-text);
-  text-decoration: none;
-}
-.ov-crumbs .back:hover {
-  color: var(--color-link-text-hover);
-}
-.ov-crumb-ref {
-  color: var(--color-text-secondary);
-}
+/* header (no in-pane breadcrumbs: the app shell's topbar owns the
+ * trail — ux-overhaul P2, the duplicate-trail fix) */
 .ov-head {
   display: flex;
   align-items: baseline;
@@ -441,22 +413,29 @@ const durationText = computed(() => {
 }
 .show-all:hover { text-decoration: underline; }
 
-/* the big Show report button */
+/* the Show report entry (ux-overhaul P2, right-sized): a standard
+ * primary control — the old 48px-padded 16px-font slab was the loudest
+ * thing on the page */
 .show-report {
   align-self: center;
   margin-top: var(--tor-space-3);
-  padding: 12px 48px;
+  min-height: 32px;
+  padding: 0 20px;
   border: 1px solid var(--color-intent-primary-bg);
   border-radius: var(--tor-radius-control);
   background: var(--color-intent-primary-bg);
   color: var(--color-intent-primary-on-bg);
   font: inherit;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--tor-text-sm);
+  font-weight: 500;
   cursor: pointer;
-  transition: background 120ms ease-out;
+  transition: background var(--tor-motion-fast) var(--tor-ease-out);
 }
 .show-report:hover { background: var(--color-intent-primary-bg-hover); }
+.show-report:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
 
 @media (max-width: 860px) {
   .ov-grid { grid-template-columns: 1fr; }

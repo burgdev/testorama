@@ -83,7 +83,7 @@ describe('GlobalSettingsSection — runtime settings', () => {
     const w = mount(GlobalSettingsSection, { attachTo: document.body })
     await flushPromises()
     await w.find('input[aria-label="New setting name"]').setValue('notify.token')
-    expect(w.text()).toContain('forced — the name looks secret-shaped')
+    expect(w.text()).toContain('forced: the name looks secret-shaped')
     await w.find('input[aria-label="New setting value"]').setValue('x')
     await w.find('[data-testid="global-upsert"]').trigger('click')
     await flushPromises()

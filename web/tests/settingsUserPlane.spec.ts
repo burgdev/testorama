@@ -65,9 +65,9 @@ describe('UserPlane — my preferences', () => {
     // table_columns (the list editor)
     const setbtns = w.findAll('.setbtn')
     expect(setbtns.length).toBe(1) // table_columns (default_project is a select now)
-    expect(setbtns.map((b) => b.text())).toContain('unset — click to set')
+    expect(setbtns.map((b) => b.text())).toContain('unset: click to set')
     // the enum keys render SELECTS (one control per column)
-    expect(w.findAll('.n-select').length).toBeGreaterThanOrEqual(3) // theme, density, default_project
+    expect(w.findAll('.n-select').length).toBeGreaterThanOrEqual(2) // density, default_project (theme pref retired: local-only, P2)
   })
 
   it('choosing a density value commits PUT /me/prefs with the picked value (P1-8: select, not cycle)', async () => {
@@ -99,13 +99,13 @@ describe('UserPlane — my preferences', () => {
 
   it('clearing a pref issues DELETE /me/prefs/{key}', async () => {
     stubApi({
-      '/me/prefs': { data: [{ key: 'theme', value: 'dark', updatedAt: 1, updatedBy: 'alice' }] },
+      '/me/prefs': { data: [{ key: 'density', value: 'compact', updatedAt: 1, updatedBy: 'alice' }] },
     })
     const w = mount(UserPlane, { props: { themeMode: 'system' }, attachTo: document.body })
     await flushPromises()
-    await w.find('[data-testid="pref-clear-theme"]').trigger('click')
+    await w.find('[data-testid="pref-clear-density"]').trigger('click')
     await flushPromises()
-    expect(apiMock).toHaveBeenCalledWith('/api/v1/me/prefs/theme', expect.objectContaining({ method: 'DELETE' }))
+    expect(apiMock).toHaveBeenCalledWith('/api/v1/me/prefs/density', expect.objectContaining({ method: 'DELETE' }))
   })
 })
 

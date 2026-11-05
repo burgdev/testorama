@@ -62,7 +62,7 @@ const SECTIONS: SectionDef[] = [
   { key: 'members', label: 'Members', plane: 'global', soon: 'users & groups land with the admin milestone' },
   { key: 'notifications', label: 'Notifications', plane: 'global' },
   { key: 'gates', label: 'Gates', plane: 'global', soon: 'resolution-policy gates are server-side today; the editor lands with its milestone' },
-  { key: 'danger', label: 'Danger zone', plane: 'global', soon: 'nothing on this server is destructively deletable yet — no API to house here' },
+  { key: 'danger', label: 'Danger zone', plane: 'global', soon: 'nothing on this server is destructively deletable yet: no API to house here' },
 ]
 
 const PLANE_LABEL: Record<Plane, string> = { project: 'Project', user: 'User', space: 'Space', global: 'Global' }
@@ -152,20 +152,29 @@ function switchProject(id: string | null) {
               v-for="s in SECTIONS.filter((x) => x.plane === plane)"
               :key="s.key"
             >
+              <!-- SOON items are HONESTLY INERT (ux-overhaul P2): they
+                   are not sections yet — no button affordance, no click,
+                   no dead-end pane; the pill + tooltip carry the plan -->
+              <span
+                v-if="s.soon"
+                class="nav-item soon"
+                :data-testid="`settings-nav-${s.key}`"
+                :title="`planned: ${s.soon}`"
+                aria-disabled="true"
+              >
+                <span class="nav-item-label">{{ s.label }}</span>
+                <span class="nav-soon">soon</span>
+              </span>
               <button
+                v-else
                 class="nav-item"
                 type="button"
-                :class="{ on: section === s.key, soon: !!s.soon }"
+                :class="{ on: section === s.key }"
                 :aria-current="section === s.key ? 'page' : undefined"
                 :data-testid="`settings-nav-${s.key}`"
                 @click="section = s.key"
               >
                 <span class="nav-item-label">{{ s.label }}</span>
-                <span
-                  v-if="s.soon"
-                  class="nav-soon"
-                  title="planned — not yet available"
-                >soon</span>
               </button>
             </li>
           </ul>
@@ -223,7 +232,7 @@ function switchProject(id: string | null) {
             v-else
             class="noproject"
           >
-            No projects yet — ingest a first testrun to create one.
+            No projects yet: ingest a first testrun to create one.
           </p>
         </template>
 

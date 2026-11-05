@@ -10,8 +10,8 @@ import { computed } from 'vue'
 import type { Counts } from '@/api/types'
 
 const props = withDefaults(
-  defineProps<{ counts: Counts; numeric?: boolean; barWidth?: string }>(),
-  { numeric: true, barWidth: '120px' },
+  defineProps<{ counts: Counts; numeric?: boolean; barWidth?: string; compact?: boolean; flash?: number }>(),
+  { numeric: true, barWidth: '120px', compact: false, flash: 0 },
 )
 
 const SEGMENTS = [
@@ -56,7 +56,9 @@ const summary = computed(() =>
     </div>
     <span
       v-if="numeric"
+      :key="props.flash"
       class="nums tor-nums"
+      :class="{ compact, flash: props.flash > 0 }"
     >
       <template v-if="runs.length">
         <span
@@ -64,14 +66,13 @@ const summary = computed(() =>
           :key="r.key"
           class="run"
         ><span
-           class="lbl"
-           :class="r.key"
-           :title="r.label"
-         >{{ r.label }}</span>
-          <span class="n">{{ r.n }}</span><span
-            v-if="i < runs.length - 1"
-            class="sep"
-          >·</span></span>
+          class="lbl"
+          :class="r.key"
+          :title="r.label"
+        >{{ compact ? r.n : `${r.label} ${r.n}` }}</span><span
+          v-if="i < runs.length - 1"
+          class="sep"
+        >·</span></span>
       </template>
       <span
         v-else
@@ -81,7 +82,7 @@ const summary = computed(() =>
         v-if="counts.flaky"
         class="flaky"
         title="flaky (retries disagreed)"
-      >~{{ counts.flaky }}</span>
+      >{{ counts.flaky }}</span>
     </span>
   </div>
 </template>
@@ -171,6 +172,40 @@ const summary = computed(() =>
 }
 .flaky {
   margin-left: 4px;
-  color: var(--color-text-muted);
+  /* the amber unstable family (P1-4/P2) — an exact count, no tilde */
+  color: var(--tor-status-unstable-text);
+}
+/* COMPACT readout (ux-overhaul P2, runs-list density): bare status-
+ * colored counts, labels ride the title tooltip — one quiet line, no
+ * wrap, the row keeps its 32px density */
+.nums.compact {
+  gap: 4px;
+}
+.nums.compact .run .lbl {
+  font-weight: 600;
+}
+.nums.compact .flaky {
+  margin-left: 2px;
+}
+/* LIVE-PATCH FLASH (ux-overhaul P2): the host keys this span on its
+ * flash sequence — every live progress patch replays a soft accent
+ * pulse on the counts (a keyed remount restarts the animation);
+ * reduced-motion: none, per the motion law */
+@keyframes tor-counter-flash {
+  0% {
+    background: var(--color-accent-bg-subtle);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.nums.flash {
+  animation: tor-counter-flash var(--tor-motion-slow) var(--tor-ease-out);
+  border-radius: var(--tor-radius-control);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nums.flash {
+    animation: none;
+  }
 }
 </style>

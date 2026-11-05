@@ -373,13 +373,13 @@ const awesomeHref = computed(
     data-testid="report-compare-view"
   >
     <header class="cmp-head">
-      <span class="cmp-title">Report style parity — Testorama vs Awesome</span>
-      <span class="cmp-note">one selection, two renderers — functional parity, not pixel parity · clicks inside Awesome cannot sync back (never forked)</span>
+      <span class="cmp-title">Report style parity: Testorama vs Awesome</span>
+      <span class="cmp-note">one selection, two renderers: functional parity, not pixel parity · clicks inside Awesome cannot sync back (never forked)</span>
       <span class="cmp-spacer" />
       <button
         type="button"
         class="cmp-nav-toggle"
-        :title="navVisible ? 'Hide the navigation column (?nav=0 — pure two-pane comparison)' : 'Show the navigation column'"
+        :title="navVisible ? 'Hide the navigation column (?nav=0: pure two-pane comparison)' : 'Show the navigation column'"
         :aria-pressed="!navVisible"
         data-testid="compare-nav-toggle"
         @click="toggleNav"
@@ -456,7 +456,7 @@ const awesomeHref = computed(
               v-if="!treeNode"
               class="nav-hint"
             >
-              Pick a group in the tree — or a test leaf — to drive both panes.
+              Pick a group in the tree: or a test leaf: to drive both panes.
             </p>
             <p
               v-else-if="listLoading"
@@ -521,7 +521,7 @@ const awesomeHref = computed(
             </template>
           </div>
           <!-- truncated-level indicator (TreeLevelCap): honest counts +
-               load-more — never silent truncation -->
+               load-more: never silent truncation -->
           <div
             v-if="listCap && listCap.loaded < listCap.total"
             class="nav-list-cap"
@@ -573,14 +573,14 @@ const awesomeHref = computed(
             class="pane-hint"
             data-testid="cmp-select-missing"
           >
-            The linked result does not exist in this testrun — it may have been
+            The linked result does not exist in this testrun: it may have been
             pruned, or the link is stale.
           </p>
           <p
             v-else
             class="pane-hint"
           >
-            Select a test in the nav column — it renders here and in Awesome.
+            Select a test in the nav column: it renders here and in Awesome.
           </p>
         </div>
       </section>

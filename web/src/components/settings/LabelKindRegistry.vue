@@ -102,7 +102,7 @@ function toggleUsage(k: LabelKind, field: 'useTree' | 'useMetadata' | 'useFacet'
 
 async function confirmDraft(k: LabelKind) {
   await patch(k.kind, { status: 'confirmed' })
-  toast.success(`"${k.displayName || k.kind}" confirmed — it stays in the registry`)
+  toast.success(`"${k.displayName || k.kind}" confirmed: it stays in the registry`)
 }
 
 async function reset(kind: string) {
@@ -201,10 +201,10 @@ async function onDrop(i: number) {
         </h2>
         <p class="hint">
           The property registry: which result label kinds exist and where each is offered.
-          Drafts were discovered in recent results — confirm the ones that stay.
+          Drafts were discovered in recent results: confirm the ones that stay.
           Per-kind <strong>value patterns</strong> (hiding matching values from pickers,
           collapsing to pattern entries in suggest) land when the kind-registry API
-          carries a <code class="tor-mono">valuePattern</code> field — flagged for the
+          carries a <code class="tor-mono">valuePattern</code> field: flagged for the
           settings-backend lane.
         </p>
       </div>
@@ -239,7 +239,7 @@ async function onDrop(i: number) {
       v-else-if="!sorted.length"
       class="state"
     >
-      No label kinds yet — they appear once results are ingested.
+      No label kinds yet: they appear once results are ingested.
     </p>
 
     <table
@@ -372,7 +372,7 @@ async function onDrop(i: number) {
               :aria-checked="k.hidden"
               :class="{ on: k.hidden, danger: k.hidden }"
               :data-testid="`lk-${k.kind}-hidden`"
-              :title="k.hidden ? 'Hidden everywhere — click to show' : 'Click to hide from every surface'"
+              :title="k.hidden ? 'Hidden everywhere: click to show' : 'Click to hide from every surface'"
               @click="toggle(k, 'hidden')"
             >
               {{ k.hidden ? 'hidden' : 'visible' }}

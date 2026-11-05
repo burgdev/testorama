@@ -20,7 +20,7 @@ vi.mock('@/api/client', () => ({
 vi.mock('@/lib/echartsCore', async () => {
   const { defineComponent, h } = await import('vue')
   const VChartStub = defineComponent({ props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, required: false, default: false } }, setup: () => () => h('div', { class: 'chart-stub' }) })
-  return { VChart: VChartStub, REGISTERED: [] }
+  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' } }
 })
 
 const replaceMock = vi.fn()

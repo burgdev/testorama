@@ -211,6 +211,15 @@ let disposed = false // set on unmount: the debounced settle fetch must not writ
  *  filter not being edited. */
 const liveActive = computed(() => auto.value && !docHidden.value && !filterEdit.editing)
 
+/** LIVE-PATCH FLASH (ux-overhaul P2): per-run patch sequence — every
+ *  in-place progress patch bumps the run's counter; the row's counters
+ *  cell keys on it and pulses once (purposeful motion: the tick you
+ *  just watched IS this row changing). */
+const flashSeq = ref<Record<string, number>>({})
+function flashRun(testrunId: string) {
+  flashSeq.value = { ...flashSeq.value, [testrunId]: (flashSeq.value[testrunId] ?? 0) + 1 }
+}
+
 /** Arrivals + grouping changes insert/remove rows — a refetch under the
  *  CURRENT RSQL is the only honest answer (non-matching testruns simply
  *  don't appear; no client-side guessing). Debounced 1.5s so a burst of
@@ -243,7 +252,10 @@ function patchProgress(testrunId: string, data: Record<string, unknown>) {
       touched = true
     }
   }
-  if (touched) row.resultSeq = typeof data.seq === 'number' ? data.seq : row.resultSeq
+  if (touched) {
+    row.resultSeq = typeof data.seq === 'number' ? data.seq : row.resultSeq
+    flashRun(testrunId)
+  }
 }
 
 /** testrun.finished: flip lifecycle in place immediately, then settle
@@ -281,6 +293,7 @@ async function settleRow(testrunId: string) {
       row.endedAt = env.data.endedAt
       row.finishedAt = env.data.finishedAt
       row.finishReason = env.data.finishReason
+      flashRun(testrunId)
     }
   } catch {
     /* the debounced arrivals refetch will true the row up */
@@ -377,7 +390,7 @@ onBeforeUnmount(() => loadSeq++)
             :title="
               auto
                 ? 'Live updates on: rows patch in place as results stream in (pauses while the tab is hidden or the filter is focused)'
-                : 'Live updates paused — press to resume'
+                : 'Live updates paused: press to resume'
             "
             data-testid="live-auto"
             @click="auto = !auto"
@@ -515,6 +528,7 @@ onBeforeUnmount(() => loadSeq++)
       :order="order"
       :total="total"
       :loading-more="loadingMore"
+      :flash-seq="flashSeq"
       @update:order="setOrder"
       @open="(id) => router.push({ name: 'testrun-report', params: { project: project, testrunId: id } })"
       @load-more="loadMore"

@@ -261,7 +261,7 @@ function initials(name: string): string {
     :theme="resolved === 'dark' ? darkTheme : null"
     :theme-overrides="overrides"
   >
-    <!-- embed mode (?embed=1): the tier-2 iframe mount — content only -->
+    <!-- embed mode (?embed=1): the tier-2 iframe mount: content only -->
     <div
       v-if="embedMode"
       class="embed-shell"
@@ -343,7 +343,7 @@ function initials(name: string): string {
           </li>
         </ul>
         <!-- build provenance (add-test-strategy layer 4): the stamp travels
-             with the dist — an old stamp here means an old embedded bundle -->
+             with the dist: an old stamp here means an old embedded bundle -->
         <div class="sidenav-footer">
           <BuildBadge />
         </div>
@@ -454,10 +454,10 @@ function initials(name: string): string {
                   name="user"
                   :size="14"
                 />
-                <span class="tor-sr">API key identity — open settings</span>
+                <span class="tor-sr">API key identity: open settings</span>
               </button>
             </template>
-            Bearer credential: {{ auth.profile?.name || 'API key' }} — Settings manages keys
+            Bearer credential {{ auth.profile?.name || 'API key' }} (Settings manages keys)
           </NTooltip>
           <NTooltip
             v-else-if="auth.status === 'anonymous'"
@@ -474,10 +474,10 @@ function initials(name: string): string {
                   name="user"
                   :size="14"
                 />
-                <span class="tor-sr">anonymous — open settings</span>
+                <span class="tor-sr">anonymous: open settings</span>
               </button>
             </template>
-            Auth is disabled on this server — every visitor is the anonymous admin
+            Auth is disabled on this server: every visitor is the anonymous admin
           </NTooltip>
           <button
             v-else

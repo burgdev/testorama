@@ -76,7 +76,7 @@ async function load() {
   }
   if (!resolved.leftRun || !resolved.rightRun) {
     error.value =
-      'This compare link is missing its run context — add ?run=, or ?leftRun= and ?rightRun=, so each result can be fetched.'
+      'This compare link is missing its run context: add ?run=, or ?leftRun= and ?rightRun=, so each result can be fetched.'
     return
   }
   pair.value = resolved
@@ -113,7 +113,7 @@ async function resolvePair(): Promise<{ left: string; right: string; leftRun: st
   }
   // one side only → genuine deep-link mistake, not an empty entry point
   if (leftId.value || rightId.value) {
-    guidance.value = 'This compare link names only one result — a comparison needs both a left and a right.'
+    guidance.value = 'This compare link names only one result: a comparison needs both a left and a right.'
     return null
   }
   // empty compare: derive the default pair from the case's history
@@ -134,7 +134,7 @@ async function deriveDefaultPair() {
     )
     const rows = env.data ?? []
     if (rows.length < 2) {
-      guidance.value = 'This case has only one recorded result — nothing to compare it against yet.'
+      guidance.value = 'This case has only one recorded result: nothing to compare it against yet.'
       return null
     }
     const latest = rows[0]
@@ -282,7 +282,7 @@ function shortRun(id: string): string {
         role="note"
         data-testid="compare-different-case"
       >
-        These are two different tests — comparing them side by side, not as one case's history.
+        These are two different tests: comparing them side by side, not as one case's history.
       </div>
       <!-- HEADER DIFF: status / duration / timing -->
       <section
@@ -299,11 +299,11 @@ function shortRun(id: string): string {
               <span
                 v-if="markersOf(leftDoc!).flaky"
                 class="cmp-marker flaky"
-                title="Flaky — retries disagreed"
+                title="Flaky: retries disagreed"
               >
                 <PreactIsland
                   :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
                 />
               </span>
               <span
@@ -356,11 +356,11 @@ function shortRun(id: string): string {
               <span
                 v-if="markersOf(rightDoc!).flaky"
                 class="cmp-marker flaky"
-                title="Flaky — retries disagreed"
+                title="Flaky: retries disagreed"
               >
                 <PreactIsland
                   :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
                 />
               </span>
               <span

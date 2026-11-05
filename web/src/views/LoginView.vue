@@ -95,7 +95,7 @@ async function submit() {
       <template v-if="unavailable">
         <p class="unavailable">
           Login is not active on this server (auth mode <code class="tor-mono">none</code>
-          — every visitor is the anonymous admin). To use accounts, restart
+          : every visitor is the anonymous admin). To use accounts, restart
           the server with <code class="tor-mono">auth.mode keys</code> (or
           single-admin).
         </p>

@@ -37,7 +37,7 @@ vi.mock('@/lib/echartsCore', async () => {
     props: { option: { type: Object, required: false, default: undefined }, autoresize: { type: Boolean, default: false } },
     setup: () => () => h('div', { class: 'chart-stub' }),
   })
-  return { VChart: VChartStub, REGISTERED: [] }
+  return { VChart: VChartStub, REGISTERED: [], CHART_TEXT_STYLE: { fontFamily: 'test-font' } }
 })
 
 // the trend option builder drags the echarts core through the ASYNC

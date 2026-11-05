@@ -46,6 +46,6 @@ export const NAV_ITEMS: NavItem[] = [
   { name: 'testruns', label: 'Test runs', icon: 'play' },
   { name: 'cases', label: 'Test cases', icon: 'layers' },
   { name: 'defects', label: 'Defects', icon: 'shield' },
-  { name: 'dashboards', label: 'Dashboards', icon: 'projects' },
+  { name: 'dashboards', label: 'Dashboards', icon: 'charts' },
 ]
 

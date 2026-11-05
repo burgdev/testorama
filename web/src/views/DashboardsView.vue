@@ -151,7 +151,7 @@ function open(d: Dashboard) {
     >
       <h2>No dashboards yet</h2>
       <p class="empty-hint">
-        Start from a default template — it creates <strong>your personal
+        Start from a default template: it creates <strong>your personal
           copy</strong> you can rearrange freely.
       </p>
       <div class="tpl-grid">
@@ -185,7 +185,7 @@ function open(d: Dashboard) {
           v-if="!projectBoards.length"
           class="state"
         >
-          No shared boards — maintainers create them.
+          No shared boards: maintainers create them.
         </p>
         <ul
           v-else
@@ -199,10 +199,11 @@ function open(d: Dashboard) {
             <button
               class="row-open"
               type="button"
+              :title="`updated ${relTime(d.updatedAt)}`"
               @click="open(d)"
             >
               <span class="row-name">{{ d.name }}</span>
-              <span class="row-meta">{{ d.doc?.widgets.length ?? 0 }} widgets · {{ relTime(d.updatedAt) }}</span>
+              <span class="row-meta">{{ d.doc?.widgets.length ?? 0 }} widgets</span>
             </button>
             <button
               v-if="defaultId !== d.id"
@@ -243,7 +244,7 @@ function open(d: Dashboard) {
           v-if="!personalBoards.length"
           class="state"
         >
-          None yet — create one from a template below.
+          None yet: create one from a template below.
         </p>
         <ul
           v-else
@@ -257,10 +258,11 @@ function open(d: Dashboard) {
             <button
               class="row-open"
               type="button"
+              :title="`updated ${relTime(d.updatedAt)}`"
               @click="open(d)"
             >
               <span class="row-name">{{ d.name }}</span>
-              <span class="row-meta">{{ d.doc?.widgets.length ?? 0 }} widgets · {{ relTime(d.updatedAt) }}</span>
+              <span class="row-meta">{{ d.doc?.widgets.length ?? 0 }} widgets</span>
             </button>
             <button
               class="iconbtn"
@@ -274,26 +276,28 @@ function open(d: Dashboard) {
         </ul>
       </section>
 
-      <!-- templates (always offered) -->
+      <!-- templates (always offered) — a QUIET INLINE ROW (ux-overhaul
+           P2: the old always-on card grid nested cards under cards; the
+           full picker lives in the empty state above) -->
       <section
         class="grp"
         aria-label="Create from template"
       >
         <h2 class="grp-h">
-          Create from template
+          New from template
         </h2>
-        <div class="tpl-grid compact">
+        <div class="tpl-row">
           <button
             v-for="t in templates"
             :key="t.key"
-            class="tpl"
+            class="tpl-chip"
             type="button"
             :disabled="creating === t.key"
             :data-testid="`template-${t.key}`"
+            :title="`${t.description}: creates your personal copy`"
             @click="createFromTemplate(t)"
           >
-            <span class="tpl-name">{{ t.name }}</span>
-            <span class="tpl-desc">{{ t.description }}</span>
+            + {{ creating === t.key ? 'creating…' : t.name }}
           </button>
         </div>
       </section>
@@ -352,6 +356,41 @@ function open(d: Dashboard) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: var(--tor-space-3);
+}
+
+/* the QUIET inline template row (ux-overhaul P2): chips, not cards —
+ * the empty state keeps the full picker; a populated list gets one
+ * quiet affordance row instead of nested card grids */
+.tpl-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tor-space-2);
+}
+.tpl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 12px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.tpl-chip:hover:not(:disabled) {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+.tpl-chip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.tpl-chip:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 .tpl {
   display: flex;

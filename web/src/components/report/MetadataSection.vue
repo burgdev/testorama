@@ -115,7 +115,7 @@ const overflow = computed(() => props.rows.length - props.limit)
           <span class="meta-kv-name">{{ row.name }}</span>
           <span class="meta-kv-values">
             <!-- value chips carry a hover-revealed COPY button (user round
-                 7): epic [Demo ⧉] — one-click copy of the single value -->
+                 7): epic [Demo ⧉]: one-click copy of the single value -->
             <span
               v-for="v in row.values"
               :key="v"

@@ -120,7 +120,7 @@ function retry() {
     />
     <template v-else>
       <!-- recent runs: health at a glance (newest run per project).
-           NOTE the class name: `.recent-runs`, NOT `.recent` — the
+           NOTE the class name: `.recent-runs`, NOT `.recent`: the
            projects table's highlighted row used to share the name and
            this flex-column block leaked into it (ux-overhaul P1-1). -->
       <section

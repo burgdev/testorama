@@ -255,7 +255,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
         v-else-if="!visible.length"
         class="state"
       >
-        No sources — this project extracts nothing. Add one above or ask an
+        No sources: this project extracts nothing. Add one above or ask an
         admin to define global sources.
       </p>
 

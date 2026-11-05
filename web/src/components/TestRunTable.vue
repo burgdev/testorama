@@ -7,7 +7,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { TestRunGroup, TestRunItem } from '@/api/types'
-import { humanDuration, pct, relTime } from '@/lib/format'
+import { humanDuration, passRatePct, relTime } from '@/lib/format'
 import StatusLabel from './StatusLabel.vue'
 import CounterBar from './CounterBar.vue'
 import TorIcon from './TorIcon.vue'
@@ -20,6 +20,10 @@ const props = defineProps<{
   order: string
   total: number
   loadingMore: boolean
+  /** LIVE-PATCH FLASH (ux-overhaul P2): the live store bumps a per-run
+   *  sequence on every in-place progress patch — the counters cell keys
+   *  on it and its flash animation replays (reduced-motion: none) */
+  flashSeq?: Record<string, number>
 }>()
 
 const emit = defineEmits<{
@@ -101,6 +105,18 @@ function duration(l: TestRunItem): string {
   if (!l.startedAt) return ''
   const end = l.endedAt ?? Date.now()
   return humanDuration(end - l.startedAt)
+}
+
+/** THE pass rate (shared passRatePct, ux-overhaul P1-3/P2): passed/
+ *  total — the (passed+skipped) variant lived on here after the report
+ *  surfaces were fixed; one definition everywhere */
+function passRate(c: TestRunItem['counters']): string {
+  const r = passRatePct(c)
+  return r === null ? '—' : `${r}%`
+}
+
+function flashOf(id: string): number {
+  return props.flashSeq?.[id] ?? 0
 }
 
 const showLoadMore = computed(() => (props.groups ? props.groups.length < props.total : props.items.length < props.total))
@@ -246,7 +262,7 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
           </td>
           <td><CounterBar :counts="g.counters" /></td>
           <td class="tor-nums num">
-            {{ pct(g.successRatio) }}
+            {{ g.successRatio === null || g.successRatio === undefined ? '—' : `${Math.round(g.successRatio * 100)}%` }}
           </td>
         </tr>
       </tbody>
@@ -282,6 +298,10 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
             </div>
           </td>
           <td>
+            <!-- LIFECYCLE NOISE (ux-overhaul P2): 'finished' is the resting
+                 state: spelling it on every row was noise. Only the
+                 EXCEPTIONS render: the live badge, stale/hidden flags, and
+                 a non-explicit finish reason. -->
             <span
               v-if="l.lifecycle === 'live'"
               class="lifecycle live"
@@ -290,19 +310,20 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
               aria-hidden="true"
             /> live</span>
             <span
-              v-else
-              class="lifecycle"
-            >{{ l.lifecycle }}</span>
-            <span
               v-if="lifecycleInconsistent(l)"
               class="lifecycle-flag"
-              title="lifecycle says live but an end time is recorded — data inconsistency"
+              title="lifecycle says live but an end time is recorded: data inconsistency"
             >ended?</span>
             <span
               v-if="l.hidden"
               class="lifecycle-flag hidden-flag"
-              :title="`hidden by ${l.hiddenBy || 'unknown'}${l.hiddenReason ? ` — ${l.hiddenReason}` : ''}${l.purge ? ' — purge pending (GC after the grace window)' : ''}`"
+              :title="`hidden by ${l.hiddenBy || 'unknown'}${l.hiddenReason ? `: ${l.hiddenReason}` : ''}${l.purge ? ': purge pending (GC after the grace window)' : ''}`"
             >{{ l.purge ? 'deleted†' : 'hidden' }}</span>
+            <span
+              v-else-if="l.finishReason && l.lifecycle !== 'live' && l.finishReason !== 'explicit'"
+              class="lifecycle-flag"
+              :title="`finished by ${l.finishReason}`"
+            >{{ l.finishReason }}</span>
           </td>
           <td class="muted tor-nums">
             {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
@@ -310,12 +331,19 @@ const showLoadMore = computed(() => (props.groups ? props.groups.length < props.
           <td class="muted tor-mono num">
             {{ duration(l) }}
           </td>
-          <td><CounterBar :counts="l.counters" /></td>
+          <td class="countercell">
+            <CounterBar
+              :counts="l.counters"
+              compact
+              bar-width="90px"
+              :flash="flashOf(l.id)"
+            />
+          </td>
           <td
             class="tor-nums num"
             :class="{ ok: l.counters.total > 0 && !l.counters.failed && !l.counters.broken }"
           >
-            {{ l.counters.total ? pct((l.counters.passed + l.counters.skipped) / l.counters.total) : '—' }}
+            {{ passRate(l.counters) }}
           </td>
         </tr>
       </tbody>

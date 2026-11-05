@@ -146,7 +146,7 @@ defineExpose({ download })
   >
     <!-- the title line: the assert/exception kind — always highlighted.
          BLOCK: doubles as the trace toggle (the pinned interaction);
-         the chevron rides LEFT (ux-overhaul P2 — the toggle glyph
+         the chevron rides LEFT (ux-overhaul P2: the toggle glyph
          belongs at the row's reading edge, where every other expand
          affordance in the report lives), rotating open/closed. -->
     <button
@@ -199,11 +199,11 @@ defineExpose({ download })
           Show more
         </button>
         <span
-          :title="highlight ? 'Syntax highlight on — click for plain text' : 'Plain text — click for syntax highlight'"
+          :title="highlight ? 'Syntax highlight on: click for plain text' : 'Plain text: click for syntax highlight'"
         >
           <PreactIsland
             :comp="IconButton"
-            :island-props="{ icon: allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: highlight ? 'Syntax highlight on — click for plain text' : 'Plain text — click for syntax highlight', 'aria-label': highlight ? 'Toggle syntax highlighting, currently on' : 'Toggle syntax highlighting, currently off', onClick: () => (highlight = !highlight) }"
+            :island-props="{ icon: allureIcons.lineDevCodeSquare, style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: highlight ? 'Syntax highlight on: click for plain text' : 'Plain text: click for syntax highlight', 'aria-label': highlight ? 'Toggle syntax highlighting, currently on' : 'Toggle syntax highlighting, currently off', onClick: () => (highlight = !highlight) }"
           />
         </span>
         <span title="Download (message + trace)">

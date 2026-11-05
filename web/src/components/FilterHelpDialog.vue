@@ -7,8 +7,8 @@
 defineEmits<{ close: [] }>()
 
 const ROWS: { op: string; what: string; example: string }[] = [
-  { op: ';', what: 'AND — every condition must match', example: 'branch==main;verdict==failed' },
-  { op: ',', what: 'OR — any condition may match', example: 'verdict==failed,verdict==broken' },
+  { op: ';', what: 'AND: every condition must match', example: 'branch==main;verdict==failed' },
+  { op: ',', what: 'OR: any condition may match', example: 'verdict==failed,verdict==broken' },
   { op: '( )', what: 'grouping', example: '(verdict==failed,verdict==broken);branch==main' },
   { op: '==  !=', what: 'equals / not equals', example: 'lifecycle!=live' },
   { op: '=ge= =le= =gt= =lt=', what: 'comparison (>= <= > <)', example: 'failed=gt=0' },

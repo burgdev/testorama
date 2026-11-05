@@ -265,7 +265,7 @@ describe('FilterGroupsEditor', () => {
     })
     const w = mount(FilterGroupsEditor, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
-    expect(w.text()).toContain('keeps its filters — they become ungrouped')
+    expect(w.text()).toContain('keeps its filters: they become ungrouped')
 
     // create rides the next position
     await w.find('input[placeholder="New group name"]').setValue('Flaky')

@@ -110,7 +110,7 @@ function fmt(v: number): string {
       v-else
       class="spark-nopoints"
     >
-      no history yet — this run is the first point
+      no history yet: this run is the first point
     </p>
   </div>
 </template>

@@ -91,7 +91,7 @@ async function remove(s: GlobalSettingEntry) {
         <p class="hint">
           Server-wide settings, applied without a restart (environment
           variables win over these rows). Secret-typed values are stored
-          write-only — shown as configured, never echoed back.
+          write-only: shown as configured, never echoed back.
         </p>
       </div>
     </header>
@@ -114,7 +114,7 @@ async function remove(s: GlobalSettingEntry) {
       v-else-if="!entries.length"
       class="state"
     >
-      No runtime settings stored — the server runs on its built-ins and environment.
+      No runtime settings stored: the server runs on its built-ins and environment.
     </p>
 
     <table
@@ -199,7 +199,7 @@ async function remove(s: GlobalSettingEntry) {
           :disabled="secretish"
         >
         store write-only
-        <span v-if="secretish">(forced — the name looks secret-shaped)</span>
+        <span v-if="secretish">(forced: the name looks secret-shaped)</span>
       </label>
       <button
         class="ghost"

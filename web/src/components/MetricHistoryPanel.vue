@@ -291,7 +291,7 @@ const composed = computed<Composed>(() => {
     try {
       const notice = base === chart.value.effective.option
         ? ''
-        : 'stored chart preference ignored (unsafe at load) — default applied'
+        : 'stored chart preference ignored (unsafe at load): default applied'
       return { chart: composeOption({ base, metric, groups: normalizeGroups(series.value.series) }), notice }
     } catch (err) {
       if (err instanceof OptionUnsafeError) {
@@ -416,7 +416,7 @@ function runStatusColor(status: string): string {
               · ⚠ {{ series.metric.quarantined }} quarantined (unit drift)
             </template>
             <template v-if="chart?.invalid">
-              · stored chart preference invalid — default applied
+              · stored chart preference invalid: default applied
             </template>
           </p>
         </div>

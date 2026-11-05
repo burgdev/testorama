@@ -66,6 +66,17 @@ const testrunId = computed(() => (route.params.testrunId as string) ?? '')
 /** hidden runs load only under the maintainer view (?show=hidden — the
  *  server role-gates it); the deep link from the runs table carries it. */
 const showHidden = computed(() => (route.query.show as string) === 'hidden')
+/** every run-scoped fetch on this view must carry the maintainer flag
+ * when the route has it (?show=hidden): the server's visibility
+ * boundary 404s hidden runs otherwise — only fetchRun forwarded it,
+ * so opening a hidden run from the show-hidden list 404'd the tree,
+ * the flat set, the report links and the search index (caught by the
+ * journey suite's zero-failed-fetches guard). */
+const showParams = computed(() => {
+  const p: Record<string, string> = {}
+  if (showHidden.value) p.show = 'hidden'
+  return p
+})
 
 // --- boot: the run itself + its report status ---------------------------------
 
@@ -95,6 +106,7 @@ async function fetchRun() {
   try {
     const env = await api<{ data: ReportStatus }>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/report`,
+      { params: { ...showParams.value } },
     )
     if (mySeq !== bseq) return
     report.value = env.data
@@ -155,7 +167,7 @@ async function fetchResults() {
   try {
     const env = await api<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results`,
-      { params: { limit: FLAT_PAGE, order: orderParams() } },
+      { params: { limit: FLAT_PAGE, order: orderParams(), ...showParams.value } },
     )
     if (mySeq !== rseq) return
     results.value = env.data
@@ -195,6 +207,7 @@ async function fetchSearchIndex() {
       // widget files serve UNPREFIXED under the style mount — the
       // data/-prefixed form is the vendored app's own fetch shape and 404s
       `/testruns/${encodeURIComponent(testrunId.value)}/report/awesome/widgets/default/search-index.json`,
+      { params: { ...showParams.value } },
     )
     if (mySeq !== iseq) return
     const map = new Map<string, IndexEntry>()
@@ -244,7 +257,7 @@ async function resolveRid(rid: string) {
   try {
     const env = await api<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/results`,
-      { params: { filter: `id==${rid}`, limit: 1 } },
+      { params: { filter: `id==${rid}`, limit: 1, ...showParams.value } },
     )
     if (mySeq !== sseq) return
     selectedExtra.value = env.data[0] ?? null
@@ -301,6 +314,28 @@ watch(
 
 type StatusFilter = '' | 'failed' | 'broken' | 'passed' | 'skipped' | 'unknown'
 const statusFilter = ref<StatusFilter>('')
+
+/** SEGMENT SLIDER (ux-overhaul P2, the missing motion set): the active
+ *  status segment's thumb, measured off the live buttons and slid with
+ *  transform+width (compositor-friendly; layout is never animated).
+ *  A resize tick re-measures; missing layout (pre-mount) hides it.
+ *  Reduced-motion: the CSS transition collapses to instant. */
+const SEGMENT_KEYS = ['', 'failed', 'broken', 'passed', 'skipped'] as const
+const segBtns = ref<Array<HTMLButtonElement | null>>([])
+const segTick = ref(0)
+const segThumbStyle = computed(() => {
+  void segTick.value
+  // 'unknown' has no segment (no chip renders for it) — indexOf returns
+  // -1 and the lookup lands on undefined → hidden thumb, which is right
+  const el = segBtns.value[(SEGMENT_KEYS as readonly string[]).indexOf(statusFilter.value)] ?? null
+  if (!el || !el.offsetParent) return { opacity: '0' }
+  return {
+    width: `${el.offsetWidth}px`,
+    transform: `translateX(${el.offsetLeft}px)`,
+    opacity: '1',
+  }
+})
+let segOnResize: (() => void) | null = null
 const retryOnly = ref(false)
 const flakyOnly = ref(false)
 type TransitionKind = '' | 'new' | 'fixed' | 'regressed' | 'malfunctioned'
@@ -625,7 +660,7 @@ async function confirmHide() {
         method: 'POST',
         body: { reason: 'hidden from the report' },
       })
-      toast.success('Run hidden — counters re-derived everywhere')
+      toast.success('Run hidden: counters re-derived everywhere')
       hideConfirm.value = false
       // review fix 3: land on the TEST RUNS LIST, never the hidden run's
       // own detail (?show=hidden is maintainer-gated — a non-maintainer
@@ -756,8 +791,17 @@ function onDocClick(e: MouseEvent) {
   if (!t.closest('.rp-sortwrap')) sortMenuOpen.value = false
   if (!t.closest('.rp-menuwrap')) menuOpen.value = false
 }
-onMounted(() => document.addEventListener('click', onDocClick))
-onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
+onMounted(() => {
+  document.addEventListener('click', onDocClick)
+  segOnResize = () => {
+    segTick.value++
+  }
+  window.addEventListener('resize', segOnResize)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocClick)
+  if (segOnResize) window.removeEventListener('resize', segOnResize)
+})
 
 const sortMenuOpen = ref(false)
 
@@ -847,7 +891,7 @@ const durationText = computed(() => {
       </p>
       <p class="rp-linkcard-note">
         Testorama does not proxy or embed third-party reports (link mode,
-        spec 06) — open the testrun's own report for steps and attachments.
+        spec 06): open the testrun's own report for steps and attachments.
       </p>
       <a
         v-if="report?.url"
@@ -957,10 +1001,10 @@ const durationText = computed(() => {
             <span
               v-if="run?.hidden"
               class="rp-hidden-tag"
-              :title="`hidden by ${run.hiddenBy || 'unknown'}${run.hiddenReason ? ` — ${run.hiddenReason}` : ''}`"
-            >{{ run.purge ? 'deleted — purge pending' : 'hidden' }}</span>
+              :title="`hidden by ${run.hiddenBy || 'unknown'}${run.hiddenReason ? `: ${run.hiddenReason}` : ''}`"
+            >{{ run.purge ? 'deleted: purge pending' : 'hidden' }}</span>
             <span
-              v-if="run?.finishReason"
+              v-if="run?.finishReason && run.finishReason !== 'explicit'"
               class="rp-dim"
             >finished by {{ run.finishReason }}</span>
           </div>
@@ -1006,7 +1050,7 @@ const durationText = computed(() => {
                   title="Cases whose retries disagreed within this testrun"
                 ><PreactIsland
                   :comp="SvgIcon"
-                  :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                  :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
                 /> flaky <b class="tor-nums">{{ counters.flaky }}</b></span>
                 <span
                   v-if="counters.newFails"
@@ -1080,7 +1124,7 @@ const durationText = computed(() => {
                   compact
                 />
                 <span class="tor-nums">{{ absTime(run.finishedAt || run.createdAt) }}</span>
-                <span class="rp-dim">· {{ run.finishReason ? `finished by ${run.finishReason}` : run.lifecycle }}</span>
+                <span class="rp-dim">· {{ run.finishReason && run.finishReason !== 'explicit' ? `finished by ${run.finishReason}` : run.lifecycle }}</span>
               </p>
               <ul
                 v-if="resultLinks.length"
@@ -1142,14 +1186,14 @@ const durationText = computed(() => {
                 v-if="defectsRows.length > 12"
                 class="rp-none"
               >
-                + {{ defectsRows.length - 12 }} more — open Defects for all.
+                + {{ defectsRows.length - 12 }} more: open Defects for all.
               </p>
             </template>
             <p
               v-else
               class="rp-none"
             >
-              {{ hasFailures ? 'No defects linked to this run’s failing cases.' : 'No failures in this run — nothing to triage.' }}
+              {{ hasFailures ? 'No defects linked to this run’s failing cases.' : 'No failures in this run: nothing to triage.' }}
             </p>
           </CollapsibleSection>
 
@@ -1176,7 +1220,7 @@ const durationText = computed(() => {
                   :href="a.url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  :title="`${a.name} (${a.mime}) — from ${a.resultName}`"
+                  :title="`${a.name} (${a.mime}): from ${a.resultName}`"
                 >{{ a.name }}</a>
                 <span class="rp-dim tor-nums">{{ humanBytes(a.size) }}</span>
                 <span class="rp-att-from">{{ a.resultName }}</span>
@@ -1186,7 +1230,7 @@ const durationText = computed(() => {
               v-else
               class="rp-none"
             >
-              {{ hasFailures ? 'No attachments on this run’s failing results.' : 'No failing results — attachments live on each result.' }}
+              {{ hasFailures ? 'No attachments on this run’s failing results.' : 'No failing results: attachments live on each result.' }}
             </p>
           </CollapsibleSection>
         </div>
@@ -1225,7 +1269,7 @@ const durationText = computed(() => {
               v-model="searchInput"
               class="rp-search-input"
               type="text"
-              placeholder="Search tests — tags as env:staging"
+              placeholder="Search tests: tags as env:staging"
               aria-label="Search tests (words match names; key:value tokens match tags)"
               data-testid="report-search"
               spellcheck="false"
@@ -1264,7 +1308,7 @@ const durationText = computed(() => {
               aria-label="Tags"
             >
               <p class="rp-pop-hint">
-                click to add — or type <code>key:value</code> in the bar
+                click to add: or type <code>key:value</code> in the bar
               </p>
               <button
                 v-for="t in tagOptions"
@@ -1314,7 +1358,7 @@ const durationText = computed(() => {
             >
               <PreactIsland
                 :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
               />
               Flaky
             </button>
@@ -1425,17 +1469,25 @@ const durationText = computed(() => {
 
           <!-- ONE status row (ux-overhaul P1-9, awesome parity): label +
                FILLED count badge per status — the badge carries the
-               status color (no dot beside the label), the active chip
-               gets the outline; Sort by rides INLINE at the right end
-               (the full-width Order select row is gone) -->
+               status color (no dot beside the label); the SLIDING THUMB
+               (ux-overhaul P2, the segment slider) marks the active
+               segment and travels between them on selection — purposeful
+               motion: the filter's position is the state. Sort by rides
+               INLINE at the right end (the full-width Order select row
+               is gone) -->
           <div
             class="rp-statusrow"
             role="group"
             aria-label="Filter by status"
             @keydown="onPopoverKey"
           >
+            <span
+              class="rp-seg-thumb"
+              :style="segThumbStyle"
+              aria-hidden="true"
+            />
             <button
-              v-for="s in [
+              v-for="(s, si) in [
                 { key: '', label: 'Total', n: counters?.total ?? resultsTotal },
                 { key: 'failed', label: 'Failed', n: counters?.failed ?? 0 },
                 { key: 'broken', label: 'Broken', n: counters?.broken ?? 0 },
@@ -1443,6 +1495,7 @@ const durationText = computed(() => {
                 { key: 'skipped', label: 'Skipped', n: counters?.skipped ?? 0 },
               ]"
               :key="s.key"
+              :ref="(el) => { if (el) segBtns[si] = el as HTMLButtonElement }"
               type="button"
               class="rp-sbtn"
               :class="[s.key, { on: statusFilter === s.key }]"
@@ -1480,6 +1533,7 @@ const durationText = computed(() => {
             :project="project"
             :testrun-id="testrunId"
             :filter="treeFilter"
+            :show-hidden="showHidden"
             :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
             flow
             @select="(node: TreeNode | null) => {
@@ -1502,7 +1556,7 @@ const durationText = computed(() => {
               class="rp-none"
               data-testid="flat-empty"
             >
-              No results match — clear a filter or the search.
+              No results match: clear a filter or the search.
             </p>
             <ul
               v-else
@@ -1586,7 +1640,7 @@ const durationText = computed(() => {
           type="button"
           class="rp-iconbtn"
           :disabled="!selected"
-          title="Full size — the details alone in a centered dialog"
+          title="Full size: the details alone in a centered dialog"
           aria-label="Full size details"
           data-testid="report-fullsize"
           @click="fullSize = true"
@@ -1659,7 +1713,7 @@ const durationText = computed(() => {
           v-else
           class="rp-empty"
           title="Select a test"
-          hint="Pick a result from the tree — its steps, errors and attachments render here."
+          hint="Pick a result from the tree: its steps, errors and attachments render here."
         />
       </div>
     </section>
@@ -2392,12 +2446,32 @@ const durationText = computed(() => {
  * status — borderless chips, the ACTIVE one carries the outline; the
  * Sort-by trigger rides inline at the row's right end (P1-9) */
 .rp-statusrow {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
   flex-wrap: wrap;
 }
+/* the SLIDING THUMB (segment slider): the active segment's band —
+ * travels between chips on selection; chips stay transparent-bordered */
+.rp-seg-thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  border: 1px solid var(--color-accent-border);
+  transition:
+    transform var(--tor-motion-fast) var(--tor-ease-out),
+    width var(--tor-motion-fast) var(--tor-ease-out),
+    opacity var(--tor-motion-fast) linear;
+  pointer-events: none;
+}
 .rp-sbtn {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2423,9 +2497,14 @@ const durationText = computed(() => {
   opacity: 0.4;
   cursor: default;
 }
+/* the thumb carries the active band — the chip itself stays chrome-free */
 .rp-sbtn.on {
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-bg-subtle);
+  color: var(--color-text-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-seg-thumb {
+    transition: none;
+  }
 }
 /* the filled count badge: the tree-row pill vocabulary (stadium, filled
  * status pair, bold numeral — the dot next to the label is gone; the
@@ -2506,7 +2585,8 @@ const durationText = computed(() => {
   list-style: none;
   margin: 0;
   padding: var(--tor-space-1);
-  animation: rp-fade-in var(--tor-motion-base) var(--tor-ease-out);
+  /* 120ms (ux-overhaul P2: the flat list swaps fast, it is a filter view) */
+  animation: rp-fade-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 @keyframes rp-fade-in {
   from {
@@ -2561,7 +2641,10 @@ const durationText = computed(() => {
   scrollbar-width: thin;
 }
 .rp-detail-body {
-  animation: rp-fade-in var(--tor-motion-base) var(--tor-ease-out);
+  /* THE DETAIL CROSSFADE (ux-overhaul P2): 120ms — a selection change
+   * swaps the pane fast, reading as a crossfade against the resting
+   * pane; the keyed remount replays it per result */
+  animation: rp-fade-in var(--tor-motion-fast) var(--tor-ease-out);
   padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
   max-width: 110ch;
 }

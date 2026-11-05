@@ -99,7 +99,7 @@ async function hideCase(hidden: boolean, purge = false) {
       method: 'POST',
       body: { reason: purge ? 'deleted from the case view' : 'hidden from the case view', purge },
     })
-    toast.success(hidden ? (purge ? 'Case deleted (hidden; purge pending)' : 'Case hidden — a new ingest resurrects it') : 'Case unhidden')
+    toast.success(hidden ? (purge ? 'Case deleted (hidden; purge pending)' : 'Case hidden: a new ingest resurrects it') : 'Case unhidden')
     await loadAll()
   } catch (err) {
     toast.error(((err as Error).message) || 'the action failed')
@@ -243,9 +243,9 @@ function setTab(t: CaseTab) {
           <p
             v-if="detail?.hidden"
             class="meta"
-            :title="`hidden by ${detail.hiddenBy || 'unknown'}${detail.hiddenReason ? ` — ${detail.hiddenReason}` : ''}`"
+            :title="`hidden by ${detail.hiddenBy || 'unknown'}${detail.hiddenReason ? `: ${detail.hiddenReason}` : ''}`"
           >
-            {{ detail.purge ? 'deleted — purge pending' : 'hidden — a new ingest resurrects it' }}
+            {{ detail.purge ? 'deleted: purge pending' : 'hidden: a new ingest resurrects it' }}
             <button
               type="button"
               class="case-hide-btn"
@@ -263,7 +263,7 @@ function setTab(t: CaseTab) {
               type="button"
               class="case-hide-btn"
               :disabled="hideBusy"
-              title="Hide this case — it exits the cases list and its stats; a NEW ingest resurrects it automatically"
+              title="Hide this case: it exits the cases list and its stats; a NEW ingest resurrects it automatically"
               @click="hideCase(true)"
             >
               Hide
@@ -272,7 +272,7 @@ function setTab(t: CaseTab) {
               type="button"
               class="case-hide-btn danger"
               :disabled="hideBusy"
-              title="Hide with purge intent — the GC removes the case row once its results have expired"
+              title="Hide with purge intent: the GC removes the case row once its results have expired"
               @click="hideCase(true, true)"
             >
               Delete
@@ -286,7 +286,7 @@ function setTab(t: CaseTab) {
             class="meta tor-nums"
           >
             <!-- the count is the STRIP's dot count (one dot per retained
-                 run) — header and strip must agree (review B4). -->
+                 run): header and strip must agree (review B4). -->
             {{ history.length }} runs · first seen {{ relTime(detail.firstSeen) }} · p50 {{ humanDuration(detail.durationP50 || 0) }} · p95 {{ humanDuration(detail.durationP95 || 0) }}
           </p>
         </div>
@@ -321,7 +321,7 @@ function setTab(t: CaseTab) {
         </div>
       </header>
 
-      <!-- mute form (reason required, optional expiry — spec 12) -->
+      <!-- mute form (reason required, optional expiry: spec 12) -->
       <form
         v-if="muteOpen"
         class="muteform"

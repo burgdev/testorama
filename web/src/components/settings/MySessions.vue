@@ -66,7 +66,7 @@ async function revoke(s: SessionInfo) {
           My sessions
         </h2>
         <p class="hint">
-          Login sessions for this account — revoke any device you no longer
+          Login sessions for this account: revoke any device you no longer
           trust. Signing out (the header menu) ends the current one.
         </p>
       </div>

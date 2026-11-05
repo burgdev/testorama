@@ -80,11 +80,15 @@ async function rename(s: SpaceRecord) {
 }
 
 async function remove(s: SpaceRecord) {
+  // destructive and immediate — confirm first (ux-overhaul P2, the
+  // rename-vs-delete asymmetry: rename was a two-step inline edit while
+  // delete fired on first click)
+  if (!window.confirm(`Delete space "${s.name}"? Its projects are only ungrouped, nothing else changes.`)) return
   try {
     await api(`/api/v1/admin/spaces/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
     await load()
     await projects.load(true)
-    toast.success(`Space "${s.name}" deleted — its projects are now ungrouped`)
+    toast.success(`Space "${s.name}" deleted: its projects are now ungrouped`)
   } catch (err) {
     toast.error(`Space not deleted: ${(err as Error).message}`)
   }
@@ -115,10 +119,17 @@ async function unassign(spaceId: string, projectId: string) {
 }
 
 /** projects without a space (candidates for assignment) */
+/** NAMES, not raw ids (ux-overhaul P2, the picker/chips mismatch): the
+ *  member chips and the picker read the same vocabulary — project
+ *  names with the id as the detail. */
+function projectName(id: string): string {
+  return projects.items.find((p) => p.id === id)?.name || id
+}
+
 const ungroupedOptions = computed(() =>
   projects.items
     .filter((p) => !p.spaceId && !p.id.startsWith('vp_'))
-    .map((p) => ({ label: p.id, value: p.id })),
+    .map((p) => ({ label: p.name || p.id, value: p.id })),
 )
 
 onMounted(() => {
@@ -175,7 +186,7 @@ onMounted(() => {
       class="muted"
       data-testid="spaces-empty"
     >
-      No spaces yet — create one to group projects.
+      No spaces yet: create one to group projects.
     </p>
 
     <article
@@ -243,8 +254,9 @@ onMounted(() => {
           v-for="pid in memberIds.get(s.id)"
           :key="pid"
           class="chip"
+          :title="pid"
         >
-          {{ pid }}
+          {{ projectName(pid) }}
           <button
             class="chip-x"
             type="button"
@@ -258,7 +270,7 @@ onMounted(() => {
         v-else
         class="muted"
       >
-        No member projects — assign one below.
+        No member projects: assign one below.
       </p>
 
       <div class="row">

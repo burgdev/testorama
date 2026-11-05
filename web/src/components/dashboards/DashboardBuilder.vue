@@ -287,7 +287,7 @@ function save() {
           />
         </label>
         <label class="f">
-          <span>Window — last N runs</span>
+          <span>Window: last N runs</span>
           <input
             :value="selected.query.window?.limit ?? ''"
             type="number"

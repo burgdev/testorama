@@ -37,21 +37,22 @@ const THEMES: { value: ThemeMode; label: string }[] = [
 // ONE SOURCE (ux-overhaul P1-8): default_group_by is GONE from the KV
 // planes — it duplicated Report defaults in a second vocabulary
 // ('suite' vs 'Packages') while no report surface read it. Report
-// defaults owns the concept. One control per column, too: every enum
-// key is a select (theme/density/default_project), table_columns the
+// defaults owns the concept. P2 adds: the 'theme' pref row is gone too
+// — the theme is a LOCAL setting (Appearance above + the topbar toggle
+// apply it from this browser; nothing on the wire reads the pref), so
+// the row was a fourth theme control that changed nothing.
+// One control per column: every enum key is a select, table_columns the
 // one list editor.
 const prefs = ref<SettingsEntry[]>([])
 const prefsLoading = ref(true)
 const prefsError = ref('')
 
-const PREF_ROWS: { key: string; label: string; kind: 'theme' | 'density' | 'project' | 'columns' }[] = [
-  { key: 'theme', label: 'Theme', kind: 'theme' },
-  { key: 'density', label: 'Density', kind: 'density' },
+const PREF_ROWS: { key: string; label: string; kind: 'density' | 'project' | 'columns' }[] = [
+  { key: 'density', label: 'Table density', kind: 'density' },
   { key: 'table_columns', label: 'Table columns', kind: 'columns' },
   { key: 'default_project', label: 'Default project', kind: 'project' },
 ]
 
-const THEME_PREF_OPTIONS = THEMES.map((t) => ({ label: t.label, value: t.value }))
 const DENSITY_PREF_OPTIONS = ['comfortable', 'compact'].map((v) => ({ label: v, value: v }))
 /** default_project's vocabulary: the real project list, never free text */
 const projectOptions = ref<{ label: string; value: string }[]>([])
@@ -166,7 +167,7 @@ async function testKey() {
             Appearance
           </h2>
           <p class="hint">
-            This browser's theme — stored locally, applied instantly.
+            This browser's theme: stored locally, applied instantly.
           </p>
         </div>
       </header>
@@ -267,7 +268,7 @@ async function testKey() {
             My preferences
           </h2>
           <p class="hint">
-            Your leg of the settings model — stored server-side, they follow
+            Your leg of the settings model: stored server-side, they follow
             you across browsers and beat every project default.
           </p>
         </div>
@@ -305,17 +306,20 @@ async function testKey() {
             :key="row.key"
           >
             <td class="keycell">
-              <span class="keyname tor-mono">{{ row.key }}</span>
+              <!-- HUMAN-FIRST labels (ux-overhaul P2: raw keys as labels):
+                   the label reads, the key rides the mono subline -->
+              <span class="keyname">{{ row.label }}</span>
+              <span class="keysub tor-mono">{{ row.key }}</span>
             </td>
             <td>
               <!-- ONE CONTROL PER COLUMN (P1-8): every enum key is a
-                   select — the cycle button is gone; clearing unsets -->
+                   select: the cycle button is gone; clearing unsets -->
               <NSelect
-                v-if="row.kind === 'theme' || row.kind === 'density'"
+                v-if="row.kind === 'density'"
                 :value="(prefByKey.get(row.key)?.value as string) || null"
-                :options="row.kind === 'theme' ? THEME_PREF_OPTIONS : DENSITY_PREF_OPTIONS"
+                :options="DENSITY_PREF_OPTIONS"
                 size="small"
-                placeholder="unset — pick one"
+                placeholder="unset: pick one"
                 clearable
                 style="width: 170px"
                 :aria-label="`${row.label} preference`"
@@ -327,7 +331,7 @@ async function testKey() {
                 :value="(prefByKey.get(row.key)?.value as string) || null"
                 :options="projectOptions"
                 size="small"
-                placeholder="unset — pick one"
+                placeholder="unset: pick one"
                 clearable
                 filterable
                 style="width: 220px"
@@ -338,13 +342,13 @@ async function testKey() {
               <ColumnsEditor
                 v-else-if="row.kind === 'columns'"
                 :model-value="(prefByKey.get(row.key)?.value as string[]) ?? null"
-                placeholder="unset — click to set"
+                placeholder="unset: click to set"
                 @save="(cols: string[]) => savePref(row.key, cols)"
               />
               <StringEditor
                 v-else
                 :model-value="(prefByKey.get(row.key)?.value as string) ?? ''"
-                placeholder="unset — click to set"
+                placeholder="unset: click to set"
                 :aria="`${row.label} preference`"
                 :testid="`pref-${row.key}`"
                 @save="(v: string) => savePref(row.key, v)"
@@ -522,6 +526,12 @@ td {
   display: block;
   font-size: 13px;
   color: var(--color-text-secondary);
+}
+/* the raw key rides under the human label (P2: keys as labels) */
+.keysub {
+  display: block;
+  font-size: 11px;
+  color: var(--color-text-muted);
 }
 .upd {
   white-space: nowrap;

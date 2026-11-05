@@ -666,7 +666,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
         data-testid="composed-verdict"
       >
         <!-- S1: the fullname breadcrumb + prev/next pager (the vendored
-             pane's header row — hosts without list context omit the pager) -->
+             pane's header row: hosts without list context omit the pager) -->
         <div
           v-if="fullName || neighbors"
           class="info-toprow"
@@ -1225,7 +1225,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           </button>
           <span
             class="chipbar-note"
-            title="label/param/env key filters are not in the results filter vocabulary yet — ledgered"
+            title="label/param/env key filters are not in the results filter vocabulary yet: ledgered"
           >dims:</span>
           <span class="chips">
             <PreactIsland

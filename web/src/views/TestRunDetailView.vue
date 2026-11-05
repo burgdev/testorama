@@ -12,7 +12,7 @@
  * never an interstitial). A row click opens THE REPORT with that test
  * selected (hash deep-link).
  */
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 const RunOverview = defineAsyncComponent(() => import('@/components/report/RunOverviewView.vue'))
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
@@ -78,6 +78,41 @@ async function fetchDetail() {
 // --- hide / unhide / delete (add-deletion-hiding) --------------------------
 const hideBusy = ref(false)
 
+// --- THE 3-DOT ACTIONS MENU (ux-overhaul P2, the report menu pattern) -------
+const ovMenuOpen = ref(false)
+const ovMenuBtn = ref<HTMLButtonElement | null>(null)
+const ovMenuEl = ref<HTMLElement | null>(null)
+
+function openOvMenu(from: 'first' | 'last') {
+  ovMenuOpen.value = true
+  void nextTick(() => {
+    const items = ovMenuEl.value?.querySelectorAll<HTMLButtonElement>('.ov-menu-item:not([disabled])')
+    if (!items?.length) return
+    ;(from === 'first' ? items[0] : items[items.length - 1])!.focus()
+  })
+}
+
+function onOvMenuKey(e: KeyboardEvent) {
+  const menu = ovMenuEl.value
+  const items = menu ? Array.from(menu.querySelectorAll<HTMLButtonElement>('.ov-menu-item:not([disabled])')) : []
+  const idx = items.indexOf(document.activeElement as HTMLButtonElement)
+  const move = (to: number) => {
+    e.preventDefault()
+    items[Math.max(0, Math.min(items.length - 1, to))]?.focus()
+  }
+  if (e.key === 'ArrowDown') move(idx < 0 ? 0 : idx + 1)
+  else if (e.key === 'ArrowUp') move(idx < 0 ? items.length - 1 : idx - 1)
+  else if (e.key === 'Escape') {
+    e.preventDefault()
+    ovMenuOpen.value = false
+    ovMenuBtn.value?.focus()
+  }
+}
+
+function onOvDocClick(e: MouseEvent) {
+  if (ovMenuOpen.value && !(e.target as HTMLElement).closest('.ov-menuwrap')) ovMenuOpen.value = false
+}
+
 // hideResult flips ONE result (Option A over the wire: the run's stored
 // counters re-derive; the badge flips in place after refetch).
 async function hideResult(r: ResultItem) {
@@ -87,7 +122,7 @@ async function hideResult(r: ResultItem) {
       method: 'POST',
       body: { reason: r.hidden ? 'unhidden from the run view' : 'hidden from the run view' },
     })
-    toast.success(r.hidden ? 'Result unhidden — counters re-derived' : 'Result hidden — counters re-derived')
+    toast.success(r.hidden ? 'Result unhidden: counters re-derived' : 'Result hidden: counters re-derived')
     await Promise.all([fetchDetail(), fetchResults()])
   } catch (err) {
     toast.error(((err as Error).message) || 'the action failed')
@@ -221,8 +256,15 @@ const executorKeys = computed(() => {
 })
 const otherProps = computed(() => {
   if (!testrun.value) return []
+  // ONE HOME PER DATUM (ux-overhaul P2): env.* and executor./build.*
+  // live in the overview's Environment/Executor cards — never here
   return Object.keys(testrun.value.properties)
-    .filter((k) => !executorKeys.value.includes(k))
+    .filter(
+      (k) =>
+        !executorKeys.value.includes(k) &&
+        !k.startsWith('env.') &&
+        !k.startsWith('environment.'),
+    )
     .sort()
 })
 
@@ -268,6 +310,8 @@ const loadMoreSentinel = ref<HTMLElement | null>(null)
 let loadMoreObserver: IntersectionObserver | null = null
 
 onMounted(() => {
+  // the actions menu's click-outside closer (ux-overhaul P2)
+  document.addEventListener('click', onOvDocClick)
   // jsdom (tests) lacks IntersectionObserver — guard, don't crash
   if (typeof IntersectionObserver === 'undefined') return
   loadMoreObserver = new IntersectionObserver(
@@ -283,7 +327,10 @@ onMounted(() => {
     if (el) loadMoreObserver?.observe(el)
   })
 })
-onBeforeUnmount(() => loadMoreObserver?.disconnect())
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onOvDocClick)
+  loadMoreObserver?.disconnect()
+})
 </script>
 
 <template>
@@ -295,35 +342,73 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
     :testrun-id="testrunId"
   >
     <template #actions>
+      <!-- THE 3-DOT MENU (ux-overhaul P2, was two bare buttons): the same
+           menu pattern the report header uses — keyboard-complete, danger
+           styling on the destructive entries, confirmations preserved. -->
       <span
-        v-if="testrun?.hidden"
-        class="head-actions"
+        v-if="testrun"
+        class="ov-menuwrap"
       >
         <button
+          ref="ovMenuBtn"
           type="button"
-          class="unhide-btn"
-          :disabled="hideBusy"
-          @click="hideRun(false)"
-        >Unhide</button>
-      </span>
-      <span
-        v-else-if="testrun"
-        class="head-actions"
-      >
-        <button
-          type="button"
-          class="hide-btn"
-          :disabled="hideBusy"
-          title="Hide this run — it exits every list, statistic, dashboard and report; maintainers can unhide it under ?show=hidden"
-          @click="hideRun(true)"
-        >Hide</button>
-        <button
-          type="button"
-          class="hide-btn danger"
-          :disabled="hideBusy"
-          title="Hide with purge intent — the retention GC removes raw and rows after the grace window"
-          @click="hideRun(true, true)"
-        >Delete</button>
+          class="ov-menubtn"
+          aria-label="Run actions menu"
+          title="Run actions"
+          :aria-haspopup="'menu'"
+          :aria-expanded="ovMenuOpen"
+          @click="ovMenuOpen = !ovMenuOpen"
+          @keydown.down.prevent="openOvMenu('first')"
+          @keydown.up.prevent="openOvMenu('last')"
+        >
+          <TorIcon
+            name="more"
+            :size="16"
+          />
+        </button>
+        <div
+          v-if="ovMenuOpen"
+          ref="ovMenuEl"
+          class="ov-menu"
+          role="menu"
+          aria-label="Run actions"
+          @keydown="onOvMenuKey"
+        >
+          <button
+            v-if="testrun.hidden"
+            type="button"
+            class="ov-menu-item"
+            role="menuitem"
+            data-testid="ov-menu-unhide"
+            :disabled="hideBusy"
+            @click="ovMenuOpen = false; hideRun(false)"
+          >
+            Unhide run
+          </button>
+          <template v-else>
+            <button
+              type="button"
+              class="ov-menu-item"
+              role="menuitem"
+              data-testid="ov-menu-hide"
+              :disabled="hideBusy"
+              @click="ovMenuOpen = false; hideRun(true)"
+            >
+              Hide run
+            </button>
+            <button
+              type="button"
+              class="ov-menu-item danger"
+              role="menuitem"
+              data-testid="ov-menu-delete"
+              :disabled="hideBusy"
+              title="Hide with purge intent: the retention GC removes raw and rows after the grace window"
+              @click="ovMenuOpen = false; hideRun(true, true)"
+            >
+              Delete run…
+            </button>
+          </template>
+        </div>
       </span>
     </template>
   </RunOverview>
@@ -335,10 +420,12 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
     @retry="fetchDetail()"
   />
   <template v-else-if="testrun">
-    <!-- Executor & properties: a collapsed strip ABOVE the results (review
-         round 2) — the important ones surface in the summary, everything
-         else one click away; the results table takes full width. -->
+    <!-- OTHER properties (ux-overhaul P2, the three-ways fix): the
+         overview cards above own env.* and executor./build.* — this
+         strip lists ONLY what they do not carry; it hides entirely when
+         there is nothing else. -->
     <details
+      v-if="otherProps.length"
       class="props-strip"
       data-testid="props-strip"
     >
@@ -347,7 +434,7 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
           name="chevron-right"
           :size="12"
         />
-        <span class="props-summary">Executor &amp; properties</span>
+        <span class="props-summary">Other properties</span>
         <span
           v-if="importantProps.length"
           class="props-important"
@@ -363,38 +450,10 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
           class="props-none"
         >none recorded</span>
       </summary>
+      <!-- one section only: the REST (env.* and executor./build.* live in
+           the overview cards — ux-overhaul P2, one home per datum) -->
       <div class="props-grid">
-        <section aria-label="Executor and build">
-          <h2>Executor</h2>
-          <dl v-if="executorKeys.length">
-            <template
-              v-for="k in executorKeys"
-              :key="k"
-            >
-              <dt>{{ k }}</dt>
-              <dd>
-                <a
-                  v-if="k.endsWith('.url') && testrun!.properties[k].startsWith('http')"
-                  :href="testrun!.properties[k]"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="tor-mono proplink"
-                >{{ testrun!.properties[k] }}</a>
-                <span
-                  v-else
-                  class="tor-mono"
-                >{{ testrun!.properties[k] }}</span>
-              </dd>
-            </template>
-          </dl>
-          <p
-            v-else
-            class="none"
-          >
-            No executor metadata on this testrun.
-          </p>
-        </section>
-        <section aria-label="TestRun properties">
+        <section aria-label="Other properties">
           <h2>Properties</h2>
           <dl v-if="otherProps.length">
             <template
@@ -409,7 +468,7 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
             v-else
             class="none"
           >
-            No properties recorded.
+            No other properties recorded.
           </p>
         </section>
       </div>
@@ -427,7 +486,7 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
             class="results-attempts tor-nums"
             data-testid="results-attempts"
           >
-            {{ resultsTotal.toLocaleString() }} attempts across {{ testrun.counters.total }} tests — retries included
+            {{ resultsTotal.toLocaleString() }} attempts across {{ testrun.counters.total }} tests: retries included
           </p>
         </div>
         <!-- two-row compare pick: appears once a row is checked -->
@@ -496,19 +555,19 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
             :class="{ on: flakyOnly }"
             :aria-pressed="flakyOnly"
             data-testid="flaky-toggle"
-            title="Show only flaky results — retries disagreed within this testrun"
+            title="Show only flaky results: retries disagreed within this testrun"
             @click="toggleFlaky"
           >
             <PreactIsland
               :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+              :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
             />
             flaky <span class="n tor-nums">{{ testrun.counters.flaky }}</span>
           </button>
           <span
             v-if="testrun?.counters?.newFails"
             class="stfilter marker-chip-static"
-            title="New failures in this run (no open-defect link). Run-level counter — results do not carry a per-row new flag yet."
+            title="New failures in this run (no open-defect link). Run-level counter: results do not carry a per-row new flag yet."
           >
             <PreactIsland
               :comp="SvgIcon"
@@ -551,7 +610,7 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
           statusFilter
             ? 'Clear the status filter to see every attempt.'
             : flakyOnly
-              ? 'No result in this run carries the flaky flag. The run counter counts cases whose retries disagreed — the flag itself rides the results wire, which this run does not set.'
+              ? 'No result in this run carries the flaky flag. The run counter counts cases whose retries disagreed: the flag itself rides the results wire, which this run does not set.'
               : 'This run has no results yet. Upload a results dir, or keep watching: live runs stream in here as attempts land.'
         "
       />
@@ -619,12 +678,12 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
                 <span
                   v-if="r.flaky"
                   class="row-marker flaky"
-                  title="Flaky — retries disagreed within this testrun"
+                  title="Flaky: retries disagreed within this testrun"
                   :data-testid="`marker-flaky-${r.id}`"
                 >
                   <PreactIsland
                     :comp="SvgIcon"
-                    :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+                    :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
                   />
                 </span>
                 <span
@@ -667,12 +726,12 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
                 <span
                   v-if="r.hidden"
                   class="badge old"
-                  :title="`hidden by ${r.hiddenBy || 'unknown'}${r.hiddenReason ? ` — ${r.hiddenReason}` : ''}`"
+                  :title="`hidden by ${r.hiddenBy || 'unknown'}${r.hiddenReason ? `: ${r.hiddenReason}` : ''}`"
                 >{{ r.purge ? 'deleted†' : 'hidden' }}</span>
                 <button
                   type="button"
-                  class="badge hide-act"
-                  :title="r.hidden ? 'Unhide this result (the run\u2019s counters re-derive back)' : 'Hide this result — the run\u2019s stored counters re-derive (the audited exception to the frozen snapshot)'"
+                  class="badge hide-act row-action"
+                  :title="r.hidden ? 'Unhide this result (the run\u2019s counters re-derive back)' : 'Hide this result: the run\u2019s stored counters re-derive (the audited exception to the frozen snapshot)'"
                   @click.stop="hideResult(r)"
                 >
                   {{ r.hidden ? 'unhide' : 'hide' }}
@@ -710,31 +769,96 @@ onBeforeUnmount(() => loadMoreObserver?.disconnect())
   gap: var(--tor-space-4);
 }
 /* the actions slot rides the overview's header (RunOverviewView owns
- * the header markup) */
-.head-actions {
-  margin-left: 12px;
+ * the header markup): THE 3-DOT MENU (ux-overhaul P2) — same vocabulary
+ * as the report header's menu */
+.ov-menuwrap {
+  position: relative;
   display: inline-flex;
-  gap: 6px;
+  margin-left: 8px;
 }
-.head-actions button {
-  font-size: var(--tor-text-sm);
+.ov-menubtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
-  border: 1px solid var(--color-border);
-  background: transparent;
+  background: none;
   color: var(--color-text-secondary);
-  padding: 1px 10px;
   cursor: pointer;
 }
-.head-actions button:hover {
+.ov-menubtn:hover:not(:disabled),
+.ov-menubtn:focus-visible:not(:disabled) {
+  background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.head-actions button.danger {
-  border-color: var(--color-status-failed-border);
+.ov-menubtn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.ov-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  min-width: 170px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-popover);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--tor-shadow-overlay, 0 8px 24px rgb(0 0 0 / 0.16));
+}
+.ov-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  text-align: left;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.ov-menu-item:hover:not(:disabled),
+.ov-menu-item:focus-visible:not(:disabled) {
+  background: var(--color-control-bg-hover);
+}
+.ov-menu-item:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.ov-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ov-menu-item.danger {
   color: var(--color-status-failed-text);
+}
+.ov-menu-item.danger:hover:not(:disabled),
+.ov-menu-item.danger:focus-visible:not(:disabled) {
+  background: var(--color-status-failed-bg-subtle);
 }
 .hide-act {
   cursor: pointer;
   background: transparent;
+}
+/* PER-ROW ACTION (ux-overhaul P2, was a button on every row): the hide
+ * affordance reveals on row hover/focus — quiet rows by default, the
+ * action exactly when the cursor is already there. Keyboard focus on
+ * the button itself always shows it. */
+.rtable tbody tr .row-action {
+  visibility: hidden;
+}
+.rtable tbody tr:hover .row-action,
+.rtable tbody tr:focus-within .row-action,
+.row-action:focus-visible {
+  visibility: visible;
 }
 
 /* Executor & properties strip: collapsed above the results — important

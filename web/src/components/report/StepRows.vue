@@ -192,7 +192,7 @@ function toggleStep(step: ViewerStep, index: number) {
           ><span class="step-param-name">{{ p.name }}</span>: {{ paramText(p.value) }}</span>
         </div>
         <!-- the step's OWN failure (slice 5): the shared TracebackView,
-             inline variant — clamped, toggle + download + fullscreen in
+             inline variant: clamped, toggle + download + fullscreen in
              the strip. Dark until the synthesized doc carries step
              statusDetails (reports lane pickup). -->
         <TracebackView

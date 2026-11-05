@@ -38,7 +38,8 @@ test('echarts attachment: opens and renders a live chart', async ({ page, clean 
   // the fullscreen modal is the canonical viewer surface (Awesome's
   // expandAttachment), so the journey asserts the LIVE chart there.
   await chip.click()
-  await chip.locator('button[title*="fullscreen"]').click()
+  await chip.hover()
+  await page.locator('[title*="fullscreen"]').click()
   const modal = page.getByTestId('att-modal')
   await expect(modal).toBeVisible()
   const canvas = modal.locator('canvas').first()

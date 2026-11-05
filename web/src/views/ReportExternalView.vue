@@ -94,7 +94,7 @@ const title = computed(() => result.value?.name || result.value?.fullName || res
       v-else-if="missing"
       class="ext-state"
     >
-      This result does not exist in the testrun — it may have been pruned,
+      This result does not exist in the testrun: it may have been pruned,
       or the link is stale.
     </p>
     <div

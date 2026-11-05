@@ -39,6 +39,9 @@ const toast = useToastStore()
 const project = computed(() => (route.params.project as string) ?? '')
 
 type Tab = 'defects' | 'queue' | 'mutes'
+/** whether the URL chose the tab (a deep link always wins; only a bare
+ *  landing may auto-pick the lane with the work in it) */
+const tabFromUrl = !!(route.query.tab as Tab)
 const tab = ref<Tab>((route.query.tab as Tab) || 'defects')
 
 const loading = ref(true)
@@ -172,6 +175,12 @@ async function load() {
     closedTotal.value = closed.page?.total ?? closed.data.length
     mutes.value = m.data
     mutesTotal.value = m.page?.total ?? m.data.length
+    // DEFAULT TO THE WORK (ux-overhaul P2): a bare landing with zero open
+    // defects but a non-empty triage queue opens on Queue — the tab with
+    // the decision waiting, never an empty registry plus a buried badge
+    if (!tabFromUrl && tab.value === 'defects' && openTotal.value === 0 && queueTotal.value > 0) {
+      tab.value = 'queue'
+    }
     if (selected.value && !queue.value.some((s) => s.id === selected.value)) {
       selected.value = queue.value[0]?.id ?? ''
     }
@@ -554,11 +563,15 @@ const sortedMutes = computed(() => mutes.value)
             </button>
           </div>
 
-          <EmptyState
+          <!-- quiet lane empty (ux-overhaul P2): NO second watermark —
+               the detail pane's empty state is the one illustration */ -->
+          <p
             v-if="!rows.length"
-            :title="lifecycle === 'open' ? 'No open defects' : 'No closed defects'"
-            :hint="lifecycle === 'open' ? 'Confirmed suggestions create defects here.' : 'Fixed, verified, or invalid defects collect here.'"
-          />
+            class="lane-empty"
+            data-testid="defect-lane-empty"
+          >
+            {{ lifecycle === 'open' ? 'No open defects: confirmed suggestions create defects here.' : 'No closed defects: fixed, verified, or invalid defects collect here.' }}
+          </p>
           <table
             v-else
             class="reg"
@@ -740,7 +753,11 @@ const sortedMutes = computed(() => mutes.value)
                   {{ detail.defect.title }}
                 </p>
                 <p class="dsub">
-                  {{ detail.defect.category }} · {{ detail.defect.occurrences }}× · updated
+                  <!-- 23×-vs-8 (ux-overhaul P2): occurrences is the ALL-TIME
+                       counter; the Test runs section below lists only runs
+                       that still RETAIN one — two different numbers, now
+                       labeled as such -->
+                  {{ detail.defect.category }} · {{ detail.defect.occurrences }}× all-time · updated
                   {{ relTime(detail.defect.updatedAt) }}
                 </p>
               </div>
@@ -775,8 +792,14 @@ const sortedMutes = computed(() => mutes.value)
               </div>
               <div v-if="detail.defect.fingerprint">
                 <dt>Fingerprint</dt>
-                <dd class="tor-mono">
-                  {{ detail.defect.fingerprint }}
+                <dd>
+                  <!-- FINGERPRINT CHIP (ux-overhaul P2): compact mono chip,
+                       truncated by default, full value in the title — never
+                       a wall of hash text -->
+                  <code
+                    class="fp-chip tor-mono"
+                    :title="detail.defect.fingerprint"
+                  >{{ detail.defect.fingerprint }}</code>
                 </dd>
               </div>
             </dl>
@@ -789,6 +812,10 @@ const sortedMutes = computed(() => mutes.value)
               <h3>
                 Test runs
                 <span class="tor-nums">{{ runHealth.length }}</span>
+                <span
+                  class="h3-note"
+                  title="Runs that still retain this defect's occurrences; older ones may have been retention-pruned"
+                >recent, retaining</span>
               </h3>
               <p
                 v-if="!runHealth.length"
@@ -872,18 +899,21 @@ const sortedMutes = computed(() => mutes.value)
         </aside>
       </div>
 
-      <!-- QUEUE: master-detail — list left, full context right -->
+      <!-- QUEUE: master-detail: list left, full context right -->
       <div
         v-else-if="tab === 'queue'"
         class="master-detail"
         data-testid="triage-queue"
       >
         <div class="master">
-          <EmptyState
+          <!-- quiet lane empty (ux-overhaul P2): no second watermark here -->
+          <p
             v-if="!queue.length"
-            title="Queue is empty"
-            hint="Nothing is waiting for a triage decision."
-          />
+            class="lane-empty"
+            data-testid="queue-lane-empty"
+          >
+            Queue is empty: nothing is waiting for a triage decision.
+          </p>
           <ul
             v-else
             class="qlist"
@@ -1042,11 +1072,13 @@ const sortedMutes = computed(() => mutes.value)
         v-else
         class="panel"
       >
-        <EmptyState
+        <p
           v-if="!sortedMutes.length"
-          title="No active mutes"
-          hint="Mutes appear when a defect is confirmed (policy mute) or created from a case."
-        />
+          class="lane-empty"
+        >
+          No active mutes: mutes appear when a defect is confirmed (policy
+          mute) or created from a case.
+        </p>
         <ul
           v-else
           class="rows"
@@ -1170,6 +1202,40 @@ const sortedMutes = computed(() => mutes.value)
  * state column off-screen (vision review catch) */
 .master {
   overflow-x: auto;
+}
+
+/* QUIET LANE EMPTY (ux-overhaul P2): a muted inline note — the ONE
+ * watermark per view lives in the detail pane's empty state */
+.lane-empty {
+  margin: 0;
+  padding: var(--tor-space-4) var(--tor-space-3);
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-sm);
+}
+
+/* the fingerprint chip (ux-overhaul P2): compact mono chip, truncated */
+.fp-chip {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+/* the disambiguating note beside the Test runs count */
+.h3-note {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  cursor: help;
 }
 
 /* --- defects registry --- */

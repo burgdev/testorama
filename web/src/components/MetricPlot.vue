@@ -7,7 +7,7 @@
  * canvas keeps its pixels — a redraw on data-theme flips text colors).
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { VChart } from '@/lib/echartsCore'
+import { VChart, CHART_TEXT_STYLE } from '@/lib/echartsCore'
 import { useTheme } from '@/composables/useTheme'
 
 const props = defineProps<{
@@ -39,7 +39,7 @@ const themed = computed(() => {
   }
   return {
     ...props.option,
-    textStyle: { color: TEXT[resolved.value], ...(props.option.textStyle as object | undefined) },
+    textStyle: { color: TEXT[resolved.value], ...CHART_TEXT_STYLE, ...(props.option.textStyle as object | undefined) },
     xAxis: { ...(props.option.xAxis as object | undefined), ...axisCommon },
     yAxis: { ...(props.option.yAxis as object | undefined), ...axisCommon },
   }

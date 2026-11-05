@@ -119,7 +119,7 @@ async function patch(id: string, body: { name?: string; position?: number }) {
 }
 
 async function remove(g: FilterGroup) {
-  if (!window.confirm(`Delete group "${g.name}"? Its filters keep existing — they become ungrouped.`)) return
+  if (!window.confirm(`Delete group "${g.name}"? Its filters keep existing: they become ungrouped.`)) return
   try {
     await api(`/api/v1/projects/${encodeURIComponent(props.project)}/settings/filter-groups/${encodeURIComponent(g.id)}`, { method: 'DELETE' })
     await load()
@@ -191,7 +191,7 @@ async function commitRename(g: FilterGroup) {
         </h2>
         <p class="hint">
           Ordered groups that organize this project's saved filters.
-          Deleting a group keeps its filters — they become ungrouped.
+          Deleting a group keeps its filters: they become ungrouped.
         </p>
       </div>
     </header>
@@ -314,7 +314,7 @@ async function commitRename(g: FilterGroup) {
       class="ungrouped"
     >
       <p class="ung-hint">
-        Ungrouped filters — pick a group for each:
+        Ungrouped filters: pick a group for each:
       </p>
       <div
         v-for="uf in ungrouped()"

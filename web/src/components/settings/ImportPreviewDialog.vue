@@ -94,7 +94,7 @@ function fmt(v: unknown): string {
           v-if="!changes.length"
           class="empty"
         >
-          Nothing changes — the document matches what is already stored.
+          Nothing changes: the document matches what is already stored.
         </p>
 
         <table

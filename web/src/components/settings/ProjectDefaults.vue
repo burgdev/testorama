@@ -163,7 +163,7 @@ function fmtEff(v: unknown): string {
         </h2>
         <p class="hint">
           Defaults this project sets for its users. Each key shows which plane
-          actually answers for <em>you</em> right now — user beats project,
+          actually answers for <em>you</em> right now: user beats project,
           project beats global, global beats the built-in. Report grouping
           lives in Report defaults below: one source, never two.
         </p>
@@ -279,7 +279,7 @@ function fmtEff(v: unknown): string {
               v-if="byKey.has(row.key)"
               class="iconbtn"
               type="button"
-              :title="`Clear override — ${row.key} falls back to the ${effByKey.get(row.key)?.source ?? 'next'} plane`"
+              :title="`Clear override: ${row.key} falls back to the ${effByKey.get(row.key)?.source ?? 'next'} plane`"
               :aria-label="`Clear override ${row.key}`"
               :data-testid="`pd-reset-${row.key}`"
               @click="clearKey(row.key)"

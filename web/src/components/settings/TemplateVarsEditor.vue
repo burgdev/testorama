@@ -119,7 +119,7 @@ async function removeVar(v: TemplateVar) {
         <p class="hint">
           <code class="tor-mono">{var.*}</code> names interpolate into link
           templates and URL templates. Deployment-locked names are pinned by
-          the environment — visible here, editable there.
+          the environment: visible here, editable there.
         </p>
       </div>
     </header>

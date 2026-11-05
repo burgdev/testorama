@@ -515,9 +515,9 @@ function prettyHtml(src: string): string {
     :data-att-kind="kind"
   >
     <!-- the row: [main button: icon+name] [mime] [size] [actions]. The
-         actions are SIBLINGS of the main button — never nested buttons.
+         actions are SIBLINGS of the main button: never nested buttons.
          download-kind: the main button downloads (authenticated fetch →
-         objectURL — review F2: bare hrefs carry no Bearer in keyed mode);
+         objectURL: review F2: bare hrefs carry no Bearer in keyed mode);
          preview kinds: it toggles the inline preview. -->
     <div
       class="att-row"
@@ -607,7 +607,7 @@ function prettyHtml(src: string): string {
         class="att-actions"
       >
         <!-- preview/source toggle (user round 15): eye icon for the
-             rendered view (default), code symbol for raw — same slot,
+             rendered view (default), code symbol for raw: same slot,
              they swap. ONLY for kinds WITH a rendered view (csv table,
              html preview). text/json/image show nothing here. -->
         <span
@@ -624,7 +624,7 @@ function prettyHtml(src: string): string {
              → only in source mode. -->
         <span
           v-if="showSyntaxToggle"
-          :title="highlight ? `${prismLang} highlighted — click for plain text` : 'Plain text — click for syntax highlighting'"
+          :title="highlight ? `${prismLang} highlighted: click for plain text` : 'Plain text: click for syntax highlighting'"
         >
           <PreactIsland
             :comp="IconButton"
@@ -633,7 +633,7 @@ function prettyHtml(src: string): string {
         </span>
         <span
           v-if="kind === 'html' && scriptsResolved"
-          :title="scriptsAllowed ? 'Scripts ENABLED in this project — interactive HTML can run' : 'Scripts blocked — the sandbox disables them (enable per-project in Settings)'"
+          :title="scriptsAllowed ? 'Scripts ENABLED in this project: interactive HTML can run' : 'Scripts blocked: the sandbox disables them (enable per-project in Settings)'"
           class="scripts-disclosure"
           :class="{ allowed: scriptsAllowed }"
         >
@@ -726,7 +726,7 @@ function prettyHtml(src: string): string {
         v-else-if="tooBigForInline"
         class="att-text-err"
       >
-        {{ sizeText }} is too large for inline preview — use the download button.
+        {{ sizeText }} is too large for inline preview: use the download button.
       </p>
       <table
         v-else-if="csvRows.length"
@@ -751,7 +751,7 @@ function prettyHtml(src: string): string {
         v-if="csvTruncated"
         class="att-table-cap tor-nums"
       >
-        showing the first {{ CSV_ROW_CAP }} rows — download for the full file
+        showing the first {{ CSV_ROW_CAP }} rows: download for the full file
       </p>
     </div>
     <div
@@ -770,13 +770,13 @@ function prettyHtml(src: string): string {
         v-else-if="tooBigForInline"
         class="att-text-err"
       >
-        {{ sizeText }} is too large for inline preview — use the download button.
+        {{ sizeText }} is too large for inline preview: use the download button.
       </p>
       <!-- sandbox with NO allow-* flags: no scripts, no same-origin, no
-           navigation — inert by construction while still rendering.
+           navigation: inert by construction while still rendering.
            OBJECT-URL src (not srcdoc): progressive paint on multi-MB
            documents; srcdoc re-serializes the entire HTML as a string
-           attribute — slow and blocking -->
+           attribute: slow and blocking -->
       <iframe
         v-else-if="objectUrl || text"
         :src="objectUrl || undefined"
@@ -874,7 +874,7 @@ function prettyHtml(src: string): string {
         class="att-text-err"
         data-testid="att-too-big"
       >
-        {{ sizeText }} is too large for inline preview — use the download chip.
+        {{ sizeText }} is too large for inline preview: use the download chip.
       </p>
       <PreactIsland
         v-else-if="text"
@@ -922,7 +922,7 @@ function prettyHtml(src: string): string {
               </span>
               <span
                 v-if="showSyntaxToggle"
-                :title="highlight ? `${prismLang} highlighted — click for plain text` : 'Plain text — click for syntax highlighting'"
+                :title="highlight ? `${prismLang} highlighted: click for plain text` : 'Plain text: click for syntax highlighting'"
               >
                 <PreactIsland
                   :comp="IconButton"
@@ -966,7 +966,7 @@ function prettyHtml(src: string): string {
               v-else-if="tooBigForInline"
               class="att-text-err"
             >
-              {{ sizeText }} is too large for preview — use the download button.
+              {{ sizeText }} is too large for preview: use the download button.
             </p>
             <!-- csv: the TABLE in the dialog too (unless source mode) -->
             <table
@@ -998,6 +998,23 @@ function prettyHtml(src: string): string {
               :title="name"
               class="att-html-frame att-modal-html"
             />
+            <!-- echarts: the LIVE chart in the dialog too (our kind —
+                 att-modal-echarts-frame existed but no branch rendered
+                 it, so fullscreen fell through to raw JSON; found by the
+                 journey suite's ECharts attachment journey) -->
+            <div
+              v-else-if="effectiveKind === 'echarts' && !sourceMode && themedEchartsOption"
+              class="att-modal-echarts"
+            >
+              <div class="att-modal-echarts-frame">
+                <VChart
+                  :option="themedEchartsOption"
+                  autoresize
+                  style="width: 100%; height: 100%"
+                  @error="echartsError = 'Invalid chart option'"
+                />
+              </div>
+            </div>
             <div
               v-else-if="text"
               class="att-modal-code-wrap"
@@ -1341,7 +1358,6 @@ function prettyHtml(src: string): string {
   background: #fff;
   display: block;
 }
-</style>
 
 /* scripts-blocked/enabled disclosure (attachment batch item 5) */
 .scripts-disclosure {
@@ -1354,20 +1370,27 @@ function prettyHtml(src: string): string {
   color: var(--color-intent-primary-text);
 }
 
-/* echarts attachment frames */
+/* echarts attachment frames — display:block is NOT optional:
+ * vue-echarts v8 renders an <x-vue-echarts> custom element (inline by
+ * default — height/width silently don't apply and every chart measures
+ * 0×0; found by the journey suite's ECharts journey) */
 .att-echarts-frame {
+  display: block;
   width: 100%;
   min-height: 200px;
   height: 300px;
   border: 0;
 }
 .att-modal-echarts-frame {
-  height: 100%;
+  /* concrete viewport height: 100% chains through the Teleport'd modal
+     measured 0 at init in real browsers (vue-echarts sized its canvas
+     0×0 and autoresize never recovered) — found by the journey suite */
+  height: 60vh;
   min-height: 400px;
 }
 .att-modal-echarts {
   width: 100%;
-  height: 100%;
+  height: auto;
   display: flex;
   flex-direction: column;
 }
@@ -1400,3 +1423,4 @@ function prettyHtml(src: string): string {
   margin: 0;
   font-size: var(--tor-text-sm);
 }
+</style>

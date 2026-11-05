@@ -69,6 +69,11 @@ const props = defineProps<{
   /** server-side RSQL filter over the results grammar (status/retry/
    *  flaky from the report's quick filters) — refetches on change. */
   filter?: string
+  /** maintainer view (?show=hidden on the report route): a hidden run's
+   *  tree is behind the visibility boundary — the flag must ride every
+   * level fetch or the tree 404s while the rest of the report loads
+   * (caught by the journey suite's zero-failed-fetches guard). */
+  showHidden?: boolean
   /** plain-block mode: the sidebar renders in document flow (no own
    *  height, no inner scroll) — the report's left column scrolls. */
   flow?: boolean
@@ -198,6 +203,7 @@ async function fetchLevel(node: string, limit = TREE_PAGE): Promise<TreeResult> 
         node: node || undefined,
         limit,
         filter: props.filter || undefined,
+        show: props.showHidden ? 'hidden' : undefined,
       },
     },
   )
@@ -521,7 +527,7 @@ function select(node: TreeNode) {
   >
     <!-- the group-by dropdown (Awesome's sidebar control): button +
          menu of groupers + the custom-label entry. HIDDEN when the
-         parent renders its own grouping tabs (hideGroupBy — the detail
+         parent renders its own grouping tabs (hideGroupBy: the detail
          view's tab bar is the control, the tree just follows) -->
     <div
       v-if="!hideGroupBy"
@@ -583,7 +589,7 @@ function select(node: TreeNode) {
             >✓</span>
           </button>
           <!-- ONE group-by control (ux-overhaul P1-9): the label editor
-               opens INLINE in the menu — the old always-visible input
+               opens INLINE in the menu: the old always-visible input
                row cost the left pane a full-width row before any test -->
           <div
             v-if="labelEditing"
@@ -647,7 +653,7 @@ function select(node: TreeNode) {
       no grouped results for this testrun
     </p>
     <!-- the root level's cap state (truncated levels never truncate
-         silently — the indicator + load-more ride every surface). When
+         silently: the indicator + load-more ride every surface). When
          the unknown wrapper is display-collapsed, its cap IS the visible
          root's cap. -->
     <div

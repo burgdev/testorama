@@ -166,7 +166,7 @@ function leafOrder(child: TreeNode): number | undefined {
 
     <!-- status icon + markers: LEAVES only (Allure's exact anatomy);
          the ORDER NUMBER follows the icon (awesome's tree-leaf-order:
-         muted, centered, min 16px — ux-overhaul P1-9) -->
+         muted, centered, min 16px: ux-overhaul P1-9) -->
     <span
       v-if="isLeaf"
       class="sicon"
@@ -192,7 +192,7 @@ function leafOrder(child: TreeNode): number | undefined {
     >
       <PreactIsland
         :comp="SvgIcon"
-        :island-props="{ id: allureIcons.lineArrowsRefreshCcw1, size: 'xs' }"
+        :island-props="{ id: allureIcons.lineIconBomb2, size: 'xs' }"
       />
     </span>
     <span
@@ -269,7 +269,7 @@ function leafOrder(child: TreeNode): number | undefined {
         type="button"
         @click="onLoadMore(props.node.path)"
       >
-        showing {{ cap.loaded }} of {{ cap.total }} — load more
+        showing {{ cap.loaded }} of {{ cap.total }}: load more
       </button>
     </div>
   </div>
@@ -428,10 +428,28 @@ function leafOrder(child: TreeNode): number | undefined {
 }
 </style>
 
-/* recursive children container */
+/* recursive children container: the reveal (ux-overhaul P2, purposeful
+ * motion — expansion explains containment). Opacity + 2px rise only,
+ * never layout properties; reduced-motion: instant */
 .children {
   display: flex;
   flex-direction: column;
+  animation: tor-tree-reveal var(--tor-motion-fast) var(--tor-ease-out);
+}
+@keyframes tor-tree-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .children {
+    animation: none;
+  }
 }
 
 /* load-more row */
