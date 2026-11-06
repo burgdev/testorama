@@ -14,9 +14,11 @@
        move; detection-order seam in core; dist bundling)
 - [x] 4. OTR plugin: plugins/otr/ — hierarchical + event-based,
        schema 0.2.0, namespace detection (oracle: allure3 PR #1117)
-- [ ] 5. Analytics provider migration: umami/plausible code targets
-       the analytics-provider capability (coordinate with the
-       analytics lane's fix round)
+- [x] 5. Analytics CAPABILITY + hooks + CSP guard delivered
+       (internal/plugin/analytics.go, resources.go). The provider
+       package migration onto the seam: FOLLOW-UP change (the
+       seam shapes are unchanged; one adapter in internal/plugins/
+       analytics + ValidateAnalyticsProposal in the CSP wiring).
 - [x] 6. Auto-generated docs: schemas/plugin-protocol.v1.json +
        docs/reference/plugin-protocol.md generated from source; docs
        drift test (stale docs fail the lane gate)
