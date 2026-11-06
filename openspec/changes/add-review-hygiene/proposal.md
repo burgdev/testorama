@@ -10,6 +10,15 @@ kept verbatim from the ledger (reconstructed by catch-up review #2,
 
 ## What changes
 
+> **Delivery state (2026-11-06, lane report)**: items 1-7 + 12-13 delivered
+> and verified (see tasks.md per-item notes); item 8 (space landing page)
+> delivered; item 9 RE-SPECIFIED into `openspec/changes/add-space-scope/`
+> (the addressing-shape design decision needs the user — nothing dropped);
+> item 10's three remainders verified/closed (import-parallel was already
+> landed, the KNOWN GAP oracle fixed with an adversarial test); item 11 is
+> the orchestrator's review/commit/archive pass. Carried requirements and
+> their delivered states are restated in tasks.md.
+
 ### Server plane
 
 1. **Tracker leak** — initTracker background loops vs closed test DBs
