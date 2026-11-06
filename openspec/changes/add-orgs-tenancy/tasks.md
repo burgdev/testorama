@@ -1,0 +1,91 @@
+# Tasks — orgs tenancy (sliced; each slice = one lane + review + commit + battery)
+
+SEQUENCING LAW: slices are strictly sequential (each builds on the
+last); slice 1 dispatches ONLY on a quiet tree (the platform-fix and
+audit-fixes-1 lanes landed + committed + battery green). The design
+(openspec/changes/add-orgs-tenancy/design.md) is FINAL - every rule
+number below cites it; nothing here relitigates.
+
+## Slice 1 — Identity + schema foundation (FINAL PK DESIGN, rules 1-11)
+
+- [ ] 1.1 The ID grammar: prefix registry (org_ spc_ pro_ run_ res_
+       usr_ grp_ dfc_ dsh_), 26-char Crockford base32 ULID-format,
+       ONE validation regex at the API boundary; type confusion
+       caught at parse (rule 1)
+- [ ] 1.2 Minting: RANDOM for interactive entities; DETERMINISTIC
+       run_ = H(org, project, ref), res_ = H(run, file, occurrence) -
+       idempotency + time-sortable inserts (rule 2)
+- [ ] 1.3 The migration (plain DDL, alpha drop-DB, next free number):
+       orgs table; org_id NOT NULL + FK on EVERY table; PKs ->
+       TEXT(30) prefixed; hot-plane dual keys (bigint GENERATED
+       ALWAYS AS IDENTITY PK, never exposed + public id UNIQUE -
+       rule 4); partition-shaped composite PKs (created_at, bigint)
+       from day one (rule 11); old l/r 24-hex ids replaced outright
+       + golden re-pin
+- [ ] 1.4 Slugs: ONLY orgs/spaces/projects carry them (rule 6b);
+       project.slug UNIQUE per space - the TWO partial unique
+       indexes (space_id,slug WHERE grouped; org_id,slug WHERE
+       ungrouped); nothing joins on slugs
+- [ ] 1.5 Virtual projects -> projects rows (kind='virtual',
+       predicate+members side tables keyed by project id); the vp_
+       guard RETIRES (rule 6)
+- [ ] 1.6 Blob ledger: {org}/blobs/{hash}, keyed (org_id, hash);
+       cross-org dedupe FORBIDDEN (rule 7b) + the storage-config
+       refusal with blobs present
+- [ ] 1.7 COLLATE C: db.Open() WARNs when PG lc_collate != C;
+       SQLite BINARY default verified; deploy how-to note (rule 10)
+- [ ] 1.8 Parity + discipline gates: sqlite/pg parity tests, the
+       NOT-NULL/FK stamp checks, usage_snapshots org_id goes real
+- [ ] 1.9 Secrets class law pinned as tests: every bearer secret
+       prefix + 32+ random bytes, hash-only at rest, never
+       ULID-shaped (rule 9 - already implemented, now test-pinned)
+
+## Slice 2 — Tenancy plane (org_id discipline, Decisions)
+
+- [ ] 2.1 Org resolution middleware: session membership, PAT org, or
+       project chain -> org stamped on the request context
+- [ ] 2.2 Query functions take orgID as a REQUIRED parameter -
+       compiler-enforced tenancy, grep-verifiable; the full internal/
+       query + ingest sweep
+- [ ] 2.3 Login without enumeration (uniform failures, org hints
+       accepted but uninformative); rate-limited per IP + per org
+- [ ] 2.4 Default-org creation on boot for EMPTY installs only
+- [ ] 2.5 The adversarial tenancy test battery: cross-org 404-no-leak
+       on every plane (the it_files_isolation_test pattern, scaled) -
+       byte assertions, not just statuses
+
+## Slice 3 — Org surface (API + settings tiers)
+
+- [ ] 3.1 Org/space CRUD + slug rules (org slug <= 20 chars, the
+       URL identity); renames + slug_history soft forwarding (301,
+       current-owner-wins, prune on yield)
+- [ ] 3.2 Settings tiers: KV global scope -> org scope
+       (explicit-beats-inherited unchanged); per-org DB-backed:
+       OIDC, SMTP override, retention defaults, quota, storage
+       backend; boot config keeps instance-level only
+- [ ] 3.3 Org admin surface: members, groups (permission containers,
+       never URL-navigable), per-org tokens; the admin API + web/TUI
+       surfaces
+
+## Slice 4 — URL grammar + resolution (the four user rounds)
+
+- [ ] 4.1 Project path segment: id OR slug interchangeably (pro_
+       first, then slug-in-scope); deep links id-stable, project
+       segment decorative, stale slug heals via live 301
+- [ ] 4.2 Spaces in URLs: org-level uniformity (never per-URL
+       disambiguation); /spaces/general/ for NULL space; one-time
+       adoption flip behind the 301 table
+- [ ] 4.3 Routing modes (instance-level, never per-org): SUBDOMAIN
+       canonical for SaaS (Host -> org, cookie scoped to resolving
+       host, wildcard DNS/TLS notes, rename redirect table); PATH
+       /o/{org} optional-prefix middleware (routes stay org-free);
+       SINGLE-ORG no-op stamp for self-host
+- [ ] 4.4 The URL conformance suite: every mode x every surface,
+       cookie-scope assertions, the 301 behaviors
+
+## Closing
+
+- [ ] Per slice: review (sonnet-5-5), fix round, commit, battery.
+       After slice 4: full battery + demo rebuild + archive; the
+       queue (serverless, format-plugins-2, run-artifacts,
+       space-scope, SG-2) rides the new schema.
