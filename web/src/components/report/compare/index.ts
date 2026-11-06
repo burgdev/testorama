@@ -15,3 +15,12 @@ export { pairAttachments, compareFamily, attachmentChipKind } from './attachment
 export type { AttachmentPair, AttachmentSide } from './attachmentPairing'
 export { default as AttachmentCompare } from './AttachmentCompare.vue'
 export { default as AttachmentPairView } from './AttachmentPairView.vue'
+
+// C4 (the compare page): the pure pairing-page layer + the two panes
+// the page composes. ChangeList renders the grouped transitions;
+// PairDiffPane renders one pair's content diff (CompareSection bodies
+// + the AttachmentCompare above); comparePage holds the wire types and
+// the pure derivations both (and the view) share.
+export * from './comparePage'
+export { default as ChangeList } from './ChangeList.vue'
+export { default as PairDiffPane } from './PairDiffPane.vue'

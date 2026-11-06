@@ -1,0 +1,854 @@
+/**
+ * report-v3 C4 spec (openspec add-report-v3, task 5.C4): the compare
+ * PAGE — /projects/:p/testruns/:run/compare over C3's pairing API.
+ *
+ *   the header    both selectors ARE the item-6 RunSwitcher (role=base
+ *                 with the C3 hint: the DEFAULT-resolved base carries
+ *                 the compare-base mark; an explicit base carries
+ *                 none), the swap, the delta strip (each count a
+ *                 filter button)
+ *   the list      tabs Changed/All/Added/Removed, groups in the UI
+ *                 grouping law's order with Unchanged collapsed,
+ *                 two-status rows (TreeItemIcon pair) + name (the
+ *                 opportunistic latest-attempts join) + full-ID
+ *                 subtitle + duration delta, the cursor walk (pinned
+ *                 base)
+ *   the diff pane per selected pair: both sides' docs fetched (base
+ *                 rid from the BASE run), identical sections collapse
+ *                 to one line, attachments compose C1's
+ *                 AttachmentCompare, arrows step the list, #caseId is
+ *                 the selection semantic
+ *   recovery      no-eligible-base guidance (the base switcher stays),
+ *                 swap re-routes, the honest error/retry path
+ *
+ * Plus the pure comparePage helpers (transition order, tab counts,
+ * signed durations, the name index, section signatures).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+
+vi.mock('@/composables/useTheme', async () => {
+  const { ref } = await import('vue')
+  return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
+})
+
+vi.mock('@/api/client', async () => ({
+  api: vi.fn(),
+  apiBlob: vi.fn().mockResolvedValue(new Blob(['base line one\nbase line two\n'])),
+  storedKey: () => '',
+  storeKey: () => {},
+  downloadUrl: vi.fn(),
+  ApiError: class extends Error {
+    status: number
+    code: string
+    guidance?: string
+    constructor(status: number, code: string, message: string, guidance?: string) {
+      super(message)
+      this.status = status
+      this.code = code
+      this.guidance = guidance
+    }
+  },
+}))
+
+vi.spyOn(console, 'error').mockImplementation(() => {})
+
+import type { CompareEnvelope, ComparePairW } from '@/components/report/compare/comparePage'
+import {
+  buildNameIndex,
+  pairKey,
+  sectionsIdentical,
+  sectionPresence,
+  signedDuration,
+  tabClasses,
+  tabCount,
+} from '@/components/report/compare/comparePage'
+import type { ResultDetail, ResultItem, TestRunDetail } from '@/api/types'
+const { ApiError } = await import('@/api/client')
+const apiMock = vi.mocked((await import('@/api/client')).api)
+const apiBlobMock = vi.mocked((await import('@/api/client')).apiBlob)
+
+const { createRouter, createMemoryHistory } = await import('vue-router')
+const { routes } = await import('@/router/routes')
+const { default: View } = await import('@/views/TestRunCompareView.vue')
+
+const PROJECT = 'demo'
+const CUR = 'r-cur'
+const BASE = 'r-prev'
+const now = Date.now()
+
+// --- fixtures -------------------------------------------------------------------
+
+const mkRun = (id: string, title: string): TestRunDetail => ({
+  id,
+  projectId: PROJECT,
+  lifecycle: 'finished',
+  verdict: 'passed',
+  title,
+  externalRef: 'nightly',
+  createdAt: now - 60_000,
+  startedAt: now - 60_000,
+  resultSeq: 9,
+  counters: { passed: 5, failed: 2, broken: 0, skipped: 0, unknown: 0, total: 7, flaky: 0 },
+  properties: { branch: 'main' },
+})
+
+const side = (rid: string, status: string, duration: number) => ({ rid, status, duration })
+const pair = (
+  caseId: string,
+  transition: ComparePairW['transition'],
+  base: ReturnType<typeof side> | undefined,
+  current: ReturnType<typeof side> | undefined,
+): ComparePairW => ({
+  caseId,
+  stableKey: `sk-${caseId}`,
+  base,
+  current,
+  transition,
+  changed: transition !== 'unchanged',
+})
+
+/** the eight-pair fixture: every transition class, ranks in law order */
+const PAGE1: ComparePairW[] = [
+  pair('case-nf', 'newly-failing', side('b-nf', 'passed', 400), side('c-nf', 'failed', 900)),
+  pair('case-fx', 'fixed', side('b-fx', 'failed', 1200), side('c-fx', 'passed', 300)),
+  pair('case-sf', 'still-failing', side('b-sf', 'failed', 700), side('c-sf', 'broken', 710)),
+  pair('case-cc', 'content-changed', side('b-cc', 'passed', 500), side('c-cc', 'passed', 520)),
+  pair('case-add', 'added', undefined, side('c-add', 'passed', 100)),
+  pair('case-rem', 'removed', side('b-rem', 'skipped', 80), undefined),
+  pair('case-uc1', 'unchanged', side('b-uc1', 'passed', 250), side('c-uc1', 'passed', 250)),
+  pair('case-uc2', 'unchanged', side('b-uc2', 'failed', 640), side('c-uc2', 'failed', 640)),
+]
+const DELTA = { newlyFailing: 1, fixed: 1, stillFailing: 1, contentChanged: 1, unchanged: 2, added: 1, removed: 1 }
+
+const envelope = (over: Partial<CompareEnvelope> = {}): CompareEnvelope => ({
+  data: PAGE1,
+  page: { limit: 200, total: 8 },
+  links: { next: '' },
+  delta: DELTA,
+  base: { id: BASE, resolved: 'default', policy: 'branch' },
+  current: { id: CUR },
+  ...over,
+})
+
+/** the name join: final attempts per run (the CURRENT side wins) */
+const nameRow = (id: string, caseId: string, name: string, fullName: string): ResultItem => ({
+  id,
+  caseId,
+  stableKey: `sk-${caseId}`,
+  status: 'passed',
+  duration: 10,
+  startMs: 1,
+  stopMs: 11,
+  retryOf: '',
+  isLatest: true,
+  flaky: false,
+  flakyHint: false,
+  seq: 1,
+  createdAt: 1,
+  name,
+  fullName,
+})
+
+const CUR_NAMES = PAGE1.filter((p) => p.current).map((p) => nameRow(p.current!.rid, p.caseId, `test ${p.caseId}`, `demo#${p.caseId}`))
+const BASE_NAMES = PAGE1.filter((p) => p.base).map((p) => nameRow(p.base!.rid, p.caseId, `test ${p.caseId}`, `demo#${p.caseId}`))
+
+const emptyDoc = (over: Partial<ResultDetail> = {}): ResultDetail => ({
+  id: 'x',
+  name: '',
+  fullName: '',
+  status: 'unknown',
+  start: 0,
+  stop: 0,
+  duration: 0,
+  labels: [],
+  groupedLabels: {},
+  steps: [],
+  error: {},
+  history: [],
+  retries: [],
+  breadcrumbs: [],
+  attachments: [],
+  ...over,
+})
+
+const docOf = (rid: string): ResultDetail => {
+  // names follow the PAIR the rid belongs to (the pane titles the case, not the attempt)
+  const owner = PAGE1.find((p) => p.base?.rid === rid || p.current?.rid === rid)
+  const caseName = owner ? `test ${owner.caseId}` : `test ${rid}`
+  const caseFull = owner ? `demo#${owner.caseId}` : `demo#${rid}`
+  if (rid === 'b-cc') {
+    return emptyDoc({
+      id: rid,
+      name: caseName,
+      fullName: caseFull,
+      status: 'passed',
+      labels: [
+        { name: 'env', value: 'staging' },
+        { name: 'severity', value: 'critical' },
+      ],
+      parameters: [{ name: 'browser', value: 'chromium' }],
+      steps: [{ name: 'open the page', status: 'passed' }],
+      attachments: [
+        { link: { id: 'hash-log-1', name: 'log.txt', contentType: 'text/plain', contentLength: 32 } },
+        { link: { id: 'hash-img-1', name: 'shot.png', contentType: 'image/png', contentLength: 64 } },
+      ],
+    })
+  }
+  if (rid === 'c-cc') {
+    return emptyDoc({
+      id: rid,
+      name: caseName,
+      fullName: caseFull,
+      status: 'passed',
+      labels: [
+        { name: 'env', value: 'staging' },
+        { name: 'severity', value: 'blocker' },
+      ],
+      parameters: [{ name: 'browser', value: 'firefox' }],
+      steps: [{ name: 'open the page', status: 'passed' }, { name: 'click submit', status: 'passed' }],
+      attachments: [
+        { link: { id: 'hash-log-1', name: 'log.txt', contentType: 'text/plain', contentLength: 32 } },
+        { link: { id: 'hash-img-2', name: 'shot.png', contentType: 'image/png', contentLength: 64 } },
+      ],
+    })
+  }
+  // the unchanged pair: identical content on both sides
+  if (rid === 'b-uc1' || rid === 'c-uc1') {
+    return emptyDoc({
+      id: rid,
+      name: caseName,
+      fullName: caseFull,
+      status: 'passed',
+      labels: [{ name: 'env', value: 'staging' }],
+      steps: [{ name: 'step one', status: 'passed' }],
+      attachments: [{ link: { id: 'hash-same', name: 'log.txt', contentType: 'text/plain', contentLength: 8 } }],
+    })
+  }
+  if (rid === 'c-add') {
+    return emptyDoc({
+      id: rid,
+      name: caseName,
+      fullName: caseFull,
+      status: 'passed',
+      labels: [{ name: 'env', value: 'staging' }],
+      steps: [{ name: 'the only side', status: 'passed' }],
+      attachments: [{ link: { id: 'hash-add', name: 'log.txt', contentType: 'text/plain', contentLength: 8 } }],
+    })
+  }
+  return emptyDoc({ id: rid, name: caseName, fullName: caseFull })
+}
+
+// --- the api mock -----------------------------------------------------------------
+
+let behavior: {
+  envelope?: CompareEnvelope
+  page2?: ComparePairW[]
+  failCompare?: false | { code: string; status: number; guidance?: string }
+} = {}
+
+function mockApi() {
+  apiMock.mockReset()
+  apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | (string | number)[] | undefined> }) => {
+    const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
+    for (const [k, v] of Object.entries(opts?.params ?? {})) {
+      if (v !== undefined) eff.searchParams.set(k, String(v))
+    }
+    const u = eff.toString()
+    if (u.includes('/compare')) {
+      if (behavior.failCompare) {
+        throw new ApiError(behavior.failCompare.status, behavior.failCompare.code, 'mock failure', behavior.failCompare.guidance)
+      }
+      const cursor = eff.searchParams.get('cursor') ?? ''
+      const explicit = eff.searchParams.get('base') ?? ''
+      const baseBlock = explicit ? { id: explicit, resolved: 'explicit' } : { id: BASE, resolved: 'default', policy: 'branch' }
+      const page2 = behavior.page2
+      if (cursor && page2) {
+        return envelope({ data: page2, page: { limit: 200, total: 8 + page2.length }, links: { next: '' }, base: baseBlock })
+      }
+      if (cursor) return envelope({ data: [], links: { next: '' }, base: baseBlock })
+      const next = page2 ? `/api/v1/projects/${PROJECT}/testruns/${CUR}/compare?cursor=c1&base=${BASE}` : ''
+      return envelope({ links: { next }, base: baseBlock })
+    }
+    if (u.includes('/document')) {
+      const did = decodeURIComponent((u.match(/\/results\/([^/]+)\/document/) ?? [])[1] ?? '')
+      return docOf(did)
+    }
+    if (u.includes('/results')) {
+      // the name join (latest==true): serve per-run final attempts
+      const rid = (u.match(/\/testruns\/([^/?]+)/) ?? [])[1] ?? CUR
+      const data = rid === BASE ? BASE_NAMES : CUR_NAMES
+      return { data, page: { limit: 500, total: data.length } }
+    }
+    // the RUN LIST (the switchers' source): the current + base rows
+    if (/\/testruns(\?|$)/.test(u.replace('http://x', ''))) {
+      return {
+        data: [mkRun(CUR, 'Nightly #142'), mkRun(BASE, 'Nightly #141')],
+        page: { total: 2 },
+        links: {},
+      }
+    }
+    const rid = (u.match(/\/testruns\/([^/?]+)/) ?? [])[1] ?? ''
+    if (rid) return { data: rid === BASE ? mkRun(BASE, 'Nightly #141') : mkRun(CUR, 'Nightly #142') }
+    return { data: {} }
+  })
+  apiBlobMock.mockReset()
+  apiBlobMock.mockImplementation(async () => new Blob(['line one\nline two\n']))
+}
+
+const compareCalls = () =>
+  apiMock.mock.calls.filter(([u]) => String(u).includes('/compare')) as unknown as [
+    string | URL,
+    { params?: Record<string, string | number | (string | number)[] | undefined> | undefined } | undefined,
+  ][]
+
+async function mountView(path = `/projects/${PROJECT}/testruns/${CUR}/compare`) {
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(path)
+  const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 0))
+  await flushPromises()
+  return { w, router }
+}
+
+const groupLabels = (w: VueWrapper) =>
+  w.findAll('[data-testid^="cmp-group-"]').map((g: DOMWrapper<Element>) => ({
+    key: (g.attributes('data-testid') ?? '').replace('cmp-group-', ''),
+    expanded: g.attributes('aria-expanded') === 'true',
+    text: g.text(),
+  }))
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  behavior = {}
+  mockApi()
+  try {
+    sessionStorage.clear()
+    localStorage.removeItem('tor.compare-split')
+  } catch {
+    /* storage unavailable */
+  }
+})
+afterEach(() => {
+  document.body.innerHTML = ''
+  window.location.hash = ''
+})
+
+// --- the pure helpers --------------------------------------------------------------
+
+describe('comparePage helpers', () => {
+  it('the transition order is the grouping law (signal first, unchanged last)', () => {
+    expect(tabClasses('changed')).toEqual(['newly-failing', 'fixed', 'still-failing', 'content-changed'])
+    expect(tabClasses('all')[6]).toBe('unchanged')
+    expect(tabCount('changed', DELTA, 8)).toBe(4)
+    expect(tabCount('all', DELTA, 8)).toBe(8)
+    expect(tabCount('added', DELTA, 8)).toBe(1)
+  })
+
+  it('signed durations: true minus, tabular units, honest zero', () => {
+    expect(signedDuration(0)).toBe('0ms')
+    expect(signedDuration(400)).toBe('+400ms')
+    expect(signedDuration(-1500)).toBe('\u22121.5s')
+    expect(signedDuration(7200)).toBe('+7.2s')
+  })
+
+  it('the name index keeps the FINAL attempt per case (highest seq)', () => {
+    const idx = buildNameIndex([
+      { ...nameRow('a', 'c1', 'old', 'o'), seq: 1 },
+      { ...nameRow('b', 'c1', 'new', 'n'), seq: 2 },
+      nameRow('c', 'c2', 'x', 'y'),
+    ])
+    expect(idx.get('c1')?.id).toBe('b')
+    expect(pairKey(pair('case-9', 'added', undefined, side('r', 'passed', 1)))).toBe('case-9')
+    expect(pairKey({ ...pair('', 'added', undefined, side('r', 'passed', 1)), stableKey: 'sk-x' })).toBe('sk-x')
+  })
+
+  it('section signatures: identical content reads identical, a moved step does not', () => {
+    const a = docOf('b-uc1')
+    const b = docOf('c-uc1')
+    const same = sectionsIdentical(a, { ...b, id: 'c-uc1' })
+    expect(same.properties).toBe(true)
+    expect(same.steps).toBe(true)
+    expect(same.error).toBe(true)
+    const moved = sectionsIdentical(a, { ...b, steps: [{ name: 'step one', status: 'failed' }] })
+    expect(moved.steps).toBe(false)
+    expect(sectionPresence(a, b)).toEqual({ properties: true, steps: true, error: false, attachments: true })
+  })
+})
+
+// --- the header --------------------------------------------------------------------
+
+describe('C4 — the page header: selectors, swap, delta strip', () => {
+  it('boots on the pairing API (no base param), renders both switchers + the resolved-base chip', async () => {
+    const { w } = await mountView()
+    const calls = compareCalls()
+    expect(calls.length).toBeGreaterThanOrEqual(1)
+    expect(String(calls[0]![0])).toContain(`/testruns/${CUR}/compare`)
+    expect(calls[0]![1]?.params?.base).toBeUndefined()
+    // both selectors are the item-6 switcher with their roles
+    const switches = w.findAllComponents({ name: 'RunSwitcher' })
+    expect(switches.length).toBe(2)
+    expect(w.find('[data-testid="compare-base-resolved"]').text()).toContain('default base · branch')
+    // the delta strip: every class count, the whole-pairing hint
+    expect(w.find('[data-testid="cmp-delta-newly-failing"]').text()).toContain('1')
+    expect(w.find('[data-testid="cmp-delta-unchanged"]').text()).toContain('2')
+    expect(w.find('[data-testid="compare-strip-hint"]').text()).toBe('4 changed of 8 pairs')
+    // a zero-count class is disabled, never a dead filter
+    expect(w.find('[data-testid="cmp-delta-fixed"]').attributes('disabled')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('the base switcher carries the C3 hint (default resolution) and excludes the current run', async () => {
+    const { w } = await mountView()
+    const base = w.findAll('[data-testid="run-switcher"]')[0]!
+    expect(base.attributes('aria-label')).toContain('Choose the compare base run')
+    await base.trigger('click')
+    await flushPromises()
+    const opts = w.findAll('[data-testid^="run-switcher-opt-"]')
+    expect(opts.map((o) => o.attributes('data-testid'))).not.toContain(`run-switcher-opt-${CUR}`)
+    const marked = w.find(`[data-testid="run-switcher-opt-${BASE}"]`)
+    expect(marked.text()).toContain('compare base · branch')
+    w.unmount()
+  })
+
+  it('an EXPLICIT base rides the API call and carries no resolved mark', async () => {
+    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare?base=${BASE}`)
+    expect(compareCalls()[0]![1]?.params?.base).toBe(BASE)
+    expect(w.find('[data-testid="compare-base-resolved"]').exists()).toBe(false)
+    await w.findAll('[data-testid="run-switcher"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(w.find(`[data-testid="run-switcher-opt-${BASE}"]`).text()).not.toContain('compare base')
+    w.unmount()
+  })
+
+  it('swap is ONE navigation: the base becomes the current run and vice versa', async () => {
+    const { w, router } = await mountView()
+    await w.find('[data-testid="compare-swap"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('testrun-compare')
+    expect(router.currentRoute.value.params.testrunId).toBe(BASE)
+    expect(router.currentRoute.value.query.base).toBe(CUR)
+    w.unmount()
+  })
+})
+
+// --- the change list ----------------------------------------------------------------
+
+describe('C4 — the change list: tabs, groups, rows, the cursor walk', () => {
+  it('groups render in the law order with Unchanged collapsed by default', async () => {
+    const { w } = await mountView()
+    const groups = groupLabels(w)
+    // default tab Changed: the four signal classes, unchanged not shown
+    expect(groups.map((g) => g.key)).toEqual(['newly-failing', 'fixed', 'still-failing', 'content-changed'])
+    // the All tab adds added/removed/unchanged, unchanged COLLAPSED
+    await w.find('[data-testid="cmp-tab-all"]').trigger('click')
+    await flushPromises()
+    const all = groupLabels(w)
+    expect(all.map((g) => g.key)).toEqual([
+      'newly-failing',
+      'fixed',
+      'still-failing',
+      'content-changed',
+      'added',
+      'removed',
+      'unchanged',
+    ])
+    const unchanged = all[6]!
+    expect(unchanged.expanded).toBe(false)
+    expect(w.find('[data-testid="cmp-pair-case-uc1"]').exists()).toBe(false)
+    await w.find('[data-testid="cmp-group-unchanged"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-pair-case-uc1"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('row anatomy: the two-status cell, the joined name, the full-ID subtitle, the duration delta', async () => {
+    const { w } = await mountView()
+    const row = w.find('[data-testid="cmp-pair-case-nf"]')
+    expect(row.attributes('data-transition')).toBe('newly-failing')
+    expect(row.find('.clist-status').attributes('aria-label')).toBe('base passed → current failed (Newly failing)')
+    expect(row.find('.clist-name').text()).toBe('test case-nf')
+    expect(row.find('.clist-sub').text()).toBe('demo#case-nf')
+    expect(row.find('.clist-delta').text()).toBe('+500ms')
+    // one-sided rows keep an honest ABSENT icon, never a fake status
+    await w.find('[data-testid="cmp-tab-added"]').trigger('click')
+    await flushPromises()
+    const added = w.find('[data-testid="cmp-pair-case-add"]')
+    expect(added.exists()).toBe(true)
+    expect(added.find('.clist-snone svg').exists()).toBe(true)
+    expect(added.find('.clist-delta').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('tabs carry whole-pairing counts; Added/Removed filter to their classes', async () => {
+    const { w } = await mountView()
+    expect(w.find('[data-testid="cmp-tab-count-changed"]').text()).toBe('4')
+    expect(w.find('[data-testid="cmp-tab-count-all"]').text()).toBe('8')
+    await w.find('[data-testid="cmp-tab-removed"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-pair-case-rem"]').exists()).toBe(true)
+    expect(w.find('[data-testid="cmp-pair-case-nf"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the delta strip filters to ONE class (toggle off on repeat) and lands the owning tab', async () => {
+    const { w } = await mountView()
+    const fixed = w.find('[data-testid="cmp-delta-fixed"]')
+    await fixed.trigger('click')
+    await flushPromises()
+    expect(fixed.attributes('aria-pressed')).toBe('true')
+    expect(groupLabels(w).map((g) => g.key)).toEqual(['fixed'])
+    expect(w.find('[data-testid="cmp-tab-changed"]').attributes('aria-selected')).toBe('true')
+    // the unchanged class jumps to the All tab (its owner)
+    await w.find('[data-testid="cmp-delta-unchanged"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-tab-all"]').attributes('aria-selected')).toBe('true')
+    expect(groupLabels(w).map((g) => g.key)).toEqual(['unchanged'])
+    // repeat click clears the filter
+    await w.find('[data-testid="cmp-delta-unchanged"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-delta-unchanged"]').attributes('aria-pressed')).toBe('false')
+    expect(groupLabels(w).length).toBeGreaterThan(1)
+    w.unmount()
+  })
+
+  it('the cursor walk follows links.next with the PINNED base until the tab is complete', async () => {
+    // the whole pairing = 1 newly-failing (page 1) + 1 added (page 2):
+    // Changed is complete on page 1; All walks page 2 in
+    const walkDelta = { newlyFailing: 1, fixed: 0, stillFailing: 0, contentChanged: 0, unchanged: 0, added: 1, removed: 0 }
+    const ADDED = pair('case-add', 'added', undefined, side('c-add', 'passed', 100))
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | (string | number)[] | undefined> }) => {
+      const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
+      for (const [k, v] of Object.entries(opts?.params ?? {})) {
+        if (v !== undefined) eff.searchParams.set(k, String(v))
+      }
+      const u = eff.toString()
+      if (u.includes('/compare')) {
+        if (eff.searchParams.get('cursor')) {
+          return envelope({ data: [ADDED], delta: walkDelta, page: { limit: 200, total: 2 }, links: { next: '' } })
+        }
+        return envelope({
+          data: [PAGE1[0]!],
+          delta: walkDelta,
+          page: { limit: 200, total: 2 },
+          links: { next: `/api/v1/projects/${PROJECT}/testruns/${CUR}/compare?cursor=c1&base=${BASE}` },
+        })
+      }
+      if (u.includes('/document')) return docOf((u.match(/\/results\/([^/]+)\/document/) ?? [])[1] ?? '')
+      if (u.includes('/results')) return { data: CUR_NAMES, page: { total: CUR_NAMES.length } }
+      if (/\/testruns(\?|$)/.test(u.replace('http://x', ''))) return { data: [mkRun(CUR, 'Nightly #142'), mkRun(BASE, 'Nightly #141')], page: { total: 2 } }
+      return { data: mkRun(CUR, 'Nightly #142') }
+    })
+    const { w } = await mountView()
+    // page 1 = one newly-failing row; the Changed tab is complete on it
+    const calls = compareCalls()
+    expect(calls.length).toBe(1)
+    expect(w.find('[data-testid="cmp-pair-case-nf"]').exists()).toBe(true)
+    // switching to All finds the added class incomplete → walks page 2
+    await w.find('[data-testid="cmp-tab-all"]').trigger('click')
+    await flushPromises()
+    const walked = compareCalls()
+    expect(walked.length).toBe(2)
+    expect(walked[1]![1]?.params?.cursor).toBe('c1')
+    expect(walked[1]![1]?.params?.base).toBe(BASE) // the pinned base
+    expect(w.find('[data-testid="cmp-pair-case-add"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// --- the diff pane -------------------------------------------------------------------
+
+describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', () => {
+  it('selecting a pair fetches BOTH docs (each rid from ITS run) and renders the header', async () => {
+    const { w } = await mountView()
+    await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
+    await flushPromises()
+    const docCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/document'))
+    expect(docCalls.length).toBe(2)
+    expect(String(docCalls[0]![0])).toContain(`/testruns/${BASE}/results/b-cc/document`)
+    expect(String(docCalls[1]![0])).toContain(`/testruns/${CUR}/results/c-cc/document`)
+    const pane = w.find('[data-testid="pair-diff-pane"]')
+    expect(pane.text()).toContain('test case-cc')
+    expect(pane.text()).toContain('demo#case-cc')
+    expect(pane.text()).toContain('Content changed')
+    expect(pane.find('.pdp-dur').text()).toContain('+20ms')
+    w.unmount()
+  })
+
+  it('identical sections collapse to one line (static: the section body has nothing to show)', async () => {
+    const { w } = await mountView()
+    await w.find('[data-testid="cmp-tab-all"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="cmp-group-unchanged"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="cmp-pair-case-uc1"]').trigger('click')
+    await flushPromises()
+    const line = w.find('[data-testid="cmp-section-identical-properties"]')
+    expect(line.exists()).toBe(true)
+    expect(line.text()).toContain('identical on both sides')
+    expect(line.element.tagName).toBe('P') // a static line, not a toggle
+    // the differing pair (case-cc) renders the real sections instead
+    await w.find('[data-testid="cmp-tab-changed"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-section-identical-properties"]').exists()).toBe(false)
+    expect(w.findAll('.pdp-body .sec').length).toBeGreaterThan(0)
+    w.unmount()
+  })
+
+  it('attachments compose C1 primitives: pair rows with identical / content-differs flags', async () => {
+    const { w } = await mountView()
+    await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
+    await flushPromises()
+    await flushPromises()
+    const cmp = w.find('[data-testid="attachment-compare"]')
+    expect(cmp.exists()).toBe(true)
+    const pairs = w.findAll('[data-testid^="att-pair-"]')
+    expect(pairs.length).toBe(2)
+    expect(w.find('[data-testid="att-pair-log.txt#0"]').text()).toContain('identical')
+    expect(w.find('[data-testid="att-pair-shot.png#0"]').text()).toContain('content differs')
+    w.unmount()
+  })
+
+  it('arrows step the visible list (position + the new pair loads)', async () => {
+    const { w } = await mountView()
+    await w.find('[data-testid="cmp-pair-case-nf"]').trigger('click')
+    await flushPromises()
+    expect(w.find('.pdp-pager-pos').text()).toBe('1 / 4')
+    await w.find('[data-testid="cmp-pair-next"]').trigger('click')
+    await flushPromises()
+    expect(w.find('.pdp-pager-pos').text()).toBe('2 / 4')
+    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-fx')
+    w.unmount()
+  })
+
+  it('a one-sided pair (Added) shows the counterpart note and renders one-sided sections', async () => {
+    const { w } = await mountView()
+    await w.find('[data-testid="cmp-tab-added"]').trigger('click')
+    await flushPromises()
+    await w.find('[data-testid="cmp-pair-case-add"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-pair-counterpart"]').text()).toContain('not in the base run')
+    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-add')
+    w.unmount()
+  })
+
+  it('the #caseId hash is the selection semantic (deep link in, router channel out)', async () => {
+    // the hash rides the ROUTE (vue-router owns the history state; a
+    // raw replaceState would wipe it — the review's fix 2)
+    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-fx`)
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-pair-case-fx"]').classes()).toContain('selected')
+    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-fx')
+    // a click mirrors the deep link through the ROUTER (replace, not
+    // history spam)
+    await w.find('[data-testid="cmp-pair-case-nf"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.hash).toBe('#case-nf')
+    // back/forward through the router's own channel re-selects: pushed
+    // entries (external links) walk back onto the previous selection
+    await router.push({ hash: '#case-cc' })
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-pair-case-cc"]').classes()).toContain('selected')
+    await router.go(-1)
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-pair-case-nf"]').classes()).toContain('selected')
+    w.unmount()
+  })
+})
+
+// --- recovery ------------------------------------------------------------------------
+
+describe('C4 — recovery states', () => {
+  it('no-eligible-base: the guidance keeps the base switcher for an explicit pick', async () => {
+    behavior.failCompare = {
+      code: 'no-eligible-base',
+      status: 404,
+      guidance: 'no previous finished run under the history policy (branch) for run ' + CUR,
+    }
+    const { w } = await mountView()
+    const g = w.find('[data-testid="compare-guidance"]')
+    expect(g.exists()).toBe(true)
+    expect(g.text()).toContain('no previous finished run under the history policy')
+    expect(g.find('[data-testid="run-switcher"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a hard error is honest and Retry recovers', async () => {
+    behavior.failCompare = { code: 'boom', status: 500 }
+    const { w } = await mountView()
+    expect(w.find('[data-testid="compare-error"]').text()).toContain('mock failure')
+    behavior.failCompare = false
+    await w.find('[data-testid="compare-retry"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="compare-error"]').exists()).toBe(false)
+    expect(w.find('[data-testid="compare-change-list"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// --- the review round: the five regression rails --------------------------------------
+
+describe('C4 review round — concurrency, staleness, honesty', () => {
+  it('page 1 lands, the tab walk and the context loads run CONCURRENTLY: names land and the walk never sticks', async () => {
+    // delta claims a second newly-failing on page 2 → the Changed walk
+    // fires in the same flush as loadContext (the shared-seq bug's setup)
+    const walkDelta = { newlyFailing: 2, fixed: 0, stillFailing: 0, contentChanged: 0, unchanged: 0, added: 0, removed: 0 }
+    const NF2 = pair('case-nf2', 'newly-failing', side('b-nf2', 'passed', 100), side('c-nf2', 'failed', 150))
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | (string | number)[] | undefined> }) => {
+      const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
+      for (const [k, v] of Object.entries(opts?.params ?? {})) {
+        if (v !== undefined) eff.searchParams.set(k, String(v))
+      }
+      const u = eff.toString()
+      if (u.includes('/compare')) {
+        if (eff.searchParams.get('cursor')) {
+          return envelope({ data: [NF2], delta: walkDelta, page: { limit: 200, total: 2 }, links: { next: '' } })
+        }
+        return envelope({
+          data: [PAGE1[0]!],
+          delta: walkDelta,
+          page: { limit: 200, total: 2 },
+          links: { next: `/api/v1/projects/${PROJECT}/testruns/${CUR}/compare?cursor=c1&base=${BASE}` },
+        })
+      }
+      if (u.includes('/document')) return docOf((u.match(/\/results\/([^/]+)\/document/) ?? [])[1] ?? '')
+      if (u.includes('/results')) {
+        const rid = (u.match(/\/testruns\/([^/?]+)/) ?? [])[1] ?? CUR
+        const data = [...CUR_NAMES, nameRow('c-nf2', 'case-nf2', 'test case-nf2', 'demo#case-nf2')]
+        return { data: rid === BASE ? BASE_NAMES : data, page: { total: data.length } }
+      }
+      if (/\/testruns(\?|$)/.test(u.replace('http://x', ''))) return { data: [mkRun(CUR, 'Nightly #142'), mkRun(BASE, 'Nightly #141')], page: { total: 2 } }
+      return { data: mkRun(CUR, 'Nightly #142') }
+    })
+    const { w } = await mountView()
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    // the walk paged page 2 in AND the concurrent context loads landed:
+    // the page-2 row carries its JOINED name, and the walk is not stuck
+    expect(compareCalls().length).toBe(2)
+    const row = w.find('[data-testid="cmp-pair-case-nf2"]')
+    expect(row.find('.clist-name').text()).toBe('test case-nf2')
+    expect(w.find('[data-testid="cmp-list-more-row"]').exists()).toBe(false) // loadingMore settled false
+    expect(w.find('[data-testid="cmp-tab-count-changed"]').text()).toBe('2')
+    w.unmount()
+  })
+
+  it('no stale-doc flash: the previous pair never shows while the next fetch is in flight', async () => {
+    let docGate: { resolve: (d: ResultDetail) => void } | null = null
+    const baseImpl = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | (string | number)[] | undefined> }) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) {
+        return new Promise<ResultDetail>((resolve) => {
+          docGate = { resolve }
+        })
+      }
+      return baseImpl(url as string, opts)
+    })
+    const { w } = await mountView()
+    await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
+    // release pair A's docs
+    expect(docGate).toBeTruthy()
+    docGate!.resolve(docOf('b-cc'))
+    await flushPromises()
+    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-cc')
+    // select pair B with its docs HELD: the pane shows the loading
+    // state, never pair A's stale title or sections
+    await w.find('[data-testid="cmp-pair-case-nf"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-pair-loading"]').exists()).toBe(true)
+    expect(w.find('[data-testid="pair-diff-pane"]').text()).not.toContain('test case-cc')
+    expect(w.findAll('.pdp-body .sec').length).toBe(0)
+    docGate!.resolve(docOf('b-nf'))
+    await flushPromises()
+    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-nf')
+    w.unmount()
+  })
+
+  it('a cursor 400 surfaces INLINE next to load-more (rows stay), and retry recovers', async () => {
+    behavior.page2 = []
+    let failCursor = true
+    const baseImpl = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | (string | number)[] | undefined> }) => {
+      const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
+      for (const [k, v] of Object.entries(opts?.params ?? {})) {
+        if (v !== undefined) eff.searchParams.set(k, String(v))
+      }
+      if (String(url).includes('/compare') && eff.searchParams.get('cursor') && failCursor) {
+        throw new ApiError(400, 'bad-cursor', 'cursor payload is malformed')
+      }
+      return baseImpl(url as string, opts)
+    })
+    const { w } = await mountView()
+    // page 1 complete for every tab → no auto-walk; the manual row shows
+    expect(w.find('[data-testid="cmp-list-more"]').exists()).toBe(true)
+    await w.find('[data-testid="cmp-list-more"]').trigger('click')
+    await flushPromises()
+    const err = w.find('[data-testid="cmp-more-error"]')
+    expect(err.exists()).toBe(true)
+    expect(err.text()).toContain('cursor payload is malformed')
+    // the loaded rows were NEVER replaced by a full-page error
+    expect(w.find('[data-testid="cmp-pair-case-nf"]').exists()).toBe(true)
+    expect(w.find('[data-testid="compare-error"]').exists()).toBe(false)
+    // retry (same button) recovers
+    failCursor = false
+    await w.find('[data-testid="cmp-list-more"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="cmp-more-error"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a deep link OUTSIDE the active tab lands visible: tab switches, the group expands, the pager binds', async () => {
+    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-uc1`)
+    await flushPromises()
+    // unchanged pairs belong to All: the tab flipped, the collapsed
+    // group opened, the row is selected, the pager is bound
+    expect(w.find('[data-testid="cmp-tab-all"]').attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-testid="cmp-group-unchanged"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('[data-testid="cmp-pair-case-uc1"]').classes()).toContain('selected')
+    expect(w.find('.pdp-pager-pos').text()).toBe('7 / 8')
+    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-uc1')
+    w.unmount()
+  })
+
+  it('the hash walk has its OWN budget: at the cap with pages left it says "not in the loaded pages", never "absent"', async () => {
+    // page 1 complete for Changed (no tab walk); every cursor page is
+    // empty but keeps pointing onward — an endless walk the cap must end
+    const walkDelta = { newlyFailing: 1, fixed: 0, stillFailing: 0, contentChanged: 0, unchanged: 0, added: 0, removed: 0 }
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | (string | number)[] | undefined> }) => {
+      const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
+      for (const [k, v] of Object.entries(opts?.params ?? {})) {
+        if (v !== undefined) eff.searchParams.set(k, String(v))
+      }
+      const u = eff.toString()
+      if (u.includes('/compare')) {
+        const next = `/api/v1/projects/${PROJECT}/testruns/${CUR}/compare?cursor=c2&base=${BASE}`
+        if (eff.searchParams.get('cursor')) {
+          return envelope({ data: [], delta: walkDelta, page: { limit: 200, total: 1 }, links: { next } })
+        }
+        return envelope({ data: [PAGE1[0]!], delta: walkDelta, page: { limit: 200, total: 1 }, links: { next } })
+      }
+      if (u.includes('/document')) return docOf((u.match(/\/results\/([^/]+)\/document/) ?? [])[1] ?? '')
+      if (u.includes('/results')) return { data: CUR_NAMES, page: { total: CUR_NAMES.length } }
+      if (/\/testruns(\?|$)/.test(u.replace('http://x', ''))) return { data: [mkRun(CUR, 'Nightly #142'), mkRun(BASE, 'Nightly #141')], page: { total: 2 } }
+      return { data: mkRun(CUR, 'Nightly #142') }
+    })
+    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-deep`)
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    // 1 boot page + exactly MAX_AUTO_WALKS hash walks, then the honest
+    // PARTIAL state with a load-more continuation — never "absent"
+    expect(compareCalls().length).toBe(13)
+    const missing = w.find('[data-testid="cmp-selection-missing"]')
+    expect(missing.exists()).toBe(true)
+    expect(missing.text()).toContain('not among the loaded pages')
+    expect(w.find('[data-testid="cmp-selection-load-more"]').exists()).toBe(true)
+    w.unmount()
+  })
+})

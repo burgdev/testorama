@@ -107,6 +107,17 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/TestRunReportView.vue'),
     meta: { uncapped: true },
   },
+  // THE COMPARE PAGE (openspec add-report-v3, C4): the run-pairing
+  // composition over C3's API — ?base= (absent = the default base under
+  // the history policy), ?mode=diff|dual (diff is C4's; dual is C6's),
+  // #:caseId the selected pair. Uncapped like the report: the resizable
+  // split, not a page column, is the width governor.
+  {
+    path: '/projects/:project/testruns/:testrunId/compare',
+    name: 'testrun-compare',
+    component: () => import('@/views/TestRunCompareView.vue'),
+    meta: { uncapped: true },
+  },
   // open-external (add-report-redesign): a chrome-free standalone page
   // rendering ONLY one test's details — shareable for showing someone.
   {
