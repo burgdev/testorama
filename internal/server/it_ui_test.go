@@ -117,3 +117,16 @@ func (e *env) get(t *testing.T, path string) (*http.Response, string) {
 	raw, _ := io.ReadAll(resp.Body)
 	return resp, string(raw)
 }
+
+// TestUIStorageDeepLink (catch-up review #2 red 1): /storage is a client
+// route — a reload or pasted URL must serve the shell, not the JSON 404.
+func TestUIStorageDeepLink(t *testing.T) {
+	if !web.Built() {
+		t.Skip("web/dist not built")
+	}
+	e := newEnv(t, nil)
+	resp, body := e.get(t, "/storage")
+	if resp.StatusCode != 200 || !strings.Contains(body, `id="app"`) {
+		t.Errorf("GET /storage: status %d, shell=%v — the isShellPath allowlist must cover every client route", resp.StatusCode, strings.Contains(body, `id="app"`))
+	}
+}

@@ -115,8 +115,12 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 // alone is the selection landing). The SPA serves everything under it and
 // the root/settings pair.
 func isShellPath(clean string) bool {
+	// SPA-route allowlist: every top-level client route the router
+	// mounts MUST appear here or deep links/reloads 404 (the catch-up
+	// review #2 red — /storage was missing; the bare-attachment share
+	// URLs ride /projects/ so they are covered by the prefix).
 	return clean == "/" || clean == "/settings" || clean == "/projects" ||
-		clean == "/login" ||
+		clean == "/login" || clean == "/storage" ||
 		strings.HasPrefix(clean, "/projects/")
 }
 
