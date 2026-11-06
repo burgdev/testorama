@@ -61,8 +61,12 @@ does not fit multi-org use.
     need, license allowlist, maintenance health, footprint, no install
     scripts.
   - Mechanical license gates and the dependency-review action on PRs.
-  - Supply-chain install hardening: pnpm `minimumReleaseAge`,
-    `-mod=readonly`, no fork `replace` without a justification.
+  - Supply-chain install hardening: pnpm `minimumReleaseAge: 2880`
+    (48h cooldown — the USER RULING: "48h is good"; most malicious
+    versions are yanked within hours), `onlyBuiltDependencies` as a
+    curated allowlist (pnpm 10 blocks lifecycle scripts by default —
+    esbuild is the one legitimate exception today), `-mod=readonly`,
+    no fork `replace` without a justification.
 - **Tenancy isolation tests**:
   - A route matrix built from the MOUNTED MUX ∪ `api/openapi-v1.json`
     (routes under `undocumentedAPIPrefixes` are explicitly enumerated
