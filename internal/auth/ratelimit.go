@@ -14,10 +14,16 @@ const (
 	DefaultReadPerMin   = 600
 )
 
-// DefaultIPPerMin is the pre-auth per-IP cap (amplification guard): small
-// by design — it only needs to cover a single honest client's burst, not
-// a fleet behind one NAT.
-const DefaultIPPerMin = 120
+// DefaultIPPerMin is the pre-auth per-IP cap (amplification guard).
+// 600/min (10/sec): high enough that a modern SPA's burst pattern
+// (5-6 concurrent API calls per view interaction — run + results +
+// tree + detail + defects) NEVER trips it during normal browsing,
+// low enough to still stop amplification attacks. The OLD 120/min
+// (2/sec) throttled legitimate SPA usage on LANs where a single
+// user's IP makes every request — a UX bug, not a security feature
+// (user report: "I often see per-IP rate limit exceeded but I use it
+// normally").
+const DefaultIPPerMin = 600
 
 // RateLimiter is the per-key token-bucket pair. Buckets are keyed by key id
 // (not token) so rotation/revocation changes identity; the map is sized by
