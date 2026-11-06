@@ -9,9 +9,9 @@ grammar over a generated resource registry, generated protocol docs,
 first-party junit/OTR plugin processes, and the review-round-1
 operational rules.
 
-## Requirements delivered
+## ADDED Requirements
 
-### Capability grammar & registry (1c)
+### Requirement: Capability grammar & registry (1c)
 
 - Every capability is `role:resource[.qualifier]`; roles by delivery
   semantics (provider / hook / observer). Resources come from ONE
@@ -25,7 +25,7 @@ operational rules.
 - Manifest ids (reverse-DNS) and capability grammar are separate
   namespaces; the parser never confuses them.
 
-### Format conversion (1, 2, 10, 11, 12, 13)
+### Requirement: Format conversion (1, 2, 10, 11, 12, 13)
 
 - `format.describe` (registration-time descriptors: id, name,
   priority, hints) replaces the deprecated `importFormats.list`
@@ -54,7 +54,7 @@ operational rules.
   ids — the down-plugin discovery surface; required when the manifest
   api range includes 1.1.0).
 
-### Version law (5, 14)
+### Requirement: Version law (5, 14)
 
 - `initialize` gains `apiRange` (host's full range); the plugin answers
   the version it WILL speak within both ranges; the host accepts and
@@ -66,7 +66,7 @@ operational rules.
   current host AND 1.0.0-shaped host frames against current plugins
   (Go testplugin + the non-Go Python example).
 
-### First-party plugins (2, 3, 4)
+### Requirement: First-party plugins (2, 3, 4)
 
 - `plugins/junit/` (migrated from internal/importfmt; same normative
   dialect mapping; deterministic uuids; suite properties →
@@ -78,7 +78,7 @@ operational rules.
 - Required-plugin support: Options.RequiredIDs fails Start loudly for
   bundled functionality (server wiring = coordination point).
 
-### Analytics (3, 5 — partially delivered)
+### Requirement: Analytics (3, 5 — partially delivered)
 
 - `provider:analytics.collector` capability: analytics.describe /
   analytics.forwardEvent wire + host hooks (AnalyticsCollectors).
@@ -88,7 +88,7 @@ operational rules.
 - internal/plugins/analytics migration: BLOCKED on the analytics lane's
   fix round (coordination 2026-11-06).
 
-### Docs (4, 6, 7)
+### Requirement: Docs (4, 6, 7)
 
 - schemas/plugin-protocol.v1.json + docs/reference/plugin-protocol.md
   GENERATED from source (ProtocolDocument → gendocs); drift test fails
