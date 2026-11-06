@@ -1,0 +1,45 @@
+# Testorama repo rules - .semgrep/web.yml (openspec: add-security-gates SG-1, design D5).
+#
+# Defense-in-depth with the eslint tier (vue/no-v-html error +
+# tor/safe-url-binding): eslint gates the lint runs lanes see; semgrep
+# catches the same shapes in `just security` and CI, including files
+# generated or vendored outside the lint scope.
+rules:
+  # v-html renders attacker-controllable test data as HTML - the ONLY
+  # sanctioned path for inline HTML/SVG is the sandboxed-frame attachment
+  # viewer (design D11). Mirrors eslint vue/no-v-html (error).
+  # (.semgrep/web.vue is the semgrep --test fixture - see go.yml.)
+  - id: web-no-v-html
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      v-html renders ingested data as HTML (XSS) - render as text; the
+      only inline-HTML path is the sandboxed attachment frame (design
+      D11).
+    paths:
+      include:
+        - "web/src/**"
+        - "web.vue"
+    # generic-mode metavariables can't see through dotted quoted values -
+    # and ANY v-html is a violation, so match the directive itself
+    pattern-regex: 'v-html\s*='
+
+  # Direct HTML sinks in script - same rule as v-html: never on ingested
+  # data. Mirrors eslint tor/safe-url-binding's companion surfaces.
+  - id: web-no-innerhtml-assign
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Assigning .innerHTML / insertAdjacentHTML with anything but a
+      constant - XSS sink; render as text (design D11).
+    paths:
+      include:
+        - "web/src/**"
+        - "web.vue"
+    pattern-either:
+      - pattern: $EL.innerHTML = $VAL
+      - pattern: $EL.outerHTML = $VAL
+      # arg-agnostic: any insertAdjacentHTML/document.write call is a sink
+      # (generic-mode metavariables can't see through quoted args)
+      - pattern: $EL.insertAdjacentHTML(...)
+      - pattern: document.write(...)

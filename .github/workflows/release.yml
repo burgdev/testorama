@@ -49,14 +49,15 @@ jobs:
               "vX.Y.Z-(rc|beta|alpha).N tags (docs/how-to/release.md)"
             exit 1
           fi
-      # v4.4.0
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # v5.6.0
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.27'
+          # zizmor cache-poisoning: this workflow publishes release
+          # artifacts — no cache a PR run could poison
+          cache: false
       - name: Install just
         run: >-
           curl -fsSL
@@ -76,15 +77,16 @@ jobs:
     permissions:
       contents: write # create the GitHub Release
     steps:
-      # v4.4.0 — full history + tags: goreleaser needs them
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (full history + tags: goreleaser needs them)
         with:
           fetch-depth: 0
           persist-credentials: false
-      # v5.6.0
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.27'
+          # zizmor cache-poisoning: this workflow publishes release
+          # artifacts — no cache a PR run could poison
+          cache: false
       - name: Install goreleaser
         run: >-
           curl -fsSL
@@ -118,15 +120,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      # v4.4.0 — full history + tags: goreleaser versions from the tag
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (full history + tags: goreleaser versions from the tag)
         with:
           fetch-depth: 0
           persist-credentials: false
-      # v5.6.0
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.27'
+          # zizmor cache-poisoning: this workflow publishes release
+          # artifacts — no cache a PR run could poison
+          cache: false
       - name: Install goreleaser
         run: >-
           curl -fsSL
@@ -175,22 +178,17 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      packages: write
+      contents: read # checkout
+      packages: write # push image to ghcr (X.Y/latest + edge tags)
     env:
       # 'true' only on stable cuts — gates the X.Y/latest promotion tags
       PROMOTE: ${{ needs.ci.outputs.shape == 'stable' }}
     steps:
-      # v4.4.0
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # v4.4.1
-      - uses: >-
-          docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-      # v4.7.0
-      - uses: >-
-          docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -219,8 +217,7 @@ jobs:
             type=raw,value=${{ github.ref_name }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ env.PROMOTE }}
             type=raw,value=latest,enable=${{ env.PROMOTE }}
-      - uses: >-
-          docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
           file: docker/Dockerfile.ui
@@ -228,8 +225,7 @@ jobs:
           push: true
           tags: ${{ steps.meta-ui.outputs.tags }}
           labels: ${{ steps.meta-ui.outputs.labels }}
-      - uses: >-
-          docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -246,20 +242,22 @@ jobs:
     if: needs.ci.outputs.shape == 'stable'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      pages: write
-      id-token: write
+      contents: read # checkout
+      pages: write # official-pages deployment (docs site)
+      id-token: write # official-pages deployment token
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # v4.4.0
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # v10.3.3 — uv manages the Zensical dev dependency (pyproject/uv.lock)
-      - uses: >-
-          astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          # zizmor cache-poisoning: this job publishes to gh-pages, so
+          # no uv cache a PR run could poison. uv only manages the
+          # Zensical docs dependency (pyproject/uv.lock) here.
+          enable-cache: false
       - name: Install just
         run: >-
           curl -fsSL
@@ -270,9 +268,7 @@ jobs:
       # yet — the strict build fails on includes pointing at missing files)
       - name: Build docs (strict Zensical build)
         run: just docs build
-      # v5.0.0
-      - uses: >-
-          actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docs/_site
       - id: deployment

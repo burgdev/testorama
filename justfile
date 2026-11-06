@@ -901,3 +901,426 @@ _check-committed-full:
 [group('parity')]
 parity-capture: _journey-serve
     cd web && TOR_JOURNEY_BASE={{ journey_base }} node tests/journey/parity-capture.mjs
+
+### security ### - one entry point, every scanner (openspec:
+# add-security-gates). Lanes, the orchestrator and CI run the SAME
+# thing: `just security` runs every gate, collects exit codes (a failing
+# scanner never hides the others), prints one summary line per gate and
+# fails at the end. `just security <gate>` runs a single gate
+# fail-fast: go|deps|secrets|semgrep|actions|web|licenses.
+#
+# What BLOCKS vs what only REPORTS (design D3 + risks):
+#   blocks  - govulncheck (reachable Go CVEs), gitleaks, semgrep ERROR
+#             tier, zizmor, pnpm audit HIGH+, npm osv HIGH+, license
+#             gates; SG-3 adds the tenancy matrices.
+#   reports - osv on go.sum (govulncheck is the Go authority), semgrep
+#             WARNING tier, CodeQL/Trivy/Scorecard/ZAP (CI-only tiers).
+#
+# SG-1 covers the tooling slice only: _sec-orgscope (SG-3), _sec-fuzz
+# (SG-4) and _sec-dast (SG-5) land with their slices and get appended to
+# sec_gates below by those lanes.
+
+# D2: scanner versions pinned in ONE place - a scanner upgrade changes
+# gate results, so it must be a deliberate commit, never a drift. CI
+# installs these exact pins via `just security-setup`.
+sec_govulncheck_version := "v1.9.0"
+sec_osv_scanner_version := "v2.7.0"
+sec_gitleaks_version    := "v8.30.1"
+sec_semgrep_version     := "1.184.0"
+sec_zizmor_version      := "1.32.0"
+sec_go_licenses_version := "v1.6.0"
+
+# Supply-chain hardening (design D10): go commands during gates never
+# mutate go.mod - readonly is the go default, this pins it explicitly
+# for the go-run/go-build tooling below (task 7.5).
+sec_go_flags := "-mod=readonly"
+
+# (internal) verify scanners exist at the pinned versions; prints one
+# install hint per problem, never fails on its own (the gates fail).
+[group('security')]
+_sec-verify-tools:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    problems=0
+    check_go_bin() { # label module want bin
+        local label=$1 mod=$2 want=$3 bin=$4
+        if ! command -v "$bin" >/dev/null 2>&1; then
+            echo "security: $label MISSING - run: just security-setup"; problems=$((problems+1)); return
+        fi
+        local got
+        got=$(go version -m "$(command -v "$bin")" 2>/dev/null | awk -v m="$mod" '$2==m {print $3; exit}')
+        if [ "$got" != "$want" ]; then
+            echo "security: $label is '${got:-unknown}', want $want - run: just security-setup"
+            problems=$((problems+1))
+        fi
+    }
+    check_uv_bin() { # label want bin
+        local label=$1 want=$2 bin=$3
+        if ! command -v "$bin" >/dev/null 2>&1; then
+            echo "security: $label MISSING - run: just security-setup"; problems=$((problems+1)); return
+        fi
+        local got
+        got=$(uv tool list 2>/dev/null | awk -v b="$bin" '$1==b {print $2; exit}' | tr -d '()')
+        if [ "$got" != "$want" ]; then
+            echo "security: $label is '${got:-unknown}', want $want - run: just security-setup"
+            problems=$((problems+1))
+        fi
+    }
+    check_go_bin "govulncheck" "golang.org/x/vuln" "{{ sec_govulncheck_version }}" govulncheck
+    check_go_bin "osv-scanner" "github.com/google/osv-scanner/v2" "{{ sec_osv_scanner_version }}" osv-scanner
+    check_go_bin "gitleaks" "github.com/zricethezav/gitleaks/v8" "{{ sec_gitleaks_version }}" gitleaks
+    check_go_bin "go-licenses" "github.com/google/go-licenses" "{{ sec_go_licenses_version }}" go-licenses
+    check_uv_bin "semgrep" "{{ sec_semgrep_version }}" semgrep
+    check_uv_bin "zizmor" "{{ sec_zizmor_version }}" zizmor
+    [ "$problems" -eq 0 ] && echo "security: scanners present at pinned versions"
+
+# Install every scanner at the pinned versions (D2). CI runs this before
+# `just security`; locally it is one-time setup per worktree machine.
+[group('security')]
+security-setup:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    GOFLAGS={{ sec_go_flags }} go install golang.org/x/vuln/cmd/govulncheck@{{ sec_govulncheck_version }}
+    GOFLAGS={{ sec_go_flags }} go install github.com/google/osv-scanner/v2/cmd/osv-scanner@{{ sec_osv_scanner_version }}
+    GOFLAGS={{ sec_go_flags }} go install github.com/zricethezav/gitleaks/v8@{{ sec_gitleaks_version }}
+    GOFLAGS={{ sec_go_flags }} go install github.com/google/go-licenses@{{ sec_go_licenses_version }}
+    uv tool install --force "semgrep=={{ sec_semgrep_version }}"
+    uv tool install --force "zizmor=={{ sec_zizmor_version }}"
+    just _sec-verify-tools
+
+# Every gate, exit codes collected, one summary line per gate (task 1.1).
+[group('security')]
+security gate="":
+    #!/usr/bin/env bash
+    set -uo pipefail
+    mkdir -p "$TMPDIR"
+
+    gates=(go deps secrets semgrep actions web licenses)
+    if [ -n "{{ gate }}" ]; then
+        if ! printf '%s\n' "${gates[@]}" | grep -qx "{{ gate }}"; then
+            echo "usage: just security [go|deps|secrets|semgrep|actions|web|licenses]" >&2
+            exit 2
+        fi
+        exec just "_sec-{{ gate }}"
+    fi
+
+    just _sec-verify-tools || true
+
+    logdir="$TMPDIR/security-logs"
+    rm -rf "$logdir"; mkdir -p "$logdir"
+    overall=0
+    summary=()
+    for g in "${gates[@]}"; do
+        log="$logdir/$g.log"
+        echo ""
+        echo "security: ══ _sec-$g ══════════════════════════════════════"
+        if just "_sec-$g" 2>&1 | tee "$log"; then
+            summary+=("PASS    _sec-$g")
+        else
+            rc=${PIPESTATUS[0]}
+            summary+=("FAIL($rc) _sec-$g  - last line: $(grep -v '^[[:space:]]*$' "$log" | tail -1 | cut -c1-110)")
+            overall=1
+        fi
+    done
+
+    echo ""
+    echo "security: ══ summary ════════════════════════════════════════"
+    for line in "${summary[@]}"; do echo "  $line"; done
+    if [ "$overall" -eq 0 ]; then
+        echo "security: ALL GATES GREEN"
+    else
+        echo "security: FAILURES - full logs: $logdir/" >&2
+    fi
+    exit "$overall"
+
+# Go dependency CVEs that the code actually REACHES (D3: the Go gate -
+# low noise, high signal). govulncheck exits 3 even for module-level
+# (unreachable) advisories, so the BLOCKING decision is parsed from the
+# JSON stream: a finding is reachable when its call stack terminates in
+# OUR module; everything else is report-only. Root module + sdk/go.
+[group('security')]
+_sec-go:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    command -v govulncheck >/dev/null 2>&1 || { echo "security: govulncheck missing - run: just security-setup (golang.org/x/vuln/cmd/govulncheck@{{ sec_govulncheck_version }})" >&2; exit 2; }
+    mkdir -p "$TMPDIR"
+
+    run_govulncheck() { # workdir main-module
+        local dir=$1 mainmod=$2
+        # sanitize the path into a filename: sdk/go -> sdk_go
+        local slug=${dir//\//_}
+        local json="$TMPDIR/govulncheck-$slug.json" err="$TMPDIR/govulncheck-$slug.err"
+        # FAIL CLOSED: govulncheck exit 0 = clean, 3 = findings found -
+        # anything else (build error, network failure, crash) fails the
+        # gate; stderr is captured and surfaced on failure.
+        local rc=0
+        (cd "$dir" && GOFLAGS={{ sec_go_flags }} govulncheck -json ./... \
+            > "$json" 2> "$err") || rc=$?
+        if [ "$rc" != 0 ] && [ "$rc" != 3 ]; then
+            echo "security: govulncheck failed (exit $rc) in $dir - NOT failing open:" >&2
+            cat "$err" >&2
+            return 1
+        fi
+        # baseline ids from osv-scanner.toml (if present) are
+        # report-only here too: one dated, reasoned baseline file serves
+        # both gates (docs/how-to/security-scanning.md)
+        local baseline=""
+        [ -f osv-scanner.toml ] && baseline=osv-scanner.toml
+        python3 - "$mainmod" "$json" "$baseline" <<'PY'
+    import json, os, re, sys
+    mainmod = sys.argv[1]
+    text = open(sys.argv[2]).read()
+    baseline_path = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else ""
+
+    dec, idx, objs = json.JSONDecoder(), 0, []
+    try:
+        while idx < len(text):
+            while idx < len(text) and text[idx] in " \n\t\r":
+                idx += 1
+            if idx >= len(text):
+                break
+            obj, idx = dec.raw_decode(text, idx)
+            objs.append(obj)
+    except ValueError as e:
+        print("security: govulncheck stream unparseable (%s) - failing closed" % e, file=sys.stderr)
+        sys.exit(1)
+    if not any("config" in o for o in objs):
+        print("security: govulncheck stream has no config message (truncated run?) - failing closed", file=sys.stderr)
+        sys.exit(1)
+
+    ignored = set()
+    if baseline_path and os.path.exists(baseline_path):
+        ignored = set(re.findall(r'^id\s*=\s*"([^"]+)"', open(baseline_path).read(), re.M))
+
+    osvs = {o["osv"]["id"]: o["osv"] for o in objs if "osv" in o}
+    findings = [o["finding"] for o in objs if "finding" in o]
+    reachable, module_level, baselined = [], [], []
+    for f in findings:
+        trace = f.get("trace") or []
+        if trace and trace[-1].get("module") == mainmod:
+            if f["osv"] in ignored:
+                baselined.append(f)
+            else:
+                reachable.append(f)
+        else:
+            module_level.append(f)
+    for f in sorted(set(f["osv"] for f in baselined)):
+        osv = osvs.get(f, {})
+        print("security: REACHABLE but BASELINED %s %s - re-triage before the ignore_until date (%s)" % (f, osv.get("aliases", ["?"]), "docs/how-to/security-scanning.md"))
+    for f in sorted(set(f["osv"] for f in reachable)):
+        osv = osvs.get(f, {})
+        print("security: REACHABLE %s %s - %s" % (f, osv.get("aliases", ["?"]), osv.get("summary", "")[:100]))
+    for f in sorted(set(f["osv"] for f in module_level)):
+        osv = osvs.get(f, {})
+        print("security: report-only %s %s - %s" % (f, osvs.get(f, {}).get("aliases", ["?"]), osv.get("summary", "")[:100]))
+    if reachable:
+        print("security: reachable vulnerabilities BLOCK the gate - bump the dependency or triage with a baseline (docs/how-to/dependencies.md)", file=sys.stderr)
+        sys.exit(1)
+    PY
+    }
+
+    rc=0
+    run_govulncheck . github.com/burgdev/testorama || rc=$?
+    run_govulncheck sdk/go github.com/burgdev/testorama/sdk/go || rc=$?
+    exit "$rc"
+
+# Lockfile CVEs (osv-scanner, D3): go.sum is REPORT-ONLY (govulncheck is
+# the Go authority); web/pnpm-lock.yaml BLOCKS at HIGH+. Baselines live
+# in osv-scanner.toml (repo root, when needed): every [[ignore]] entry
+# needs a non-empty reason and an ignore_until date; expired ignores
+# fail this gate so a baseline can never go stale silently (task 1.6).
+[group('security')]
+_sec-deps:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    command -v osv-scanner >/dev/null 2>&1 || { echo "security: osv-scanner missing - run: just security-setup (github.com/google/osv-scanner/v2@{{ sec_osv_scanner_version }})" >&2; exit 2; }
+    mkdir -p "$TMPDIR"
+    cfg_args=()
+    [ -f osv-scanner.toml ] && cfg_args=(--config osv-scanner.toml)
+
+    # baseline hygiene: reason + unexpired date on every ignore (the
+    # heredoc python carries its own file-exists guard - just recipes
+    # must not nest heredocs)
+    python3 - <<'PY'
+    import datetime, os, re, sys
+    if not os.path.exists("osv-scanner.toml"):
+        sys.exit(0)
+    today = datetime.date.today()
+    text = open("osv-scanner.toml").read()
+    blocks = re.split(r"^\[\[(?:ignore|IgnoredVulns)\]\]", text, flags=re.M)[1:]
+    bad = []
+    for i, b in enumerate(blocks):
+        head = b.split("[[", 1)[0]
+        reason = re.search(r'^reason\s*=\s*"([^"]+)"', head, re.M | re.S)
+        until = re.search(r'^ignore_?[uU]ntil\s*=\s*"?(\d{4}-\d{2}-\d{2})"?', head, re.M)
+        if not reason or not reason.group(1).strip():
+            bad.append("ignore #%d: missing non-empty reason" % (i + 1))
+        if not until:
+            bad.append("ignore #%d: missing ignore_until review date" % (i + 1))
+        elif datetime.date.fromisoformat(until.group(1)) < today:
+            bad.append("ignore #%d: expired %s - re-triage or extend with a reason" % (i + 1, until.group(1)))
+    if bad:
+        print("security: osv-scanner.toml baseline problems:", file=sys.stderr)
+        print("\n".join("  - " + b for b in bad), file=sys.stderr)
+        sys.exit(1)
+    PY
+    baseline_rc=$?
+    if [ "$baseline_rc" -ne 0 ]; then exit "$baseline_rc"; fi
+
+    echo "security: go.sum - REPORT ONLY (govulncheck is the Go authority)"
+    osv-scanner scan source "${cfg_args[@]}" -L go.sum --format table || true
+    (cd sdk/go && osv-scanner scan source "${cfg_args[@]}" -L go.sum --format table || true)
+
+    echo "security: web/pnpm-lock.yaml - BLOCKS at HIGH+"
+    osv-scanner scan source "${cfg_args[@]}" -L web/pnpm-lock.yaml --format table || true
+    # FAIL CLOSED: osv exit 0 = no vulns, 1 = vulns found - anything
+    # else (config error, network failure, crash) fails the gate, and
+    # the JSON must exist and parse (no silent empty results)
+    osv-scanner scan source "${cfg_args[@]}" -L web/pnpm-lock.yaml --format json \
+        2> "$TMPDIR/osv-npm.err" > "$TMPDIR/osv-npm.json"
+    osv_rc=$?
+    if [ "$osv_rc" != 0 ] && [ "$osv_rc" != 1 ]; then
+        echo "security: osv-scanner failed (exit $osv_rc) - NOT failing open:" >&2
+        cat "$TMPDIR/osv-npm.err" >&2
+        exit 1
+    fi
+    python3 - "$TMPDIR/osv-npm.json" <<'PY'
+    import json, sys
+    try:
+        data = json.load(open(sys.argv[1]))
+    except Exception as e:
+        print("security: osv-scanner JSON missing/invalid (%s) - failing closed" % e, file=sys.stderr)
+        sys.exit(1)
+    if not isinstance(data, dict):
+        print("security: osv-scanner JSON is not an object - failing closed", file=sys.stderr)
+        sys.exit(1)
+    blocking = []
+    for r in data.get("results", []):
+        for pkg in r.get("packages", []):
+            p = pkg.get("package", {})
+            if "npm" not in (p.get("ecosystem") or "").lower():
+                continue
+            for v in pkg.get("vulnerabilities", []):
+                sev = ((v.get("database_specific") or {}).get("severity") or "").upper()
+                if sev in ("HIGH", "CRITICAL"):
+                    blocking.append("%s@%s %s %s" % (p.get("name"), p.get("version"), v.get("id"), sev))
+    if blocking:
+        print("security: npm HIGH+ advisories BLOCK the gate:", file=sys.stderr)
+        print("\n".join("  - " + b for b in sorted(set(blocking))), file=sys.stderr)
+        sys.exit(1)
+    print("security: no npm HIGH+ advisories")
+    PY
+
+# Secrets in the full git history (task 1.4). Allowlist entries live in
+# .gitleaks.toml and must name exact fixture paths with a comment.
+[group('security')]
+_sec-secrets:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v gitleaks >/dev/null 2>&1 || { echo "security: gitleaks missing - run: just security-setup (github.com/zricethezav/gitleaks/v8@{{ sec_gitleaks_version }})" >&2; exit 2; }
+    gitleaks detect --source . --no-banner --config .gitleaks.toml
+
+# Semgrep: (1) repo-rule unit tests, (2) the blocking ERROR tier over
+# repo rules + registry packs (D5). Drop --severity to see the WARNING
+# (report-only) tier - e.g. outbound-HTTP sites pending netguard review.
+[group('security')]
+_sec-semgrep:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v semgrep >/dev/null 2>&1 || { echo "security: semgrep missing - run: just security-setup (semgrep=={{ sec_semgrep_version }} via uv)" >&2; exit 2; }
+    mkdir -p "$TMPDIR"
+    # rule unit tests: every repo rule has positive + negative cases
+    semgrep --metrics=off --test --config .semgrep/go.yml .semgrep/go.go
+    semgrep --metrics=off --test --config .semgrep/web.yml .semgrep/web.vue
+    # blocking tier: repo rules + packs, ERROR severity only.
+    # (no p/vue registry pack exists - Vue SFCs are the eslint tier's
+    # job: vue/no-v-html + tor/safe-url-binding in web/eslint.config.js,
+    # plus the web-no-* repo rules above)
+    semgrep scan --metrics=off --error --severity ERROR \
+        --config .semgrep/ \
+        --config p/golang --config p/gosec --config p/owasp-top-ten \
+        --config p/typescript \
+        cmd internal sdk plugins web/src
+
+# GitHub Actions hardening (zizmor, task 2.5/3.5). Fix findings in the
+# workflow being added/changed; existing-workflow findings land on the
+# triage list with a reason. The GATE fails on medium+ (errors and
+# notable findings); the low/informational pedantic tier (comment
+# conventions, concurrency hints) reports only - run
+# `zizmor --pedantic .github/` directly to see it. Deliberate
+# exceptions live in .zizmor.yml / inline ignores with their reasons.
+[group('security')]
+_sec-actions:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v zizmor >/dev/null 2>&1 || { echo "security: zizmor missing - run: just security-setup (zizmor=={{ sec_zizmor_version }} via uv)" >&2; exit 2; }
+    zizmor --pedantic --min-severity medium .github/
+
+# npm advisory second opinion (D3): pnpm audit at HIGH+.
+[group('security')]
+_sec-web:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v pnpm >/dev/null 2>&1 || { echo "security: pnpm missing (corepack enable)" >&2; exit 2; }
+    cd web && pnpm audit --audit-level=high
+
+# License + supply-chain gates (tasks 7.2/7.5): go-licenses over the
+# shipped binaries' closures, pnpm licenses over the web deps, and the
+# no-fork-replace audit. The allowlists live here (in-repo, one home);
+# additions need a reason per docs/how-to/dependencies.md. licenses/ +
+# NOTICE are regenerated by the dependency-review process described
+# there - this gate checks the DEPENDENCY SET, not the prose files.
+[group('security')]
+_sec-licenses:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v go-licenses >/dev/null 2>&1 || { echo "security: go-licenses missing - run: just security-setup (github.com/google/go-licenses@{{ sec_go_licenses_version }})" >&2; exit 2; }
+    mkdir -p "$TMPDIR"
+
+    # go allowlist: AGPL-3.0 = this repo; the rest = permissive only.
+    # modernc.org/mathutil ships a BSD-3-Clause LICENSE that go-licenses
+    # fails to classify (detection gap, verified in the module cache).
+    allowed="MIT,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0,AGPL-3.0,AGPL-3.0-only"
+    GOFLAGS={{ sec_go_flags }} go-licenses check \
+        --allowed_licenses "$allowed" \
+        --ignore modernc.org/mathutil \
+        ./cmd/...
+    (cd sdk/go && GOFLAGS={{ sec_go_flags }} go-licenses check \
+        --allowed_licenses "$allowed" \
+        --ignore github.com/burgdev/testorama/sdk/go \
+        ./...)
+
+    # no fork replace directives without a documented exception (7.5)
+    if grep -nE '^\s*replace\s' go.mod sdk/go/go.mod; then
+        echo "security: go.mod carries a replace directive - forks need a written justification in docs/how-to/dependencies.md and the owner's sign-off (task 7.5)" >&2
+        exit 1
+    fi
+
+    # pnpm license allowlist (web deps). Unknown-but-allowed packages
+    # are listed by NAME with their reason - no blanket Unknown pass.
+    cd web && pnpm licenses list --json 2>/dev/null > "$TMPDIR/pnpm-licenses.json"
+    python3 - "$TMPDIR/pnpm-licenses.json" <<'PY'
+    import json, sys
+    ALLOWED = {
+        "MIT", "MIT-0", "ISC", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause",
+        "BSD", "0BSD", "Unlicense", "CC0-1.0", "BlueOak-1.0.0", "PSF-2.0",
+        "OFL-1.1", "MPL-2.0", "(MPL-2.0 OR Apache-2.0)",
+    }
+    # name-level exceptions for licenses pnpm cannot classify from metadata
+    PKG_EXCEPTIONS = {
+        "khroma": "MIT per its repository LICENSE; pnpm metadata declares none (echarts dep)",
+    }
+    data = json.load(open(sys.argv[1]))
+    bad = []
+    for lic, pkgs in data.items():
+        for p in pkgs:
+            name = p.get("name", "?")
+            if lic not in ALLOWED and PKG_EXCEPTIONS.get(name) is None:
+                bad.append("%s@%s: %s" % (name, p.get("version", "?"), lic or "(none)"))
+    if bad:
+        print("security: pnpm license gate - packages outside the allowlist:", file=sys.stderr)
+        print("\n".join("  - " + b for b in sorted(set(bad))), file=sys.stderr)
+        sys.exit(1)
+    print("security: web dependency licenses within the allowlist")
+    PY

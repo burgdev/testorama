@@ -1,0 +1,25 @@
+# gitleaks configuration (openspec: add-security-gates SG-1, task 1.4).
+#
+# Extends the default ruleset. Allowlist entries must name an EXACT
+# fixture path with a comment - no blanket patterns, no extension-wide
+# excludes. The full history was scanned clean when this landed
+# (502 commits, ~18 MB); anything gitleaks reports from now on is either
+# a real leak (rotate the credential, then decide on history rewriting)
+# or a deliberately-fake fixture that earns an exact-path entry here.
+#
+# Run: just _sec-secrets  (gitleaks detect --source . --no-banner --config .gitleaks.toml)
+
+title = "testorama gitleaks configuration"
+
+[extend]
+useDefault = true
+
+# No allowlist entries yet - the initial full-history scan was clean.
+# Template for future fixtures (exact path + reason, one per entry):
+#
+# [allowlist]
+#   description = "test fixtures with deliberately fake credentials only"
+#   paths = [
+#     # OIDC e2e fixture: fake client secret, loopback IdP, never real
+#     '''^internal/auth/testdata/oidc_fake_secret\.txt$''',
+#   ]

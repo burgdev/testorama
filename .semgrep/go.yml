@@ -1,0 +1,131 @@
+# Testorama repo rules - .semgrep/go.yml (openspec: add-security-gates SG-1, design D5).
+#
+# These cover cases the registry packs (p/golang, p/gosec, p/owasp-top-ten,
+# run by `just security`) don't know about. Every rule ships positive AND
+# negative cases in go.test.yml (`semgrep --test .semgrep/` runs in the gate).
+#
+# Test files are excluded from the blocking rules: test fixtures use
+# self-signed TLS, loopback HTTP and seeded SQL by design, and each of those
+# sites carries an inline //nolint:gosec justification for the golangci tier.
+# Production suppressions are per-site inline `// semgrep: rule-id - reason`
+# markers - never a rule-wide allowlist.
+rules:
+  - id: go-sql-string-concat
+    languages: [go]
+    severity: ERROR
+    message: >-
+      SQL built with fmt.Sprintf/concatenation/strings.Join and passed to
+      Exec/Query - use the sqlc-generated queries or $1 placeholders;
+      raw SQL needs a per-site justification marker (openspec
+      add-security-gates).
+    paths:
+      exclude:
+        - "*_test.go"
+    patterns:
+      # NOTE: metavariable-pattern (filtering on the first-arg expression) does
+      # not fire in semgrep 1.184 - enumerate the unsafe first-argument shapes
+      # directly instead. A pre-built SQL string in a variable is out of scope
+      # here; golangci's gosec tier covers those sites.
+      - pattern-either:
+          # fmt.Sprintf-built SQL
+          - pattern: $DB.Exec(fmt.Sprintf(...), ...)
+          - pattern: $DB.Query(fmt.Sprintf(...), ...)
+          - pattern: $DB.QueryRow(fmt.Sprintf(...), ...)
+          - pattern: $DB.ExecContext($CTX, fmt.Sprintf(...), ...)
+          - pattern: $DB.QueryContext($CTX, fmt.Sprintf(...), ...)
+          - pattern: $DB.QueryRowContext($CTX, fmt.Sprintf(...), ...)
+          # concatenation-built SQL
+          - pattern: $DB.Exec($A + $B, ...)
+          - pattern: $DB.Query($A + $B, ...)
+          - pattern: $DB.QueryRow($A + $B, ...)
+          - pattern: $DB.ExecContext($CTX, $A + $B, ...)
+          - pattern: $DB.QueryContext($CTX, $A + $B, ...)
+          - pattern: $DB.QueryRowContext($CTX, $A + $B, ...)
+          # joined SQL
+          - pattern: $DB.Exec(strings.Join(...), ...)
+          - pattern: $DB.Query(strings.Join(...), ...)
+          - pattern: $DB.QueryRow(strings.Join(...), ...)
+          - pattern: $DB.ExecContext($CTX, strings.Join(...), ...)
+          - pattern: $DB.QueryContext($CTX, strings.Join(...), ...)
+          - pattern: $DB.QueryRowContext($CTX, strings.Join(...), ...)
+
+  - id: go-http-server-read-header-timeout
+    languages: [go]
+    severity: ERROR
+    message: >-
+      http.Server without ReadHeaderTimeout (slowloris exposure) - every
+      server literal sets it (see internal/commands/full/serve.go).
+    paths:
+      exclude:
+        - "*_test.go"
+    patterns:
+      - pattern: http.Server{...}
+      - pattern-not: 'http.Server{..., ReadHeaderTimeout: ..., ...}'
+
+  - id: go-http-cookie-flags
+    languages: [go]
+    severity: ERROR
+    message: >-
+      http.Cookie missing HttpOnly or Secure (design D9: every cookie
+      Testorama sets carries both; Secure may be request-derived -
+      oidcSecure(r)).
+    paths:
+      exclude:
+        - "*_test.go"
+    patterns:
+      # flag when EITHER flag is missing = only a cookie carrying BOTH is
+      # clean (a single pattern-not on the both-present literal)
+      - pattern: http.Cookie{...}
+      - pattern-not: 'http.Cookie{..., HttpOnly: ..., Secure: ..., ...}'
+
+  - id: go-insecure-skip-verify
+    languages: [go]
+    severity: ERROR
+    message: >-
+      InsecureSkipVerify: true disables certificate validation - test
+      fixtures only (with //nolint:gosec), never production.
+    paths:
+      exclude:
+        - "*_test.go"
+    pattern: 'tls.Config{..., InsecureSkipVerify: true, ...}'
+
+  # Report-only tier (WARNING): heuristic, cannot prove the request
+  # bypassed netguard from syntax alone. Outbound requests must go
+  # through internal/netguard (SSRF defense); flagged sites get a
+  # per-site justification marker when they are provably guarded.
+  - id: go-outbound-http-direct
+    languages: [go]
+    severity: WARNING
+    message: >-
+      Direct outbound http.Get/Post/Head/DefaultClient - outbound requests
+      go through internal/netguard (SSRF); verify this call site.
+    paths:
+      exclude:
+        - "*_test.go"
+        - "internal/netguard/**"
+    pattern-either:
+      - pattern: http.Get($URL)
+      - pattern: http.Post($URL, ...)
+      - pattern: http.PostForm($URL, ...)
+      - pattern: http.Head($URL)
+      - pattern: http.DefaultClient.$METHOD(...)
+
+  # Future-proofing for add-ldap-auth (no ldap imports exist today):
+  # filters must be built with ldap.EscapeFilter, never Sprintf/concat.
+  - id: go-ldap-filter-unescaped
+    languages: [go]
+    severity: ERROR
+    message: >-
+      LDAP filter built with fmt.Sprintf/concatenation - escape every
+      interpolated value with ldap.EscapeFilter (add-ldap-auth checklist,
+      design D5).
+    patterns:
+      # (same metavariable-pattern caveat as go-sql-string-concat - the
+      # filter argument position is matched directly; filters pre-built into
+      # a variable are the ldap reviewer's job, this catches the common case)
+      - pattern-either:
+          - pattern: 'ldap.NewSearchRequest($B, $S, $D, $N, $T, $TO, fmt.Sprintf(...), $A, $C)'
+          - pattern: 'ldap.NewSearchRequest($B, $S, $D, $N, $T, $TO, $X + $Y, $A, $C)'
+      # an Sprintf whose interpolated values are EscapeFilter-wrapped is the
+      # sanctioned shape - don't flag it
+      - pattern-not: 'ldap.NewSearchRequest($B, $S, $D, $N, $T, $TO, fmt.Sprintf(..., ldap.EscapeFilter(...), ...), $A, $C)'

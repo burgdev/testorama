@@ -1,6 +1,23 @@
 version: "2"
 linters:
   default: standard
+  # add-security-gates SG-1 (openspec: add-security-gates, design D4):
+  # security-relevant linters on top of the standard set. Suppressions
+  # must be inline `//nolint:<linter> — reason` (nolintlint enforces
+  # explanation + specificity); no path-wide excludes.
+  enable:
+    - gosec # CWE-classified security issues (G101…G602)
+    - bodyclose # response bodies must be closed
+    - noctx # http requests without context
+    - sqlclosecheck # sql.Rows/stmt must be closed
+    - rowserrcheck # sql.Rows.Err must be checked
+    - errorlint # error wrapping/Is-As instead of type asserts
+    - contextcheck # functions should accept/pass through ctx
+    - nolintlint # //nolint directives must carry a reason
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
   exclusions:
     rules:
       - path: cmd/testorama/main.go
