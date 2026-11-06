@@ -235,3 +235,37 @@ describe('nav targets resolve through the REAL router (the hollow-contract hole)
     expect(router.currentRoute.value.name).toBe('not-found')
   })
 })
+
+describe('trailing-slash tolerance (add-report-v3 C7 — the trailing-slash 404 ruling)', () => {
+  // The C7 audit verified LIVE (journey + demo servers, a real browser)
+  // that every user-facing URL renders with a trailing slash — the
+  // server cleans the path before the shell allowlist (routes_ui.go)
+  // and vue-router's default non-strict matching tolerates the slash.
+  // This rail pins the ROUTER half of that contract so it can never
+  // quietly regress: no SPA route may resolve its trailing-slash form
+  // onto the catch-all 404.
+  it('every route resolves its trailing-slash form to the SAME named route, never the catch-all', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/projects')
+    await router.isReady()
+    const sample: Record<string, string> = { project: 'p1' }
+    const resolveName = async (p: string) => {
+      await router.push(p)
+      return String(router.currentRoute.value.name)
+    }
+    for (const r of routes) {
+      // the catch-all has no twin; the root record is a nameless redirect
+      if (!r.name || r.path.includes(':pathMatch')) continue
+      const concrete = r.path
+        .split('/')
+        .map((seg) =>
+          seg.startsWith(':') ? (sample[seg.slice(1).replace(/\(.*\)/, '')] ?? 'x1') : seg,
+        )
+        .join('/')
+      const noSlash = await resolveName(concrete)
+      const withSlash = await resolveName(`${concrete}/`)
+      expect(withSlash, r.path).toBe(noSlash)
+      expect(withSlash, r.path).not.toBe('not-found')
+    }
+  })
+})

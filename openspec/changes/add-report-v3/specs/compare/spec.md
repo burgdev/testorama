@@ -21,7 +21,7 @@ maintainer; base==current refuses.
 
 #### Scenario: the dual modes
 - **WHEN** /projects/:p/testruns/:run/compare?base=X opens
-- **THEN** Diff mode (default) shows the change list + the result diff; Side by side shows two report panes with caseId-linked selection (chain toggle), counterpart empty states, and Base/Current tabs below 1280px; the old /projects/:p/compare?left&right redirects in
+- **THEN** Diff mode (default) shows the change list + the result diff; Side by side shows two report panes with caseId-linked selection (chain toggle), counterpart empty states, and Base/Current tabs below 1280px; the old /projects/:p/compare?left&right redirects in — CROSS-RUN links (?leftRun=A&rightRun=B, A≠B) land as current=leftRun (the viewed run — the link generator's left), base=rightRun, #caseId (one id=={rid} document lookup on the LEFT side; a failed lookup falls back to the direct view), while SAME-RUN pairs (?run= — the matrix tab's parameter siblings, the results-list two-row pick) keep the direct-compare view: base==current is refused server-side, so the run-pairing page cannot host them
 
 ### Requirement: Attachment comparison by kind
 Images: Allure's ImageDiff reused (side-by-side default via wrapper,

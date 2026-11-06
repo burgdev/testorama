@@ -9,6 +9,13 @@
  *     column) and Compare navigates to the side-by-side view — FIFO
  *     beyond two, the pick never opens the report pane, and a testrun
  *     switch clears the picks
+ *
+ * add-report-v3 C7: the legacy-redirect ruling for the front door
+ * (CompareEntryView — the compare spec's "the old ?left&right
+ * redirects in", refined per the C5+C6 critic's F3): cross-run links
+ * redirect INTO the run-pairing page; same-run pairs keep the direct
+ * view (base==current is refused server-side); a failed lookup falls
+ * back to the direct view.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
@@ -223,6 +230,100 @@ describe('TestRunDetailView — two-row compare selection in the results list', 
     expect(w.find('[data-testid="compare-pick"]').text()).toContain('1/2')
     await w.find('[data-testid="compare-clear"]').trigger('click')
     expect(w.find('[data-testid="compare-pick"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+describe('CompareEntryView — the C7 legacy-redirect ruling (/projects/:p/compare?left&right)', () => {
+  /** the CURRENT side's doc for the cross-run redirect: the one
+   * id=={rid} lookup reads testorama.caseId off the v1 document */
+  const entryDoc: ResultDetail = {
+    ...doc,
+    id: 'rB',
+    name: 'test_checkout_total',
+    testorama: { project: 'demo', caseId: 'case-9', metrics: [] },
+  }
+  const leftDoc: ResultDetail = { ...doc, id: 'rA', name: 'test_cart_export_csv' }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    apiMock.mockReset()
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/testruns/l2/results/rB/')) return entryDoc
+      if (u.includes('/testruns/l1/results/rB/')) return entryDoc // same-run pair's right side
+      if (u.includes('/testruns/l1/results/rA/')) return leftDoc // the redirect's one lookup (LEFT side — the review-fix direction)
+      if (u.includes('/testruns/l1/results/rB/')) return entryDoc // same-run pair's right side
+      if (u.includes('/testruns/l1/results/rA/')) return leftDoc
+      if (u.includes('/testruns/l1/results/rGONE/')) {
+        throw Object.assign(new Error('no such result'), { status: 404 })
+      }
+      return { data: [] }
+    })
+  })
+
+  async function mountEntry(path: string, warmRoute?: string) {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    // warm the LAZY route record when the rail navigates onto one: jsdom
+    // + vite-node stall resolving a lazy component from inside a
+    // component's mounted flow (the spec's standing NOTE) — resolving
+    // the record once up front caches it; the redirect itself then
+    // navigates for real
+    if (warmRoute) {
+      await router.push(warmRoute)
+      await router.push('/projects/demo/compare')
+    }
+    await router.push(path)
+    const CompareEntryView = (await import('@/views/CompareEntryView.vue')).default
+    const w = mount(CompareEntryView, { global: { plugins: [router] } })
+    await flushPromises()
+    await flushPromises()
+    return { w, router }
+  }
+
+  it('a cross-run pair redirects into the run-pairing page: current=leftRun (the viewed run), base=rightRun, #caseId', async () => {
+    const { w, router } = await mountEntry(
+      '/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2',
+      '/projects/demo/testruns/l2/compare',
+    )
+    const r = router.currentRoute.value
+    expect(r.name).toBe('testrun-compare')
+    expect(r.params.testrunId).toBe('l1')
+    expect(r.query.base).toBe('l2')
+    expect(r.hash).toBe('#case-9')
+    // the ONE lookup rides the LEFT side's document (the viewed run —
+    // the review-fix direction: left = the run hosting the "vs" link) —
+    // no second fetch, no right-side probe
+    const called = apiMock.mock.calls.map(([u]) => String(u)).join('\n')
+    expect(called).toContain('/testruns/l1/results/rA/')
+    expect(called).not.toContain('/testruns/l2/results/rB/')
+    w.unmount()
+  })
+
+  it('a same-run pair via leftRun/rightRun (A===B) keeps the direct view too', async () => {
+    const { w, router } = await mountEntry('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l1')
+    expect(router.currentRoute.value.name).toBe('compare-results')
+    expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a failed lookup falls back to the direct view — never a dead error', async () => {
+    const { w, router } = await mountEntry('/projects/demo/compare?left=rGONE&right=rB&leftRun=l1&rightRun=l2')
+    expect(router.currentRoute.value.name).toBe('compare-results')
+    expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a same-run pair (?run=) keeps the direct view — base==current cannot host it', async () => {
+    const { w, router } = await mountEntry('/projects/demo/compare?left=rA&right=rB&run=l1')
+    expect(router.currentRoute.value.name).toBe('compare-results')
+    expect(w.find('[data-testid="compare-results"]').exists()).toBe(true)
+    // the direct view serves the pair itself: both sides' docs load
+    // from the ONE run (no redirect, no cross-run probe)
+    const called = apiMock.mock.calls.map(([u]) => String(u)).join(' ')
+    expect(called).toContain('/testruns/l1/results/rA/')
+    expect(called).toContain('/testruns/l1/results/rB/')
+    expect(called).not.toContain('/testruns/l2/')
     w.unmount()
   })
 })

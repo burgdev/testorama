@@ -84,9 +84,48 @@
     Critic verdict: parity-critic-2026-11-06T04-47-00-c5c6.md (F1/F2
     pre-existing detail narrow-width wraps, filed; F3 the legacy
     redirect analyzed + handed to C7; F4 the tree-highlight scope).
-- [ ] 5.C7 Polish + evidence + docs + the trailing-slash 404 fix
+- [x] 5.C7 Polish + evidence + docs + the trailing-slash 404 fix
+  - Delivered (the C7 closing lane): DOCS — docs/how-to/compare-runs.md
+    (the page, both modes, the delta-strip semantics — whole-pairing
+    counts, pairs not rows, filter buttons — the C4 base contract,
+    attachment-by-kind, the redirect ruling) + the zensical.toml nav
+    entry; `just docs build` green. THE REDIRECT (the C5+C6 critic's
+    F3 ruling, spec updated to match): web/src/views/CompareEntryView.vue
+    fronts /projects/:p/compare in routes.ts — cross-run links
+    (?leftRun=A&rightRun=B, A≠B) redirect in as current=A (the viewed
+    run — the generator's left), base=B,
+    #caseId via ONE current-side id=={rid} document lookup (the
+    history-tab vs-links' shape); same-run pairs (?run= — matrix
+    siblings, the two-row pick), ?case= defaults, and a failed lookup
+    keep/fall back to the direct view (base==current is refused
+    server-side — the split documented, compareEntry.spec pins the
+    same-run entries to the old view; +4 rails, 8/8). CompareResultsView
+    header carries the C7 entry audit (no caller passes the embedded
+    props — verified). TRAILING-SLASH 404: verified ABSENT on the
+    current tree (live browser probes on the journey + demo servers —
+    the server path.Clean's the shell paths, vue-router's non-strict
+    matching tolerates the slash; the report mounts' root redirect
+    covers both forms) and PINNED by the primitives.spec router rail
+    (every route's trailing-slash form resolves to the same name,
+    never the catch-all). LIVE EVIDENCE: .parity/c7-smoke/
+    (regenerable) — all three redirect rails browser-verified against
+    a scratch server running THIS lane's dist, zero failed fetches;
+    `just journey` 21/21 on a fresh seed with this lane's dist. BLOCKED out-of-zone (flagged, not dropped):
+    (a) polish F1/F2 — ComposedResultDetail's narrow-width key wraps +
+    tab-clip below ~460px (pre-existing: the standard report shows the
+    identical wraps at its own floor; owner is the report view's
+    detail component); (b) the audit's real deep-link 404s —
+    /storage and /testruns/{run}/attachments/{hash} (the shareable
+    bare-attachment URL) 404 on FULL page load (both slash forms):
+    internal/server/routes_ui.go's isShellPath allowlist owns both —
+    a server lane must land them with Go rails
 
 ## 10. Ship
 
 - [ ] 10.1 Review (sonnet-5.5), fix round, commit, demo rebuild, archive; the user's 6 screenshots pinned under .parity/v3-inputs/
+  - The orchestrator's closing act (C7's lane report is its input):
+    fresh-context review → fix-first round → commit by pathspec →
+    `just check committed-full` → demo rebuild → the .parity/v3-inputs/
+    pinning → archive (this tick lands with the archive; C7 cannot
+    pre-tick it — implementers never commit)
 - [x] 10.2 Custom label hierarchies (mid-flight scope addition): the editor in Report defaults (multi-level 2-5, autocomplete from the label registry, name + optional icon), storage in the project settings KV, the tree serves + renders it with per-level unknown-skip, tests (editor round-trip, autocomplete source, nested skip)

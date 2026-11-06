@@ -42,6 +42,7 @@ nav = [
     { "Collect metric history" = "how-to/metrics.md" },
     { "Build custom dashboards" = "how-to/dashboards.md" },
     { "Read reports in the UI" = "how-to/reports-ui.md" },
+    { "Compare runs and results" = "how-to/compare-runs.md" },
     { "Query the results tree and report URLs" = "how-to/results-tree.md" },
     { "Report styles" = "how-to/report-styles.md" },
     { "Upload results" = "how-to/upload-results.md" },

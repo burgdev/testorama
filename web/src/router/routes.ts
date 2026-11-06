@@ -152,10 +152,20 @@ export const routes: RouteRecordRaw[] = [
     // view carries its own header + theme toggle)
     meta: { bare: true },
   },
+  // THE DIRECT COMPARE (openspec add-result-compare; add-report-v3 C7
+  // front door): the front component is CompareEntryView — the legacy
+  // redirect ruling (the compare spec's "the old ?left&right redirects
+  // in", refined per the C5+C6 critic's F3): cross-run links
+  // (?left&right&leftRun=A&rightRun=B, A≠B) redirect INTO the run-
+  // pairing page (current=B, base=A, #caseId); same-run pairs
+  // (?run= — matrix siblings, the two-row pick) and every other entry
+  // keep CompareResultsView (base==current is refused server-side, so
+  // the direct view stays the home of same-run diffing). Old bookmarks
+  // keep working on every path.
   {
     path: '/projects/:project/compare',
     name: 'compare-results',
-    component: () => import('@/views/CompareResultsView.vue'),
+    component: () => import('@/views/CompareEntryView.vue'),
   },
   {
     path: '/projects/:project/defects',

@@ -10,6 +10,17 @@
  * report style namespace (the reserved /report/compare/ earning its
  * name for the future — the dev parity page stays as-is at its full
  * compare-awesome-testorama name).
+ *
+ * C7 ENTRY AUDIT (add-report-v3): the route's front component is now
+ * CompareEntryView — cross-run links (?leftRun≠?rightRun) redirect
+ * into the run-pairing page there, so THIS view receives: the
+ * same-run entries (?run= — the matrix tab's parameter siblings, the
+ * results-list two-row pick), the ?case= default pairs, one-sided /
+ * empty guidance states, and the redirect's fallback path (a lookup
+ * that failed — the pair still loads here through the same
+ * leftRun/rightRun query). The optional embedded props
+ * (leftTestrunId/rightTestrunId) are untouched and pass no caller
+ * today (verified) — they stay for embedders that know both runs.
  */
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
