@@ -32,4 +32,7 @@ export const CASE_FIELDS: CaseFieldDef[] = [
   { value: 'full_name', label: 'full case name' },
   { value: 'stable_key', label: 'stable key' },
   { value: 'id', label: 'case id' },
+  { value: 'owner', label: 'case owner (user id)' },
+  { value: 'member', label: 'case carries a member (user id)' },
+  { value: 'comment', label: 'comment body mentions (substring)' },
 ]
