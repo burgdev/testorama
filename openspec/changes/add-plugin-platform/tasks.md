@@ -26,3 +26,19 @@
 - [ ] 8. Compat gate: protocol test matrix vs previous-minor
        fixture responses
 - [ ] 9. Review (sonnet-5-5), fix round, commit, archive
+
+Review round 1 additions:
+- [ ] 10. Per-method timeouts: format.convert large budget + progress
+       notification (deadline reset) + cancel notification; the hang
+       breaker never trips on a slow healthy convert
+- [ ] 11. Plugin-down path: distinct 503 "format plugin X
+       unavailable" (never generic 422, never fallthrough, never
+       silent skip) + tests
+- [ ] 12. Adversarial scratch-output tests: symlinks, oversize,
+       file-count caps, path traversal, result JSON schema rejection
+- [ ] 13. Detection rules: priority → plugin-id tie-break; confidence
+       wins, confidence ties ERROR; importFormats.list deprecation
+       adapter (one cycle)
+- [ ] 14. Handshake: api-field highest-common-version + host range in
+       InitializeParams; wire-tolerant/manifest-strict split with
+       min-protocol gates; manifest scopes → registry-checked
