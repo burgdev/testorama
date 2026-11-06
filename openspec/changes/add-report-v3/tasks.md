@@ -26,7 +26,7 @@
 
 ## 5-9. The compare phases (unchanged; B3: C1 is the SOLE package.json owner while running — orchestrator confirms the zone; B4: the C3 route sits under /api/v1, SPA route new, old link redirects)
 
-- [ ] 5.C1 Attachment compare (owns package.json: jsdiff)
+- [x] 5.C1 Attachment compare (owns package.json: jsdiff)
 - [ ] 5.C2 Direct-compare restyle (after C1)
 - [ ] 5.C3 The pairing API (per specs/compare)
 - [ ] 5.C4 The page + Diff mode (needs C2+C3+L4)

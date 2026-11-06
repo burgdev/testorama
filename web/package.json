@@ -17,6 +17,7 @@
     "@allurereport/web-components": "3.22.1",
     "@fontsource/ibm-plex-sans": "^5.2.8",
     "@fontsource/jetbrains-mono": "^5.2.8",
+    "diff": "^9.0.0",
     "echarts": "^6.0.0",
     "grid-layout-plus": "^1.1.1",
     "lucide-vue-next": "^0.552.0",
