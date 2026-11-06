@@ -35,6 +35,21 @@ errors.
 - **WHEN** the config sets provider = "matomo"
 - **THEN** boot fails listing the native set and pointing at the plugin system
 
+### Requirement: The provider seam mirrors the plugin protocol
+The provider seam SHALL match the plugin-platform protocol methods
+1:1 (openspec add-plugin-platform: plugins speak public JSON-RPC,
+never internal signals): `analytics.describe` (script tag, CSP
+origins, config schema fragment for one resolved configuration; an
+error is a boot-refusal) and `analytics.forwardEvent` (one server-side
+event). Every type crossing the seam SHALL be plain JSON-shaped data,
+and the provider package SHALL NOT import server/config internals —
+so the compiled-in adapters lift into protocol-speaking processes
+with zero reshaping.
+
+#### Scenario: The seam is liftable
+- **WHEN** the add-plugin-platform lane moves a provider behind stdio JSON-RPC
+- **THEN** the describe/forwardEvent method shapes and payload types are unchanged — only the transport moves
+
 ### Requirement: Auto-pageview disabled, route names only (data-content ban)
 Provider script tags injected into the SPA shell SHALL disable
 auto-pageview tracking: Umami's tag SHALL carry

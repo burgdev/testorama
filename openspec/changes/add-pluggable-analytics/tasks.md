@@ -40,11 +40,16 @@ delivered states (openspec law 7).
 ## 4. The provider plugin (Umami + Plausible, compiled in)
 
 - [x] 4.1 internal/plugins/analytics: the Registry (Register/Lookup/
-      Names) + the two native adapters registered via init()
-- [x] 4.2 Umami: `data-auto-pageview="false"` tag, `/api/send`
-      server-side forward (UA carried — umami rejects blank UAs)
-- [x] 4.3 Plausible: manual-variant-only validation (auto-tracking
-      scripts refused at boot, analytics stays OFF loudly),
+      Names) + the Provider seam whose methods MATCH the plugin
+      protocol 1:1 (analytics.describe / analytics.forwardEvent —
+      the add-plugin-platform ruling: plugins speak public JSON-RPC,
+      never internal signals; every crossing type is plain JSON-shaped
+      data, no imports from server/config internals)
+- [x] 4.2 Umami: `data-auto-pageview="false"` tag via Describe,
+      `/api/send` server-side forward via ForwardEvent (UA carried —
+      umami rejects blank UAs)
+- [x] 4.3 Plausible: manual-variant-only describe refusal (auto-
+      tracking scripts refused at boot, analytics stays OFF loudly),
       `/api/event` forward
 - [x] 4.4 lib/analytics.ts (the shim, ~15-line native dispatch over
       window.umami/window.plausible + pageViewRoute + the four
