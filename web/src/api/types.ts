@@ -461,7 +461,7 @@ export interface MetricHistoryPoint {
 export interface TriageSuggestion {
   id: string
   projectId: string
-  kind: 'fingerprint' | 'scope'
+  kind: 'fingerprint' | 'scope' | 'verify'
   fingerprint?: string
   defectId?: string
   caseId: string
@@ -476,6 +476,25 @@ export interface TriageSuggestion {
   lastSeenAt: number
   resolvedAt?: number
   resolvedBy?: string
+  /** the fixed_at a verify row surfaced (kind 'verify' only) */
+  anchorAt?: number
+}
+
+/** one resolution-policy layer: absent fields inherit the next plane */
+export interface ResolutionPolicy {
+  mode?: 'manual' | 'occurrence' | 'quietWindow'
+  n?: number | null
+  withinDays?: number | null
+}
+
+/** GET defects/resolution-policy — the effective policy + provenance */
+export interface EffectiveResolution {
+  policy: { mode: string; n?: number | null; withinDays?: number | null }
+  source: 'override' | 'project' | 'global' | 'default'
+  fields: Record<'mode' | 'n' | 'withinDays', string>
+  override?: ResolutionPolicy
+  exempt?: boolean
+  layers?: Partial<Record<'global' | 'project', ResolutionPolicy>>
 }
 
 export interface Defect {
@@ -495,6 +514,10 @@ export interface Defect {
   lastOccurrenceAt?: number
   caseCount?: number
   scopeCount?: number
+  /** per-defect resolution-policy override (nil = inherit the planes) */
+  resolutionOverride?: ResolutionPolicy
+  /** a human reopened: automation never auto-verifies this lifetime */
+  verifyExempt?: boolean
 }
 
 /** GET defects/{id} detail members (provenance + affected-cases facts) */

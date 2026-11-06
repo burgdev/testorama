@@ -33,6 +33,7 @@ import { radioKeyNav } from '@/components/settings/rovingRadio'
 // section components (re-mounted by section + scope target)
 import ReportDefaultsForm from '@/components/settings/ReportDefaultsForm.vue'
 import MetricsSettingsForm from '@/components/settings/MetricsSettingsForm.vue'
+import ResolutionPolicyForm from '@/components/settings/ResolutionPolicyForm.vue'
 import LabelKindRegistry from '@/components/settings/LabelKindRegistry.vue'
 import FilterGroupsEditor from '@/components/settings/FilterGroupsEditor.vue'
 import RequirementsSourcesSection from '@/components/settings/RequirementsSourcesSection.vue'
@@ -72,6 +73,7 @@ interface SectionDef {
  *  navigation sorted by plane forced a plane hunt before every task) */
 const TOPICS: SectionDef[] = [
   { key: 'general', label: 'General' },
+  { key: 'defects', label: 'Defects' },
   { key: 'labels', label: 'Labels and properties' },
   { key: 'filters', label: 'Filters' },
   { key: 'requirements', label: 'Requirements' },
@@ -433,6 +435,28 @@ function onEmptyNavigate(query: Record<string, string>) {
               plane-label="Project"
             />
           </template>
+        </template>
+
+        <!-- ── Defects ─────────────────────────────────────── -->
+        <template v-else-if="section === 'defects'">
+          <ResolutionPolicyForm
+            v-if="scopeKind === 'global'"
+            key="rp-global"
+            scope="global"
+          />
+          <ResolutionPolicyForm
+            v-else-if="scopeKind === 'project'"
+            :key="`rp-${projectId}`"
+            scope="project"
+            :project="projectId"
+          />
+          <ScopeEmptyState
+            v-else
+            title="No space-level defect policies yet"
+            body="Defect verification resolves global to project to the defect itself; the space plane joins with the space-inheritance API."
+            :action="{ label: 'Open a project', query: { scope: 'project', section: 'defects' } }"
+            @navigate="onEmptyNavigate"
+          />
         </template>
 
         <!-- ── Labels and properties ─────────────────────────── -->

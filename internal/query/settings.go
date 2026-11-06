@@ -170,6 +170,42 @@ func validateSettingValue(key string, raw json.RawMessage) *ingest.APIError {
 		if !ok || n != float64(int(n)) || n < 0 || n > 3650 {
 			return badReq("bad-settings-value", "%s must be a whole number of days (0-3650; 0 disables the stale facet)", StaleKey)
 		}
+	case ResolutionPolicyKey:
+		// The project's defect-resolution policy (add-resolution-
+		// policies): a PARTIAL {mode?, n?, withinDays?} object — absent
+		// fields inherit the global plane, then the built-in default.
+		// Shape only here (mirrors internal/triage's ParseResolutionPolicy
+		// bounds; the semantics live in the triage package — the two
+		// packages cannot import each other, so the shape is stated twice,
+		// each side referencing the other in comments).
+		obj, ok := v.(map[string]any)
+		if !ok {
+			return badReq("bad-settings-value", "%s must be an object with mode | n | withinDays (partial fields inherit global, then default)", ResolutionPolicyKey)
+		}
+		if len(obj) > 3 {
+			return badReq("bad-settings-value", "%s accepts only mode | n | withinDays", ResolutionPolicyKey)
+		}
+		for k, fv := range obj {
+			switch k {
+			case "mode":
+				m, _ := fv.(string)
+				if m != "manual" && m != "occurrence" && m != "quietWindow" {
+					return badReq("bad-settings-value", "%s.mode must be manual | occurrence | quietWindow, got %q", ResolutionPolicyKey, m)
+				}
+			case "n":
+				n, ok := fv.(float64)
+				if !ok || n != float64(int(n)) || n < 1 || n > 50 {
+					return badReq("bad-settings-value", "%s.n must be a whole number 1-50 (consecutive green runs)", ResolutionPolicyKey)
+				}
+			case "withinDays":
+				n, ok := fv.(float64)
+				if !ok || n != float64(int(n)) || n < 0 || n > 3650 {
+					return badReq("bad-settings-value", "%s.withinDays must be a whole number of days (0-3650; 0 = unbounded)", ResolutionPolicyKey)
+				}
+			default:
+				return badReq("bad-settings-value", "%s accepts only mode | n | withinDays (unknown field %q)", ResolutionPolicyKey, k)
+			}
+		}
 	}
 	return nil
 }
@@ -710,6 +746,12 @@ var groupingTabKeys = func() map[string]string {
 // list owns tab membership + order (the same split every builtin has:
 // code registry vs the ordered setting).
 const CustomGroupingKey = "custom_groupings"
+
+// ResolutionPolicyKey is the project-settings KV key carrying the
+// project-plane defect-resolution policy (add-resolution-policies); the
+// value shape mirrors internal/triage.ParseResolutionPolicy (partial
+// {mode?, n?, withinDays?}; absent fields inherit global, then default).
+const ResolutionPolicyKey = "resolution_policy"
 
 // customGroupingIDRe: the id shape embedded in grouping_options tokens
 // (and matched by the tree's group_by resolver).

@@ -69,6 +69,13 @@ Both cap at 32. Changing them reshuffles fingerprints: existing defects
 keep their stored shape; new failures match under the new shape
 (over-split is the safe direction — merge by hand).
 
+The same file's `verify_window_days` knob (env
+`TESTORAMA_TRIAGE_VERIFY_DAYS`) is the legacy verify window: a
+deployment that **configured** it maps to the global `quietWindow`
+[resolution policy](/how-to/resolution-policies) once at boot; an
+admin-set policy always wins. Unconfigured deployments answer the new
+default (`occurrence`, N=3).
+
 ## Match confidence: full vs message-only
 
 | Tier | Meaning | What happens |

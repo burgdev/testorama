@@ -21,7 +21,17 @@ type Settings struct {
 	Fingerprint FingerprintConfig
 	// VerifyWindow is how long a scope-only fixed defect must see no
 	// scope-matching failure before auto-verified (default 7 d, spec 12).
+	// With the layered resolution policies (add-resolution-policies) it
+	// is the quietWindow mode's window D; the occurrence default no
+	// longer uses it.
 	VerifyWindow time.Duration
+	// VerifyWindowExplicit marks that triage.yaml or the environment
+	// CONFIGURED the verify window (any value, default included). The
+	// boot mapping (SeedGlobalResolutionFromConfig) turns an explicitly
+	// configured window into the global quietWindow policy so the
+	// deployment's behavior survives the policy change; unconfigured
+	// deployments answer the new default (occurrence, N=3).
+	VerifyWindowExplicit bool
 	// AutoMuteKnown auto-creates defect-driven mutes for explicitly linked
 	// cases when a defect becomes known (default true; scope-matched cases
 	// are NEVER auto-muted — silent suppression is not acceptable).
@@ -113,6 +123,7 @@ func (s *Settings) applyFile(f triageYAML) error {
 	}
 	if f.VerifyWindowDays != nil && *f.VerifyWindowDays > 0 {
 		s.VerifyWindow = time.Duration(*f.VerifyWindowDays * float64(24*time.Hour))
+		s.VerifyWindowExplicit = true
 	}
 	if f.AutoMute != nil {
 		s.AutoMuteKnown = *f.AutoMute
@@ -161,6 +172,7 @@ func (s *Settings) applyEnv() error {
 	}
 	if v > 0 {
 		s.VerifyWindow = time.Duration(v) * 24 * time.Hour
+		s.VerifyWindowExplicit = true
 	}
 	b, err := envBool("TESTORAMA_TRIAGE_AUTO_MUTE")
 	if err != nil {

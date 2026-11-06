@@ -103,6 +103,10 @@ type Defect struct {
 	Tracker          string            `json:"-"` // projection fields (add-tracker-integrations)
 	CaseCount        int64             `json:"caseCount,omitempty"`
 	ScopeCount       int64             `json:"scopeCount,omitempty"`
+	// Resolution policy (add-resolution-policies): the per-defect
+	// override (nil = inherit the planes) and the human-reopen pin.
+	ResolutionOverride *ResolutionPolicy `json:"resolutionOverride,omitempty"`
+	VerifyExempt       bool              `json:"verifyExempt,omitempty"`
 }
 
 // Suggestion is one triage-queue entry.
@@ -129,6 +133,10 @@ type Suggestion struct {
 	LastSeenAt  int64          `json:"lastSeenAt"`
 	ResolvedAt  *int64         `json:"resolvedAt,omitempty"`
 	ResolvedBy  string         `json:"resolvedBy,omitempty"`
+	// AnchorAt pins a kind 'verify' row to the fixed_at it surfaced
+	// (add-resolution-policies): a dismissed row never re-mints on the
+	// same anchor; a re-fix (new anchor) may surface again. 0 elsewhere.
+	AnchorAt int64 `json:"anchorAt,omitempty"`
 }
 
 // Mute is one suppression row.
@@ -275,8 +283,14 @@ const defectTie = `(l.id IN (SELECT o.testrun_id FROM defect_occurrences o WHERE
 					 WHERE r.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = defects.id)))`
 
 // suggestionTie is the triage-queue read surfaces' run linkage: the
-// triggering result's run.
-const suggestionTie = `l.id IN (SELECT vr.testrun_id FROM test_results vr WHERE vr.id = triage_suggestions.result_id)`
+// triggering result's run — except kind 'verify' rows (no result; they
+// surface a fixed defect's withinDays defection), which tie through
+// their defect's occurrences/links instead (the defect tie's shape).
+const suggestionTie = `(l.id IN (SELECT vr.testrun_id FROM test_results vr WHERE vr.id = triage_suggestions.result_id)
+	 OR (triage_suggestions.kind = 'verify' AND l.id IN (
+		SELECT o.testrun_id FROM defect_occurrences o WHERE o.defect_id = triage_suggestions.defect_id
+		UNION SELECT r.testrun_id FROM test_results r
+			WHERE r.case_id IN (SELECT dl.case_id FROM defect_links dl WHERE dl.defect_id = triage_suggestions.defect_id))))`
 
 // hiddenSuggestionTie is the UNCONDITIONAL hidden-entity gate on the
 // triage queue (openspec add-deletion-hiding): a suggestion whose
@@ -331,10 +345,10 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 	if offset < 0 {
 		offset = 0
 	}
-	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), case_id, result_id,
+	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), COALESCE(case_id,''), COALESCE(result_id,''),
 		category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
 		COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
-		resolved_at, COALESCE(resolved_by,'')
+		resolved_at, COALESCE(resolved_by,''), COALESCE(anchor_at,0)
 		FROM triage_suggestions WHERE ` + w + `
 		ORDER BY last_seen_at DESC, id LIMIT ? OFFSET ?`
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(q), append(args, limit, offset)...)
@@ -347,12 +361,14 @@ func (s *Service) ListSuggestions(ctx context.Context, project, state, kind, cat
 		var sg Suggestion
 		var resolved sql.NullInt64
 		var rawSignature string
+		var anchor int64
 		if err := rows.Scan(&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID,
 			&sg.ResultID, &sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
-			&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy); err != nil {
+			&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy, &anchor); err != nil {
 			return nil, 0, fmt.Errorf("scan suggestion: %w", err)
 		}
 		sg.Signature = signatureOf(rawSignature)
+		sg.AnchorAt = anchor
 		if resolved.Valid {
 			v := resolved.Int64
 			sg.ResolvedAt = &v
@@ -369,10 +385,10 @@ func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Sugge
 	var sg Suggestion
 	var resolved sql.NullInt64
 	var rawSignature string
-	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), case_id, result_id,
+	q := `SELECT id, project_id, kind, COALESCE(fingerprint,''), COALESCE(defect_id,''), COALESCE(case_id,''), COALESCE(result_id,''),
 		category, state, sample_status, sample_message, sample_trace, COALESCE(confidence,''),
 		COALESCE(signature,''), occurrences, first_seen_at, last_seen_at,
-		resolved_at, COALESCE(resolved_by,'')
+		resolved_at, COALESCE(resolved_by,''), COALESCE(anchor_at,0)
 		FROM triage_suggestions WHERE project_id = ? AND id = ? AND ` + hiddenSuggestionTie
 	args := []any{project, id}
 	if frag, vargs, aerr := s.visFragment(ctx, project, suggestionTie); aerr != nil {
@@ -381,10 +397,11 @@ func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Sugge
 		q += " AND " + frag
 		args = append(args, vargs...)
 	}
+	var anchor int64
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...).Scan(
 		&sg.ID, &sg.ProjectID, &sg.Kind, &sg.Fingerprint, &sg.DefectID, &sg.CaseID, &sg.ResultID,
 		&sg.Category, &sg.State, &sg.SampleStatus, &sg.SampleMessage, &sg.SampleTrace,
-		&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy)
+		&sg.Confidence, &rawSignature, &sg.Occurrences, &sg.FirstSeenAt, &sg.LastSeenAt, &resolved, &sg.ResolvedBy, &anchor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, notFound("suggestion", id)
 	}
@@ -392,6 +409,7 @@ func (s *Service) GetSuggestion(ctx context.Context, project, id string) (*Sugge
 		return nil, fmt.Errorf("get suggestion: %w", err)
 	}
 	sg.Signature = signatureOf(rawSignature)
+	sg.AnchorAt = anchor
 	if resolved.Valid {
 		v := resolved.Int64
 		sg.ResolvedAt = &v
@@ -432,7 +450,29 @@ func (s *Service) ConfirmSuggestion(ctx context.Context, actor, project, id, cat
 	now := nowMillis()
 
 	out := &ConfirmOutcome{SuggestionID: id}
-	if sg.Kind == "scope" {
+	if sg.Kind == "verify" {
+		// The withinDays bound passed without N consecutive evidence
+		// runs (add-resolution-policies): the defect stays fixed and the
+		// human decides. Confirm = an explicit manual verify (the
+		// machine's judgment ended at the bound); dismiss = keep waiting
+		// (the row never re-mints on this anchor). The transition runs
+		// INSIDE this transaction — the public Transition would begin a
+		// second tx on the serialized write pool and self-deadlock.
+		if note == "" {
+			note = "verified by human decision: the withinDays bound passed without N consecutive green runs"
+		}
+		d, terr := s.defectTx(ctx, tx, project, sg.DefectID)
+		if terr != nil {
+			return nil, terr
+		}
+		if !transitionAllowed(d.State, StateVerified) {
+			return nil, conflict("defect %s is %s — verify needs a defect in an open or fixed state", d.ID, d.State)
+		}
+		if terr := s.transitionTx(ctx, tx, seq, d, StateVerified, actor, note, false); terr != nil {
+			return nil, terr
+		}
+		out.DefectID, out.Defect = sg.DefectID, d
+	} else if sg.Kind == "scope" {
 		// Human confirms the scope suggestion: link case → defect.
 		if err := s.linkCaseTx(ctx, tx, seq, project, sg.DefectID, sg.CaseID, actor); err != nil {
 			return nil, err

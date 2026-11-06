@@ -18,6 +18,7 @@ import type {
   Defect,
   DefectLink,
   DefectOccurrence,
+  EffectiveResolution,
   HistoryItem,
   ListEnvelope,
   Mute,
@@ -254,7 +255,12 @@ async function bulkTransition(to: string) {
 // defect's results in that run, green = the run's remaining results
 // (run counters fetched per shown run — bounded at 5).
 
-const detail = ref<{ defect: Defect; links: DefectLink[]; occurrences: DefectOccurrence[] } | null>(null)
+const detail = ref<{
+  defect: Defect
+  links: DefectLink[]
+  occurrences: DefectOccurrence[]
+  resolutionPolicy?: EffectiveResolution
+} | null>(null)
 const detailLoading = ref(false)
 let dseq = 0
 
@@ -280,7 +286,12 @@ watch(
     detail.value = null
     try {
       const res = await api<{
-        data: { defect: Defect; links: DefectLink[]; occurrences: DefectOccurrence[] }
+        data: {
+          defect: Defect
+          links: DefectLink[]
+          occurrences: DefectOccurrence[]
+          resolutionPolicy?: EffectiveResolution
+        }
       }>(`/api/v1/projects/${project.value}/defects/${id}`)
       if (mySeq !== dseq) return
       detail.value = res.data
@@ -345,6 +356,92 @@ const provenance = computed(() => {
   return { first, last }
 })
 
+// --- resolution policy (add-resolution-policies): badge + override ------
+
+const SOURCE_WORD: Record<string, string> = {
+  override: 'this defect',
+  project: 'the project policy',
+  global: 'the global policy',
+  default: 'the built-in default',
+}
+
+/** the effective policy in one glance (the provenance badge) */
+const resolutionSummary = computed(() => {
+  const eff = detail.value?.resolutionPolicy
+  if (!eff) return null
+  const p = eff.policy
+  const bits: string[] = [p.mode]
+  if (p.mode === 'occurrence') bits.push(`N=${p.n ?? 3}`)
+  const days = p.withinDays ?? 0
+  if (p.mode === 'quietWindow') bits.push(`${days || 'config'} day quiet window`)
+  else bits.push(days ? `bounded by ${days}d` : 'unbounded')
+  return { text: bits.join(' · '), source: SOURCE_WORD[eff.source] ?? eff.source, eff }
+})
+
+/** the per-defect override editor (partial; empty = inherit) */
+const ovMode = ref<'' | 'manual' | 'occurrence' | 'quietWindow'>('')
+const ovN = ref<number | null>(null)
+const ovDays = ref<number | null>(null)
+const ovSaving = ref(false)
+
+watch(detail, (d) => {
+  const ov = d?.defect.resolutionOverride
+  ovMode.value = (ov?.mode as typeof ovMode.value) ?? ''
+  ovN.value = ov?.n ?? null
+  ovDays.value = ov?.withinDays ?? null
+})
+
+const ovDirty = computed(() => {
+  const ov = detail.value?.defect.resolutionOverride
+  return (
+    JSON.stringify({ m: ovMode.value, n: ovN.value, d: ovDays.value }) !==
+    JSON.stringify({ m: ov?.mode ?? '', n: ov?.n ?? null, d: ov?.withinDays ?? null })
+  )
+})
+
+async function saveOverride() {
+  const d = detail.value?.defect
+  if (!d) return
+  ovSaving.value = true
+  try {
+    const body: Record<string, unknown> = {}
+    if (ovMode.value) body.mode = ovMode.value
+    if (ovN.value !== null) body.n = ovN.value
+    if (ovDays.value !== null) body.withinDays = ovDays.value
+    await api(`/api/v1/projects/${project.value}/defects/${d.id}/resolution-policy`, {
+      method: 'PUT',
+      body,
+    })
+    toast.success('Verification policy set for this defect')
+    const res = await api<{ data: { defect: Defect; resolutionPolicy?: EffectiveResolution } }>(
+      `/api/v1/projects/${project.value}/defects/${d.id}`,
+    )
+    detail.value = { defect: res.data.defect, links: detail.value?.links ?? [], occurrences: detail.value?.occurrences ?? [], resolutionPolicy: res.data.resolutionPolicy }
+  } catch (err) {
+    toast.error(`Policy not saved: ${(err as Error).message}`)
+  } finally {
+    ovSaving.value = false
+  }
+}
+
+async function clearOverride() {
+  const d = detail.value?.defect
+  if (!d) return
+  ovSaving.value = true
+  try {
+    await api(`/api/v1/projects/${project.value}/defects/${d.id}/resolution-policy`, { method: 'DELETE' })
+    toast.success('This defect inherits the project policy again')
+    const res = await api<{ data: { defect: Defect; resolutionPolicy?: EffectiveResolution } }>(
+      `/api/v1/projects/${project.value}/defects/${d.id}`,
+    )
+    detail.value = { defect: res.data.defect, links: detail.value?.links ?? [], occurrences: detail.value?.occurrences ?? [], resolutionPolicy: res.data.resolutionPolicy }
+  } catch (err) {
+    toast.error(`Policy not cleared: ${(err as Error).message}`)
+  } finally {
+    ovSaving.value = false
+  }
+}
+
 // --- queue (master-detail, unchanged pattern) --------------------------------------
 
 const queue = ref<TriageSuggestion[]>([])
@@ -383,6 +480,13 @@ watch(
   { immediate: true },
 )
 
+/** open a defect from the queue's verify row in the Defects lane */
+function openDefect(id: string) {
+  if (!id) return
+  selectedDefectId.value = id
+  tab.value = 'defects'
+}
+
 async function confirmSuggestion(s: TriageSuggestion) {
   acting.value = s.id
   const prev = queue.value
@@ -392,7 +496,11 @@ async function confirmSuggestion(s: TriageSuggestion) {
       method: 'POST',
       body: {},
     })
-    toast.success(`Confirmed: defect created & linked (${s.sampleMessage ? s.sampleMessage.slice(0, 40) : s.id.slice(0, 10)}…)`)
+    if (s.kind === 'verify') {
+      toast.success('Defect verified: the human decision is recorded')
+    } else {
+      toast.success(`Confirmed: defect created & linked (${s.sampleMessage ? s.sampleMessage.slice(0, 40) : s.id.slice(0, 10)}…)`)
+    }
     void load() // defects registry grew
   } catch (err) {
     queue.value = prev // rollback
@@ -804,6 +912,93 @@ const sortedMutes = computed(() => mutes.value)
               </div>
             </dl>
 
+            <!-- verification: the effective policy badge + per-defect override -->
+            <section
+              v-if="resolutionSummary"
+              class="dres"
+              aria-label="Verification policy"
+            >
+              <h3>
+                Verification
+                <span
+                  class="res-badge"
+                  data-testid="resolution-badge"
+                  :title="`the effective policy comes from ${resolutionSummary.source}`"
+                >{{ resolutionSummary.text }}</span>
+                <span class="res-from">via {{ resolutionSummary.source }}</span>
+              </h3>
+              <p
+                v-if="resolutionSummary.eff.exempt"
+                class="res-exempt"
+                data-testid="resolution-exempt"
+              >
+                A human reopened this defect: automation never auto-verifies
+                it (manual verify or void ends the exemption).
+              </p>
+
+              <!-- the per-defect override: partial fields, empty inherits -->
+              <div class="res-override">
+                <span class="res-ov-label">This defect</span>
+                <NSelect
+                  :value="ovMode || null"
+                  :options="[
+                    { label: 'Inherit', value: '' },
+                    { label: 'Occurrence', value: 'occurrence' },
+                    { label: 'Manual', value: 'manual' },
+                    { label: 'Quiet window', value: 'quietWindow' },
+                  ]"
+                  size="small"
+                  style="width: 150px"
+                  aria-label="Verification mode for this defect"
+                  data-testid="resolution-override-mode"
+                  @update:value="(v: string | null) => (ovMode = (v ?? '') as typeof ovMode)"
+                />
+                <label
+                  v-if="ovMode !== 'quietWindow' && ovMode !== 'manual'"
+                  class="res-field"
+                >
+                  N
+                  <input
+                    v-model.number="ovN"
+                    class="res-input tor-nums"
+                    type="number"
+                    min="1"
+                    max="50"
+                    aria-label="Consecutive green runs for this defect"
+                  >
+                </label>
+                <label class="res-field">
+                  days
+                  <input
+                    v-model.number="ovDays"
+                    class="res-input tor-nums"
+                    type="number"
+                    min="0"
+                    max="3650"
+                    :aria-label="ovMode === 'quietWindow' ? 'Quiet window days for this defect' : 'Bound in days for this defect (0 = unbounded)'"
+                  >
+                </label>
+                <button
+                  class="btn"
+                  type="button"
+                  :disabled="ovSaving || !ovDirty"
+                  data-testid="resolution-override-save"
+                  @click="saveOverride"
+                >
+                  Save
+                </button>
+                <button
+                  v-if="detail.defect.resolutionOverride"
+                  class="btn ghost"
+                  type="button"
+                  :disabled="ovSaving"
+                  @click="clearOverride"
+                >
+                  Clear
+                </button>
+              </div>
+            </section>
+
             <!-- per-testrun health: red = this defect's results, green = the rest -->
             <section
               class="druns"
@@ -957,11 +1152,15 @@ const sortedMutes = computed(() => mutes.value)
                   class="btn primary"
                   type="button"
                   :disabled="acting === selectedSuggestion.id"
-                  :title="`Confirm: create the known defect, link the case, attach, policy-mute (${selectedSuggestion.category})`"
+                  :title="
+                    selectedSuggestion.kind === 'verify'
+                      ? 'Verify the defect: the withinDays bound passed without N consecutive green runs'
+                      : `Confirm: create the known defect, link the case, attach, policy-mute (${selectedSuggestion.category})`
+                  "
                   data-testid="triage-confirm"
                   @click="confirmSuggestion(selectedSuggestion)"
                 >
-                  Confirm
+                  {{ selectedSuggestion.kind === 'verify' ? 'Verify' : 'Confirm' }}
                 </button>
                 <button
                   class="btn"
@@ -979,7 +1178,10 @@ const sortedMutes = computed(() => mutes.value)
               {{ selectedSuggestion.sampleMessage || '(no sample message)' }}
             </p>
 
-            <dl class="dfacts">
+            <dl
+              v-if="selectedSuggestion.kind !== 'verify'"
+              class="dfacts"
+            >
               <div>
                 <dt>Fingerprint</dt>
                 <dd class="tor-mono">
@@ -1005,6 +1207,30 @@ const sortedMutes = computed(() => mutes.value)
                     :to="{ name: 'case-detail', params: { project: project, caseId: selectedSuggestion.caseId } }"
                   >{{ selectedSuggestion.caseId.slice(0, 14) }}</router-link>
                 </dd>
+              </div>
+            </dl>
+
+            <!-- verify rows: the defect, not a case, is the subject -->
+            <dl
+              v-if="selectedSuggestion.kind === 'verify'"
+              class="dfacts"
+            >
+              <div>
+                <dt>Defect</dt>
+                <dd>
+                  <button
+                    class="dlink"
+                    type="button"
+                    title="open the defect in the Defects lane"
+                    @click="openDefect(selectedSuggestion.defectId || '')"
+                  >
+                    {{ selectedSuggestion.defectId }}
+                  </button>
+                </dd>
+              </div>
+              <div>
+                <dt>Decision</dt>
+                <dd>Verify now, or dismiss to keep waiting (never re-surfaces on this fix)</dd>
               </div>
             </dl>
 
@@ -1468,6 +1694,105 @@ const sortedMutes = computed(() => mutes.value)
   border-top: 1px solid var(--color-border-subtle);
   padding-top: var(--tor-space-3);
   margin-top: var(--tor-space-2);
+}
+
+/* verification: the effective-policy badge + override row */
+.dres {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--tor-space-3);
+  margin-top: var(--tor-space-2);
+}
+.dres h3 {
+  margin: 0 0 var(--tor-space-2);
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.res-badge {
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-family: var(--tor-font-mono);
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.res-from {
+  font-size: 11px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-text-muted);
+}
+.res-exempt {
+  margin: 0 0 var(--tor-space-2);
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+}
+.res-override {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  flex-wrap: wrap;
+  font-size: var(--tor-text-sm);
+}
+.res-ov-label {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.res-input {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.res-input:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.res-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.res-input {
+  width: 64px;
+}
+.res-override .btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.res-override .btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.res-override .btn.ghost {
+  background: none;
 }
 .druns h3,
 .dcases h3,

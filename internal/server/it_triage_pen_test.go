@@ -224,6 +224,10 @@ func TestTriageScenarioDefectFixedLiftsMutesAndReevaluates(t *testing.T) {
 // run afterwards flips it (positive half in the same test).
 func TestTriageLinkedCaseRedAfterFixBlocksAutoVerify(t *testing.T) {
 	e := newTriageEnv(t, nil, nil)
+	// occurrence, N=1: one all-green run verifies; the red run blocks.
+	if code, b := e.put(t, "/api/v1/admin/triage/resolution-policy", map[string]any{"n": 1}); code != 200 {
+		t.Fatalf("policy: %d %v", code, b)
+	}
 
 	if code, ub := e.upload(t, failedResult("n1000000-0000-0000-0000-000000000001",
 		"hist-redblock", "Redblock.case settles", msgDeclined, traceDeclined(6))); code != 200 {

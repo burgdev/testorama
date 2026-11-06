@@ -190,6 +190,15 @@ func buildSpecs() []routeSpec {
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "bulk")),
 		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "{id}")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "transition")),
+		// resolution policies (add-resolution-policies): the effective
+		// read rides the defects plane (readers see the provenance);
+		// the per-defect override is a triager write. The GLOBAL policy
+		// lives on the admin settings surface (triage/resolution-policy).
+		spSegs(http.MethodGet, Scope{"defects", "read"}, KindProject, proj("defects", "resolution-policy")),
+		spSegs(http.MethodPut, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "resolution-policy")),
+		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "resolution-policy")),
+		sp(http.MethodGet, Scope{"settings", "read"}, KindGlobal, "api", "v1", "admin", "triage", "resolution-policy"),
+		sp(http.MethodPut, Scope{"settings", "write"}, KindGlobal, "api", "v1", "admin", "triage", "resolution-policy"),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "links")),
 		spSegs(http.MethodDelete, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "links", "{case}")),
 		spSegs(http.MethodPost, Scope{"defects", "write"}, KindProject, proj("defects", "{id}", "scopes")),

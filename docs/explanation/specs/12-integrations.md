@@ -71,11 +71,25 @@ and its own test fixtures.
 Webhook-first (tracker webhook → adapter → **host API** `POST …/defects/{id}` with a
 `defects:write` plugin token — a plugin→host call, not an event; endpoint registered per
 project where the tracker supports it), **poll-open-only** fallback via the adapter's
-manifest `schedules` (07; default every 5 m); closed defect gets one final read then stops. State mapping → defect state machine → `testcase.status_changed` effects: `known` → affected
-cases flagged/muted per policy; `fixed` → unmute. **`fixed → verified` (normative):** with
-explicit case links — every linked case has a green run after `fixed_at` → auto-verified;
-scope-only defects (no explicit links) — no scope-matching failure for `verify_window`
-(default 7 d) → auto-verified; manual verify/void always allowed. (Testorama-only transition.)
+manifest `schedules` (07; default every 5 m); closed defect gets one final read then stops. State mapping → defect state machine →
+`testcase.status_changed` effects: `known` → affected
+cases flagged/muted per policy; `fixed` → unmute. **`fixed → verified`
+(normative, POLICY-LAYERED — openspec add-resolution-policies):** the
+resolution policy resolves at global > space (future) > project >
+per-defect override (absent fields inherit; the effective answer states
+its source, and the verify transition's triage row carries the policy
+snapshot). Modes: `manual` (never auto-verify); `occurrence` (the
+default: N consecutive non-occurrences after `fixed_at` verify — linked
+defects: N runs whose latest attempt of every linked case is green;
+scope defects: N scope-matching runs with no fingerprint/override match;
+optionally bounded by `withinDays`, whose passing without N surfaces the
+defect in the triage queue for a human decision, never silently flips;
+an occurrence resets the streak and a HUMAN re-open exempts the defect
+from auto-verify for its lifetime); `quietWindow` (the legacy rule,
+kept for compatibility — every linked case green after `fixed_at` /
+no scope-matching failure for the window; `verify_window_days` in
+triage.yaml maps here at boot). Manual verify/void always allowed.
+(Testorama-only transition.)
 
 ## Prefill-link tier (no plugin, no token — core)
 

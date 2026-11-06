@@ -92,6 +92,15 @@ func apiRoutes() []apiRoute {
 			Tags: query, BodyRef: "HideBody", RespRef: "HideOutcome"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/testcases/{case}", Summary: "Delete a case = hide with purge intent (202; the row hard-deletes on the GC pass once its results died first)",
 			Tags: query, RespRef: "HideOutcome", Status: 202},
+		// Retention pin rung (openspec add-storage-analytics-retention):
+		// pin exempts a run from the TTL sweep and the quota tiers — never
+		// its visibility (a hidden pinned run stays hidden; pin ≠ un-hide)
+		// and never a tombstone. Scope: testruns:write (the close lane),
+		// audited; pinned bytes keep counting toward quota.
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/pin", Summary: "Pin a testRun: exempt from the retention sweep + quota tiers (pinned bytes still count toward quota; pin NEVER un-hides or resurrects — a tombstoned run stays gone)",
+			Tags: ingest, BodyRef: "PinBody", RespRef: "PinOutcome"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/testruns/{testRun}/unpin", Summary: "Unpin a testRun (the retention ladder resumes at the next sweep)",
+			Tags: ingest, BodyRef: "PinBody", RespRef: "PinOutcome"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/uploads", Summary: "Batch upload: auto-resolve the testRun by ref, auto-finish unless ?live=1",
 			Tags: ingest, Binary: true, RespRef: "BatchResult",
 			Query: []apiParam{{"live", "1 = keep the testRun live for streaming agents"}, {"title", "testRun title when the testRun is auto-created"}},
@@ -168,7 +177,7 @@ func apiRoutes() []apiRoute {
 		// Run-pairing compare (openspec add-report-v3, specs/compare): the
 		// C3 API. This is the versioned query-plane surface — unrelated to
 		// the report viewer mount's own 'compare' data-file segment.
-		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/compare", Summary: "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; page.total counts PAIRS under the current view (never raw rows), delta counts cover the whole pairing, and links.next pins a default-resolved base via ?base= so a mid-walk landing run cannot drift the pairing",
+		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/compare", Summary: "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; page.total counts PAIRS under the current view (never raw rows), delta counts cover the whole pairing, and links.next pins a default-resolved base via ?base= so a mid-walk landing run cannot drift the pairing; a base purged by retention answers 404 code run-purged (the pinned state: purged — never reads as never-existed)",
 			Tags: query, RespRef: "CompareResult",
 			Query: []apiParam{{"base", "base testRun id (default: the previous finished run under the run's history policy — branch|baseline|all, same policy as the report trend)"},
 				{"cursor", "keyset cursor from links.next"},
@@ -230,7 +239,7 @@ func apiRoutes() []apiRoute {
 			Query: []apiParam{{"state", "open (default) | confirmed | dismissed | all"}, {"kind", "fingerprint | scope"}, {"category", "product | test | env | known"}, {"limit", "page size"}, {"offset", "page offset"}}},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/bulk", Summary: "Bulk confirm/dismiss suggestions",
 			Tags: triage, BodyRef: "QueueBulk", RespRef: "BulkCounts"},
-		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/confirm", Summary: "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect",
+		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/confirm", Summary: "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs)",
 			Tags: triage, BodyRef: "QueueConfirm", RespRef: "ConfirmOutcome"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/triage/queue/{id}/dismiss", Summary: "Dismiss a suggestion (no action)", Tags: triage, BodyRef: "QueueDismiss", NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/defects", Summary: "Defect list/queue views by state, category, title substring, or case",
@@ -239,9 +248,14 @@ func apiRoutes() []apiRoute {
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects", Summary: "Create a defect manually (state new; optional case links and scopes)",
 			Tags: triage, BodyRef: "DefectCreate", RespRef: "DefectView", Status: 201},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/bulk", Summary: "Bulk transition or re-categorize defects", Tags: triage, BodyRef: "DefectBulk", RespRef: "BulkCounts"},
-		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}", Summary: "Defect detail with links, scopes, occurrences and mutes", Tags: triage, RespRef: "DefectDetail"},
-		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/transition", Summary: "State machine transition (new→known→fixed→verified +invalid; manual verify/void always allowed; fixed lifts defect-driven mutes)",
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/resolution-policy", Summary: "The project's effective resolution policy with per-field provenance (global > space (future) > project > per-defect override; ?defect= resolves one defect's chain)",
+			Tags: triage, RespRef: "EffectiveResolution"},
+		{Method: "GET", Path: "/api/v1/projects/{project}/defects/{id}", Summary: "Defect detail with links, scopes, occurrences, mutes, and the effective resolution policy", Tags: triage, RespRef: "DefectDetail"},
+		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/transition", Summary: "State machine transition (new→known→fixed→verified +invalid; manual verify/void always allowed; fixed lifts defect-driven mutes; a HUMAN fixed/verified→known reopen pins the auto-verify exemption)",
 			Tags: triage, BodyRef: "Transition", RespRef: "DefectView"},
+		{Method: "PUT", Path: "/api/v1/projects/{project}/defects/{id}/resolution-policy", Summary: "Set this defect's resolution-policy override (partial fields; the rest of the chain still applies)",
+			Tags: triage, BodyRef: "ResolutionPolicyBody", RespRef: "DefectView"},
+		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/resolution-policy", Summary: "Clear the defect's override (the project/global chain resumes)", Tags: triage, BodyRef: "ResolutionClear", RespRef: "DefectView"},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/links", Summary: "Link cases (N:M)", Tags: triage, BodyRef: "LinkBody", RespRef: "DefectView"},
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/defects/{id}/links/{case}", Summary: "Unlink a case", Tags: triage, NoBody: true, Status: 204},
 		{Method: "POST", Path: "/api/v1/projects/{project}/defects/{id}/scopes", Summary: "Add a scope (label | rsql over testRun props | project; scopes only ever suggest links)",
@@ -418,6 +432,15 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/settings", Summary: "List runtime settings (secret-typed values are write-only: never rendered)", Tags: admin, RespRef: "SettingList"},
 		{Method: "PUT", Path: "/api/v1/settings", Summary: "Upsert a runtime setting (locked env vars win; secret-typed values are stored write-only)", Tags: admin, BodyRef: "SettingSet", RespRef: "SettingView"},
 		{Method: "DELETE", Path: "/api/v1/settings/{name}", Summary: "Delete a runtime setting", Tags: admin, NoBody: true, Status: 204},
+		{Method: "GET", Path: "/api/v1/admin/triage/resolution-policy", Summary: "The global-plane resolution policy (stored row + the built-in default; the validated editor for settings name triage.resolution)", Tags: admin, RespRef: "GlobalResolution"},
+		{Method: "PUT", Path: "/api/v1/admin/triage/resolution-policy", Summary: "Validate and upsert the global-plane resolution policy (the effective answer for every project without a tighter layer)", Tags: admin, BodyRef: "ResolutionPolicyBody", RespRef: "ResolutionPolicy"},
+		// Storage usage analytics (openspec add-storage-analytics-retention
+		// A7/A8): the admin-plane read — every figure comes from the blobs
+		// ledger, the usage_snapshots series or a DB probe (zero
+		// storage-backend calls); reads carry usage:read and are audited.
+		{Method: "GET", Path: "/api/v1/admin/usage", Summary: "Storage usage analytics: blob bytes (dedupe-aware — per-project figures are NOT additive; the org total is the UNION of distinct hashes), pinned bytes, DB bytes (org = measured whole-DB, project = labeled row-proportional estimate), row/attachment counts, quota state incl. unreachable, the effective retention ladder + rules, next-sweep estimate, and the daily snapshot trend",
+			Tags: admin, RespRef: "UsageView",
+			Query: []apiParam{{"scope", "org (default) | project"}, {"project", "project id (scope=project)"}, {"days", "trend length in days (default 14, max 366)"}}},
 		{Method: "GET", Path: "/api/v1/admin/audit", Summary: "Query the audit log (key admin, config reloads, settings changes)", Tags: admin, RespRef: "AuditList",
 			Query: []apiParam{{"limit", "page size (default 100, max 1000)"}, {"offset", "page offset"}}},
 		{Method: "GET", Path: "/api/v1/admin/config/export", Summary: "Export the effective config as testorama.yaml (secrets never exported; ?effective=1 marks DB overrides)", Tags: admin,
@@ -990,6 +1013,14 @@ func buildSchemas() map[string]any {
 			"after":          obj("hidden state after the action", map[string]any{"hidden": boo(""), "hiddenBy": str(""), "hiddenAt": num("unix ms"), "hiddenReason": str(""), "purge": boo("")}),
 			"countersBefore": counts(), "countersAfter": counts(),
 		}),
+		"PinBody": obj("Pin/unpin body (optional)", map[string]any{
+			"reason": str("why (audited; max 2000 chars)"),
+		}),
+		"PinOutcome": obj("Pin/unpin result", map[string]any{
+			"id":        str("testrun id"),
+			"projectId": str("owning project"),
+			"pinned":    boo("pin state after the action; visibility is never part of it"),
+		}),
 		"Counts": counts(),
 		"ReportStatus": obj("Report routing/status (spec 06)", map[string]any{
 			"mode":                    str("link | embedded | artifact"),
@@ -1100,9 +1131,9 @@ func buildSchemas() map[string]any {
 			}),
 			"labels": arr(obj("", map[string]any{"name": str("label kind"), "value": str("")})),
 		}),
-		"HistoryList": obj("Paged case history (attempts newest first)", map[string]any{
+		"HistoryList": obj("Paged case history (attempts newest first); page.state=\"purged\" marks an empty history whose every attempt was removed by retention (add-storage-analytics-retention: the pinned run-purged state — never a silent zero)", map[string]any{
 			"data": arr(map[string]any{"allOf": []any{ref("ResultItem"), ref("HistoryItem")}}),
-			"page": ref("PageInfo"), "links": ref("Links"),
+			"page": obj("", map[string]any{"state": str("purged — present only when every attempt was retention-purged; absent = the ordinary listing")}), "links": ref("Links"),
 		}),
 		"TreeNode": obj("One tree child: a group (aggregated counters, children via ?node=<path>) or a result leaf", map[string]any{
 			"type":       str("group | result"),
@@ -1569,6 +1600,59 @@ func buildSchemas() map[string]any {
 			}),
 		})}),
 
+		// storage usage analytics (openspec add-storage-analytics-retention)
+		"UsageView": obj("Storage usage analytics (A7/A8) — org or project scope; every figure from the blobs ledger, usage_snapshots or a DB probe (zero storage-backend calls)", map[string]any{
+			"data": obj("", map[string]any{
+				"scope":               str("org | project"),
+				"org_id":              map[string]any{"type": []any{"string", "null"}, "description": "null until add-orgs-tenancy backfills"},
+				"generated_at":        num("epoch ms"),
+				"blob_bytes":          num("dedupe-aware SUM over DISTINCT hashes the scope's live refs point at"),
+				"blob_bytes_additive": boo("false — the label law: per-project figures are NOT additive; the org total is the UNION of distinct hashes"),
+				"pinned_blob_bytes":   num("bytes held by pinned runs (still counted toward quota)"),
+				"db_bytes":            num("org scope: measured whole-DB bytes; project scope: row-proportional estimate"),
+				"db_bytes_method":     str("page_count*page_size | pg_total_relation_size | estimate — always labeled"),
+				"result_rows":         num("test_results rows"),
+				"attachment_count":    num("live attachment refs"),
+				"quota": obj("quota state (bytes 0 = off)", map[string]any{
+					"bytes":             num("ceiling; 0 = off"),
+					"used":              num("used bytes"),
+					"pct":               map[string]any{"type": []any{"number", "null"}, "description": "used / bytes; null when no explicit ceiling applies"},
+					"soft_pct":          num("soft-alarm fraction (0.8)"),
+					"over_soft":         boo("≥ soft_pct"),
+					"quota_unreachable": boo("true when the last quota run was over quota with only pinned/kept data remaining"),
+				}),
+				"retention": obj("effective ladder (always ≤ the org default: overrides shorten only)", map[string]any{
+					"AttachmentsLargeDays": num("blobs over LargeSizeBytes"), "AttachmentsDays": num("all attachment blobs"),
+					"RawPassedDays": num("raw of passed/skipped results"), "RawFailedDays": num("raw of failed/broken/unknown results"),
+					"ResultGraceDays": num("result rows live their raw TTL + grace"), "TestRunDays": num("testRun metadata rows"),
+					"LargeSizeBytes": num("large-blob threshold"),
+					"override":       boo("true when this project's ladder differs from the org default"),
+					"rules":          num("count of retention rules applying to the scope"),
+				}),
+				"projects": arr(obj("one project's card (org scope only); db bytes here are estimates, blob figures are per-project NON-additive", map[string]any{
+					"id":                str("project id"),
+					"blob_bytes":        num("distinct-hash sum of the project's live attachment blobs"),
+					"pinned_blob_bytes": num("pinned-run bytes"),
+					"db_bytes":          num("row-proportional estimate"),
+					"db_bytes_estimate": boo("always true at project level (A7 label law)"),
+					"db_bytes_method":   str("estimate method label"),
+					"result_rows":       num("test_results rows"), "attachment_count": num("live attachment refs"),
+					"quota":     map[string]any{"type": []any{"object", "null"}, "description": "null when no per-project ceiling applies"},
+					"retention": obj("", map[string]any{"override": boo(""), "rules": num("")}),
+					"trend":     arr(ref("UsageTrendPoint")),
+				})),
+				"trend": arr(ref("UsageTrendPoint")),
+				"next_sweep": obj("the labeled next-sweep ESTIMATE (drift possible: interval env knobs, CLI-only deployments)", map[string]any{
+					"estimate": boo("always true"), "at": str("RFC3339"), "interval": str("the sweep cadence"), "anchor": str("the gc window anchor"),
+					"last_run_at": num("epoch ms; 0 = never on this DB"), "last_outcome": str("last recorded gc outcome"),
+				}),
+			}),
+		}),
+		"UsageTrendPoint": obj("One day of the usage time series (sparse — days without a written bucket do not appear)", map[string]any{
+			"day": str("YYYY-MM-DD"), "blob_bytes": num(""), "db_bytes": num(""), "result_rows": num(""),
+			"attachment_count": num(""), "pinned_blob_bytes": num(""),
+		}),
+
 		// triage surface (spec 12)
 		"Suggestion": obj("One triage-queue entry", map[string]any{
 			"id": str(""), "projectId": str(""), "kind": str("fingerprint | scope"),
@@ -1643,13 +1727,14 @@ func buildSchemas() map[string]any {
 		"DefectList": obj("Paged defects", map[string]any{
 			"data": arr(ref("DefectView")), "page": ref("PageInfo"),
 		}),
-		"DefectDetail": obj("Defect + links + scopes + occurrences + mutes", map[string]any{
+		"DefectDetail": obj("Defect + links + scopes + occurrences + mutes + the effective resolution policy", map[string]any{
 			"data": obj("", map[string]any{
-				"defect":      ref("DefectView"),
-				"links":       arr(obj("case link", map[string]any{"caseId": str(""), "fullName": str(""), "createdAt": num("")})),
-				"scopes":      arr(obj("scope rule", map[string]any{"id": str(""), "type": str("label | rsql | project"), "value": str("")})),
-				"occurrences": arr(obj("attached result", map[string]any{"resultId": str(""), "caseId": str(""), "testrunId": str(""), "status": str(""), "createdAt": num("")})),
-				"mutes":       arr(ref("Mute")),
+				"defect":           ref("DefectView"),
+				"links":            arr(obj("case link", map[string]any{"caseId": str(""), "fullName": str(""), "createdAt": num("")})),
+				"scopes":           arr(obj("scope rule", map[string]any{"id": str(""), "type": str("label | rsql | project"), "value": str("")})),
+				"occurrences":      arr(obj("attached result", map[string]any{"resultId": str(""), "caseId": str(""), "testrunId": str(""), "status": str(""), "createdAt": num("")})),
+				"mutes":            arr(ref("Mute")),
+				"resolutionPolicy": ref("EffectiveResolution"),
 			}),
 		}),
 		"DefectCreate": obj("Create-defect body", map[string]any{
@@ -1664,6 +1749,25 @@ func buildSchemas() map[string]any {
 		"Transition": obj("Transition body", map[string]any{
 			"to": str("new | known | fixed | verified | invalid"), "note": str("triage-log note"),
 		}, "to"),
+		"ResolutionPolicy": obj("One resolution-policy statement (stored layers are partial: absent fields inherit the next plane down)", map[string]any{
+			"mode": str("manual | occurrence | quietWindow"), "n": num("consecutive green runs (occurrence; default 3)"),
+			"withinDays": num("bound in days (0 = unbounded; quietWindow reads it as the quiet window)"),
+		}),
+		"ResolutionPolicyBody": obj("Resolution-policy write (partial fields allowed; unknown keys refuse)", map[string]any{
+			"mode": str("manual | occurrence | quietWindow"), "n": num("1-50"), "withinDays": num("0-3650"), "note": str("triage-log note (defect override writes)"),
+		}),
+		"ResolutionClear": obj("Clear-override body", map[string]any{"note": str("triage-log note")}),
+		"EffectiveResolution": obj("The resolved policy with provenance", map[string]any{
+			"policy":   ref("ResolutionPolicy"),
+			"source":   str("override | project | global | default — the highest plane that contributed any field"),
+			"fields":   obj("per-field sources", map[string]any{"mode": str(""), "n": str(""), "withinDays": str("")}),
+			"override": ref("ResolutionPolicy"), "exempt": num("1 = a human reopened: automation never auto-verifies this lifetime"),
+			"layers": obj("the stored planes' raw partial policies", map[string]any{"global": ref("ResolutionPolicy"), "project": ref("ResolutionPolicy")}),
+		}),
+		"GlobalResolution": obj("The global plane's stored policy", map[string]any{
+			"set":    num("1 = a row is stored; 0 = absent (the built-in default answers)"),
+			"policy": ref("ResolutionPolicy"), "default": ref("ResolutionPolicy"),
+		}),
 		"LinkBody":  obj("Case-link body", map[string]any{"caseIds": arr(str(""))}, "caseIds"),
 		"ScopeBody": obj("Scope body", map[string]any{"type": str("label | rsql | project"), "value": str("name[=value] | RSQL over testRun props | project id")}, "type", "value"),
 		"Mute": obj("One mute", map[string]any{

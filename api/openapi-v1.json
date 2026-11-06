@@ -1363,7 +1363,7 @@
         "type": "object"
       },
       "DefectDetail": {
-        "description": "Defect + links + scopes + occurrences + mutes",
+        "description": "Defect + links + scopes + occurrences + mutes + the effective resolution policy",
         "properties": {
           "data": {
             "description": "",
@@ -1428,6 +1428,9 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              "resolutionPolicy": {
+                "$ref": "#/components/schemas/EffectiveResolution"
               },
               "scopes": {
                 "items": {
@@ -1571,6 +1574,57 @@
             "description": "epoch ms; absent = not verified",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "EffectiveResolution": {
+        "description": "The resolved policy with provenance",
+        "properties": {
+          "exempt": {
+            "description": "1 = a human reopened: automation never auto-verifies this lifetime",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fields": {
+            "description": "per-field sources",
+            "properties": {
+              "mode": {
+                "description": "",
+                "type": "string"
+              },
+              "n": {
+                "description": "",
+                "type": "string"
+              },
+              "withinDays": {
+                "description": "",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "layers": {
+            "description": "the stored planes' raw partial policies",
+            "properties": {
+              "global": {
+                "$ref": "#/components/schemas/ResolutionPolicy"
+              },
+              "project": {
+                "$ref": "#/components/schemas/ResolutionPolicy"
+              }
+            },
+            "type": "object"
+          },
+          "override": {
+            "$ref": "#/components/schemas/ResolutionPolicy"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ResolutionPolicy"
+          },
+          "source": {
+            "description": "override | project | global | default — the highest plane that contributed any field",
+            "type": "string"
           }
         },
         "type": "object"
@@ -1944,6 +1998,23 @@
           },
           "rule": {
             "$ref": "#/components/schemas/GateRule"
+          }
+        },
+        "type": "object"
+      },
+      "GlobalResolution": {
+        "description": "The global plane's stored policy",
+        "properties": {
+          "default": {
+            "$ref": "#/components/schemas/ResolutionPolicy"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ResolutionPolicy"
+          },
+          "set": {
+            "description": "1 = a row is stored; 0 = absent (the built-in default answers)",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -2356,7 +2427,7 @@
         "type": "object"
       },
       "HistoryList": {
-        "description": "Paged case history (attempts newest first)",
+        "description": "Paged case history (attempts newest first); page.state=\"purged\" marks an empty history whose every attempt was removed by retention (add-storage-analytics-retention: the pinned run-purged state — never a silent zero)",
         "properties": {
           "data": {
             "items": {
@@ -2375,7 +2446,14 @@
             "$ref": "#/components/schemas/Links"
           },
           "page": {
-            "$ref": "#/components/schemas/PageInfo"
+            "description": "",
+            "properties": {
+              "state": {
+                "description": "purged — present only when every attempt was retention-purged; absent = the ordinary listing",
+                "type": "string"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -3583,6 +3661,34 @@
               }
             },
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "PinBody": {
+        "description": "Pin/unpin body (optional)",
+        "properties": {
+          "reason": {
+            "description": "why (audited; max 2000 chars)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PinOutcome": {
+        "description": "Pin/unpin result",
+        "properties": {
+          "id": {
+            "description": "testrun id",
+            "type": "string"
+          },
+          "pinned": {
+            "description": "pin state after the action; visibility is never part of it",
+            "type": "boolean"
+          },
+          "projectId": {
+            "description": "owning project",
+            "type": "string"
           }
         },
         "type": "object"
@@ -4868,6 +4974,60 @@
           "updatedBy": {
             "description": "",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResolutionClear": {
+        "description": "Clear-override body",
+        "properties": {
+          "note": {
+            "description": "triage-log note",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResolutionPolicy": {
+        "description": "One resolution-policy statement (stored layers are partial: absent fields inherit the next plane down)",
+        "properties": {
+          "mode": {
+            "description": "manual | occurrence | quietWindow",
+            "type": "string"
+          },
+          "n": {
+            "description": "consecutive green runs (occurrence; default 3)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "withinDays": {
+            "description": "bound in days (0 = unbounded; quietWindow reads it as the quiet window)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ResolutionPolicyBody": {
+        "description": "Resolution-policy write (partial fields allowed; unknown keys refuse)",
+        "properties": {
+          "mode": {
+            "description": "manual | occurrence | quietWindow",
+            "type": "string"
+          },
+          "n": {
+            "description": "1-50",
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "description": "triage-log note (defect override writes)",
+            "type": "string"
+          },
+          "withinDays": {
+            "description": "0-3650",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -7617,6 +7777,299 @@
         },
         "type": "object"
       },
+      "UsageTrendPoint": {
+        "description": "One day of the usage time series (sparse — days without a written bucket do not appear)",
+        "properties": {
+          "attachment_count": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "blob_bytes": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "day": {
+            "description": "YYYY-MM-DD",
+            "type": "string"
+          },
+          "db_bytes": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pinned_blob_bytes": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          },
+          "result_rows": {
+            "description": "",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "UsageView": {
+        "description": "Storage usage analytics (A7/A8) — org or project scope; every figure from the blobs ledger, usage_snapshots or a DB probe (zero storage-backend calls)",
+        "properties": {
+          "data": {
+            "description": "",
+            "properties": {
+              "attachment_count": {
+                "description": "live attachment refs",
+                "format": "int64",
+                "type": "integer"
+              },
+              "blob_bytes": {
+                "description": "dedupe-aware SUM over DISTINCT hashes the scope's live refs point at",
+                "format": "int64",
+                "type": "integer"
+              },
+              "blob_bytes_additive": {
+                "description": "false — the label law: per-project figures are NOT additive; the org total is the UNION of distinct hashes",
+                "type": "boolean"
+              },
+              "db_bytes": {
+                "description": "org scope: measured whole-DB bytes; project scope: row-proportional estimate",
+                "format": "int64",
+                "type": "integer"
+              },
+              "db_bytes_method": {
+                "description": "page_count*page_size | pg_total_relation_size | estimate — always labeled",
+                "type": "string"
+              },
+              "generated_at": {
+                "description": "epoch ms",
+                "format": "int64",
+                "type": "integer"
+              },
+              "next_sweep": {
+                "description": "the labeled next-sweep ESTIMATE (drift possible: interval env knobs, CLI-only deployments)",
+                "properties": {
+                  "anchor": {
+                    "description": "the gc window anchor",
+                    "type": "string"
+                  },
+                  "at": {
+                    "description": "RFC3339",
+                    "type": "string"
+                  },
+                  "estimate": {
+                    "description": "always true",
+                    "type": "boolean"
+                  },
+                  "interval": {
+                    "description": "the sweep cadence",
+                    "type": "string"
+                  },
+                  "last_outcome": {
+                    "description": "last recorded gc outcome",
+                    "type": "string"
+                  },
+                  "last_run_at": {
+                    "description": "epoch ms; 0 = never on this DB",
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "org_id": {
+                "description": "null until add-orgs-tenancy backfills",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pinned_blob_bytes": {
+                "description": "bytes held by pinned runs (still counted toward quota)",
+                "format": "int64",
+                "type": "integer"
+              },
+              "projects": {
+                "items": {
+                  "description": "one project's card (org scope only); db bytes here are estimates, blob figures are per-project NON-additive",
+                  "properties": {
+                    "attachment_count": {
+                      "description": "live attachment refs",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "blob_bytes": {
+                      "description": "distinct-hash sum of the project's live attachment blobs",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "db_bytes": {
+                      "description": "row-proportional estimate",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "db_bytes_estimate": {
+                      "description": "always true at project level (A7 label law)",
+                      "type": "boolean"
+                    },
+                    "db_bytes_method": {
+                      "description": "estimate method label",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "project id",
+                      "type": "string"
+                    },
+                    "pinned_blob_bytes": {
+                      "description": "pinned-run bytes",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "quota": {
+                      "description": "null when no per-project ceiling applies",
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "result_rows": {
+                      "description": "test_results rows",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "retention": {
+                      "description": "",
+                      "properties": {
+                        "override": {
+                          "description": "",
+                          "type": "boolean"
+                        },
+                        "rules": {
+                          "description": "",
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "trend": {
+                      "items": {
+                        "$ref": "#/components/schemas/UsageTrendPoint"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "quota": {
+                "description": "quota state (bytes 0 = off)",
+                "properties": {
+                  "bytes": {
+                    "description": "ceiling; 0 = off",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "over_soft": {
+                    "description": "≥ soft_pct",
+                    "type": "boolean"
+                  },
+                  "pct": {
+                    "description": "used / bytes; null when no explicit ceiling applies",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "quota_unreachable": {
+                    "description": "true when the last quota run was over quota with only pinned/kept data remaining",
+                    "type": "boolean"
+                  },
+                  "soft_pct": {
+                    "description": "soft-alarm fraction (0.8)",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "used": {
+                    "description": "used bytes",
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "result_rows": {
+                "description": "test_results rows",
+                "format": "int64",
+                "type": "integer"
+              },
+              "retention": {
+                "description": "effective ladder (always ≤ the org default: overrides shorten only)",
+                "properties": {
+                  "AttachmentsDays": {
+                    "description": "all attachment blobs",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "AttachmentsLargeDays": {
+                    "description": "blobs over LargeSizeBytes",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "LargeSizeBytes": {
+                    "description": "large-blob threshold",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "RawFailedDays": {
+                    "description": "raw of failed/broken/unknown results",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "RawPassedDays": {
+                    "description": "raw of passed/skipped results",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "ResultGraceDays": {
+                    "description": "result rows live their raw TTL + grace",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "TestRunDays": {
+                    "description": "testRun metadata rows",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "override": {
+                    "description": "true when this project's ladder differs from the org default",
+                    "type": "boolean"
+                  },
+                  "rules": {
+                    "description": "count of retention rules applying to the scope",
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "scope": {
+                "description": "org | project",
+                "type": "string"
+              },
+              "trend": {
+                "items": {
+                  "$ref": "#/components/schemas/UsageTrendPoint"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "UserCreate": {
         "description": "Create a user",
         "properties": {
@@ -9491,6 +9944,130 @@
         "summary": "Delete one space settings key",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/api/v1/admin/triage/resolution-policy": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalResolution"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "The global-plane resolution policy (stored row + the built-in default; the validated editor for settings name triage.resolution)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolutionPolicyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolutionPolicy"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Validate and upsert the global-plane resolution policy (the effective answer for every project without a tighter layer)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/usage": {
+      "get": {
+        "parameters": [
+          {
+            "description": "org (default) | project",
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "project id (scope=project)",
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "trend length in days (default 14, max 366)",
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Storage usage analytics: blob bytes (dedupe-aware — per-project figures are NOT additive; the org total is the UNION of distinct hashes), pinned bytes, DB bytes (org = measured whole-DB, project = labeled row-proportional estimate), row/attachment counts, quota state incl. unreachable, the effective retention ladder + rules, next-sweep estimate, and the daily snapshot trend",
+        "tags": [
+          "admin"
         ]
       }
     },
@@ -13256,6 +13833,46 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/defects/resolution-policy": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectiveResolution"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "The project's effective resolution policy with per-field provenance (global \u003e space (future) \u003e project \u003e per-defect override; ?defect= resolves one defect's chain)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/defects/{id}": {
       "get": {
         "parameters": [
@@ -13308,7 +13925,7 @@
             "description": "Not found"
           }
         },
-        "summary": "Defect detail with links, scopes, occurrences and mutes",
+        "summary": "Defect detail with links, scopes, occurrences, mutes, and the effective resolution policy",
         "tags": [
           "triage"
         ]
@@ -13699,6 +14316,140 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/defects/{id}/resolution-policy": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolutionClear"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Clear the defect's override (the project/global chain resumes)",
+        "tags": [
+          "triage"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolutionPolicyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Set this defect's resolution-policy override (partial fields; the rest of the chain still applies)",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/defects/{id}/scopes": {
       "post": {
         "parameters": [
@@ -13881,7 +14632,7 @@
             "description": "Not found"
           }
         },
-        "summary": "State machine transition (new→known→fixed→verified +invalid; manual verify/void always allowed; fixed lifts defect-driven mutes)",
+        "summary": "State machine transition (new→known→fixed→verified +invalid; manual verify/void always allowed; fixed lifts defect-driven mutes; a HUMAN fixed/verified→known reopen pins the auto-verify exemption)",
         "tags": [
           "triage"
         ]
@@ -19189,7 +19940,7 @@
             "description": "Not found"
           }
         },
-        "summary": "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; page.total counts PAIRS under the current view (never raw rows), delta counts cover the whole pairing, and links.next pins a default-resolved base via ?base= so a mid-walk landing run cannot drift the pairing",
+        "summary": "Pair this testRun against a base: rows are cases paired 1:1 on the FINAL attempt (caseId, stableKey fallback; retries/matrix dedupe), each with transition newly-failing|fixed|still-failing|content-changed|unchanged|added|removed + changed; page.total counts PAIRS under the current view (never raw rows), delta counts cover the whole pairing, and links.next pins a default-resolved base via ?base= so a mid-walk landing run cannot drift the pairing; a base purged by retention answers 404 code run-purged (the pinned state: purged — never reads as never-existed)",
         "tags": [
           "query"
         ]
@@ -19384,6 +20135,74 @@
           }
         },
         "summary": "Hide a testRun (body {reason?, purge?}; it exits every list/statistic/dashboard/report — the ?show=hidden maintainer view still lists it)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/projects/{project}/testruns/{testRun}/pin": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PinOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Pin a testRun: exempt from the retention sweep + quota tiers (pinned bytes still count toward quota; pin NEVER un-hides or resurrects — a tombstoned run stays gone)",
         "tags": [
           "ingest"
         ]
@@ -20511,6 +21330,74 @@
         ]
       }
     },
+    "/api/v1/projects/{project}/testruns/{testRun}/unpin": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "testRun",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PinOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Not found"
+          }
+        },
+        "summary": "Unpin a testRun (the retention ladder resumes at the next sweep)",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
     "/api/v1/projects/{project}/testruns/{testRun}/uploads": {
       "post": {
         "parameters": [
@@ -20909,7 +21796,7 @@
             "description": "Not found"
           }
         },
-        "summary": "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect",
+        "summary": "Confirm a suggestion: fingerprint → create the defect (known) + link + attach + policy mute; scope → link the case to the suggested defect; verify → the human verifies the defect (the withinDays bound passed without N green runs)",
         "tags": [
           "triage"
         ]

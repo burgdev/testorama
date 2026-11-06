@@ -54,6 +54,8 @@ against the current `main` binary. Start with the
   commit status from the finish verdict
 - [Automate defect resolution](defect-automation.md) — triage suggestions,
   confirm/dismiss, the mute policy they drive
+- [Verify defects on evidence](resolution-policies.md) — the layered
+  resolution policy: N consecutive greens, bounds, the human-reopen law
 - [Read and edit defect match signatures](triage-signatures.md) — the
   fingerprint grammar defects match on
 - [Track requirements and coverage](requirements.md) — labels → links →
@@ -67,6 +69,11 @@ against the current `main` binary. Start with the
   changelog per case
 - [Hide and delete runs, results and cases](hiding.md) — the three
   granularities, counters re-derivation, audit trail
+- [Watch storage usage and steer retention](storage-analytics.md) — the
+  storage view (per org/project, non-additive blobs, DB estimates), the
+  retention ladder + pin rung, the sweep's mass-deletion guard with
+  `--confirm`, and the explicit `purged` state on compare/history/gate
+  baselines
 - [Combine projects into a virtual project](virtual-projects.md) —
   cross-project queries and visibility
 - [Manage users, groups and roles](users.md) — auth modes, API keys,

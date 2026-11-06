@@ -22,7 +22,8 @@ var activeDefectStates = "('" + StateNew + "','" + StateKnown + "','" + StateFix
 const defectCols = `id, project_id, title, state, category, COALESCE(fingerprint,''), COALESCE(message,''),
 	COALESCE(created_by,''), created_at, updated_at, fixed_at, verified_at, occurrences, last_occurrence_at,
 	COALESCE(signature,''), COALESCE(message_key,''), COALESCE(match_source,'computed'),
-	COALESCE(override_message,''), COALESCE(override_trace,''), COALESCE(overridden_by,''), overridden_at`
+	COALESCE(override_message,''), COALESCE(override_trace,''), COALESCE(overridden_by,''), overridden_at,
+	COALESCE(verify_override,''), verify_exempt`
 
 // applySignature decodes the stored signature column into the API view
 // fields: the transparent signature, its generated regex pair, and the
@@ -51,11 +52,12 @@ func (d *Defect) applySignature(rawSignature string, overriddenAt sql.NullInt64)
 func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 	var d Defect
 	var fixedAt, verifiedAt, lastOcc, overriddenAt sql.NullInt64
-	var rawSignature string
+	var rawSignature, verifyOverride string
+	var verifyExempt int
 	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.Message,
 		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc,
 		&rawSignature, &d.MessageKey, &d.MatchSource, &d.OverrideMessage, &d.OverrideTrace, &d.OverriddenBy,
-		&overriddenAt); err != nil {
+		&overriddenAt, &verifyOverride, &verifyExempt); err != nil {
 		return nil, err
 	}
 	if fixedAt.Valid {
@@ -70,6 +72,10 @@ func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 		v := lastOcc.Int64
 		d.LastOccurrenceAt = &v
 	}
+	d.VerifyExempt = verifyExempt == 1
+	if p, set, err := defectResolutionOverride(verifyOverride); err == nil && set {
+		d.ResolutionOverride = &p
+	}
 	d.applySignature(rawSignature, overriddenAt)
 	return &d, nil
 }
@@ -79,11 +85,12 @@ func scanDefect(sc interface{ Scan(...any) error }) (*Defect, error) {
 func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 	var d Defect
 	var fixedAt, verifiedAt, lastOcc, overriddenAt sql.NullInt64
-	var rawSignature string
+	var rawSignature, verifyOverride string
+	var verifyExempt int
 	if err := sc.Scan(&d.ID, &d.ProjectID, &d.Title, &d.State, &d.Category, &d.Fingerprint, &d.Message,
 		&d.CreatedBy, &d.CreatedAt, &d.UpdatedAt, &fixedAt, &verifiedAt, &d.Occurrences, &lastOcc,
 		&rawSignature, &d.MessageKey, &d.MatchSource, &d.OverrideMessage, &d.OverrideTrace, &d.OverriddenBy,
-		&overriddenAt,
+		&overriddenAt, &verifyOverride, &verifyExempt,
 		&d.CaseCount, &d.ScopeCount); err != nil {
 		return nil, err
 	}
@@ -98,6 +105,10 @@ func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 	if lastOcc.Valid {
 		v := lastOcc.Int64
 		d.LastOccurrenceAt = &v
+	}
+	d.VerifyExempt = verifyExempt == 1
+	if p, set, err := defectResolutionOverride(verifyOverride); err == nil && set {
+		d.ResolutionOverride = &p
 	}
 	d.applySignature(rawSignature, overriddenAt)
 	return &d, nil
@@ -559,6 +570,12 @@ func (s *Service) Transition(ctx context.Context, actor, project, id, to, note s
 
 // transitionTx applies one validated transition's writes + effects.
 // systemActor marks consumer-driven transitions (reopen) for the log.
+//
+// The human-reopen law (add-resolution-policies): a reopen whose actor
+// is human-in-origin (anything but `system` and `plugin:*`) pins
+// verify_exempt — automation never auto-verifies this defect again
+// until a human verifies or voids it. The system's own recurrence
+// reopen never pins (it is automation, not judgment).
 func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
 	d *Defect, to, actor, note string, systemActor bool) error {
 	from := d.State
@@ -578,11 +595,12 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 		}
 	case StateVerified:
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET state = ?, verified_at = ?, updated_at = ? WHERE id = ?`, to, now, now, d.ID); err != nil {
+			`UPDATE defects SET state = ?, verified_at = ?, verify_exempt = 0, updated_at = ? WHERE id = ?`, to, now, now, d.ID); err != nil {
 			return fmt.Errorf("transition: %w", err)
 		}
 		v := now
 		d.VerifiedAt = &v
+		d.VerifyExempt = false // a verify (human or machine) ends the exemption
 		// Manual verify is allowed from ANY state — it can skip fixed, so
 		// the fixed-time lift may never have run. Verified defects drive no
 		// mutes either way; lift here like fixed/invalid do.
@@ -590,9 +608,20 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 			return err
 		}
 	case StateKnown:
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
-			return fmt.Errorf("transition: %w", err)
+		if isReopen(from) && humanReopenActor(actor) {
+			// THE LAW: automation never fights the human. The pin survives
+			// the next fix — THAT verify belongs to a human, not the streak.
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE defects SET state = ?, verify_exempt = 1, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
+				return fmt.Errorf("transition: %w", err)
+			}
+			d.VerifyExempt = true
+			note = firstNonEmpty(note, from+" → "+to) + " — pinned exempt from auto-verify (human reopen)"
+		} else {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
+				return fmt.Errorf("transition: %w", err)
+			}
 		}
 	default:
 		if _, err := tx.ExecContext(ctx,
@@ -600,6 +629,14 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 			return fmt.Errorf("transition: %w", err)
 		}
 		if to == StateInvalid {
+			// a void ends any exemption (invalid → new starts a fresh,
+			// non-exempt lifetime — the human said the defect is a defect
+			// again, not that automation must stay hands-off)
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE defects SET verify_exempt = 0 WHERE id = ?`, d.ID); err != nil {
+				return fmt.Errorf("transition: %w", err)
+			}
+			d.VerifyExempt = false
 			if err := liftDefectMutesTx(ctx, tx, d.ID, "defect-invalid"); err != nil {
 				return err
 			}
@@ -620,6 +657,21 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 	}
 	_ = systemActor // reopen path logs through the triage row only
 	return nil
+}
+
+// isReopen names the machine's reopen edge: fixed/verified → known.
+func isReopen(from string) bool {
+	return from == StateFixed || from == StateVerified
+}
+
+// humanReopenActor answers whether an actor is a person (or something
+// acting on one) rather than automation: `system` is the triage
+// consumer's recurrence reopen; `plugin:*` is another automation;
+// everything else — user:<id>, the bootstrap admin, a key, a tracker
+// acting for the person who moved the issue — is human-in-origin, and
+// the law exempts humans, generously: when in doubt, do not fight.
+func humanReopenActor(actor string) bool {
+	return actor != ActorSystem && !strings.HasPrefix(actor, "plugin:")
 }
 
 // BulkDefects applies transitions or category reassignment to many

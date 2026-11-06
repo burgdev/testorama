@@ -1,16 +1,24 @@
 # Automate defect resolution
 
-How to let Testorama resolve defects on evidence — N consecutive green
-runs of the linked cases, or a linked tracker issue closing — without
-ever fighting the person doing triage. The automation is a first-party
-plugin (`plugins/examples/defect-automation`): it rides the
+How to let Testorama resolve defects on evidence — linked tracker issues
+closing, or event-driven reactions — without ever fighting the person
+doing triage. The automation is a first-party plugin
+(`plugins/examples/defect-automation`): it rides the
 [notification router](/how-to/notifications) for events and acts
 through the public API with its own key. Core defect semantics never
 change — the plugin only calls them.
 
+> **Core owns the greens rule now.** The plugin's
+> `auto_resolve_after_runs` (N consecutive green runs) is **deprecated**
+> in favor of the core [resolution policy](/how-to/resolution-policies)
+> (the `occurrence` mode subsumes it, with the same human-reopen law and
+> retry-aware evidence). Keep the plugin for `resolve_on_issue_closed`
+> sync and event-driven exotic setups; turn its N-greens rule off and set
+> the policy instead.
+
 | Rule | Default | Effect |
 | --- | --- | --- |
-| `auto_resolve_after_runs` | `0` (off) | a defect whose linked cases (explicit links ∪ attached occurrence cases) are green in **N consecutive** finished runs of its project resolves to `fixed` |
+| `auto_resolve_after_runs` | `0` (off; **deprecated**) | a defect whose linked cases (explicit links ∪ attached occurrence cases) are green in **N consecutive** finished runs of its project resolves to `fixed` — superseded by the core resolution policy |
 | `flaky_counts_as_pass` | `false` | a flaky pass is ambiguous — it neither counts toward N nor resets the streak; `true` counts it (the resolution note says so) |
 | `resolve_on_issue_closed` | `false` | a linked tracker issue reaching a closed state resolves the defect |
 | human override | always on | a defect re-opened by a human is **exempt from auto-resolve for its current lifetime** |

@@ -311,6 +311,12 @@ func (s *Server) initTriage(opts Options) {
 		settings = &st
 	}
 	s.tri = triage.NewService(s.db, *settings)
+	// add-resolution-policies: a CONFIGURED triage.yaml verify window
+	// maps to the global quietWindow policy once (an admin-set row always
+	// wins). Unconfigured deployments answer the new default.
+	if err := s.tri.SeedGlobalResolutionFromConfig(context.Background()); err != nil {
+		s.log.Warn("triage: resolution policy seed failed", "err", err.Error())
+	}
 	audit := s.audit
 	s.tri.Audit = func(ctx context.Context, actor, action, target string, before, after any) {
 		audit.Record(ctx, auth.AuditEntry{Actor: actor, Action: action, Target: target, Before: before, After: after})

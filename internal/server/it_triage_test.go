@@ -288,6 +288,11 @@ func mnum(t *testing.T, m map[string]any, key string) float64 {
 
 func TestTriageFailureToDefectLifecycleE2E(t *testing.T) {
 	e := newTriageEnv(t, nil, nil)
+	// occurrence, N=1: one all-green run verifies (the new default mode;
+	// N keeps the lifecycle flow single-run).
+	if code, b := e.put(t, "/api/v1/admin/triage/resolution-policy", map[string]any{"n": 1}); code != 200 {
+		t.Fatalf("policy: %d %v", code, b)
+	}
 
 	// Two failing cases in testRun 1 (distinct signatures).
 	if code, body := e.upload(t, failedResult("f1000000-0000-0000-0000-000000000001",
@@ -552,6 +557,11 @@ func TestTriageScopeOnlyVerifiedWindow(t *testing.T) {
 	e := newTriageEnv(t, nil, func(s *triage.Settings) {
 		s.VerifyWindow = 300 * time.Millisecond
 	})
+	// The legacy rule, pinned as the quietWindow policy (its window rides
+	// the tuned VerifyWindow when the policy leaves withinDays unset).
+	if code, b := e.put(t, "/api/v1/admin/triage/resolution-policy", map[string]any{"mode": "quietWindow"}); code != 200 {
+		t.Fatalf("policy: %d %v", code, b)
+	}
 
 	if code, ub := e.upload(t, passedResult("s0000000-0000-0000-0000-000000000000",
 		"hist-scope-seed", "Scope.seed")); code != 200 {
@@ -1136,6 +1146,10 @@ func TestTriageVerifyWindowIgnoresPreFixFailures(t *testing.T) {
 	e := newTriageEnv(t, nil, func(s *triage.Settings) {
 		s.VerifyWindow = 300 * time.Millisecond
 	})
+	// quietWindow pinned (the pre-fix-failure rule is the window rule's).
+	if code, b := e.put(t, "/api/v1/admin/triage/resolution-policy", map[string]any{"mode": "quietWindow"}); code != 200 {
+		t.Fatalf("policy: %d %v", code, b)
+	}
 
 	// T0: a scope-matching failure arrives (branch=nightly).
 	raw, _ := json.Marshal(failedResult("w1000000-0000-0000-0000-000000000001",

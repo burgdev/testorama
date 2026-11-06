@@ -6,9 +6,12 @@
 package server
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -36,8 +39,11 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 	m.HandleFunc("GET "+p+"/defects", s.handleDefectsList)
 	m.HandleFunc("POST "+p+"/defects", s.handleDefectCreate)
 	m.HandleFunc("POST "+p+"/defects/bulk", s.handleDefectsBulk)
+	m.HandleFunc("GET "+p+"/defects/resolution-policy", s.handleResolutionPolicyGet)
 	m.HandleFunc("GET "+p+"/defects/{id}", s.handleDefectGet)
 	m.HandleFunc("POST "+p+"/defects/{id}/transition", s.handleDefectTransition)
+	m.HandleFunc("PUT "+p+"/defects/{id}/resolution-policy", s.handleDefectResolutionPolicyPut)
+	m.HandleFunc("DELETE "+p+"/defects/{id}/resolution-policy", s.handleDefectResolutionPolicyDelete)
 	m.HandleFunc("POST "+p+"/defects/{id}/links", s.handleDefectLinkAdd)
 	m.HandleFunc("DELETE "+p+"/defects/{id}/links/{case}", s.handleDefectLinkDelete)
 	m.HandleFunc("POST "+p+"/defects/{id}/scopes", s.handleDefectScopeAdd)
@@ -51,6 +57,14 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 
 	m.HandleFunc("GET "+p+"/links", s.handleLinksList)
 	m.HandleFunc("GET "+p+"/testcases/{case}/prefill", s.handlePrefill)
+
+	// Resolution policies, global plane (add-resolution-policies): the
+	// validated admin surface for the settings row `triage.resolution`
+	// (the generic PUT /api/v1/settings also writes the row, unvalidated —
+	// this is the supported editor; a corrupt row answers the effective
+	// default with a loud log, never a 500).
+	m.HandleFunc("GET /api/v1/admin/triage/resolution-policy", s.handleGlobalResolutionPolicyGet)
+	m.HandleFunc("PUT /api/v1/admin/triage/resolution-policy", s.handleGlobalResolutionPolicyPut)
 }
 
 func actorOf(r *http.Request) string {
@@ -171,8 +185,16 @@ func (s *Server) handleDefectGet(w http.ResponseWriter, r *http.Request) {
 	if mutes == nil {
 		mutes = []*triage.Mute{}
 	}
+	// The defect's effective resolution policy + provenance (the defect
+	// view's badge; add-resolution-policies) rides the detail.
+	eff, err := s.tri.EffectiveResolutionPolicy(r.Context(), r.PathValue("project"), r.PathValue("id"))
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
-		"defect": d, "links": links, "scopes": scopes, "occurrences": occs, "mutes": mutes}})
+		"defect": d, "links": links, "scopes": scopes, "occurrences": occs, "mutes": mutes,
+		"resolutionPolicy": eff}})
 }
 
 func (s *Server) handleDefectCreate(w http.ResponseWriter, r *http.Request) {
@@ -345,6 +367,170 @@ func (s *Server) handleDefectPatternDelete(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": d})
+}
+
+// --- resolution policies (add-resolution-policies) -------------------------
+
+// decodeResolutionPolicyBody reads a policy body: a strict
+// {mode?, n?, withinDays?, note?} object (unknown keys refuse — the
+// honest 400 names the vocabulary).
+func decodeResolutionPolicyBody(raw []byte) (triage.ResolutionPolicy, string, *ingest.APIError) {
+	var probe struct {
+		Mode       *string `json:"mode"`
+		N          *int    `json:"n"`
+		WithinDays *int    `json:"withinDays"`
+		Note       string  `json:"note"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&probe); err != nil {
+		return triage.ResolutionPolicy{}, "", &ingest.APIError{Status: 400, Code: "bad-resolution-policy",
+			Message: fmt.Sprintf("policy must be an object with mode | n | withinDays (%s)", err.Error())}
+	}
+	p := triage.ResolutionPolicy{N: probe.N, WithinDays: probe.WithinDays}
+	if probe.Mode != nil {
+		p.Mode = *probe.Mode
+	}
+	return p, probe.Note, nil
+}
+
+// handleResolutionPolicyGet answers the project's effective policy with
+// per-field provenance (the defect view's badge and the settings
+// surface's chain both read this). Unknown projects 404 like every
+// sibling settings surface (not an existence oracle).
+func (s *Server) handleResolutionPolicyGet(w http.ResponseWriter, r *http.Request) {
+	project := r.PathValue("project")
+	var one int
+	if err := s.db.Read.QueryRowContext(r.Context(), s.db.Rebind(
+		`SELECT 1 FROM projects WHERE id = ?`), project).Scan(&one); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: 404, Code: "project-not-found",
+				Message: "no such project: " + project})
+			return
+		}
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	defect := r.URL.Query().Get("defect")
+	eff, err := s.tri.EffectiveResolutionPolicy(r.Context(), project, defect)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": eff})
+}
+
+// handleDefectResolutionPolicyPut sets one defect's override. The
+// ownership check runs FIRST: a foreign or unknown defect id answers
+// 404 before any body-shape opinion (the foreign-id matrix law — no
+// route behavior leaks on ids this project does not own).
+func (s *Server) handleDefectResolutionPolicyPut(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("id")
+	if _, _, _, _, _, err := s.tri.GetDefect(r.Context(), project, id); err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	body, aerr := readBody(w, r)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p, note, aerr := decodeResolutionPolicyBody(body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	d, err := s.tri.SetDefectResolutionPolicy(r.Context(), actorOf(r), project, id, p, note)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: actorOf(r), Action: "defect.resolution.set", Target: "defect:" + id,
+		After: p, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": d})
+}
+
+// handleDefectResolutionPolicyDelete clears the override (inherit
+// resumes). Ownership first, same as the PUT (404 before body shape).
+func (s *Server) handleDefectResolutionPolicyDelete(w http.ResponseWriter, r *http.Request) {
+	project, id := r.PathValue("project"), r.PathValue("id")
+	if _, _, _, _, _, err := s.tri.GetDefect(r.Context(), project, id); err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	var note string
+	if r.ContentLength != 0 {
+		body, aerr := readBody(w, r)
+		if aerr != nil {
+			s.writeErr(w, aerr)
+			return
+		}
+		_, note, aerr = decodeResolutionPolicyBody(body)
+		if aerr != nil {
+			s.writeErr(w, aerr)
+			return
+		}
+	}
+	d, err := s.tri.ClearDefectResolutionPolicy(r.Context(), actorOf(r), project, id, note)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: actorOf(r), Action: "defect.resolution.clear", Target: "defect:" + id,
+		SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": d})
+}
+
+// handleGlobalResolutionPolicyGet reads the global plane's stored policy
+// (404-shaped absence carries the default — the settings-surface
+// distinction between unset and default).
+func (s *Server) handleGlobalResolutionPolicyGet(w http.ResponseWriter, r *http.Request) {
+	p, set, err := s.tri.GlobalResolutionPolicy(r.Context())
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"set": set, "policy": p, "default": triage.DefaultResolutionPolicy(),
+	}})
+}
+
+// handleGlobalResolutionPolicyPut validates and upserts the global
+// policy.
+func (s *Server) handleGlobalResolutionPolicyPut(w http.ResponseWriter, r *http.Request) {
+	body, aerr := readBody(w, r)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	p, _, aerr := decodeResolutionPolicyBody(body)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	stored, err := s.tri.SetGlobalResolutionPolicy(r.Context(), actorOf(r), p)
+	if err != nil {
+		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	s.audit.Record(r.Context(), auth.AuditEntry{
+		Actor: actorOf(r), Action: "settings.set", Target: "triage.resolution",
+		After: stored, SourceIP: s.clientIP(r),
+	})
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": stored})
+}
+
+// readBody reads one bounded JSON body (policy bodies are tiny).
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, *ingest.APIError) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		return nil, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()}
+	}
+	return body, nil
 }
 
 // --- mutes ----------------------------------------------------------------------
