@@ -82,7 +82,7 @@ hosting pointing at the container URL (cross-site bearer mode).
 - [ ] 4b. Implement the jobs one-shot mode + serve-mode scheduler-off + the lock guard
 - [ ] 5. Live-run/tus state audit → DB-backed where in-memory
 - [ ] 6. SSE heartbeats; startup-budget test (< 500 ms to readyz)
-- [ ] 7. Dockerfile.srv (distroless static) + docs/how-to/serverless.md
+- [ ] 7. Dockerfile.srv (distroless static) → ghcr.io/burgdev/testorama-srv (the -ui suffixed-repo precedent; same vX.Y.Z/X.Y/latest/edge tags) + docs/how-to/serverless.md
       + zensical nav
 - [ ] 8. Review (sonnet-5.5), fix round, commit, archive
 
