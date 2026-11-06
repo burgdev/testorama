@@ -55,6 +55,17 @@ client/server sibling pairing is the stronger family shape, and the
 `jobs` mode is not API-serving (an `api` name would under-describe).
 One-sed rename if overruled.
 
+## Runtime ruling: standard Go, NOT TinyGo
+
+CONSIDERED, REJECTED (user round: "Can we use tinygo for the server
+version?"): pgx/database-sql has no real TinyGo story; aws-sdk-go-v2 is
+not TinyGo-shaped; SSE flushing/TLS/tus are exactly net/http's weakest
+TinyGo corners; the synthesis engine is reflect-heavy JSON. Even
+compiling would mean maintaining a SECOND runtime's quirks forever.
+The cold-start math doesn't need it: process start of a Go binary is
+tens of ms (never the bottleneck — image pull + sandbox are, both
+cached); <=20MB vs ~8MB saves nothing that matters.
+
 ## Fast startup (the optimization law for this flavor)
 
 - Target: **< 500 ms cold start to readyz** (measured; a startup test
