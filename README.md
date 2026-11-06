@@ -18,6 +18,15 @@ binary: SQLite by default, Postgres and S3 when you grow.
 
 ## What you get
 
+**Artifacts and naming** — two families by audience: `testo*` is what
+humans type and install (the `testo` alias/symlink, and `testo-client`,
+the thin CI artifact with run/watch/upload + login only); `testorama*`
+is what you deploy (the full self-host binary and image
+`ghcr.io/burgdev/testorama`, the serverless flavor `testorama-srv` +
+its image, and the `testorama-ui` split image). The full binary is the
+union; `testo-client` and `testorama-srv` are orthogonal thin slices
+shedding the server and client halves respectively.
+
 - **Allure, served** — your results render in an embedded Allure viewer,
   per run and per test. No report generation step, nothing to re-run.
 - **Live test runs** — watch runs stream in over SSE: results land,
