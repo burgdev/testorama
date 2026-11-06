@@ -1,5 +1,10 @@
 [
   {
+    "name": "comment",
+    "kind": "other",
+    "values": null
+  },
+  {
     "name": "current_status",
     "kind": "vocab",
     "values": [
@@ -48,6 +53,11 @@
     "values": null
   },
   {
+    "name": "member",
+    "kind": "other",
+    "values": null
+  },
+  {
     "name": "muted",
     "kind": "bool",
     "values": [
@@ -61,6 +71,16 @@
     "values": null
   },
   {
+    "name": "owner",
+    "kind": "other",
+    "values": null
+  },
+  {
+    "name": "reviewer",
+    "kind": "other",
+    "values": null
+  },
+  {
     "name": "runs",
     "kind": "number",
     "values": null
@@ -68,6 +88,11 @@
   {
     "name": "stable_key",
     "kind": "string",
+    "values": null
+  },
+  {
+    "name": "watcher",
+    "kind": "other",
     "values": null
   }
 ]
