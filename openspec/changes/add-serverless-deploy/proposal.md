@@ -1,4 +1,4 @@
-# Serverless deploy: testorama-srv (headless, Postgres-only, fast-start)
+# Serverless deploy: testo-server (headless, Postgres-only, fast-start)
 
 ## Why
 
@@ -9,10 +9,17 @@ Scaleway Serverless Containers (stateless, PORT=8080 injected, ~80
 concurrent requests/instance, scale-to-zero, ephemeral FS) and
 equivalents (Cloud Run, Container Apps).
 
-## The binary: testorama-srv
+## The binary: testo-server (the image stays testorama-srv)
+
+USER RULING (naming): the thin flavor binaries share the SHORT prefix
+as a family — `testo-client` <-> `testo-server` are siblings; the
+deployable IMAGES carry the product name (`testorama`,
+`testorama-srv`, `testorama-ui`). The binary inside the image and
+the image name MAY differ. Bonus ergonomics: no-arg invocation = serve
+(container-friendly ENTRYPOINT), `jobs` the explicit one-shot.
 
 Same codebase, one build flavor (`just build srv` →
-`cmd/testorama-srv`, build tag `srv`). DROPPED in this flavor:
+`cmd/testo-server`, build tag `srv`). DROPPED in this flavor:
 
 1. **The embedded web UI** — no dist embed (nil distFS); `/` answers a
    JSON notice + redirect to `ui.external_url` when set (the hosted SPA
@@ -53,7 +60,7 @@ MCP, notifications, the ops jobs (leader-gated, below).
    use a serverless job for the jobs?")**: scale-to-zero means no
    resident leader — `serve` mode in this flavor DISABLES the
    in-process scheduler entirely (a pure request container). The same
-   binary gains `testorama-srv jobs`: one full pass (migrations first,
+   binary gains `testo-server jobs`: one full pass (migrations first,
    then gc + quota + audit-prune) → exit 0 — driven by ANY platform
    scheduler (Scaleway Serverless Jobs schedule, Cloud Scheduler →
    Run Job, k8s CronJob, plain cron). The advisory lock REMAINS as an
