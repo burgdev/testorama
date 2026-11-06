@@ -93,6 +93,8 @@ func main() {
 		err = full.Whoami(args[1:])
 	case "serve":
 		err = full.Serve(args[1:])
+	case "report":
+		err = full.Report(args[1:])
 	case "mcp":
 		err = full.MCP(args[1:])
 	case "config":
@@ -230,6 +232,9 @@ section set & admin
 section server & misc
   serve [--addr ADDR] [--insecure]       run the HTTP server (default loopback, random port;
                                            the bound URL is logged at boot)
+  report PATH [--export DIR] [--open]   offline report: ingest a local results/report dir and
+                                           serve the viewer on loopback (--export writes a
+                                           static awesome report; scratch data removed on exit)
   login [--api-url URL] [--pat NAME]    log in interactively; every command then uses the
                                            stored URL + token (logout clears it, whoami shows
                                            the resolved identity — docs/how-to/cli.md)

@@ -27,7 +27,7 @@ func TUI(args []string) error {
 	fs := pflag.NewFlagSet("tui", pflag.ContinueOnError)
 	commands.RegisterVerbosityFlags(fs)
 	apiURL := fs.StringP("api-url", "a", os.Getenv("TESTORAMA_API_URL"),
-		"server base URL (env TESTORAMA_API_URL)")
+		"server base URL (env TESTORAMA_API_URL); with a PATH argument an offline scratch server is used instead")
 	project := fs.StringP("project", "p", os.Getenv("TESTORAMA_PROJECT"),
 		"project id (env TESTORAMA_PROJECT)")
 	apiKey := fs.StringP("api-key", "k", os.Getenv("TESTORAMA_API_KEY"),
@@ -35,8 +35,13 @@ func TUI(args []string) error {
 	timeout := fs.Duration("timeout", 15*time.Second, "per-request HTTP timeout")
 	theme := fs.String("theme", "auto", "color theme: auto | light | dark")
 	limit := fs.Int("limit", 50, "testrun page size")
-	fs.Usage = commands.SubUsage(fs, "testorama tui [flags]",
+	importFormat := fs.String("import-format", os.Getenv("TESTORAMA_IMPORT_FORMAT"),
+		"offline PATH mode: force the import format (allure-results | junit | allure2-report | allure3-report), bypassing sniffing (env TESTORAMA_IMPORT_FORMAT)")
+	maxAttachment := fs.String("max-attachment", os.Getenv("TESTORAMA_IMPORT_MAX_ATTACHMENT"),
+		"offline PATH mode: attachment size cap in human units (b/kb/mb/gb; a bare number = MB). Oversized attachments skip + record, never fatal (env TESTORAMA_IMPORT_MAX_ATTACHMENT)")
+	fs.Usage = commands.SubUsage(fs, "testorama tui [flags] [PATH]",
 		"testorama tui --api-url http://testorama:8080 --project acme",
+		"testorama tui ./allure-results",
 		"TESTORAMA_API_URL=http://127.0.0.1:8080 TESTORAMA_PROJECT=acme testorama tui")
 	if commands.WantsHelp(args) {
 		fs.Usage()
@@ -45,8 +50,8 @@ func TUI(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return commands.UsageError{Err: err}
 	}
-	if fs.NArg() > 0 {
-		return commands.UsageErr("tui: takes no positional arguments")
+	if fs.NArg() > 1 {
+		return commands.UsageErr("tui: at most one positional PATH (a local results/report directory for offline mode)")
 	}
 	// Persisted client state fills what the flags/env left open (the
 	// last server + project + theme from ~/.config/testorama/tui.json).
@@ -95,6 +100,17 @@ func TUI(args []string) error {
 	if !isTTY(os.Stdout) {
 		return fmt.Errorf("tui: stdout is not a terminal — the dashboard needs an interactive terminal " +
 			"(for machine output use `testorama test runs --json`)")
+	}
+
+	// OFFLINE MODE (add-offline-report task 4): `testorama tui PATH`
+	// ingests the local directory into a scratch workspace (removed on
+	// every exit) and renders THE SAME views through an ephemeral
+	// loopback server — no setup, no network, zero view drift.
+	if fs.NArg() == 1 {
+		return tuiOffline(fs.Arg(0), tuiRun{
+			timeout: *timeout, theme: *theme, limit: *limit,
+			formatID: *importFormat, maxAttachment: *maxAttachment,
+		})
 	}
 
 	return tui.Run(tui.Config{

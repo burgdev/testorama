@@ -1611,6 +1611,10 @@ func (s *Service) storeAttachments(ctx context.Context, projectID, testRunID str
 
 	// Attachment files arriving AFTER their result: link by source name
 	// within the testRun scope (raw-only files with no parsed results).
+	// The reference index is built ONCE, lazily — only when a late
+	// attachment actually needs it (the results-with-attachments common
+	// path never scans).
+	var refIndex *attRefIndex
 	for i := range staged {
 		st := &staged[i]
 		base := path.Base(st.input.Name)
@@ -1618,7 +1622,10 @@ func (s *Service) storeAttachments(ctx context.Context, projectID, testRunID str
 			IsAllure2Context(base) {
 			continue
 		}
-		for _, link := range s.resultsReferencingAttachment(ctx, testRunID, base) {
+		if refIndex == nil {
+			refIndex = s.buildAttRefIndex(ctx, testRunID)
+		}
+		for _, link := range refIndex.linksFor(base) {
 			s.storeAttachmentBlob(ctx, projectID, testRunID, st.input.Content, st.hash,
 				link.name, link.mime, link.resultID, link.resultFile, now)
 			collected(link.resultFile, base, link.name, link.mime, st.input.Content)
@@ -1689,32 +1696,46 @@ func (s *Service) resultIDForFile(ctx context.Context, testRunID, filename strin
 	return id, err
 }
 
-// resultsReferencingAttachment scans the testRun's results for declared
-// attachment refs matching base (late-attachment linking).
-func (s *Service) resultsReferencingAttachment(ctx context.Context, testRunID, base string) []attLink {
+// attRefIndex groups the testRun's declared attachment refs by source
+// base name — ONE scan of the run's results per batch. The previous
+// per-attachment scan was O(attachments × results) with a JSON
+// unmarshal per row per attachment: a 16k-result import (the offline
+// report's target scale, add-offline-report's measured fixture) spent
+// most of its wall clock re-reading identical rows; the server's
+// remote-import lane hit the same wall on big sources.
+type attRefIndex struct {
+	byBase map[string][]attLink
+}
+
+func (x *attRefIndex) linksFor(base string) []attLink { return x.byBase[base] }
+
+// buildAttRefIndex scans the testRun's results once, parsing each
+// result's declared attachments into base → links (late-attachment
+// linking).
+func (s *Service) buildAttRefIndex(ctx context.Context, testRunID string) *attRefIndex {
+	x := &attRefIndex{byBase: map[string][]attLink{}}
 	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT id, filename, attachments_json FROM test_results WHERE testrun_id = ?`), testRunID)
 	if err != nil {
-		return nil
+		return x
 	}
 	defer rows.Close()
-	var links []attLink
 	for rows.Next() {
 		var id, filename, refs string
 		if err := rows.Scan(&id, &filename, &refs); err != nil {
-			return nil
+			return x
 		}
 		var atts []model.AttachmentInput
 		if json.Unmarshal([]byte(refs), &atts) != nil {
 			continue
 		}
 		for _, a := range atts {
-			if path.Base(a.Source) == base {
-				links = append(links, attLink{resultID: id, resultFile: filename, name: a.Name, mime: a.Type})
-			}
+			base := path.Base(a.Source)
+			x.byBase[base] = append(x.byBase[base], attLink{
+				resultID: id, resultFile: filename, name: a.Name, mime: a.Type})
 		}
 	}
-	return links
+	return x
 }
 
 // attachmentFromRegistry reads back a previously uploaded file's bytes by

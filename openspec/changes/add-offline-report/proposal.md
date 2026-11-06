@@ -90,10 +90,10 @@ API (also under /api/v1/projects/{p}/testruns/{run}/...).
 - [x] 1. The document + attachments API (handlers, ETag, OpenAPI golden, adversarial auth tests)
 - [x] 2. The TUI path swap (reportDataPrefix → the API; after v3-L1)
 - [x] 3. The web detail-fetch swap (after v3-L1)
-- [ ] 4. Offline mode: testo tui PATH (scratch dir + ingest + synthesis + cleanup + stale-sweep)
-- [ ] 4b. Web offline: testo report PATH (ephemeral 127.0.0.1 listener + embedded SPA + --open)
-- [ ] 4c. Static awesome export: testo report --export DIR (synthesized A2 data files + vendored shell; docs note file:// unsupported)
-- [ ] 5. The 16k fixture generator + the virtualized-rendering test
+- [x] 4. Offline mode: testo tui PATH (scratch dir + ingest + synthesis + cleanup + stale-sweep)
+- [x] 4b. Web offline: testo report PATH (ephemeral 127.0.0.1 listener + embedded SPA + --open)
+- [x] 4c. Static awesome export: testo report --export DIR (synthesized A2 data files + vendored shell; docs note file:// unsupported)
+- [x] 5. The 16k fixture generator + the virtualized-rendering test
 - [ ] 6. The triage views (failure-first, one-line status, defect grouping, duration outliers)
 - [ ] 7. Docs how-to + zensical nav + specs deltas
 - [ ] 8. Review (sonnet-5.5), fix round, commit, archive
