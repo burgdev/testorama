@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/burgdev/testorama/internal/ingest"
@@ -229,6 +230,16 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-ref", Message: err.Error()})
 		return
 	}
+	if !filesRefAllowed(ref) {
+		// Namespace allowlist (audit run-2, openspec add-files-namespace-guard):
+		// only p/{project}/… (isolated by auth.FilesRoute) and content-addressed
+		// blobs/{sha256} (unguessable capability URLs) may be served. meta/ state
+		// snapshots and tus-staging/ bytes are guessable and project-coupled,
+		// and so is every future namespace until explicitly allowed here. The
+		// refusal is byte-identical to a storage miss: no namespace oracle.
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "not-found", Message: "no such object"})
+		return
+	}
 	rc, err := s.store.Get(r.Context(), ref)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
@@ -305,3 +316,12 @@ func validateFileRef(ref string) error {
 	}
 	return nil
 }
+
+// filesRefRe is the /files namespace allowlist: ONLY project-scoped
+// p/{project}/… refs and content-addressed blobs/{64 lowercase hex} refs
+// match. Everything else — meta/, tus-staging/, and any future prefix —
+// is refused by handleFiles with the storage-miss 404.
+var filesRefRe = regexp.MustCompile(`^p/[^/]+(?:/.+)?$|^blobs/[0-9a-f]{64}$`)
+
+// filesRefAllowed reports whether ref is in a servable namespace.
+func filesRefAllowed(ref string) bool { return filesRefRe.MatchString(ref) }
