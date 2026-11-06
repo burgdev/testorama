@@ -342,9 +342,12 @@ function select(p: ComparePairW) {
   // the hash rides vue-router's own history entry (the report view's
   // precedent): a RAW history.replaceState would wipe the router's
   // state object and break back/forward. router.replace({hash}) keeps
-  // path+query and writes the URL through the router's channel; the
+  // path and writes the URL through the router's channel; the
   // route.hash watcher below is idempotent on our own writes.
-  void router.replace({ hash: `#${encodeURIComponent(key)}` })
+  // QUERY IS EXPLICIT (the C2 lane's flag): passing hash alone drops
+  // ?base/?mode/?show from the URL — the pinned base would silently
+  // unpin on the first selection and the reload would lose it.
+  void router.replace({ query: route.query, hash: `#${encodeURIComponent(key)}` })
 }
 
 function clearSelection() {
