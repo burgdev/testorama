@@ -534,6 +534,17 @@ func buildSpecs() []routeSpec {
 		// or admin-token only (never a project-scoped key).
 		sp(http.MethodGet, Scope{"status", "read"}, KindGlobal, "api", "v1", "status"),
 
+		// Analytics proxy lane (openspec add-pluggable-analytics): the
+		// TUI's forwarding surface — GET active is the once-on-connect
+		// check (false ⇒ the TUI never sends another analytics call), POST
+		// event forwards fire-and-forget. Both ride results:read — a
+		// read-level operation on the SAME session/PAT the TUI already
+		// holds (the proposal's explicit ruling: no new scope exists).
+		// KindGlobal, non-admin resource: read:* covers it, and the
+		// project-scoped-wildcard admin gate applies as usual.
+		sp(http.MethodGet, Scope{"results", "read"}, KindGlobal, "api", "v1", "analytics", "active"),
+		sp(http.MethodPost, Scope{"results", "read"}, KindGlobal, "api", "v1", "analytics", "event"),
+
 		// Storage analytics (add-storage-analytics-retention A8): the
 		// admin-plane usage read — org/project scope param, audited; usage
 		// is an admin resource (scope.go), so read:* never unlocks it.

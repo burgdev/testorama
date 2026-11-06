@@ -3,12 +3,12 @@
 Mirrors the proposal's task list; carried requirements and their
 delivered states (openspec law 7).
 
-## 1. The zero-telemetry test — THE LAW
+## 1. The zero-telemetry test: THE LAW
 
 - [x] 1.1 `TestZeroTelemetry` (internal/server/it_analytics_test.go):
       fresh boot, SPA + read endpoints loaded, every non-loopback
       outbound HTTP(S) request routed at a capture listener via the
-      proxy env vars (Go never proxies loopback) — zero connections
+      proxy env vars (Go never proxies loopback): zero connections
       asserted; shell byte-identical to the bundle; active = false;
       event POST → 204 dropped
 - [x] 1.2 `TestZeroTelemetryShellCSP`: the unconfigured shell serves
@@ -20,12 +20,12 @@ delivered states (openspec law 7).
       `TESTORAMA_ANALYTICS_*` env; `[errors]` dsn +
       `TESTORAMA_ERRORS_DSN`; file+env share one law
       (cfgfile.ValidateAnalyticsPair / ValidateAnalyticsScriptURL /
-      ValidateErrorDSN — merged-view re-check in applyEnv)
+      ValidateErrorDSN: merged-view re-check in applyEnv)
 - [x] 2.2 JSON Schema regenerated (config.v1.json v1.6.0) + `testo
-      init` starter sections noted as follow-up (out of lane zone —
+      init` starter sections noted as follow-up (out of lane zone -
       flagged for the orchestrator)
 - [x] 2.3 Read-only surface: GET /api/v1/analytics/active carries
-      {active, provider, errors} — the global settings UI can surface
+      {active, provider, errors}: the global settings UI can surface
       it (UI surfacing itself deferred: web settings components are
       another lane's zone)
 
@@ -41,12 +41,12 @@ delivered states (openspec law 7).
 
 - [x] 4.1 internal/plugins/analytics: the Registry (Register/Lookup/
       Names) + the Provider seam whose methods MATCH the plugin
-      protocol 1:1 (analytics.describe / analytics.forwardEvent —
+      protocol 1:1 (analytics.describe / analytics.forwardEvent -
       the add-plugin-platform ruling: plugins speak public JSON-RPC,
       never internal signals; every crossing type is plain JSON-shaped
       data, no imports from server/config internals)
 - [x] 4.2 Umami: `data-auto-pageview="false"` tag via Describe,
-      `/api/send` server-side forward via ForwardEvent (UA carried —
+      `/api/send` server-side forward via ForwardEvent (UA carried -
       umami rejects blank UAs)
 - [x] 4.3 Plausible: manual-variant-only describe refusal (auto-
       tracking scripts refused at boot, analytics stays OFF loudly),
@@ -57,14 +57,14 @@ delivered states (openspec law 7).
 - [x] 4.5 Route tracking wired in main.ts (router.afterEach →
       pageViewRoute; ROUTE NAMES, settings carries the section)
 - [ ] 4.6 Emission call-sites for the four feature events inside the
-      compare/filter/export/grouping components — OUT OF LANE ZONE
+      compare/filter/export/grouping components: OUT OF LANE ZONE
       (web/src/components/report/compare explicitly excluded); the
       helpers ship, the call-sites are the follow-up lane's work
 
 ## 5. The TUI proxy lane + tui_connected
 
 - [x] 5.1 GET /api/v1/analytics/active + POST /api/v1/analytics/event
-      (results:read, KindGlobal — the session/PAT the TUI already
+      (results:read, KindGlobal: the session/PAT the TUI already
       holds; auth table + OpenAPI updated, goldens regenerated)
 - [x] 5.2 Closed event grammar enforced server-side (name allowlist +
       whitelisted prop keys + length caps); 204 always for valid
@@ -73,13 +73,13 @@ delivered states (openspec law 7).
       one event per process, only when analytics is configured
       (TestAnalyticsProxyActiveAndForward)
 - [ ] 5.4 The TUI-side integration (active check on connect + event
-      posts + the `User-Agent: testorama-tui/<version>` header) —
+      posts + the `User-Agent: testorama-tui/<version>` header) -
       internal/tui is explicitly OUT OF LANE ZONE; the server lane is
       ready and tested (BLOCKED on the TUI lane, per the zone split)
 
-## 6. Sentry SDK wiring (Go + JS) — HARD-WIRED IN CORE (user ruling)
+## 6. Sentry SDK wiring (Go + JS): HARD-WIRED IN CORE (user ruling)
 
-- [x] 6.1 internal/obs/errors.go: the core plane — InitErrors /
+- [x] 6.1 internal/obs/errors.go: the core plane: InitErrors /
       ErrorsPlane, panic-capture middleware (Repanic ON: net/http's
       own recovery owns the response), error-level slog bridge
       (writeErr 500s; future slow-query logs ride the same seam);

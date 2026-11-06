@@ -175,6 +175,17 @@ type Root struct {
 	// per-policy rule cap. Policy definitions are per-project data (the
 	// gates API) — never here.
 	Gates *Gates `toml:"gates"`
+	// Web/TUI analytics (openspec add-pluggable-analytics): the GLOBAL
+	// deployment analytics provider. Zero telemetry by default — the
+	// default provider "none" makes the binary phone home exactly zero
+	// times. Native providers: umami | plausible; others via plugin
+	// builds. Boot-time only; restart to apply.
+	Analytics *Analytics `toml:"analytics"`
+	// Error tracking (openspec add-pluggable-analytics): a
+	// Sentry-compatible DSN (Sentry SaaS or self-hosted GlitchTip). Empty
+	// = off: both SDKs (Go backend + SPA) stay compiled-in no-ops and make
+	// zero outbound requests. Boot-time only; restart to apply.
+	Errors *Errors `toml:"errors"`
 	// Client-side defaults for the CLI family (run/watch/upload).
 	// Server-ignored: these knobs steer the CLIENT commands a repo runs
 	// (project, api_url, discovery_root, env_file) — the team-shared
@@ -440,6 +451,38 @@ type Gates struct {
 	MaxRules *int `toml:"max_rules"`
 }
 
+// Analytics is the [analytics] section (openspec add-pluggable-
+// analytics): the deployment's GLOBAL web/TUI analytics wiring. The
+// zero-telemetry law: provider "none" (the default) injects nothing,
+// forwards nothing, phones home never. Native providers are umami and
+// plausible ONLY (auto-pageview disabled; the SPA tracks ROUTE NAMES,
+// never paths); any other tool is a plugin build. No identifier-shaped
+// values live here — site_id is the tool's public site/website id.
+type Analytics struct {
+	// Analytics provider: "none" (default — zero telemetry), "umami" or
+	// "plausible" (native; compiled in). Env: TESTORAMA_ANALYTICS_PROVIDER.
+	Provider *string `toml:"provider"`
+	// The provider's script URL, injected into the SPA shell <head> when
+	// a native provider is set (https:// URL; for plausible use the
+	// manual variant, e.g. script.manual.js — the auto-tracking script is
+	// refused at boot). Env: TESTORAMA_ANALYTICS_SCRIPT_URL.
+	ScriptURL *string `toml:"script_url"`
+	// The tool's site/website id (umami website id; plausible domain).
+	// Env: TESTORAMA_ANALYTICS_SITE_ID.
+	SiteID *string `toml:"site_id"`
+}
+
+// Errors is the [errors] section (openspec add-pluggable-analytics):
+// Sentry-compatible error tracking. Works with Sentry SaaS or the
+// self-hosted GlitchTip; empty DSN = fully off (no-op SDKs, zero
+// outbound requests). The DSN is an ingest endpoint, not a secret
+// credential (it is embedded in client bundles by design).
+type Errors struct {
+	// Sentry-compatible DSN like "https://<key>@glitchtip.example.com/1".
+	// Empty (default) = no error tracking. Env: TESTORAMA_ERRORS_DSN.
+	DSN *string `toml:"dsn"`
+}
+
 // KeySet is the closed key set: section -> leaf keys. Drives
 // unknown-key suggestions and doubles as the schema documentation.
 var KeySet = map[string][]string{
@@ -455,6 +498,8 @@ var KeySet = map[string][]string{
 	"imports":       {"allow_private_hosts", "ref_salt_url", "max_attachment_mb", "max_file_mb", "max_total_mb", "max_files", "request_timeout"},
 	"trackers":      {"netguard"},
 	"gates":         {"max_rules"},
+	"analytics":     {"provider", "script_url", "site_id"},
+	"errors":        {"dsn"},
 	"cli":           {"project", "api_url", "discovery_root", "env_file"},
 }
 
@@ -732,6 +777,41 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 		if *g.MaxRules < 1 || *g.MaxRules > 10000 {
 			return fmt.Errorf("config: %s: gates.max_rules must be in 1..10000 (the rule cap per project policy), got %d",
 				path, *g.MaxRules)
+		}
+	}
+	// Analytics + errors (add-pluggable-analytics): one law for the file
+	// and env spellings — the shared validators below; file context added
+	// here. The both-or-neither pairs fail at load so a half-configured
+	// analytics section cannot boot silently doing nothing.
+	if a := root.Analytics; a != nil {
+		if err := nonEmpty("analytics", "provider", a.Provider); err != nil {
+			return err
+		}
+		if err := nonEmpty("analytics", "script_url", a.ScriptURL); err != nil {
+			return err
+		}
+		if err := nonEmpty("analytics", "site_id", a.SiteID); err != nil {
+			return err
+		}
+		provider, script, site := deref(a.Provider), deref(a.ScriptURL), deref(a.SiteID)
+		if err := ValidateAnalyticsPair(provider, script, site); err != nil {
+			return fmt.Errorf("config: %s: %w (analytics.provider / analytics.script_url / analytics.site_id / TESTORAMA_ANALYTICS_*)",
+				keyPos("analytics", "provider"), err)
+		}
+		if script != "" {
+			if err := ValidateAnalyticsScriptURL(script); err != nil {
+				return fmt.Errorf("config: %s: %w", keyPos("analytics", "script_url"), err)
+			}
+		}
+	}
+	if e := root.Errors; e != nil {
+		if err := nonEmpty("errors", "dsn", e.DSN); err != nil {
+			return err
+		}
+		if dsn := deref(e.DSN); dsn != "" {
+			if err := ValidateErrorDSN(dsn); err != nil {
+				return fmt.Errorf("config: %s: %w", keyPos("errors", "dsn"), err)
+			}
 		}
 	}
 	if cli := root.CLI; cli != nil {
@@ -1020,6 +1100,116 @@ func ValidateOIDCScopes(scopes []string) error {
 	return nil
 }
 
+// ValidateAnalyticsProvider reports whether p is a legal analytics.
+// provider value: "none" (the zero-telemetry default) or one of the
+// NATIVE providers (umami, plausible — openspec add-pluggable-analytics;
+// every other tool is a plugin build, never a config token here).
+func ValidAnalyticsProvider(p string) bool {
+	switch p {
+	case AnalyticsNone, AnalyticsUmami, AnalyticsPlausible:
+		return true
+	}
+	return false
+}
+
+// ValidateAnalyticsPair enforces the all-or-neither contract of the
+// [analytics] knobs: provider "none" (or unset) means ZERO telemetry —
+// a stray script_url/site_id next to it is a typo that would silently
+// do nothing, so it refuses; a real provider needs BOTH the script URL
+// and the site id (each alone boots a half-configured injection).
+// Shared by the file and env layers; the caller adds layer context.
+func ValidateAnalyticsPair(provider, scriptURL, siteID string) error {
+	if provider != "" && !ValidAnalyticsProvider(provider) {
+		return fmt.Errorf("analytics provider must be one of none|umami|plausible (others are plugin builds, not config tokens), got %q", provider)
+	}
+	if provider == "" || provider == AnalyticsNone {
+		if scriptURL != "" || siteID != "" {
+			return fmt.Errorf("analytics script_url/site_id are set without a provider — set analytics.provider (umami|plausible) too, or remove them (provider none = zero telemetry)")
+		}
+		return nil
+	}
+	if scriptURL == "" || siteID == "" {
+		return fmt.Errorf("analytics provider %q needs both script_url and site_id (got script_url=%q site_id=%q)", provider, scriptURL, siteID)
+	}
+	return nil
+}
+
+// ValidateAnalyticsScriptURL validates the analytics script URL shape:
+// an absolute http(s) URL (the browser fetches it; anything else would
+// be a dead injection). Loopback hosts are allowed: self-hosted Umami/
+// Plausible on the same box is a first-class deployment.
+func ValidateAnalyticsScriptURL(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return fmt.Errorf("analytics script_url must be an absolute http(s) URL like \"https://umami.example.com/script.js\", got %q", raw)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("analytics script_url must be http(s), got %q", raw)
+	}
+	if u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return fmt.Errorf("analytics script_url must be a plain URL (no query, fragment or userinfo), got %q", raw)
+	}
+	if !ValidHostShape(u.Host) {
+		return fmt.Errorf("analytics script_url host %q carries URL-unsafe characters (host CSP-injection guard: hosts are letters, digits, dots, dashes, colons and IPv6 brackets only)", u.Host)
+	}
+	return nil
+}
+
+// hostShapeRe is the URL-host grammar the CSP-injection guard enforces
+// (fix-round finding 3): url.Parse accepts hosts like
+// "a.com;script-src" verbatim, and a host carrying `;`, `,`, `'` or
+// whitespace would splice a NEW DIRECTIVE into the CSP when the host
+// is joined into script-src/connect-src. Letters, digits, dots,
+// dashes, IPv6 brackets and the port colon only.
+var hostShapeRe = regexp.MustCompile(`^[A-Za-z0-9.\-\[\]:]+$`)
+
+// ValidHostShape reports whether a URL host is CSP-splice-safe (the
+// guard behind analytics script_url and the errors DSN; both file and
+// env spellings route through it).
+func ValidHostShape(host string) bool {
+	return host != "" && hostShapeRe.MatchString(host)
+}
+
+// ValidateErrorDSN validates a Sentry-compatible DSN (Sentry SaaS or
+// self-hosted GlitchTip): scheme https (http allowed: GlitchTip behind
+// plain HTTP on an intranet is a legitimate self-host), a public key in
+// userinfo, a host, and a single-segment numeric project id path. The
+// DSN is an ingest endpoint by design (client SDKs embed it), not a
+// secret credential.
+func ValidateErrorDSN(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return fmt.Errorf("errors dsn must be a Sentry-compatible DSN like \"https://<key>@glitchtip.example.com/1\", got %q", raw)
+	}
+	if u.Scheme != "https" && u.Scheme != "http" {
+		return fmt.Errorf("errors dsn must be https (http only for self-hosted intranet GlitchTip), got %q", raw)
+	}
+	if u.User == nil || u.User.Username() == "" {
+		return fmt.Errorf("errors dsn must carry its public key in userinfo (\"https://<key>@host/<project>\"), got %q", raw)
+	}
+	if !ValidHostShape(u.Host) {
+		return fmt.Errorf("errors dsn host %q carries URL-unsafe characters (host CSP-injection guard: hosts are letters, digits, dots, dashes, colons and IPv6 brackets only)", u.Host)
+	}
+	proj := strings.Trim(u.Path, "/")
+	if proj == "" || strings.Contains(proj, "/") || !isDigits(proj) {
+		return fmt.Errorf("errors dsn path must be the numeric project id (\"https://<key>@host/1\"), got %q", raw)
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		// Legacy DSNs carry a `#<secret>` fragment; modern ones never do.
+		return fmt.Errorf("errors dsn must carry no query string or fragment (modern DSNs are \"https://<key>@host/<project>\"), got %q", raw)
+	}
+	return nil
+}
+
+func isDigits(s string) bool {
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return len(s) > 0
+}
+
 // Role/auth enum tokens (mirrored from internal/config — the file layer
 // validates them before the config package overlays anything; the
 // constants live here so this package stays dependency-light).
@@ -1030,6 +1220,13 @@ const (
 	AuthNone        = "none"
 	AuthSingleAdmin = "single-admin"
 	AuthKeys        = "keys"
+
+	// Analytics provider tokens (add-pluggable-analytics): none is the
+	// zero-telemetry default; umami + plausible are the NATIVE compiled-in
+	// providers; every other tool is a plugin build.
+	AnalyticsNone      = "none"
+	AnalyticsUmami     = "umami"
+	AnalyticsPlausible = "plausible"
 
 	// OTelOff is the observability.otel_endpoint / TESTORAMA_OTEL
 	// disable token ("off" — the SDK is never initialized). obs.OTelOff

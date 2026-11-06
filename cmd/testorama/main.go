@@ -12,20 +12,24 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/spf13/pflag"
 
 	"github.com/burgdev/testorama/internal/commands"
 	"github.com/burgdev/testorama/internal/commands/full"
 	"github.com/burgdev/testorama/internal/config/cfgfile"
+	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/version"
 )
 
 func main() {
 	if len(os.Args) < 2 {
 		usage()
-		os.Exit(2)
+		exitCode(nil, 2) // pre-init: the plane cannot exist yet (no-op passthrough)
 	}
 	// Central logging first (task 1.1): every subcommand — including the
 	// long-lived serve — logs through one slog setup (json|pretty knob,
@@ -43,7 +47,7 @@ func main() {
 	args, cfgPath, err := commands.SplitConfigFlag(os.Args[1:])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "testorama: %v\n", err)
-		os.Exit(1)
+		exitCode(nil, 1) // pre-init: the plane cannot exist yet (no-op passthrough)
 	}
 	// Global verbosity grammar (add-cli-verbosity): -q / -v / -vv / -vvv /
 	// --log-level before the subcommand feed the same accumulator the
@@ -53,15 +57,21 @@ func main() {
 	if verr != nil {
 		fmt.Fprintf(os.Stderr, "testorama: %v\n\n", verr)
 		usage()
-		os.Exit(2)
+		exitCode(nil, 2) // pre-init: the plane cannot exist yet (no-op passthrough)
 	}
 	if len(args) == 0 {
 		usage()
-		os.Exit(2)
+		exitCode(nil, 2) // pre-init: the plane cannot exist yet (no-op passthrough)
 	}
 	if cfgPath != "" {
 		cfgfile.SetExplicitConfigFile(cfgPath)
 	}
+	// Sentry-compatible error tracking (openspec add-pluggable-analytics,
+	// user ruling: HARD-WIRED IN CORE, before any dispatch: config /
+	// migration / boot errors are captured from here on). Empty DSN =
+	// the compiled-in no-op: nothing initializes, zero outbound requests.
+	initErrorTracking()
+
 	// Top level (13 visible commands; add-cli-restructure + add-mcp-server): the ci family
 	// stays flat (run/watch/upload — grouping would kill `testo run`
 	// brevity), reads group under test/defect/triage, settings under set,
@@ -150,14 +160,14 @@ func main() {
 	default:
 		fmt.Fprintf(os.Stderr, "testorama: unknown subcommand %q\n\n", args[0])
 		usage()
-		os.Exit(2)
+		exitCode(nil, 2) // an operator typo, not a crash: flush, never capture
 	}
 	if err != nil {
 		// pflag.ErrHelp: the command already printed its usage (a -h that
 		// reached fs.Parse instead of the wantsHelp pre-check). Help is
 		// success: exit 0, no error line.
 		if errors.Is(err, pflag.ErrHelp) {
-			os.Exit(0)
+			exitCode(nil, 0)
 		}
 		var gue commands.GroupUsageError
 		if errors.As(err, &gue) {
@@ -169,17 +179,71 @@ func main() {
 			} else {
 				usage()
 			}
-			os.Exit(2)
+			exitCode(nil, 2)
 		}
 		var ue commands.UsageError
 		if errors.As(err, &ue) {
 			fmt.Fprintf(os.Stderr, "testorama: %v\n", err)
-			os.Exit(2)
+			exitCode(nil, 2)
 		}
 		// Error presentation (task 1.x polish): red+bold on a terminal,
-		// the same plain "testorama: …" line everywhere else.
+		// the same plain "testorama: …" line everywhere else. The capture
+		// rides exitCode: a failing command's terminal error (boot,
+		// migration, anything) is reported before the process dies.
 		commands.RenderError(os.Stderr, "testorama", err)
-		os.Exit(1)
+		exitCode(err, 1)
+	}
+	// Clean shutdown: still flush: earlier error-level log records may
+	// be in flight on the async transport.
+	exitCode(nil, 0)
+}
+
+// exitCode is the ONLY exit path in main: it captures the terminal
+// error (when one exists) and flushes the error-tracking plane before
+// os.Exit: the SDK's transport is async, so an abrupt exit would drop
+// boot/migration/boot-panic reports mid-flight (the hard-wired ruling:
+// a crash before the server boots is captured). A nil plane (no DSN
+// configured) makes this a bare os.Exit: zero outbound requests.
+func exitCode(err error, code int) {
+	if plane := obs.ErrorsPlane(); plane != nil {
+		if err != nil && code != 0 {
+			plane.Capture(err)
+		}
+		plane.Flush(2 * time.Second)
+	}
+	os.Exit(code)
+}
+
+// initErrorTracking hard-wires the Sentry-compatible error plane
+// (openspec add-pluggable-analytics, USER RULING: core, not the
+// analytics plugin: error capture must exist from the earliest
+// moment: config parse, DB open, migration failures, boot panics fire
+// before any plugin registers). Resolves the DSN env-wins-over-file,
+// initializes the SDK BEFORE any command dispatch, and bridges the
+// process logger's error-level records into the plane (writeErr's 500
+// lines, future slow-query logs). Empty DSN = the compiled-in no-op.
+// A refused DSN is LOUD but never fatal: booting without error
+// tracking beats not booting (the command's own config validation
+// still fails hard on malformed values).
+func initErrorTracking() {
+	dsn := strings.TrimSpace(os.Getenv("TESTORAMA_ERRORS_DSN"))
+	if dsn == "" {
+		if path, _, _, derr := cfgfile.Discover(); derr == nil && path != "" {
+			if root, lerr := cfgfile.Load(path); lerr == nil && root.Errors != nil && root.Errors.DSN != nil {
+				dsn = strings.TrimSpace(*root.Errors.DSN)
+			}
+		}
+	}
+	if dsn == "" {
+		return // the default deployment: nothing initializes, zero outbound
+	}
+	if err := obs.InitErrors(dsn, obs.ErrorsOptions{Release: version.String()}); err != nil {
+		slog.Error("errors: DSN refused; error tracking stays off", "err", err.Error())
+		return
+	}
+	if plane := obs.ErrorsPlane(); plane != nil {
+		slog.SetDefault(slog.New(plane.SlogBridge(slog.Default().Handler())))
+		slog.Info("errors: Sentry-compatible error tracking active")
 	}
 }
 

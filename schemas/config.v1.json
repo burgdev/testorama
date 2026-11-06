@@ -4,6 +4,25 @@
   "additionalProperties": false,
   "description": "testorama.toml — Testorama's global config file. Layering: defaults < this file < config dir < env < DB overrides (env ALWAYS wins; restart to apply — the file is boot-time only). Every key is optional; secrets never live in the file: secret-shaped keys fail startup with a pointer at the env var, and the env-only keys below are documented as readOnly for exactly that reason.",
   "properties": {
+    "analytics": {
+      "additionalProperties": false,
+      "description": "Web/TUI analytics (openspec add-pluggable-analytics): the GLOBAL deployment analytics provider. Zero telemetry by default — the default provider \"none\" makes the binary phone home exactly zero times. Native providers: umami | plausible; others via plugin builds. Boot-time only; restart to apply.",
+      "properties": {
+        "provider": {
+          "description": "Analytics provider: \"none\" (default — zero telemetry), \"umami\" or \"plausible\" (native; compiled in). Env: TESTORAMA_ANALYTICS_PROVIDER.",
+          "type": "string"
+        },
+        "script_url": {
+          "description": "The provider's script URL, injected into the SPA shell <head> when a native provider is set (https:// URL; for plausible use the manual variant, e.g. script.manual.js — the auto-tracking script is refused at boot). Env: TESTORAMA_ANALYTICS_SCRIPT_URL.",
+          "type": "string"
+        },
+        "site_id": {
+          "description": "The tool's site/website id (umami website id; plausible domain). Env: TESTORAMA_ANALYTICS_SITE_ID.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "auth": {
       "additionalProperties": false,
       "description": "Deployment-time authentication mode and opt-ins.",
@@ -112,6 +131,17 @@
         "url": {
           "default": "sqlite://data/testorama.db",
           "description": "Database: sqlite://path or postgres://dsn. Must not be empty when present. Env: TESTORAMA_DB.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "errors": {
+      "additionalProperties": false,
+      "description": "Error tracking (openspec add-pluggable-analytics): a Sentry-compatible DSN (Sentry SaaS or self-hosted GlitchTip). Empty = off: both SDKs (Go backend + SPA) stay compiled-in no-ops and make zero outbound requests. Boot-time only; restart to apply.",
+      "properties": {
+        "dsn": {
+          "description": "Sentry-compatible DSN like \"https://<key>@glitchtip.example.com/1\". Empty (default) = no error tracking. Env: TESTORAMA_ERRORS_DSN.",
           "type": "string"
         }
       },
@@ -442,7 +472,7 @@
       "type": "object"
     }
   },
-  "schema_version": "1.5.0",
+  "schema_version": "1.6.0",
   "title": "Testorama configuration",
   "type": "object"
 }

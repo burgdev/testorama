@@ -114,21 +114,62 @@ func (s *Server) handleUIShell(w http.ResponseWriter, r *http.Request) {
 // (openspec add-ui-nav: /projects/{name}/… leads the URL anatomy; /projects
 // alone is the selection landing). The SPA serves everything under it and
 // the root/settings pair.
+//
+// The allowlist is DATA (exact literals + prefixes) so the drift-law test
+// (shell_drift_law_test.go, add-review-hygiene task 3) can walk it against
+// the client router table — a route in one but not the other fails there.
 func isShellPath(clean string) bool {
 	// SPA-route allowlist: every top-level client route the router
 	// mounts MUST appear here or deep links/reloads 404 (the catch-up
-	// review #2 red — /storage was missing; the bare-attachment share
-	// URLs ride /projects/ so they are covered by the prefix).
-	return clean == "/" || clean == "/settings" || clean == "/projects" ||
-		clean == "/login" || clean == "/storage" ||
-		strings.HasPrefix(clean, "/projects/")
+	// review #2 red — /storage was missing). Routes under /testruns/…
+	// are the viewer plane: served by explicit mounts (routes_reports.go),
+	// never by the shell fallback.
+	for _, p := range shellPathExact {
+		if clean == p {
+			return true
+		}
+	}
+	for _, p := range shellPathPrefixes {
+		if strings.HasPrefix(clean, p) {
+			return true
+		}
+	}
+	return false
 }
+
+// shellPathExact / shellPathPrefixes are the SPA-route allowlist behind
+// isShellPath (both built and not-built branches of handleUIShell).
+var (
+	shellPathExact    = []string{"/", "/projects", "/settings", "/login", "/storage"}
+	shellPathPrefixes = []string{"/projects/"}
+)
 
 // serveUIIndex writes the shell with revalidate-always semantics: the
 // document is tiny and references hashed assets; a stale shell pins a user
 // to a dead asset set after a redeploy.
 func (s *Server) serveUIIndex(w http.ResponseWriter, r *http.Request) {
 	s.serveUIFile(w, r, "index.html")
+}
+
+// uiBaseCSP is the shell document's Content-Security-Policy baseline:
+// the locked-down policy every shell response carries when no analytics
+// is configured. uiBaseCSPWith re-renders it with parameterized
+// script-src / connect-src for the analytics injection (routes_
+// analytics.go); a test pins uiBaseCSPWith("'self'", "'self'") ==
+// uiBaseCSP so the two renderings can never drift.
+const uiBaseCSP = "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; " +
+	"style-src 'self' 'unsafe-inline'; script-src 'self'; " +
+	"connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'self'; " +
+	"base-uri 'none'; form-action 'self'"
+
+// uiBaseCSPWith renders the base CSP with parameterized script-src /
+// connect-src source lists (the two directives an analytics provider
+// legitimately extends; callers pass "'self'" plus origins).
+func uiBaseCSPWith(scriptSrc, connectSrc string) string {
+	return "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; " +
+		"style-src 'self' 'unsafe-inline'; script-src " + scriptSrc + "; " +
+		"connect-src " + connectSrc + "; frame-src 'self' blob:; frame-ancestors 'self'; " +
+		"base-uri 'none'; form-action 'self'"
 }
 
 // serveUIFile streams one bundle file with the SPA cache contract:
@@ -142,6 +183,20 @@ func (s *Server) serveUIFile(w http.ResponseWriter, r *http.Request, name string
 		// half-written dist; both are build bugs, answer plainly.
 		http.NotFound(w, r)
 		return
+	}
+	// The analytics injection point (openspec add-pluggable-analytics):
+	// the shell document — and only the document — carries the
+	// provider's script tag + the error-DSN meta, injected before </head>
+	// at serve time from the boot-computed tags. Unconfigured: byte-
+	// identical to the bundle file (the zero-telemetry law).
+	csp := uiBaseCSP
+	if name == "index.html" && s.analytics != nil {
+		if s.analytics.headHTML != "" {
+			data = injectHead(data, s.analytics.headHTML)
+		}
+		if s.analytics.csp != "" {
+			csp = s.analytics.csp
+		}
 	}
 	ct, ok := uiContentType(name)
 	if !ok {
@@ -164,17 +219,29 @@ func (s *Server) serveUIFile(w http.ResponseWriter, r *http.Request, name string
 		// user opts in) renders untrusted HTML via an object URL, which
 		// the sandbox keeps origin-less: blob: in frame-src is safe there
 		// and the violation the user hit (fix-csp-blob-frame).
-		h.Set("Content-Security-Policy",
-			"default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; "+
-				"style-src 'self' 'unsafe-inline'; script-src 'self'; "+
-				"connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'self'; "+
-				"base-uri 'none'; form-action 'self'")
+		h.Set("Content-Security-Policy", csp)
 	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method == http.MethodHead {
 		return
 	}
 	_, _ = w.Write(data)
+}
+
+// injectHead splices tags before the document's </head> (case-insensitive
+// match; a missing tag — an unexpected future shell shape — serves the
+// document unmodified rather than guessing a position).
+func injectHead(doc []byte, tags string) []byte {
+	lower := strings.ToLower(string(doc))
+	idx := strings.Index(lower, "</head>")
+	if idx < 0 {
+		return doc
+	}
+	out := make([]byte, 0, len(doc)+len(tags))
+	out = append(out, doc[:idx]...)
+	out = append(out, tags...)
+	out = append(out, doc[idx:]...)
+	return out
 }
 
 // uiContentType maps bundle suffixes to serving types. Allowlist, not
@@ -236,8 +303,21 @@ dashboard bundle was not built in.</p>
 </main></body></html>`
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
+	// The notice is the shell's STAND-IN and carries the shell's security
+	// header contract (add-review-hygiene task 2): both this page and the
+	// built shell serve wherever isShellPath/mounted styles say, and an
+	// unbuilt binary must not ship an HTML plane with no CSP story —
+	// TestReportStyleSPAShellCSP pins the same law in both modes (the
+	// clean-archive red was this gap, not a harness artifact: the notice
+	// had no CSP at all). The page runs no scripts; its inline <style>
+	// rides style-src 'unsafe-inline' exactly like the shell document.
+	// Cache-Control stays no-store — unlike the shell's revalidate-always,
+	// a build-status page must never survive the rebuild+restart that
+	// replaces it.
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	h.Set("Content-Security-Policy", uiBaseCSP)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(page))
 }

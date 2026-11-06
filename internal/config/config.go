@@ -216,6 +216,18 @@ type Config struct {
 	// private-destination denial for the outbound fetch lane. Boot-time
 	// only (testorama.toml [trackers]); restart to apply.
 	Trackers Trackers
+	// Analytics carries the deployment's GLOBAL analytics wiring
+	// (openspec add-pluggable-analytics; testorama.toml [analytics] /
+	// TESTORAMA_ANALYTICS_*). The zero-telemetry law: the default
+	// (provider "none") injects nothing into the SPA shell, forwards
+	// nothing, and makes exactly zero outbound requests. Boot-time only;
+	// restart to apply.
+	Analytics Analytics
+	// Errors carries the Sentry-compatible error-tracking DSN
+	// (openspec add-pluggable-analytics; testorama.toml [errors] /
+	// TESTORAMA_ERRORS_DSN). Empty = both SDKs (Go backend + SPA) stay
+	// compiled-in no-ops. Boot-time only; restart to apply.
+	Errors Errors
 	// ConfigFile is the testorama.toml that participated in this
 	// resolution ("" = none — env-only configuration; discovery in
 	// file.go). Boot-time layer: no hot reload, env always wins.
@@ -397,6 +409,7 @@ func defaultConfig() *Config {
 		Roles:              RoleAll,
 		Imports:            DefaultImports(),
 		Gates:              DefaultGates(),
+		Analytics:          Analytics{Provider: cfgfile.AnalyticsNone},
 		Limits: Limits{
 			MaxBodyBytes:      int64(defaultMaxBodyMB) << 20,
 			MaxFileBytes:      int64(defaultMaxFileMB) << 20,
@@ -541,6 +554,33 @@ type Trackers struct {
 	// on-prem base_url refuses with a visible job error, which is the
 	// operator's explicit choice. Default false.
 	Netguard bool
+}
+
+// Analytics is the [analytics] section (openspec add-pluggable-
+// analytics): the deployment's GLOBAL web/TUI analytics wiring. One
+// deployment = one config — infrastructure concern, not product. The
+// zero value (Provider "" or "none") means ZERO telemetry: no script
+// injection, no event forwarding, no outbound requests at all.
+type Analytics struct {
+	// Provider is the analytics provider token: "none" (default),
+	// "umami" or "plausible" (the NATIVE compiled-in providers). Every
+	// other tool is a plugin build, never a config token.
+	Provider string
+	// ScriptURL is the provider's script URL, injected into the SPA
+	// shell <head> when a native provider is set (http(s) only; the
+	// plausible adapter requires the manual script variant).
+	ScriptURL string
+	// SiteID is the tool's site/website id (umami website id, plausible
+	// domain) — public by design, never a user identifier.
+	SiteID string
+}
+
+// Errors is the [errors] section (openspec add-pluggable-analytics):
+// Sentry-compatible error tracking (Sentry SaaS or self-hosted
+// GlitchTip). Empty DSN = off.
+type Errors struct {
+	// DSN is the Sentry-compatible DSN; empty = no error tracking.
+	DSN string
 }
 
 // applyEnv overlays the process environment onto a base config
@@ -696,6 +736,30 @@ func applyEnv(c *Config) error {
 	}
 	if err := validateOIDCMerged(c); err != nil {
 		return err
+	}
+	// Analytics + error tracking (add-pluggable-analytics): env overlays
+	// the file, then the MERGED trio/DSN is validated so a file+env mix-up
+	// fails with one clear error at boot — never a half-configured
+	// deployment that silently tracks nothing (or worse, something).
+	c.Analytics.Provider = envOr("TESTORAMA_ANALYTICS_PROVIDER", c.Analytics.Provider)
+	c.Analytics.ScriptURL = envOr("TESTORAMA_ANALYTICS_SCRIPT_URL", c.Analytics.ScriptURL)
+	c.Analytics.SiteID = envOr("TESTORAMA_ANALYTICS_SITE_ID", c.Analytics.SiteID)
+	if c.Analytics.Provider == "" {
+		c.Analytics.Provider = cfgfile.AnalyticsNone
+	}
+	if err := cfgfile.ValidateAnalyticsPair(c.Analytics.Provider, c.Analytics.ScriptURL, c.Analytics.SiteID); err != nil {
+		return fmt.Errorf("config: analytics (TESTORAMA_ANALYTICS_* / analytics.*): %w", err)
+	}
+	if c.Analytics.ScriptURL != "" {
+		if err := cfgfile.ValidateAnalyticsScriptURL(c.Analytics.ScriptURL); err != nil {
+			return fmt.Errorf("config: TESTORAMA_ANALYTICS_SCRIPT_URL (or analytics.script_url): %w", err)
+		}
+	}
+	c.Errors.DSN = envOr("TESTORAMA_ERRORS_DSN", c.Errors.DSN)
+	if c.Errors.DSN != "" {
+		if err := cfgfile.ValidateErrorDSN(c.Errors.DSN); err != nil {
+			return fmt.Errorf("config: TESTORAMA_ERRORS_DSN (or errors.dsn): %w", err)
+		}
 	}
 	c.ConfigDir = envOr("TESTORAMA_CONFIG_DIR", c.ConfigDir)
 	c.BaseURL = envOr("TESTORAMA_BASE_URL", c.BaseURL)

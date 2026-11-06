@@ -19,7 +19,7 @@ load the SPA surface and assert zero unexpected connections.
 ### Requirement: Global analytics config, native providers only
 Analytics SHALL be deployment-global configuration (`[analytics]` in
 testorama.toml or `TESTORAMA_ANALYTICS_*` env; boot-time only), with
-exactly two NATIVE providers — `umami` and `plausible` — plus the
+exactly two NATIVE providers: `umami` and `plausible`: plus the
 default `none`. Every other tool SHALL be a plugin build registering
 through the provider registry, never a config token. Configuration
 SHALL validate loudly at boot: unknown provider tokens, a provider
@@ -42,19 +42,19 @@ never internal signals): `analytics.describe` (script tag, CSP
 origins, config schema fragment for one resolved configuration; an
 error is a boot-refusal) and `analytics.forwardEvent` (one server-side
 event). Every type crossing the seam SHALL be plain JSON-shaped data,
-and the provider package SHALL NOT import server/config internals —
+and the provider package SHALL NOT import server/config internals -
 so the compiled-in adapters lift into protocol-speaking processes
 with zero reshaping.
 
 #### Scenario: The seam is liftable
 - **WHEN** the add-plugin-platform lane moves a provider behind stdio JSON-RPC
-- **THEN** the describe/forwardEvent method shapes and payload types are unchanged — only the transport moves
+- **THEN** the describe/forwardEvent method shapes and payload types are unchanged: only the transport moves
 
 ### Requirement: Auto-pageview disabled, route names only (data-content ban)
 Provider script tags injected into the SPA shell SHALL disable
 auto-pageview tracking: Umami's tag SHALL carry
 `data-auto-pageview="false"`; Plausible SHALL only accept the manual
-script variant (`script.manual.js` or a manual combo — the
+script variant (`script.manual.js` or a manual combo: the
 auto-tracking `script.js` is refused at boot). The SPA shim SHALL
 track the ROUTE NAME (`to.name`; settings carries the section), never
 the resolved path, and events SHALL carry feature variants only
@@ -75,7 +75,7 @@ The server SHALL own the generic `<head>` injection point: when a
 native provider is configured, its script tag is injected before
 `</head>` in the SPA shell document; when an error DSN is configured,
 a `<meta name="testorama-errors-dsn">` tag is injected (no inline
-scripts — the CSP keeps no inline carve-outs). The CSP SHALL extend
+scripts: the CSP keeps no inline carve-outs). The CSP SHALL extend
 exactly two directives: the script's origin joins `script-src`, the
 provider's beacon origin and the error-DSN ingest origin join
 `connect-src`; every other directive is unchanged.
@@ -91,7 +91,7 @@ The TUI SHALL NOT integrate an analytics SDK. The server SHALL expose
 `POST /api/v1/analytics/event` (fire-and-forget, 204 always; the
 server forwards to the configured provider's server-side API or
 silently drops when analytics is unset). Both SHALL authenticate with
-the session/PAT the TUI already holds at `results:read` — no new
+the session/PAT the TUI already holds at `results:read`: no new
 scope. The proxy SHALL forward a CLOSED event grammar only
 (tui_view, tui_connected, compare_mode, filter_applied, export_used,
 grouping_used, with whitelisted property keys and short string
@@ -111,13 +111,13 @@ when analytics is configured.
 Error tracking SHALL be core wiring (never part of the analytics
 plugin): a `[errors]` DSN (Sentry SaaS or the API-compatible
 self-hosted GlitchTip) initializes the Go SDK in `cmd` main() BEFORE
-any command dispatch — config parse, DB open, migration failures and
-boot panics are captured — hooking panic recovery (request
+any command dispatch: config parse, DB open, migration failures and
+boot panics are captured: hooking panic recovery (request
 middleware) and error-return paths (the process logger's error-level
 bridge). The SPA SDK init SHALL be the first thing its entry module
 does (before the app mounts), gated on the injected meta tag. An
 empty DSN SHALL leave both SDKs as compiled-in no-ops: nothing
-initializes, zero outbound requests. Error events only — no tracing,
+initializes, zero outbound requests. Error events only: no tracing,
 no sessions, no replays.
 
 #### Scenario: Crash before the server boots is captured

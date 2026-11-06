@@ -33,6 +33,44 @@
         ],
         "type": "object"
       },
+      "AnalyticsActive": {
+        "description": "Analytics active check — the TUI's once-on-connect probe (spec shape: {active}); provider/errors extend it as the read-only global surface",
+        "properties": {
+          "active": {
+            "description": "true when [analytics] is configured; false ⇒ the TUI never sends another analytics call",
+            "type": "boolean"
+          },
+          "errors": {
+            "description": "true when [errors] dsn is set (Sentry-compatible error tracking)",
+            "type": "boolean"
+          },
+          "provider": {
+            "description": "none | umami | plausible (native; others are plugin builds)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AnalyticsEvent": {
+        "description": "One TUI analytics event — closed grammar, feature VARIANTS only (no user identifiers, no test data, no resolved paths)",
+        "properties": {
+          "name": {
+            "description": "tui_view | tui_connected | compare_mode | filter_applied | export_used | grouping_used",
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "the event's allowed keys only: view | mode | type | format | grouping (short strings)",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "AttachmentItem": {
         "description": "One result attachment",
         "properties": {
@@ -10759,6 +10797,69 @@
         "summary": "Partial-visibility audit: effective member coverage per user and per group + per-member gap lists (the exclamation-marker data)",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/analytics/active": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsActive"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Analytics active check — the TUI calls this ONCE on connect; {active:false} means it never sends another analytics call (provider: none|umami|plausible; errors: error-tracking on)",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/event": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIError"
+                }
+              }
+            },
+            "description": "Bad request (or unsupported Testorama-Version — Supported-Versions lists the options)"
+          }
+        },
+        "summary": "Forward one TUI analytics event (closed grammar: tui_view, tui_connected, compare_mode, filter_applied, export_used, grouping_used — feature variants only, no data content); 204 always (fire-and-forget: the server forwards to the configured provider or drops when unset)",
+        "tags": [
+          "analytics"
         ]
       }
     },

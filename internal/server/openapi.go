@@ -643,6 +643,15 @@ func apiRoutes() []apiRoute {
 		// /readyz live outside /api/v1 (Prometheus/kube conventions) and are
 		// therefore not part of this versioned table.
 		{Method: "GET", Path: "/api/v1/status", Summary: "Server status: version, supported API versions, plugin registry health, config snapshot age + drift", Tags: admin, RespRef: "Status"},
+
+		// analytics proxy lane (openspec add-pluggable-analytics) — the TUI's
+		// forwarding surface (results:read, the same session/PAT the TUI
+		// already holds). Zero telemetry when unconfigured: active answers
+		// false and the event POST drops everything (204).
+		{Method: "GET", Path: "/api/v1/analytics/active", Summary: "Analytics active check — the TUI calls this ONCE on connect; {active:false} means it never sends another analytics call (provider: none|umami|plausible; errors: error-tracking on)",
+			Tags: []string{"analytics"}, RespRef: "AnalyticsActive"},
+		{Method: "POST", Path: "/api/v1/analytics/event", Summary: "Forward one TUI analytics event (closed grammar: tui_view, tui_connected, compare_mode, filter_applied, export_used, grouping_used — feature variants only, no data content); 204 always (fire-and-forget: the server forwards to the configured provider or drops when unset)",
+			Tags: []string{"analytics"}, BodyRef: "AnalyticsEvent", NoBody: true, Status: 204},
 	}
 }
 
@@ -1599,6 +1608,17 @@ func buildSchemas() map[string]any {
 				})),
 			}),
 		})}),
+
+		// analytics proxy lane (openspec add-pluggable-analytics)
+		"AnalyticsActive": obj("Analytics active check — the TUI's once-on-connect probe (spec shape: {active}); provider/errors extend it as the read-only global surface", map[string]any{
+			"active":   boo("true when [analytics] is configured; false ⇒ the TUI never sends another analytics call"),
+			"provider": str("none | umami | plausible (native; others are plugin builds)"),
+			"errors":   boo("true when [errors] dsn is set (Sentry-compatible error tracking)"),
+		}),
+		"AnalyticsEvent": obj("One TUI analytics event — closed grammar, feature VARIANTS only (no user identifiers, no test data, no resolved paths)", map[string]any{
+			"name":  str("tui_view | tui_connected | compare_mode | filter_applied | export_used | grouping_used"),
+			"props": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "the event's allowed keys only: view | mode | type | format | grouping (short strings)"},
+		}, "name"),
 
 		// storage usage analytics (openspec add-storage-analytics-retention)
 		"UsageView": obj("Storage usage analytics (A7/A8) — org or project scope; every figure from the blobs ledger, usage_snapshots or a DB probe (zero storage-backend calls)", map[string]any{

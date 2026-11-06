@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/burgdev/testorama/internal/apiversion"
@@ -134,6 +135,14 @@ type Server struct {
 	// mount. [FLAGGED shared-wiring mount: 1 field + 1 call]
 	mcp *mcpPlane
 
+	// Analytics + error tracking (openspec add-pluggable-analytics): the
+	// generic proxy/injection plane built in initAnalytics
+	// (routes_analytics.go); provider adapters live in the compiled-in
+	// plugin (internal/plugins/analytics). The zero plane (provider
+	// "none", empty DSN) is fully inert — zero outbound requests.
+	// [FLAGGED shared-wiring mount: 1 field + 1 init + Handler wrap]
+	analytics *analyticsPlane
+
 	// OIDC single sign-on (add-mcp-oidc) — the RP built in initAuth
 	// when the operator configured an issuer (nil = OFF); the handlers
 	// live in routes_oidc.go, the /mcp cookie lane reads its session
@@ -142,6 +151,14 @@ type Server struct {
 
 	// opt carries construction options to initAuth (IP rate override).
 	opt Options
+
+	// Lifecycle (add-review-hygiene task 1): baseCtx is the parent of
+	// every default-context background plane (live tailer, triage
+	// consumer, tracker plane, jobs registry); stop cancels it. Tests
+	// that pass an explicit Options.*Ctx keep owning that loop directly.
+	baseCtx   context.Context
+	stop      context.CancelFunc
+	closeOnce sync.Once
 }
 
 // New builds the server and its routes. checker may be nil (disk cap off).
@@ -165,6 +182,11 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s := &Server{cfg: cfg, db: d, store: st, svc: svc, checker: checker,
 		log: slog.Default(), mux: http.NewServeMux(), opt: opts,
 		metrics: metrics}
+	// Lifecycle base (add-review-hygiene task 1): planes started without
+	// an explicit Options context derive from this cancelable context so
+	// Close() stops them — the server owns its loops' lifetime, not the
+	// test harness's cleanup ordering.
+	s.baseCtx, s.stop = context.WithCancel(context.Background())
 	if cfg.MetricsToken != "" {
 		s.scrapeDigest = auth.DigestToken(cfg.MetricsToken)
 	}
@@ -218,7 +240,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		SweepInterval:    cfg.SweepInterval,
 		Metrics:          metrics,
 	})
-	s.lv.Start(context.Background())
+	s.lv.Start(s.baseCtx)
 	s.cfgMgr = opts.Manager
 	if opts.Manager != nil {
 		// Rejected-reload ops alarm (spec 09): the event_outbox entry makes
@@ -258,6 +280,12 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.initSnapshot()
 	s.imports = &importsPlane{jobs: map[string]*importState{}}
 	s.initPlugins() // add-plugin-system 2b [FLAGGED mount line]
+	// Analytics + errors (add-pluggable-analytics): resolves the
+	// provider adapters, the <head> injection, the CSP merge and the
+	// Sentry-compatible SDK BEFORE routes() (the shell handlers read the
+	// precomputed tags/CSP) and before anything logs through s.log at
+	// error level (the bridge is live from here on).
+	s.initAnalytics() // add-pluggable-analytics [FLAGGED mount line]
 	// NOTE (add-spaces fix): initAuth() ALREADY built the user-management
 	// stores (unconditionally, before the none-mode branch) and bound the
 	// SAME UserStore instance into the SessionStore. The second
@@ -273,7 +301,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	if config.RunsJobs(s.cfg.Roles) {
 		jobsCtx := opts.JobsCtx
 		if jobsCtx == nil {
-			jobsCtx = context.Background()
+			jobsCtx = s.baseCtx
 		}
 		s.jobs = s.startJobs(jobsCtx)
 		// Staged-upload expiration rides the same registry (hourly sweep,
@@ -324,7 +352,7 @@ func (s *Server) initTriage(opts Options) {
 	s.triConsume = triage.NewConsumer(s.db, s.tri, *settings)
 	runCtx := opts.TriageCtx
 	if runCtx == nil {
-		runCtx = context.Background()
+		runCtx = s.baseCtx
 	}
 	s.triConsume.Start(runCtx)
 	s.linksFn = s.buildLinksFn(opts)
@@ -385,7 +413,7 @@ func (s *Server) initTracker(opts Options) {
 	})
 	runCtx := opts.TrackerCtx
 	if runCtx == nil {
-		runCtx = context.Background()
+		runCtx = s.baseCtx
 	}
 	s.trk.Start(runCtx)
 }
@@ -423,7 +451,30 @@ func (s *Server) buildTrackersFileFn(opts Options) func() []map[string]any {
 // version-resolution middleware (spec 10) with the AUTH MIDDLEWARE INSIDE
 // it (the version resolver consults the key pin before scopes are
 // checked); /files is protected by the same auth layer, unversioned.
-func (s *Server) Handler() http.Handler { return s.versioned(s.authed(s.mux)) }
+func (s *Server) Handler() http.Handler {
+	// Sentry-compatible panic capture (errors.dsn set, core plane in
+	// internal/obs — initialized in cmd main before the server boots):
+	// mounted OUTERMOST so middleware panics are covered too; a nil
+	// plane keeps the handler untouched (zero-telemetry: no SDK, no
+	// wrapper).
+	return s.errorsMiddleware(s.versioned(s.authed(s.mux)))
+}
+
+// Close stops the server's background planes — the loops NewWithOptions
+// started on the server's DEFAULT context (live tailer, triage consumer,
+// tracker plane, jobs registry). Loops started on an explicit
+// Options.*Ctx keep their caller-owned lifetime; the DB, storage and
+// HTTP mux stay owned by their constructors. Idempotent. Tests call it
+// before closing the DB (add-review-hygiene task 1: closed test DBs used
+// to leave tracker pollers spinning ~forever); production keeps its
+// process-exit semantics.
+func (s *Server) Close() {
+	s.closeOnce.Do(func() {
+		if s.stop != nil {
+			s.stop()
+		}
+	})
+}
 
 func (s *Server) routes() {
 	m := s.mux
@@ -468,6 +519,7 @@ func (s *Server) routes() {
 	s.routesVirtual(m)    // add-virtual-projects slice 1 [FLAGGED shared-wiring mount: 1 line]
 	s.routesHiding(m)     // add-deletion-hiding [FLAGGED shared-wiring mount: 1 line]
 	s.routesSpaces(m)     // add-spaces [FLAGGED shared-wiring mount: 1 line]
+	s.routesAnalytics(m)  // add-pluggable-analytics [FLAGGED mount line]
 }
 
 // storageScheme extracts the backend name for metric labels

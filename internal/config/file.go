@@ -275,6 +275,18 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 		// Sources["trackers.netguard"] = "file" from it.
 		fs["trackers.netguard"] = true
 	}
+	// Analytics + errors (add-pluggable-analytics): the file overlays
+	// with env-keyed FileSet marks; the merged pair/shape validation runs
+	// in applyEnv over the merged view (env wins per knob here, the
+	// TLS/OIDC precedent).
+	if a := f.Analytics; a != nil {
+		setStr(a.Provider, "TESTORAMA_ANALYTICS_PROVIDER", &c.Analytics.Provider)
+		setStr(a.ScriptURL, "TESTORAMA_ANALYTICS_SCRIPT_URL", &c.Analytics.ScriptURL)
+		setStr(a.SiteID, "TESTORAMA_ANALYTICS_SITE_ID", &c.Analytics.SiteID)
+	}
+	if e := f.Errors; e != nil {
+		setStr(e.DSN, "TESTORAMA_ERRORS_DSN", &c.Errors.DSN)
+	}
 	if g := f.Gates; g != nil && g.MaxRules != nil {
 		c.Gates.MaxRules = *g.MaxRules
 		fs["TESTORAMA_GATE_MAX_RULES"] = true

@@ -43,7 +43,7 @@ import (
 // under the alpha two-file policy).
 const (
 	SchemaMajor = 1
-	SchemaMinor = 5
+	SchemaMinor = 6
 	SchemaPatch = 0
 )
 

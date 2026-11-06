@@ -87,6 +87,7 @@ against the current `main` binary. Start with the
   issue creation, two-way sync, signature-verified webhooks, async queue
   with visible failures
 - [Manage plugins](plugins.md) — install, trust, and the plugin contract
+- [Add analytics and error tracking](analytics.md) — Umami/Plausible + Sentry-compatible errors, zero telemetry by default
 
 ## Agent tooling
 
