@@ -131,13 +131,20 @@ These answer "which variant of the feature is used" — actionable for
 the product author ("is dual mode adopted? is flat grouping the
 default choice?") without any data content. Same rules for web and TUI.
 
-## Error tracking: Sentry-compatible (GlitchTip for self-hosters)
+## Error tracking: Sentry-compatible (GlitchTip for self-hosters) — HARD-WIRED IN CORE
+
+**User ruling: Sentry is hard-wired, not a plugin.** Error capture
+must exist at every layer from the earliest moment — config parse,
+DB open, migration failures, boot panics — and those fire before any
+plugin registers. Only core placement catches all errors.
 
 dsn set → both SDKs initialize; empty → compiled-in no-op:
-- Go backend: the Sentry SDK catches panics + error-return paths +
-  slow query logs
-- JS frontend: the Sentry SDK catches unhandled exceptions + Vue
-  error boundaries
+- Go backend: the Sentry SDK is initialized in cmd/ main() BEFORE the
+  server boots (so config/migration/boot errors are captured), and
+  hooks panic recovery + error-return paths
+- JS frontend: the Sentry SDK init is the first thing main.ts does
+  (before the app mounts), catching unhandled exceptions + Vue error
+  boundaries
 
 GlitchTip is the open-source, self-hostable, Sentry-API-compatible
 server — the same DSN works with Sentry SaaS or GlitchTip.
