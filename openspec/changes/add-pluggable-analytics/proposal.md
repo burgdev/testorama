@@ -30,11 +30,20 @@ admins don't manage it).
 provider = "none"             # none | umami | plausible | matomo | posthog | goatcounter | custom
 script_url = ""               # the tool's script URL (injected into the shell <head>)
 site_id = ""                  # the tool's site/website ID
-server_events = false         # the Go backend emits infra events too
 
 [errors]
 dsn = ""                      # Sentry-compatible DSN (empty = no error tracking)
 ```
+
+NO server-side analytics events (user round: "Not sure about the
+server stuff. What would we track? ... Is per api call useful/needed?").
+DROPPED: the audit log already answers who-did-what, the run counters
+answer ingest volume, the Storage view answers disk, healthz answers
+uptime, Sentry answers breakage. Per-API-call events are noise at the
+wrong scale for page-view analytics tools. REAL infra monitoring is a
+SEPARATE change (a future add-prometheus-metrics: a /metrics endpoint
+scraped by the self-hoster's own Prometheus/Grafana — monitoring, not
+analytics).
 
 ## Analytics: the client-side injection (the de-facto standard pattern)
 
@@ -90,7 +99,8 @@ server — the same DSN works with Sentry SaaS or GlitchTip.
        configured; absent when not)
 - [ ] 4. lib/analytics.ts + the six provider adapters + SPA route
        tracking + the minimal custom events
-- [ ] 5. Server-side event emission (opt-in, the three infra events)
+- [ ] 5. (DROPPED — server-side events removed per the user round; infra
+       monitoring is a separate add-prometheus-metrics change)
 - [ ] 6. Sentry SDK wiring (Go + JS, no-op when DSN empty)
 - [ ] 7. docs/how-to/analytics.md + zensical nav
 - [ ] 8. Review (sonnet-5.5), fix round, commit, archive
