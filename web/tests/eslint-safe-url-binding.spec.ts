@@ -3,7 +3,7 @@
 // shape matcher — positives, negatives and the three wrapper shapes
 // optional chains, ternaries, logical fallbacks).
 import { describe, expect, it } from 'vitest'
-import { Linter } from 'eslint'
+import { Linter, type Rule } from 'eslint'
 import { createRequire } from 'node:module'
 import { safeUrlBinding } from '../eslint.config.js'
 
@@ -24,7 +24,7 @@ function findingsFor(tpl: string): number {
     code,
     {
       files: ['**/*.vue'],
-      plugins: { tor: { rules: { 'safe-url-binding': safeUrlBinding } } },
+      plugins: { tor: { rules: { 'safe-url-binding': safeUrlBinding as unknown as Rule.RuleModule } } },
       languageOptions: {
         parser: vueParser,
         ecmaVersion: 'latest',

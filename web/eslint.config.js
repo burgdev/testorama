@@ -24,7 +24,7 @@ import globals from 'globals'
 // exported for the rule spec (web/tests/eslint-safe-url-binding.spec.ts)
 export const safeUrlBinding = {
   meta: {
-    type: 'problem' as const,
+    type: 'problem',
     docs: {
       description:
         'require data-driven :href/:src bindings to go through the safe-URL helper (safeHref)',
