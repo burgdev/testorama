@@ -270,3 +270,51 @@ func TestCaseHistoryHiddenCarrierIsNotPurged(t *testing.T) {
 		t.Fatalf("show=hidden: %d items state=%q, want the attempt back, no state", len(h.Items), h.State)
 	}
 }
+
+// TestCaseHistoryVisibilityEmptyStaysSilent (add-review-hygiene task 13,
+// from the storage-tail review): a standing-filter boundary — NOT a
+// hidden run — can empty a case's history for one caller. That
+// emptiness is view-shaped and must never surface a page.state: the
+// bounded caller gets the honest missing-case 404 (outside the boundary
+// = does not exist for them, no leak), and the purge probe never fires
+// for them even though the case's aggregates row exists — the carriers
+// are alive, merely out of boundary. Distinct from the hidden-carrier
+// test above: there the run is hidden; here everything is visible, only
+// the caller's standing filter excludes it.
+func TestCaseHistoryVisibilityEmptyStaysSilent(t *testing.T) {
+	s := newReqTestService(t)
+	// run-a carries case-h but NO label.platform property → outside the
+	// label.platform == im910 boundary below.
+	seedHistRun(t, s, "hp", "run-a", nil, nil)
+	ctx := context.Background()
+	// The trap condition: an aggregates row proving attempts existed —
+	// WITHOUT the boundary-aware existence check this is exactly the
+	// shape that would claim "purged" (aggregates exist, no VISIBLE
+	// carrier to the caller).
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO case_aggregates (case_id, project_id, current_status, last_seen, last_testrun_id, runs, updated_at, updated_reason)
+		 VALUES ('case-h', 'hp', 'passed', 1000, 'run-a', 1, 1000, 'finish')`); err != nil {
+		t.Fatal(err)
+	}
+	withStanding(t, s, StandingPredicate{Source: "user", Predicate: "label.platform == im910"})
+
+	// The bounded caller: the case does not exist for them — 404, never
+	// an empty listing, never a purged claim (page.state is a listing
+	// field; it must never materialize for a boundary-shaped emptiness).
+	_, aerr := s.CaseHistory(ctx, "hp", "case-h", ListOpts{Limit: 100})
+	if aerr == nil || aerr.Status != 404 {
+		t.Fatalf("bounded caller: %+v — want the honest missing-case 404, no state surface", aerr)
+	}
+
+	// The same case with the boundary lifted: history back, state silent
+	// (the carriers were alive all along — this is the "stays silent"
+	// half: nothing anywhere claimed a purge).
+	s.Standing = nil
+	h, aerr := s.CaseHistory(ctx, "hp", "case-h", ListOpts{Limit: 100})
+	if aerr != nil {
+		t.Fatal(aerr)
+	}
+	if len(h.Items) != 1 || h.State != "" {
+		t.Fatalf("unbounded: %d items state=%q — want the attempt back, no state", len(h.Items), h.State)
+	}
+}

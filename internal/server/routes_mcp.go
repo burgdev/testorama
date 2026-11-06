@@ -37,12 +37,14 @@ import (
 // mcpPerMin caps /mcp requests per session (or per client IP before the
 // initialize handshake minted one). MCP clients are chatty in bursts — one
 // agent turn is several tools/calls — but each JSON-RPC envelope is tiny.
-// NOTE: in DEFAULT config this bucket is not the binding cap — every /mcp
-// request crosses the auth middleware once (the probe below) and every
-// tools/call a second time (its in-process API round-trip), so the
-// middleware's pre-auth per-IP bucket (auth.DefaultIPPerMin, 120/min)
-// trips first; the sustained ceiling is ~60 tool-calls/min/IP. This
-// plane bucket is the backstop for deployments that RAISE or disable the
+// NOTE: in DEFAULT config this bucket is not the binding cap — the auth
+// probe (mcpAuthorize) runs BEFORE it, so every /mcp request crosses the
+// auth middleware once (and every tools/call a second time via its
+// in-process API round-trip): the middleware's pre-auth per-IP bucket
+// (auth.DefaultIPPerMin, 600/min since the deliberate 120→600
+// calibration 8d8cc29) binds first for floods; the session bucket below
+// caps each authenticated session at 240/min regardless. This plane
+// bucket is the backstop for deployments that RAISE or disable the
 // pre-auth allowance, and it is the only cap keyed on the session; each
 // tools/call additionally lands in the API's own per-key buckets when it
 // crosses the middleware in-process, so this bucket caps the PROTOCOL
@@ -78,6 +80,23 @@ func (s *Server) routesMCP(m *http.ServeMux) {
 // with the caller bound into the context — the binding every tools/call
 // resolves its credential from.
 func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
+	// GATE ORDER (add-review-hygiene baseline fix, the 600/min
+	// calibration family): the auth probe runs FIRST so the middleware's
+	// pre-auth per-IP bucket always binds before this plane's own bucket
+	// — the design invariant ("in default config the API's pre-auth cap
+	// binds first") held while DefaultIPPerMin was 120 < 240, silently
+	// inverted when the deliberate 120→600 calibration (8d8cc29) landed,
+	// and unauthenticated floods started tripping the plane bucket first
+	// (the drifting second 429 shape TestMCPHostedPreAuthRateLimitReplay
+	// pins). Ordering, not a number, is the invariant: whatever the
+	// pre-auth calibration is, the middleware's 429 replays verbatim and
+	// the plane bucket stays the backstop for raised/disabled allowances
+	// (its session keying — the only cap on the protocol surface — is
+	// untouched below).
+	token, ok := s.mcpAuthorize(w, r)
+	if !ok {
+		return // the middleware's own response is already mirrored out
+	}
 	// Rate key: the Mcp-Session-Id once the handshake issued one, the
 	// resolved client IP before it (X-Forwarded-For is honored behind
 	// trusted_proxies, identically to the API's pre-auth bucket — an
@@ -85,7 +104,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	// key is bookkeeping for honest clients, NOT a security boundary: a
 	// fabricated Mcp-Session-Id mints a fresh session bucket per request
 	// and bypasses it. The real pre-handshake guards are the auth probe's
-	// pre-auth per-IP bucket (mcpAuthorize below) and the transport's 404
+	// pre-auth per-IP bucket (mcpAuthorize above) and the transport's 404
 	// on session ids it never issued.
 	key := "ip:" + s.clientIP(r)
 	if sid := r.Header.Get(mcpserver.SessionIDHeader); sid != "" {
@@ -105,10 +124,6 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 				strconv.Itoa(auth.DefaultIPPerMin) + "/min) binds first — this bucket trips only where that allowance was raised",
 		})
 		return
-	}
-	token, ok := s.mcpAuthorize(w, r)
-	if !ok {
-		return // the middleware's own response is already mirrored out
 	}
 	s.mcp.transport.ServeHTTP(w, r.WithContext(mcpserver.WithCaller(r.Context(), token, r.RemoteAddr)))
 }

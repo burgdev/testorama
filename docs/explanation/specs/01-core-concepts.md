@@ -35,9 +35,9 @@ derived outcome of a test run; **`status`** = a result's own outcome; **`state`*
 phase. The API never exposes a bare `status` field on test runs.
 
 **Test run is the term everywhere** (paths, scopes, SSE topics/events, CLI, docs). Ingestion
-maps the Allure-format lineage — executor/results files carry the upstream 'launch'
-vocabulary (build identity in `executor.json`) — onto test runs internally; nothing
-public uses that word.
+maps the Allure-format lineage — executor/results files speak the upstream format's own
+run vocabulary (build identity in `executor.json`) — onto test runs internally; nothing
+public uses the upstream term.
 
 **Web UI glossary:** the nav reads Test cases / Test runs / Defects / Reports (Settings
 aside; Dashboards reserved), and the URL anatomy follows the API one-to-one —

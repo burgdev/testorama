@@ -1381,6 +1381,15 @@ func (s *Service) HideGlobalRequirementSource(ctx context.Context, project, id, 
 		return nil, s.internalQ(err)
 	}
 	if src.Origin != ReqSourceOriginGlobal {
+		// Ownership BEFORE classification (add-integration-hardening KNOWN
+		// GAP, closed by add-review-hygiene task 10): a PROJECT source is
+		// invisible to foreign projects — answering 400 source-not-global
+		// there leaked existence + kind (a 400 vs 404 oracle the foreign-id
+		// matrix had accepted). The foreign answer is the same 404 a
+		// missing id gives; the OWNING project keeps the honest guidance.
+		if src.plane != project {
+			return nil, notFound("requirement-source", id)
+		}
 		return nil, badReq("source-not-global",
 			"source %s is a project source — disable or delete it instead of hiding it", id)
 	}

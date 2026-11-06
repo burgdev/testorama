@@ -73,7 +73,10 @@ POST /api/v1/projects/{p}/testruns/{id}/unpin
 Pin semantics are strict: a pin **never** un-hides (a hidden pinned run
 stays hidden), **never** resurrects purged data, and pinned bytes
 **still count** toward quota — pin what you must keep, not what you
-want to hide from the bill. Both actions are audited and need
+want to hide from the bill. The exemption is **TTL-only**: a run hidden
+with DELETE intent is pin-blind — the delete lane completes after its
+grace window regardless of the pin (a pin protects against time, not
+against a human's delete). Both actions are audited and need
 `testruns:write` (the close lane, not the hide bundle).
 
 ## The sweep and the mass-deletion guard

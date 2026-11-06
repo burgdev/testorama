@@ -2,9 +2,13 @@ package tracker
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -745,5 +749,105 @@ func TestPlaneNetguardRoutesFetchesThroughGuard(t *testing.T) {
 	// operator flipping netguard off (or fixing base_url) recovers it.
 	if jobs[0].Attempts > maxAttempts {
 		t.Fatalf("refusal must not park the job: attempts=%d", jobs[0].Attempts)
+	}
+}
+
+// countingHandler counts records (mutex-shared) — the closed-DB test
+// only needs totals, not formatting.
+type countingHandler struct {
+	mu *sync.Mutex
+	n  *int64
+}
+
+func (c countingHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (c countingHandler) Handle(_ context.Context, _ slog.Record) error {
+	c.mu.Lock()
+	*c.n++
+	c.mu.Unlock()
+	return nil
+}
+func (c countingHandler) WithAttrs([]slog.Attr) slog.Handler { return c }
+func (c countingHandler) WithGroup(string) slog.Handler      { return c }
+
+// TestPlaneLoopStopsOnClosedDB (add-review-hygiene task 1): tests close
+// DBs under running servers; the loops used to retry every poll forever,
+// spamming "sql: database is closed" (~300k lines per full suite and
+// battery-killing log churn). Now a closed pool is terminal: each loop
+// stops — one Error line — and stays silent.
+func TestPlaneLoopStopsOnClosedDB(t *testing.T) {
+	h := newPlaneHarness(t, newGHStub())
+	var mu sync.Mutex
+	var lines int64
+	lg := slog.New(countingHandler{mu: &mu, n: &lines})
+	p := NewPlane(h.d, h.tri, h.store, PlaneOptions{Poll: 10 * time.Millisecond})
+	p.log = lg
+	p.Start(context.Background())
+	_ = h.d.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for !p.loopsStopped() {
+		if time.Now().After(deadline) {
+			t.Fatal("tracker plane did not stop after the DB closed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	// Give the sibling loop a wide window to land its own final line,
+	// then require silence: no pass may run after the stop.
+	time.Sleep(300 * time.Millisecond)
+	mu.Lock()
+	base := lines
+	mu.Unlock()
+	time.Sleep(300 * time.Millisecond)
+	mu.Lock()
+	after := lines
+	mu.Unlock()
+	if after != base {
+		t.Fatalf("plane kept logging after stop: %d -> %d lines", base, after)
+	}
+	if after > 10 {
+		t.Fatalf("closed-DB chatter must be bounded (2 stop lines + margin), got %d lines", after)
+	}
+}
+
+// TestClosedDBDetect: the sentinel is database/sql's unexported
+// errDBClosed, so detection matches the message — and must not swallow
+// other "closed" errors (connection-level, driver-level).
+func TestClosedDBDetect(t *testing.T) {
+	if !closedDB(errors.New("sql: database is closed")) {
+		t.Fatal("closed-pool sentinel must match")
+	}
+	for _, err := range []error{
+		nil,
+		context.Canceled,
+		errors.New("sql: connection is already closed"),
+		errors.New("disk I/O error"),
+	} {
+		if closedDB(err) {
+			t.Fatalf("must not match %v", err)
+		}
+	}
+}
+
+// TestLoopStatesArePerLoop (review fix round): the failure bookkeeping is
+// PER-LOOP — a succeeding sibling's clearErrs must never reset a failing
+// loop's streak (the shared counter let a half-dead plane retry forever
+// without reaching the cap). Two independent states: one streaks to the
+// stop while the other's clears leave it untouched.
+func TestLoopStatesArePerLoop(t *testing.T) {
+	failing, healthy := &loopState{}, &loopState{}
+	lg := slog.New(slog.NewTextHandler(io.Discard, nil))
+	err := errors.New("transient")
+	for i := 0; i < errStreakStop; i++ {
+		failing.noteErr(err, lg)
+		healthy.clearErrs() // the sibling's success must not touch `failing`
+	}
+	if !failing.isStopped() {
+		t.Fatalf("failing loop did not reach the streak cap after %d consecutive errors — a sibling reset it", errStreakStop)
+	}
+	if healthy.isStopped() {
+		t.Fatal("healthy loop stopped without any failure")
+	}
+	// And the streak count feeds its own backoff, not the sibling's.
+	if healthy.count() != 0 || failing.count() != errStreakStop {
+		t.Fatalf("streaks: healthy=%d failing=%d, want 0/%d", healthy.count(), failing.count(), errStreakStop)
 	}
 }

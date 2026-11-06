@@ -365,3 +365,129 @@ func seedDashHTTPRuns(t *testing.T, d *db.DB) {
 		}
 	}
 }
+
+// TestDashboardsHiddenRunsExcluded (add-review-hygiene N6): a hidden run
+// never happened for dashboard aggregates — every widget shape (trend,
+// pie, kpi, counts-bar over runs AND results) drops it the moment the
+// hide lands. The ledger predates the hidden seam in
+// compileTestRunWhere; this IT pins that the dashboards actually
+// inherited it (a bypass here was the N6 report).
+func TestDashboardsHiddenRunsExcluded(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	seedProj(t, e.dbh, "alpha")
+	seedDashHTTPRuns(t, e.dbh) // run-a (im910, older) + run-b (elara, newer)
+
+	data := func(t *testing.T, queries string) map[string]map[string]any {
+		t.Helper()
+		status, _, body := e.call("POST", "/api/v1/projects/alpha/dashboards/data", adminToken,
+			strings.NewReader(`{"queries":`+queries+`}`), nil)
+		if status != 200 {
+			t.Fatalf("data: %d %v", status, body)
+		}
+		out := map[string]map[string]any{}
+		for _, r := range body["data"].(map[string]any)["results"].([]any) {
+			m := r.(map[string]any)
+			out[m["ref"].(string)] = m
+		}
+		return out
+	}
+	all := `[{"ref":"trend","type":"verdict-trend","query":{}},
+		{"ref":"pie","type":"verdict-pie","query":{}},
+		{"ref":"kpi","type":"kpi","query":{"metric":"total"}},
+		{"ref":"byplat","type":"counts-bar","query":{"source":"runs","groupBy":"label.platform"}},
+		{"ref":"bysev","type":"counts-bar","query":{"source":"results","groupBy":"severity"}}]`
+
+	// sanity: both runs visible pre-hide
+	res := data(t, all)
+	if pts := res["trend"]["data"].([]any); len(pts) != 2 {
+		t.Fatalf("pre-hide trend points: %d", len(pts))
+	}
+
+	// hide the NEWER run: every aggregate must drop it
+	if status, _, body := e.call("POST", "/api/v1/projects/alpha/testruns/run-b/hide", adminToken,
+		strings.NewReader(`{"reason":"noise"}`), nil); status != 200 {
+		t.Fatalf("hide run-b: %d %v", status, body)
+	}
+	res = data(t, all)
+	for ref, m := range res {
+		if m["error"] != nil {
+			t.Fatalf("%s errored: %v", ref, m["error"])
+		}
+	}
+	if pts := res["trend"]["data"].([]any); len(pts) != 1 || pts[0].(map[string]any)["testrunId"] != "run-a" {
+		t.Fatalf("post-hide trend: %v (hidden run leaked)", pts)
+	}
+	if pie := res["pie"]["data"].(map[string]any); pie["testrunId"] != "run-a" {
+		t.Fatalf("post-hide pie latest: %v (hidden run leaked)", pie)
+	}
+	if kpi := res["kpi"]["data"].(map[string]any); kpi["testrunId"] != "run-a" || kpi["value"] != float64(10) {
+		t.Fatalf("post-hide kpi: %v (hidden run leaked)", kpi)
+	}
+	for _, b := range res["byplat"]["data"].(map[string]any)["buckets"].([]any) {
+		if b.(map[string]any)["key"] == "elara" {
+			t.Fatal("post-hide counts-bar leaked the elara bucket (hidden run)")
+		}
+	}
+	var sev float64
+	for _, b := range res["bysev"]["data"].(map[string]any)["buckets"].([]any) {
+		sev += b.(map[string]any)["results"].(float64)
+	}
+	if sev != 2 {
+		t.Fatalf("post-hide severity results: %v (hidden run's results leaked)", sev)
+	}
+}
+
+// TestDashboardsKPISkipsEmptyRuns (add-review-hygiene task 7): KPI /
+// verdict-pie target the newest run WITH data — an empty run (created,
+// zero results: an abandoned or just-opened live run) must never be the
+// target, or pass_rate renders 0% as if everything failed. Only-empty
+// windows answer the empty shape (no testrunId), not a fake 0.
+func TestDashboardsKPISkipsEmptyRuns(t *testing.T) {
+	e := newAuthEnv(t, nil)
+	seedProj(t, e.dbh, "alpha")
+	seedDashHTTPRuns(t, e.dbh) // run-a (1000), run-b (2000)
+
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(q), args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	// run-c: NEWEST but empty (live, no results)
+	mustExec(`INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at, cnt_total)
+		VALUES ('run-c', 'alpha', 'ref-run-c', 'live', 3000, 0)`)
+
+	data := func(t *testing.T, queries string) map[string]map[string]any {
+		t.Helper()
+		status, _, body := e.call("POST", "/api/v1/projects/alpha/dashboards/data", adminToken,
+			strings.NewReader(`{"queries":`+queries+`}`), nil)
+		if status != 200 {
+			t.Fatalf("data: %d %v", status, body)
+		}
+		out := map[string]map[string]any{}
+		for _, r := range body["data"].(map[string]any)["results"].([]any) {
+			m := r.(map[string]any)
+			out[m["ref"].(string)] = m
+		}
+		return out
+	}
+	res := data(t, `[{"ref":"kpi","type":"kpi","query":{"metric":"pass_rate"}},
+		{"ref":"pie","type":"verdict-pie","query":{}}]`)
+	if kpi := res["kpi"]["data"].(map[string]any); kpi["testrunId"] != "run-b" {
+		t.Fatalf("kpi targeted %v — the newest run WITH data is run-b (run-c is empty)", kpi["testrunId"])
+	}
+	if pie := res["pie"]["data"].(map[string]any); pie["testrunId"] != "run-b" {
+		t.Fatalf("pie targeted %v — want run-b", pie["testrunId"])
+	}
+
+	// only-empty window: the empty shape, never a fake zero
+	mustExec(`UPDATE testruns SET cnt_total = 0, cnt_passed = 0, cnt_failed = 0 WHERE id IN ('run-a', 'run-b')`)
+	res = data(t, `[{"ref":"kpi","type":"kpi","query":{"metric":"pass_rate"}},
+		{"ref":"pie","type":"verdict-pie","query":{}}]`)
+	if kpi := res["kpi"]["data"].(map[string]any); kpi["testrunId"] != "" || kpi["createdAt"] != float64(0) {
+		t.Fatalf("all-empty window kpi: %v — want the empty shape (no run targeted)", kpi)
+	}
+	if pie := res["pie"]["data"].(map[string]any); pie["testrunId"] != "" {
+		t.Fatalf("all-empty window pie: %v — want empty", pie)
+	}
+}

@@ -688,6 +688,7 @@ _web-build:
 [group('web')]
 _web-test:
     bash scripts/token-lint.sh
+    bash scripts/check-vocabulary.sh
     cd web && pnpm run check && pnpm run test && pnpm run lint
 
 # Dev loop: demo server (auth=none loopback, .demo state — same one
@@ -890,8 +891,9 @@ _check-committed-full:
       go test ./... -race -count=1 -timeout 20m
       (cd web && pnpm install --frozen-lockfile && pnpm run check && pnpm run test && pnpm run lint)
       bash scripts/token-lint.sh
+      bash scripts/check-vocabulary.sh
     )
-    echo "committed tree OK (catchup battery: build + vet + lint + race suite + web + token lint)"
+    echo "committed tree OK (catchup battery: build + vet + lint + race suite + web + token lint + vocab gate)"
 
 # Parity screenshot pairs (layer 5, the board-keeper chore): capture
 # ours + the vendored awesome report on the SAME run, light + dark, per

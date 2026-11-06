@@ -110,6 +110,18 @@
               "externalRef": "gate-1",
               "id": "<scrubbed:id>",
               "lifecycle": "finished",
+              "properties": {
+                "branch": "main",
+                "build.name": "ci-tests",
+                "build.order": "42",
+                "build.url": "https://ci.example.com/job/ci-tests/42/",
+                "device": "thinkpad-x1",
+                "env": "staging",
+                "executor.name": "github",
+                "executor.type": "github",
+                "platform": "linux",
+                "report.url": "https://ci.example.com/job/ci-tests/42/allure/"
+              },
               "title": "Fixture gate",
               "verdict": "passed"
             }
@@ -584,7 +596,7 @@
             "createdAt": "<scrubbed:createdAt>",
             "duration": 1200,
             "filename": "02-checkout-passed-retry-result.json",
-            "flaky": false,
+            "flaky": true,
             "flakyHint": false,
             "fullName": "ShopTests.guest can check out",
             "hidden": false,

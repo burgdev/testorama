@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# check-vocabulary.sh — the vocabulary gate behind AGENTS.md law 1
+# ("testrun / testcase everywhere; the L-word does not exist").
+#
+# Law: grep -ri launch over the tracked tree, minus archive/ _work/
+# node_modules/ _site/ vendor/ (and build output), must find NOTHING
+# outside the allowlist below. Every allowlist entry carries its reason
+# and its owner; an entry dies when its reason does (archived changes
+# drop out via the archive/ exclusion on their own).
+#
+# Usage: bash scripts/check-vocabulary.sh   (exit 0 = clean; 1 = hits)
+set -euo pipefail
+if git rev-parse --show-toplevel >/dev/null 2>&1; then
+  cd "$(git rev-parse --show-toplevel)"
+  list_files() { git ls-files; }
+else
+  # No git repo (e.g. the committed-tree battery's `git archive` extract):
+  # walk the tree, same exclusions, text files only.
+  cd "$(dirname "$0")/.."
+  list_files() { find . -type f -not -path '*/.git/*' | sed 's|^\./||'; }
+fi
+
+# The allowlist: path-substring|content-substring|reason. A hit survives
+# only when BOTH the path and the line content match one entry.
+#
+# Keep this list SHORT — a growing allowlist is a drifting vocabulary.
+ALLOW=(
+  # The gate exempts ITSELF (empty content pattern = whole file): its
+  # law comment, allowlist entries and grep call legitimately name what
+  # they ban — same standing as the AGENTS.md law lines below.
+  'scripts/check-vocabulary.sh||the gate names what it bans'
+  'AGENTS.md|the word "launch"|the law statement names what it bans'
+  'AGENTS.md|grep -ri launch|the law statement quotes its own gate command'
+  'web/tests/journey/parity-capture.mjs|chromium.launch|Playwright API call — the one legitimate code use (add-review-hygiene task 4)'
+  'openspec/specs/api-vocabulary/spec.md|/launches|the retired upstream path IS the 404 contract (spec data, not prose)'
+  'openspec/FOLLOWUPS.md|launch gate|historical ledger line naming this task; dies when the ledger closes to a pointer (task 11)'
+  'openspec/changes/add-review-hygiene/|launch|this change quotes its own ledger item verbatim (user law: spec content)'
+  'openspec/changes/add-security-gates/|SaaS launch|active lane prose — that lane rewords or archives; entry then dies'
+  'internal/commands/full/query.go|browser launcher|CLI fallback message — out of add-review-hygiene zone; owner rewords to "browser opener" and deletes this entry'
+  'justfile|the dir is the launch|demo-recipe comment — shared wiring, out of zone; owner rewords and deletes this entry'
+)
+
+excluded='(^|/)(archive|_work|node_modules|_site|vendor)(/|$)|^web/dist/|(^|/)\.venv(/|$)|\.min\.(js|css)$'
+status=0
+checked=0
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  checked=$((checked+1))
+  while IFS=: read -r _num text; do
+    ok=0
+    for entry in "${ALLOW[@]}"; do
+      IFS='|' read -r path_sub content_sub _reason <<<"$entry"
+      if [[ "$f" == *"$path_sub"* && "$text" == *"$content_sub"* ]]; then
+        ok=1
+        break
+      fi
+    done
+    if [[ $ok -eq 0 ]]; then
+      echo "vocab: ${f}:${text}" >&2
+      status=1
+    fi
+  done < <(grep -inI 'launch' "$f" 2>/dev/null || true)
+done < <(list_files | grep -vE "$excluded")
+
+# An empty file list is a BROKEN GATE, not a clean one (the original bug:
+# git ls-files silently failed in no-git git-archive extracts and the
+# loop checked nothing while printing OK).
+if [[ $checked -lt 10 ]]; then
+  echo "vocab: only $checked file(s) walked — the file source is broken (git missing? run from the repo or an extract), refusing to pass" >&2
+  exit 1
+fi
+if [[ $status -ne 0 ]]; then
+  echo "vocab: the L-word appears outside the allowlist — reword the prose (testrun/testcase everywhere) or extend scripts/check-vocabulary.sh WITH a reason" >&2
+  exit 1
+fi
+echo "vocab: OK — $checked files walked, no stray L-word outside the ${#ALLOW[@]} allowlisted legitimate uses"

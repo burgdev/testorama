@@ -220,3 +220,85 @@ func outcomeForBatch(res *BatchResult, filename string) *FileOutcome {
 	}
 	return nil
 }
+
+// TestFlakyRowFlagMatchesCounter (add-review-hygiene N3): cnt_flaky and
+// the row-level flaky flag are ONE contract — a case's latest attempt
+// carries flaky=1 exactly when the case counted flaky. Before the fix
+// the flag was a literal 0 at INSERT and never updated, so a run with
+// cnt_flaky=1 had no flagged row anywhere (the results list, the report
+// tree and RSQL flaky=true were all blind). Also pins the hide
+// re-derive: hiding the attempt that made the case flaky clears the
+// flag with the counter (recountTx owns both).
+func TestFlakyRowFlagMatchesCounter(t *testing.T) {
+	s := newBareService(t)
+	ctx := context.Background()
+	res, aerr := s.IngestBatch(ctx, BatchRequest{Project: "p", ExternalRef: "flaky-flag", Files: parityFiles(t)})
+	if aerr != nil {
+		t.Fatalf("ingest: %d %s", aerr.Status, aerr.Message)
+	}
+	if res.Counts.Flaky != 1 {
+		t.Fatalf("setup: flaky counter = %d, want 1 (checkout failed→passed)", res.Counts.Flaky)
+	}
+	// THE contract: exactly one flagged row, and it is the flaky case's
+	// LATEST attempt (the passed retry — de-duplicated view truth).
+	type flaggedRow struct {
+		status   string
+		isLatest int
+		caseName string
+	}
+	var got []flaggedRow
+	rows, err := s.db.Read.QueryContext(ctx, `
+		SELECT r.status, r.is_latest, c.name
+		FROM test_results r
+		JOIN test_cases c ON c.id = r.case_id
+		JOIN testruns l ON l.id = r.testrun_id
+		WHERE l.external_ref = 'flaky-flag' AND r.flaky = 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var f flaggedRow
+		if err := rows.Scan(&f.status, &f.isLatest, &f.caseName); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("flagged rows = %+v, want exactly the one flaky case's latest (cnt_flaky=1 needs a visible row)", got)
+	}
+	if got[0].status != "passed" || got[0].isLatest != 1 || got[0].caseName != "guest can check out" {
+		t.Fatalf("flagged row = %+v, want the checkout case's latest passed retry", got[0])
+	}
+
+	// Hide re-derive: hiding the failed first attempt leaves the case's
+	// attempts agreeing (passed only) — counter AND flag must clear.
+	var failedID string
+	if err := s.db.Read.QueryRowContext(ctx, `
+		SELECT r.id FROM test_results r
+		JOIN test_cases c ON c.id = r.case_id
+		JOIN testruns l ON l.id = r.testrun_id
+		WHERE l.external_ref = 'flaky-flag' AND r.status = 'failed'`).Scan(&failedID); err != nil {
+		t.Fatal(err)
+	}
+	out, aerr := s.SetHidden(ctx, HideResult, "p", failedID, true, false, "user:u1", "flaky infra")
+	if aerr != nil {
+		t.Fatalf("hide: %d %s", aerr.Status, aerr.Message)
+	}
+	if out.CountersNew == nil || out.CountersNew.Flaky != 0 {
+		t.Fatalf("after hide: counters = %+v, want flaky=0 (attempts now agree)", out.CountersNew)
+	}
+	var still int
+	if err := s.db.Read.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM test_results r
+		JOIN testruns l ON l.id = r.testrun_id
+		WHERE l.external_ref = 'flaky-flag' AND r.flaky = 1`).Scan(&still); err != nil {
+		t.Fatal(err)
+	}
+	if still != 0 {
+		t.Fatalf("stale flaky flag on %d row(s) after the hide re-derive — flag and counter must move together", still)
+	}
+}

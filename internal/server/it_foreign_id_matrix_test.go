@@ -208,14 +208,10 @@ func foreignMatrixRows(t *testing.T, s *fmSeeds) []fmRow {
 		"DELETE /testruns/{testRun}/storage":  {status: 200, wantBody: `"deleted":0`, why: "idempotent prefix purge — foreign prefix deletes nothing"},
 		"PUT /settings/label-kinds/{kind}":    {status: 200, why: "upsert: PUT creates the CALLER project's own entry (no B data)"},
 		"DELETE /settings/label-kinds/{kind}": {status: 204, why: "upsert delete: idempotent no-op in the caller's own namespace"},
-		// KNOWN GAP (leak-class, fix-first candidate — see the
-		// integration-hardening milestone report): the source-hide handler
-		// classifies the source (project vs global) BEFORE the ownership
-		// check, so a foreign project learns existence + kind of B's
-		// source (400 source-not-global vs 404 for a nonexistent id — an
-		// oracle). Remove this acceptance when the handler checks
-		// ownership first.
-		"POST /requirements/sources/{id}/hide": {status: 400, why: "KNOWN GAP: classification-before-ownership oracle (existence + kind of a foreign source)"},
+		// The former KNOWN GAP (classification-before-ownership oracle)
+		// is CLOSED (add-review-hygiene task 10): the source-hide handler
+		// now checks ownership first — a foreign project source hide is
+		// the same 404 as a nonexistent id, no acceptance needed.
 	}
 
 	var rows []fmRow

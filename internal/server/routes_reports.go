@@ -44,6 +44,10 @@ func (s *Server) routesReports(m *http.ServeMux) {
 	// suffix but not the missing slash (mux rule, verified by routing probe).
 	m.HandleFunc("GET /testruns/{testRun}/results/{result}/report", s.handleResultViewerRoot)
 	m.HandleFunc("GET /testruns/{testRun}/results/{result}/report/{path...}", s.handleResultViewer)
+	// Bare-attachment share URL (client route /testruns/{id}/attachments/
+	// {hash}): the shell mount — the guarded bytes stay on the viewer
+	// tree's data route (add-review-hygiene task 3 drift fix).
+	m.HandleFunc("GET /testruns/{testRun}/attachments/{hash}", s.handleBareAttachmentShell)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/report", s.handleReportStatus)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments", s.handleResultAttachments)
 }
@@ -59,6 +63,36 @@ func (s *Server) handleResultViewerRoot(w http.ResponseWriter, r *http.Request) 
 	http.Redirect(w, r,
 		"/testruns/"+r.PathValue("testRun")+"/results/"+r.PathValue("result")+"/report/",
 		http.StatusMovedPermanently)
+}
+
+// handleBareAttachmentShell serves the SPA shell at the bare-attachment
+// share URL (attachment batch item 4: the client route renders ONLY the
+// attachment, no shell chrome). The bytes stay behind the guarded viewer
+// tree; this mount serves the shell document under the SAME chain as the
+// report mounts (project resolve → viewerGuard → run visibility), so a
+// shared attachment link behaves exactly like a shared report link —
+// before this mount the deep link reload fell into the shell catch-all's
+// reserved /testruns/ plane and 404'd (the drift the shell-drift law test
+// now pins, add-review-hygiene task 3).
+func (s *Server) handleBareAttachmentShell(w http.ResponseWriter, r *http.Request) {
+	testRun := r.PathValue("testRun")
+	if err := validTestRunID(testRun); err != nil {
+		reportUnavailable(w, http.StatusNotFound, "no such test run", "the testRun id is malformed")
+		return
+	}
+	project, err := s.reports.TestRunProjectID(r.Context(), testRun)
+	if err != nil {
+		s.handleViewerBuildErr(w, err)
+		return
+	}
+	r, ok := s.viewerGuard(w, r, project)
+	if !ok {
+		return
+	}
+	if !s.viewerRunVisible(w, r, project, testRun) {
+		return
+	}
+	s.serveReportStyleShell(w, r)
 }
 
 // viewerGuard is the enforcement point for the /testruns/{id}/report tree (the

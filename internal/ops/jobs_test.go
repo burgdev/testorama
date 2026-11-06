@@ -3,7 +3,10 @@ package ops
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -598,4 +601,87 @@ func waitFor(t *testing.T, d time.Duration, cond func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("condition not met within %s", d)
+}
+
+// recLogger records formatted messages (the closed-DB test's observable).
+type recLogger struct {
+	mu   *sync.Mutex
+	msgs *[]string
+}
+
+func (l recLogger) Enabled(context.Context, slog.Level) bool { return true }
+func (l recLogger) Handle(_ context.Context, r slog.Record) error {
+	l.mu.Lock()
+	*l.msgs = append(*l.msgs, r.Message+" job="+fmt.Sprint(attrVal(r, "job")))
+	l.mu.Unlock()
+	return nil
+}
+func (l recLogger) WithAttrs([]slog.Attr) slog.Handler { return l }
+func (l recLogger) WithGroup(string) slog.Handler      { return l }
+
+func attrVal(r slog.Record, key string) any {
+	var out any
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == key {
+			out = a.Value.Any()
+		}
+		return true
+	})
+	return out
+}
+
+// TestJobLoopStopsOnClosedDB (review fix round): a registry outliving
+// its DB (a test harness closing the pool without stopping the server)
+// used to log "job failed ... database is closed" on every tick forever.
+// Now the closed pool is terminal: one "job loop stopping" line, then
+// silence — the same doctrine as the tracker plane / live manager.
+func TestJobLoopStopsOnClosedDB(t *testing.T) {
+	d, _ := openOpsDB(t)
+	var mu sync.Mutex
+	var msgs []string
+	lg := slog.New(recLogger{mu: &mu, msgs: &msgs})
+	r := NewRegistry(d, RegistryOptions{Log: lg})
+	if err := r.Register(Job{Name: "ticker", Interval: 10 * time.Millisecond,
+		Run: func(context.Context) (map[string]any, error) { return nil, nil }}); err != nil {
+		t.Fatal(err)
+	}
+	r.Start(context.Background())
+	_ = d.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		stopped := strings.Contains(strings.Join(msgs, "\n"), "job loop stopping")
+		mu.Unlock()
+		if stopped {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("job loop did not stop after the DB closed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	// Silence after the stop: no further records of any kind.
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	base := len(msgs)
+	mu.Unlock()
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	after := len(msgs)
+	mu.Unlock()
+	if after != base {
+		t.Fatalf("job loop kept logging after stop: %d -> %d records", base, after)
+	}
+	// And no per-tick failure spam ever accumulated beyond the stop line.
+	mu.Lock()
+	defer mu.Unlock()
+	failed := 0
+	for _, m := range msgs {
+		if strings.Contains(m, "job failed") {
+			failed++
+		}
+	}
+	if failed > 2 { // the close races at most one in-flight tick
+		t.Fatalf("closed-DB 'job failed' spam: %d records — the stop line must bound it", failed)
+	}
 }

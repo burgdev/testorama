@@ -616,6 +616,17 @@ func gateExportOpts(c *config.Config, _ *ingest.Options) { c.ExportCapRows = 1 }
 // compared response set must match the committed golden. Any response
 // drift without a new dated version reds here. /api/v1/events (SSE) is
 // intentionally out: its frames are timing-dependent, not replayable.
+//
+// GOLDEN REGEN 2026-11-06 (add-review-hygiene fix round, orchestrator
+// ruling — NO version cut, additive-within-major per the API law): two
+// drift sources landed in one regen —
+//  1. case-history entries gained testrun.properties (branch,
+//     build.*, device, env, executor.*, platform, report.url) — the
+//     add-report-v3 fillHistoryProps per-entry fill, landed without a
+//     golden pass;
+//  2. testRun-results data[2].flaky false→true — the N3 fix
+//     (add-review-hygiene task 5): the row-level flaky flag the ingest
+//     recount now writes where the bug suppressed it.
 func TestAPIVersionFixtureGate(t *testing.T) {
 	reg := apiversion.Default()
 	for _, version := range reg.Codes() {

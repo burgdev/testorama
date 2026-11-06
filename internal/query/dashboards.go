@@ -996,12 +996,17 @@ func (s *Service) widgetTrend(ctx context.Context, project string, q WidgetQuery
 }
 
 // widgetLatestRun serves verdict-pie: the newest run inside the composed
-// filter + boundary (its status mix is the pie).
+// filter + boundary (its status mix is the pie). EMPTY runs never become
+// the target (add-review-hygiene task 7): a just-opened or abandoned run
+// with zero results would render pass_rate 0% as if everything failed —
+// the newest run WITH data is the honest latest. All-empty windows keep
+// the empty shape below.
 func (s *Service) widgetLatestRun(ctx context.Context, project string, q WidgetQuery) (any, *ingest.APIError) {
 	where, args, aerr := s.widgetWhere(ctx, project, q)
 	if aerr != nil {
 		return nil, aerr
 	}
+	where += " AND l.cnt_total > 0"
 	args = append(args, 1)
 	row := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
 		SELECT l.id, l.title, l.created_at,

@@ -42,6 +42,7 @@ func (f fakeDisk) CheckDisk(context.Context) (ingest.DiskUsage, error) {
 
 type env struct {
 	ts     *httptest.Server
+	srv    *server.Server // stopped (Close) before dbh closes — planes die with the server
 	dbh    *db.DB
 	store  *storage.FS
 	svc    *ingest.Service
@@ -90,9 +91,14 @@ func newEnv(t *testing.T, opts func(*config.Config, *ingest.Options)) *env {
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(func() {
 		ts.Close()
+		// Stop the background planes (live tailer, triage consumer,
+		// tracker plane, jobs) BEFORE the DB goes away — otherwise the
+		// pollers hammer a closed pool for the rest of the binary's run
+		// (add-review-hygiene task 1).
+		srv.Close()
 		_ = d.Close()
 	})
-	return &env{ts: ts, dbh: d, store: st, svc: svc, client: ts.Client()}
+	return &env{ts: ts, srv: srv, dbh: d, store: st, svc: svc, client: ts.Client()}
 }
 
 // allureFixture loads the committed PoC-shaped allure2 results directory.
@@ -128,6 +134,25 @@ func loadDir(t *testing.T, dir string) map[string][]byte {
 		files[e.Name()] = data
 	}
 	return files
+}
+
+// TestServerCloseLifecycle (add-review-hygiene task 1): Close stops the
+// background planes the server started on its default context — the
+// lifecycle the harness cleanup now rides so planes never outlive their
+// DB. Close is idempotent and is NOT an HTTP shutdown: the handler keeps
+// serving (tests and the harness own the http transport separately).
+func TestServerCloseLifecycle(t *testing.T) {
+	e := newEnv(t, nil)
+	e.srv.Close()
+	e.srv.Close() // idempotent
+	res, err := e.client.Get(e.ts.URL + "/api/v1/health")
+	if err != nil {
+		t.Fatalf("health after Close: %v", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("handler must keep serving after Close: %d", res.StatusCode)
+	}
 }
 
 // postMultipart uploads files as a curl-style directory batch.

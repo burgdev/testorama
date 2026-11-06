@@ -288,8 +288,8 @@ func (r *Registry) loop(ctx context.Context, j Job, bootDelay time.Duration) {
 			return
 		case <-time.After(bootDelay):
 		}
-		if _, err := r.RunOnce(ctx, j.Name); err != nil {
-			r.log.Error("job failed", "job", j.Name, "err", err.Error())
+		if r.runOnceLogged(ctx, j) {
+			return
 		}
 	}
 	// Anchored jobs (spec 09 maintenance window) wait for the next
@@ -318,11 +318,36 @@ func (r *Registry) loop(ctx context.Context, j Job, bootDelay time.Duration) {
 			if ctx.Err() != nil {
 				return
 			}
-			if _, err := r.RunOnce(ctx, j.Name); err != nil {
-				r.log.Error("job failed", "job", j.Name, "err", err.Error())
+			if r.runOnceLogged(ctx, j) {
+				return
 			}
 		}
 	}
+}
+
+// runOnceLogged runs one job pass and reports whether the job's loop
+// must STOP: a closed pool is terminal ("sql: database is closed" never
+// recovers in-process — in production the process is going away; in
+// tests a harness closed the DB under a running registry). One loud
+// line, the loop exits — the same closed-DB doctrine the tracker plane
+// and live manager apply, so a registry outliving its DB logs once per
+// job instead of once per tick forever (review fix round).
+func (r *Registry) runOnceLogged(ctx context.Context, j Job) (stop bool) {
+	if _, err := r.RunOnce(ctx, j.Name); err != nil {
+		if closedDBErr(err) {
+			r.log.Error("job loop stopping: database is closed", "job", j.Name, "err", err.Error())
+			return true
+		}
+		r.log.Error("job failed", "job", j.Name, "err", err.Error())
+	}
+	return false
+}
+
+// closedDBErr reports whether err is database/sql's closed-pool
+// sentinel (unexported, matched by message — pool-level, every driver).
+// Twin of the tracker plane's closedDB (internal/tracker/plane.go).
+func closedDBErr(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "database is closed")
 }
 
 // RunOnce claims the lease, runs the job under a heartbeat, records the

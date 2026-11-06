@@ -1402,13 +1402,14 @@ func (s *Service) currentSeq(ctx context.Context, tx *sql.Tx, testRunID string) 
 func recountTx(ctx context.Context, rebind func(string) string, tx *sql.Tx, testRunID string) (model.Counts, int64, int64, error) {
 	var counts model.Counts
 	rows, err := tx.QueryContext(ctx, rebind(
-		`SELECT case_id, status, flaky_hint, start_ms, stop_ms
+		`SELECT id, case_id, status, flaky_hint, start_ms, stop_ms
 		 FROM test_results WHERE testrun_id = ? AND hidden = 0 ORDER BY seq`), testRunID)
 	if err != nil {
 		return counts, 0, 0, err
 	}
 	defer rows.Close()
 	type attempt struct {
+		id     string
 		status model.Status
 		flaky  bool
 	}
@@ -1416,16 +1417,16 @@ func recountTx(ctx context.Context, rebind func(string) string, tx *sql.Tx, test
 	var caseOrder []string
 	started, ended := int64(0), int64(0)
 	for rows.Next() {
-		var caseID, status string
+		var id, caseID, status string
 		var flakyHint int
 		var startMs, stopMs int64
-		if err := rows.Scan(&caseID, &status, &flakyHint, &startMs, &stopMs); err != nil {
+		if err := rows.Scan(&id, &caseID, &status, &flakyHint, &startMs, &stopMs); err != nil {
 			return counts, 0, 0, err
 		}
 		if _, ok := byCase[caseID]; !ok {
 			caseOrder = append(caseOrder, caseID)
 		}
-		byCase[caseID] = append(byCase[caseID], attempt{status: model.Status(status), flaky: flakyHint != 0})
+		byCase[caseID] = append(byCase[caseID], attempt{id: id, status: model.Status(status), flaky: flakyHint != 0})
 		if startMs > 0 && (started == 0 || startMs < started) {
 			started = startMs
 		}
@@ -1436,6 +1437,16 @@ func recountTx(ctx context.Context, rebind func(string) string, tx *sql.Tx, test
 	if err := rows.Err(); err != nil {
 		return counts, 0, 0, err
 	}
+	// The row-level flaky flag rides the SAME pass (add-review-hygiene
+	// N3): cnt_flaky and the flagged rows are one contract — a case's
+	// latest attempt carries flaky=1 exactly when the case counted as
+	// flaky (retries disagreed, or a parser hint on the latest). Before
+	// this the flag was a literal 0 at INSERT and never updated: runs
+	// with cnt_flaky=1 showed no flagged row anywhere (list, tree, RSQL
+	// flaky=true all blind). Clear-then-set keeps every replay
+	// deterministic: hiding an attempt that made its case flaky re-derives
+	// the flag away (hide.go rides recountTx).
+	var flakyLatests []string
 	for _, caseID := range caseOrder {
 		attempts := byCase[caseID]
 		latest := attempts[len(attempts)-1] // ORDER BY seq: last wins
@@ -1458,6 +1469,28 @@ func recountTx(ctx context.Context, rebind func(string) string, tx *sql.Tx, test
 		}
 		if len(seen) > 1 || latest.flaky {
 			counts.Flaky++
+			flakyLatests = append(flakyLatests, latest.id)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, rebind(
+		`UPDATE test_results SET flaky = 0 WHERE testrun_id = ? AND flaky = 1`), testRunID); err != nil {
+		return counts, started, ended, err
+	}
+	for i := 0; i < len(flakyLatests); i += 200 {
+		end := i + 200
+		if end > len(flakyLatests) {
+			end = len(flakyLatests)
+		}
+		chunk := flakyLatests[i:end]
+		marks := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk))
+		for j, id := range chunk {
+			marks[j] = "?"
+			args = append(args, id)
+		}
+		if _, err := tx.ExecContext(ctx, rebind(
+			`UPDATE test_results SET flaky = 1 WHERE id IN (`+strings.Join(marks, ",")+`)`), args...); err != nil {
+			return counts, started, ended, err
 		}
 	}
 	return counts, started, ended, nil

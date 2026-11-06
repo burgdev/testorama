@@ -390,3 +390,56 @@ func TestReqSourcesCrossProject404(t *testing.T) {
 		t.Fatalf("projB's source must be untouched: %v", body)
 	}
 }
+
+// TestReqSourceHideForeignNoOracle (add-review-hygiene task 10, closing
+// the add-integration-hardening KNOWN GAP): the hide lane must check
+// OWNERSHIP before classifying the source — a foreign project hiding
+// another project's source gets the same 404 a nonexistent id gets
+// (byte-shaped alike: no existence, no kind), while the OWNING project
+// keeps the honest source-not-global guidance.
+func TestReqSourceHideForeignNoOracle(t *testing.T) {
+	e := newEnv(t, nil)
+	reqUpload(t, e, "projA", "ci#0", "warm-a", "case-warm-a", "passed", nil, nil)
+	reqUpload(t, e, "projB", "ci#0", "warm-b", "case-warm-b", "passed", nil, nil)
+
+	code, body := reqDo(e, http.MethodPost, "/api/v1/projects/projB/requirements/sources", map[string]any{
+		"name": "b-only", "labelName": "requirement"})
+	if code != 201 {
+		t.Fatalf("create on projB: %d %v", code, body)
+	}
+	srcID := body["data"].(map[string]any)["id"].(string)
+
+	// The foreign hide: 404 — and INDISTINGUISHABLE from a nonexistent id
+	// (the old answer was 400 source-not-global: an existence + kind
+	// oracle the foreign-id matrix had accepted as a gap).
+	code, foreign := reqDo(e, http.MethodPost, "/api/v1/projects/projA/requirements/sources/"+srcID+"/hide", nil)
+	if code != 404 {
+		t.Fatalf("foreign hide: %d %v, want 404", code, foreign)
+	}
+	code, missing := reqDo(e, http.MethodPost, "/api/v1/projects/projA/requirements/sources/src-nope/hide", nil)
+	if code != 404 {
+		t.Fatalf("missing hide: %d %v, want 404", code, missing)
+	}
+	if em, _ := foreign["error"].(string); em == "" || em != missing["error"] {
+		t.Fatalf("foreign hide error %q vs missing %q — the shape must match exactly (no oracle)", em, missing["error"])
+	}
+	if raw := fmt.Sprint(foreign); strings.Contains(raw, "b-only") || strings.Contains(raw, "source-not-global") {
+		t.Fatalf("foreign 404 must not leak the source or its kind: %v", foreign)
+	}
+
+	// The owning project keeps the honest guidance (400, named code).
+	code, own := reqDo(e, http.MethodPost, "/api/v1/projects/projB/requirements/sources/"+srcID+"/hide", nil)
+	if code != 400 || own["error"] != "source-not-global" {
+		t.Fatalf("owning hide: %d %v, want 400 source-not-global (guidance preserved)", code, own)
+	}
+	// And no hide row was written by the probe.
+	code, body = reqGet(t, e, "/api/v1/projects/projB/requirements/sources")
+	if code != 200 {
+		t.Fatalf("list projB: %d", code)
+	}
+	for _, it := range body["data"].([]any) {
+		if it.(map[string]any)["id"] == srcID && it.(map[string]any)["hidden"] == true {
+			t.Fatalf("hide leaked through: %v", it)
+		}
+	}
+}

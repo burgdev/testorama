@@ -45,6 +45,15 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/ProjectHomeRedirect.vue'),
   },
   {
+    // space landing page (add-spaces 6.1, delivered by add-review-hygiene
+    // task 8): member projects + aggregate health for one space — the
+    // space-scoped counterpart of the projects overview, composed from
+    // the projects listing (spaceId/spaceName) + newest-run fetches.
+    path: '/spaces/:spaceId',
+    name: 'space',
+    component: () => import('@/views/SpaceView.vue'),
+  },
+  {
     path: '/projects/:project/dashboards',
     name: 'dashboards',
     component: () => import('@/views/DashboardsView.vue'),

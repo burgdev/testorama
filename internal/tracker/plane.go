@@ -57,6 +57,12 @@ const (
 	doneJobRetention = 7 * 24 * time.Hour
 	webhookRetention = 30 * 24 * time.Hour
 	sweepEvery       = 10 * time.Minute
+
+	// errStreakStop mirrors the live manager / triage consumer: a loop
+	// whose passes fail this many times in a row stops itself (a lone
+	// poller must not spin forever against a dead DB — tests close
+	// pools under running servers).
+	errStreakStop = 5
 )
 
 // nowFunc is injectable time (tests pin it).
@@ -105,6 +111,8 @@ type Plane struct {
 	mu        sync.Mutex
 	cursor    string
 	lastSweep int64
+	tailState loopState // the tailer's OWN failure bookkeeping (never reset by the sibling)
+	workState loopState // the worker's OWN failure bookkeeping
 }
 
 // PlaneOptions tunes the plane (server wiring; tests shrink the poll).
@@ -179,21 +187,111 @@ func defFingerprint(d *Def) string {
 // Start runs the tailer + worker loops (call once; ctx ends them).
 func (p *Plane) Start(ctx context.Context) {
 	p.initCursor(ctx)
-	go p.loop(ctx, p.poll, p.tailOnce)
-	go p.loop(ctx, p.poll, p.workOnce)
+	go p.loop(ctx, p.poll, p.tailOnce, &p.tailState)
+	go p.loop(ctx, p.poll, p.workOnce, &p.workState)
 }
 
-func (p *Plane) loop(ctx context.Context, every time.Duration, fn func(context.Context) error) {
+// loopState is ONE loop's failure bookkeeping. Deliberately PER-LOOP
+// (review fix round): a shared streak let a succeeding sibling reset a
+// failing loop's counter — a half-dead plane (tailer fine, worker
+// erroring, or vice versa) retried forever without ever reaching the
+// streak cap. Each loop now streaks, backs off and stops on its own
+// health alone.
+type loopState struct {
+	mu      sync.Mutex
+	errRun  int
+	stopped bool
+}
+
+func (ls *loopState) noteErr(err error, log *slog.Logger) {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	ls.errRun++
+	if ls.errRun == errStreakStop {
+		ls.stopped = true
+		log.Error("tracker plane loop stopping after repeated failures", "err", err.Error())
+	}
+}
+
+func (ls *loopState) clearErrs() {
+	ls.mu.Lock()
+	ls.errRun = 0
+	ls.mu.Unlock()
+}
+
+func (ls *loopState) isStopped() bool {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	return ls.stopped
+}
+
+func (ls *loopState) count() int {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	return ls.errRun
+}
+
+// loopsStopped reports whether BOTH loops self-terminated (the
+// regression test's observable; production callers never need it).
+func (p *Plane) loopsStopped() bool {
+	return p.tailState.isStopped() && p.workState.isStopped()
+}
+
+// loop drives one periodic pass. The plane owns the tail end of its DB
+// lifetime: a CLOSED pool is terminal ("sql: database is closed" never
+// recovers in-process — one loud line, the loop exits, the spam stops),
+// and any other error backs off exponentially with the same streak-stop
+// rule the live manager and triage consumer already apply — tracked on
+// THIS loop's state alone.
+func (p *Plane) loop(ctx context.Context, every time.Duration, fn func(context.Context) error, ls *loopState) {
+	wait := every
 	for {
+		t := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return
-		case <-time.After(every):
+		case <-t.C:
 		}
 		if err := fn(ctx); err != nil {
+			if closedDB(err) {
+				ls.mu.Lock()
+				ls.stopped = true
+				ls.mu.Unlock()
+				p.log.Error("tracker plane stopping: database is closed", "err", err.Error())
+				return
+			}
 			p.log.Warn("tracker plane pass failed (retrying)", "err", err.Error())
+			ls.noteErr(err, p.log)
+			if ls.isStopped() {
+				return
+			}
+			wait = passBackoff(every, ls.count())
+			continue
 		}
+		ls.clearErrs()
+		wait = every
 	}
+}
+
+// closedDB reports whether err is database/sql's closed-pool sentinel.
+// The sentinel is unexported ("sql: database is closed"), so the match
+// is by message — pool-level, so it holds for every driver/dialect.
+func closedDB(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "database is closed")
+}
+
+// passBackoff spaces failed passes exponentially (2^n × interval, capped
+// at 30×) — the triage consumer's schedule.
+func passBackoff(base time.Duration, tries int) time.Duration {
+	if tries < 1 {
+		tries = 1
+	}
+	d := base * time.Duration(1<<min(tries, 5))
+	if d > 30*base {
+		d = 30 * base
+	}
+	return d
 }
 
 // Step runs one tail pass + one work pass — the deterministic drain tests

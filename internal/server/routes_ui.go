@@ -141,7 +141,7 @@ func isShellPath(clean string) bool {
 // isShellPath (both built and not-built branches of handleUIShell).
 var (
 	shellPathExact    = []string{"/", "/projects", "/settings", "/login", "/storage"}
-	shellPathPrefixes = []string{"/projects/"}
+	shellPathPrefixes = []string{"/projects/", "/spaces/"}
 )
 
 // serveUIIndex writes the shell with revalidate-always semantics: the
