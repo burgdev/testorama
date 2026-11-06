@@ -35,7 +35,14 @@ site_id = ""                  # the tool's site/website ID
 dsn = ""                      # Sentry-compatible DSN (empty = no error tracking)
 ```
 
-NO server-side analytics events (user round: "Not sure about the
+ONE server-side analytics event (user round: "The same is for the tui,
+if it connects to our server we can make analytics, not for local
+usage, dont we? IT is the same as the web, just not in a browser?"):
+the server detects TUI connections via User-Agent and emits
+event("tui_connected") — the adoption signal the client-side
+analytics cannot see. Offline TUI (no server) emits nothing.
+
+The BROADER server_events feature remains DROPPED (user round: "Not sure about the
 server stuff. What would we track? ... Is per api call useful/needed?").
 DROPPED: the audit log already answers who-did-what, the run counters
 answer ingest volume, the Storage view answers disk, healthz answers
@@ -61,9 +68,30 @@ interface Analytics {
 
 Provider adapters map this to each tool's native API (umami.track,
 plausible.pageview, _paq.push, posthog.capture, goatcounter.count;
-custom = a generic fetch to the configured endpoint). SPA route
-changes tracked; custom events minimal: compare_opened,
-filter_applied, export_used — surface + action names, nothing more.
+custom = a generic fetch to the configured endpoint).
+
+ROUTE TRACKING (user ruling: "I want to know which part of the app
+are used, and not which testruns and so exactly"): the shim sends
+the ROUTE NAME (to.name — "testrun-report", "settings", "compare"),
+NEVER the resolved path (which carries project names and run ids).
+For settings, the section query rides along (to.query.section —
+"labels", "filters": a section name, not user data). The event set:
+
+  pageView("projects")           — the projects list
+  pageView("testrun-detail")     — a run overview
+  pageView("testrun-report")     — the report view
+  pageView("testrun-compare")    — the compare page
+  pageView("settings", section)  — the settings plane + which section
+  pageView("dashboards")         — the dashboards
+  pageView("cases"|"defects")    — the triage surfaces
+
+CUSTOM EVENTS (minimal — feature adoption signals):
+  event("compare_opened")        — the compare feature was used
+  event("compare_mode", {mode})  — diff vs dual
+  event("filter_applied")        — any filter (no key/value content)
+  event("export_used")           — a report was exported
+
+NO user identifiers, NO test data content, NO project/run/test names.
 
 NO user identifiers, NO test data content, NO run/project names.
 
@@ -99,8 +127,8 @@ server — the same DSN works with Sentry SaaS or GlitchTip.
        configured; absent when not)
 - [ ] 4. lib/analytics.ts + the six provider adapters + SPA route
        tracking + the minimal custom events
-- [ ] 5. (DROPPED — server-side events removed per the user round; infra
-       monitoring is a separate add-prometheus-metrics change)
+- [ ] 5. The tui_connected server event (User-Agent detection, one
+       event, only when analytics is configured)
 - [ ] 6. Sentry SDK wiring (Go + JS, no-op when DSN empty)
 - [ ] 7. docs/how-to/analytics.md + zensical nav
 - [ ] 8. Review (sonnet-5.5), fix round, commit, archive
