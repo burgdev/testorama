@@ -142,18 +142,18 @@ func TestAdminTokenRotationDigestRoundTripIntegration(t *testing.T) {
 func TestIPRateLimitHammerIntegration(t *testing.T) {
 	e := newAuthEnv(t, nil) // fresh env: the probe IP's bucket starts full
 	codes := map[int]int{}
-	for i := 0; i < 140; i++ {
+	for i := 0; i < 620; i++ {
 		status, _, _ := e.call("GET", "/api/v1/projects/ci/testruns",
 			"tor_hammerunknownbutshaped0123456789", nil, nil)
 		codes[status]++
 	}
 	if codes[http.StatusTooManyRequests] == 0 {
-		t.Fatalf("140 hammering requests never hit the pre-auth per-IP cap: %v", codes)
+		t.Fatalf("620 hammering requests never hit the pre-auth per-IP cap (600/min): %v", codes)
 	}
 	if codes[http.StatusUnauthorized] < 100 {
 		t.Fatalf("hammering did not reach authn before the cap: %v", codes)
 	}
-	if codes[http.StatusUnauthorized]+codes[http.StatusTooManyRequests] != 140 {
+	if codes[http.StatusUnauthorized]+codes[http.StatusTooManyRequests] != 620 {
 		t.Fatalf("unexpected statuses while hammering: %v", codes)
 	}
 }

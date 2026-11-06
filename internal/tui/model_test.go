@@ -994,10 +994,10 @@ func TestGroupPickerAndSuitesFold(t *testing.T) {
 func TestResultListRowsShowName(t *testing.T) {
 	m := wideDetailModel(t)
 	m.rebuildDetailTable()
-	if len(m.detail.table.rows) < 1 {
+	if m.detail.table.len() < 1 {
 		t.Fatal("no rows")
 	}
-	row := m.detail.table.rows[0]
+	row := m.detail.table.row(0)
 	if !strings.Contains(strings.Join(row, ""), "login") || strings.Contains(strings.Join(row, ""), "acme.Login") {
 		t.Fatalf("list rows must show Name, not FullName: %q", strings.Join(row, ""))
 	}

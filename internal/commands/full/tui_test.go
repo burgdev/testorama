@@ -22,7 +22,10 @@ func TestTUIFlagValidation(t *testing.T) {
 		{"bad-theme", []string{"--api-url", "http://x", "--project", "p", "--theme", "solarized"}, "unknown --theme"},
 		{"limit-low", []string{"--api-url", "http://x", "--project", "p", "--limit", "0"}, "--limit must be between"},
 		{"limit-high", []string{"--api-url", "http://x", "--project", "p", "--limit", "9999"}, "--limit must be between"},
-		{"positional", []string{"--api-url", "http://x", "--project", "p", "extra"}, "no positional arguments"},
+		// offline mode (add-offline-report): ONE positional PATH is valid —
+		// under go test it proceeds past arg parsing to the TTY gate; two
+		// positionals are still a usage refusal.
+		{"positional-two", []string{"--api-url", "http://x", "--project", "p", "a", "b"}, "at most one positional PATH"},
 	}
 	for _, c := range cases {
 		err := TUI(c.args)

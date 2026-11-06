@@ -402,7 +402,7 @@ func TestResultsStatusCellMerged(t *testing.T) {
 			t.Fatal("the st column must be gone (merged into status)")
 		}
 	}
-	joined := strings.Join(m.detail.table.rows[0], "")
+	joined := strings.Join(m.detail.table.row(0), "")
 	if !strings.Contains(joined, "✗") || !strings.Contains(joined, "failed") {
 		t.Fatalf("the status cell carries symbol + word: %q", joined)
 	}

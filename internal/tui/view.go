@@ -1786,18 +1786,27 @@ func (m *Model) rebuildDetailTable() {
 		m.detail.table.cols = cols
 		m.detail.table.height = h
 	}
-	rows := make([][]string, 0)
-	for _, f := range m.filteredResults() {
+	// LAZY rows (add-offline-report task 5): the filtered results stay
+	// typed; the viewport styles only its window at render time — a
+	// 16k-result run costs ~30 stringified rows per frame, not 16k per
+	// rebuild.
+	filtered := m.filteredResults()
+	data := make([]any, len(filtered))
+	for i := range filtered {
+		data[i] = filtered[i]
+	}
+	nameWidth := nameW
+	m.detail.table.setData(data, func(v any) []string {
+		f := v.(ResultRow)
 		// ONE status cell: symbol + word (the old st+status pair wasted
 		// a column; narrow panes ellipsis the word, the symbol stays)
-		rows = append(rows, []string{
+		return []string{
 			statusSymbolStyled(m, f.Status) + " " + m.theme.Status(cell(f.Status, 8)),
 			// Name in the row (2.4) — the full path lives in the detail
-			cell(resultListName(f), nameW),
+			cell(resultListName(f), nameWidth),
 			cell(fmtDur(f.Duration), 8),
-		})
-	}
-	m.detail.table.setRows(rows)
+		}
+	})
 }
 
 // rebuildCasesTable rebuilds the testcase list.
@@ -1821,24 +1830,31 @@ func (m *Model) rebuildCasesTable() {
 		m.cases.table.cols = cols
 		m.cases.table.height = m.tableHeight()
 	}
-	rows := make([][]string, 0)
-	for _, c := range m.filteredCases() {
+	// LAZY rows (same law as the results table): the case list of a big
+	// project is result-count-shaped; the viewport styles its window.
+	filtered := m.filteredCases()
+	data := make([]any, len(filtered))
+	for i := range filtered {
+		data[i] = filtered[i]
+	}
+	nameWidth := nameW
+	m.cases.table.setData(data, func(v any) []string {
+		c := v.(CaseRow)
 		flaky := "—"
 		if c.FlakyPct > 0 {
 			flaky = fmt.Sprintf("%.0f%%", c.FlakyPct*100)
 		} else if c.Flaky {
 			flaky = "✦"
 		}
-		rows = append(rows, []string{
+		return []string{
 			m.theme.Status(cell(orDash(c.CurrentStatus), 8)),
-			cell(c.Label(), nameW),
+			cell(c.Label(), nameWidth),
 			cell(fmt.Sprintf("%d", c.Runs), 6),
 			cell(flaky, 7),
 			cell(orDash(fmtDur(c.P50)), 8),
 			cell(fmtAgo(c.LastSeen), 8),
-		})
-	}
-	m.cases.table.setRows(rows)
+		}
+	})
 }
 
 // rebuildHistoryTable rebuilds one case's history.
