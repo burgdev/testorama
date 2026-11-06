@@ -13,8 +13,13 @@
  * grid-template-rows 0fr→1fr + opacity — purposeful (the fold explains
  * containment), 200ms ease-out-quart, and collapses under
  * prefers-reduced-motion (no transition at all).
+ *
+ * Closed-fold a11y (add-collapse-ui-updates, C2 disclosure-grammar
+ * parity): the closed body gets visibility:hidden + inert, so it
+ * leaves the tab order AND the accessibility tree while keeping its
+ * geometry (no display:none, the page does not jump on open).
  */
-import { ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import TorIcon from '@/components/TorIcon.vue'
 
 const props = withDefaults(
@@ -33,7 +38,19 @@ const openState = ref(props.open)
 // Vue 3.5's useId() returns a STRING (not a ref)
 const bodyId = useId()
 const buttonId = useId()
-const panelProps = { id: bodyId, role: 'region', 'aria-labelledby': buttonId }
+/** the fold is ALWAYS the aria-controls target (id + role + label never
+ *  unbind): a dangling reference while closed is its own a11y defect.
+ *  Closed folds also go INERT: 0fr + opacity alone leaves the body in
+ *  the tab order and the a11y tree; inert removes it from both in real
+ *  browsers, and the attribute is the jsdom-assertable contract (the
+ *  visibility:hidden CSS below is the other half). Same grammar as
+ *  CompareSection's own folds (C2). */
+const panelProps = computed(() => ({
+  id: bodyId,
+  role: 'region',
+  'aria-labelledby': buttonId,
+  inert: !openState.value || undefined,
+}))
 
 function toggle() {
   openState.value = !openState.value
@@ -72,7 +89,7 @@ function toggle() {
     <div
       class="csec-fold"
       :class="{ open: openState }"
-      v-bind="openState ? panelProps : undefined"
+      v-bind="panelProps"
     >
       <div class="csec-body">
         <slot />
@@ -146,18 +163,31 @@ function toggle() {
  * being strictly worse (both need layout; height also needs a measured
  * cap). The fr-interpolated grid track is the least-bad fold primitive
  * we have; the sections are small (left pane), so the per-frame cost is
- * bounded, and reduced-motion collapses it to instant. */
+ * bounded, and reduced-motion collapses it to instant.
+ *
+ * Closed folds also go visibility:hidden, with the flip DELAYED until
+ * the fold finishes closing (visibility transitions discretely, so the
+ * outgoing frames stay painted) and immediate on open. Together with
+ * the inert binding this takes the closed body out of the tab order
+ * AND the accessibility tree; either alone covers only one half. */
 .csec-fold {
+  visibility: hidden;
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
     grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
-    opacity var(--tor-motion-base) var(--tor-ease-out);
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    visibility 0s linear var(--tor-motion-base);
 }
 .csec-fold.open {
+  visibility: visible;
   grid-template-rows: 1fr;
   opacity: 1;
+  transition:
+    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    visibility 0s;
 }
 .csec-body {
   overflow: hidden;

@@ -292,22 +292,39 @@ function initials(name: string): string {
         :class="{ mini: navCollapsed }"
         aria-label="Primary"
       >
-        <router-link
-          class="brand"
-          to="/projects"
-          aria-label="Testorama home (all projects)"
-        >
-          <!-- the color mark: the sidebar header is the one controlled brand
-               moment (DESIGN.md logo system); mono everywhere else. -->
-          <img
-            src="/logo.svg"
-            width="24"
-            height="24"
-            alt=""
-            aria-hidden="true"
+        <div class="nav-head">
+          <router-link
+            class="brand"
+            to="/projects"
+            aria-label="Testorama home (all projects)"
           >
-          <span class="brand-name">Testorama</span>
-        </router-link>
+            <!-- the color mark: the sidebar header is the one controlled brand
+                 moment (DESIGN.md logo system); mono everywhere else. -->
+            <img
+              src="/logo.svg"
+              width="24"
+              height="24"
+              alt=""
+              aria-hidden="true"
+            >
+            <span class="brand-name">Testorama</span>
+          </router-link>
+          <!-- the collapse toggle (user ruling): next-to-logo, before the
+               Projects link. The standard sidebar-collapse position; the
+               quiet icon button carries the tooltip, the chevron flips
+               with the mini state. -->
+          <button
+            class="collapse-toggle"
+            type="button"
+            :aria-expanded="!navCollapsed"
+            :aria-label="navCollapsed ? 'Expand the navigation' : 'Collapse to icons'"
+            :title="navCollapsed ? 'Expand the navigation' : 'Collapse to icons'"
+            data-testid="nav-collapse-toggle"
+            @click="setNavCollapsed(!navCollapsed)"
+          >
+            <TorIcon :name="navCollapsed ? 'chevron-right' : 'chevron-down'" />
+          </button>
+        </div>
         <ul>
           <li
             v-for="item in NAV_ITEMS"
@@ -325,19 +342,6 @@ function initials(name: string): string {
             </router-link>
           </li>
           <li class="nav-sep" />
-          <li>
-            <button
-              class="nav-item collapse-toggle"
-              type="button"
-              :aria-expanded="!navCollapsed"
-              :title="navCollapsed ? 'Expand the navigation' : 'Collapse to icons'"
-              data-testid="nav-collapse-toggle"
-              @click="setNavCollapsed(!navCollapsed)"
-            >
-              <TorIcon :name="navCollapsed ? 'chevron-right' : 'chevron-down'" />
-              <span class="nav-item-label">{{ navCollapsed ? 'Expand' : 'Collapse' }}</span>
-            </button>
-          </li>
           <li>
             <router-link
               class="nav-item"
@@ -575,6 +579,15 @@ function initials(name: string): string {
 .brand-name {
   letter-spacing: 0.01em;
 }
+/* the nav header row: brand at left, the collapse toggle next-to-logo
+ * at right (the user-ruled position); the icon rail stacks them
+ * (mini pref or the narrow breakpoint) so both stay centered in 56px */
+.nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-2);
+}
 .sidenav ul {
   list-style: none;
   margin: var(--tor-space-2) 0 0;
@@ -799,10 +812,32 @@ function initials(name: string): string {
   /* icon rail (collapsed nav): center the stamp; tooltip carries the full value */
   text-align: center;
 }
+.sidenav.mini .nav-head {
+  flex-direction: column;
+  gap: var(--tor-space-1);
+}
+/* the collapse toggle: a quiet icon button (tooltip + aria-label name
+ * it; the label text never fit next-to-logo and the mini rail clipped
+ * it anyway). Same hover vocabulary as nav items. */
 .collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
   color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background var(--tor-motion-fast) var(--tor-ease-out),
+    color var(--tor-motion-fast) var(--tor-ease-out);
 }
 .collapse-toggle:hover {
+  background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
 }
 
@@ -810,6 +845,10 @@ function initials(name: string): string {
   .shell {
     grid-template-columns: 56px 1fr;
     grid-template-areas: 'sidenav topbar' 'sidenav content';
+  }
+  .nav-head {
+    flex-direction: column;
+    gap: var(--tor-space-1);
   }
   .brand-name,
   .nav-item span {

@@ -51,6 +51,42 @@ afterEach(() => {
 })
 
 describe('the collapsible main navbar (item 5)', () => {
+  it('the toggle sits next-to-logo, before Projects (one toggle, one place)', async () => {
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    // one toggle, one place: the bottom slot is gone
+    const toggles = w.findAll('[data-testid="nav-collapse-toggle"]')
+    expect(toggles.length).toBe(1)
+    // next-to-logo: the header row mates the brand with the toggle
+    const head = w.find('.nav-head')
+    expect(head.exists()).toBe(true)
+    expect(head.find('.brand').exists()).toBe(true)
+    expect(head.find('[data-testid="nav-collapse-toggle"]').exists()).toBe(true)
+    // before the Projects link: the header row precedes the first item
+    const first = w.findAll('.sidenav ul li .nav-item')[0]
+    expect(first.text()).toContain('Projects')
+    expect(
+      head.element.compareDocumentPosition(first.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // tooltip AND accessible name follow the state (icon-only button)
+    const btn = head.find('[data-testid="nav-collapse-toggle"]')
+    expect(btn.attributes('aria-label')).toBe('Collapse to icons')
+    expect(btn.attributes('title')).toBe('Collapse to icons')
+    await btn.trigger('click')
+    await flushPromises()
+    const btn2 = w.find('[data-testid="nav-collapse-toggle"]')
+    expect(btn2.attributes('aria-expanded')).toBe('false')
+    expect(btn2.attributes('aria-label')).toBe('Expand the navigation')
+    expect(btn2.attributes('title')).toBe('Expand the navigation')
+    // round-trip back to expanded: the pref cache is module-level and
+    // leaks across tests in this file (the next mount must start open)
+    await btn2.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="nav-collapse-toggle"]').attributes('aria-expanded')).toBe('true')
+    w.unmount()
+  })
+
   it('the keyboard-accessible toggle flips the mini state and persists nav_collapsed', async () => {
     const w = mount(App, { attachTo: document.body })
     await flushPromises()
