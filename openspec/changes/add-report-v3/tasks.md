@@ -122,7 +122,7 @@
 
 ## 10. Ship
 
-- [ ] 10.1 Review (sonnet-5.5), fix round, commit, demo rebuild, archive; the user's 6 screenshots pinned under .parity/v3-inputs/
+- [x] 10.1 Review (sonnet-5.5), fix round, commit, demo rebuild, archive; the user's 6 screenshots pinned under .parity/v3-inputs/
   - The orchestrator's closing act (C7's lane report is its input):
     fresh-context review → fix-first round → commit by pathspec →
     `just check committed-full` → demo rebuild → the .parity/v3-inputs/
