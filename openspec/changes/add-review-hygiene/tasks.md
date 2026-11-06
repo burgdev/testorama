@@ -18,3 +18,9 @@
         re-spec
 - [ ] 11. Review (sonnet-5-5), fix round, commit, archive; close
         openspec/FOLLOWUPS.md as a pointer
+- [ ] 12. (from storage-tail review) Pin docs one-liner: the pin
+        exemption is TTL-only; the DELETE-intent branch is pin-blind —
+        one line in docs/how-to/storage-analytics.md pin section
+- [ ] 13. (from storage-tail review) Negative test: visibility filter
+        (not hidden run) causing empty case history stays SILENT (no
+        page.state) — internal/query/service.go:1366
