@@ -37,12 +37,15 @@ import { allureIcons, SvgIcon } from '@allurereport/web-components/core'
 import RunSwitcher, { type BaseHint, type SwitchRun } from '@/components/report/RunSwitcher.vue'
 import TorIcon from '@/components/TorIcon.vue'
 import ChangeList from '@/components/report/compare/ChangeList.vue'
+import DualReport from '@/components/report/compare/DualReport.vue'
 import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
 import {
   TRANSITIONS,
   TRANSITION_ORDER,
   buildNameIndex,
   pairKey,
+  pairName,
+  pairSubtitle,
   tabClasses,
   type CompareEnvelope,
   type ComparePairW,
@@ -66,10 +69,19 @@ function queryStr(key: string): string {
 }
 const baseParam = computed(() => queryStr('base'))
 const showHidden = computed(() => queryStr('show') === 'hidden')
-/** ?mode= plumbing: diff is C4's; dual (two report panes) is C6's — the
- *  param rides the URL untouched (surfaced on the root's data-mode)
- *  until C6 implements the second mode */
+/** ?mode=diff|dual: Diff (default) is the change list + the pair diff;
+ * dual (C6) is the side-by-side pair of report panes. The mode rides
+ * the URL (shareable, reload-stable); the hash selection is shared by
+ * both modes — switching never loses the pair. */
 const mode = computed(() => (queryStr('mode') === 'dual' ? 'dual' : 'diff'))
+
+function setMode(m: 'diff' | 'dual') {
+  if (mode.value === m) return
+  const q = { ...route.query }
+  if (m === 'dual') q.mode = 'dual'
+  else delete q.mode
+  void router.replace({ query: q, hash: route.hash })
+}
 
 // --- the pairing envelope ----------------------------------------------------------
 
@@ -213,6 +225,20 @@ function setClassFilter(c: TransitionClass) {
   tab.value = TRANSITIONS[c].tab
 }
 
+/** the strip's click law is mode-aware: in dual mode there is no change
+ * list to filter — the count still points at the pairs it names, so the
+ * click lands in DIFF mode with the class applied (every count stays a
+ * working filter button, the header's law) */
+function onStripClass(c: TransitionClass) {
+  if (mode.value === 'dual') {
+    setMode('diff')
+    classFilter.value = c
+    tab.value = TRANSITIONS[c].tab
+    return
+  }
+  setClassFilter(c)
+}
+
 /** rows the current view shows (the ChangeList groups these; the pager
  *  walks them — one filtering truth for both) */
 const viewPairs = computed(() => {
@@ -243,6 +269,11 @@ watch(
 // --- the name join + the run details -------------------------------------------------
 
 const names = ref(new Map<string, ResultItem>())
+/** the two sides' own indexes (the dual panes select their side's final
+ * attempt; the merged `names` above keeps the list/diff surfaces' law:
+ * the CURRENT side's row wins on a shared caseId) */
+const baseNames = ref(new Map<string, ResultItem>())
+const currentNames = ref(new Map<string, ResultItem>())
 const currentDetail = ref<TestRunDetail | null>(null)
 const baseDetail = ref<TestRunDetail | null>(null)
 
@@ -251,6 +282,8 @@ async function loadContext() {
   currentDetail.value = null
   baseDetail.value = null
   names.value = new Map()
+  baseNames.value = new Map()
+  currentNames.value = new Map()
   const base = baseId.value
   try {
     const [cur, b, curRes, baseRes] = await Promise.all([
@@ -272,8 +305,10 @@ async function loadContext() {
     if (my !== ctxSeq) return
     currentDetail.value = cur?.data ?? null
     baseDetail.value = b?.data ?? null
+    baseNames.value = buildNameIndex(baseRes?.data ?? [])
+    currentNames.value = buildNameIndex(curRes?.data ?? [])
     // base names first, the CURRENT side's win (the run being viewed)
-    names.value = new Map([...buildNameIndex(baseRes?.data ?? []), ...buildNameIndex(curRes?.data ?? [])])
+    names.value = new Map([...baseNames.value, ...currentNames.value])
   } catch {
     // context is decoration: the page works without names/details
   }
@@ -350,6 +385,15 @@ function select(p: ComparePairW) {
   void router.replace({ query: route.query, hash: `#${encodeURIComponent(key)}` })
 }
 
+/** a dual pane picked a case: the pane's key IS the pair key (caseId,
+ *  stableKey fallback). The hash carries it (the same deep-link channel
+ *  Diff mode writes), and resolveKey lands it against the loaded pages
+ *  (walking forward when the case sits past them). */
+function selectCaseKey(k: string) {
+  void router.replace({ query: route.query, hash: `#${encodeURIComponent(k)}` })
+  void resolveKey(k)
+}
+
 function clearSelection() {
   selectedKey.value = ''
 }
@@ -417,6 +461,49 @@ async function resolveKey(k: string) {
  * PARTIAL look ("load more" continues the hunt), not an absent case */
 const deepLinkPartial = computed(() => selectedKey.value.startsWith('missing:') && hasMore.value)
 
+// --- dual mode (C6): the two report panes' inputs --------------------------------------
+
+/** the pair's side as a selectable row: the side's own final attempt
+ *  when its name-join row holds it, else a minimal row (the detail's
+ *  document fetch carries the full truth; the row needs id + case) */
+function dualSideResult(idx: Map<string, ResultItem>, pair: ComparePairW, side: 'base' | 'current'): ResultItem | null {
+  const s = pair[side]
+  if (!s) return null
+  const hit = pair.caseId ? idx.get(pair.caseId) : undefined
+  if (hit && hit.id === s.rid) return hit
+  return {
+    id: s.rid,
+    caseId: pair.caseId,
+    stableKey: pair.stableKey,
+    status: s.status as ResultItem['status'],
+    name: pairName(pair, names.value),
+    fullName: pairSubtitle(pair, names.value),
+    duration: s.duration,
+    startMs: 0,
+    stopMs: 0,
+    retryOf: '',
+    isLatest: true,
+    flaky: false,
+    flakyHint: false,
+    seq: 0,
+    createdAt: 0,
+  }
+}
+
+const dualBaseResult = computed(() =>
+  selectedPair.value ? dualSideResult(baseNames.value, selectedPair.value, 'base') : null,
+)
+const dualCurrentResult = computed(() =>
+  selectedPair.value ? dualSideResult(currentNames.value, selectedPair.value, 'current') : null,
+)
+
+const dualSelectionNote = computed(() => {
+  if (!selectedKey.value.startsWith('missing:')) return ''
+  return deepLinkPartial.value
+    ? 'The linked case is not among the loaded pages of this pairing.'
+    : 'The linked case is not in this pairing (hidden, pruned, or a stale link).'
+})
+
 // --- the selected pair's two docs ----------------------------------------------------
 
 const EMPTY_DOC: ResultDetail = {
@@ -443,7 +530,7 @@ const docsError = ref('')
 const docCache = new Map<string, ResultDetail>()
 let docSeq = 0
 
-watch(selectedPair, async (pair, old) => {
+async function loadPairDocs(pair: ComparePairW | null, old?: ComparePairW | null) {
   if (!pair) {
     baseDoc.value = null
     currentDoc.value = null
@@ -498,6 +585,17 @@ watch(selectedPair, async (pair, old) => {
   } finally {
     if (my === docSeq) docsLoading.value = false
   }
+}
+
+// dual mode never mounts the diff pane: its panes fetch their own
+// documents, so the pair-doc fetch is skipped there (and re-landed on
+// the way back to Diff — the pane fetches do not fill this cache)
+watch(selectedPair, (pair, old) => {
+  if (mode.value === 'dual') return
+  void loadPairDocs(pair, old)
+})
+watch(mode, (m) => {
+  if (m === 'diff' && selectedPair.value) void loadPairDocs(selectedPair.value)
 })
 
 // --- the resizable split -------------------------------------------------------------
@@ -715,6 +813,38 @@ const reportHref = computed(() => ({
         </span>
 
         <span class="cv-head-spacer" />
+        <!-- the mode control (C6): Diff (the change list + the pair
+             diff) or Side by side (the two report panes). Segmented —
+             one aria-pressed ON state, keyboard-native buttons. -->
+        <div
+          class="cv-mode"
+          role="group"
+          aria-label="Compare mode"
+          data-testid="compare-mode"
+        >
+          <button
+            type="button"
+            class="cv-mode-btn"
+            :class="{ on: mode === 'diff' }"
+            :aria-pressed="mode === 'diff'"
+            title="The change list and the selected pair's content diff"
+            data-testid="compare-mode-diff"
+            @click="setMode('diff')"
+          >
+            Diff
+          </button>
+          <button
+            type="button"
+            class="cv-mode-btn"
+            :class="{ on: mode === 'dual' }"
+            :aria-pressed="mode === 'dual'"
+            title="Both runs as report panes, side by side"
+            data-testid="compare-mode-dual"
+            @click="setMode('dual')"
+          >
+            Side by side
+          </button>
+        </div>
         <router-link
           class="cv-report-link"
           :to="reportHref"
@@ -746,7 +876,7 @@ const reportHref = computed(() => ({
           :disabled="d.count === 0 && classFilter !== d.class"
           :data-testid="`cmp-delta-${d.class}`"
           :title="`Show only ${d.label.toLowerCase()} pairs (${d.count} of the whole pairing)`"
-          @click="setClassFilter(d.class)"
+          @click="onStripClass(d.class)"
         >
           <span class="cv-strip-label">{{ d.label }}</span>
           <span class="cv-strip-n tor-nums">{{ d.count }}</span>
@@ -811,6 +941,28 @@ const reportHref = computed(() => ({
     >
       No cases to pair: both runs carry no visible results.
     </div>
+
+    <!-- DUAL mode (C6): the two report panes (base left, current
+         right), caseId-linked by default — one selection truth (the
+         #caseId channel), two presentations. The panes' inputs derive
+         here; the chain/filter sharing lives in DualReport. -->
+    <DualReport
+      v-else-if="mode === 'dual'"
+      class="cv-dual"
+      :project="project"
+      :base-run-id="baseId"
+      :current-run-id="testrunId"
+      :base-run="baseDetail"
+      :current-run="currentDetail"
+      :show-hidden="showHidden"
+      :pair="selectedPair && !selectedKey.startsWith('missing:') ? selectedPair : null"
+      :base-result="dualBaseResult"
+      :current-result="dualCurrentResult"
+      :neighbors="neighbors ? { index: neighbors.index, total: neighbors.total } : undefined"
+      :selection-note="dualSelectionNote"
+      @select-case="selectCaseKey"
+      @step="step"
+    />
 
     <div
       v-else
@@ -1027,6 +1179,51 @@ const reportHref = computed(() => ({
 }
 .cv-head-spacer {
   flex: 1;
+}
+/* the mode control: segmented, quiet — a view switcher, not a status */
+.cv-mode {
+  flex: none;
+  display: inline-flex;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  overflow: hidden;
+  background: var(--color-control-bg);
+}
+.cv-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  line-height: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cv-mode-btn + .cv-mode-btn {
+  border-left: 1px solid var(--color-border-subtle);
+}
+.cv-mode-btn:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.cv-mode-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.cv-mode-btn.on {
+  background: var(--color-accent-bg-subtle);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+/* the dual body fills the page below the header (its own rail + panes) */
+.cv-dual {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
 }
 .cv-report-link {
   display: inline-flex;

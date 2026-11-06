@@ -24,3 +24,11 @@ export { default as AttachmentPairView } from './AttachmentPairView.vue'
 export * from './comparePage'
 export { default as ChangeList } from './ChangeList.vue'
 export { default as PairDiffPane } from './PairDiffPane.vue'
+
+// C5+C6 (the dual mode): the reusable one-run report pane (the
+// standard list+detail anatomy over the report's own primitives) and
+// the side-by-side composition that links the two panes' selection,
+// grouping, filters and scroll. reportPane holds the pane's pure layer.
+export * from './reportPane'
+export { default as ReportPane } from './ReportPane.vue'
+export { default as DualReport } from './DualReport.vue'

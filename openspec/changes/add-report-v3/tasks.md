@@ -44,10 +44,46 @@
     anatomy), compareResultsView (AttachmentCompare composition),
     reportV3ComparePage (expandable identical) — the legacy att-row
     tests retired with the branch
-- [ ] 5.C3 The pairing API (per specs/compare)
-- [ ] 5.C4 The page + Diff mode (needs C2+C3+L4)
-- [ ] 5.C5 ReportPane extraction (after L3+L4)
-- [ ] 5.C6 Dual mode
+- [x] 5.C3 The pairing API (per specs/compare) — landed (the C3 lane; on main as of this lane's base)
+- [x] 5.C4 The page + Diff mode (needs C2+C3+L4) — landed (cf19b73 + the query-pin fix 2459730)
+- [x] 5.C5 ReportPane extraction (after L3+L4)
+  - Delivered as compare/ReportPane.vue + reportPane.ts (the pure
+    layer): the one-run pane composed from the report's own primitives
+    consumed AS-IS (ResultsTreeSidebar controlled, TreeNodeRow flat
+    rows w/ item-8 anatomy, ComposedResultDetail) — the ZONE kept
+    TestRunReportView.vue untouched, so the pane is the extraction
+    FOR REUSE across compare surfaces; migrating the big view onto it
+    is a separate lane (flagged). Controlled-by-contract: browser
+    state + selection arrive as props, every action emits a patch.
+    Deliberate dual-context cuts (noted in the header comment): no
+    run-summary tabs, no transition quick filter, no live SSE, fixed
+    internal column split.
+- [x] 5.C6 Dual mode
+  - compare/DualReport.vue + the view wiring: ?mode=diff|dual
+    segmented control; two panes with caseId-LINKED selection (the
+    chain toggle, default on; the #caseId channel shared with Diff),
+    shared grouping/filter/sort while chained (re-link adopts the
+    last-touched side), counterpart empty states for one-sided pairs,
+    proportional anchor-synced list scroll, <1280px Base/Current tabs
+    (narrow grid collapses to one column — the smoke round's fix),
+    pair pager + ←/→ stepping in the rail; the delta strip lands in
+    Diff mode with the class applied (every count a filter button).
+    Dual mode skips the diff pane's doc fetches (panes own theirs;
+    re-landed on the way back to Diff). Tests:
+    reportV3DualMode.spec.ts (helpers, pane, dual, page wiring — 32).
+  - Sonnet review fix round (fix-first): unchaining seeds the picks
+    from the live selection (the details never blank); re-chaining
+    snaps the selection back to the PAIR (last-touched filters win,
+    picks are touches too); the pair-change pick-clearing gates on
+    linked (unchained panes never yank on hash moves); run switches
+    clear picks (stale rids); ReportPane captures the run id at fetch
+    time + bumps the seq guards on run/showHidden switches and
+    refetches when flat mode is live (a stale response loses); ←/→
+    pair-stepping scoped to the rail + list columns (detail tab strips
+    own their arrows).
+    Critic verdict: parity-critic-2026-11-06T04-47-00-c5c6.md (F1/F2
+    pre-existing detail narrow-width wraps, filed; F3 the legacy
+    redirect analyzed + handed to C7; F4 the tree-highlight scope).
 - [ ] 5.C7 Polish + evidence + docs + the trailing-slash 404 fix
 
 ## 10. Ship
