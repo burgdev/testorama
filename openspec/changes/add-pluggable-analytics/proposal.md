@@ -27,13 +27,57 @@ admins don't manage it).
 
 ```toml
 [analytics]
-provider = "none"             # none | umami | plausible | matomo | posthog | goatcounter | custom
+provider = "none"             # none | umami | plausible (NATIVE); others via plugin
 script_url = ""               # the tool's script URL (injected into the shell <head>)
 site_id = ""                  # the tool's site/website ID
 
 [errors]
 dsn = ""                      # Sentry-compatible DSN (empty = no error tracking)
 ```
+
+## NATIVE PROVIDERS + auto-track disabled (user ruling: "only support very few; we need to disable auto tracking")
+
+NATIVE: Umami + Plausible ONLY — two adapters, ~10 lines each.
+Everything else (Matomo, PostHog, GoatCounter, GA, custom) = PLUGINS:
+a plugin registers as an analytics provider at boot (script injection
++ event forwarding), riding the existing plugin system. Included in
+the normal build.
+
+AUTO-TRACKING DISABLED (data content ban):
+- Umami: `data-auto-pageview="false"` on the script tag. We then call
+  `umami.track({url: routeName})` — only the ROUTE NAME.
+- Plausible: auto-tracks (hooks pushState). We override with
+  `plausible('pageview', {u: routeName})` — our sanitized name wins.
+
+THE SHIM (lib/analytics.ts — the ONLY interface the SPA calls):
+
+  interface Analytics {
+    pageView(route: string): void        // the ROUTE NAME (to.name)
+    event(name: string, props?: Record<string, unknown>): void
+  }
+
+  const native: Record<'umami'|'plausible', Analytics> = {
+    umami: {
+      pageView: (r) => umami.track({url: r}),
+      event: (n, p) => umami.track(n, p),
+    },
+    plausible: {
+      pageView: (r) => plausible('pageview', {u: r}),
+      event: (n, p) => plausible(n, {props: p}),
+    },
+  }
+
+ROUTE TRACKING: the ROUTE NAME (to.name — "testrun-report", "settings",
+"compare"), NEVER the resolved path. Settings carries the section.
+The TUI sends its views the same way (tui/results, tui/dashboards).
+
+EVENT SET (minimal, same for web and TUI):
+  compare_mode  + { mode: "diff" | "dual" }
+  filter_applied + { type: "status" | "label" | "search" | "flaky" }
+  export_used   + { format: "static" | "html" }
+  grouping_used + { grouping: "suites" | "flat" | "behaviors" | "packages" }
+
+NO user identifiers, NO test data content, NO project/run/test names.
 
 ## TUI analytics: the server as proxy (user ruling: "the tui sends view to the server which the tui is connected to; self hosted does not come to me; inactive for local viewing; same as the web ui")
 
