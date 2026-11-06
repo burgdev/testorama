@@ -47,19 +47,34 @@ orchestrator-owned.
 
 ## Open
 
-- [ ] openapi follow-up (BLOCKED on the parallel lane that owns
-      `api/openapi-v1.json`): move the three undocumented routes
-      (`GET /api/v1/admin/usage`, `POST …/testruns/{testRun}/pin`,
-      `POST …/testruns/{testRun}/unpin`) from
-      `undocumentedAPIPrefixes` (internal/server/routes_mux_drift_test.go)
-      into `apiRoutes` (internal/server/openapi.go), run `just openapi`
-      to regenerate the golden, and DELETE the prefix entries — all in
-      one pass so the mux→table drift test and the golden regen land
-      together.
-- [ ] "run purged" state surfaces in compare/history/gate baselines
-      (internal/query + internal/reports lanes; rides C3's battery).
-- [ ] CLI `--confirm` flag for `testorama job run gc` (commands plane;
-      today the token travels via the one-shot TESTORAMA_GC_CONFIRM env).
-- [ ] 7. Docs how-to page + `docs/zensical.toml` nav + spec deltas
-      (orchestrator-owned).
 - [ ] 8. Review, fix round, commit, archive (orchestrator-owned).
+
+## Closed this pass (the four follow-ups)
+
+- [x] openapi follow-up (was BLOCKED on the parallel lane that owned
+      `api/openapi-v1.json`): the three usage/pin routes moved into
+      `apiRoutes` (internal/server/openapi.go: UsageView + PinBody/PinOutcome
+      schemas), the golden regenerated with `just openapi`, and the
+      `undocumentedAPIPrefixes` entries DELETED in the same pass
+      (TestMountedAPIRoutesAreDocumented green on the emptied list).
+- [x] "run purged" state surfaces in compare/history/gate baselines:
+      migration 00032 `run_purge_tombstones` + the sweep's tombstone write
+      (purgeTestRunRows, one tx: insert-select then delete; dry-run writes
+      nothing); compare answers 404 code `run-purged`; the case history
+      answers page.state=`purged` (hidden ≠ purged; filtered empty stays
+      silent); gate delta baselines skip with a purged-naming reason.
+      Tests: TestCompareBasePurgedState, TestCaseHistoryPurgedState,
+      TestCaseHistoryHiddenCarrierIsNotPurged, TestGateEvaluateMetricDelta
+      (purged case), TestSweepWritesRunPurgeTombstones,
+      TestPinnedRunNeverTombstonedByTTL.
+- [x] CLI `--confirm` flag for `testorama admin job run gc` (commands
+      plane): DefaultDeps.GCConfirm wins over the one-shot
+      TESTORAMA_GC_CONFIRM env (flag beats env; env still works alone).
+      Test: TestJobRunGCConfirmFlag (wrong env + right flag proceeds;
+      reseeded world binds a fresh token).
+- [x] 7. Docs how-to page (`docs/how-to/storage-analytics.md` — the
+      storage view's label laws, the ladder + pin rung, the sweep guards
+      + --confirm, the purged state, quota interplay) + zensical nav +
+      how-to index + spec deltas (storage-ops MODIFIED ladder + ADDED
+      tombstones/analytics; compare MODIFIED; query-api ADDED purged
+      state; gates MODIFIED purged baseline).

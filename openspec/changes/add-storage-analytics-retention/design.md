@@ -28,8 +28,9 @@
 
 ## Open dependencies
 
-- Compare/history/gate "run purged" scenarios finalize after
-  add-compare (C3) lands — the state name is pinned here, the pairing
-  behavior test rides C3's battery.
+- Compare/history/gate "run purged" scenarios: RESOLVED — C3/L2 landed,
+  and the follow-up pass delivered the surfaces (run_purge_tombstones
+  migration 00032; compare 404 run-purged; history page.state=purged;
+  gate baselines skip with a purged-naming reason).
 - add-orgs-tenancy backfills org_id into usage_snapshots when it lands
   (its migration coordinates with this one).
