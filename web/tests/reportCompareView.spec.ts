@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -79,6 +80,9 @@ const leafEnv = (): { data: TreeResult } => ({
 })
 
 beforeEach(() => {
+  // the detail pane's stores (historyPrefs since L2) require an active
+  // pinia — the same bootstrap every other spec carries
+  setActivePinia(createPinia())
   apiMock.mockReset()
   apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
     const eff = new URL(typeof url === 'string' ? url : url.toString(), 'http://x')
@@ -87,7 +91,7 @@ beforeEach(() => {
     }
     const u = eff.toString()
     if (u.includes('/report/testorama/summary.json')) return { testorama: { project: 'demo' } }
-    if (u.includes('/data/test-results/')) return docJson
+    if (u.includes('/document')) return docJson
     // ORDER MATTERS: the tree/results URLs sit UNDER /testruns/{id}/ — the
     // runs-list branch must not swallow them (it matches by substring)
     if (u.includes('/results/tree') && u.includes('node=g%3ADemo')) return leafEnv()
