@@ -19,22 +19,41 @@ the image name MAY differ. Bonus ergonomics: no-arg invocation = serve
 (container-friendly ENTRYPOINT), `jobs` the explicit one-shot.
 
 Same codebase, one build flavor (`just build srv` →
-`cmd/testo-server`, build tag `srv`). DROPPED in this flavor:
+`cmd/testo-server`, build tag `srv`). DROPPED in this flavor — the
+USER RULING (verbatim): "testo-server should drop everything not
+needed for a serverless container (or any server serve (no ui) ... No
+tui, no run, watch, upload and so on .. No sqlite":
 
 1. **The embedded web UI** — no dist embed (nil distFS); `/` answers a
    JSON notice + redirect to `ui.external_url` when set (the hosted SPA
-   rides security-gates SG-2's cross-site bearer mode).
+   rides security-gates SG-2's cross-site bearer mode). The
+   synthesized DATA routes + the document API STAY (they are the
+   SPA's API); the vendored awesome STATIC shell is the one
+   borderline artifact (the SPA's compare view iframes it) — the
+   closure audit decides: serve it from here or from the ui image.
 2. **SQLite** — the modernc driver excluded (PG-only; serverless has
    ephemeral FS — a file DB is wrong there anyway). Boot REFUSES a
    sqlite:// DSN in this flavor with a clear error.
-3. **The TUI** — bubbletea/lipgloss and the whole terminal client:
-   never needed server-side, a large binary chunk.
-4. **The CLI surface** — upload/import/login subcommands dropped; the
-   srv binary serves (API + SSE + tus + MCP + jobs). The full `testo`
-   binary remains the CLI.
+3. **The TUI** — bubbletea/lipgloss and the whole terminal client.
+4. **The ENTIRE client command surface** — run, watch, upload, login,
+   logout, whoami, credstore, the test/defect/triage query CLI family,
+   admin CLI, config init/set, the `[cli]` cfgfile path: NOTHING
+   client-side links. testo-server has exactly TWO modes: `serve`
+   (no-arg default) and `jobs` (one-shot). Server-side ingest STAYS
+   (tus receiving, zip batches, importfmt for remote-import jobs).
+5. **The closure is GUARDED mechanically** (the testo-client
+   thin_test.go precedent): a test asserts the binary links none of
+   the dropped packages (import-graph check) and stays under the size
+   budget — a future import that drags the TUI or the client commands
+   back in FAILS the build.
 
-Keep: everything server-side — the API, report synthesis, SSE, tus,
-MCP, notifications, the ops jobs (leader-gated, below).
+Keep: everything server-side — the API, report synthesis + data
+routes, SSE, tus, MCP, notifications, the ops jobs (below).
+
+NAME (user floated `testo-api`): kept as `testo-server` — the
+client/server sibling pairing is the stronger family shape, and the
+`jobs` mode is not API-serving (an `api` name would under-describe).
+One-sed rename if overruled.
 
 ## Fast startup (the optimization law for this flavor)
 
@@ -82,7 +101,7 @@ hosting pointing at the container URL (cross-site bearer mode).
 ## Tasks
 
 - [ ] 1. The srv build flavor: cmd/testorama-srv + tags (no UI embed,
-      no sqlite driver, no TUI, no CLI surface); binary ≤ 20 MB
+      no sqlite driver) + the mechanical closure guard (thin_test precedent: import-graph + size budget); binary ≤ 20 MB
 - [ ] 2. ui.external_url redirect + the JSON notice; env-only config
 - [ ] 3. LISTEN/NOTIFY SSE bridge from the outbox (fast-path single listener)
 - [x] 4. RULING: jobs = one-shot mode (serve disables the in-process scheduler; testorama-srv jobs runs one pass for any platform scheduler; advisory lock = overlap guard) — implementation task below
