@@ -1,6 +1,9 @@
 # Tasks
 
-- [ ] 1.1 The worker pool (order-preserving, cancel-safe, knob)
+- [x] 1.1 The worker pool (order-preserving, cancel-safe, knob)
+      (verified landed: orderedPool + knob + all four walks —
+      add-review-hygiene task 10 re-verification; every sub-item was
+      already ticked, only the parent bookkeeping had lagged)
   - [x] orderedPool primitive: bounded reorder window, walk-order
         emission, single-goroutine sink, byte-claim damper
         (internal/importfmt/parallel.go)
@@ -9,12 +12,15 @@
         importfmt resolves defensively for the CLI lane)
   - [x] Wired into: allure-results walk, junit walk, allure2 case
         pass + attachments, allure3 records + attachments
-- [ ] 1.2 The estimate pagination/count fix
+- [x] 1.2 The estimate pagination/count fix (verified landed —
+      add-review-hygiene task 10; sub-items were already ticked)
   - [x] Listing walk skips unlistable subtrees, counts the rest,
         marks partial counts ~ (never a partial-exact lie)
   - [x] Static-report projection samples index cases and
         extrapolates attachments (~-marked, evidence in notes)
-- [ ] 1.3 Tests + the perf smoke
+- [x] 1.3 Tests + the perf smoke (verified landed —
+      add-review-hygiene task 10; sub-items were already ticked,
+      including the race-hammer and both perf budgets)
   - [x] Emission order under jittered latency == serial order
   - [x] Cancel-mid-walk drains and returns context.Canceled
   - [x] Knob bounds (importfmt + config)

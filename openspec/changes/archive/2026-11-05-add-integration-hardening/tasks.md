@@ -22,7 +22,7 @@
 - [x] 404 contract + leak markers (body never carries the foreign project's names) on every probe; documented non-404 accepts (upserts, idempotent purges, honest empty lists) carry their reason
 - [x] Completeness can't shrink: unresolved params fail the matrix run
 - [x] TestForeignIDHiddenAndDeletedSweeps: hidden B-resource 404s from foreign AND own project (reads); deleted resource dead everywhere
-- [ ] KNOWN GAP (fix-first candidate): POST /requirements/sources/{id}/hide classifies source kind BEFORE the ownership check — a foreign project learns existence + kind (400 vs 404 oracle). Accepted in the matrix with the reason; remove the acceptance when the handler checks ownership first.
+- [x] KNOWN GAP (fix-first candidate): POST /requirements/sources/{id}/hide classifies source kind BEFORE the ownership check — a foreign project learns existence + kind (400 vs 404 oracle). Accepted in the matrix with the reason; remove the acceptance when the handler checks ownership first. (CLOSED by add-review-hygiene task 10: HideGlobalRequirementSource checks ownership BEFORE the source-not-global classification — foreign project sources 404 exactly like missing ids; the matrix acceptance removed; TestReqSourceHideForeignNoOracle pins the indistinguishable 404 shape + the preserved owning-project guidance.)
 
 ## 4. Tier 1.4 — conservation invariants at ingest→synthesis
 
