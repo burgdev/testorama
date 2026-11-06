@@ -20,3 +20,16 @@
        screen via escapes)
 - [ ] 7. Review (sonnet-5-5), fix round, commit, archive; scoped
        re-audit
+- [ ] 8. (run-6 addendum) MED widgetrenderer-stored-option-echarts-
+       tooltip-html-injection (internal/server/routes_dashboards.go:99):
+       stored widget.option tooltip.formatter renders raw HTML into
+       the ECharts tooltip DOM - cross-principal STORED injection.
+       Fix per run-6 FINDINGS-DETAIL (sanitize/escape or restrict
+       formatter) + a stored-PoC regression test. Artifacts:
+       /home/tobias/git/burgdev/audit-runner/out/run-6/ (READ-ONLY;
+       the run preserved re-runnable web toolchain blueprints under
+       out/run-6/parent-tmp/).
+- [ ] NOTE: task 5's isHttpUrl rider is DOWNGRADED to defense-in-depth
+       (run-6 REJECTED the lead with executable evidence: noopener +
+       the shipped CSP yield no useful script execution) - KEEP it:
+       cheap and consistent with ComposedResultDetail's guard.
