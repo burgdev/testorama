@@ -567,3 +567,56 @@ func TestCompareScanMemoryBounded(t *testing.T) {
 			grew, n, (3*n*2*6<<10)>>20)
 	}
 }
+
+// TestCompareBasePurgedState (add-storage-analytics-retention A4): an
+// explicit base whose run was purged by retention answers the pinned
+// "purged" state — never the generic missing-run 404 that reads as
+// "never existed", never an empty pairing. The tombstone trail is what
+// the sweep writes when it hard-deletes the row (purgeTestRunRows).
+// A never-existed id keeps the generic miss; the CURRENT run being
+// purged stays generic too (it is not a baseline).
+func TestCompareBasePurgedState(t *testing.T) {
+	s := cmpSeed(t)
+	cmpRun(t, s, "cur", 100, "finished", "main", nil)
+	cmpRun(t, s, "old", 50, "finished", "main", nil)
+	cmpCase(t, s, "c1", "sk-1", "S.one")
+	cmpRes(t, s, "r1", "cur", "c1", 1, "passed", true, "one")
+	cmpRes(t, s, "r0", "old", "c1", 1, "failed", true, "one")
+
+	// The retention sweep's effect on "old": row gone, tombstone trail
+	// left (the same pair of statements purgeTestRunRows runs in one tx).
+	ctx := context.Background()
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO run_purge_tombstones (run_id, project_id, purged_at) VALUES ('old', 'cp', 999)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`DELETE FROM testruns WHERE id = 'old'`); err != nil {
+		t.Fatal(err)
+	}
+
+	// The explicit purged base: 404 with the pinned purged state.
+	_, aerr := cmpGet(t, s, "cp", "cur", CompareOpts{Base: "old"})
+	if aerr == nil || aerr.Status != 404 || aerr.Code != "run-purged" {
+		t.Fatalf("purged base: %v, want 404 run-purged", aerr)
+	}
+	if !strings.Contains(aerr.Message, "purged") {
+		t.Fatalf("purged base message = %q", aerr.Message)
+	}
+
+	// A never-existed id keeps the generic miss (tombstones are only for
+	// runs that existed).
+	if _, aerr := cmpGet(t, s, "cp", "cur", CompareOpts{Base: "nope"}); aerr == nil || aerr.Code != "test run-not-found" {
+		t.Fatalf("unknown base: %v, want the generic miss", aerr)
+	}
+
+	// The current run purged: the generic miss, not run-purged (only the
+	// BASE is a baseline).
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO run_purge_tombstones (run_id, project_id, purged_at) VALUES ('gone', 'cp', 999)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, aerr := cmpGet(t, s, "cp", "gone", CompareOpts{Base: "cur"}); aerr == nil || aerr.Code != "test run-not-found" {
+		t.Fatalf("purged current: %v, want the generic miss", aerr)
+	}
+}

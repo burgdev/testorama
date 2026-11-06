@@ -708,10 +708,33 @@ func purgeTestRunRows(ctx context.Context, d *db.DB, project string, ladder Ladd
 		s.TestRunsDeleted += n
 		return nil
 	}
-	res, err := d.Write.ExecContext(ctx, d.Rebind(
+	// Run-purge tombstones (add-storage-analytics-retention, the "run
+	// purged" state): record the doomed ids BEFORE the delete — same
+	// WHERE, one transaction — so compare ?base=, the case history and
+	// gate baselines can answer an explicit purged state instead of a
+	// generic 404 / silently-empty listing. The run row is the ONLY
+	// durable handle on its id, so the marker is written exactly here;
+	// ON CONFLICT DO NOTHING keeps a re-run sweep idempotent.
+	now := opts.Now().UnixMilli()
+	tx, err := d.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("gc: testRun purge tx: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, d.Rebind(
+		`INSERT INTO run_purge_tombstones (run_id, project_id, purged_at)
+		 SELECT id, project_id, ? FROM testruns WHERE `+runWhere+`
+		 ON CONFLICT (run_id) DO NOTHING`),
+		now, project, cutoff, purgeGraceCutoff(opts)); err != nil {
+		return fmt.Errorf("gc: run-purge tombstone write: %w", err)
+	}
+	res, err := tx.ExecContext(ctx, d.Rebind(
 		`DELETE FROM testruns WHERE `+runWhere), project, cutoff, purgeGraceCutoff(opts))
 	if err != nil {
 		return fmt.Errorf("gc: testRun purge: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("gc: testRun purge commit: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
 		s.TestRunsDeleted += n

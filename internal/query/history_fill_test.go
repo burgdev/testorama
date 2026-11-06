@@ -181,3 +181,92 @@ func TestCaseHistoryPropsLastSourceWins(t *testing.T) {
 		t.Fatalf("last source must win, got %q", got)
 	}
 }
+
+// TestCaseHistoryPurgedState (add-storage-analytics-retention A4): a
+// case whose every attempt died with its runs answers the pinned
+// "purged" state on the listing — never a silently-empty history. The
+// evidence chain: the case row survives (cases die only via purge
+// intent), the case's aggregate row proves attempts existed once, and
+// no carrier result joins a live run anymore. Hidden ≠ purged: a
+// surviving hidden carrier keeps the state silent; a filtered empty is
+// the filter's answer, not a purge claim.
+func TestCaseHistoryPurgedState(t *testing.T) {
+	s := newReqTestService(t)
+	seedHistRun(t, s, "hp", "run-a", nil, nil)
+
+	// The sweep's effect: tombstone + row delete; the aggregate row the
+	// ingest path maintains survives (aggregates outlive result rows).
+	ctx := context.Background()
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO run_purge_tombstones (run_id, project_id, purged_at) VALUES ('run-a', 'hp', 999)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`DELETE FROM testruns WHERE id = 'run-a'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO case_aggregates (case_id, project_id, current_status, last_seen, last_testrun_id, runs, updated_at, updated_reason)
+		 VALUES ('case-h', 'hp', 'passed', 1000, 'run-a', 1, 1000, 'finish')`); err != nil {
+		t.Fatal(err)
+	}
+
+	h, aerr := s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100})
+	if aerr != nil {
+		t.Fatal(aerr)
+	}
+	if len(h.Items) != 0 || h.Total != 0 {
+		t.Fatalf("want the empty listing, got %d items / total %d", len(h.Items), h.Total)
+	}
+	if h.State != StatePurged {
+		t.Fatalf("state = %q, want the pinned purged state", h.State)
+	}
+
+	// A filter shaping the emptiness keeps the state silent (the honest
+	// answer is "no matches under the filter", not a purge claim).
+	h, aerr = s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100, Filter: "status==failed"})
+	if aerr != nil {
+		t.Fatal(aerr)
+	}
+	if h.State != "" {
+		t.Fatalf("filtered empty: state = %q, want none", h.State)
+	}
+}
+
+// TestCaseHistoryHiddenCarrierIsNotPurged: hidden ≠ purged — when a
+// surviving (hidden) run still carries the case, the empty visible
+// history is view-shaped and the purged state must NOT be claimed.
+func TestCaseHistoryHiddenCarrierIsNotPurged(t *testing.T) {
+	s := newReqTestService(t)
+	seedHistRun(t, s, "hp", "run-a", nil, nil)
+	ctx := context.Background()
+	// The run survives, hidden (the deletion-hiding seam).
+	if _, err := s.db.Write.ExecContext(ctx,
+		`UPDATE testruns SET hidden = 1 WHERE id = 'run-a'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO case_aggregates (case_id, project_id, current_status, last_seen, last_testrun_id, runs, updated_at, updated_reason)
+		 VALUES ('case-h', 'hp', 'passed', 1000, 'run-a', 1, 1000, 'finish')`); err != nil {
+		t.Fatal(err)
+	}
+
+	h, aerr := s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100})
+	if aerr != nil {
+		t.Fatal(aerr)
+	}
+	if len(h.Items) != 0 {
+		t.Fatalf("hidden run: want the empty visible listing, got %d", len(h.Items))
+	}
+	if h.State != "" {
+		t.Fatalf("hidden carrier: state = %q, want none (hidden ≠ purged)", h.State)
+	}
+	// The maintainer view still sees the attempt (and no purged claim).
+	h, aerr = s.CaseHistory(context.Background(), "hp", "case-h", ListOpts{Limit: 100, ShowHidden: true})
+	if aerr != nil {
+		t.Fatal(aerr)
+	}
+	if len(h.Items) != 1 || h.State != "" {
+		t.Fatalf("show=hidden: %d items state=%q, want the attempt back, no state", len(h.Items), h.State)
+	}
+}

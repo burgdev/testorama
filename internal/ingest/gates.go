@@ -287,11 +287,12 @@ func (s *Service) projectExistsGate(ctx context.Context, project string) *APIErr
 // gateEvalInput is everything the pure evaluator sees — assembled by
 // EvaluateGatesAtFinish from the finish transaction.
 type gateEvalInput struct {
-	Counts model.Counts
-	WallMs float64            // finished - created, floored at 0
-	Means  map[string]float64 // this run's run-scope per-key means
-	Prev   map[string]float64 // baseline per-key means (present keys only)
-	Better map[string]string  // better direction per key ("" = unset → lower)
+	Counts     model.Counts
+	WallMs     float64            // finished - created, floored at 0
+	Means      map[string]float64 // this run's run-scope per-key means
+	Prev       map[string]float64 // baseline per-key means (present keys only)
+	PrevPurged map[string]bool    // keys whose earlier carrier was purged (run-purge tombstones) — the "run purged" state (add-storage-analytics-retention A4): the baseline skip then says purged, never "first run"
+	Better     map[string]string  // better direction per key ("" = unset → lower)
 }
 
 // gateOp applies the rule's comparison.
@@ -376,6 +377,15 @@ func evaluateGateRules(p GatePolicy, in gateEvalInput) GateResult {
 			}
 			base, ok := in.Prev[r.Metric]
 			if !ok {
+				// The "run purged" state (add-storage-analytics-retention A4):
+				// a missing baseline is NOT always a first run — when the earlier
+				// carrier was purged by retention the skip says so explicitly
+				// (never a silently-vanished baseline reading as "first run").
+				if in.PrevPurged[r.Metric] {
+					res.Skipped = append(res.Skipped, GateSkip{Index: i, Rule: r,
+						Reason: fmt.Sprintf("the previous run carrying metric %q was purged (retention; state: purged) — no baseline survives: pin runs or widen retention to keep baselines", r.Metric)})
+					continue
+				}
 				res.Skipped = append(res.Skipped, GateSkip{Index: i, Rule: r,
 					Reason: fmt.Sprintf("no earlier run carries metric %q — a first run cannot regress", r.Metric)})
 				continue
@@ -453,7 +463,7 @@ func EvaluateGatesAtFinish(ctx context.Context, tx *sql.Tx, rebind func(string) 
 		return nil, err
 	}
 	in := gateEvalInput{Counts: counts, Means: map[string]float64{}, Prev: map[string]float64{},
-		Better: map[string]string{}}
+		PrevPurged: map[string]bool{}, Better: map[string]string{}}
 	// created_at and now are BOTH unix milliseconds (00001_core.sql) — the
 	// wall time IS the raw delta in ms, the duration histogram's measure.
 	// (Dividing by 1e6 here shrank a 10-minute run to WallMs 0.6 and made
@@ -470,7 +480,7 @@ func EvaluateGatesAtFinish(ctx context.Context, tx *sql.Tx, rebind func(string) 
 		}
 	}
 	if len(keys) > 0 {
-		if err := gateMetricInputs(ctx, tx, rebind, projectID, testRunID, keys, in.Means, in.Prev); err != nil {
+		if err := gateMetricInputs(ctx, tx, rebind, projectID, testRunID, keys, in.Means, in.Prev, in.PrevPurged); err != nil {
 			return nil, err
 		}
 		// The better direction map (metrics settings) decides which
@@ -561,7 +571,7 @@ func GateEventPayload(res *GateResult, counts model.Counts, downgraded bool) map
 // over that one run's summaries; two steps on purpose so a LIMIT caps
 // RUNS not objects). Fills means/prev for the keys that have them.
 func gateMetricInputs(ctx context.Context, tx *sql.Tx, rebind func(string) string,
-	projectID, testRunID string, keys map[string]bool, means, prev map[string]float64) error {
+	projectID, testRunID string, keys map[string]bool, means, prev map[string]float64, prevPurged map[string]bool) error {
 	// This run's per-key weighted means (scope='run' summaries).
 	names := make([]string, 0, len(keys))
 	for k := range keys {
@@ -631,6 +641,24 @@ func gateMetricInputs(ctx context.Context, tx *sql.Tx, rebind func(string) strin
 			ORDER BY t.created_at DESC, t.id DESC
 			LIMIT 1`), projectID, name, testRunID, thisCreated).Scan(&prevID)
 		if err == sql.ErrNoRows {
+			// The "run purged" state (add-storage-analytics-retention A4):
+			// no LIVE earlier carrier — but the aggregates live forever, so
+			// a purged carrier still leaves its summaries behind. A hit on
+			// the tombstone trail proves the baseline EXISTED and was purged
+			// (never a silent "first run"); s.last_at is the carrier's own
+			// earlier-bound (the run row — and its created_at — is gone).
+			var one int
+			err := tx.QueryRowContext(ctx, rebind(`
+				SELECT 1 FROM metric_run_summaries s
+				JOIN run_purge_tombstones t ON t.run_id = s.testrun_id
+				WHERE s.project_id = ? AND s.scope = 'run' AND s.name = ?
+				  AND s.testrun_id != ? AND s.last_at < ?
+				LIMIT 1`), projectID, name, testRunID, thisCreated).Scan(&one)
+			if err == nil {
+				prevPurged[name] = true
+			} else if err != sql.ErrNoRows {
+				return err
+			}
 			continue
 		}
 		if err != nil {

@@ -137,8 +137,10 @@ func quoteETag(v string) string { return `"` + v + `"` }
 // standing-filter boundary shaped this response the envelope says so
 // (visibility_active) — the UI's "filtered by your groups' visibility"
 // badge, honest totals included (they are computed post-AND).
+// pageExtra (nil = none) merges additional page keys — the case history's
+// "run purged" state rides it (add-storage-analytics-retention A4).
 func (s *Server) writeListEnvelope(w http.ResponseWriter, r *http.Request, project string,
-	items any, total int64, limit, offset int, after string) {
+	items any, total int64, limit, offset int, after string, pageExtra map[string]any) {
 	next := ""
 	if after != "" {
 		next = nextLink(r, after)
@@ -146,6 +148,9 @@ func (s *Server) writeListEnvelope(w http.ResponseWriter, r *http.Request, proje
 	page := map[string]any{"limit": limit, "offset": offset, "total": total}
 	if s.visibilityActive(r.Context(), project) {
 		page["visibility_active"] = true
+	}
+	for k, v := range pageExtra {
+		page[k] = v
 	}
 	writeJSONRaw(w, http.StatusOK, map[string]any{
 		"data":  items,
@@ -390,7 +395,7 @@ func (s *Server) handleTestRunsList(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter, nil)
 }
 
 // showHidden resolves ?show=hidden for one project (openspec
@@ -461,7 +466,7 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
-	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter, nil)
 }
 
 // handleResultsTree serves the grouped results tree (add-ui-refactor
@@ -562,7 +567,14 @@ func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
-	s.writeListEnvelope(w, r, r.PathValue("project"), res.Items, res.Total, res.Limit, res.Offset, res.NextAfter)
+	// The "run purged" state (add-storage-analytics-retention A4): an
+	// empty history for a case that HAD attempts answers the explicit
+	// purged state on the page envelope — never a silent zero.
+	var pageExtra map[string]any
+	if res.State != "" {
+		pageExtra = map[string]any{"state": res.State}
+	}
+	s.writeListEnvelope(w, r, r.PathValue("project"), res.Items, res.Total, res.Limit, res.Offset, res.NextAfter, pageExtra)
 }
 
 // --- properties / facets / suggest ---------------------------------------------------

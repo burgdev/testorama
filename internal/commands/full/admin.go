@@ -57,12 +57,14 @@ func adminJobCmd(args []string) error {
 // jobRunFlags registers `admin job run`'s flags (pflag; the old manual
 // --dry-run scan is retired).
 type jobRunOpts struct {
-	dryRun bool
+	dryRun  bool
+	confirm string
 }
 
 func jobRunFlags(fs *pflag.FlagSet) *jobRunOpts {
 	o := &jobRunOpts{}
 	fs.BoolVarP(&o.dryRun, "dry-run", "n", false, "report what would run without deleting anything")
+	fs.StringVar(&o.confirm, "confirm", "", "the gc mass-deletion guard's confirm token (from `job run gc --dry-run`'s summary.confirm_token); overrides TESTORAMA_GC_CONFIRM")
 	return o
 }
 
@@ -72,7 +74,7 @@ func jobRunCmd(args []string) error {
 	commands.RegisterVerbosityFlags(fs)
 	o := jobRunFlags(fs)
 	args = commands.ReorderPositionals(fs, args)
-	fs.Usage = commands.SubUsage(fs, "testorama admin job run <name> [--dry-run] [flags]",
+	fs.Usage = commands.SubUsage(fs, "testorama admin job run <name> [--dry-run] [--confirm <token>] [flags]",
 		"testorama admin job run gc --dry-run")
 	if err := fs.Parse(args); err != nil {
 		return commands.UsageError{Err: err}
@@ -80,7 +82,7 @@ func jobRunCmd(args []string) error {
 	if fs.NArg() != 1 {
 		return commands.UsageErr("testo admin job run: exactly one job name is required")
 	}
-	return jobRunExec(fs.Arg(0), o.dryRun)
+	return jobRunExec(fs.Arg(0), o.dryRun, o.confirm)
 }
 
 // adminGroupSpec is the `admin` group help page.
@@ -128,10 +130,11 @@ var adminGroupSpec = &groupSpec{
 		},
 		{
 			usage:   "admin job run <name>",
-			short:   "one-shot registry run (gc, audit-prune) for central scheduling",
+			short:   "one-shot registry run (gc, audit-prune) for central scheduling; gc's >50% mass-deletion guard takes --confirm <token> from the --dry-run summary",
 			flagsFn: func(fs *pflag.FlagSet) { jobRunFlags(fs) },
 			examples: []string{
 				"testorama admin job run gc --dry-run",
+				"testorama admin job run gc --confirm 9f2c1b",
 			},
 		},
 		{

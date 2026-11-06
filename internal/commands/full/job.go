@@ -52,8 +52,10 @@ func jobEnv() (*config.Config, *db.DB, storage.Storage, error) {
 }
 
 // buildJobRegistry assembles the default registry (gc + audit-prune) with
-// the given dry-run mode. Interval is 0: a one-shot CLI never schedules.
-func buildJobRegistry(cfg *config.Config, d *db.DB, st storage.Storage, dryRun bool) (*ops.Registry, error) {
+// the given dry-run mode and the gc mass-deletion confirm token
+// (--confirm; "" = the TESTORAMA_GC_CONFIRM env fallback). Interval is 0:
+// a one-shot CLI never schedules.
+func buildJobRegistry(cfg *config.Config, d *db.DB, st storage.Storage, dryRun bool, confirm string) (*ops.Registry, error) {
 	envLadder, err := ops.RetentionFromEnv(os.Getenv)
 	if err != nil {
 		return nil, err
@@ -68,6 +70,7 @@ func buildJobRegistry(cfg *config.Config, d *db.DB, st storage.Storage, dryRun b
 	reg := ops.NewRegistry(d, ops.RegistryOptions{})
 	if err := (ops.DefaultDeps{
 		DB: d, Store: st, Retention: retention, GCInterval: 0, GCDryRun: dryRun,
+		GCConfirm: confirm,
 	}).RegisterDefaults(reg); err != nil {
 		return nil, err
 	}
@@ -81,7 +84,7 @@ func jobList() error {
 	}
 	defer d.Close()
 	_ = st
-	reg, err := buildJobRegistry(cfg, d, st, false)
+	reg, err := buildJobRegistry(cfg, d, st, false, "")
 	if err != nil {
 		return err
 	}
@@ -107,14 +110,15 @@ func jobList() error {
 }
 
 // jobRunExec runs one registry job (the pflag-parsed `admin job run` and
-// the legacy `job run` alias both land here).
-func jobRunExec(name string, dryRun bool) error {
+// the legacy `job run` alias both land here). confirm is the gc
+// mass-deletion guard's token (--confirm; empty = the env fallback).
+func jobRunExec(name string, dryRun bool, confirm string) error {
 	cfg, d, st, err := jobEnv()
 	if err != nil {
 		return err
 	}
 	defer d.Close()
-	reg, err := buildJobRegistry(cfg, d, st, dryRun)
+	reg, err := buildJobRegistry(cfg, d, st, dryRun, confirm)
 	if err != nil {
 		return err
 	}

@@ -240,6 +240,24 @@ func TestGateEvaluateMetricDelta(t *testing.T) {
 		!strings.Contains(res.Skipped[0].Reason, "not reported") {
 		t.Fatalf("delta on absent key = %+v, want one not-reported skip", res)
 	}
+
+	// The "run purged" baseline state (add-storage-analytics-retention
+	// A4): a missing baseline whose earlier carrier was purged says so
+	// explicitly — never the "first run" reading of a silently-vanished
+	// baseline. Skipped ≠ violated either way.
+	purged := gateEvalInput{Means: base.Means,
+		Prev:       map[string]float64{"flat": 0},
+		PrevPurged: map[string]bool{"duration": true},
+		Better:     map[string]string{}}
+	res = evaluateGateRules(GatePolicy{Rules: []GateRule{
+		{Kind: GateMetricPct, Metric: "duration", Value: 10}}}, purged)
+	if res.Outcome != GateOutcomePassed || len(res.Skipped) != 1 ||
+		!strings.Contains(res.Skipped[0].Reason, "purged") {
+		t.Fatalf("purged baseline = %+v, want one purged skip", res)
+	}
+	if strings.Contains(res.Skipped[0].Reason, "cannot regress") {
+		t.Fatalf("purged baseline must not read as a first run: %q", res.Skipped[0].Reason)
+	}
 }
 
 // TestGateHundredRules: a policy at the default cap evaluates fully —

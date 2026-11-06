@@ -8,6 +8,7 @@ package ops
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 // hideMarked flags one entity hidden+purge at the given hidden_at age.
@@ -168,5 +169,84 @@ func TestGCPurgeMarkerAttachments(t *testing.T) {
 	s := e.runGC()
 	if s.AttachmentsTombstoned != 1 {
 		t.Fatalf("attachment not tombstoned: %+v", s)
+	}
+}
+
+// TestSweepWritesRunPurgeTombstones (add-storage-analytics-retention,
+// the "run purged" state): the run purge leaves a durable tombstone for
+// every id it hard-deletes — the trail compare/history/gate baselines
+// answer the explicit purged state from. Dry-run writes nothing. A
+// pinned run never reaches the delete, so never the trail either.
+func TestSweepWritesRunPurgeTombstones(t *testing.T) {
+	e := newGCEnv(t, Ladder{}, nil)
+	e.seed(seedSpec{testRunAgeDays: 60,
+		results: []struct {
+			file, status string
+			age          int
+		}{{"res.json", "passed", 60}},
+	})
+	e.exec(`UPDATE testruns SET external_ref = 'ci#1' WHERE id = 'L1'`)
+	// Age the world past testRunDays; floor fillers keep L1 outside the
+	// org keep-floor (the same shape as the tombstone→re-import test).
+	e.opts = GCOptions{Now: func() time.Time { return e.fakeNow.Add(320 * 24 * time.Hour) }, MaxDeletesPerSec: 0}
+	e.seedFloorFillers()
+
+	// Dry-run first: projects the same deletion, writes NO tombstone.
+	dry := e.opts
+	dry.DryRun = true
+	if _, err := RunGC(context.Background(), e.d, e.store, e.view, dry); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM run_purge_tombstones`); n != 0 {
+		t.Fatal("dry-run must write no run-purge tombstones")
+	}
+	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L1'`); n != 1 {
+		t.Fatal("dry-run must not delete the run")
+	}
+
+	// The real sweep: tombstone + delete land together.
+	e.runGC()
+	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L1'`); n != 0 {
+		t.Fatal("the expired run must purge")
+	}
+	var project string
+	var at int64
+	if err := e.d.Read.QueryRowContext(context.Background(), e.d.Rebind(
+		`SELECT project_id, purged_at FROM run_purge_tombstones WHERE run_id = 'L1'`)).Scan(&project, &at); err != nil {
+		t.Fatalf("the purge must leave a tombstone trail: %v", err)
+	}
+	if project != "p1" || at <= 0 {
+		t.Fatalf("tombstone = %s/%d, want p1 and a real timestamp", project, at)
+	}
+	// The floor fillers survive — no tombstones for them.
+	if n := e.count(`SELECT COUNT(*) FROM run_purge_tombstones`); n != 1 {
+		t.Fatalf("tombstone count = %d, want exactly the purged run", n)
+	}
+
+	// A second sweep is a no-op (tombstones are sticky; nothing purges).
+	e.runGC()
+	if n := e.count(`SELECT COUNT(*) FROM run_purge_tombstones`); n != 1 {
+		t.Fatalf("second sweep: tombstone count = %d, want still 1", n)
+	}
+}
+
+// TestPinnedRunNeverTombstonedByTTL: the pin rung exempts the run from
+// the TTL sweep — no delete, no tombstone (pin semantics: exempt from
+// purge_after/keep, never un-hides, never resurrects).
+func TestPinnedRunNeverTombstonedByTTL(t *testing.T) {
+	e := newGCEnv(t, Ladder{}, nil)
+	e.seed(seedSpec{testRunAgeDays: 400,
+		results: []struct {
+			file, status string
+			age          int
+		}{{"res.json", "passed", 400}},
+	})
+	e.exec(`UPDATE testruns SET pinned = 1 WHERE id = 'L1'`)
+	e.runGC()
+	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L1'`); n != 1 {
+		t.Fatal("a pinned run must survive the TTL sweep")
+	}
+	if n := e.count(`SELECT COUNT(*) FROM run_purge_tombstones`); n != 0 {
+		t.Fatal("a surviving run must leave no tombstone")
 	}
 }

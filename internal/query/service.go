@@ -736,6 +736,12 @@ type ListResult[T any] struct {
 	NextAfter string
 	Limit     int
 	Offset    int
+	// State is the listing's explicit data state when the visible rows
+	// alone would mislead (add-storage-analytics-retention A4): "purged"
+	// marks an empty listing whose every source row was purged by
+	// retention — set by CaseHistory today, rendered on the page
+	// envelope (page.state). Empty = the ordinary listing.
+	State string
 }
 
 // resultsWhere builds the shared results WHERE (testRun existence check
@@ -1239,6 +1245,24 @@ type HistoryItem struct {
 	Labels []model.Label `json:"labels"`
 }
 
+// StatePurged is the pinned "run purged" state name
+// (add-storage-analytics-retention): the data the surface would show
+// was removed by retention — the answer says so instead of an empty
+// listing or a generic miss.
+const StatePurged = "purged"
+
+// caseHasAnyCarrier: does ANY result row of the case still join a live
+// testrun (hidden rows included — hidden ≠ purged)? Purged layers are
+// gone; a surviving carrier means an empty listing is view-shaped, not
+// retention-shaped, so no purged state is claimed.
+func (s *Service) caseHasAnyCarrier(ctx context.Context, caseID string) bool {
+	var one int
+	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT 1 FROM test_results r JOIN testruns l ON l.id = r.testrun_id
+		 WHERE r.case_id = ? LIMIT 1`), caseID).Scan(&one)
+	return err == nil
+}
+
 // CaseHistory serves GET /projects/{p}/testcases/{id}/results — the full
 // cross-testRun history (PoC's core query).
 func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o ListOpts) (*ListResult[HistoryItem], *ingest.APIError) {
@@ -1326,6 +1350,28 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 		args...).Scan(&total); err != nil {
 		return nil, s.internalQ(err)
 	}
+	// The "run purged" state (add-storage-analytics-retention A4): a
+	// case whose every attempt died with its runs — or the result-row
+	// ladder — answers the explicit purged state on the page envelope,
+	// never a silent empty listing. Evidence is three-way: zero visible
+	// attempts, no filter shaping the emptiness, and the case's
+	// aggregate row proving attempts existed once (aggregates are
+	// ingest-written and outlive every result row) while NO carrier
+	// result joins a live run anymore (hidden rows included in the probe
+	// — hidden ≠ purged; survivors mean the emptiness is view-shaped,
+	// and the state stays silent).
+	state := ""
+	if total == 0 && ast == nil {
+		var one int
+		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT 1 FROM case_aggregates WHERE case_id = ?`), caseID).Scan(&one)
+		switch {
+		case err == nil && !s.caseHasAnyCarrier(ctx, caseID):
+			state = StatePurged
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return nil, s.internalQ(err)
+		}
+	}
 	if len(o.Order) == 0 {
 		o.Order = []string{"created:desc", "seq:asc"}
 	}
@@ -1363,7 +1409,7 @@ func (s *Service) CaseHistory(ctx context.Context, project, caseID string, o Lis
 		return nil, s.internalQ(err)
 	}
 	defer func() { _ = rows.Close() }()
-	res := &ListResult[HistoryItem]{Items: []HistoryItem{}, Limit: o.Limit, Offset: o.Offset, Total: total}
+	res := &ListResult[HistoryItem]{Items: []HistoryItem{}, Limit: o.Limit, Offset: o.Offset, Total: total, State: state}
 	var cursorExtras []any
 	hasMore := false
 	for rows.Next() {

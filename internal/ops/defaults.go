@@ -70,8 +70,12 @@ type DefaultDeps struct {
 	// "off" disables). Empty = resolve TESTORAMA_GC_AT (default 02:00).
 	GCAnchor string
 	GCDryRun bool
-	Metrics  *obs.Metrics
-	Now      func() time.Time
+	// GCConfirm is the >50% mass-deletion guard's confirm token from the
+	// CLI --confirm flag (add-storage-analytics-retention A6 follow-up):
+	// non-empty wins over the one-shot TESTORAMA_GC_CONFIRM env.
+	GCConfirm string
+	Metrics   *obs.Metrics
+	Now       func() time.Time
 }
 
 // RegisterDefaults adds gc + audit-prune + quota to the registry.
@@ -92,11 +96,14 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 	}
 	// The >50% mass-deletion guard's confirm token (add-storage-analytics-
 	// retention A6): run `job run gc --dry-run`, read summary.confirm_token,
-	// then set TESTORAMA_GC_CONFIRM=<token> for the next enforcing run (the
-	// token binds to the projected run set — a changed world refuses
-	// again). One-shot by design; unset it after the confirmed sweep. A
-	// CLI --confirm flag is the follow-up ergonomic (commands plane).
-	gcOpts.Confirm = strings.TrimSpace(os.Getenv("TESTORAMA_GC_CONFIRM"))
+	// then pass it to the next enforcing run — the CLI --confirm flag (the
+	// ergonomic; non-empty wins) or the one-shot TESTORAMA_GC_CONFIRM env
+	// (the token binds to the projected run set — a changed world refuses
+	// again). One-shot by design; unset it after the confirmed sweep.
+	gcOpts.Confirm = strings.TrimSpace(dd.GCConfirm)
+	if gcOpts.Confirm == "" {
+		gcOpts.Confirm = strings.TrimSpace(os.Getenv("TESTORAMA_GC_CONFIRM"))
+	}
 	runGC := func(ctx context.Context) (map[string]any, error) {
 		view, err := dd.Retention()
 		if err != nil {

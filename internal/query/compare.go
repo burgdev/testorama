@@ -220,6 +220,17 @@ func (s *Service) CompareRuns(ctx context.Context, project, current string, o Co
 			Guidance: "pick a different ?base= (or drop it — the default base is the previous finished run under the history policy)"}
 	}
 	if aerr := s.gateCompareRun(ctx, sc, project, baseID, o.ShowHidden); aerr != nil {
+		// The "run purged" state (add-storage-analytics-retention A4):
+		// a named base whose row is gone but whose id carries a purge
+		// tombstone answers the explicit purged state — never the generic
+		// miss that reads as "never existed", never an empty pairing.
+		// Hidden-but-present bases still resolve via ?show=hidden above;
+		// only the retention/GC-purged id lands here.
+		if aerr.Status == 404 && s.runPurgeTombstoned(ctx, sc, baseID) {
+			return nil, &ingest.APIError{Status: 404, Code: "run-purged",
+				Message:  "base run " + baseID + " is purged — retention removed its rows (state: purged)",
+				Guidance: "compare against another run with ?base=, or pin runs you need long-term (POST /api/v1/projects/{project}/testruns/{testRun}/pin) so the sweep spares them"}
+		}
 		return nil, aerr
 	}
 
@@ -385,6 +396,35 @@ func (s *Service) gateCompareRun(ctx context.Context, sc *pscope, project, run s
 		}
 	}
 	return nil
+}
+
+// runPurgeTombstoned answers whether a run id carries a purge
+// tombstone (the "run purged" state, add-storage-analytics-retention):
+// the row is gone but the id is KNOWN-gone — written by the sweep in
+// the same transaction that hard-deletes the run. A virtual scope
+// checks every member project's markers (tombstones carry the member's
+// real project id); a miss is an honest "not purged" — the generic
+// missing-run answer stands.
+func (s *Service) runPurgeTombstoned(ctx context.Context, sc *pscope, run string) bool {
+	ids := []string{sc.project}
+	if sc.virtual != nil {
+		ids = ids[:0]
+		for _, m := range sc.virtual.Members {
+			ids = append(ids, m.Project)
+		}
+	}
+	for _, p := range ids {
+		var one int
+		err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+			`SELECT 1 FROM run_purge_tombstones WHERE run_id = ? AND project_id = ?`), run, p).Scan(&one)
+		if err == nil {
+			return true
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return false // probe failure: never a false purged claim
+		}
+	}
+	return false
 }
 
 // compareRows loads one run's pairing rows: final attempts only
