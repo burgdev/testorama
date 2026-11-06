@@ -10,7 +10,7 @@ import (
 )
 
 // Mutes (spec 12: reason + expiry, manual + defect-driven). A mute row IS
-// the active suppression: lifting deletes the row — the query layer's
+// the active suppression: lifting deletes the row - the query layer's
 // `muted` case-view expression reads (case_id, until) only, so deletion
 // is the one zero-coupling lift that composes with existing case views.
 // Lift history lives in the triage action log + audit rows.
@@ -101,8 +101,29 @@ func (s *Service) CreateMute(ctx context.Context, actor, project, reason, scope 
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Write-plane boundary pre-check (run-3 fix): a case outside the
+	// caller's standing boundary answers the same honest case-not-found
+	// as a missing one - a mute must never confirm an out-of-boundary
+	// case's existence or suppress its gate evaluation. Resolved on the
+	// READ pool before the tx's queries run (the visFragment read must
+	// not join the serialized write tx); no fragment = no boundary.
+	frag, vargs, aerr := s.visFragment(ctx, project, caseTie)
+	if aerr != nil {
+		return nil, aerr
+	}
 	var created []*Mute
 	for _, caseID := range caseIDs {
+		if frag != "" {
+			var one int
+			q := `SELECT 1 FROM test_cases WHERE id = ? AND project_id = ? AND ` + frag
+			args := append([]any{caseID, project}, vargs...)
+			if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(q), args...).Scan(&one); err != nil {
+				if err == sql.ErrNoRows {
+					return nil, notFound("case", caseID)
+				}
+				return nil, err
+			}
+		}
 		var exists bool
 		if err := tx.QueryRowContext(ctx,
 			`SELECT 1 FROM test_cases WHERE id = ? AND project_id = ?`, caseID, project).Scan(&exists); err != nil {
@@ -162,9 +183,9 @@ func (s *Service) LiftMute(ctx context.Context, actor, project, id string) error
 
 // muteCaseForDefectTx creates a defect-driven mute for one case. The
 // (case_id, defect_id) unique index (migration 00006) plus ON CONFLICT DO
-// NOTHING make it idempotent even under a dual-consumer race — two
+// NOTHING make it idempotent even under a dual-consumer race - two
 // consumers replaying the same event cannot mint duplicate mute rows
-// (no expiry — lifetime is the defect's: lifted on fixed/invalid/verified).
+// (no expiry - lifetime is the defect's: lifted on fixed/invalid/verified).
 func (s *Service) muteCaseForDefectTx(ctx context.Context, tx *sql.Tx, project, defectID, caseID, actor string) error {
 	if !s.cfg.AutoMuteKnown {
 		return nil
@@ -216,7 +237,7 @@ func liftDefectMutesTx(ctx context.Context, tx *sql.Tx, defectID, reason string)
 }
 
 // ExpireMutes is the consumer sweep's expiry pass: every expired mute is
-// lifted (row deleted) WITH a triage action row recording the lift — the
+// lifted (row deleted) WITH a triage action row recording the lift - the
 // raw DELETE it replaces wrote no history at all.
 func (s *Service) ExpireMutes(ctx context.Context) (int, error) {
 	now := nowMillis()

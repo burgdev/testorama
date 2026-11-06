@@ -1,6 +1,6 @@
 // User-management integration tests (openspec add-user-management): the
 // management surface (admin plane), login + sessions (bcrypt + long-lived
-// bearer tokens, the me plane) and — the load-bearing part — per-project
+// bearer tokens, the me plane) and - the load-bearing part - per-project
 // role enforcement through the single middleware: a user's scopes resolve
 // IN the route's project, foreign projects 404 without existence leak,
 // and read:* never unlocks the admin surface.
@@ -10,10 +10,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 )
 
@@ -253,7 +255,7 @@ func TestLoginSessionPlane(t *testing.T) {
 		t.Fatalf("me (admin) kind: %v", meAdmin)
 	}
 
-	// Sessions: list, third device, revoke by id (list is newest-first —
+	// Sessions: list, third device, revoke by id (list is newest-first -
 	// sessions[0] is the PRESENTING session's row when it is newest).
 	status, _, body = e.call("GET", "/api/v1/auth/sessions", tok, nil, nil)
 	if status != http.StatusOK {
@@ -269,7 +271,7 @@ func TestLoginSessionPlane(t *testing.T) {
 	if len(sessions) != 3 {
 		t.Fatalf("sessions after third login = %d", len(sessions))
 	}
-	// Revoke the newest (tok3's own row) through tok2 — own rows only.
+	// Revoke the newest (tok3's own row) through tok2 - own rows only.
 	sid, _ := sessions[0].(map[string]any)["id"].(string)
 	status, _, _ = e.call("DELETE", "/api/v1/auth/sessions/"+sid, tok2, nil, nil)
 	if status != http.StatusNoContent {
@@ -336,7 +338,7 @@ func TestLoginSessionPlane(t *testing.T) {
 }
 
 // TestLoginRefusesInNoneMode pins the none-mode posture: no login
-// surface (503 — a minted token would be inert under the anonymous
+// surface (503 - a minted token would be inert under the anonymous
 // admin principal anyway).
 func TestLoginRefusesInNoneMode(t *testing.T) {
 	e := newEnv(t, nil)
@@ -465,7 +467,7 @@ func TestUserProjectScopedAccess(t *testing.T) {
 		t.Fatalf("maintainer me must show the bypass flag: %v", body)
 	}
 
-	// Self-delete refuses — a global-admin deleting their own account
+	// Self-delete refuses - a global-admin deleting their own account
 	// would vanish as the audit actor mid-flight.
 	if status, _, _ := e.call("DELETE", "/api/v1/admin/users/"+gaID, gaTok, nil, nil); status != http.StatusBadRequest {
 		t.Fatalf("global-admin self-delete = %d, want 400", status)
@@ -541,7 +543,7 @@ func TestPATPlane(t *testing.T) {
 		t.Fatalf("foreign-project mint = %d, want 400", status)
 	}
 
-	// Narrowed mint: defects:write in alpha only — allowed there.
+	// Narrowed mint: defects:write in alpha only - allowed there.
 	status, _, body = e.call("POST", "/api/v1/me/tokens", tok,
 		jsonBody(t, map[string]any{"name": "triager", "scopes": []string{"defects:write"},
 			"projects": []string{"alpha"}}), nil)
@@ -570,7 +572,7 @@ func TestPATPlane(t *testing.T) {
 		t.Fatalf("reader PAT files defect: %d, want 403", status)
 	}
 
-	// Last-used stamps (best-effort async — poll briefly).
+	// Last-used stamps (best-effort async - poll briefly).
 	stamped := false
 	for i := 0; i < 20 && !stamped; i++ {
 		time.Sleep(150 * time.Millisecond)
@@ -618,7 +620,7 @@ func TestPATPlane(t *testing.T) {
 }
 
 // TestLoginRateLimit pins the dedicated per-IP login cap: a burst of
-// attempts from one IP hits 429 — even with the RIGHT password (the cap
+// attempts from one IP hits 429 - even with the RIGHT password (the cap
 // is blind, which is the point). The limiter is a refilling token bucket
 // (capacity 10, +10/min), so the test bursts past the bucket's capacity
 // rather than counting exact attempts.
@@ -652,7 +654,7 @@ func TestLoginRateLimit(t *testing.T) {
 
 // TestDisableDeleteRevokePATs pins review fix 1: disable and delete kill
 // the account's PERSONAL ACCESS TOKENS too (api_keys has no FK to users
-// — the machine credentials would otherwise outlive the account), with
+// - the machine credentials would otherwise outlive the account), with
 // a pat.revoke audit row per key naming the cause.
 func TestDisableDeleteRevokePATs(t *testing.T) {
 	e := newAuthEnv(t, nil)
@@ -727,8 +729,8 @@ func TestDisableDeleteRevokePATs(t *testing.T) {
 }
 
 // TestServiceRoleRunsCILane pins review fix 2: the service bundle carries
-// uploads:read, so a service-role principal runs its whole CI lane —
-// create testRun → upload → POLL the batch status → finish — without a
+// uploads:read, so a service-role principal runs its whole CI lane -
+// create testRun → upload → POLL the batch status → finish - without a
 // 403 at the poll step.
 func TestServiceRoleRunsCILane(t *testing.T) {
 	e := newAuthEnv(t, nil)
@@ -762,10 +764,10 @@ func TestServiceRoleRunsCILane(t *testing.T) {
 		t.Fatalf("no batchId in %v", body)
 	}
 
-	// THE POLL (uploads:read — the review fix; this was the 403).
+	// THE POLL (uploads:read - the review fix; this was the 403).
 	status, _, body = e.call("GET", "/api/v1/uploads/"+batchID, svTok, nil, nil)
 	if status != http.StatusOK {
-		t.Fatalf("service polls batch status: %d %v — the service bundle needs uploads:read", status, body)
+		t.Fatalf("service polls batch status: %d %v - the service bundle needs uploads:read", status, body)
 	}
 	if _, ok := body["files"].([]any); !ok {
 		t.Fatalf("batch status shape: %v", body)
@@ -788,7 +790,7 @@ func TestServiceRoleRunsCILane(t *testing.T) {
 }
 
 // TestProjectAdminStaysProjectScoped pins review fix 3: the project-admin
-// role's wildcard is ROLE-sourced — full power on project routes inside
+// role's wildcard is ROLE-sourced - full power on project routes inside
 // the assigned projects, but never the no-project admin plane (KindGlobal
 // takes unrestricted principals only: the admin token, a global-admin
 // user, a global key). A PAT minted under the role inherits the same
@@ -818,7 +820,7 @@ func TestProjectAdminStaysProjectScoped(t *testing.T) {
 		t.Fatalf("project-admin reads beta: %d, want 404 no-leak", status)
 	}
 
-	// The admin plane refuses the role-sourced wildcard — even though the
+	// The admin plane refuses the role-sourced wildcard - even though the
 	// flat scope set would grant every admin-resource scope.
 	for _, path := range []string{"/api/v1/admin/keys", "/api/v1/admin/users", "/api/v1/settings"} {
 		status, _, body := e.call("GET", path, paTok, nil, nil)
@@ -839,7 +841,7 @@ func TestProjectAdminStaysProjectScoped(t *testing.T) {
 	}
 	pat, _ := body["token"].(string)
 	data, _ := body["data"].(map[string]any)
-	// The default mint intersects the minter's flat set — ScopeAll
+	// The default mint intersects the minter's flat set - ScopeAll
 	// renders as "*:*" on the wire (scope.go Strings).
 	if mustJSON(t, data["scopes"]) != `["*:*"]` || mustJSON(t, data["projects"]) != `["alpha"]` {
 		t.Fatalf("PAT shape for a project-admin minter: %v", data)
@@ -907,7 +909,7 @@ func TestGroupDeleteCascadeHTTP(t *testing.T) {
 }
 
 // TestFailedLoginAuditActorClamped pins review fix 8: the failed-login
-// audit actor clamps the raw body login (the JSON body accepts 64 KiB —
+// audit actor clamps the raw body login (the JSON body accepts 64 KiB -
 // the actor field must not echo it verbatim).
 func TestFailedLoginAuditActorClamped(t *testing.T) {
 	e := newAuthEnv(t, nil)
@@ -937,5 +939,54 @@ func TestFailedLoginAuditActorClamped(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("no user.login.failed audit row")
+	}
+}
+
+// TestLoginAccountRateLimitRotationProof is the run-3 regression
+// (auth-ipratelimiter-unbounded-bucket-cardinality family): the per-IP
+// login cap alone hands IPv6-rotating brute-forcers a fresh 10/min
+// budget per address - the per-ACCOUNT bucket keeps the brute-force
+// bound attached to the LOGIN being guessed. 20 failed logins for ONE
+// account from 20 DISTINCT trusted-proxy client IPs (every per-IP
+// bucket fresh) still reach the 429; a different account from the same
+// IPs is unaffected.
+func TestLoginAccountRateLimitRotationProof(t *testing.T) {
+	e := newAuthEnv(t, func(cfg *config.Config) { cfg.TrustedProxies = []string{"127.0.0.1"} })
+	_ = apiCreateUser(t, e, "rot.target", "password-one", false)
+	_ = apiCreateUser(t, e, "other.user", "password-one", false)
+	loginFrom := func(ip, login, pass string) (int, map[string]any) {
+		status, _, body := e.call("POST", "/api/v1/auth/login", "",
+			jsonBody(t, map[string]string{"login": login, "password": pass}),
+			map[string]string{"X-Forwarded-For": ip})
+		return status, body
+	}
+	// Every attempt rotates the client IP: no per-IP bucket is ever
+	// drained twice, so ONLY the account-side bucket can bound the run.
+	saw429 := false
+	for i := 0; i < 20; i++ {
+		ip := "2001:db8::" + strconv.Itoa(i)
+		status, body := loginFrom(ip, "rot.target", "wrong-pass-x")
+		switch status {
+		case http.StatusUnauthorized: // attempt counted, password refused
+		case http.StatusTooManyRequests:
+			if body["message"] != "too many failed login attempts for this account" {
+				t.Fatalf("429 from the wrong limiter: %v", body)
+			}
+			saw429 = true
+		default:
+			t.Fatalf("attempt %d = %d %v, want 401 or the account 429", i, status, body)
+		}
+	}
+	if !saw429 {
+		t.Fatal("20 rotated-IP attempts for one account never hit the per-account cap")
+	}
+	// The cap is account-keyed, not IP-keyed: a DIFFERENT account from
+	// yet another fresh IP still logs in fine (no cross-account
+	// contamination). The blind-bucket property (right password also
+	// refused while drained) is pinned by TestLoginRateLimit's same-IP
+	// variant - here the refill window would race the bcrypt-slow
+	// attempts.
+	if status, _ := loginFrom("2001:db8::99", "other.user", "password-one"); status != http.StatusOK {
+		t.Fatalf("other account login = %d, want 200 (no cross-account contamination)", status)
 	}
 }

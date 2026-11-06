@@ -1,9 +1,9 @@
 // Standing-filter visibility + saved-filter scoping integration tests
 // (openspec add-user-management slices 3+4): the D5 seam enforced through
-// the real HTTP surface for login principals — lists, details, trees,
+// the real HTTP surface for login principals - lists, details, trees,
 // facets, cases, history, CSV, suggestions, the triage plane, the report
 // viewers, SSE topics, the me-plane hint and the envelope's
-// visibility_active — plus the saved-filter scope matrix and per-viewer
+// visibility_active - plus the saved-filter scope matrix and per-viewer
 // favorites over the same wire.
 package server_test
 
@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ids"
 )
 
@@ -150,7 +152,7 @@ func TestVisibilitySurfacesIT(t *testing.T) {
 		t.Fatalf("user-pred list: %v", ids)
 	}
 
-	// Maintainer bypasses (must see everything they configure) — and the
+	// Maintainer bypasses (must see everything they configure) - and the
 	// envelope stays silent (no boundary).
 	ids, page = listRuns(t, e, maint.token, "")
 	if len(ids) != 4 {
@@ -271,7 +273,7 @@ func TestVisibilitySurfacesIT(t *testing.T) {
 	}
 
 	// An ordinary API key (machine principal) carries NO boundary by
-	// design — keys have no group/user identity to bound.
+	// design - keys have no group/user identity to bound.
 	status, _, kbody := e.call("POST", "/api/v1/admin/keys", adminToken,
 		jsonBody(t, map[string]any{"name": "ci-key", "scopes": []string{"read:*"}, "projects": []string{"alpha"}}), nil)
 	if status != http.StatusCreated {
@@ -491,14 +493,14 @@ func TestVisibilityReportViewerIT(t *testing.T) {
 func TestSavedFilterScopesIT(t *testing.T) {
 	e, bounded, both, _, maint := itVisEnv(t)
 
-	// The editor-shaped viewer (bounded viewer has no filters:write — use
+	// The editor-shaped viewer (bounded viewer has no filters:write - use
 	// the me-token of an editor). Grant bounded the editor role via a
 	// second project group? Simpler: bounded IS a viewer; the IT pins the
 	// HTTP shape for the roles we have: viewer (403 at the middleware for
 	// writes), maintainer (shared saves OK).
 	filtersPath := "/api/v1/projects/alpha/filters"
 
-	// Viewer cannot write filters at all (filters:write missing — 403 at
+	// Viewer cannot write filters at all (filters:write missing - 403 at
 	// the middleware, named scope).
 	status, _, body := e.call("POST", filtersPath, bounded.token,
 		jsonBody(t, map[string]any{"name": "nope", "filter": "lifecycle == finished"}), nil)
@@ -600,7 +602,7 @@ func TestSavedFilterScopesIT(t *testing.T) {
 	status, _, _ = e.call("PUT", filtersPath+"/"+sharedID, bounded.token,
 		jsonBody(t, map[string]any{"favorite": true}), nil)
 	if status != http.StatusForbidden {
-		// bounded is a viewer: no filters:write — favoriting rides the
+		// bounded is a viewer: no filters:write - favoriting rides the
 		// write route, so viewers cannot favorite (editor+ only).
 		t.Fatalf("viewer favorite: %d", status)
 	}
@@ -637,7 +639,7 @@ func TestSavedFilterScopesIT(t *testing.T) {
 // --- review-fix surfaces: snapshot, metrics, requirements, notify ------------------
 
 // TestVisibilitySnapshotIT (review fix, CRITICAL): the snapshot export is
-// per-principal — a boundary viewer's fresh export is a VIEW whose
+// per-principal - a boundary viewer's fresh export is a VIEW whose
 // case/run-derived sections match the gated list endpoints; the STORED
 // lanes and ?store=1 refuse under a boundary (a bounded export must
 // never become a persisted, silently-partial state version); a bypassing
@@ -708,7 +710,7 @@ func TestVisibilitySnapshotIT(t *testing.T) {
 	}
 
 	// The bounded viewer: only visible-run-tied defects and visible-case
-	// mutes — matching the gated defects/cases endpoints.
+	// mutes - matching the gated defects/cases endpoints.
 	bDoc := fetch(bounded.token)
 	if ids := defectList(bDoc); len(ids) != 1 || ids[0] != "ds-run-im910" {
 		t.Fatalf("bounded snapshot defects: %v", ids)
@@ -744,7 +746,7 @@ func TestVisibilitySnapshotIT(t *testing.T) {
 		}
 	}
 	// The maintainer persists a full version (proving store=1 works when
-	// unbounded) — and the bounded viewer still cannot read it back.
+	// unbounded) - and the bounded viewer still cannot read it back.
 	if status, hdr, _ := e.call("GET", "/api/v1/projects/alpha/snapshot?store=1", maint.token, nil, nil); status != http.StatusOK {
 		t.Fatalf("maintainer store=1: %d", status)
 	} else if hdr.Get("X-Testorama-Snapshot-Version") == "" {
@@ -756,7 +758,7 @@ func TestVisibilitySnapshotIT(t *testing.T) {
 }
 
 // TestVisibilityMetricsIT (review fix, HIGH): the metrics surface serves
-// per-case series across runs — the boundary gates the registry counts,
+// per-case series across runs - the boundary gates the registry counts,
 // the series points and run summaries, and the chart shape (an
 // invisible-only metric 404s).
 func TestVisibilityMetricsIT(t *testing.T) {
@@ -871,7 +873,7 @@ func TestVisibilityRequirementsIT(t *testing.T) {
 		}
 	}
 	// Write oracle: an invisible case id is the same case-not-found as a
-	// missing one. The writer needs requirements:write — an editor inside
+	// missing one. The writer needs requirements:write - an editor inside
 	// the bounded group carries BOTH the write scope and the boundary
 	// (the group row's filter ANDs over the direct editor role).
 	uid := apiCreateUser(t, e, "dev.editor2", "password-one", false)
@@ -905,22 +907,24 @@ func TestVisibilityRequirementsIT(t *testing.T) {
 }
 
 // TestVisibilityNotifyDeliveryIT (review fix, MED): a boundary user's
-// subscription receives only visible-run events — the invisible event
+// subscription receives only visible-run events - the invisible event
 // skips with a notify.skipped/visibility audit row; the visible one
 // reaches the channel layer (refused there: no plugin wired in this
-// env — which proves it passed the gate).
+// env - which proves it passed the gate).
 func TestVisibilityNotifyDeliveryIT(t *testing.T) {
 	e, bounded, _, _, _ := itVisEnv(t)
-	// The bounded user's own subscription (me plane forces the audience).
+	// The bounded user's own subscription (me plane forces the audience;
+	// run-4 fix: a scoped principal names one project it can read - the
+	// empty all-projects scope is refused for non-global principals).
 	status, _, body := e.call("POST", "/api/v1/me/notifications", bounded.token,
 		jsonBody(t, map[string]any{
 			"eventType": "testrun.finished", "channel": "testorama.email",
-			"recipient": "dev@example.test"}), nil)
+			"recipient": "dev@example.test", "projectId": "alpha"}), nil)
 	if status != http.StatusCreated {
 		t.Fatalf("me create: %d %v", status, body)
 	}
 	// Two finished-run events: one visible, one invisible. Ids come from
-	// the shared id mint — the notify cursor tails `id > cursor` in the
+	// the shared id mint - the notify cursor tails `id > cursor` in the
 	// outbox's id ordering, and ad-hoc strings can sort outside it.
 	ctx := context.Background()
 	ev := func(id, run string) {
@@ -953,8 +957,8 @@ func TestVisibilityNotifyDeliveryIT(t *testing.T) {
 	if n := skips("visibility"); n == 0 {
 		t.Fatal("invisible event was not skipped with reason visibility")
 	}
-	// The visible event passed the gate (the channel layer refused it —
-	// no plugin in this env — which still proves delivery was attempted).
+	// The visible event passed the gate (the channel layer refused it -
+	// no plugin in this env - which still proves delivery was attempted).
 	rows, err := e.dbh.Read.QueryContext(ctx,
 		`SELECT COUNT(*) FROM audit_log WHERE action IN ('notify.refused','notify.sent','notify.failed')`)
 	if err != nil {
@@ -984,5 +988,112 @@ func TestVisibilityNotifyDeliveryIT(t *testing.T) {
 	}
 	if again != delivered {
 		t.Fatalf("re-delivery after terminal skip: %d vs %d", again, delivered)
+	}
+}
+
+// TestAsyncExportStandingBoundary is the run-3 regression
+// (query-async-export-standing-boundary-drop): the detached export job
+// must resolve the standing-filter boundary from the REQUESTING
+// principal - the downloaded CSV may only contain rows the same viewer
+// sees interactively. (The sync stream under the cap was always bounded;
+// the async lane ran on a principal-free context.Background().)
+func TestAsyncExportStandingBoundary(t *testing.T) {
+	e := newAuthEnv(t, func(cfg *config.Config) { cfg.ExportCapRows = 2 })
+	seedProj(t, e.dbh, "alpha")
+	ctx := context.Background()
+	must := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(q), args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed := func(id, platform string, created int64) {
+		must(`INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, finished_at, created_at, cnt_failed, cnt_total)
+			VALUES (?, 'alpha', ?, 'finished', 'failed', ?, ?, 1, 1)`, id, "ref-"+id, created, created)
+		must(`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES (?, 'label.platform', ?, 'file')`, id, platform)
+	}
+	// Three boundary-visible runs + two out-of-boundary runs, both NEWER
+	// than every visible one (the CSV write caps at exportCap rows,
+	// newest first - a boundary drop would surface the foreign rows, a
+	// LIMIT-shaped leak cannot hide behind ordering).
+	seed("run-vis-a", "im910", 1000)
+	seed("run-vis-b", "im910", 1100)
+	seed("run-vis-c", "im910", 1200)
+	seed("run-out-elara", "elara", 2000)
+	seed("run-out-bare", "elara", 3000)
+
+	g := apiCreateGroup(t, e, "crew-async")
+	apiSetRole(t, e, "/api/v1/admin/groups/"+g+"/roles/alpha", "viewer", "label.platform == im910")
+	uid := apiCreateUser(t, e, "dev.async", "password-one", false)
+	if status, _, _ := e.call("POST", "/api/v1/admin/groups/"+g+"/members/"+uid, adminToken, nil, nil); status != http.StatusOK {
+		t.Fatalf("membership: %d", status)
+	}
+	tok := loginAs(t, e, "dev.async", "password-one")
+
+	// The interactive listing is bounded: only the two visible runs.
+	status, _, body := e.call("GET", "/api/v1/projects/alpha/testruns?limit=50", tok, nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("list: %d %v", status, body)
+	}
+	visible := map[string]bool{}
+	if rows, ok := body["data"].([]any); ok {
+		for _, r := range rows {
+			if m, ok := r.(map[string]any); ok {
+				visible[m["id"].(string)] = true
+			}
+		}
+	}
+	if len(visible) != 3 || !visible["run-vis-a"] || !visible["run-vis-b"] || !visible["run-vis-c"] {
+		t.Fatalf("interactive listing not bounded: %v", visible)
+	}
+
+	// format=csv with visible count (3) over the cap (2) → the async job.
+	status, _, body = e.call("GET", "/api/v1/projects/alpha/testruns?format=csv", tok, nil, nil)
+	if status != http.StatusAccepted {
+		t.Fatalf("csv = %d %v, want 202 (async job)", status, body)
+	}
+	d, _ := body["data"].(map[string]any)
+	jobID, _ := d["job"].(string)
+	if jobID == "" {
+		t.Fatalf("no job id: %v", body)
+	}
+	// Poll until done, then download ONCE.
+	waitFor(t, 20*time.Second, "export job done", func() bool {
+		st, _, jb := e.call("GET", "/api/v1/exports/"+jobID, tok, nil, nil)
+		if st != http.StatusOK {
+			return false
+		}
+		jm, _ := jb["data"].(map[string]any)
+		return jm != nil && jm["status"] == "done"
+	})
+	req, _ := http.NewRequest("GET", e.ts.URL+"/api/v1/exports/"+jobID+"/download", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("download = %d: %s", resp.StatusCode, raw)
+	}
+	// Every exported id must appear in the SAME viewer's interactive
+	// listing - the out-of-boundary runs (including the newest) must be
+	// absent.
+	got := map[string]bool{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		for _, id := range []string{"run-vis-a", "run-vis-b", "run-vis-c", "run-out-elara", "run-out-bare"} {
+			if strings.Contains(line, ","+id+",") || strings.HasSuffix(line, ","+id) || strings.HasPrefix(line, id+",") {
+				got[id] = true
+			}
+		}
+	}
+	if got["run-out-elara"] || got["run-out-bare"] {
+		t.Fatalf("BOUNDARY DROP: async export includes out-of-boundary runs: %v (csv: %s)", got, raw)
+	}
+	// The newest visible runs fill the capped CSV (run-vis-a falls to the
+	// cap, not to the boundary).
+	if !got["run-vis-b"] || !got["run-vis-c"] {
+		t.Fatalf("async export lost visible runs: %v (csv: %s)", got, raw)
 	}
 }

@@ -12,14 +12,14 @@ import (
 
 // Auth modes (spec 08; deployment-time via 09 config).
 const (
-	ModeNone        = "none"         // loopback/dev only — the bind guard refuses non-loopback
+	ModeNone        = "none"         // loopback/dev only - the bind guard refuses non-loopback
 	ModeSingleAdmin = "single-admin" // one admin token + optional anonymous read
 	ModeKeys        = "keys"         // admin + project API keys (default)
 )
 
 // MiddlewareConfig wires the single enforcement point (spec 08).
 type MiddlewareConfig struct {
-	// Mode: none | single-admin | keys ("" == none — hand-built test
+	// Mode: none | single-admin | keys ("" == none - hand-built test
 	// configs; config.FromEnv resolves the production default "keys").
 	Mode string
 	// AdminHash is the sha256 digest of the admin token (bootstrap or
@@ -44,11 +44,11 @@ type MiddlewareConfig struct {
 	// proxy (server.trusted_proxies / TESTORAMA_TRUSTED_PROXIES): when the
 	// direct peer matches a trusted CIDR, the pre-auth bucket keys on the
 	// X-Forwarded-For client instead of the proxy IP. nil = the header is
-	// never honored (default — spoofable, add-tls).
+	// never honored (default - spoofable, add-tls).
 	TrustedProxies *ProxyTrust
 	// ResolveUploadProject maps an upload-batch id to its project (DB
 	// lookup) so GET /api/v1/uploads/{id} can be project-isolated in the
-	// middleware — the ONLY scope-check point stays the middleware.
+	// middleware - the ONLY scope-check point stays the middleware.
 	ResolveUploadProject func(ctx context.Context, id string) (string, bool)
 	// ResolveVirtualProject maps a project id to its virtual project's
 	// raw member list (add-virtual-projects); false = a real project.
@@ -60,7 +60,7 @@ type MiddlewareConfig struct {
 	Log                   *slog.Logger
 }
 
-// Middleware resolves (principal, project, action) for every request — the
+// Middleware resolves (principal, project, action) for every request - the
 // ONLY scope-check point (handlers stay scope-free). It wraps INSIDE the
 // versioning middleware (the version resolution consults the key pin).
 type Middleware struct {
@@ -88,7 +88,7 @@ func NewMiddleware(cfg MiddlewareConfig) *Middleware {
 // SetAdminHash rotates the admin token digest (settings change).
 func (m *Middleware) SetAdminHash(h []byte) { m.cfg.AdminHash = h }
 
-// AdminDigest exposes the current admin-token digest — read-only, for the
+// AdminDigest exposes the current admin-token digest - read-only, for the
 // /metrics scrape auth (spec 11: the scrape accepts the admin token; the
 // digest stays owned by the middleware so rotation keeps one source of
 // truth).
@@ -105,7 +105,7 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		if !IsAPIPath(path) && path != "/files" && !hasFilesPrefix(path) {
-			next.ServeHTTP(w, r) // static/unknown non-API paths — mux answers
+			next.ServeHTTP(w, r) // static/unknown non-API paths - mux answers
 			return
 		}
 
@@ -175,7 +175,7 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 			}
 		}
 
-		// Project isolation BEFORE the scope check — a foreign project is a
+		// Project isolation BEFORE the scope check - a foreign project is a
 		// 404 without existence leak, never a 403 that reveals it exists.
 		if !m.checkProject(w, r, route, project, p, vmembers, isVirtual) {
 			return
@@ -183,7 +183,7 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 
 		// Scope check: the one and only (spec 08). 403 names the missing
 		// scope so operators can fix the key. KindSelf routes skip it: the
-		// resource is the principal itself (own prefs — the handler binds
+		// resource is the principal itself (own prefs - the handler binds
 		// the row to this principal; no scope could widen or narrow that).
 		// Project routes resolve the scope IN the route's project: a user
 		// principal's flat Scopes are only the union across projects
@@ -194,7 +194,7 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 				granted = p.GrantsIn(project, route.Scope)
 				// A virtual project holds no roles of its own: the scope must
 				// come from ANY effective member (GrantsIn embeds the member
-				// access check — a scope held only in a foreign member does
+				// access check - a scope held only in a foreign member does
 				// not pass there).
 				if !granted && isVirtual {
 					granted = grantsInAnyMember(p, vmembers, route.Scope)
@@ -208,19 +208,23 @@ func (m *Middleware) Wrap(next http.Handler) http.Handler {
 				return
 			}
 			// The admin plane (KindGlobal) has no project context to bound a
-			// WILDCARD, so a project-bounded `*` never opens it: the
+			// WILDCARD, so a project-bounded star never opens it: the
 			// project-admin role's role-sourced wildcard in a session, or a
-			// PAT minted under it, means project routes — only the
+			// PAT minted under it, means project routes - only the
 			// users.is_admin flag (the everywhere variant, design D1) or an
-			// admin-issued UNRESTRICTED key reaches the global plane. Narrow
-			// explicit scopes are deliberate admin-issued grants and keep
-			// their meaning here (a scoped read:* key still reads
-			// /api/v1/status); the gate runs after the scope check so an
-			// under-scoped key still gets the 403 naming its missing scope.
-			if route.Kind == KindGlobal && !p.AllProjects() && p.Grants(ScopeAll) {
+			// admin-issued UNRESTRICTED key reaches the global plane. The
+			// gate fires for EVERY *-resource scope a project-scoped
+			// principal holds - the full wildcard AND partial ones (fix-round
+			// belt-and-braces: a project-scoped `*:write` PAT/key must 403
+			// here, never reach the admin routes). Narrow explicit scopes
+			// are deliberate admin-issued grants and keep their meaning here
+			// (a scoped read:* key still reads /api/v1/status); the gate runs
+			// after the scope check so an under-scoped key still gets the 403
+			// naming its missing scope.
+			if route.Kind == KindGlobal && !p.AllProjects() && starScoped(p) {
 				writeAuthErr(w, http.StatusForbidden, "forbidden",
 					"the admin plane requires an unrestricted principal",
-					"a project-scoped wildcard never opens this surface — ask for the global-admin user flag or a global (unrestricted) key")
+					"a project-scoped wildcard never opens this surface - ask for the global-admin user flag or a global (unrestricted) key")
 				return
 			}
 		}
@@ -258,7 +262,7 @@ func (m *Middleware) resolvePrincipal(w http.ResponseWriter, r *http.Request, ro
 		return adminPrincipal(KindAdmin)
 	}
 	// Login sessions before API keys (add-user-management): the human
-	// lane — same bearer carrier, hashed like keys, resolved to the
+	// lane - same bearer carrier, hashed like keys, resolved to the
 	// user's per-project principal. Unknown here falls through to keys.
 	if m.cfg.Sessions != nil {
 		if p := m.cfg.Sessions.Authenticate(r.Context(), token); p != nil {
@@ -318,12 +322,12 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 			}
 		}
 	case KindEvents:
-		// Topics arrive comma-joined AND repeated (?topics=a,b&topics=c) —
+		// Topics arrive comma-joined AND repeated (?topics=a,b&topics=c) -
 		// every part is checked, mirroring the SSE handler's parse.
 		//
 		// Scoped-key rule: a non-AllProjects principal may subscribe with
 		// explicit project.<id> topics ONLY. Every widening shape is denied
-		// per part — "*" (alone OR mixed with allowed topics: the live
+		// per part - "*" (alone OR mixed with allowed topics: the live
 		// manager treats any set containing "*" as match-all, so
 		// "*,project.mine" would stream foreign frames) and empty entries
 		// (absent/blank topics = stream everything). The guard is
@@ -343,7 +347,7 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 				explicit = true
 				if pid, ok := topicProject(topic); ok && !p.AllowedProject(pid) {
 					// Virtual topics (add-virtual-projects): admitted with access
-					// to ≥1 member — the SSE handler fans project.<vp> over the
+					// to ≥1 member - the SSE handler fans project.<vp> over the
 					// effective member topics; the frame gate then gates per
 					// member exactly as today.
 					if m.cfg.ResolveVirtualProject != nil {
@@ -361,12 +365,12 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 				// no testRun→project mapping on the stream, so a project-scoped
 				// key subscribing one would stream FOREIGN projects' frames
 				// (cross-project leak). DECISION: testRun topics are denied to
-				// project-scoped keys ENTIRELY — resolving testRun→project at
+				// project-scoped keys ENTIRELY - resolving testRun→project at
 				// subscribe time would need a DB lookup per topic and still
 				// leave the long-lived stream unscoped for ids created after
 				// subscribe. project.<id> topics carry the same frames for the
 				// key's own projects, so nothing legitimate is lost. The 403 is
-				// uniform for every testRun id — no existence oracle.
+				// uniform for every testRun id - no existence oracle.
 				if isTestRunTopic(topic) && !p.AllProjects() {
 					writeAuthErr(w, http.StatusForbidden, "forbidden",
 						"testRun topics require an unrestricted key",
@@ -376,7 +380,7 @@ func (m *Middleware) checkProject(w http.ResponseWriter, r *http.Request, route 
 			}
 		}
 		if !p.AllProjects() && !explicit {
-			// No topics parameter at all — for a scoped key that is the same
+			// No topics parameter at all - for a scoped key that is the same
 			// widening as "*" (the stream handler treats empty as match-all).
 			writeAuthErr(w, http.StatusForbidden, "forbidden",
 				"the global event stream requires an unrestricted key",
@@ -413,7 +417,7 @@ func (m *Middleware) clientIP(r *http.Request) string {
 // --- helpers -----------------------------------------------------------------------
 
 func writeNoLeakProject(w http.ResponseWriter, project string) {
-	// Byte-identical to the ingest service's genuine unknown-project 404 —
+	// Byte-identical to the ingest service's genuine unknown-project 404 -
 	// "no access" and "does not exist" are indistinguishable (spec 08).
 	writeAuthErr(w, http.StatusNotFound, "project-not-found",
 		"project "+strconv.Quote(project)+" does not exist",
@@ -488,12 +492,12 @@ func mustScopes(list ...string) ScopeSet {
 }
 
 // VirtualReadScopes lists the scope resources whose READ action serves
-// a virtual project (add-virtual-projects slice 1 — the read-only view
+// a virtual project (add-virtual-projects slice 1 - the read-only view
 // set): testRun lists/details/reports, results + trees, cases +
 // history, properties, facets, dashboards (honestly empty), and the
-// suggestion lane. Every write scope — and every read surface whose
+// suggestion lane. Every write scope - and every read surface whose
 // data is real-project-owned (triage, defects, mutes, requirements,
-// saved filters, settings, metrics, snapshots, trackers, links) —
+// saved filters, settings, metrics, snapshots, trackers, links) -
 // refuses with 400 virtual-project-readonly.
 var VirtualReadScopes = map[string]bool{
 	"testruns": true, "results": true, "testcases": true,
@@ -512,7 +516,7 @@ func VirtualSurfaceAllowed(sc Scope) bool {
 func writeVirtualReadonly(w http.ResponseWriter, scope Scope) {
 	writeAuthErr(w, http.StatusBadRequest, "virtual-project-readonly",
 		"virtual projects are read-only views: "+scope.Resource+":"+scope.Action+" is a real-project surface",
-		"open one of the member projects (see GET /api/v1/projects) — uploads, triage, defects, requirements, settings and every write stay in real projects")
+		"open one of the member projects (see GET /api/v1/projects) - uploads, triage, defects, requirements, settings and every write stay in real projects")
 }
 
 // virtualAccess admits a principal with access to at least one member
@@ -543,10 +547,25 @@ func anyMemberAllowed(p *Principal, members []string) bool {
 }
 
 // grantsInAnyMember: the scope held in ANY member (a user's per-project
-// bundle — GrantsIn embeds the member access check itself).
+// bundle - GrantsIn embeds the member access check itself).
 func grantsInAnyMember(p *Principal, members []string, required Scope) bool {
 	for _, m := range members {
 		if p.GrantsIn(m, required) {
+			return true
+		}
+	}
+	return false
+}
+
+// starScoped reports whether the principal holds any *-resource scope
+// (the full wildcard or a partial one like *:write). On KindGlobal routes
+// a project-scoped star never opens the plane (see Wrap).
+func starScoped(p *Principal) bool {
+	if p == nil {
+		return false
+	}
+	for _, sc := range p.Scopes {
+		if sc.Resource == "*" {
 			return true
 		}
 	}
@@ -561,7 +580,7 @@ type AdminTokenStore interface {
 }
 
 // BootstrapAdmin resolves the effective admin digest. Returns the digest
-// and the one-time plaintext token ("" unless freshly minted — the caller
+// and the one-time plaintext token ("" unless freshly minted - the caller
 // prints it exactly once).
 func BootstrapAdmin(ctx context.Context, envToken string, store AdminTokenStore, print func(string)) ([]byte, error) {
 	if envToken != "" {
@@ -576,7 +595,7 @@ func BootstrapAdmin(ctx context.Context, envToken string, store AdminTokenStore,
 			}
 			// Corrupt digest (e.g. a pre-digest-fix rotation stored the RAW
 			// token): treat as unprovisioned and re-mint below rather than
-			// hex-decode-failing on every boot — a permanent admin lockout.
+			// hex-decode-failing on every boot - a permanent admin lockout.
 			// The overwrite below repairs the row.
 		}
 	}

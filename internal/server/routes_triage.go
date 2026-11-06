@@ -25,7 +25,7 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 
 	// Standing-filter visibility (add-user-management slice 3): the same
 	// resolver the query plane wires (routesQuery) feeds the triage read
-	// builders — the queue and the defect plane share one boundary. Nil
+	// builders - the queue and the defect plane share one boundary. Nil
 	// guard: hand-built test servers may carry no triage service.
 	if s.tri != nil {
 		s.tri.Standing = s.standingResolver()
@@ -60,7 +60,7 @@ func (s *Server) routesTriage(m *http.ServeMux) {
 
 	// Resolution policies, global plane (add-resolution-policies): the
 	// validated admin surface for the settings row `triage.resolution`
-	// (the generic PUT /api/v1/settings also writes the row, unvalidated —
+	// (the generic PUT /api/v1/settings also writes the row, unvalidated -
 	// this is the supported editor; a corrupt row answers the effective
 	// default with a loud log, never a 500).
 	m.HandleFunc("GET /api/v1/admin/triage/resolution-policy", s.handleGlobalResolutionPolicyGet)
@@ -326,7 +326,7 @@ func (s *Server) handleDefectScopeDelete(w http.ResponseWriter, r *http.Request)
 // handleDefectPatternPut saves a human pattern override: the regex pair
 // REPLACES the defect's computed fingerprint, occurrences re-match
 // (split off the ones it no longer claims), the abandoned fingerprint
-// stays unclaimed. Body: {message?, trace?, note?} — either regex may be
+// stays unclaimed. Body: {message?, trace?, note?} - either regex may be
 // empty (wildcard), not both.
 func (s *Server) handleDefectPatternPut(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -349,7 +349,7 @@ func (s *Server) handleDefectPatternPut(w http.ResponseWriter, r *http.Request) 
 
 // handleDefectPatternDelete restores computed fingerprint matching (the
 // override is cleared; detached occurrences are never silently merged
-// back — humans merge).
+// back - humans merge).
 func (s *Server) handleDefectPatternDelete(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Note string `json:"note"`
@@ -372,7 +372,7 @@ func (s *Server) handleDefectPatternDelete(w http.ResponseWriter, r *http.Reques
 // --- resolution policies (add-resolution-policies) -------------------------
 
 // decodeResolutionPolicyBody reads a policy body: a strict
-// {mode?, n?, withinDays?, note?} object (unknown keys refuse — the
+// {mode?, n?, withinDays?, note?} object (unknown keys refuse - the
 // honest 400 names the vocabulary).
 func decodeResolutionPolicyBody(raw []byte) (triage.ResolutionPolicy, string, *ingest.APIError) {
 	var probe struct {
@@ -422,7 +422,7 @@ func (s *Server) handleResolutionPolicyGet(w http.ResponseWriter, r *http.Reques
 
 // handleDefectResolutionPolicyPut sets one defect's override. The
 // ownership check runs FIRST: a foreign or unknown defect id answers
-// 404 before any body-shape opinion (the foreign-id matrix law — no
+// 404 before any body-shape opinion (the foreign-id matrix law - no
 // route behavior leaks on ids this project does not own).
 func (s *Server) handleDefectResolutionPolicyPut(w http.ResponseWriter, r *http.Request) {
 	project, id := r.PathValue("project"), r.PathValue("id")
@@ -486,7 +486,7 @@ func (s *Server) handleDefectResolutionPolicyDelete(w http.ResponseWriter, r *ht
 }
 
 // handleGlobalResolutionPolicyGet reads the global plane's stored policy
-// (404-shaped absence carries the default — the settings-surface
+// (404-shaped absence carries the default - the settings-surface
 // distinction between unset and default).
 func (s *Server) handleGlobalResolutionPolicyGet(w http.ResponseWriter, r *http.Request) {
 	p, set, err := s.tri.GlobalResolutionPolicy(r.Context())
@@ -549,7 +549,7 @@ func (s *Server) handleMutesList(w http.ResponseWriter, r *http.Request) {
 	}
 	// Triage-owned endpoint the UI joins case views on: the case view's
 	// `muted` bool (query layer) stays zero-coupling; reason/until/defect
-	// live here (documented decision — see triage doc.go).
+	// live here (documented decision - see triage doc.go).
 	writeJSONRaw(w, http.StatusOK, map[string]any{
 		"data": items, "page": map[string]any{"limit": limit, "offset": offset, "total": total}})
 }
@@ -636,7 +636,7 @@ func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError)
 
 	var ns triage.RenderNS
 	// The case itself: 404 only when the case does not exist. A case whose
-	// results were pruned/retention-swept still renders — empty fields and
+	// results were pruned/retention-swept still renders - empty fields and
 	// raw placeholders, never a 404.
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT full_name, name, COALESCE(stable_key,'') FROM test_cases WHERE id = ? AND project_id = ? AND hidden = 0`),
@@ -648,7 +648,7 @@ func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError)
 		return nil, asAPIErr(err)
 	}
 	// Latest retained result (retry-aware: is_latest=1); absent → zero
-	// fields — the render proceeds on the case alone.
+	// fields - the render proceeds on the case alone.
 	var resultID, status, message, resultTestRun string
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT r.id, r.status, r.message, r.testrun_id FROM test_results r
@@ -673,11 +673,16 @@ func (s *Server) prefillNS(r *http.Request) (*triage.RenderNS, *ingest.APIError)
 			ExternalRef string
 			Title       string
 		}{ID: testRunID, URL: s.testRunURL(testRunID)}
+		// The explicit ?testrun= is CALLER-SUPPLIED: bind it to the route's
+		// project (run-4 fix - a foreign project's run used to render its
+		// title/external_ref/properties here). A non-matching run answers
+		// exactly like a missing one: ErrNoRows leaves the minimal shape
+		// (id/url only), mirroring the case/defect lookups in this handler.
 		_ = s.db.Read.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT COALESCE(external_ref,''), COALESCE(title,'') FROM testruns WHERE id = ? AND hidden = 0`),
-			testRunID).Scan(&l.ExternalRef, &l.Title)
+			`SELECT COALESCE(external_ref,''), COALESCE(title,'') FROM testruns WHERE id = ? AND project_id = ? AND hidden = 0`),
+			testRunID, project).Scan(&l.ExternalRef, &l.Title)
 		ns.TestRun = &l
-		ns.Props = triage.TestRunProps(ctx, s.db.Read, s.db.Rebind, testRunID)
+		ns.Props = triage.TestRunPropsIn(ctx, s.db.Read, s.db.Rebind, testRunID, project)
 	}
 	if d := r.URL.Query().Get("defect"); d != "" {
 		def, _, _, _, _, derr := s.tri.GetDefect(ctx, project, d)

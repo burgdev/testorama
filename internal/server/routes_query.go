@@ -1,4 +1,4 @@
-// Query API routes (spec 04) — registered by Server.routesQuery; handlers
+// Query API routes (spec 04) - registered by Server.routesQuery; handlers
 // are thin adapters over internal/query.
 package server
 
@@ -32,7 +32,7 @@ func (s *Server) routesQuery(m *http.ServeMux) {
 	}
 	m.HandleFunc("GET /api/v1/projects", s.handleProjectsList)
 	// Explicit create (openspec add-project-create): the admin-scoped
-	// door next to the listing — projects:write in the auth route table.
+	// door next to the listing - projects:write in the auth route table.
 	m.HandleFunc("POST /api/v1/projects", s.handleProjectCreate)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns", s.handleTestRunsList)
 	m.HandleFunc("GET /api/v1/projects/{project}/testruns/{testRun}", s.handleTestRunDetail)
@@ -129,15 +129,15 @@ func writeJSONRaw(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// quoteETag wraps a bare marker in DQUOTEs — entity-tags are opaque-tags
+// quoteETag wraps a bare marker in DQUOTEs - entity-tags are opaque-tags
 // and MUST be quoted on the wire (RFC 7232 §2.3).
 func quoteETag(v string) string { return `"` + v + `"` }
 
 // writeListEnvelope is writeListMeta plus the visibility hint: when a
 // standing-filter boundary shaped this response the envelope says so
-// (visibility_active) — the UI's "filtered by your groups' visibility"
+// (visibility_active) - the UI's "filtered by your groups' visibility"
 // badge, honest totals included (they are computed post-AND).
-// pageExtra (nil = none) merges additional page keys — the case history's
+// pageExtra (nil = none) merges additional page keys - the case history's
 // "run purged" state rides it (add-storage-analytics-retention A4).
 func (s *Server) writeListEnvelope(w http.ResponseWriter, r *http.Request, project string,
 	items any, total int64, limit, offset int, after string, pageExtra map[string]any) {
@@ -188,7 +188,7 @@ func etagMatch(candidate, etag string) bool {
 // --- projects -------------------------------------------------------------------
 
 // projectCreateBody is the POST /api/v1/projects shape (openspec
-// add-project-create): the name is the human label AND the id source —
+// add-project-create): the name is the human label AND the id source -
 // the id derives through the CLI's slug grammar (lowercase letters,
 // digits, dashes), so an explicitly created project is addressable by
 // exactly the shape a `testo` run would auto-create for the same name.
@@ -207,7 +207,7 @@ const (
 // slugifyProjectID derives the project id from a name: lowercase, every
 // character outside [a-z0-9-] becomes a dash (the discovery CLI's
 // Slugify grammar), leading/trailing dashes trimmed. A name without a
-// single letter or digit slugs to "" — the caller refuses that 400.
+// single letter or digit slugs to "" - the caller refuses that 400.
 func slugifyProjectID(name string) string {
 	var b strings.Builder
 	b.Grow(len(name))
@@ -223,7 +223,7 @@ func slugifyProjectID(name string) string {
 
 // handleProjectCreate is the explicit-create lane (openspec
 // add-project-create): with auto-create off there was NO way to create a
-// project — this is the admin-scoped door (projects:write, enforced in
+// project - this is the admin-scoped door (projects:write, enforced in
 // the auth route table; the KindGlobal gate keeps project-scoped
 // wildcards out). 409 on a taken name or derived id; audited
 // (project.create); emits the same project.created outbox event the
@@ -255,7 +255,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-name",
 			Message:  "the name must contain at least one letter or digit",
-			Guidance: "project ids are lowercase letters, digits and dashes — the name derives the id"})
+			Guidance: "project ids are lowercase letters, digits and dashes - the name derives the id"})
 		return
 	}
 	// Defense in depth for the virtual-view namespace: a derived slug can
@@ -267,7 +267,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Collision: the derived id OR the exact name (either means "this
-	// project already exists" — the id is the identity, a duplicate name
+	// project already exists" - the id is the identity, a duplicate name
 	// would be two rows answering one label in every picker).
 	var existing string
 	err := s.db.Read.QueryRowContext(r.Context(), s.db.Rebind(
@@ -279,7 +279,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "project-name-taken",
 			Message:  fmt.Sprintf("a project already exists with %s %q", kind, name),
-			Guidance: "project names and ids are unique — pick another name, or upload results to the existing project"})
+			Guidance: "project names and ids are unique - pick another name, or upload results to the existing project"})
 		return
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -291,7 +291,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO projects (id, name, description, created_at) VALUES (?, ?, ?, ?)`),
 		id, name, description, createdAt); ierr != nil {
 		// A concurrent create won the row between check and insert (the
-		// projects table has no name UNIQUE index — the id PK is the race
+		// projects table has no name UNIQUE index - the id PK is the race
 		// surface): the same honest 409, never a 500.
 		if snapshotUniqueViolation(ierr) { // cross-engine helper (routes_remoteimport.go)
 			s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "project-name-taken",
@@ -303,7 +303,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	// Event parity with the auto-create path (ingest's commitBatch):
 	// project.created lands in the outbox with the CREATING principal as
-	// actor — SSE subscribers learn an explicit create exactly like a
+	// actor - SSE subscribers learn an explicit create exactly like a
 	// first-upload create.
 	e := events.New(events.ProjectCreated, id, "", map[string]any{"project": id, "actor": actorOf(r)})
 	if raw, merr := json.Marshal(e.Payload); merr == nil {
@@ -345,11 +345,11 @@ func (s *Server) handleProjectsList(w http.ResponseWriter, r *http.Request) {
 		items = filtered
 	}
 	// Virtual projects (add-virtual-projects): entries for every virtual
-	// project the principal can reach (≥1 member) — kind "virtual" with
+	// project the principal can reach (≥1 member) - kind "virtual" with
 	// the EFFECTIVE member count. Appended AFTER the display filter: the
 	// virtual entries are reach-gated per principal already, and their
 	// ids are never in the principal's project list to begin with. A
-	// store failure must not 500 the REAL projects' listing — it is
+	// store failure must not 500 the REAL projects' listing - it is
 	// logged and the virtual entries are omitted for this response.
 	vitems, verr := s.virtualProjectItems(r.Context(), r.URL.Query().Get("q"))
 	if verr != nil {
@@ -401,9 +401,9 @@ func (s *Server) handleTestRunsList(w http.ResponseWriter, r *http.Request) {
 // showHidden resolves ?show=hidden for one project (openspec
 // add-deletion-hiding): the maintainer-only view of hidden entities.
 // The gate is the same marker the saved-filter/dashboards planes use
-// (project-settings:write — the maintainer+admin bundles; global admins
+// (project-settings:write - the maintainer+admin bundles; global admins
 // and none-mode carry it by construction). A viewer passing the param
-// gets the ordinary view — ignored, never an error, the same posture as
+// gets the ordinary view - ignored, never an error, the same posture as
 // unknown query params.
 func (s *Server) showHidden(r *http.Request, project string) bool {
 	if r.URL.Query().Get("show") != "hidden" {
@@ -432,7 +432,7 @@ func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 	if etag != "" {
 		w.Header().Set("ETag", quoteETag(etag))
 		// The etag tracks ingest events; rendered links are read-side
-		// config that changes with NO new event — answering 304 here
+		// config that changes with NO new event - answering 304 here
 		// would hide fresh link edits from a conditional client until the
 		// next ingest. With links on the run, always answer 200 (the
 		// cheapest honest rule); with none, the event etag is a complete
@@ -501,7 +501,7 @@ func (s *Server) handleResultsTree(w http.ResponseWriter, r *http.Request) {
 
 // handleResultsGroupings serves the settings-derived grouped-by list
 // (add-grouping-settings): the ordered grouping tabs the report/tree
-// surfaces render — grouping_options from the project settings KV,
+// surfaces render - grouping_options from the project settings KV,
 // default Suites only. The web derives its tabs from THIS list; no
 // hard-coded tab arrays client-side.
 func (s *Server) handleResultsGroupings(w http.ResponseWriter, r *http.Request) {
@@ -569,7 +569,7 @@ func (s *Server) handleCaseHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	// The "run purged" state (add-storage-analytics-retention A4): an
 	// empty history for a case that HAD attempts answers the explicit
-	// purged state on the page envelope — never a silent zero.
+	// purged state on the page envelope - never a silent zero.
 	var pageExtra map[string]any
 	if res.State != "" {
 		pageExtra = map[string]any{"state": res.State}
@@ -721,8 +721,19 @@ func (s *Server) exportOrStreamCSV(w http.ResponseWriter, r *http.Request, filen
 			return
 		}
 		if total > int64(s.q.ExportCap()) {
+			// The detached job must outlive the request, but the CSV
+			// builder resolves the standing-filter boundary from the CONTEXT
+			// principal (server/visibility.go standingResolver): the runner's
+			// bare context.Background() drops the boundary and exports rows
+			// the requester cannot see interactively (run-3 fix). Re-attach
+			// the authenticated principal so the async WHERE is bounded
+			// exactly like the synchronous stream.
+			jobCtx := context.Background()
+			if p := auth.PrincipalFromContext(r.Context()); p != nil {
+				jobCtx = auth.WithPrincipal(jobCtx, p)
+			}
 			j, jerr := s.q.NewExportJob(filename, func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
-				return write(ctx, jw)
+				return write(jobCtx, jw)
 			})
 			if jerr != nil {
 				s.writeErr(w, jerr)

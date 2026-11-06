@@ -16,7 +16,7 @@ import (
 // confirm. See service.go for the domain overview.
 
 // activeDefectStates: states eligible for fingerprint matching. A voided
-// (invalid) defect never matches again — its failures re-enter the queue.
+// (invalid) defect never matches again - its failures re-enter the queue.
 var activeDefectStates = "('" + StateNew + "','" + StateKnown + "','" + StateFixed + "','" + StateVerified + "')"
 
 const defectCols = `id, project_id, title, state, category, COALESCE(fingerprint,''), COALESCE(message,''),
@@ -117,10 +117,10 @@ func scanDefectCounts(sc interface{ Scan(...any) error }) (*Defect, error) {
 // ListDefects returns queue/list views by project, state, category, title
 // substring, and/or case (explicit links OR attached occurrences).
 // state: "" (all), "all", "open" (new|known), "closed"
-// (fixed|verified|invalid — the registry's Closed lane), or one exact
+// (fixed|verified|invalid - the registry's Closed lane), or one exact
 // state. "closed" is server-side so the Closed lane paginates honestly:
 // a client-side all-minus-open derivation breaks past the first page
-// (capped fetch) — badge and table must read the same server truth.
+// (capped fetch) - badge and table must read the same server truth.
 func (s *Service) ListDefects(ctx context.Context, project, state, category, q, caseID string, limit, offset int) ([]Defect, int64, error) {
 	where := []string{"project_id = ?"}
 	args := []any{project}
@@ -206,7 +206,7 @@ func (s *Service) ListDefects(ctx context.Context, project, state, category, q, 
 func (s *Service) GetDefect(ctx context.Context, project, id string) (*Defect, []*DefectLinkView, []*DefectScope, []Occurrence, []*Mute, error) {
 	q := `SELECT ` + defectCols + ` FROM defects WHERE project_id = ? AND id = ?`
 	args := []any{project, id}
-	// Invisible defects are a plain 404 — the boundary never leaks
+	// Invisible defects are a plain 404 - the boundary never leaks
 	// existence (mirrors GetSuggestion).
 	if frag, vargs, aerr := s.visFragment(ctx, project, defectTie); aerr != nil {
 		return nil, nil, nil, nil, nil, aerr
@@ -357,11 +357,27 @@ func (s *Service) defectTx(ctx context.Context, tx *sql.Tx, project, id string) 
 	return d, nil
 }
 
+// defectTxVis is the WRITE-plane row load: the defect must be inside the
+// caller's standing boundary - resolved through the READ plane
+// (GetDefect carries the visFragment tie) before the tx's own queries
+// run, so an invisible defect answers the same honest 404 the read plane
+// gives (run-3 fix: the write plane - transitions, links, scopes,
+// pattern overrides - bypassed the boundary, turning writes into
+// existence oracles and mutating out-of-boundary rows). The read pool
+// carries the pre-check: visFragment reads must not join the serialized
+// write tx.
+func (s *Service) defectTxVis(ctx context.Context, tx *sql.Tx, project, id string) (*Defect, error) {
+	if _, _, _, _, _, err := s.GetDefect(ctx, project, id); err != nil {
+		return nil, err
+	}
+	return s.defectTx(ctx, tx, project, id)
+}
+
 // activeDefectByFingerprintTx finds the defect a failure signature should
 // attach to (oldest active one wins; known preferred over fixed so a
 // known defect keeps receiving while an older fixed one waits to verify).
 // Overridden defects are excluded: their computed fingerprint is
-// abandoned, not claimed — failures of that shape fall through to
+// abandoned, not claimed - failures of that shape fall through to
 // suggestions (the no-resurrection rule).
 func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint string) (*Defect, error) {
 	// compile-time constant column/state lists; values parameterized (?)
@@ -537,7 +553,7 @@ func (s *Service) CreateDefect(ctx context.Context, actor, project, title, categ
 // Transition moves a defect through the machine. Effects (spec 12):
 //   - known: policy mutes for explicitly linked cases
 //   - fixed: fixed_at set, defect-driven mutes lifted
-//   - verified: verified_at set; defect-driven mutes lifted TOO — manual
+//   - verified: verified_at set; defect-driven mutes lifted TOO - manual
 //     verify is allowed from any state (known included, skipping fixed),
 //     so the fixed-time lift cannot be assumed to have run
 //   - invalid: defect-driven mutes lifted (a voided defect suppresses nothing)
@@ -551,7 +567,7 @@ func (s *Service) Transition(ctx context.Context, actor, project, id, to, note s
 	}
 	defer func() { _ = tx.Rollback() }()
 	seq := ids.NewEventSequencer()
-	d, err := s.defectTx(ctx, tx, project, id)
+	d, err := s.defectTxVis(ctx, tx, project, id)
 	if err != nil {
 		return nil, err
 	}
@@ -577,7 +593,7 @@ func (s *Service) Transition(ctx context.Context, actor, project, id, to, note s
 //
 // The human-reopen law (add-resolution-policies): a reopen whose actor
 // is human-in-origin (anything but `system` and `plugin:*`) pins
-// verify_exempt — automation never auto-verifies this defect again
+// verify_exempt - automation never auto-verifies this defect again
 // until a human verifies or voids it. The system's own recurrence
 // reopen never pins (it is automation, not judgment).
 func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSequencer,
@@ -605,7 +621,7 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 		v := now
 		d.VerifiedAt = &v
 		d.VerifyExempt = false // a verify (human or machine) ends the exemption
-		// Manual verify is allowed from ANY state — it can skip fixed, so
+		// Manual verify is allowed from ANY state - it can skip fixed, so
 		// the fixed-time lift may never have run. Verified defects drive no
 		// mutes either way; lift here like fixed/invalid do.
 		if err := liftDefectMutesTx(ctx, tx, d.ID, "defect-verified"); err != nil {
@@ -614,13 +630,13 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 	case StateKnown:
 		if isReopen(from) && humanReopenActor(actor) {
 			// THE LAW: automation never fights the human. The pin survives
-			// the next fix — THAT verify belongs to a human, not the streak.
+			// the next fix - THAT verify belongs to a human, not the streak.
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE defects SET state = ?, verify_exempt = 1, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
 				return fmt.Errorf("transition: %w", err)
 			}
 			d.VerifyExempt = true
-			note = firstNonEmpty(note, from+" → "+to) + " — pinned exempt from auto-verify (human reopen)"
+			note = firstNonEmpty(note, from+" → "+to) + " - pinned exempt from auto-verify (human reopen)"
 		} else {
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE defects SET state = ?, updated_at = ? WHERE id = ?`, to, now, d.ID); err != nil {
@@ -634,7 +650,7 @@ func (s *Service) transitionTx(ctx context.Context, tx *sql.Tx, seq *ids.EventSe
 		}
 		if to == StateInvalid {
 			// a void ends any exemption (invalid → new starts a fresh,
-			// non-exempt lifetime — the human said the defect is a defect
+			// non-exempt lifetime - the human said the defect is a defect
 			// again, not that automation must stay hands-off)
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE defects SET verify_exempt = 0 WHERE id = ?`, d.ID); err != nil {
@@ -671,8 +687,8 @@ func isReopen(from string) bool {
 // humanReopenActor answers whether an actor is a person (or something
 // acting on one) rather than automation: `system` is the triage
 // consumer's recurrence reopen; `plugin:*` is another automation;
-// everything else — user:<id>, the bootstrap admin, a key, a tracker
-// acting for the person who moved the issue — is human-in-origin, and
+// everything else - user:<id>, the bootstrap admin, a key, a tracker
+// acting for the person who moved the issue - is human-in-origin, and
 // the law exempts humans, generously: when in doubt, do not fight.
 func humanReopenActor(actor string) bool {
 	return actor != ActorSystem && !strings.HasPrefix(actor, "plugin:")
@@ -740,7 +756,7 @@ func (s *Service) AddLink(ctx context.Context, actor, project, defectID, caseID 
 	}
 	defer func() { _ = tx.Rollback() }()
 	seq := ids.NewEventSequencer()
-	if _, err := s.defectTx(ctx, tx, project, defectID); err != nil {
+	if _, err := s.defectTxVis(ctx, tx, project, defectID); err != nil {
 		return err
 	}
 	if err := s.linkCaseTx(ctx, tx, seq, project, defectID, caseID, actor); err != nil {
@@ -763,7 +779,7 @@ func (s *Service) RemoveLink(ctx context.Context, actor, project, defectID, case
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := s.defectTx(ctx, tx, project, defectID); err != nil {
+	if _, err := s.defectTxVis(ctx, tx, project, defectID); err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx,
@@ -839,7 +855,7 @@ func (s *Service) AddScope(ctx context.Context, actor, project, defectID, typ, v
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := s.defectTx(ctx, tx, project, defectID); err != nil {
+	if _, err := s.defectTxVis(ctx, tx, project, defectID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx,
@@ -870,7 +886,7 @@ func (s *Service) RemoveScope(ctx context.Context, actor, project, defectID, sco
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := s.defectTx(ctx, tx, project, defectID); err != nil {
+	if _, err := s.defectTxVis(ctx, tx, project, defectID); err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx,

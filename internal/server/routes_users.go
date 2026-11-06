@@ -1,8 +1,8 @@
 // User-management API routes (openspec add-user-management): the login
-// plane (bcrypt + long-lived bearer sessions — public to the scope
+// plane (bcrypt + long-lived bearer sessions - public to the scope
 // middleware, self-guarded by a dedicated per-IP login limiter like the
 // /metrics scrape), the me plane (profile, password change, session
-// self-service — KindSelf, the principal IS the resource), and the admin
+// self-service - KindSelf, the principal IS the resource), and the admin
 // management surface (users, groups, membership, per-project role
 // assignment + standing filters). Scope enforcement lives in the auth
 // middleware route table; handlers are thin adapters over
@@ -83,7 +83,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	// Dedicated per-IP cap (the tracker-webhook / metrics precedent: a
 	// mount-public route guards itself). Unknown login, wrong password,
-	// disabled user, unset password — one honest 401, no oracle.
+	// disabled user, unset password - one honest 401, no oracle.
 	if ok, wait := s.loginLimiter.Allow(s.clientIP(r), auth.Now()); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 		s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
@@ -97,13 +97,46 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-json", Message: err.Error()})
 		return
 	}
+	// Per-ACCOUNT cap (run-3 fix + fix-round rework): IPv6 rotation hands
+	// each new address a fresh per-IP budget, so the brute-force bound
+	// must ALSO attach to the login being guessed. The budget counts
+	// FAILURES only (a pre-credential Allow keyed on the attacker-
+	// supplied string let anyone lock any known account out of its own
+	// success path at 10/min): a failed check consumes, a successful
+	// login RESETS, and the correct password is never refused. Keyed by
+	// the lowercased login, length-capped (the bucket map must not hold
+	// unbounded attacker strings; existing or not - no account-existence
+	// oracle: failures spend the budget either way).
+	acctKey := strings.ToLower(strings.TrimSpace(body.Login))
+	if len(acctKey) > 128 {
+		acctKey = acctKey[:128]
+	}
 	ip := s.clientIP(r)
+	failAccountBudget := func() bool {
+		ok, wait := s.accountLimiter.Allow(acctKey, auth.Now())
+		if ok {
+			return true
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+		s.writeJSON(w, http.StatusTooManyRequests, &ingest.APIError{Status: 429,
+			Code: "rate-limited", Message: "too many failed login attempts for this account",
+			Guidance: "retry after the Retry-After interval (per-account failure cap, " +
+				strconv.Itoa(loginPerMin) + "/min)"})
+		return false
+	}
 	token, user, session, err := s.sessions.Login(r.Context(), body.Login, body.Password, body.Name)
 	if err != nil {
 		s.writeErr(w, err)
 		return
 	}
 	if token == "" {
+		// The credential check FAILED (unknown login, wrong password,
+		// disabled user, unset password): consume the account budget; a
+		// spent budget answers 429 instead of the 401 (the password was
+		// wrong either way - no oracle).
+		if !failAccountBudget() {
+			return
+		}
 		s.audit.Record(r.Context(), auth.AuditEntry{
 			Actor: "login:" + clampLoginActor(body.Login), Action: "user.login.failed",
 			Target: "auth.login", SourceIP: ip,
@@ -114,6 +147,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			Guidance: "check the login and password (the account may also be disabled or have no password set)"})
 		return
 	}
+	// Success: the identity proved itself - clear the failure budget so
+	// the account is exactly as fresh as before the attack.
+	s.accountLimiter.Reset(acctKey)
 	s.audit.Record(r.Context(), auth.AuditEntry{
 		Actor: "user:" + user.ID, Action: "user.login", Target: "session:" + session.ID,
 		After: map[string]any{"login": user.Login, "session_name": session.Name}, SourceIP: ip,
@@ -412,7 +448,7 @@ func (s *Server) writePATErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, auth.ErrPATScopeExcess):
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "scope-beyond-own",
 			Message:  err.Error(),
-			Guidance: "personal tokens cannot exceed your own effective scopes — drop the scope or narrow the token's projects"})
+			Guidance: "personal tokens cannot exceed your own effective scopes - drop the scope or narrow the token's projects"})
 	case errors.Is(err, auth.ErrPATProjectForeign):
 		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "project-not-assigned", Message: err.Error()})
 	default:
@@ -489,7 +525,7 @@ func (s *Server) handleUserGet(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, err)
 		return
 	}
-	// add-spaces: the user's direct space grants ride the detail row —
+	// add-spaces: the user's direct space grants ride the detail row -
 	// the one-grant-covers-many lane (space detail shows the same grants
 	// from the space's side; effective fills land in /access).
 	spaceRoles, err := s.users.ListUserSpaceRoles(r.Context(), id)
@@ -528,11 +564,11 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	p := auth.PrincipalFromContext(r.Context())
 	// A reset password or a disabled account kills every live session of
-	// that user (the admin lane has no "keep current" — there is no
+	// that user (the admin lane has no "keep current" - there is no
 	// current session of the admin's). Disabling also kills the user's
 	// PERSONAL ACCESS TOKENS: api_keys has no FK to users, so the machine
 	// credentials would otherwise outlive the account (revocation is
-	// terminal — re-enabling does not resurrect them).
+	// terminal - re-enabling does not resurrect them).
 	if body.Password != "" || (body.Disabled != nil && *body.Disabled) {
 		if n, rerr := s.sessions.RevokeAllForUser(r.Context(), id, ""); rerr == nil && n > 0 {
 			s.audit.Record(r.Context(), auth.AuditEntry{
@@ -574,7 +610,7 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "user-not-found", Message: "no such user"})
 		return
 	}
-	// The FK cascade removes memberships, roles and sessions — PATs have
+	// The FK cascade removes memberships, roles and sessions - PATs have
 	// no FK, so they die here (a deleted user's machine credential must
 	// not keep writing).
 	s.revokeUserPATs(r, p, id, "user-deleted")
@@ -846,11 +882,11 @@ func (s *Server) writeUserErr(w http.ResponseWriter, err error, what string) {
 			Message: "that login is already in use"})
 	case errors.Is(err, auth.ErrEmailTaken):
 		// Fix round finding 1: emails are unique identity keys (the SSO
-		// account mapping) — a collision refuses, the existing account
+		// account mapping) - a collision refuses, the existing account
 		// wins, never a silent second mapping.
 		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "email-taken",
 			Message:  "that email is already in use by another account",
-			Guidance: "emails map single sign-on onto exactly one account — the existing account keeps it"})
+			Guidance: "emails map single sign-on onto exactly one account - the existing account keeps it"})
 	case errors.Is(err, auth.ErrGroupNameTaken):
 		s.writeJSON(w, 409, &ingest.APIError{Status: 409, Code: "group-name-taken",
 			Message: "that group name is already in use"})
@@ -867,7 +903,7 @@ func (s *Server) writeUserErr(w http.ResponseWriter, err error, what string) {
 // the missing row).
 func (s *Server) writeMemberErr(w http.ResponseWriter, err error) {
 	if errors.Is(err, auth.ErrNotFound) {
-		// AddMember checks the user first, then the group — the message
+		// AddMember checks the user first, then the group - the message
 		// names what the store looked up, no extra probing.
 		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "member-not-found",
 			Message: "no such user or group", Guidance: "check the user id and group id"})

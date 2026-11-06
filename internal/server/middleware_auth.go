@@ -1,7 +1,7 @@
 // Auth wiring (spec 08): builds the enforcement middleware, the key store,
 // the settings-backed admin bootstrap, and mounts the chain so auth wraps
 // INSIDE versioning (the version middleware consults the key pin before
-// the scope check runs — resolution order: header > key pin > project
+// the scope check runs - resolution order: header > key pin > project
 // default > latest, spec 10).
 package server
 
@@ -30,7 +30,7 @@ type Options struct {
 	Triage *triage.Settings
 	// TriageCtx runs the triage outbox-consumer loop on this context
 	// (nil = context.Background(); tests cancel it to stop the loop
-	// deterministically — the HTTP server has no lifecycle API).
+	// deterministically - the HTTP server has no lifecycle API).
 	TriageCtx context.Context
 	// TrackerCtx runs the tracker plane loops (outbox tailer + job
 	// worker) on this context (nil = Background; same rationale).
@@ -42,7 +42,7 @@ type Options struct {
 	// context.Background(); same test-lifecycle rationale as TriageCtx).
 	JobsCtx context.Context
 	// IPRatePerMin overrides the pre-auth per-IP rate cap for the auth
-	// middleware (0 = default 120/min; negative = off — tests with busy
+	// middleware (0 = default 120/min; negative = off - tests with busy
 	// poll loops).
 	IPRatePerMin int
 }
@@ -69,7 +69,7 @@ func (s *Server) initAuth() {
 	digest, err := auth.BootstrapAdmin(context.Background(), s.cfg.AdminToken, s.settings,
 		func(token string) {
 			// Printed exactly once, at first boot (spec 08).
-			fmt.Fprintf(os.Stderr, "testorama: bootstrap admin token (shown ONCE — store it now): %s\n", token)
+			fmt.Fprintf(os.Stderr, "testorama: bootstrap admin token (shown ONCE - store it now): %s\n", token)
 			s.audit.Record(context.Background(), auth.AuditEntry{
 				Actor: "system", Action: auth.AuditAdminBootstrap, Target: "auth.admin_token",
 			})
@@ -93,14 +93,14 @@ func (s *Server) initAuth() {
 	s.sessions = auth.NewSessionStore(s.db, pepper, s.users, 0)
 	// OIDC single sign-on (add-mcp-oidc): ON only when the operator
 	// configured an issuer+client (validated loudly at boot; OFF is the
-	// default) — the login door grows the SSO option and the /mcp mount
+	// default) - the login door grows the SSO option and the /mcp mount
 	// grows the session-cookie lane. Boot-time knobs: restart applies.
 	if s.cfg.OIDCConfigured() {
 		s.oidc = auth.NewOIDCProvider(auth.OIDCConfig{
 			IssuerURL: s.cfg.OIDCIssuerURL,
 			ClientID:  s.cfg.OIDCClientID,
 			Scopes:    s.cfg.OIDCScopes,
-			// Fix round finding 2: the verified-email default is strict —
+			// Fix round finding 2: the verified-email default is strict -
 			// the opt-in only relaxes a MISSING claim, never an explicit
 			// false, and the boot line records that it is on.
 			AllowMissingEmailVerified: s.cfg.OIDCAllowMissingEmailVerified,
@@ -127,13 +127,13 @@ func (s *Server) initAuth() {
 
 // initUserManagement builds the user-management stores (add-user-
 // management). The USER store exists in every mode (the admin surface
-// works even in none mode); the SESSION store — the login lane — only
+// works even in none mode); the SESSION store - the login lane - only
 // outside none mode (a minted token would be inert there: the none-mode
 // middleware short-circuits to the anonymous admin principal before any
 // token work, so refusing login is the honest behavior).
 func (s *Server) initUserManagement() {
 	s.users = auth.NewUserStore(s.db)
-	// Standing predicates validate as RSQL at write time — a malformed
+	// Standing predicates validate as RSQL at write time - a malformed
 	// boundary must fail HERE, never as a 500 on every read once the
 	// visibility slice enforces it.
 	s.users.ValidateFilter = func(f string) error {
@@ -143,6 +143,12 @@ func (s *Server) initUserManagement() {
 		return nil
 	}
 	s.loginLimiter = auth.NewIPRateLimiter(loginPerMin)
+	// Per-ACCOUNT cap (run-3 fix): the per-IP limiter alone lets IPv6
+	// address rotation mint a fresh 10/min guessing budget per address;
+	// the account-side bucket keeps the brute-force bound attached to the
+	// LOGIN being guessed (the same object semantics - keyed by the
+	// lowercased login string, bounded by the limiter's cardinality cap).
+	s.accountLimiter = auth.NewIPRateLimiter(loginPerMin)
 }
 
 // clientIP resolves the request's client IP: the peer address, or the
@@ -160,7 +166,7 @@ func (s *Server) settingsAuditHook(actor, action, target, ip string, before, aft
 }
 
 // resolveUploadProject maps a batch id to its project for the middleware's
-// project isolation on GET /api/v1/uploads/{id} (hand SQL — core data-plane
+// project isolation on GET /api/v1/uploads/{id} (hand SQL - core data-plane
 // table, not part of the sqlc keys/settings pilot).
 func (s *Server) resolveUploadProject(ctx context.Context, id string) (string, bool) {
 	var project string

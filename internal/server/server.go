@@ -61,75 +61,76 @@ type Server struct {
 	versions   *apiversion.Registry // dated-version registry (spec 10)
 	apiDefault string               // project-default version ("" = latest)
 
-	// Auth & config-ops (specs 08/09) — wired in middleware_auth.go.
-	authmw       *auth.Middleware    // the ONLY scope-check point
-	keys         *auth.KeyStore      // nil in none mode
-	users        *auth.UserStore     // user/group/role store (add-user-management)
-	sessions     *auth.SessionStore  // nil in none mode (login plane)
-	loginLimiter *auth.IPRateLimiter // per-IP login cap (mount-public route)
-	settings     *config.Settings    // runtime settings (secret write-only)
-	audit        *auth.AuditWriter   // append-only audit log
-	cfgMgr       *config.Manager     // config precedence + hot reload (optional)
-	trust        *auth.ProxyTrust    // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
+	// Auth & config-ops (specs 08/09) - wired in middleware_auth.go.
+	authmw         *auth.Middleware    // the ONLY scope-check point
+	keys           *auth.KeyStore      // nil in none mode
+	users          *auth.UserStore     // user/group/role store (add-user-management)
+	sessions       *auth.SessionStore  // nil in none mode (login plane)
+	loginLimiter   *auth.IPRateLimiter // per-IP login cap (mount-public route)
+	accountLimiter *auth.IPRateLimiter // per-ACCOUNT login cap: IP rotation cannot reset the brute-force budget
+	settings       *config.Settings    // runtime settings (secret write-only)
+	audit          *auth.AuditWriter   // append-only audit log
+	cfgMgr         *config.Manager     // config precedence + hot reload (optional)
+	trust          *auth.ProxyTrust    // trusted-proxy client-IP resolution (add-tls; nil = XFF never honored)
 
-	// Template vars + run links (add-link-templates) — vars bind the
+	// Template vars + run links (add-link-templates) - vars bind the
 	// settings DB (editable) with deployment locks winning; run links
 	// layer links.yaml (locked) over API-managed link_templates rows.
 	vars       *config.Vars
 	runLinksFn func() []map[string]any
 
-	// Triage/defects (spec 12, add-triage-defect) — wired below.
+	// Triage/defects (spec 12, add-triage-defect) - wired below.
 	tri        *triage.Service  // queue/defects/mutes domain
 	triConsume *triage.Consumer // outbox tailer: match-on-ingest
 	linksFn    func() []triage.LinkTemplate
 
-	// Tracker integrations (add-tracker-integrations) — wired in
+	// Tracker integrations (add-tracker-integrations) - wired in
 	// routes_tracker.go: layered defs (trackers.yaml locked + API rows),
 	// the async job plane, webhooks. Secrets never cross the API.
 	trkStore *tracker.Store
 	trk      *tracker.Plane
 
-	// Observability (spec 11, add-observability) — wired in routes_obs.go.
+	// Observability (spec 11, add-observability) - wired in routes_obs.go.
 	metrics       *obs.Metrics        // nil only in bare-constructor tests
 	scrapeDigest  []byte              // sha256 of TESTORAMA_METRICS_TOKEN (nil = unset)
 	scrapeLimiter *auth.IPRateLimiter // pre-auth per-IP cap for /metrics (outside the auth middleware)
 
-	// Report viewer (spec 06, add-reports) — wired in routes_reports.go.
+	// Report viewer (spec 06, add-reports) - wired in routes_reports.go.
 	reports *reports.Synthesizer
 
-	// Jobs registry (spec 09, add-storage-ops) — started in startJobs when
+	// Jobs registry (spec 09, add-storage-ops) - started in startJobs when
 	// the role set includes worker; nil on api-only processes.
 	jobs *ops.Registry
 
-	// tus resumable-upload plane (add-tus-uploads) — wired in tus.go;
+	// tus resumable-upload plane (add-tus-uploads) - wired in tus.go;
 	// nil when staging construction failed (patterns answer 503).
 	tus *tusPlane
 
-	// State snapshots (add-state-snapshots) — wired in routes_snapshot.go;
+	// State snapshots (add-state-snapshots) - wired in routes_snapshot.go;
 	// the debounced job rides the ops registry (EnsureJob lane).
 	snap *snapshotPlane
 
-	// Remote imports (add-remote-import) — wired in routes_remoteimport.go:
+	// Remote imports (add-remote-import) - wired in routes_remoteimport.go:
 	// job state + the per-import jobs-registry lane.
 	imports *importsPlane
 
-	// Plugin plane (add-plugin-system slice 2b) — constructed and mounted
+	// Plugin plane (add-plugin-system slice 2b) - constructed and mounted
 	// in initPlugins (routes_plugin.go); nil only in hand-built tests that
 	// bypass NewWithOptions. [FLAGGED shared-wiring mount: 1 field + 1 call]
 	plugins *pluginPlane
 
-	// Notification plane (add-notifications) — constructed and mounted in
+	// Notification plane (add-notifications) - constructed and mounted in
 	// routesNotify (routes_notify.go); the router rides the jobs registry
 	// (registerNotifyJob). [FLAGGED shared-wiring mount: 1 field + 2 calls]
 	notify *notifyPlane
 
-	// Schedule plane (add-scheduling) — constructed and mounted in
+	// Schedule plane (add-scheduling) - constructed and mounted in
 	// routesSchedules (routes_schedules.go); the tick rides the jobs
 	// registry (registerScheduleJob). [FLAGGED shared-wiring mount:
 	// 1 field + 2 calls]
 	schedules *schedulePlane
 
-	// Hosted MCP endpoint (add-mcp-remote) — constructed and mounted in
+	// Hosted MCP endpoint (add-mcp-remote) - constructed and mounted in
 	// routesMCP (routes_mcp.go): the streamable-http transport over the
 	// shared tool assembly, gated by the auth-middleware probe at the
 	// mount. [FLAGGED shared-wiring mount: 1 field + 1 call]
@@ -139,11 +140,11 @@ type Server struct {
 	// generic proxy/injection plane built in initAnalytics
 	// (routes_analytics.go); provider adapters live in the compiled-in
 	// plugin (internal/plugins/analytics). The zero plane (provider
-	// "none", empty DSN) is fully inert — zero outbound requests.
+	// "none", empty DSN) is fully inert - zero outbound requests.
 	// [FLAGGED shared-wiring mount: 1 field + 1 init + Handler wrap]
 	analytics *analyticsPlane
 
-	// OIDC single sign-on (add-mcp-oidc) — the RP built in initAuth
+	// OIDC single sign-on (add-mcp-oidc) - the RP built in initAuth
 	// when the operator configured an issuer (nil = OFF); the handlers
 	// live in routes_oidc.go, the /mcp cookie lane reads its session
 	// cookie. [FLAGGED shared-wiring mount: 1 field + 1 call + init]
@@ -184,7 +185,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		metrics: metrics}
 	// Lifecycle base (add-review-hygiene task 1): planes started without
 	// an explicit Options context derive from this cancelable context so
-	// Close() stops them — the server owns its loops' lifetime, not the
+	// Close() stops them - the server owns its loops' lifetime, not the
 	// test harness's cleanup ordering.
 	s.baseCtx, s.stop = context.WithCancel(context.Background())
 	if cfg.MetricsToken != "" {
@@ -207,7 +208,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.trust = trust
 	// /metrics lives outside the auth middleware (Prometheus convention,
 	// non-/api/v1 path), so the middleware's pre-auth per-IP limiter cannot
-	// cover it — the scrape handler runs its own bucket (routes_obs.go).
+	// cover it - the scrape handler runs its own bucket (routes_obs.go).
 	s.scrapeLimiter = auth.NewIPRateLimiter(scrapePerMin)
 	s.audit = auth.NewAuditWriter(dbqueries.NewRebind(d.Write, d.Rebind))
 	s.audit.AttachMetrics(metrics) // spec 11: testorama_audit_actions_total
@@ -244,7 +245,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.cfgMgr = opts.Manager
 	if opts.Manager != nil {
 		// Rejected-reload ops alarm (spec 09): the event_outbox entry makes
-		// the rejection visible on the SSE stream / webhook replay — the
+		// the rejection visible on the SSE stream / webhook replay - the
 		// audit row alone is invisible to dashboards. Registered on the
 		// MANAGER so one emission point covers watcher-triggered and
 		// API-triggered reloads alike (no double events).
@@ -254,7 +255,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 				// object follows the fresh snapshot, so limiter buckets
 				// and audit rows key on the new list without a restart.
 				// Replace revalidates and keeps the OLD list (loud line)
-				// on a bad one — the same fail-closed posture as boot.
+				// on a bad one - the same fail-closed posture as boot.
 				if rerr := s.trust.Replace(fresh.Eff.TrustedProxies); rerr != nil {
 					s.log.Error("config: trusted_proxies rejected on reload; keeping last-good list",
 						"err", rerr.Error())
@@ -270,7 +271,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	s.initAuth()
 	// Template vars + run link templates (add-link-templates): a broken
 	// TESTORAMA_VARS_FILE disables the locked layer loudly (payload
-	// carries the error) — the editable surface keeps serving.
+	// carries the error) - the editable surface keeps serving.
 	s.vars = config.NewVars(d, os.Getenv, s.settingsAuditHook)
 	s.runLinksFn = s.buildRunLinksFn(opts)
 	s.initTriage(opts)
@@ -290,7 +291,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	// stores (unconditionally, before the none-mode branch) and bound the
 	// SAME UserStore instance into the SessionStore. The second
 	// initUserManagement() call that used to live here REPLACED s.users
-	// with a fresh instance — admin role writes then invalidated a store
+	// with a fresh instance - admin role writes then invalidated a store
 	// the session middleware never read, so login principals stayed stale
 	// for the cache TTL (a post-login role change had no effect for up to
 	// 15s). One store per process, sessions included.
@@ -305,7 +306,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		}
 		s.jobs = s.startJobs(jobsCtx)
 		// Staged-upload expiration rides the same registry (hourly sweep,
-		// default 24h TTL — tus.go). EnsureJob is the post-Start lane: the
+		// default 24h TTL - tus.go). EnsureJob is the post-Start lane: the
 		// ops package's static table belongs to a parallel slice.
 		s.registerTusJanitor(jobsCtx)
 		// Debounced state-snapshot writer (add-state-snapshots): same
@@ -314,7 +315,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 		// Notification router + daily digest flush (add-notifications): same
 		// EnsureJob lane; the lease keeps the outbox tail single-writer.
 		s.registerNotifyJob(jobsCtx) // add-notifications [FLAGGED shared-wiring: jobs lane]
-		// Scheduler tick (add-scheduling): same EnsureJob lane — the DB
+		// Scheduler tick (add-scheduling): same EnsureJob lane - the DB
 		// lease keeps firing single-writer across worker processes.
 		s.registerScheduleJob(jobsCtx) // add-scheduling [FLAGGED shared-wiring: jobs lane]
 		// Remote imports (add-remote-import): the plane's registry parent
@@ -396,7 +397,7 @@ func (s *Server) linkTemplates() []triage.LinkTemplate {
 // initTracker wires the tracker plane (add-tracker-integrations): the
 // store resolves trackers.yaml (locked layer, secrets live there or in
 // TESTORAMA_TRACKER_*; never in the DB), the plane runs the outbox tailer
-// + job worker on the caller's context — mirroring the triage consumer
+// + job worker on the caller's context - mirroring the triage consumer
 // (every process tails; effects are idempotent/deduped).
 func (s *Server) initTracker(opts Options) {
 	s.trkStore = tracker.NewStore(s.db, s.buildTrackersFileFn(opts), os.Getenv)
@@ -453,14 +454,14 @@ func (s *Server) buildTrackersFileFn(opts Options) func() []map[string]any {
 // checked); /files is protected by the same auth layer, unversioned.
 func (s *Server) Handler() http.Handler {
 	// Sentry-compatible panic capture (errors.dsn set, core plane in
-	// internal/obs — initialized in cmd main before the server boots):
+	// internal/obs - initialized in cmd main before the server boots):
 	// mounted OUTERMOST so middleware panics are covered too; a nil
 	// plane keeps the handler untouched (zero-telemetry: no SDK, no
 	// wrapper).
 	return s.errorsMiddleware(s.versioned(s.authed(s.mux)))
 }
 
-// Close stops the server's background planes — the loops NewWithOptions
+// Close stops the server's background planes - the loops NewWithOptions
 // started on the server's DEFAULT context (live tailer, triage consumer,
 // tracker plane, jobs registry). Loops started on an explicit
 // Options.*Ctx keep their caller-owned lifetime; the DB, storage and
@@ -706,7 +707,7 @@ func (s *Server) decodeZip(w http.ResponseWriter, r *http.Request) ([]ingest.Fil
 		}
 		name := sanitizeUploadName(f.Name)
 		// Zip guards (spec 02): no ../, no absolute paths (sanitize), zip-bomb
-		// guard — total uncompressed ≤ factor × body cap.
+		// guard - total uncompressed ≤ factor × body cap.
 		if int64(f.UncompressedSize64) > s.cfg.Limits.MaxFileBytes {
 			s.writeJSON(w, 413, &ingest.APIError{
 				Status: 413, Code: "file-too-large",
@@ -751,7 +752,7 @@ func (s *Server) decodeJSONResults(w http.ResponseWriter, r *http.Request) ([]in
 		return nil, false
 	}
 	// One result object or an array of them: name each file from its uuid.
-	// The names carry the -result.json suffix the parser dispatch keys on —
+	// The names carry the -result.json suffix the parser dispatch keys on -
 	// the per-result lane is defined by result JSON bodies (spec 02).
 	var one map[string]any
 	if json.Unmarshal(body, &one) == nil && one != nil {

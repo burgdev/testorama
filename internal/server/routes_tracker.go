@@ -1,6 +1,6 @@
 // Tracker API (openspec add-tracker-integrations). Three planes:
 //
-//	config (admin):   GET/PUT/DELETE /api/v1/config/trackers — the layered
+//	config (admin):   GET/PUT/DELETE /api/v1/config/trackers - the layered
 //	                  definition surface (trackers.yaml locked layer wins,
 //	                  409 on PUT/DELETE of locked names, secrets refused);
 //	                  POST …/preview renders candidate templates.
@@ -8,7 +8,7 @@
 //	                  /projects/{p}/defects/{id}/issues (link-back +
 //	                  manual create → async queue, 202), GET
 //	                  /projects/{p}/trackers/{name}/jobs (visible status).
-//	webhook (public): POST /trackers/{name}/webhook — no API key (the
+//	webhook (public): POST /trackers/{name}/webhook - no API key (the
 //	                  tracker cannot carry one); the HMAC signature IS the
 //	                  auth, replay-deduped.
 //
@@ -18,7 +18,9 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -72,7 +74,7 @@ func (s *Server) handleTrackersList(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleTrackersReplace swaps the API-managed layer (full replace,
-// all-or-nothing — mirrors config/links). Locked names refuse (409),
+// all-or-nothing - mirrors config/links). Locked names refuse (409),
 // secret fields refuse (400): the deployment owns tokens.
 func (s *Server) handleTrackersReplace(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -161,7 +163,7 @@ func (s *Server) handleTrackerDelete(w http.ResponseWriter, r *http.Request) {
 
 // handleTrackerPreview renders a definition's title/body against one defect
 // (its latest occurrence's test run fills {testrun.*}); unresolved
-// placeholders are reported, not failed — mirrors config/links preview.
+// placeholders are reported, not failed - mirrors config/links preview.
 func (s *Server) handleTrackerPreview(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name     string         `json:"name"`
@@ -200,7 +202,31 @@ func (s *Server) handleTrackerPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err := s.trkStore.LoadDefect(r.Context(), body.DefectID)
 	if err != nil {
+		// Absent and foreign answer the SAME no-leak 404 (an
+		// existence oracle would defeat the project check below; the
+		// raw ErrNoRows previously leaked as a 500).
+		if errors.Is(err, sql.ErrNoRows) {
+			s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "defect-not-found",
+				Message: "no such defect: " + body.DefectID})
+			return
+		}
 		s.writeErr(w, asAPIErr(err))
+		return
+	}
+	// Project-data isolation (run-4 LOW fix + fix-round: KindKey
+	// principals have nil ProjectScopes, so GrantsIn alone falls back to
+	// the flat set with NO project check - a key restricted to one
+	// project holding BOTH defects:read and config:read could still
+	// preview a foreign project's defect): the principal must be allowed
+	// the DEFECT's project AND hold defects:read there. Admins and
+	// admin-issued global keys pass via their scopes/project reach; the
+	// refusal is the same no-leak 404 as the project plane's defect
+	// detail (existence is not leakable data).
+	p := auth.PrincipalFromContext(r.Context())
+	if p == nil || !p.AllowedProject(d.ProjectID) ||
+		!p.GrantsIn(d.ProjectID, auth.Scope{Resource: "defects", Action: "read"}) {
+		s.writeJSON(w, 404, &ingest.APIError{Status: 404, Code: "defect-not-found",
+			Message: "no such defect: " + body.DefectID})
 		return
 	}
 	run, err := s.trkStore.LatestTestRun(r.Context(), d.ID, s.cfg.BaseURL)
@@ -253,7 +279,7 @@ func (s *Server) handleDefectIssues(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleDefectIssueCreate enqueues issue creation for one defect (202: the
-// queue owns the call — a tracker outage is job status, never a failed
+// queue owns the call - a tracker outage is job status, never a failed
 // triage action). The tailer also reaches this lane automatically on the
 // create-on transition; the manual call is the triager's override.
 func (s *Server) handleDefectIssueCreate(w http.ResponseWriter, r *http.Request) {
@@ -318,7 +344,7 @@ func (s *Server) handleTrackerJobs(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleTrackerWebhook(w http.ResponseWriter, r *http.Request) {
 	// Flood guard BEFORE the body read: this mount is public (the HMAC is
-	// the auth) and does real work per hit — a flooder must not get a
+	// the auth) and does real work per hit - a flooder must not get a
 	// 2 MiB read + parse + HMAC for free. Per-IP token bucket on the
 	// plane (default 60/min); 429 carries Retry-After so the tracker's
 	// own backoff lands inside the refill window.

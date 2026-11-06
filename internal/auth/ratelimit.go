@@ -16,18 +16,18 @@ const (
 
 // DefaultIPPerMin is the pre-auth per-IP cap (amplification guard).
 // 600/min (10/sec): high enough that a modern SPA's burst pattern
-// (5-6 concurrent API calls per view interaction — run + results +
+// (5-6 concurrent API calls per view interaction - run + results +
 // tree + detail + defects) NEVER trips it during normal browsing,
 // low enough to still stop amplification attacks. The OLD 120/min
 // (2/sec) throttled legitimate SPA usage on LANs where a single
-// user's IP makes every request — a UX bug, not a security feature
+// user's IP makes every request - a UX bug, not a security feature
 // (user report: "I often see per-IP rate limit exceeded but I use it
 // normally").
 const DefaultIPPerMin = 600
 
 // RateLimiter is the per-key token-bucket pair. Buckets are keyed by key id
 // (not token) so rotation/revocation changes identity; the map is sized by
-// the key table (admin-managed, small) — no eviction needed.
+// the key table (admin-managed, small) - no eviction needed.
 type RateLimiter struct {
 	mu           sync.Mutex
 	buckets      map[string]*rlEntry
@@ -105,19 +105,44 @@ func (b *bucket) refill(perMin float64, now time.Time) {
 // IPRateLimiter is the PRE-AUTH per-IP token bucket: unauthenticated
 // junk (invalid tokens, missing tokens) must not cost DB reads, so every
 // request consumes from its client-IP bucket before any token work
-// starts. Keyed by RemoteAddr host (no X-Forwarded-For — spoofable). Idle
-// buckets are swept opportunistically so the map tracks live client IPs,
-// not every address that ever connected.
+// starts. Keyed by RemoteAddr host (no X-Forwarded-For - spoofable). Idle
+// buckets are swept at most once per minute so the map tracks live client
+// IPs; a HARD cardinality cap (run-3 fix) bounds retained state and
+// per-request cost independent of client-address diversity - a flood of
+// fresh addresses (IPv6 /64 rotation) shares one overflow bucket instead
+// of pinning the map above the sweep threshold and serializing every
+// request behind O(n) scans under the global mutex.
 type IPRateLimiter struct {
-	mu      sync.Mutex
-	buckets map[string]*bucket
-	perMin  int
+	mu        sync.Mutex
+	buckets   map[string]*bucket
+	perMin    int
+	lastSweep time.Time
 }
+
+// ipMaxKeys caps retained buckets per limiter instance (64K - a
+// deployment's live client population, orders above the old >1024 sweep
+// threshold yet bounded against address-diversity floods).
+const ipMaxKeys = 1 << 16
+
+// ipOverflowKey is the shared fallback bucket for fresh keys once the map
+// is at the cap (never collides with a real address).
+const ipOverflowKey = "<overflow>"
 
 // NewIPRateLimiter builds the limiter; perMin <= 0 disables it (Allow
 // always passes).
 func NewIPRateLimiter(perMin int) *IPRateLimiter {
 	return &IPRateLimiter{buckets: map[string]*bucket{}, perMin: perMin}
+}
+
+// Reset drops one key's bucket. The login account limiter uses it on a
+// SUCCESSFUL login: the budget counts failures, never activity, so a
+// proven identity clears its own failure budget (a budget-drained
+// legitimate user recovers the moment their credentials check out - no
+// attacker-induced lockout of the success path).
+func (l *IPRateLimiter) Reset(key string) {
+	l.mu.Lock()
+	delete(l.buckets, key)
+	l.mu.Unlock()
 }
 
 // Allow consumes one token for ip and reports the wait until a token
@@ -128,8 +153,10 @@ func (l *IPRateLimiter) Allow(ip string, now time.Time) (ok bool, retryAfter tim
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	// Opportunistic sweep: drop buckets idle > 10 min.
-	if len(l.buckets) > 1024 {
+	// Amortized sweep (run-3 fix): at most ONE idle pass per minute - a
+	// pinned map never forces a full O(n) scan on every request.
+	if now.Sub(l.lastSweep) > time.Minute {
+		l.lastSweep = now
 		for k, b := range l.buckets {
 			if now.Sub(b.last) > 10*time.Minute {
 				delete(l.buckets, k)
@@ -138,8 +165,19 @@ func (l *IPRateLimiter) Allow(ip string, now time.Time) (ok bool, retryAfter tim
 	}
 	b, okEntry := l.buckets[ip]
 	if !okEntry {
-		b = &bucket{}
-		l.buckets[ip] = b
+		if len(l.buckets) >= ipMaxKeys {
+			// Cap reached: unseen keys share the overflow bucket - the
+			// flood collectively draws one bucket's budget instead of
+			// growing the map without bound.
+			b = l.buckets[ipOverflowKey]
+			if b == nil {
+				b = &bucket{}
+				l.buckets[ipOverflowKey] = b
+			}
+		} else {
+			b = &bucket{}
+			l.buckets[ip] = b
+		}
 	}
 	b.refill(float64(l.perMin), now)
 	if b.tokens >= 1 {

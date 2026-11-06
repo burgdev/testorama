@@ -1,18 +1,18 @@
 package notify
 
-// router.go — the routing engine (openspec: add-notifications, slice 2).
+// router.go - the routing engine (openspec: add-notifications, slice 2).
 // It tails the canonical event_outbox behind its own cursor (the tracker
 // consumer pattern), matches events against subscriptions, batches per
 // the digest mode, honours quiet hours + mute, and pushes each routed
 // notification to a CHANNEL PLUGIN through the Deliverer (the server's
-// bridge to the plugin event dispatcher — core carries zero channel
+// bridge to the plugin event dispatcher - core carries zero channel
 // logic).
 //
-// Delivery semantics — at-least-once with a hold-on-transport-error
+// Delivery semantics - at-least-once with a hold-on-transport-error
 // cursor (the slice-1 event dispatcher's contract): a transport failure
 // holds the cursor SHORT of the event, and the next pass re-delivers.
 // Fan-out means a partial failure can re-deliver to a subscription whose
-// channel DID succeed on the previous pass — duplicates are possible and
+// channel DID succeed on the previous pass - duplicates are possible and
 // every send is audited, which is the honest trade for never silently
 // dropping. A channel's terminal refusal (Ack.Accepted=false) and an
 // admission drop (ErrDropped) advance the cursor: neither will succeed on
@@ -21,11 +21,11 @@ package notify
 // Digest flushing is self-healing rather than trigger-shaped: per-run
 // batches flush on any pass whose run is already finished (the finished
 // event and the lifecycle update commit in one transaction, so the pass
-// that sees testrun.finished also flushes it) — run-less rows (the
+// that sees testrun.finished also flushes it) - run-less rows (the
 // defect set, which is project-scoped) flush on the next pass, since
 // there is no run to wait for; held batches flush once quiet hours end;
 // daily batches flush from the jobs-registry lane (hourly cadence,
-// quiet-aware — a quiet window never skips a day, the batch simply
+// quiet-aware - a quiet window never skips a day, the batch simply
 // waits for the next attempt outside it) as ONE mail per subscription
 // per day: only buckets holding a row older than the current local day
 // are due, so a day's events always fold into that day's single digest.
@@ -40,7 +40,7 @@ import (
 )
 
 // ErrDropped marks an admission drop (the dispatcher's bounded queues
-// were full): terminal per job — audit as dropped, advance the cursor.
+// were full): terminal per job - audit as dropped, advance the cursor.
 var ErrDropped = errors.New("notify: delivery dropped")
 
 const (
@@ -61,21 +61,24 @@ type Router struct {
 	log       *slog.Logger
 	poll      time.Duration
 	// Visible gates one delivery by audience (add-user-management slice
-	// 3): before any send, the subscription's audience must see the
-	// event's run. nil = no gating (embedders/tests). Invisible events
-	// skip with an audit row (notify.skipped, reason visibility) — a
-	// terminal outcome, the cursor advances.
+	// 3): before any send, the subscription's audience must see the event.
+	// nil = no gating (embedders/tests). Invisible events skip with an
+	// audit row (notify.skipped, reason visibility) - a terminal outcome,
+	// the cursor advances.
 	Visible VisibilityFunc
 	// now resolves the wall clock for quiet-hours evaluation (local
-	// time — per-user timezones are out of scope for v1; the server's
+	// time - per-user timezones are out of scope for v1; the server's
 	// zone is the deployment's zone). Tests pin it.
 	now func() time.Time
 }
 
-// VisibilityFunc reports whether one audience may see one event's run
-// data (project "" = a run-less event — always visible; the boundary
-// governs run data, the SSE gate's rule). Errors fail closed: the
-// delivery skips rather than sending unfiltered.
+// VisibilityFunc reports whether one audience may see one event's
+// data. testRun is "" for run-less project events (defect.*, case.
+// comment.*, schedule.failed): the check is then the audience's PROJECT
+// access - no event class skips the boundary (run-4 fix; the old
+// run-less bypass let a foreign project's defect stream reach any
+// subscriber). Errors fail closed: the delivery skips rather than
+// sending unfiltered.
 type VisibilityFunc func(ctx context.Context, audience, project, testRun string) (bool, error)
 
 // RouterOptions tunes the router; zero fields take defaults.
@@ -125,7 +128,7 @@ func (r *Router) Run(ctx context.Context) {
 // Pass is one routing pass: tail new events, route them (immediate
 // deliveries fire here; per-run/daily events buffer), then flush what is
 // due (finished per-run batches, quiet-hours holds that ended). Returns
-// an error when a transport failure held the cursor — the caller retries
+// an error when a transport failure held the cursor - the caller retries
 // the pass; buffered rows are never lost by a held cursor.
 func (r *Router) Pass(ctx context.Context) error {
 	cursor, err := r.store.Cursor(ctx)
@@ -167,7 +170,7 @@ func (r *Router) Pass(ctx context.Context) error {
 // routeEvent matches one event against the subscriptions and produces
 // its routing outcomes. Returns true when a transport error held the
 // event (the caller stops the pass at it; the failing SUBSCRIPTION does
-// not block the event's other subscriptions — they deliver now and see
+// not block the event's other subscriptions - they deliver now and see
 // the documented duplicate on the retry pass).
 func (r *Router) routeEvent(ctx context.Context, e Event) bool {
 	subs, err := r.store.Matching(ctx, e.Type, e.ProjectID)
@@ -194,7 +197,7 @@ func (r *Router) routeEvent(ctx context.Context, e Event) bool {
 			continue
 		}
 		// Visibility boundary (slice 3): an invisible event never even
-		// buffers — digest rows for it are never written.
+		// buffers - digest rows for it are never written.
 		if !r.allow(ctx, sub, e) {
 			continue
 		}
@@ -224,12 +227,15 @@ func (r *Router) routeEvent(ctx context.Context, e Event) bool {
 }
 
 // allow applies the visibility gate to one (subscription, event) pair:
-// run-less events pass (the boundary governs run data); an invisible
-// run skips with an audit row; a resolution failure fails CLOSED —
-// skip-and-audit, never deliver unfiltered. Both outcomes are terminal
-// (the router must not hold the outbox cursor behind them).
+// EVERY event passes it - run-scoped (the audience must see the run)
+// and run-less alike (the audience must see the project; run-4 HIGH
+// fix: the old run-less bypass streamed foreign defect/comment events
+// to any subscriber). An invisible event skips with an audit row; a
+// resolution failure fails CLOSED - skip-and-audit, never deliver
+// unfiltered. Both outcomes are terminal (the router must not hold the
+// outbox cursor behind them).
 func (r *Router) allow(ctx context.Context, sub Subscription, e Event) bool {
-	if r.Visible == nil || e.TestRunID == "" {
+	if r.Visible == nil {
 		return true
 	}
 	ok, verr := r.Visible(ctx, sub.Audience, e.ProjectID, e.TestRunID)
@@ -254,11 +260,11 @@ func (r *Router) allow(ctx context.Context, sub Subscription, e Event) bool {
 // deliver pushes one delivery to the channel and audits the outcome.
 // Returns true when a transport error says retry (cursor hold / row kept).
 func (r *Router) deliver(ctx context.Context, sub Subscription, e Event, batchCount int, reason string) bool {
-	// The flush lanes land here too — a run that went invisible between
+	// The flush lanes land here too - a run that went invisible between
 	// buffering and flushing is skipped at the send boundary (belt and
 	// braces over the route-time gate; the batch's representative event
 	// carries the run). A skipped batch deletes its rows on return false
-	// — the same terminal-skip semantics as a muted flush.
+	// - the same terminal-skip semantics as a muted flush.
 	if !r.allow(ctx, sub, e) {
 		return false
 	}
@@ -296,7 +302,7 @@ func (r *Router) deliver(ctx context.Context, sub Subscription, e Event, batchCo
 // testrun is finished (run-scoped events fold until the run closes; the
 // finished run's own testrun.finished event is in the batch, having
 // committed atomically with the lifecycle update), or the rows carry no
-// resolvable run (the defect set — project-scoped, never run-scoped —
+// resolvable run (the defect set - project-scoped, never run-scoped -
 // or a run since deleted): those flush on the next pass, since there is
 // no run whose finish could ever release them. Quiet hours keep the
 // batch buffered.
@@ -313,7 +319,7 @@ func (r *Router) FlushHeld(ctx context.Context) error {
 // FlushDaily delivers the daily digest: ONE notification per
 // subscription per day, grouping that day's rows across runs. A batch
 // is due only when it holds a row older than the current local day
-// (dayStart) — today's events keep folding for tomorrow's mail. The
+// (dayStart) - today's events keep folding for tomorrow's mail. The
 // jobs registry drives the flush hourly: the first attempt after
 // midnight lands the previous day's digest; a quiet window delays the
 // flush to the next attempt, never skips it (rows keep until delivered
@@ -332,7 +338,7 @@ func (r *Router) FlushDaily(ctx context.Context) error {
 }
 
 // dayStart is the current local day's midnight in unix ms (the daily
-// digest's fold boundary; local — the server's zone is the deployment's
+// digest's fold boundary; local - the server's zone is the deployment's
 // zone, the quiet-hours rule).
 func (r *Router) dayStart() int64 {
 	now := r.now()
@@ -365,7 +371,7 @@ func (r *Router) flushBatches(ctx context.Context, bucket string) error {
 
 // flushBatch delivers ONE batch. Returns true on a transport failure
 // (rows kept, retry). Muted subscriptions drop their buffer (audited);
-// deleted subscriptions drop theirs silently — the routing rule is gone.
+// deleted subscriptions drop theirs silently - the routing rule is gone.
 func (r *Router) flushBatch(ctx context.Context, b DigestBatch, reason string) bool {
 	sub, err := r.store.Get(ctx, b.SubscriptionID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -405,7 +411,7 @@ const (
 	AuditSent    = "notify.sent"    // channel accepted the delivery
 	AuditRefused = "notify.refused" // channel terminally refused
 	AuditDropped = "notify.dropped" // dispatcher admission drop (terminal)
-	AuditFailed  = "notify.failed"  // transport error — will retry
+	AuditFailed  = "notify.failed"  // transport error - will retry
 	AuditHeld    = "notify.held"    // parked by quiet hours
 	AuditSkipped = "notify.skipped" // muted / unroutable (no send)
 )
@@ -414,8 +420,8 @@ func subTarget(id string) string { return "subscription:" + id }
 
 // inQuiet reports whether t sits inside the subscription's quiet window.
 // Minutes are since LOCAL midnight; a window may wrap midnight
-// (22:00–07:00); start == end is an empty window (never quiet). The
-// clock is sampled ONCE — a minute rollover between the two reads must
+// (22:00-07:00); start == end is an empty window (never quiet). The
+// clock is sampled ONCE - a minute rollover between the two reads must
 // not split the evaluation.
 func (r *Router) inQuiet(sub *Subscription) bool {
 	if sub.QuietStart < 0 || sub.QuietEnd < 0 {

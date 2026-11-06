@@ -11,7 +11,7 @@ import (
 )
 
 // ResumeReset is the SSE frame signalling an unrecoverable resume position.
-// Data: {"action":"reset","reason":"..."} — clients must refetch state.
+// Data: {"action":"reset","reason":"..."} - clients must refetch state.
 func ResumeResetFrame(reason string) Frame {
 	return Frame{Event: "resume", Data: mustJSON(map[string]any{
 		"action": "reset", "reason": reason,
@@ -44,10 +44,17 @@ type ReplayRow struct {
 
 // Replay loads outbox rows after lastEventID (ascending), topic-filtered by
 // the subscriber. The handler updates sub.since with the last sent id.
+// Frames of HIDDEN runs are never replayed - the same NOT EXISTS filter
+// the live tail applies (openspec add-deletion-hiding: hidden entities
+// vanish from SSE on BOTH the live and the resume path; run-3 fix - the
+// replay used to serve what the tail skipped).
 func (m *Manager) Replay(ctx context.Context, sub *subscriber, lastEventID string) ([]Frame, error) {
 	rows, err := m.db.Read.QueryContext(ctx, m.db.Rebind(
 		`SELECT id, event_type, project_id, testrun_id, actor, payload
-		 FROM event_outbox WHERE id > ? ORDER BY id LIMIT 5000`), lastEventID)
+			 FROM event_outbox e WHERE e.id > ?
+			 AND (e.testrun_id = '' OR NOT EXISTS
+				(SELECT 1 FROM testruns h WHERE h.id = e.testrun_id AND h.hidden = 1))
+			 ORDER BY e.id LIMIT 5000`), lastEventID)
 	if err != nil {
 		return nil, err
 	}

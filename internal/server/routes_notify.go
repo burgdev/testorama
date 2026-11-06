@@ -1,8 +1,8 @@
 // Notification plane (openspec: add-notifications, slice 2): people-facing
 // subscriptions CRUD (the self-service me-plane with notify:self
-// semantics + the admin manage plane) and the ROUTER wiring — the outbox
+// semantics + the admin manage plane) and the ROUTER wiring - the outbox
 // tailer lives in internal/notify; this file bridges its Deliverer to the
-// plugin event dispatcher (one dispatcher per host generation — the
+// plugin event dispatcher (one dispatcher per host generation - the
 // reload rule from slice 1) and puts the routing pass + daily digest
 // flush on the jobs registry (DB lease = single writer across worker
 // processes). Channels are plugins; this file carries zero channel
@@ -22,7 +22,7 @@
 //	PUT    /api/v1/notifications/{id}         admin: update (mute, redirect…)
 //	DELETE /api/v1/notifications/{id}         admin: delete
 //
-// The me-plane rides KindSelf (the principal IS the resource — the prefs
+// The me-plane rides KindSelf (the principal IS the resource - the prefs
 // precedent); the admin plane needs explicit notify:read / notify:write
 // keys (read:* never unlocks it: subscriptions carry other people's
 // addresses).
@@ -37,6 +37,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -53,7 +54,7 @@ import (
 const notifyRoutePoll = 2 * time.Second
 
 // notifyDailyFlush is the daily-digest flush cadence: hourly, quiet-aware
-// — a quiet window delays the flush to the next attempt, never skips it.
+// - a quiet window delays the flush to the next attempt, never skips it.
 const notifyDailyFlush = time.Hour
 
 // notifyPlane is the server-owned notification subsystem state: the
@@ -67,7 +68,7 @@ type notifyPlane struct {
 	disp     *plugin.EventDispatcher // one per host generation (reload rule)
 	dispHost *plugin.Host
 
-	// jobs registry lane (worker-role processes only — RunsJobs).
+	// jobs registry lane (worker-role processes only - RunsJobs).
 	// Registration is LAZY: a deployment with no subscriptions keeps the
 	// jobs table untouched (zero overhead when off, the plugin-plane
 	// rule); the first subscription (or existing rows at boot) starts
@@ -81,7 +82,7 @@ type notifyPlane struct {
 
 // routesNotify constructs the plane and mounts the subscription surface.
 // Called once from Server.routes. The router's background work starts
-// separately on the jobs registry (registerNotifyJob — worker role).
+// separately on the jobs registry (registerNotifyJob - worker role).
 func (s *Server) routesNotify(m *http.ServeMux) {
 	store := notify.NewStore(s.db)
 	audit := s.audit
@@ -92,7 +93,7 @@ func (s *Server) routesNotify(m *http.ServeMux) {
 				audit.Record(ctx, auth.AuditEntry{Actor: actor, Action: action,
 					Target: target, Before: before, After: after})
 			}, notify.RouterOptions{Log: s.log,
-				// Standing-filter visibility (slice 3): the delivery gate — a
+				// Standing-filter visibility (slice 3): the delivery gate - a
 				// subscription's audience must see the event's run; invisible
 				// events skip + audit (notify.skipped, reason visibility).
 				Visible: s.notifyVisibility()}),
@@ -113,7 +114,7 @@ func (s *Server) routesNotify(m *http.ServeMux) {
 
 // registerNotifyJob arms the jobs-registry lane on worker-role
 // processes and starts it when subscriptions already exist (restart
-// with rows). With no subscriptions nothing registers — the lane starts
+// with rows). With no subscriptions nothing registers - the lane starts
 // with the first subscription (ensureNotifyJobs, below).
 func (s *Server) registerNotifyJob(ctx context.Context) {
 	if s.notify == nil {
@@ -170,7 +171,7 @@ func (s *Server) NotifyRouter() *notify.Router {
 // dispatcherFor returns the event dispatcher for the CURRENT host
 // generation, building one on first sight and draining the previous
 // generation's in the background on a swap (lanes pin hooks at first
-// sight — the D-S2a.1 stale-hook trap; a rebuild swaps the whole
+// sight - the D-S2a.1 stale-hook trap; a rebuild swaps the whole
 // dispatcher, never reuses lanes across hosts).
 func (n *notifyPlane) dispatcherFor(rt *pluginRuntime) *plugin.EventDispatcher {
 	n.mu.Lock()
@@ -195,11 +196,11 @@ func (n *notifyPlane) dispatcherFor(rt *pluginRuntime) *plugin.EventDispatcher {
 // dispatcher: channel = plugin id. A missing runtime or a channel that is
 // not a running subscriber is a TERMINAL refusal (an unconfigured channel
 // must not hold the outbox cursor hostage forever) that ALSO raises an
-// ops alarm — refused-by-plugin-state is a dropped notification, and a
+// ops alarm - refused-by-plugin-state is a dropped notification, and a
 // drop nobody can see is the flapping-plugin black hole; the alarm
 // rides the event stream (the config.reload_rejected precedent), where
 // the SSE plane and webhook replay surface it. A wire failure is a
-// transport error (the router retries — the plugin may be flapping); a
+// transport error (the router retries - the plugin may be flapping); a
 // mid-swap generation race heals on the retry: the next pass resolves
 // the new runtime and re-delivers (at-least-once).
 type pluginEventDeliverer struct{ s *Server }
@@ -218,7 +219,7 @@ func (d pluginEventDeliverer) Deliver(ctx context.Context, channel string, dl no
 	}
 	// Pre-check the subscription seam: a channel that is not a running
 	// subscriber for THIS event type can never accept it (wrong id,
-	// manifest without the subscription, wrong generation) — retrying
+	// manifest without the subscription, wrong generation) - retrying
 	// would hold the tail hostage behind a permanent refusal.
 	if !notifyChannelSubscribes(rt, channel, dl.Event.Type) {
 		return d.refuseUnavailable(ctx, channel, dl,
@@ -244,7 +245,7 @@ func (d pluginEventDeliverer) Deliver(ctx context.Context, channel string, dl no
 		// A generation swap between the pre-check and the dispatcher call
 		// can still surface the dispatcher's own not-a-subscriber refusal;
 		// it is the same terminal state (matched by the dispatcher's
-		// error text — internal/plugin exports no sentinel to check).
+		// error text - internal/plugin exports no sentinel to check).
 		if strings.Contains(err.Error(), "not a running subscriber") {
 			return d.refuseUnavailable(ctx, channel, dl, err.Error())
 		}
@@ -254,9 +255,9 @@ func (d pluginEventDeliverer) Deliver(ctx context.Context, channel string, dl no
 }
 
 // refuseUnavailable answers a plugin-plane-state refusal (subsystem off,
-// no runtime, channel not a running subscriber): TERMINAL — the ack is
+// no runtime, channel not a running subscriber): TERMINAL - the ack is
 // accepted=false, so the router audits refused and advances the cursor
-// (the spec's rule: these states do not heal by retrying) — and raises
+// (the spec's rule: these states do not heal by retrying) - and raises
 // one ops alarm per dropped delivery (best-effort, EmitAlarm's
 // contract): the event id and subscription in the payload make each
 // drop traceable, and a channel refusing every delivery is exactly the
@@ -455,6 +456,11 @@ func (s *Server) handleMyNotificationsCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	body.Audience = strPtr(notifyUserAudience(auth.PrincipalFromContext(r.Context())))
+	// Project authorization (run-4 HIGH fix): a self-service subscription
+	// may only reach projects the caller can read.
+	if !s.authorizeSelfSubProject(w, r, deref(body.ProjectID)) {
+		return
+	}
 	s.createSub(w, r, body, settingsActor(r))
 }
 
@@ -476,6 +482,16 @@ func (s *Server) handleMyNotificationUpdate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	body.Audience = strPtr(sub.Audience) // own rows stay own: no audience moves
+	// The project scope is re-authorized on update (the same create-time
+	// law - an omitted projectId keeps the stored one, which also pulls
+	// any pre-fix row back inside the boundary on its first touch).
+	effectiveProject := sub.ProjectID
+	if body.ProjectID != nil {
+		effectiveProject = *body.ProjectID
+	}
+	if !s.authorizeSelfSubProject(w, r, effectiveProject) {
+		return
+	}
 	s.updateSub(w, r, r.PathValue("id"), body, settingsActor(r))
 }
 
@@ -486,8 +502,41 @@ func (s *Server) handleMyNotificationDelete(w http.ResponseWriter, r *http.Reque
 	s.deleteSub(w, r, r.PathValue("id"), settingsActor(r))
 }
 
+// authorizeSelfSubProject enforces the self-plane subscription's project
+// scope (run-4 HIGH notify fix): the subscription may only reach projects
+// the principal can read. A foreign project id refuses with the SAME
+// byte-identical no-leak 404 the auth middleware gives for foreign
+// projects on project routes (existence is not leakable data); the
+// all-projects scope (projectId "") requires an unrestricted principal
+// (403, mirroring the SSE global-stream guard). The admin plane is not
+// gated here: an admin-configured broadcast's reach is the admin's call.
+func (s *Server) authorizeSelfSubProject(w http.ResponseWriter, r *http.Request, projectID string) bool {
+	p := auth.PrincipalFromContext(r.Context())
+	if p == nil {
+		return false // unreachable behind the middleware
+	}
+	if projectID == "" {
+		if p.AllProjects() {
+			return true
+		}
+		s.writeJSON(w, http.StatusForbidden, &ingest.APIError{Status: http.StatusForbidden, Code: "forbidden",
+			Message:  "the all-projects subscription requires an unrestricted principal",
+			Guidance: "name one project you can read (projectId) - the empty scope matches every project's events"})
+		return false
+	}
+	if p.AllowedProject(projectID) {
+		return true
+	}
+	// Byte-identical to the middleware's foreign-project 404 (the no-leak
+	// law: "no access" and "does not exist" are indistinguishable).
+	s.writeJSON(w, http.StatusNotFound, &ingest.APIError{Status: http.StatusNotFound, Code: "project-not-found",
+		Message:  "project " + strconv.Quote(projectID) + " does not exist",
+		Guidance: "create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS"})
+	return false
+}
+
 // mySub loads {id} and enforces ownership: a foreign row is a 404, not a
-// 403 — the id space is shared and existence is not leakable data.
+// 403 - the id space is shared and existence is not leakable data.
 func (s *Server) mySub(w http.ResponseWriter, r *http.Request) (notify.Subscription, bool) {
 	sub, err := s.notify.store.Get(r.Context(), r.PathValue("id"))
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && sub.Audience != notifyUserAudience(auth.PrincipalFromContext(r.Context()))) {

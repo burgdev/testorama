@@ -10,7 +10,7 @@ import (
 )
 
 // The ownership rule (openspec add-triage-signature-ux): a per-defect
-// pattern override REPLACES the computed fingerprint — never supplements
+// pattern override REPLACES the computed fingerprint - never supplements
 // it. Matching order is overrides first, fingerprints after; on overlap
 // the override wins (the human edit is authoritative). While a defect is
 // overridden its computed fingerprint is UNCLAIMED: failures of the
@@ -30,7 +30,7 @@ type PatternOverrideResult struct {
 // re-matches its occurrences inside one transaction:
 //
 //   - the defect stops fingerprint-matching (match_source 'override');
-//     its old fingerprint becomes unclaimed — no resurrection;
+//     its old fingerprint becomes unclaimed - no resurrection;
 //   - occurrences the new pattern no longer matches are detached and
 //     re-enter the matching order (they may attach elsewhere, tier-2
 //     suggest, or open a fresh fingerprint suggestion);
@@ -58,7 +58,7 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	}
 	defer func() { _ = tx.Rollback() }()
 	seq := ids.NewEventSequencer()
-	d, err := s.defectTx(ctx, tx, project, defectID)
+	d, err := s.defectTxVis(ctx, tx, project, defectID)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +78,7 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	}
 
 	// Re-match: detach occurrences the narrowed pattern no longer claims,
-	// then run each through the full matching order (overrides first —
+	// then run each through the full matching order (overrides first -
 	// this defect's new pattern already proved non-matching for them).
 	// The pair compiles once for the whole pass; each occurrence's
 	// halfway forms render once (they are all distinct text).
@@ -134,7 +134,7 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 	}
 
 	// Absorb: open fingerprint suggestions the broadened pattern now
-	// covers resolve confirmed — the would-be merge already happened (no
+	// covers resolve confirmed - the would-be merge already happened (no
 	// duplicate queue entries). Candidates: suggestions pointing at this
 	// defect (message-tier) AND plain misses (no defect target); a
 	// suggestion another human explicitly aimed at a DIFFERENT defect is
@@ -197,7 +197,7 @@ func (s *Service) SavePatternOverride(ctx context.Context, actor, project, defec
 // ClearPatternOverride restores computed fingerprint matching for a
 // defect (match_source 'computed', override columns cleared). The
 // defect's fingerprint claims again going forward; occurrences detached
-// by a previous override are NOT silently re-attached — conservative by
+// by a previous override are NOT silently re-attached - conservative by
 // design (over-split beats over-merge; humans merge).
 func (s *Service) ClearPatternOverride(ctx context.Context, actor, project, defectID, note string) (*Defect, error) {
 	tx, err := s.db.Write.BeginTx(ctx, nil)
@@ -206,7 +206,7 @@ func (s *Service) ClearPatternOverride(ctx context.Context, actor, project, defe
 	}
 	defer func() { _ = tx.Rollback() }()
 	seq := ids.NewEventSequencer()
-	d, err := s.defectTx(ctx, tx, project, defectID)
+	d, err := s.defectTxVis(ctx, tx, project, defectID)
 	if err != nil {
 		return nil, err
 	}

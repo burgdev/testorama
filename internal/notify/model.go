@@ -23,16 +23,17 @@ var SubscribableEvents = []string{
 	// carries the schedule, the action and the streak).
 	"schedule.failed",
 	// gate.outcome joins with add-quality-gates: a gate policy evaluated
-	// at a run's finish (passed or violated — payload carries outcome,
+	// at a run's finish (passed or violated - payload carries outcome,
 	// verdict, violatedCount and the full result; predicates like
 	// "outcome != passed" filter it).
 	"gate.outcome",
 	// case.comment.* joins with add-case-collaboration (slice 3.1): a
 	// comment was created, edited or soft-deleted on a test case. Payload
-	// carries caseId + commentId (+ author on create, by on delete) —
+	// carries caseId + commentId (+ author on create, by on delete) -
 	// predicates can filter by case. Run-less events: per-run digests
 	// flush on the next pass (the defect rule), immediate/daily work as
-	// everywhere; visibility passes (the boundary governs run data).
+	// everywhere; visibility gates them at PROJECT scope (run-4: no
+	// event class skips the boundary).
 	"case.comment.created",
 	"case.comment.edited",
 	"case.comment.deleted",

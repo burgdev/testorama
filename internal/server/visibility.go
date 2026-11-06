@@ -2,20 +2,20 @@
 // slice 3): resolves a request's row-visibility boundary from the
 // principal + the user-management store and hands it to the query and
 // triage services' WHERE seams (query.Service.Standing /
-// triage.Service.Standing — both set once at route registration).
+// triage.Service.Standing - both set once at route registration).
 //
 // Resolution rules (design D5):
-//   - only KindUser principals carry standing filters — keys, the admin
+//   - only KindUser principals carry standing filters - keys, the admin
 //     token, PATs and none-mode are identity-free by design (service
 //     principals have no group/user identity to bound);
 //   - the global-admin flag bypasses everywhere;
 //   - a project's boundary bypasses when ANY effective role there holds
-//     project-settings write (maintainer/admin) — managers must see what
+//     project-settings write (maintainer/admin) - managers must see what
 //     they configure;
 //   - otherwise the stored predicates compose: (OR of the group
 //     predicates) AND (the user's own predicate).
 //
-// Effective access resolves cache-first (15s TTL — the same window the
+// Effective access resolves cache-first (15s TTL - the same window the
 // auth store's principal cache uses, invalidated in-process on every
 // mutation there; cross-node role writes propagate within the TTL,
 // admin-rare events by the same reasoning as the principal cache).
@@ -42,11 +42,11 @@ const standingTTL = 15 * time.Second
 type standingEntry struct {
 	ea  *auth.EffectiveAccess
 	at  time.Time
-	vis map[string]*query.Visibility // composed boundary per project — parsed once per TTL window
+	vis map[string]*query.Visibility // composed boundary per project - parsed once per TTL window
 }
 
 // standingCache memoizes per-user effective access for the visibility
-// resolution (reads hit it on every list — the map keeps the boundary
+// resolution (reads hit it on every list - the map keeps the boundary
 // off the request hot path).
 type standingCache struct {
 	mu      sync.Mutex
@@ -54,10 +54,10 @@ type standingCache struct {
 }
 
 // sharedStanding returns the server-wide standing cache (lazily built:
-// hand-built bare structs — routes() never ran — stay allocation-free).
+// hand-built bare structs - routes() never ran - stay allocation-free).
 // ONE cache backs every consumer of per-user boundaries: the query and
 // triage standing resolvers AND the virtual resolver's per-member
-// boundary reads — one entry per user per TTL window no matter which
+// boundary reads - one entry per user per TTL window no matter which
 // seam asks.
 func (s *Server) sharedStanding() *standingCache {
 	if s.standing == nil {
@@ -68,21 +68,86 @@ func (s *Server) sharedStanding() *standingCache {
 
 // standingResolver builds the per-request boundary resolver handed to
 // the query and triage services. It reads the SHARED server-wide cache
-// (sharedStanding) — the virtual resolver rides the same entries.
+// (sharedStanding) - the virtual resolver rides the same entries.
+//
+// KindKey principals (run-5 MED): a PAT is its MINTER's credential - the
+// key row records created_by "user:<id>" at mint (pat.go), so the
+// boundary resolves against the minter's live standing filters at use
+// time (tightening propagates within the standing TTL, exactly like the
+// session lane; the PAT never held more than the minter). Admin-issued
+// keys ("admin"/"key:…" creators) carry no user identity to bound and
+// stay identity-free by design (D5). A vanished minter resolves to no
+// boundary - the key's own scopes still cap it.
 func (s *Server) standingResolver() query.StandingResolver {
 	c := s.sharedStanding()
+	keyMinters := &keyMinterCache{entries: map[string]keyMinterEntry{}}
 	return func(ctx context.Context, project string) (*query.Visibility, error) {
 		p := auth.PrincipalFromContext(ctx)
-		if p == nil || p.Kind != auth.KindUser || p.GlobalAdmin {
+		if p == nil || p.GlobalAdmin {
 			return nil, nil
 		}
-		return c.boundary(ctx, s.users, p.ID, project)
+		switch p.Kind {
+		case auth.KindUser:
+			return c.boundary(ctx, s.users, p.ID, project)
+		case auth.KindKey:
+			minter := s.keyMinter(ctx, keyMinters, p.ID)
+			if minter == "" {
+				return nil, nil
+			}
+			v, err := c.boundary(ctx, s.users, minter, project)
+			if errors.Is(err, auth.ErrNotFound) {
+				return nil, nil // stale minter linkage (deleted user): nothing to bound
+			}
+			return v, err
+		}
+		return nil, nil
 	}
+}
+
+// keyMinterEntry memoizes one key id's minter resolution (the mapping is
+// row-immutable; the TTL only bounds memory).
+type keyMinterEntry struct {
+	minter string
+	at     time.Time
+}
+
+// keyMinterCache is the resolver-local memo of key id → minter user id.
+type keyMinterCache struct {
+	mu      sync.Mutex
+	entries map[string]keyMinterEntry
+}
+
+// keyMinter resolves the user id a PAT was minted by ("" = no user
+// minter: an admin/operator-issued key - identity-free by design). A
+// store miss or error also resolves to "" - the boundary is an additive
+// restriction, and a key that cannot be resolved keeps the pre-fix
+// behavior (its scopes already cap it) instead of failing every read.
+func (s *Server) keyMinter(ctx context.Context, cache *keyMinterCache, keyID string) string {
+	if s.keys == nil {
+		return ""
+	}
+	cache.mu.Lock()
+	if e, ok := cache.entries[keyID]; ok && time.Since(e.at) < standingTTL {
+		cache.mu.Unlock()
+		return e.minter
+	}
+	cache.mu.Unlock()
+	minter := ""
+	if rec, err := s.keys.Get(ctx, keyID); err == nil {
+		minter = strings.TrimPrefix(rec.CreatedBy, "user:")
+		if minter == rec.CreatedBy {
+			minter = "" // "admin" / "key:…" creators have no user identity
+		}
+	}
+	cache.mu.Lock()
+	cache.entries[keyID] = keyMinterEntry{minter: minter, at: time.Now()}
+	cache.mu.Unlock()
+	return minter
 }
 
 // boundary resolves one user's composed boundary in one project (nil =
 // unrestricted: no role there, a bypassing role, or no stored
-// predicates). The composed *Visibility is memoized in the cache entry —
+// predicates). The composed *Visibility is memoized in the cache entry -
 // a stored predicate is parsed ONCE per TTL window, not once per read
 // (the parse is the expensive half of resolution and reads hit this on
 // every list). Parse failures are never memoized: every read refuses.
@@ -145,7 +210,7 @@ func (c *standingCache) get(ctx context.Context, users *auth.UserStore, userID s
 
 // filterViewer resolves the saved-filter caller (slice 4) for one
 // project: the audit actor, the viewer's groups (group-scope read
-// visibility), maintainer+ (project-settings:write — shared saves and
+// visibility), maintainer+ (project-settings:write - shared saves and
 // edits) and the global-admin management view. nil = none-mode
 // single admin (unrestricted).
 func (s *Server) filterViewer(ctx context.Context, r *http.Request, project string) *query.FilterViewer {
@@ -168,7 +233,7 @@ func (s *Server) filterViewer(ctx context.Context, r *http.Request, project stri
 }
 
 // visibilityActive reports whether a standing-filter boundary applies to
-// this request in this project — the envelope hint (honest counts come
+// this request in this project - the envelope hint (honest counts come
 // for free: totals are computed post-AND).
 func (s *Server) visibilityActive(ctx context.Context, project string) bool {
 	if s.q == nil {
@@ -178,7 +243,7 @@ func (s *Server) visibilityActive(ctx context.Context, project string) bool {
 	return aerr == nil && active
 }
 
-// runInBoundary reports whether one run satisfies a composed boundary —
+// runInBoundary reports whether one run satisfies a composed boundary -
 // the notify delivery gate's check (no request principal in scope there,
 // so query.Service's principal-aware helpers don't apply). nil boundary =
 // visible.
@@ -213,26 +278,31 @@ type notifyVisEntry struct {
 }
 
 // notifyVisCacheCap bounds the gate's memo (a full pass worth of keys;
-// cleared wholesale on overflow — resolutions are cheap to recompute).
+// cleared wholesale on overflow - resolutions are cheap to recompute).
 const notifyVisCacheCap = 8192
 
 // notifyVisibility builds the notify router's audience-boundary gate
 // (add-user-management slice 3): before any send, the subscription's
-// audience must see the event's run.
+// audience must see the event - run-scoped events resolve the run
+// against the audience's composed boundary, run-less project events
+// (defect.*, case.comment.*, schedule.failed) resolve PROJECT access.
 //
 //   - user:<id>: a real user's composed boundary applies (no role in the
-//     project = invisible — the run is not theirs to know; bypass roles
+//     project = invisible - the run is not theirs to know; bypass roles
 //     and global admins see everything). An audience that names no real
-//     user ("user:admin", "user:anonymous" — the me-plane's display keys
-//     for machine principals) is visible: keys carry no boundary by
-//     design (D5).
+//     user is resolved as a MACHINE principal's display key (run-4 fix):
+//     "user:admin"/"user:anonymous" are the unrestricted principals'
+//     own audiences, any other id resolves against the api_keys store -
+//     the KEY's project set is the boundary, and an id that resolves to
+//     nothing fails CLOSED (the old fail-open let a scoped viewer key
+//     subscribe itself to foreign projects' events).
 //   - group:<name-or-id>: the broadcast delivers when ANY member's
-//     boundary includes the run — someone in the group could see it.
+//     boundary includes the event - someone in the group could see it.
 //   - project:<id>: an admin-configured broadcast; the admin owns its
 //     reach. Visible.
 //
 // Resolutions memoize per (audience, project, run) for the standing TTL
-// — one lookup per delivery pass in the common case. Errors fail closed
+// - one lookup per delivery pass in the common case. Errors fail closed
 // (the router skips + audits visibility-unavailable).
 func (s *Server) notifyVisibility() notify.VisibilityFunc {
 	c := struct {
@@ -266,12 +336,16 @@ func (s *Server) notifyVisibility() notify.VisibilityFunc {
 	}
 }
 
-// audienceVisible resolves one audience's view of one run (uncached).
+// audienceVisible resolves one audience's view of one event (uncached).
+// testRun "" asks the PROJECT-scope question (run-less event); a non-empty
+// testRun asks the run question against the audience's composed boundary.
 func (s *Server) audienceVisible(ctx context.Context, standing *standingCache, kind, rest, project, testRun string) (bool, error) {
 	if kind == "user" {
 		e, err := standing.get(ctx, s.users, rest)
 		if errors.Is(err, auth.ErrNotFound) {
-			return true, nil // not a real user: a machine principal's display key — no boundary to apply
+			// Not a real user: a MACHINE principal's display key (run-4 fix) -
+			// resolve the key's own boundary instead of failing open.
+			return s.machineAudienceVisible(ctx, rest, project)
 		}
 		if err != nil {
 			return false, err
@@ -281,9 +355,14 @@ func (s *Server) audienceVisible(ctx context.Context, standing *standingCache, k
 		}
 		pa := e.ea.Projects[project]
 		if pa == nil {
-			return false, nil // no role in the project: the run is not this audience's to see
+			return false, nil // no role in the project: the event is not this audience's to see
 		}
 		if pa.BypassesStandingFilters || len(pa.StandingFilters) == 0 {
+			return true, nil
+		}
+		if testRun == "" {
+			// Run-less project event: standing filters narrow RUN visibility
+			// - project access alone decides (no run to tie).
 			return true, nil
 		}
 		v, verr := standing.boundary(ctx, s.users, rest, project)
@@ -293,7 +372,7 @@ func (s *Server) audienceVisible(ctx context.Context, standing *standingCache, k
 		return runInBoundary(ctx, s.db, v, project, testRun)
 	}
 	// group broadcast: deliver when ANY member can see the run (an
-	// unknown group name is admin free text — visible, like project
+	// unknown group name is admin free text - visible, like project
 	// broadcasts; an empty group has no one to protect).
 	groups, err := s.users.ListGroups(ctx)
 	if err != nil {
@@ -328,8 +407,12 @@ func (s *Server) audienceVisible(ctx context.Context, standing *standingCache, k
 				return true, nil
 			}
 			if pa := e.ea.Projects[project]; pa == nil {
-				continue // this member cannot see the project — not a yes
+				continue // this member cannot see the project - not a yes
 			} else if pa.BypassesStandingFilters || len(pa.StandingFilters) == 0 {
+				return true, nil
+			} else if testRun == "" {
+				// Run-less project event: any member with project access is a
+				// yes (standing filters narrow RUN visibility - no run to tie).
 				return true, nil
 			} else if v, verr := standing.boundary(ctx, s.users, m.ID, project); verr != nil {
 				anyErr = true
@@ -344,4 +427,39 @@ func (s *Server) audienceVisible(ctx context.Context, standing *standingCache, k
 		return false, errors.New("audience boundary resolution failed for at least one member")
 	}
 	return false, nil // every bounded member is outside the boundary
+}
+
+// machineAudienceVisible resolves a "user:" audience that names no real
+// user (run-4 HIGH notify fix): the self plane pins a machine principal's
+// audience to "user:<key-id>", so the id is resolved against the api_keys
+// store and the KEY's own project set is the boundary - a key may only
+// receive events from projects it can read (an empty project set is an
+// admin-issued global key: unrestricted). "admin"/"anonymous" are the
+// unrestricted principals' own display keys. Anything else - an unknown,
+// free-text or vanished id - fails CLOSED: an audience that resolves to
+// nothing has no boundary to grant.
+func (s *Server) machineAudienceVisible(ctx context.Context, id, project string) (bool, error) {
+	switch id {
+	case "admin", "anonymous":
+		return true, nil // the admin token / anonymous-read display keys: unrestricted by construction
+	}
+	if s.keys == nil {
+		return false, nil // no key plane wired (none mode): nothing to resolve - fail closed
+	}
+	rec, err := s.keys.Get(ctx, id)
+	if err != nil {
+		// Unknown id (or store error): no boundary to grant - fail closed.
+		// Deliberately not an error return: an audience that names nothing
+		// is a skip-with-audit at most, never a cursor hold.
+		return false, nil
+	}
+	if len(rec.Projects) == 0 {
+		return true, nil // admin-issued global key
+	}
+	for _, p := range rec.Projects {
+		if p == project {
+			return true, nil
+		}
+	}
+	return false, nil // the event's project is outside the key's reach
 }

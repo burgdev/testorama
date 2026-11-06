@@ -1,6 +1,6 @@
 package notify
 
-// router_test.go — the routing engine against a real SQLite store and a
+// router_test.go - the routing engine against a real SQLite store and a
 // stub channel: immediate delivery, predicate filtering, mute, the three
 // digest modes, quiet-hour holds, the hold-on-transport-error cursor
 // (with the documented partial-fan-out duplicate), terminal
@@ -235,7 +235,7 @@ func TestRouterPerRunDigest(t *testing.T) {
 		t.Fatalf("per-run flushed a live run: %d", got)
 	}
 
-	// Finish the run (lifecycle + finished event atomically) — the same
+	// Finish the run (lifecycle + finished event atomically) - the same
 	// pass that sees the event flushes the whole batch.
 	if _, err := f.db.Write.ExecContext(context.Background(),
 		`UPDATE testruns SET lifecycle='finished' WHERE id=?`, "r1"); err != nil {
@@ -314,7 +314,7 @@ func TestRouterDailyDigest(t *testing.T) {
 
 // TestRouterDailyDigestNewDayKeepsFolding pins the fold boundary from
 // the other side: events landing after the day's mail flushed wait for
-// TOMORROW's mail — they never ride along late nor flush early.
+// TOMORROW's mail - they never ride along late nor flush early.
 func TestRouterDailyDigestNewDayKeepsFolding(t *testing.T) {
 	f := newFixture(t)
 	f.sub("group:qa", WildcardEvent, "chan.ok", DigestDaily, "")
@@ -352,7 +352,7 @@ func TestRouterDailyDigestNewDayKeepsFolding(t *testing.T) {
 
 // TestRouterPerRunDigestFlushesRunLessEvents pins the defect-set shape:
 // defect events are project-scoped (testrun_id = ”), so a per-run
-// bucket holding run-less rows must flush on the next pass — an
+// bucket holding run-less rows must flush on the next pass - an
 // INNER JOIN on finished runs would buffer them forever (the silent
 // black hole).
 func TestRouterPerRunDigestFlushesRunLessEvents(t *testing.T) {
@@ -408,7 +408,7 @@ func TestRouterReplayDoesNotDuplicateBuffers(t *testing.T) {
 	}
 
 	// The channel recovers: the cursor advances, the day rolls over, and
-	// the flush folds ONE event — not the replay's duplicate.
+	// the flush folds ONE event - not the replay's duplicate.
 	f.deliverer.mode["chan.flap"] = "ok"
 	if err := f.pass(); err != nil {
 		t.Fatalf("recovery pass: %v", err)
@@ -495,13 +495,13 @@ func TestRouterTransportErrorHoldsCursor(t *testing.T) {
 		t.Fatalf("failure not audited: %v", f.audit.actions())
 	}
 
-	// Channel recovers: the event re-delivers. chan.a sees it AGAIN —
+	// Channel recovers: the event re-delivers. chan.a sees it AGAIN -
 	// the documented partial-fan-out duplicate (at-least-once).
 	f.deliverer.mode["chan.b"] = "ok"
 	if err := f.pass(); err != nil {
 		t.Fatalf("pass 2: %v", err)
 	}
-	// chan.a accepted TWICE — the documented partial-fan-out duplicate;
+	// chan.a accepted TWICE - the documented partial-fan-out duplicate;
 	// chan.b accepted once (its first attempt failed, this one landed).
 	if got := f.deliverer.count("chan.a"); got != 2 {
 		t.Fatalf("chan.a accepted = %d, want 2 (documented duplicate)", got)
@@ -563,7 +563,7 @@ func TestRouterMutedOrDeletedSubDropsBuffer(t *testing.T) {
 	if err := f.store.Delete(context.Background(), gone.ID); err != nil {
 		t.Fatal(err)
 	}
-	// The daily flush only touches buckets older than the current day —
+	// The daily flush only touches buckets older than the current day -
 	// roll the fixture clock past midnight so the buffered rows are due.
 	f.now = f.now.Add(24 * time.Hour)
 	if err := f.router.FlushDaily(context.Background()); err != nil {
@@ -584,7 +584,7 @@ func TestRouterMutedOrDeletedSubDropsBuffer(t *testing.T) {
 func TestRouterQuietWrapsMidnight(t *testing.T) {
 	f := newFixture(t)
 	r := f.router
-	sub := &Subscription{QuietStart: 22 * 60, QuietEnd: 7 * 60} // 22:00–07:00
+	sub := &Subscription{QuietStart: 22 * 60, QuietEnd: 7 * 60} // 22:00-07:00
 	cases := []struct {
 		hhmm time.Time
 		want bool
@@ -612,7 +612,7 @@ func TestRouterQuietWrapsMidnight(t *testing.T) {
 }
 
 // TestRouterVisibilityGate (add-user-management slice 3): the delivery
-// gate — an audience outside its boundary for the event's run gets a
+// gate - an audience outside its boundary for the event's run gets a
 // terminal skip + audit (notify.skipped, reason visibility), never a
 // delivery and never a held cursor; a resolution failure fails CLOSED
 // the same way; run-less events pass untouched; per-run digests never
@@ -662,7 +662,7 @@ func TestRouterVisibilityGate(t *testing.T) {
 }
 
 // TestRouterVisibilityFailClosed: a boundary that cannot be resolved
-// skips (audited visibility-unavailable) instead of sending unfiltered —
+// skips (audited visibility-unavailable) instead of sending unfiltered -
 // and still advances the cursor.
 func TestRouterVisibilityFailClosed(t *testing.T) {
 	f := newFixture(t)
@@ -683,15 +683,14 @@ func TestRouterVisibilityFailClosed(t *testing.T) {
 	}
 }
 
-// TestRouterVisibilityRunlessPasses: run-less events (the defect set)
-// never hit the gate — the boundary governs run data.
 // TestRouterCaseCommentEvents (add-case-collaboration slice 3.1): the
-// case.comment.* trio is subscribable and routable — an exact-type
+// case.comment.* trio is subscribable and routable - an exact-type
 // subscription delivers immediately, the wildcard fans them in, the
 // predicate filters on the payload (caseId), and per-run digests fold
 // run-less rows like the defect set (buffered and flushed by the SAME
-// pass — no run exists whose finish could release them). Run-less
-// events never hit the visibility gate (the boundary governs run data).
+// pass - no run exists whose finish could release them). Run-less
+// events pass through the SAME visibility gate at project scope (run-4 fix: no
+// event class skips the boundary - here it just opens).
 func TestRouterCaseCommentEvents(t *testing.T) {
 	f := newFixture(t)
 	f.sub("user:dev1", "case.comment.created", "chan.exact", DigestImmediate, "")
@@ -703,9 +702,12 @@ func TestRouterCaseCommentEvents(t *testing.T) {
 	insertEvent(t, f.db, "e3", "case.comment.deleted", "p1", "",
 		`{"caseId":"case-99","commentId":"c-9"}`)
 	gateHit := false
-	f.router.Visible = func(context.Context, string, string, string) (bool, error) {
+	f.router.Visible = func(_ context.Context, _, _, testRun string) (bool, error) {
 		gateHit = true
-		return false, nil
+		if testRun != "" {
+			return false, errors.New("unexpected run-scoped gate call")
+		}
+		return true, nil
 	}
 
 	if err := f.pass(); err != nil {
@@ -724,8 +726,8 @@ func TestRouterCaseCommentEvents(t *testing.T) {
 	if d.Event.ID != "e2" || d.BatchCount != 2 || d.Reason != "per-run digest" {
 		t.Fatalf("digest context: %+v", d)
 	}
-	if gateHit {
-		t.Fatal("run-less case event hit the visibility gate")
+	if !gateHit {
+		t.Fatal("run-less case event never hit the visibility gate (project scope)")
 	}
 	// Cursor advanced: a second pass is a no-op.
 	if err := f.pass(); err != nil {
@@ -736,22 +738,52 @@ func TestRouterCaseCommentEvents(t *testing.T) {
 	}
 }
 
-func TestRouterVisibilityRunlessPasses(t *testing.T) {
+// TestRouterVisibilityRunlessGated (run-4 fix): run-less project events
+// (the defect set) hit the SAME audience boundary as run-scoped ones -
+// with testRun "" (the project-scope question). An invisible project is
+// a terminal skip + audit; a visible one delivers. No event class skips
+// the gate.
+func TestRouterVisibilityRunlessGated(t *testing.T) {
 	f := newFixture(t)
 	f.sub("user:dev1", "defect.created", "chan.ok", DigestImmediate, "")
+	f.sub("user:dev1", "defect.created", "chan.digest", DigestPerRun, "")
 	insertEvent(t, f.db, "e1", "defect.created", "p1", "", `{"title":"x"}`)
-	called := false
-	f.router.Visible = func(context.Context, string, string, string) (bool, error) {
-		called = true
+	var seen string
+	f.router.Visible = func(_ context.Context, _, project, testRun string) (bool, error) {
+		seen = project + "/" + testRun
 		return false, nil
 	}
 	if err := f.pass(); err != nil {
-		t.Fatalf("pass: %v", err)
+		t.Fatalf("pass: %v (an invisible run-less event must not hold the cursor)", err)
 	}
-	if called {
-		t.Fatal("run-less event hit the visibility gate")
+	if seen != "p1/" {
+		t.Fatalf("gate consulted with %q, want project + empty testRun", seen)
+	}
+	if got := f.deliverer.count("chan.ok"); got != 0 {
+		t.Fatalf("invisible run-less delivery = %d, want 0", got)
+	}
+	if m, ok := f.audit.detail[AuditSkipped]; !ok || m["reason"] != "visibility" || m["project"] != "p1" {
+		t.Fatalf("skip audit row: %v", m)
+	}
+	// The per-run digest never buffered the invisible run-less event.
+	var buffered int
+	if err := f.db.Read.QueryRowContext(context.Background(),
+		`SELECT COUNT(*) FROM notify_digest WHERE subscription_id = (SELECT id FROM notify_subscription WHERE channel = 'chan.digest')`).Scan(&buffered); err != nil {
+		t.Fatal(err)
+	}
+	if buffered != 0 {
+		t.Fatalf("invisible run-less event buffered into a digest: %d rows", buffered)
+	}
+	// Visible run-less event (the gate opens): delivered.
+	insertEvent(t, f.db, "e2", "defect.created", "p1", "", `{"title":"y"}`)
+	f.router.Visible = func(context.Context, string, string, string) (bool, error) { return true, nil }
+	if err := f.pass(); err != nil {
+		t.Fatalf("second pass: %v", err)
 	}
 	if got := f.deliverer.count("chan.ok"); got != 1 {
-		t.Fatalf("run-less delivery = %d, want 1", got)
+		t.Fatalf("visible run-less delivery = %d, want 1", got)
+	}
+	if d := f.deliverer.last("chan.ok"); d.Event.ID != "e2" {
+		t.Fatalf("delivered event = %s, want e2", d.Event.ID)
 	}
 }
