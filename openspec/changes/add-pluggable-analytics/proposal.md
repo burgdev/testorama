@@ -35,76 +35,57 @@ site_id = ""                  # the tool's site/website ID
 dsn = ""                      # Sentry-compatible DSN (empty = no error tracking)
 ```
 
-ONE server-side analytics event (user round: "The same is for the tui,
-if it connects to our server we can make analytics, not for local
-usage, dont we? IT is the same as the web, just not in a browser?"):
-the server detects TUI connections via User-Agent and emits
-event("tui_connected") — the adoption signal the client-side
-analytics cannot see. Offline TUI (no server) emits nothing.
+## TUI analytics: the server as proxy (user ruling: "the tui sends view to the server which the tui is connected to; self hosted does not come to me; inactive for local viewing; same as the web ui")
 
-The BROADER server_events feature remains DROPPED (user round: "Not sure about the
-server stuff. What would we track? ... Is per api call useful/needed?").
-DROPPED: the audit log already answers who-did-what, the run counters
-answer ingest volume, the Storage view answers disk, healthz answers
-uptime, Sentry answers breakage. Per-API-call events are noise at the
-wrong scale for page-view analytics tools. REAL infra monitoring is a
-SEPARATE change (a future add-prometheus-metrics: a /metrics endpoint
-scraped by the self-hoster's own Prometheus/Grafana — monitoring, not
-analytics).
+The TUI does NOT integrate an analytics SDK. Instead, the SERVER is a
+thin forwarding proxy — the TUI sends events to the server it is
+already connected to, and the server forwards them to the configured
+analytics tool (or silently drops them when analytics is unset):
 
-## Analytics: the client-side injection (the de-facto standard pattern)
+  GET /api/v1/analytics/active
+    → { "active": true } | { "active": false }
+    The TUI calls this ONCE on connect. If false, it never sends
+    another analytics call (zero overhead when unset).
 
-The Go server injects the provider's script tag into the SPA shell's
-<head> ONLY when configured — same place as the CSP, so the CSP
-allowlist extends to the configured script origin (never a bypass).
-The SPA gains a thin lib/analytics.ts shim:
+  POST /api/v1/analytics/event
+    Body: { "name": "tui_view", "props": { "view": "results" } }
+    → 204 always (fire-and-forget; the server forwards or drops)
+    Auth: the same session/PAT the TUI already uses (results:read
+    scope — a read-level operation, not a new scope)
 
-```typescript
-interface Analytics {
-  pageView(path: string): void
-  event(name: string, props?: Record<string, unknown>): void
-}
-```
+TUI VIEWS tracked (surface-level, same granularity as the web):
+  tui_view + { view: "results" }      — the results list/tree
+  tui_view + { view: "dashboards" }   — the dashboards
+  tui_view + { view: "attachments" }  — the attachment viewer
+  tui_view + { view: "settings" }     — the settings pane
+  tui_view + { view: "storage" }      — the storage analytics
 
-Provider adapters map this to each tool's native API (umami.track,
-plausible.pageview, _paq.push, posthog.capture, goatcounter.count;
-custom = a generic fetch to the configured endpoint).
+OFFLINE TUI (testo tui PATH): no server → no analytics endpoint →
+naturally silent. The active-check fails, the TUI never sends.
 
-ROUTE TRACKING (user ruling: "I want to know which part of the app
-are used, and not which testruns and so exactly"): the shim sends
-the ROUTE NAME (to.name — "testrun-report", "settings", "compare"),
-NEVER the resolved path (which carries project names and run ids).
-For settings, the section query rides along (to.query.section —
-"labels", "filters": a section name, not user data). The event set:
+WHY a proxy (not the TUI calling the analytics tool directly):
+- The TUI does not need analytics SDK integration (no Umami Go
+  client, no provider adapter in Go)
+- The server is the single forwarding point — one place to audit
+- The zero-telemetry law is easy to verify (when analytics is
+  unconfigured, the POST endpoint just returns 204)
+- Self-hosted TUI → self-hosted server → the self-hoster's own
+  analytics tool. NOTHING leaves their network.
 
-  pageView("projects")           — the projects list
-  pageView("testrun-detail")     — a run overview
-  pageView("testrun-report")     — the report view
-  pageView("testrun-compare")    — the compare page
-  pageView("settings", section)  — the settings plane + which section
-  pageView("dashboards")         — the dashboards
-  pageView("cases"|"defects")    — the triage surfaces
+## Feature detail events (user: "I like to see sometime details, e.g. compare is open with inline diff or side diff")
 
-CUSTOM EVENTS (minimal — feature adoption signals):
-  event("compare_opened")        — the compare feature was used
-  event("compare_mode", {mode})  — diff vs dual
-  event("filter_applied")        — any filter (no key/value content)
-  event("export_used")           — a report was exported
+Event PROPERTIES carry the feature variant — never the data content:
 
-NO user identifiers, NO test data content, NO project/run/test names.
+  compare_mode  + { mode: "diff" | "dual" }       which compare mode
+  filter_applied + { type: "status" | "label" | "search" | "flaky" | "retry" }
+                                                        which filter KIND
+  export_used   + { format: "static" | "html" }    which export format
+  grouping_used + { grouping: "suites" | "flat" | "behaviors" | "packages" }
+                                                        which grouping
 
-NO user identifiers, NO test data content, NO run/project names.
-
-## Analytics: the server-side events (same config, opt-in)
-
-When server_events = true, the Go backend emits infra events via the
-tool's server-side API (or a generic POST):
-
-- ingest.batch_received { results_count, duration_ms }
-- api.slow_request { path, duration_ms } (over 2s)
-- job.gc_completed { runs_purged, bytes_freed }
-
-Same rules: counts and timings only, no data content.
+These answer "which variant of the feature is used" — actionable for
+the product author ("is dual mode adopted? is flat grouping the
+default choice?") without any data content. Same rules for web and TUI.
 
 ## Error tracking: Sentry-compatible (GlitchTip for self-hosters)
 
