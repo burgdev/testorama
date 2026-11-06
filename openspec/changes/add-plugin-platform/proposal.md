@@ -30,16 +30,21 @@ migrates the first-party formats onto it.
 
 ### 1. Protocol v1 extensions: two new capabilities
 
-- `format-provider` — RECONCILED with the EXISTING `import-format`
-  capability + `importFormats.list` method (v1.0.0 already ships
-  them): the capability is extended, not duplicated. Added RPC
-  methods:
+- `format-provider`: EXTENDS the existing `import-format` capability
+  (see 1. Reconciliation). RPC methods:
   - `format.describe` → id, display name, detection hints
     (namespaces, root elements, extensions), priority
   - `format.detect(path)` → verdict (mine/not-mine) + confidence
-  - `format.convert(path)` → streamed Allure-results JSONL (the same
-    shape the ingest API accepts; attachments referenced by path,
-    host copies them with path-safety enforcement HOST-side)
+  - `format.convert(path, scratchDir)` → SMALL JSON result (counts,
+    warnings, checksums). The DATA rides the filesystem: the plugin
+    writes a NATIVE allure-results directory (one result JSON per
+    file + attachments) into the host-designated scratch dir; the
+    host ingests it through the existing Emitter/batch pipeline
+    (bounded memory, resumable, idempotent — the same path real
+    Allure imports take). NO streaming payloads over the wire: the
+    64 MiB protocol cap marks it control-plane; a 16k-result run
+    with stack traces would breach it. Attachment path-safety is
+    enforced HOST-side at ingest.
 - `analytics-provider`: RPC methods
   - `analytics.describe` → script tag template (with
     auto-pageview-off placeholders), required CSP origins, config
@@ -49,7 +54,41 @@ migrates the first-party formats onto it.
   closed capability set gains exactly `analytics-provider` (the
   format side extends `import-format`).
 
-### 1b. Directional contract (documented, unchanged in v1)
+### 1c. Capability grammar (the de-messing) + org scoping
+
+**Grammar — TWO axes: role + resource.** A capability is
+`role:resource[.qualifier]`, where the resource comes from the ONE
+resource registry that token scopes (`results:read`) and event
+topics (`testrun.finished`) ALREADY use — capabilities are the
+third surface joining that registry:
+
+- `provider:results.format` — provides an import format that
+  yields results at ingest (junit, OTR)
+- `provider:defects.template` — provides defect issue templates
+- `provider:analytics.collector` — provides an analytics collector
+  (umami, plausible)
+- `hook:results.transform` — mutates result batches in-flight at
+  ingest (fail policy attached)
+- `observer:events` + topic list — topics already follow
+  `resource.event` (testrun.finished, defect.created,
+  case.comment.created, gate.outcome, schedule.failed)
+
+The resource registry (results, testruns, cases, defects, gates,
+schedules, analytics, plugins, settings, ...) is GENERATED into
+schemas/plugin-protocol.v1.json + the docs reference — capabilities,
+event topics, and token scopes all reference the same table, so
+"what data does this plugin touch" is machine-readable from the
+manifest. Old bare names map 1:1 and alias for one protocol minor
+(deprecation cycle).
+
+**Org scoping** — v1: instance-global (an operator-installed trust
+boundary; plugins are code the OPERATOR trusts, like Grafana server
+plugins — not tenant-selectable). When orgs land: per-org
+ACTIVATION on the host side (the event router + capability
+dispatch filter by org policy) — plugin processes stay global,
+never per-org installs. No per-org plugin directories.
+
+### 1d. Directional contract (documented, unchanged in v1)
 
 Host→plugin carries requests + notifications; plugin→host carries
   responses + only the `log` notification. Plugin→host REQUESTS
@@ -131,3 +170,46 @@ migrates to plugins/ in coordination.
 - A plugin SDK in other languages (docs show the wire format;
   community SDKs may follow)
 - Moving Allure-results ingest out of core (it IS the core)
+
+## Design vocabulary (named patterns — every clause is a term of art)
+
+One sentence for the docs: *"Testorama's plugin system is a
+ports-and-adapters architecture over an MCP-style stdio control
+plane, with a claim-check data plane and a single resource registry
+governing capabilities, events, and scopes."*
+
+| Decision | The named pattern |
+|---|---|
+| Small request/response wire; bulk data never on it | Control plane / data plane separation (SDN origin; Kubernetes' API-server/kubelet split). The 64 MiB cap enforces it. |
+| Plugin writes scratch-dir artifacts; host ingests via its pipeline | Claim Check (Enterprise Integration Patterns: store payload, pass a reference). Same reliability family as our event outbox. |
+| Provider/hook/observer interfaces host-defined, plugins implement | Ports and adapters (hexagonal, Cockburn). The zero-internal-imports law IS the dependency rule: adapters depend on the port, never inward. |
+| JSON-RPC over stdio, host spawns, handshake + capability negotiation | The LSP/MCP server model. |
+| One resource registry feeding capabilities, topics, token scopes | Capability grammar over a resource registry (the Kubernetes RBAC `resources.verbs` move). |
+| Instance-global installs + per-org activation filters | The Grafana server-plugin trust model + policy-based enablement. |
+
+## Plugin candidacy map (what else can move out of core)
+
+MOVE — clean provider seams, each is a future change riding this
+platform:
+- Notification channels → `provider:notifications.channel` (slack,
+  teams, mattermost beyond raw webhooks; observer:events feeds them)
+- Issue trackers (defect automation: GitHub/Jira/GL) →
+  `provider:defects.tracker` (generalizes the existing
+  issue-template capability)
+- Export formats (XLSX, JUnit-XML-out, Allure-zip-out) →
+  `provider:exports.format`
+- More import formats (TRX, xUnit, Cypress, Playwright JSON) →
+  `provider:results.format` — the seam this change creates
+
+STAY CORE — deliberate, per-case reasons:
+- Auth methods (OIDC, LDAP): security-critical trust paths;
+  config-driven like Grafana, not plugin-selectable (revisit only
+  with a signing/trust story)
+- Storage backends (fs, S3): infrastructure with error semantics
+  that leak everywhere; S3 lands in add-serverless-deploy
+- Verdict/resolution policies + gates: product identity, not
+  extension surface
+- URL remote-import FETCHING: SSRF-hardened core (the FORMAT of
+  what's fetched already rides the format seam)
+- Query/RSQL, report rendering (the parity oracle), the ingest
+  pipeline, the plugin host itself: never

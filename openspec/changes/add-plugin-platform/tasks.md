@@ -5,8 +5,9 @@
        `analytics-provider` in the closed set; handshake negotiation;
        forward-tolerance test (host ignores unknown fields from
        newer plugins)
-- [ ] 2. RPC methods: format.describe/detect/convert (streamed
-       Allure-results JSONL; host-side attachment path-safety) +
+- [ ] 2. RPC methods: format.describe/detect/convert (control-plane
+       small payloads; data via scratch-dir native allure-results
+       layout, host-side Emitter ingest + attachment path-safety) +
        analytics.describe/forwardEvent
 - [ ] 3. JUnit migration: internal/importfmt/junit.go →
        plugins/junit/ (external process, protocol-speaking; tests
