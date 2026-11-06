@@ -29,3 +29,34 @@ overlay=slider, canvas-diff util feeds the diff mode) + custom
 OnionSkin; text: CodeViewer×2 synced default + TextCompare (jsdiff,
 unified/side-by-side, chars/words/lines); other kinds side-by-side via
 the per-kind renderers; the mode persists per kind.
+
+### Requirement: The compare section anatomy (C2 — the item-1 restyle)
+Every diffed section (Properties/Steps/Error) on EVERY compare surface
+(the compare page's pair pane AND the direct-compare view) shares ONE
+section grammar: a real disclosure header (chevron + title + count
+chip + the changed-only filter), differing sections open per default,
+identical sections collapse to the one-line state (check +
+"identical") that EXPANDS to render both sides (body-first — never a
+dead static line), sections empty on both sides render not at all
+(non-empty-only), and the sides' display names ride the caller
+(Base/Current on the page, Left/Right on the direct view) into the
+column headers and one-sided flags. Attachment comparison composes C1's
+AttachmentCompare on BOTH surfaces (pairing by name#seq, per-kind
+surfaces) — the legacy attachment diff rows are gone (one surface,
+never a fork). The pair pane's header anchors its right-edge items
+(transition chip, pager) in ONE rail; the duration delta pill carries
+no parentheses and stays accent-neutral (a moved duration is not a
+status).
+
+#### Scenario: the identical section expands
+- **WHEN** a pair's Properties (or Steps/Error) content is present and
+  identical on both sides
+- **THEN** the section renders collapsed to one line reading
+  "identical" with a working disclosure that expands to show both
+  sides' values
+
+#### Scenario: one attachment-compare surface
+- **WHEN** either compare surface renders attachments
+- **THEN** C1's AttachmentCompare renders the paired rows (identical /
+  content-differs / one-sided flags) — the same primitive on the page
+  and the direct view, never a second divergent list

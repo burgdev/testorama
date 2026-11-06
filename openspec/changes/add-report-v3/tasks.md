@@ -27,7 +27,23 @@
 ## 5-9. The compare phases (unchanged; B3: C1 is the SOLE package.json owner while running — orchestrator confirms the zone; B4: the C3 route sits under /api/v1, SPA route new, old link redirects)
 
 - [x] 5.C1 Attachment compare (owns package.json: jsdiff)
-- [ ] 5.C2 Direct-compare restyle (after C1)
+- [x] 5.C2 Direct-compare restyle (after C1)
+  - The C2 restyle as delivered: CompareSection re-anatomied to the
+    item-1 disclosure (chevron+title+count chip+filter; identical
+    sections collapse to an EXPANDABLE one-line state — body-first,
+    the C4 critic's F1 seam; sideLabels Base/Current vs Left/Right;
+    quiet kv chips instead of Tag pills); the attachments diff type
+    REMOVED from CompareSection — both surfaces compose C1's
+    AttachmentCompare (one surface, never a fork); PairDiffPane's
+    static identical line replaced by the section's own disclosure,
+    header re-railed (transition chip + pager in ONE right rail,
+    delta pill sans parentheses); the direct-compare view restyled
+    (dev note off the chrome, icon'd back button, the C2 attachments
+    section head); AttachmentPairView/TextCompare flags + column
+    micro-labels harmonized. Tests: compareSection (disclosure
+    anatomy), compareResultsView (AttachmentCompare composition),
+    reportV3ComparePage (expandable identical) — the legacy att-row
+    tests retired with the branch
 - [ ] 5.C3 The pairing API (per specs/compare)
 - [ ] 5.C4 The page + Diff mode (needs C2+C3+L4)
 - [ ] 5.C5 ReportPane extraction (after L3+L4)

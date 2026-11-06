@@ -10,11 +10,11 @@
  *
  * The body is "CompareResultsView's body in the item-1 anatomy":
  * Properties / Steps / Error compose the shared CompareSection (C2's
- * restyle will carry through untouched); Attachments compose C1's
+ * restyle carries through — sideLabels Base/Current, the identical
+ * state is the section's own collapsed one-line disclosure, and the
+ * line EXPANDS to inspect both sides); Attachments compose C1's
  * AttachmentCompare over pairAttachments (the pairing law's own
- * primitive). IDENTICAL sections collapse to one line (the item-1
- * law); the line is a real toggle, expanding reveals the full section.
- * Sections with nothing on either side render not at all
+ * primitive). Sections with nothing on either side render not at all
  * (non-empty-only).
  *
  * One-sided pairs (Added/Removed): the missing side arrives as an
@@ -31,7 +31,6 @@ import {
   pairName,
   pairSubtitle,
   sectionsIdentical,
-  sectionPresence,
   signedDuration,
   type ComparePairW,
 } from './comparePage'
@@ -91,14 +90,6 @@ const SECTIONS = [
   { key: 'error', title: 'Error' },
   { key: 'attachments', title: 'Attachments' },
 ] as const
-type SectionKey = (typeof SECTIONS)[number]['key']
-
-const presence = computed(() => {
-  const b = props.baseDoc
-  const c = props.currentDoc
-  if (!b || !c) return null
-  return sectionPresence(b, c)
-})
 
 /** C1 pairing over the two docs' attachments — the SAME law the
  *  AttachmentCompare list renders (name#seq, blob-hash identity) */
@@ -122,12 +113,6 @@ const identical = computed(() => {
   }
 })
 
-function sectionState(key: SectionKey): 'absent' | 'identical' | 'differs' {
-  if (!presence.value || !identical.value) return 'absent'
-  if (!presence.value[key]) return 'absent'
-  if (identical.value[key]) return 'identical'
-  return 'differs'
-}
 
 /** attachments is C1's territory (AttachmentCompare over the pairing
  *  law) — the CompareSection loop skips it, this count feeds its own
@@ -142,103 +127,111 @@ const attachmentsChanged = computed(
     class="pdp"
     data-testid="pair-diff-pane"
   >
-    <!-- the pair header: statuses, name, durations, pager -->
+    <!-- the pair header: a left stack (statuses, name, subtitle,
+         durations) + ONE right rail (transition chip over the pager) so
+         the header's right edge is a single anchored column, not two
+         ragged right-aligned rows (the C2 vision round) -->
     <header class="pdp-head">
-      <div class="pdp-statuses">
-        <span class="pdp-side">
-          <span class="pdp-side-label">Base</span>
-          <PreactIsland
-            v-if="pair.base"
-            class="pdp-status"
-            :comp="StatusLabel"
-            :island-props="{ status: pair.base.status, children: capStatus(pair.base.status) }"
-          />
+      <div class="pdp-head-main">
+        <div class="pdp-statuses">
+          <span class="pdp-side">
+            <span class="pdp-side-label">Base</span>
+            <PreactIsland
+              v-if="pair.base"
+              class="pdp-status"
+              :comp="StatusLabel"
+              :island-props="{ status: pair.base.status, children: capStatus(pair.base.status) }"
+            />
+            <span
+              v-else
+              class="pdp-absent"
+            >not in the base run</span>
+          </span>
           <span
-            v-else
-            class="pdp-absent"
-          >not in the base run</span>
-        </span>
-        <span
-          class="pdp-arrow"
-          aria-hidden="true"
-        >→</span>
-        <span class="pdp-side">
-          <span class="pdp-side-label">Current</span>
-          <PreactIsland
-            v-if="pair.current"
-            class="pdp-status"
-            :comp="StatusLabel"
-            :island-props="{ status: pair.current.status, children: capStatus(pair.current.status) }"
-          />
+            class="pdp-arrow"
+            aria-hidden="true"
+          >→</span>
+          <span class="pdp-side">
+            <span class="pdp-side-label">Current</span>
+            <PreactIsland
+              v-if="pair.current"
+              class="pdp-status"
+              :comp="StatusLabel"
+              :island-props="{ status: pair.current.status, children: capStatus(pair.current.status) }"
+            />
+            <span
+              v-else
+              class="pdp-absent"
+            >not in the current run</span>
+          </span>
+        </div>
+
+        <h2
+          class="pdp-title"
+          :title="title"
+        >
+          {{ title }}
+        </h2>
+        <p
+          v-if="subtitle"
+          class="pdp-sub tor-mono"
+          :title="subtitle"
+        >
+          {{ subtitle }}
+        </p>
+
+        <p
+          v-if="pair.base || pair.current"
+          class="pdp-dur tor-nums"
+        >
+          <template v-if="pair.base">
+            base {{ signedDuration(pair.base.duration).replace('+', '') }}
+          </template>
+          <template v-if="pair.base && pair.current">
+            →
+          </template>
+          <template v-if="pair.current">
+            current {{ signedDuration(pair.current.duration).replace('+', '') }}
+          </template>
           <span
-            v-else
-            class="pdp-absent"
-          >not in the current run</span>
-        </span>
+            v-if="durationDelta"
+            class="pdp-dur-delta"
+            :class="{ moved: durationDelta !== '0ms' }"
+            :title="'duration moved between the runs'"
+          >{{ durationDelta }}</span>
+        </p>
+      </div>
+
+      <div class="pdp-head-side">
         <span
           class="pdp-class"
           :title="`transition: ${TRANSITIONS[pair.transition].label}`"
         >{{ TRANSITIONS[pair.transition].label }}</span>
-      </div>
-
-      <h2
-        class="pdp-title"
-        :title="title"
-      >
-        {{ title }}
-      </h2>
-      <p
-        v-if="subtitle"
-        class="pdp-sub tor-mono"
-        :title="subtitle"
-      >
-        {{ subtitle }}
-      </p>
-
-      <p
-        v-if="pair.base || pair.current"
-        class="pdp-dur tor-nums"
-      >
-        <template v-if="pair.base">
-          base {{ signedDuration(pair.base.duration).replace('+', '') }}
-        </template>
-        <template v-if="pair.base && pair.current">
-          →
-        </template>
-        <template v-if="pair.current">
-          current {{ signedDuration(pair.current.duration).replace('+', '') }}
-        </template>
         <span
-          v-if="durationDelta"
-          class="pdp-dur-delta"
-          :class="{ moved: durationDelta !== '0ms' }"
-        >({{ durationDelta }})</span>
-      </p>
-
-      <span
-        v-if="neighbors"
-        class="pdp-pager tor-nums"
-      >
-        <button
-          type="button"
-          class="pdp-pager-btn"
-          :disabled="!neighbors.prev"
-          title="Previous pair"
-          aria-label="Previous pair"
-          data-testid="cmp-pair-prev"
-          @click="emit('step', -1)"
-        >‹</button>
-        <span class="pdp-pager-pos">{{ neighbors.index }} / {{ neighbors.total }}</span>
-        <button
-          type="button"
-          class="pdp-pager-btn"
-          :disabled="!neighbors.next"
-          title="Next pair"
-          aria-label="Next pair"
-          data-testid="cmp-pair-next"
-          @click="emit('step', 1)"
-        >›</button>
-      </span>
+          v-if="neighbors"
+          class="pdp-pager tor-nums"
+        >
+          <button
+            type="button"
+            class="pdp-pager-btn"
+            :disabled="!neighbors.prev"
+            title="Previous pair"
+            aria-label="Previous pair"
+            data-testid="cmp-pair-prev"
+            @click="emit('step', -1)"
+          >‹</button>
+          <span class="pdp-pager-pos">{{ neighbors.index }} / {{ neighbors.total }}</span>
+          <button
+            type="button"
+            class="pdp-pager-btn"
+            :disabled="!neighbors.next"
+            title="Next pair"
+            aria-label="Next pair"
+            data-testid="cmp-pair-next"
+            @click="emit('step', 1)"
+          >›</button>
+        </span>
+      </div>
     </header>
 
     <!-- the body -->
@@ -271,53 +264,40 @@ const attachmentsChanged = computed(
            pair swap must never flash the previous pair's sections
            (the review's fix 3; the view also nulls both docs at swap) -->
       <template v-if="baseDoc && currentDoc && !loading && !error">
-        <template
-          v-for="s in SECTIONS"
+        <!-- Properties / Steps / Error ride the C2 CompareSection: an
+             identical section is the section's own COLLAPSED disclosure
+             (check + "identical", expandable to both sides), a differing
+             one opens with its changed-count chip — one grammar, driven
+             by the section itself, not per-caller branches -->
+        <CompareSection
+          v-for="s in SECTIONS.filter((x) => x.key !== 'attachments')"
           :key="s.key"
-        >
-          <!-- identical sections collapse to ONE line (item-1 law). The
-               line is STATIC: CompareSection self-hides when nothing
-               changed, so an "expand" would render an empty body — the
-               expandable variant is C2's compare-section restyle seam
-               (a body-first render would fork it) -->
-          <p
-            v-if="sectionState(s.key) === 'identical'"
-            class="pdp-identical"
-            :data-testid="`cmp-section-identical-${s.key}`"
-          >
-            <PreactIsland
-              class="pdp-id-check"
-              :comp="SvgIcon"
-              :island-props="{ id: allureIcons.lineGeneralCheck, size: 'xs' }"
-            />
-            <span class="pdp-id-title">{{ s.title }}</span>
-            <span class="pdp-id-note">identical on both sides</span>
-          </p>
-          <!-- attachments composes C1's AttachmentCompare (never the
-               legacy rows); the other sections ride CompareSection -->
-          <CompareSection
-            v-if="s.key !== 'attachments' && sectionState(s.key) === 'differs'"
-            :title="s.title"
-            :left="baseDoc"
-            :right="currentDoc"
-            :diff-type="s.key"
-          />
-        </template>
+          :title="s.title"
+          :left="baseDoc"
+          :right="currentDoc"
+          :diff-type="s.key"
+          :side-labels="['Base', 'Current']"
+        />
         <section
-          v-if="sectionState('attachments') === 'differs'"
+          v-if="attachmentPairs.length > 0"
           class="pdp-attsec"
           aria-label="Attachments comparison"
         >
           <div class="pdp-attsec-head">
             <span class="pdp-attsec-title">Attachments</span>
             <span
-              v-if="attachmentsChanged > 0"
-              class="pdp-attsec-changed tor-nums"
-            >{{ attachmentsChanged }} changed</span>
+              v-if="identical?.attachments"
+              class="pdp-attsec-same"
+            >
+              <PreactIsland
+                class="pdp-id-check"
+                :comp="SvgIcon"
+                :island-props="{ id: allureIcons.lineGeneralCheck, size: 'xs' }"
+              />identical</span>
             <span
               v-else
-              class="pdp-attsec-same"
-            >identical</span>
+              class="pdp-attsec-changed tor-nums"
+            >{{ attachmentsChanged }} changed</span>
           </div>
           <AttachmentCompare :pairs="attachmentPairs" />
         </section>
@@ -337,12 +317,28 @@ const attachmentsChanged = computed(
 .pdp-head {
   flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--tor-space-2) var(--tor-space-4) var(--tor-space-3);
+  align-items: flex-start;
+  gap: var(--tor-space-3);
+  padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-3) var(--tor-space-4);
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-raised);
-  position: relative;
+}
+.pdp-head-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* the right rail: transition chip over the pager — ONE anchored
+   column instead of two ragged right-aligned rows */
+.pdp-head-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--tor-space-2);
+  padding-top: 2px;
 }
 .pdp-statuses {
   display: flex;
@@ -374,7 +370,6 @@ const attachmentsChanged = computed(
   color: var(--color-text-muted);
 }
 .pdp-class {
-  margin-left: auto;
   padding: 0 8px;
   border: 1px solid var(--tor-chip-border);
   border-radius: var(--tor-radius-control);
@@ -414,9 +409,6 @@ const attachmentsChanged = computed(
   color: var(--color-text-secondary);
 }
 .pdp-pager {
-  position: absolute;
-  right: var(--tor-space-3);
-  bottom: var(--tor-space-2);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -464,6 +456,15 @@ const attachmentsChanged = computed(
   flex-direction: column;
   gap: var(--tor-space-3);
 }
+/* a column-flex SCROLL container must not shrink its children: a
+ * flex item with overflow:hidden (every .sec card) gets automatic
+ * minimum size 0, so one tall sibling (a full-width image compare)
+ * squeezed every section card to its 2px borders — the sections
+ * rendered in the DOM but were visually gone (found in the C2 vision
+ * round; jsdom never lays out, so no test saw it) */
+.pdp-body > * {
+  flex-shrink: 0;
+}
 .pdp-note {
   margin: 0;
   display: flex;
@@ -476,22 +477,7 @@ const attachmentsChanged = computed(
   color: var(--color-status-failed-text);
 }
 
-/* the one-line identical section */
-.pdp-identical {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 34px;
-  margin: 0;
-  padding: 0 var(--tor-space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  color: var(--color-text-secondary);
-}
+/* the identical check (attachments head) */
 .pdp-id-check {
   display: inline-flex;
   color: var(--color-status-passed-text);
@@ -499,15 +485,6 @@ const attachmentsChanged = computed(
 .pdp-id-check :deep(.preact-island),
 .pdp-id-check :deep(svg) {
   display: inline-flex;
-}
-.pdp-id-title {
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-.pdp-id-note {
-  margin-left: auto;
-  font-size: var(--tor-text-xs);
-  color: var(--color-status-passed-text);
 }
 .pdp-atts {
   min-width: 0;
@@ -519,16 +496,28 @@ const attachmentsChanged = computed(
   background: var(--color-bg-primary);
   padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-3);
 }
+/* the attachments head mirrors the C2 CompareSection header grammar
+   (title + count chip + identical check) minus the disclosure — the
+   pairs themselves are the body */
 .pdp-attsec-head {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
-  margin-bottom: var(--tor-space-2);
+  min-height: 34px;
+  padding: var(--tor-space-1) var(--tor-space-1) var(--tor-space-1) var(--tor-space-2);
+  margin: calc(-1 * var(--tor-space-2)) calc(-1 * var(--tor-space-3)) var(--tor-space-2);
 }
 .pdp-attsec-title {
   font-size: var(--tor-text-sm);
   font-weight: 600;
   color: var(--color-text-primary);
+}
+.pdp-attsec-same {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-status-passed-text);
 }
 .pdp-attsec-changed {
   font-size: 10px;

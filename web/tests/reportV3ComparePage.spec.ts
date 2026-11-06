@@ -59,7 +59,6 @@ import {
   buildNameIndex,
   pairKey,
   sectionsIdentical,
-  sectionPresence,
   signedDuration,
   tabClasses,
   tabCount,
@@ -374,7 +373,9 @@ describe('comparePage helpers', () => {
     expect(same.error).toBe(true)
     const moved = sectionsIdentical(a, { ...b, steps: [{ name: 'step one', status: 'failed' }] })
     expect(moved.steps).toBe(false)
-    expect(sectionPresence(a, b)).toEqual({ properties: true, steps: true, error: false, attachments: true })
+    // section presence itself is CompareSection's own hasContent gate
+    // (the non-empty-only law) — covered in compareSection.spec; the
+    // pane-level helper was dead production code and is gone
   })
 })
 
@@ -577,7 +578,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     w.unmount()
   })
 
-  it('identical sections collapse to one line (static: the section body has nothing to show)', async () => {
+  it('identical sections collapse to the one-line disclosure that EXPANDS (C2: body-first)', async () => {
     const { w } = await mountView()
     await w.find('[data-testid="cmp-tab-all"]').trigger('click')
     await flushPromises()
@@ -585,18 +586,45 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     await flushPromises()
     await w.find('[data-testid="cmp-pair-case-uc1"]').trigger('click')
     await flushPromises()
-    const line = w.find('[data-testid="cmp-section-identical-properties"]')
-    expect(line.exists()).toBe(true)
-    expect(line.text()).toContain('identical on both sides')
-    expect(line.element.tagName).toBe('P') // a static line, not a toggle
+    // the identical section renders as the section's own COLLAPSED
+    // disclosure (C2 replaced C4's static line): check + "identical",
+    // aria-expanded=false, and a real expand reveals both sides
+    const toggle = w.find('[data-testid="sec-toggle-properties"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.text()).toContain('identical')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    // the F1 requirement is BOTH sides: the expanded body must carry
+    // values in the BASE column AND in the CURRENT column (a single-
+    // column render would silently pass a >0 chip count)
+    const openSec = w.find('.pdp-body .sec.open')
+    expect(openSec.findAll('.prop-val.left .prop-chip').length).toBeGreaterThan(0)
+    expect(openSec.findAll('.prop-val.right .prop-chip').length).toBeGreaterThan(0)
     // the differing pair (case-cc) renders the real sections instead
     await w.find('[data-testid="cmp-tab-changed"]').trigger('click')
     await flushPromises()
     await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="cmp-section-identical-properties"]').exists()).toBe(false)
+    expect(w.find('[data-testid="sec-toggle-properties"]').attributes('aria-expanded')).toBe('true')
     expect(w.findAll('.pdp-body .sec').length).toBeGreaterThan(0)
     w.unmount()
+  })
+
+  it('the pane body never shrinks its children (the flex-collapse fix, source contract)', async () => {
+    // jsdom does not lay out, so the P1 fix (a column-flex scroll
+    // container whose overflow:hidden children get flex min-size 0 and
+    // were squeezed invisible by a tall sibling) cannot be asserted
+    // through geometry here. The DOM-measure evidence (2px → 231/224/
+    // 347px) lives in the C2 critic file; this pins the RULE so a
+    // refactor cannot silently drop it.
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const src = readFileSync(
+      resolve(process.cwd(), 'src/components/report/compare/PairDiffPane.vue'),
+      'utf8',
+    )
+    expect(src).toMatch(/\.pdp-body > \*\s*\{[\s\S]*?flex-shrink:\s*0/)
   })
 
   it('attachments compose C1 primitives: pair rows with identical / content-differs flags', async () => {

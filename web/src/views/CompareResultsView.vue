@@ -22,6 +22,8 @@ import { reapplyTheme } from '@/composables/useTheme'
 import { PreactIsland } from '@/lib/preactIsland'
 import { StatusLabel, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import CompareSection from '@/components/report/CompareSection.vue'
+import AttachmentCompare from '@/components/report/compare/AttachmentCompare.vue'
+import { pairAttachments, type AttachmentSide } from '@/components/report/compare/attachmentPairing'
 
 reapplyTheme()
 
@@ -228,6 +230,27 @@ function markersOf(d: ResultDetail): { flaky: boolean; retry: boolean } {
 function shortRun(id: string): string {
   return id ? id.slice(0, 14) : '—'
 }
+
+// --- attachments: C1's primitive (the ONE attachment-compare surface) ------------
+
+/** the pairing law's sides — same shape PairDiffPane builds: byte URLs
+ *  need each attachment's run + result, both known once the pair loads */
+const attachmentPairs = computed(() => {
+  const l = leftDoc.value
+  const r = rightDoc.value
+  const p = pair.value
+  if (!l || !r || !p) return []
+  const sides = (doc: typeof l, testrunId: string, resultId: string): AttachmentSide[] =>
+    (doc.attachments ?? []).map((a) => ({ testrunId, resultId, link: a.link }))
+  return pairAttachments(sides(l, p.leftRun, p.left), sides(r, p.rightRun, p.right))
+})
+
+const attachmentsChanged = computed(
+  () => attachmentPairs.value.filter((x) => x.onlyBase || x.onlyCurrent || x.contentChanged).length,
+)
+const attachmentsIdentical = computed(
+  () => attachmentPairs.value.length > 0 && attachmentPairs.value.every((x) => x.identical),
+)
 </script>
 
 <template>
@@ -235,10 +258,13 @@ function shortRun(id: string): string {
     class="cmp"
     data-testid="compare-results"
   >
-    <!-- header -->
+    <!-- header (the dev note rides the title's title-attr — the UI copy
+         law: every word on screen earns its place) -->
     <header class="cmp-head">
-      <span class="cmp-title">Compare results</span>
-      <span class="cmp-note">client-side diff of the two synthesized docs</span>
+      <h1
+        class="cmp-title"
+        title="Client-side diff of the two synthesized result documents"
+      >Compare results</h1>
       <span class="cmp-spacer" />
       <button
         type="button"
@@ -246,7 +272,11 @@ function shortRun(id: string): string {
         title="Back"
         @click="router.back()"
       >
-        ← Back
+        <PreactIsland
+          :comp="SvgIcon"
+          :island-props="{ id: allureIcons.lineArrowsArrowLeft, size: 'xs' }"
+        />
+        Back
       </button>
     </header>
 
@@ -432,13 +462,33 @@ function shortRun(id: string): string {
         diff-type="error"
       />
 
-      <!-- ATTACHMENTS DIFF -->
-      <CompareSection
-        title="Attachments"
-        :left="leftDoc!"
-        :right="rightDoc!"
-        diff-type="attachments"
-      />
+      <!-- ATTACHMENTS: C1's primitive, the same surface the compare
+           page composes — never a second, divergent attachment list
+           (the parity law; C2 replaced the legacy att-rows) -->
+      <section
+        v-if="attachmentPairs.length > 0"
+        class="cmp-attsec"
+        aria-label="Attachments comparison"
+      >
+        <div class="cmp-attsec-head">
+          <span class="cmp-attsec-title">Attachments</span>
+          <span
+            v-if="attachmentsIdentical"
+            class="cmp-attsec-same"
+          >
+            <PreactIsland
+              class="cmp-id-check"
+              :comp="SvgIcon"
+              :island-props="{ id: allureIcons.lineGeneralCheck, size: 'xs' }"
+            />identical
+          </span>
+          <span
+            v-else-if="attachmentsChanged > 0"
+            class="cmp-attsec-changed tor-nums"
+          >{{ attachmentsChanged }} changed</span>
+        </div>
+        <AttachmentCompare :pairs="attachmentPairs" />
+      </section>
     </template>
   </div>
 </template>
@@ -457,18 +507,18 @@ function shortRun(id: string): string {
   gap: var(--tor-space-3);
 }
 .cmp-title {
+  margin: 0;
   font-size: var(--tor-text-base);
   font-weight: 600;
   color: var(--color-text-primary);
-}
-.cmp-note {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
 }
 .cmp-spacer {
   flex: 1;
 }
 .cmp-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);
@@ -481,6 +531,14 @@ function shortRun(id: string): string {
 .cmp-close:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+.cmp-close:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.cmp-close :deep(.preact-island),
+.cmp-close :deep(svg) {
+  display: inline-flex;
 }
 
 .cmp-error {
@@ -601,5 +659,52 @@ function shortRun(id: string): string {
   background: var(--color-accent-bg-subtle);
   border-radius: 3px;
   padding: 0 4px;
+}
+
+/* the attachments section mirrors the C2 CompareSection header grammar
+   (title + count chip + identical check) over C1's AttachmentCompare */
+.cmp-attsec {
+  min-width: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-primary);
+  padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-3);
+}
+.cmp-attsec-head {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  min-height: 34px;
+  padding: var(--tor-space-1) var(--tor-space-1) var(--tor-space-1) var(--tor-space-2);
+  margin: calc(-1 * var(--tor-space-2)) calc(-1 * var(--tor-space-3)) var(--tor-space-2);
+}
+.cmp-attsec-title {
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.cmp-attsec-changed {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-status-broken-text);
+  background: var(--color-status-broken-bg-subtle);
+  border-radius: var(--tor-radius-control);
+  padding: 1px 8px;
+}
+.cmp-attsec-same {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--tor-text-xs);
+  color: var(--color-status-passed-text);
+}
+.cmp-id-check {
+  display: inline-flex;
+  color: var(--color-status-passed-text);
+}
+.cmp-id-check :deep(.preact-island),
+.cmp-id-check :deep(svg) {
+  display: inline-flex;
 }
 </style>

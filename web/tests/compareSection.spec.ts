@@ -1,10 +1,16 @@
 /**
- * CompareSection spec (openspec add-result-compare, review fix round):
- * the client-side diff sections over two synthesized docs —
- *   - steps: all THREE stage groups render (setup / test body / teardown)
- *     with left-only/right-only flags when a stage exists on one side
- *   - steps: duplicate step names pair by ordered occurrence (name#seq
- *     ancestry keys), never last-wins
+ * CompareSection spec (openspec add-result-compare; restyled
+ * add-report-v3 C2 — the item-1 disclosure anatomy):
+ *   - the header is a REAL disclosure: chevron + title + count chip,
+ *     aria-expanded flips, the fold hides the body
+ *   - identical sections (present content, nothing changed) render as
+ *     the COLLAPSED one-line state and EXPAND to both sides (the C4
+ *     critic's F1 seam — body-first, never a dead static line)
+ *   - steps: all THREE stage groups render (setup / test body /
+ *     teardown) with left-only/right-only flags when a stage exists on
+ *     one side — under the caller's side labels
+ *   - steps: duplicate step names pair by ordered occurrence
+ *     (name#seq ancestry keys), never last-wins
  *   - steps: REAL collapse — stage toggle + per-subtree caret flip
  *     aria-expanded, hide descendants, and a collapsed parent with a
  *     changed descendant shows the changed-inside count
@@ -12,9 +18,9 @@
  *     so no changed row is orphaned
  *   - error: changedCount's error case — one side errored, the other
  *     did not → "1 changed"; identical messages read as identical
- *   - attachments: content compare is the link id (the blob content
- *     hash synthesize.go bakes in) — equal ids read identical, unequal
- *     ids read content-differs, and duplicate names pair in order
+ *   - attachments are NOT a diff type anymore (C2): both compare
+ *     surfaces compose C1's AttachmentCompare — the legacy att-row
+ *     list was a second, divergent surface (parity law: one surface)
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
@@ -60,6 +66,127 @@ const rowByKey = (w: ReturnType<typeof mount>, key: string) =>
 
 afterEach(() => {
   document.body.innerHTML = ''
+})
+
+describe('CompareSection — the C2 disclosure anatomy', () => {
+  it('identical sections render as the collapsed one-line state and EXPAND to both sides', async () => {
+    const left = baseDoc({ labels: [{ name: 'env', value: 'staging' }], parameters: [{ name: 'browser', value: 'chromium' }] })
+    const right = baseDoc({ labels: [{ name: 'env', value: 'staging' }], parameters: [{ name: 'browser', value: 'chromium' }] })
+    const w = mount(CompareSection, {
+      props: { title: 'Properties', left, right, diffType: 'properties' },
+    })
+    // present + identical → the collapsed line state (not hidden: the
+    // non-empty-only law renders it; identical is not absence)
+    const toggle = w.find('[data-testid="sec-toggle-properties"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(w.find('.sec-same').text()).toContain('identical')
+    expect(w.find('.sec-changed').exists()).toBe(false)
+    // body-first: expanding reveals BOTH sides' values (the F1 seam)
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(w.findAll('.prop-chip').length).toBeGreaterThanOrEqual(2)
+    expect(w.text()).toContain('staging')
+    w.unmount()
+  })
+
+  it('a closed fold is unreachable: inert while collapsed, the region id never dangles', async () => {
+    const left = baseDoc({ labels: [{ name: 'env', value: 'staging' }] })
+    const right = baseDoc({ labels: [{ name: 'env', value: 'staging' }] })
+    const w = mount(CompareSection, {
+      props: { title: 'Properties', left, right, diffType: 'properties' },
+    })
+    const toggle = w.find('[data-testid="sec-toggle-properties"]')
+    const fold = w.find('.sec-fold')
+    // the fold is ALWAYS the aria-controls target — id + role never
+    // unbind while closed (a dangling reference is its own defect)
+    const foldId = fold.attributes('id')
+    expect(foldId).toBeTruthy()
+    expect(toggle.attributes('aria-controls')).toBe(foldId)
+    expect(fold.attributes('role')).toBe('region')
+    // CLOSED → inert (0fr + opacity alone left the body in the tab
+    // order and the a11y tree; inert takes it out of both — the
+    // attribute is the jsdom-assertable half of the contract, the
+    // visibility:hidden CSS is the other)
+    const inertWhileClosed =
+      fold.element.hasAttribute('inert') || (fold.element as HTMLElement).inert === true
+    expect(inertWhileClosed).toBe(true)
+    await toggle.trigger('click')
+    const fold2 = w.find('.sec-fold')
+    expect(fold2.element.hasAttribute('inert')).toBe(false)
+    expect((fold2.element as HTMLElement).inert).not.toBe(true)
+    // and the filter never renders over a collapsed body
+    w.unmount()
+
+    const w2 = mount(CompareSection, {
+      props: {
+        title: 'Properties',
+        left: baseDoc({ labels: [{ name: 'env', value: 'a' }, { name: 'severity', value: 'critical' }] }),
+        right: baseDoc({ labels: [{ name: 'env', value: 'b' }, { name: 'severity', value: 'critical' }] }),
+        diffType: 'properties',
+      },
+    })
+    // open + filterable (1 changed of 2 rows) → the filter shows; a
+    // CLOSED section with the same content hides it (never a dead
+    // control over a hidden body)
+    expect(w2.find('.sec-filter').exists()).toBe(true)
+    await w2.find('[data-testid="sec-toggle-properties"]').trigger('click')
+    expect(w2.find('.sec-filter').exists()).toBe(false)
+    w2.unmount()
+  })
+
+  it('differing sections open per default with the changed-count chip', () => {
+    const left = baseDoc({ labels: [{ name: 'env', value: 'staging' }] })
+    const right = baseDoc({ labels: [{ name: 'env', value: 'prod' }] })
+    const w = mount(CompareSection, {
+      props: { title: 'Properties', left, right, diffType: 'properties' },
+    })
+    expect(w.find('[data-testid="sec-toggle-properties"]').attributes('aria-expanded')).toBe('true')
+    expect(w.find('.sec-changed').text()).toBe('1 changed')
+    w.unmount()
+  })
+
+  it('carries the caller\'s side labels into column headers and one-sided stage flags', () => {
+    const left = baseDoc({ setup: [step('dashboard_session', 'passed')], steps: [step('open cart', 'passed')] })
+    const right = baseDoc({ steps: [step('open cart', 'passed')] })
+    const w = mount(CompareSection, {
+      props: { title: 'Steps', left, right, diffType: 'steps', sideLabels: ['Base', 'Current'] },
+    })
+    expect(w.find('[data-testid="stage-head-setup"]').text()).toContain('base only')
+    w.unmount()
+
+    const w2 = mount(CompareSection, {
+      props: {
+        title: 'Properties',
+        left: baseDoc({ labels: [{ name: 'env', value: 'a' }] }),
+        right: baseDoc({ labels: [{ name: 'env', value: 'b' }] }),
+        diffType: 'properties',
+        sideLabels: ['Base', 'Current'],
+      },
+    })
+    const headers = w2.findAll('.prop-header').map((h) => h.text())
+    expect(headers).toContain('Base')
+    expect(headers).toContain('Current')
+    w2.unmount()
+  })
+
+  it('renders values as the quiet chip grid (the item-1 kv anatomy), tinting changed cells', () => {
+    const w = mount(CompareSection, {
+      props: {
+        title: 'Properties',
+        left: baseDoc({ labels: [{ name: 'env', value: 'staging' }] }),
+        right: baseDoc({ labels: [{ name: 'env', value: 'prod' }] }),
+        diffType: 'properties',
+      },
+    })
+    const chips = w.findAll('.prop-chip')
+    expect(chips.length).toBe(2)
+    expect(chips[0]!.text()).toBe('staging')
+    expect(chips[1]!.text()).toBe('prod')
+    // the changed CELL carries the tint (the chips stay quiet)
+    expect(chips[0]!.element.parentElement!.classList).toContain('changed')
+    w.unmount()
+  })
 })
 
 describe('CompareSection — steps diff', () => {
@@ -233,56 +360,6 @@ describe('CompareSection — error diff', () => {
     })
     expect(w.find('.sec-changed').text()).toBe('1 changed')
     w.unmount()
-  })
-})
-
-describe('CompareSection — attachments diff', () => {
-  const att = (name: string, id: string) => ({ used: true, link: { id, name, contentType: 'text/plain', contentLength: 10 } })
-
-  it('compares content by the link id (the blob content hash)', () => {
-    const w = mount(CompareSection, {
-      props: {
-        title: 'Attachments',
-        left: baseDoc({ attachments: [att('log.txt', 'hash-a'), att('same.png', 'hash-s')] }),
-        right: baseDoc({ attachments: [att('log.txt', 'hash-b'), att('same.png', 'hash-s')] }),
-        diffType: 'attachments',
-      },
-    })
-    const log = w.find('[data-att="log.txt:0"]')
-    expect(log.classes()).toContain('content-changed')
-    expect(log.text()).toContain('content differs')
-    const same = w.find('[data-att="same.png:0"]')
-    expect(same.classes()).not.toContain('content-changed')
-    expect(same.text()).toContain('identical')
-    w.unmount()
-  })
-
-  it('pairs duplicate attachment names in document order and flags one-sided rows', () => {
-    const w = mount(CompareSection, {
-      props: {
-        title: 'Attachments',
-        left: baseDoc({ attachments: [att('log.txt', 'h1'), att('log.txt', 'h2')] }),
-        right: baseDoc({ attachments: [att('log.txt', 'h1'), att('log.txt', 'h9')] }),
-        diffType: 'attachments',
-      },
-    })
-    const first = w.find('[data-att="log.txt:0"]')
-    const second = w.find('[data-att="log.txt:1"]')
-    expect(first.classes()).not.toContain('content-changed') // h1 == h1
-    expect(second.classes()).toContain('content-changed') // h2 != h9
-
-    const w2 = mount(CompareSection, {
-      props: {
-        title: 'Attachments',
-        left: baseDoc({ attachments: [att('only-left.txt', 'h1')] }),
-        right: baseDoc({ attachments: [] }),
-        diffType: 'attachments',
-      },
-    })
-    expect(w2.find('[data-att="only-left.txt:0"]').classes()).toContain('only-left')
-    expect(w2.find('.sec-changed').text()).toBe('1 changed')
-    w.unmount()
-    w2.unmount()
   })
 })
 

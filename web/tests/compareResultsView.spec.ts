@@ -171,6 +171,24 @@ describe('CompareResultsView — deep link pair + run resolution', () => {
     expect(w.find('[data-testid="compare-different-case"]').exists()).toBe(false)
     w.unmount()
   })
+
+  it('attachments compose C1\'s AttachmentCompare (one surface — the legacy att-rows are gone, C2)', async () => {
+    const w = await mountCompare('/projects/demo/compare?left=rA&right=rB&leftRun=l1&rightRun=l2')
+    const cmp = w.find('[data-testid="attachment-compare"]')
+    expect(cmp.exists()).toBe(true)
+    // log.txt exists on both sides with DIFFERENT blob hashes (h1 ≠ h2)
+    // → the pair row flags content-differs (pairing by name#seq, the
+    // C1 law — identical pairing, second surface)
+    const pair = w.find('[data-testid="att-pair-log.txt#0"]')
+    expect(pair.exists()).toBe(true)
+    expect(pair.text()).toContain('content differs')
+    // the section header carries the changed-count chip in the C2
+    // section grammar
+    expect(w.find('.cmp-attsec-changed').text()).toBe('1 changed')
+    // the legacy rows must NOT render (the parity law: never a fork)
+    expect(w.find('[data-att="log.txt:0"]').exists()).toBe(false)
+    w.unmount()
+  })
 })
 
 describe('CompareResultsView — the DEFAULT pair (latest vs last-passed)', () => {

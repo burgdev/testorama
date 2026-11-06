@@ -238,25 +238,6 @@ export interface SectionIdentical {
   attachments: boolean
 }
 
-/** which sections exist on either side (the non-empty-only law) */
-export interface SectionPresence {
-  properties: boolean
-  steps: boolean
-  error: boolean
-  attachments: boolean
-}
-
-export function sectionPresence(base: ResultDetail, cur: ResultDetail): SectionPresence {
-  const hasSteps = (d: ResultDetail) =>
-    !!(d.steps?.length || d.setup?.length || d.teardown?.length)
-  return {
-    properties: !!(base.labels?.length || base.parameters?.length || cur.labels?.length || cur.parameters?.length),
-    steps: hasSteps(base) || hasSteps(cur),
-    error: !!(base.error?.message || base.error?.trace || cur.error?.message || cur.error?.trace),
-    attachments: !!(base.attachments?.length || cur.attachments?.length),
-  }
-}
-
 export function sectionsIdentical(base: ResultDetail, cur: ResultDetail): SectionIdentical {
   const stepsAll = (d: ResultDetail) =>
     ['setup', 'steps', 'teardown'].map((s) => stageSignature(d, s as 'setup' | 'steps' | 'teardown')).join('|')

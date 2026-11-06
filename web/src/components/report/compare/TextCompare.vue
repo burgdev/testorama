@@ -267,8 +267,10 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
 }
 .tc-col-label {
   margin: 0;
-  font-size: var(--tor-text-xs);
+  font-size: 10px;
   color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 .tc-code {
   min-width: 0;

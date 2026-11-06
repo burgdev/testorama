@@ -1,29 +1,54 @@
 /**
- * CompareSection (openspec add-result-compare): one diffed section of
- * the compare view — properties, steps, error, or attachments. The diff
- * is client-side over the two synthesized docs; the same design-system
- * islands as ComposedResultDetail render each side.
+ * CompareSection (openspec add-result-compare; restyled add-report-v3
+ * C2 — the item-1 anatomy): one diffed section of the compare surfaces —
+ * properties, steps, or error. The diff is client-side over the two
+ * synthesized docs; the same design-system islands as the composed
+ * detail render each side.
+ *
+ * The C2 restyle (the C4 critic's F1 seam): the section header is a REAL
+ * disclosure in the report's section grammar (chevron + title + count
+ * chip + the changed-only filter) and the body renders BODY-FIRST — an
+ * identical section is a collapsed one-line row ("Properties —
+ * identical on both sides") that EXPANDS to show both sides, not a dead
+ * static line. Sections with nothing on either side still render not at
+ * all (the non-empty-only law).
  *
  * Diff types:
  *   properties  aligned key→values grid, changed values tinted
- *   steps        recursive tree aligned by (name, depth); added/removed/
- *               status-changed marked; identical subtrees collapsible
+ *   steps        recursive tree aligned by ancestry path key; added/
+ *               removed/status-changed marked; identical subtrees
+ *               collapsible
  *   error        message + trace side by side; identical-text detection
- *   attachments  by name, flagged if only on one side
+ *
+ * Attachments are NOT a diff type anymore (C2): the attachment compare
+ * is C1's AttachmentCompare primitive (pairing by name#seq, per-kind
+ * surfaces) — both compare surfaces compose it directly; the legacy
+ * att-row list was a second, divergent surface (the parity law: one
+ * surface, never a fork).
  */
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { ResultDetail, ViewerAttachmentLink, ViewerStep } from '@/api/types'
+import { computed, ref, useId, watch } from 'vue'
+import type { ResultDetail, ViewerStep } from '@/api/types'
 import { PreactIsland } from '@/lib/preactIsland'
-import { StatusLabel, Tag } from '@allurereport/web-components/core'
+import { StatusLabel, SvgIcon, allureIcons } from '@allurereport/web-components/core'
 import TracebackView from './TracebackView.vue'
 
-const props = defineProps<{
-  title: string
-  left: ResultDetail
-  right: ResultDetail
-  diffType: 'properties' | 'steps' | 'error' | 'attachments'
-}>()
+const props = withDefaults(
+  defineProps<{
+    title: string
+    left: ResultDetail
+    right: ResultDetail
+    diffType: 'properties' | 'steps' | 'error'
+    /** the two sides' display names (column headers, one-sided flags).
+     *  The compare page passes Base/Current; the direct-compare view
+     *  keeps its URL-honest Left/Right default. */
+    sideLabels?: [string, string]
+    /** start-open override; undefined = auto (open when anything
+     *  changed, collapsed to the identical line when nothing did) */
+    open?: boolean
+  }>(),
+  { sideLabels: () => ['Left', 'Right'] as [string, string], open: undefined },
+)
 
 // --- properties diff -------------------------------------------------------
 
@@ -65,7 +90,7 @@ const propRows = computed<PropRow[]>(() => {
       onlyRight: rightValues.length > 0 && leftValues.length === 0,
     })
   }
-  return rows
+  return rows.sort((a, b) => a.key.localeCompare(b.key))
 })
 
 // --- steps diff ------------------------------------------------------------------
@@ -244,85 +269,77 @@ const errorDiff = computed(() => {
   }
 })
 
-// --- attachments diff -------------------------------------------------------------
+// --- section visibility + the disclosure -------------------------------------------
 
-interface AttDiff {
-  name: string
-  seq: number
-  left?: ViewerAttachmentLink
-  right?: ViewerAttachmentLink
-  onlyLeft: boolean
-  onlyRight: boolean
-  /** both present, blob hashes differ → content genuinely changed */
-  contentChanged: boolean
-  /** both present, blob hashes equal → bit-for-bit identical content */
-  identical: boolean
-}
-
-/** index each attachment by its occurrence within its name (document
- *  order) so duplicate names pair in order rather than last-wins. */
-function indexByName(links: ViewerAttachmentLink[]): { link: ViewerAttachmentLink; name: string; seq: number }[] {
-  const seen = new Map<string, number>()
-  return links.map((link) => {
-    const n = seen.get(link.name) ?? 0
-    seen.set(link.name, n + 1)
-    return { link, name: link.name, seq: n }
-  })
-}
-
-const attDiffs = computed<AttDiff[]>(() => {
-  if (props.diffType !== 'attachments') return []
-  // link.id IS the blob content hash (synthesize_result.go), so content
-  // identity is honest here — equal id = identical bytes, no size-guess.
-  const left = indexByName((props.left.attachments ?? []).map((a) => a.link))
-  const right = indexByName((props.right.attachments ?? []).map((a) => a.link))
-  const rByKey = new Map(right.map((x) => [`${x.name}:${x.seq}`, x.link]))
-  const seen = new Set<string>()
-  const rows: AttDiff[] = []
-  for (const x of left) {
-    const key = `${x.name}:${x.seq}`
-    seen.add(key)
-    const r = rByKey.get(key)
-    rows.push({
-      name: x.name,
-      seq: x.seq,
-      left: x.link,
-      right: r,
-      onlyLeft: !r,
-      onlyRight: false,
-      contentChanged: !!r && x.link.id !== r.id,
-      identical: !!r && x.link.id === r.id,
-    })
-  }
-  for (const x of right) {
-    const key = `${x.name}:${x.seq}`
-    if (!seen.has(key)) {
-      rows.push({
-        name: x.name,
-        seq: x.seq,
-        left: undefined,
-        right: x.link,
-        onlyLeft: false,
-        onlyRight: true,
-        contentChanged: false,
-        identical: false,
-      })
-    }
-  }
-  return rows
-})
-
-// --- section visibility ------------------------------------------------------------
-
+/** PRESENCE (the non-empty-only law): anything on either side renders
+ *  the section. Identical content is NOT absence — it collapses to the
+ *  one-line state (the item-1 law), it does not hide. */
 const hasContent = computed(() => {
   switch (props.diffType) {
-    case 'properties': return propRows.value.some((r) => r.changed)
+    case 'properties': return propRows.value.length > 0
     case 'steps': return stepDiffs.value.length > 0
-    case 'error': return errorDiff.value?.hasLeft || errorDiff.value?.hasRight
-    case 'attachments': return attDiffs.value.length > 0
+    case 'error': return !!errorDiff.value?.hasLeft || !!errorDiff.value?.hasRight
     default: return false
   }
 })
+
+const changedCount = computed(() => {
+  switch (props.diffType) {
+    case 'properties': return propRows.value.filter((r) => r.changed).length
+    case 'steps': return stepDiffs.value.filter((s) => s.statusChanged || s.onlyLeft || s.onlyRight).length
+    case 'error': {
+      const e = errorDiff.value
+      if (!e) return 0
+      if (e.hasLeft !== e.hasRight) return 1
+      return (e.messageIdentical ? 0 : 1) + (e.traceIdentical ? 0 : 1)
+    }
+    default: return 0
+  }
+})
+
+const totalRows = computed(() => {
+  switch (props.diffType) {
+    case 'properties': return propRows.value.length
+    case 'steps': return stepDiffs.value.length
+    default: return 0
+  }
+})
+
+/** identical content on both sides (present, nothing changed) — the
+ *  collapsed one-line state */
+const isIdentical = computed(() => hasContent.value && changedCount.value === 0)
+
+/** the disclosure's start state: auto = open when anything changed;
+ *  an identical section starts collapsed to its one-line state */
+const openState = ref(props.open ?? changedCount.value > 0)
+watch(
+  () => props.open,
+  (v) => {
+    if (v !== undefined) openState.value = v
+  },
+)
+// a NEW pair swapping in re-seeds the auto state (the docs prop changes
+// wholesale; changedCount moves with them)
+watch(
+  () => [props.left, props.right] as const,
+  () => {
+    if (props.open === undefined) openState.value = changedCount.value > 0
+  },
+)
+
+const bodyId = useId()
+/** the fold is ALWAYS the aria-controls target (id + role + label
+ *  never unbind): a dangling reference while closed is its own a11y
+ *  defect. Closed folds also go INERT — 0fr + opacity alone leaves the
+ *  body in the tab order and the a11y tree (the review's blocking
+ *  finding); inert removes it from both in real browsers, and the
+ *  attribute is the jsdom-assertable contract. */
+const foldProps = computed(() => ({
+  id: bodyId,
+  role: 'region',
+  'aria-label': `${props.title} section body`,
+  inert: !openState.value || undefined,
+}))
 
 const showOnlyChanged = ref(false)
 /** collapsed stage groups (by stage key) */
@@ -346,8 +363,8 @@ function toggleStep(key: string) {
   collapsedSteps.value = next
 }
 /** the keys hidden by subtree collapse: every descendant of a collapsed
- *  key (the collapsed node itself stays visible). Computed once per
- *  collapse state, not per row. */
+ * key (the collapsed node itself stays visible). Computed once per
+ * collapse state, not per row. */
 const hiddenByCollapse = computed(() => {
   const hidden = new Set<string>()
   for (const step of stepDiffs.value) {
@@ -361,15 +378,9 @@ const hiddenByCollapse = computed(() => {
 function visibleSteps(group: StageGroup): StepDiff[] {
   return filterSteps(group.diffs).filter((s) => !hiddenByCollapse.value.has(s.key))
 }
-const hasFilterableDiff = computed(() => changedCount.value > 0 && changedCount.value < totalRows.value)
-const totalRows = computed(() => {
-  switch (props.diffType) {
-    case 'properties': return propRows.value.length
-    case 'steps': return stepDiffs.value.length
-    case 'attachments': return attDiffs.value.length
-    default: return 0
-  }
-})
+const hasFilterableDiff = computed(
+  () => openState.value && changedCount.value > 0 && changedCount.value < totalRows.value,
+)
 
 /** filter: keep changed steps AND their ancestors (depth context
  *  preserved) — hasChangedChild is true exactly on ancestors of a change,
@@ -378,38 +389,48 @@ function filterSteps(diffs: StepDiff[]): StepDiff[] {
   if (!showOnlyChanged.value) return diffs
   return diffs.filter((s) => s.statusChanged || s.onlyLeft || s.onlyRight || s.hasChangedChild)
 }
-const changedCount = computed(() => {
-  switch (props.diffType) {
-    case 'properties': return propRows.value.filter((r) => r.changed).length
-    case 'steps': return stepDiffs.value.filter((s) => s.statusChanged || s.onlyLeft || s.onlyRight).length
-    case 'error': {
-      const e = errorDiff.value
-      if (!e) return 0
-      if (e.hasLeft !== e.hasRight) return 1
-      return (e.messageIdentical ? 0 : 1) + (e.traceIdentical ? 0 : 1)
-    }
-    case 'attachments': return attDiffs.value.filter((a) => a.onlyLeft || a.onlyRight || a.contentChanged).length
-    default: return 0
-  }
-})
 </script>
 
 <template>
   <section
     v-if="hasContent"
     class="sec"
+    :class="{ open: openState, identical: isIdentical }"
     :aria-label="`${title} comparison`"
   >
+    <!-- the item-1 disclosure header: chevron + title + the count chip,
+         with the changed-only filter as a SIBLING action (never a
+         nested interactive inside the toggle button) -->
     <div class="sec-head">
-      <span class="sec-title">{{ title }}</span>
-      <span
-        v-if="changedCount > 0"
-        class="sec-changed tor-nums"
-      >{{ changedCount }} changed</span>
-      <span
-        v-else
-        class="sec-same"
-      >identical</span>
+      <button
+        type="button"
+        class="sec-toggle"
+        :aria-expanded="openState"
+        :aria-controls="bodyId"
+        :data-testid="`sec-toggle-${title.toLowerCase()}`"
+        @click="openState = !openState"
+      >
+        <span class="sec-chev">
+          <PreactIsland
+            :comp="SvgIcon"
+            :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+          />
+        </span>
+        <span class="sec-title">{{ title }}</span>
+        <span
+          v-if="changedCount > 0"
+          class="sec-changed tor-nums"
+        >{{ changedCount }} changed</span>
+        <span
+          v-else
+          class="sec-same"
+        >
+          <PreactIsland
+            class="sec-same-icon"
+            :comp="SvgIcon"
+            :island-props="{ id: allureIcons.lineGeneralCheck, size: 'xs' }"
+          />identical</span>
+      </button>
       <button
         v-if="hasFilterableDiff"
         type="button"
@@ -417,241 +438,220 @@ const changedCount = computed(() => {
         :aria-pressed="showOnlyChanged"
         @click="showOnlyChanged = !showOnlyChanged"
       >
-        {{ showOnlyChanged ? 'show all' : 'show changed only' }}
+        {{ showOnlyChanged ? 'Show all' : 'Show changed only' }}
       </button>
     </div>
 
-    <!-- PROPERTIES -->
     <div
-      v-if="diffType === 'properties'"
-      class="sec-body"
+      class="sec-fold"
+      :class="{ open: openState }"
+      v-bind="foldProps"
     >
-      <div class="prop-grid">
-        <div class="prop-header left">
-          Left
-        </div>
-        <div class="prop-header right">
-          Right
-        </div>
-        <template
-          v-for="row in showOnlyChanged ? propRows.filter((r) => r.changed) : propRows"
-          :key="row.key"
+      <div class="sec-body">
+        <!-- PROPERTIES -->
+        <div
+          v-if="diffType === 'properties'"
+          class="prop-grid"
         >
-          <div class="prop-key">
-            {{ row.key }}
+          <div class="prop-header key">
+            &nbsp;
           </div>
-          <div
-            class="prop-val"
-            :class="{ changed: row.changed, dim: row.onlyLeft }"
-          >
-            <PreactIsland
-              v-for="v in row.leftValues"
-              :key="v"
-              :comp="Tag"
-              :island-props="{ skin: row.changed ? 'warning-light' : 'neutral', children: v }"
-            />
-            <span
-              v-if="!row.leftValues.length"
-              class="prop-empty"
-            >—</span>
+          <div class="prop-header">
+            {{ sideLabels[0] }}
           </div>
-          <div
-            class="prop-val"
-            :class="{ changed: row.changed, dim: row.onlyRight }"
-          >
-            <PreactIsland
-              v-for="v in row.rightValues"
-              :key="v"
-              :comp="Tag"
-              :island-props="{ skin: row.changed ? 'warning-light' : 'neutral', children: v }"
-            />
-            <span
-              v-if="!row.rightValues.length"
-              class="prop-empty"
-            >—</span>
+          <div class="prop-header right">
+            {{ sideLabels[1] }}
           </div>
-        </template>
-      </div>
-    </div>
-
-    <!-- STEPS -->
-    <div
-      v-else-if="diffType === 'steps'"
-      class="sec-body"
-    >
-      <div class="steps-grid">
-        <template
-          v-for="group in stageGroups"
-          :key="group.stage"
-        >
-          <button
-            type="button"
-            class="stage-head"
-            :aria-expanded="!collapsedGroups.has(group.stage)"
-            :data-testid="`stage-head-${group.stage}`"
-            @click.stop="toggleGroup(group.stage)"
+          <template
+            v-for="row in showOnlyChanged ? propRows.filter((r) => r.changed) : propRows"
+            :key="row.key"
           >
-            <span class="stage-label">{{ group.stage === 'setup' ? 'Set up' : group.stage === 'teardown' ? 'Tear down' : 'Test body' }}</span>
-            <span
-              v-if="!group.hasLeft || !group.hasRight"
-              class="stage-flag"
-            >{{ !group.hasLeft ? 'right only' : 'left only' }}</span>
-            <!-- collapsed subtree still signals what it hides -->
-            <span
-              v-if="collapsedGroups.has(group.stage) && group.changedCount > 0"
-              class="stage-changed tor-nums"
-            >{{ group.changedCount }} changed</span>
-            <span class="stage-caret">{{ collapsedGroups.has(group.stage) ? '▸' : '▾' }}</span>
-          </button>
-          <template v-if="!collapsedGroups.has(group.stage)">
+            <div class="prop-key">
+              {{ row.key }}
+            </div>
             <div
-              v-for="step in visibleSteps(group)"
-              :key="`${group.stage}:${step.key}`"
-              class="step-row"
-              :class="{
-                'only-left': step.onlyLeft,
-                'only-right': step.onlyRight,
-                'status-changed': step.statusChanged,
-                'has-changed-child': step.hasChangedChild && !step.statusChanged && !step.onlyLeft && !step.onlyRight,
-              }"
-              :style="{ paddingLeft: `${step.depth * 16 + 12}px` }"
-              :data-key="step.key"
-              data-testid="step-row"
+              class="prop-val left"
+              :class="{ changed: row.changed, dim: row.onlyLeft }"
             >
-              <!-- the subtree caret: a REAL toggle (aria-expanded flips,
-                   descendants hide, the badge counts what is inside) -->
-              <button
-                v-if="step.children.length"
-                type="button"
-                class="step-caret"
-                :aria-expanded="!collapsedSteps.has(step.key)"
-                :aria-label="`${collapsedSteps.has(step.key) ? 'Expand' : 'Collapse'} step ${step.name}`"
-                :data-testid="`step-caret-${step.key}`"
-                @click.stop="toggleStep(step.key)"
-              >
-                <span aria-hidden="true">{{ collapsedSteps.has(step.key) ? '▸' : '▾' }}</span>
-                <span
-                  v-if="collapsedSteps.has(step.key) && step.changedInside > 0"
-                  class="step-inside tor-nums"
-                >{{ step.changedInside }}</span>
-              </button>
               <span
-                v-else
-                class="step-caret-spacer"
-                aria-hidden="true"
-              />
-              <PreactIsland
-                v-if="step.leftStatus"
-                :comp="StatusLabel"
-                :island-props="{ status: step.leftStatus, children: step.leftStatus }"
-              />
+                v-for="v in row.leftValues"
+                :key="v"
+                class="prop-chip"
+              >{{ v }}</span>
               <span
-                v-else
-                class="step-none"
+                v-if="!row.leftValues.length"
+                class="prop-empty"
               >—</span>
-              <span class="step-name">{{ step.name }}</span>
-              <PreactIsland
-                v-if="step.rightStatus"
-                :comp="StatusLabel"
-                :island-props="{ status: step.rightStatus, children: step.rightStatus }"
-              />
+            </div>
+            <div
+              class="prop-val right"
+              :class="{ changed: row.changed, dim: row.onlyRight }"
+            >
               <span
-                v-else
-                class="step-none"
+                v-for="v in row.rightValues"
+                :key="v"
+                class="prop-chip"
+              >{{ v }}</span>
+              <span
+                v-if="!row.rightValues.length"
+                class="prop-empty"
               >—</span>
             </div>
           </template>
-        </template>
-      </div>
-    </div>
-
-    <!-- ERROR -->
-    <div
-      v-else-if="diffType === 'error' && errorDiff"
-      class="sec-body"
-    >
-      <div class="err-grid">
-        <!-- both sides render through the shared TracebackView (slice 5):
-             highlighted + toggle + clamp + download, one component —
-             identical-detection labels stay in the compare layer -->
-        <div class="err-cell">
-          <p
-            v-if="errorDiff.messageIdentical && errorDiff.leftMessage"
-            class="code-label identical"
-          >
-            Message (identical)
-          </p>
-          <TracebackView
-            v-if="errorDiff.leftMessage || errorDiff.leftTrace"
-            :message="errorDiff.leftMessage"
-            :trace="errorDiff.leftTrace"
-            variant="inline"
-            testid="cmp-err-left"
-          />
-          <p
-            v-if="!errorDiff.hasLeft"
-            class="prop-empty"
-          >
-            No error (passed/skipped)
-          </p>
         </div>
-        <div class="err-cell">
-          <p
-            v-if="errorDiff.messageIdentical && errorDiff.rightMessage"
-            class="code-label identical"
-          >
-            Message (identical)
-          </p>
-          <TracebackView
-            v-if="errorDiff.rightMessage || errorDiff.rightTrace"
-            :message="errorDiff.rightMessage"
-            :trace="errorDiff.rightTrace"
-            variant="inline"
-            testid="cmp-err-right"
-          />
-          <p
-            v-if="!errorDiff.hasRight"
-            class="prop-empty"
-          >
-            No error (passed/skipped)
-          </p>
-        </div>
-      </div>
-    </div>
 
-    <!-- ATTACHMENTS -->
-    <div
-      v-else-if="diffType === 'attachments'"
-      class="sec-body"
-    >
-      <div
-        v-for="att in showOnlyChanged ? attDiffs.filter((a) => a.onlyLeft || a.onlyRight || a.contentChanged) : attDiffs"
-        :key="`${att.name}:${att.seq}`"
-        class="att-row"
-        :class="{ 'only-left': att.onlyLeft, 'only-right': att.onlyRight, 'content-changed': att.contentChanged }"
-        :data-att="`${att.name}:${att.seq}`"
-      >
-        <span class="att-side left">{{ att.left ? '✓' : '—' }}</span>
-        <span class="att-name">{{ att.name }}</span>
-        <span class="att-side right">{{ att.right ? '✓' : '—' }}</span>
-        <span
-          v-if="att.contentChanged"
-          class="att-flag"
-          title="blob content hashes differ"
-        >content differs</span>
-        <span
-          v-else-if="att.identical"
-          class="att-flag same"
-          title="identical blob content (same hash)"
-        >identical</span>
-        <span
-          v-if="att.onlyLeft"
-          class="att-flag"
-        >left only</span>
-        <span
-          v-if="att.onlyRight"
-          class="att-flag"
-        >right only</span>
+        <!-- STEPS -->
+        <div
+          v-else-if="diffType === 'steps'"
+          class="steps-grid"
+        >
+          <template
+            v-for="group in stageGroups"
+            :key="group.stage"
+          >
+            <button
+              type="button"
+              class="stage-head"
+              :aria-expanded="!collapsedGroups.has(group.stage)"
+              :data-testid="`stage-head-${group.stage}`"
+              @click.stop="toggleGroup(group.stage)"
+            >
+              <span class="stage-label">{{ group.stage === 'setup' ? 'Set up' : group.stage === 'teardown' ? 'Tear down' : 'Test body' }}</span>
+              <span
+                v-if="!group.hasLeft || !group.hasRight"
+                class="stage-flag"
+              >{{ !group.hasLeft ? `${sideLabels[1].toLowerCase()} only` : `${sideLabels[0].toLowerCase()} only` }}</span>
+              <!-- collapsed subtree still signals what it hides -->
+              <span
+                v-if="collapsedGroups.has(group.stage) && group.changedCount > 0"
+                class="stage-changed tor-nums"
+              >{{ group.changedCount }} changed</span>
+              <span class="stage-caret">{{ collapsedGroups.has(group.stage) ? '▸' : '▾' }}</span>
+            </button>
+            <template v-if="!collapsedGroups.has(group.stage)">
+              <div
+                v-for="step in visibleSteps(group)"
+                :key="`${group.stage}:${step.key}`"
+                class="step-row"
+                :class="{
+                  'only-left': step.onlyLeft,
+                  'only-right': step.onlyRight,
+                  'status-changed': step.statusChanged,
+                  'has-changed-child': step.hasChangedChild && !step.statusChanged && !step.onlyLeft && !step.onlyRight,
+                }"
+                :style="{ paddingLeft: `${step.depth * 16 + 12}px` }"
+                :data-key="step.key"
+                data-testid="step-row"
+              >
+                <!-- the subtree caret: a REAL toggle (aria-expanded flips,
+                     descendants hide, the badge counts what is inside) -->
+                <button
+                  v-if="step.children.length"
+                  type="button"
+                  class="step-caret"
+                  :aria-expanded="!collapsedSteps.has(step.key)"
+                  :aria-label="`${collapsedSteps.has(step.key) ? 'Expand' : 'Collapse'} step ${step.name}`"
+                  :data-testid="`step-caret-${step.key}`"
+                  @click.stop="toggleStep(step.key)"
+                >
+                  <span aria-hidden="true">{{ collapsedSteps.has(step.key) ? '▸' : '▾' }}</span>
+                  <span
+                    v-if="collapsedSteps.has(step.key) && step.changedInside > 0"
+                    class="step-inside tor-nums"
+                  >{{ step.changedInside }}</span>
+                </button>
+                <span
+                  v-else
+                  class="step-caret-spacer"
+                  aria-hidden="true"
+                />
+                <PreactIsland
+                  v-if="step.leftStatus"
+                  class="step-status"
+                  :comp="StatusLabel"
+                  :island-props="{ status: step.leftStatus, children: step.leftStatus }"
+                  :title="`${sideLabels[0]}: ${step.leftStatus}`"
+                />
+                <span
+                  v-else
+                  class="step-none"
+                  :title="`${sideLabels[0]}: no such step`"
+                >—</span>
+                <span class="step-name">{{ step.name }}</span>
+                <PreactIsland
+                  v-if="step.rightStatus"
+                  class="step-status"
+                  :comp="StatusLabel"
+                  :island-props="{ status: step.rightStatus, children: step.rightStatus }"
+                  :title="`${sideLabels[1]}: ${step.rightStatus}`"
+                />
+                <span
+                  v-else
+                  class="step-none"
+                  :title="`${sideLabels[1]}: no such step`"
+                >—</span>
+              </div>
+            </template>
+          </template>
+        </div>
+
+        <!-- ERROR -->
+        <div
+          v-else-if="diffType === 'error' && errorDiff"
+          class="err-grid"
+        >
+          <!-- both sides render through the shared TracebackView (slice 5):
+               highlighted + toggle + clamp + download, one component —
+               identical-detection labels stay in the compare layer -->
+          <div class="err-cell">
+            <p class="prop-header err-side">
+              {{ sideLabels[0] }}
+            </p>
+            <p
+              v-if="errorDiff.messageIdentical && errorDiff.leftMessage"
+              class="code-label identical"
+            >
+              Message (identical)
+            </p>
+            <TracebackView
+              v-if="errorDiff.leftMessage || errorDiff.leftTrace"
+              :message="errorDiff.leftMessage"
+              :trace="errorDiff.leftTrace"
+              variant="inline"
+              testid="cmp-err-left"
+            />
+            <p
+              v-if="!errorDiff.hasLeft"
+              class="prop-empty"
+            >
+              No error (passed/skipped)
+            </p>
+          </div>
+          <div class="err-cell">
+            <p class="prop-header err-side">
+              {{ sideLabels[1] }}
+            </p>
+            <p
+              v-if="errorDiff.messageIdentical && errorDiff.rightMessage"
+              class="code-label identical"
+            >
+              Message (identical)
+            </p>
+            <TracebackView
+              v-if="errorDiff.rightMessage || errorDiff.rightTrace"
+              :message="errorDiff.rightMessage"
+              :trace="errorDiff.rightTrace"
+              variant="inline"
+              testid="cmp-err-right"
+            />
+            <p
+              v-if="!errorDiff.hasRight"
+              class="prop-empty"
+            >
+              No error (passed/skipped)
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -664,17 +664,51 @@ const changedCount = computed(() => {
   background: var(--color-bg-primary);
   overflow: hidden;
 }
+/* the header row: the toggle carries the disclosure grammar, the filter
+   is its right-aligned sibling */
 .sec-head {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
-  width: 100%;
-  padding: var(--tor-space-2) var(--tor-space-3);
+  min-height: 34px;
+  padding-right: var(--tor-space-2);
+}
+.sec-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-1);
   border: 0;
   background: none;
   font: inherit;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
+}
+.sec-toggle:hover {
+  background: var(--color-row-bg-hover);
+}
+.sec-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.sec-chev {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--color-text-muted);
+}
+.sec-chev :deep(.preact-island),
+.sec-chev :deep(svg) {
+  display: inline-flex;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.sec:not(.open) .sec-chev :deep(svg) {
+  transform: rotate(-90deg);
 }
 .sec-title {
   font-size: var(--tor-text-sm);
@@ -682,36 +716,89 @@ const changedCount = computed(() => {
   color: var(--color-text-primary);
 }
 .sec-changed {
+  flex: none;
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-status-broken-text);
   background: var(--color-status-broken-bg-subtle);
-  border-radius: 8px;
+  border-radius: var(--tor-radius-control);
   padding: 1px 8px;
 }
 .sec-same {
-  font-size: 10px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--tor-text-xs);
   color: var(--color-status-passed-text);
 }
+.sec-same-icon :deep(.preact-island),
+.sec-same-icon :deep(svg) {
+  display: inline-flex;
+}
+/* identical sections sit quiet: the collapsed state reads as reviewed */
+.sec.identical {
+  border-color: var(--color-border-subtle);
+}
+
+/* the fold: grid-rows animation (0fr→1fr). Reduced motion: instant.
+ * DESIGN EXCEPTION (the layout-animation ban, CollapsibleSection's
+ * precedent): a fold cannot be opacity/transform-only — containment IS
+ * the geometry; the fr-interpolated grid track is the least-bad fold
+ * primitive, and reduced-motion collapses it to instant.
+ *
+ * Closed folds also go visibility:hidden — with the flip DELAYED until
+ * the fold finishes closing (visibility transitions discretely, so the
+ * outgoing frames stay painted) and immediate on open. Together with
+ * the inert binding this takes the closed body out of the tab order
+ * AND the accessibility tree; either alone covers only one half. */
+.sec-fold {
+  visibility: hidden;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    visibility 0s linear var(--tor-motion-base);
+}
+.sec-fold.open {
+  visibility: visible;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    visibility 0s;
+}
 .sec-body {
-  padding: 0 var(--tor-space-3) var(--tor-space-3);
+  overflow: hidden;
+  min-height: 0;
   min-width: 0;
+  padding: 0 var(--tor-space-3) var(--tor-space-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sec-fold,
+  .sec-fold.open,
+  .sec-chev :deep(svg) {
+    transition: none;
+  }
 }
 
 /* properties grid: key | left | right */
 .prop-grid {
   display: grid;
-  grid-template-columns: 120px 1fr 1fr;
+  grid-template-columns: minmax(96px, 140px) 1fr 1fr;
   gap: 4px 12px;
   min-width: 0;
-  /* top-align the key against the first line of (wrapping) value pills —
+  /* top-align the key against the first line of (wrapping) value chips —
      the label used to float to the row's vertical centre when the value
      cell wrapped to several lines */
   align-items: start;
 }
 .prop-header {
-  font-size: var(--tor-text-xs);
+  font-size: 10px;
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -719,6 +806,10 @@ const changedCount = computed(() => {
 }
 .prop-header.right {
   padding-left: var(--tor-space-2);
+  border-left: 1px solid var(--color-border-subtle);
+}
+.prop-header.err-side {
+  margin: 0 0 4px;
 }
 .prop-key {
   font-size: var(--tor-text-sm);
@@ -726,8 +817,7 @@ const changedCount = computed(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  /* match the Tag pill's top padding so the label baseline lines up with
-     the first row of value pills */
+  /* match the value chip's top padding so the label baseline lines up */
   padding-top: 2px;
 }
 .prop-val {
@@ -736,10 +826,39 @@ const changedCount = computed(() => {
   gap: 4px;
   min-width: 0;
 }
+/* the divider between the value columns runs through EVERY row's right
+ * cell (header AND values) so the two columns read as mirrored halves
+ * — the header-only border left the value bands ending at unequal x */
+.prop-val.right {
+  padding-left: var(--tor-space-2);
+  border-left: 1px solid var(--color-border-subtle);
+}
 .prop-val.changed {
   background: var(--color-status-broken-bg-subtle);
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
   padding: 2px 4px;
+}
+/* the quiet value chip — the detail view's meta-kv grammar, not Tag
+   pills (the item-1 anatomy: a quiet grid; the CELL tints on change).
+   On a changed cell the chips go OPAQUE so they read as objects on the
+   band, not a tint bleeding through (the C2 critic round) */
+.prop-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prop-val.changed .prop-chip {
+  background: var(--color-bg-raised);
+  border-color: transparent;
 }
 .prop-val.dim {
   opacity: 0.5;
@@ -760,7 +879,7 @@ const changedCount = computed(() => {
   align-items: center;
   gap: 8px;
   min-height: 28px;
-  border-radius: 4px;
+  border-radius: var(--tor-radius-control);
 }
 .step-row.only-left {
   background: color-mix(in oklab, var(--color-status-broken-bg-subtle) 50%, transparent);
@@ -814,6 +933,9 @@ const changedCount = computed(() => {
   border-radius: 8px;
   padding: 1px 5px;
 }
+.step-status {
+  flex: none;
+}
 .step-name {
   flex: 1;
   min-width: 0;
@@ -845,6 +967,10 @@ const changedCount = computed(() => {
 .stage-head:hover {
   background: var(--tor-chip-bg);
 }
+.stage-head:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 0;
+}
 .stage-label {
   min-width: 0;
 }
@@ -857,15 +983,13 @@ const changedCount = computed(() => {
   color: var(--color-text-muted);
 }
 .sec-filter {
-  font-size: 10px;
+  flex: none;
+  font-size: var(--tor-text-xs);
   color: var(--color-link-text);
-  text-transform: none;
-  letter-spacing: normal;
-  margin-left: auto;
   border: 0;
   background: none;
   font-family: inherit;
-  padding: 2px 4px;
+  padding: 2px 8px;
   border-radius: var(--tor-radius-control);
   cursor: pointer;
 }
@@ -914,53 +1038,15 @@ const changedCount = computed(() => {
 .err-cell:last-child {
   padding-left: var(--tor-space-3);
 }
+.err-cell .err-side {
+  color: var(--color-text-muted);
+}
 .code-label {
   margin: 0 0 4px;
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
 .code-label.identical {
-  color: var(--color-status-passed-text);
-}
-
-/* attachments */
-.att-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  border-radius: 4px;
-  padding: 2px 4px;
-}
-.att-row.only-left,
-.att-row.only-right {
-  background: var(--color-status-broken-bg-subtle);
-}
-.att-side {
-  flex: none;
-  width: 16px;
-  text-align: center;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
-.att-name {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--tor-text-xs);
-  font-family: var(--tor-font-mono);
-  color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.att-flag {
-  flex: none;
-  font-size: 10px;
-  color: var(--color-status-broken-text);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.att-flag.same {
   color: var(--color-status-passed-text);
 }
 </style>

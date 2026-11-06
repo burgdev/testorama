@@ -433,13 +433,19 @@ function dl(side: 'base' | 'current') {
 }
 .pair-flag {
   flex: none;
+  display: inline-flex;
+  align-items: center;
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--color-status-broken-text);
+  background: var(--color-status-broken-bg-subtle);
+  border-radius: var(--tor-radius-control);
+  padding: 1px 8px;
 }
 .pair-flag.same {
   color: var(--color-status-passed-text);
+  background: transparent;
 }
 .pair-toggle {
   flex: none;
@@ -521,8 +527,10 @@ function dl(side: 'base' | 'current') {
 }
 .pair-col-label {
   margin: 0;
-  font-size: var(--tor-text-xs);
+  font-size: 10px;
   color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 .pair-scroll {
   overflow: auto;
