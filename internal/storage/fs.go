@@ -25,6 +25,12 @@ import (
 // (disk → key). No caller outside this file knows about the fanout.
 type FS struct {
 	root string
+	// noFsync waives the per-object fsync for EPHEMERERAL workspaces
+	// (offline scratch dirs whose lifetime is the process's): the
+	// stage+rename atomicity stays — a reader never sees a partial
+	// object — but crash durability is moot when the whole tree is
+	// deleted on exit. Set only via NewFSEphemeral.
+	noFsync bool
 }
 
 // NewFS returns a filesystem store rooted at dir (created if missing).
@@ -40,6 +46,21 @@ func NewFS(dir string) (*FS, error) {
 		return nil, fmt.Errorf("storage: create root %q: %w", abs, err)
 	}
 	return &FS{root: abs}, nil
+}
+
+// NewFSEphemeral is NewFS for a workspace whose lifetime is one
+// process (openspec add-offline-report: the offline scratch dir):
+// identical layout and per-object atomicity, no fsync-per-object —
+// a 16k-results ingest otherwise spends minutes in fsyncs for a
+// tree that is removed on exit anyway. Never for deployed storage
+// (durability is the contract there).
+func NewFSEphemeral(dir string) (*FS, error) {
+	f, err := NewFS(dir)
+	if err != nil {
+		return nil, err
+	}
+	f.noFsync = true
+	return f, nil
 }
 
 // Root returns the absolute data directory (disk-cap checks, manual delete).
@@ -208,9 +229,11 @@ func (f *FS) stage(ctx context.Context, dst string, r io.Reader) (staged, error)
 		cleanup()
 		return staged{}, fmt.Errorf("storage: write %q: %w", dst, err)
 	}
-	if err := tmp.Sync(); err != nil {
-		cleanup()
-		return staged{}, fmt.Errorf("storage: fsync %q: %w", name, err)
+	if !f.noFsync {
+		if err := tmp.Sync(); err != nil {
+			cleanup()
+			return staged{}, fmt.Errorf("storage: fsync %q: %w", name, err)
+		}
 	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(name)

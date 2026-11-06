@@ -106,6 +106,29 @@ func AssetNames() ([]string, error) {
 	return out, nil
 }
 
+// BrandAssetNames lists the injected branding assets (brand.css plus the
+// self-hosted fonts it references), recursive under assets/ — the static
+// export (add-offline-report 4c) copies exactly this set next to the
+// vendored shell.
+func BrandAssetNames() ([]string, error) {
+	var out []string
+	err := fs.WalkDir(assetsFS, "assets", func(p string, d fs.DirEntry, werr error) error {
+		if werr != nil {
+			return werr
+		}
+		if d.IsDir() {
+			return nil
+		}
+		out = append(out, strings.TrimPrefix(p, "assets/"))
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 func contentTypeFor(name string) string {
 	switch {
 	case strings.HasSuffix(name, ".js"):
