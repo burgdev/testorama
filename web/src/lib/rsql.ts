@@ -1,14 +1,19 @@
 /**
  * RSQL chip model (spec 04 grammar as used by the filter bar).
  *
- * A filter is an AND (`;`) sequence of predicates. Each predicate is either
- * a structured chip {key, op, value} or a raw string the user typed that we
- * deliberately do not understand (kept verbatim — the server is the parser
- * of record and reports precise errors).
+ * A filter is either an AND (`;`) sequence of predicates (the flat
+ * model) or OR-chains: a `,`-joined list of `;`-joined chains (the
+ * server grammar: expr := andExpr (',' andExpr)* — AND binds tighter).
+ * Each predicate is either a structured chip {key, op, value} or a raw
+ * string the user typed that we deliberately do not understand (kept
+ * verbatim — the server is the parser of record and reports precise
+ * errors). The chained builder (add-query-builder-v2) works on
+ * fromRsqlChains/toRsqlChains; the flat fromRsql/toRsql pair stays for
+ * AND-only callers.
  *
  * Grammar subset (spec 04): ops == != =gt= =ge= =lt= =le= =in= =out=,
  * values bare or quoted with '…' when containing spaces or specials.
- * Grouping with `,` / `()` is supported through raw chips only (advanced
+ * Grouping with `()` is supported through raw chips only (advanced
  * authoring stays in text; chips are for the 95% case).
  */
 
@@ -38,20 +43,47 @@ export function quoteValue(v: string): string {
   return `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 }
 
-/** Serialize tokens to an RSQL expression (AND). */
+/** Serialize tokens to an RSQL expression (AND).
+ *
+ * Deprecated for builder flows that need connectors: use
+ * toRsqlChains (the OR-aware serializer). Kept for the AND-only
+ * callers (historyFilter) and the flat-token contract tests. */
 export function toRsql(tokens: FilterToken[]): string {
-  return tokens
-    .map((t) => {
-      if (!isChip(t)) return t.raw
-      if (t.op === '=in=' || t.op === '=out=') {
-        // list syntax: comma-separated, each item quoted only when needed
-        const items = t.value.split(',').map((v) => quoteValue(v.trim()))
-        return `${t.key}${t.op}(${items.join(',')})`
-      }
-      return `${t.key}${t.op}${quoteValue(t.value)}`
-    })
+  return toRsqlChains([tokens])
+}
+
+/** Serialize one chip predicate. */
+function chipToRsql(t: Chip): string {
+  if (t.op === '=in=' || t.op === '=out=') {
+    // list syntax: comma-separated, each item quoted only when needed
+    const items = t.value.split(',').map((v) => quoteValue(v.trim()))
+    return `${t.key}${t.op}(${items.join(',')})`
+  }
+  return `${t.key}${t.op}${quoteValue(t.value)}`
+}
+
+/** Serialize OR-chains: each chain is an AND sequence; chains join
+ *  with `,` (top-level OR — the server grammar: expr := andExpr (',' andExpr)*).
+ *  Empty chains are dropped. */
+export function toRsqlChains(chains: FilterToken[][]): string {
+  return chains
+    .map((chain) => chain.map((t) => (isChip(t) ? chipToRsql(t) : t.raw)).filter((s) => s.length > 0).join(';'))
     .filter((s) => s.length > 0)
-    .join(';')
+    .join(',')
+}
+
+/** Parse a filter into OR-chains (the chained builder's model):
+ *  split top-level `,` first (OR binds loosest), then `;` within each
+ *  or-part. Each piece chip-parses or stays raw, exactly like fromRsql. */
+export function fromRsqlChains(filter: string): FilterToken[][] {
+  const trimmed = filter.trim()
+  if (!trimmed) return []
+  return splitTopLevel(trimmed, ',').map((orPart) =>
+    splitTopLevel(orPart, ';').map((part) => {
+      const parsed = findOp(part.trim())
+      return parsed && KEY_RE.test(parsed.key) ? parsed : { raw: part.trim() }
+    }),
+  )
 }
 
 /** Split an RSQL string on top-level `;` (respecting quotes and parens). */

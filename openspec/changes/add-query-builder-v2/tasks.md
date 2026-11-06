@@ -56,10 +56,21 @@
       click; "Show all N in this group" expands the full list)
 - [x] 4.3 The Latest per group toggle (aria-pressed pill) writes /
       clears the URL param; cleared when grouping clears
-- [x] 4.4 CSV export carries group_by + top + latest_per_group
+- [x] 4.4 CSV export sends group_by + top + latest_per_group. NOTE
+      (review): the server does not READ latest_per_group yet — that
+      zone (internal/query + internal/server) is owned by the running
+      analytics-tail lane, so server-side reading is BLOCKED there;
+      follow-up change. Also same follow-up: expanded group rows fetch
+      limit=50 without pagination (silent truncation beyond 50)
 - [x] 4.5 group_by options include the project's label kinds
       (label.serial & co: one row per device serial)
 - [x] 4.6 Multi-key group_by keeps the aggregate table (unchanged path)
+- [x] 4.7 Fix round (review): moves follow renames on persist (PUT the
+      renamed group name); latest mode renders exactly the newest row
+      until expanded (collapse after Show-all truncates the view, not
+      the cache); unfetched groups (past the eager cap) render NO empty
+      state (not-loaded ≠ no match); the dedicated latestPerGroup watch
+      was a double fetch and is gone (the main input watch re-keys)
 
 ## 5. Backend seams (OUT of this lane's zone; flagged)
 

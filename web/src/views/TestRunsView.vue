@@ -13,9 +13,12 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api, downloadUrl, storedKey } from '@/api/client'
 import type { TestRunGroup, TestRunItem, ListEnvelope, PropKeyInfo, SavedFilter } from '@/api/types'
+import { quoteValue } from '@/lib/rsql'
+import { humanDuration, passRatePct, relTime } from '@/lib/format'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
 import { useFilterEditStore } from '@/stores/filterEdit'
@@ -24,6 +27,8 @@ import TestRunTable from '@/components/TestRunTable.vue'
 import LoadingSkeleton from '@/components/LoadingSkeleton.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import StatusLabel from '@/components/StatusLabel.vue'
+import CounterBar from '@/components/CounterBar.vue'
 import TorIcon from '@/components/TorIcon.vue'
 
 const route = useRoute()
@@ -42,6 +47,12 @@ const savedId = computed(() => (route.query.saved as string) ?? '')
  *  the server role-gates the flag; everyone else just gets the ordinary view. */
 const showHidden = computed(() => (route.query.show as string) === 'hidden')
 const setShowHidden = (v: boolean) => patchQuery({ show: v ? 'hidden' : undefined })
+/** ?latest_per_group=1 — collapse each group to its newest row (the
+ *  “just the last for each group” ask); composes with the filter, and
+ *  the CSV export carries the flag through. */
+const latestPerGroup = computed(() => route.query.latest_per_group === '1')
+const setLatestPerGroup = (v: boolean) =>
+  patchQuery({ latest_per_group: v && groupBy.value ? '1' : undefined })
 
 function patchQuery(patch: Record<string, string | undefined>) {
   const q: Record<string, string> = {}
@@ -56,7 +67,12 @@ function patchQuery(patch: Record<string, string | undefined>) {
 // (filter edits themselves now flow through the topbar builder — App.vue's
 // setFilter clears the saved pill in the same single navigation)
 const setOrder = (v: string) => patchQuery({ order: v === 'created:desc' ? undefined : v })
-const setGroupBy = (v: string) => patchQuery({ group_by: v || undefined })
+const setGroupBy = (v: string) =>
+  patchQuery({
+    group_by: v || undefined,
+    // latest-per-group only reads under an active grouping
+    latest_per_group: v && latestPerGroup.value ? '1' : undefined,
+  })
 
 /** Applying a saved filter is ONE navigation (filter + saved id together).
  *  The review's clobber came from two synchronous router.replace calls
@@ -139,6 +155,18 @@ async function fetchTestruns(append = false) {
       groups.value = env.data as TestRunGroup[]
       groupKeys.value = env.groupBy ?? groupBy.value.split(',')
       items.value = []
+      // result grouping v2: the group's row caches are snapshots of a
+      // moving set — refresh them (open groups + latest mode refetch;
+      // collapsed groups fetch again on expand)
+      if (singleKeyGroup.value) {
+        groupRows.value = {}
+        groupRowsSeq++
+        groups.value.forEach((g, idx) => {
+          const key = groupKey(g)
+          if ((latestPerGroup.value && idx < 30) || expandedGroups.value.has(key))
+            void fetchGroupRows(g, latestPerGroup.value && !expandedGroups.value.has(key))
+        })
+      }
     } else {
       items.value = append ? [...items.value, ...(env.data as TestRunItem[])] : (env.data as TestRunItem[])
       groups.value = null
@@ -177,6 +205,9 @@ async function exportCsv() {
       params.set('group_by', groupBy.value)
       params.set('top', topN.value)
     }
+    // latest-per-group rides the export (the flag collapses each group
+    // to its newest row server-side when the query plane picks it up)
+    if (groupBy.value && latestPerGroup.value) params.set('latest_per_group', '1')
     await downloadUrl(`/api/v1/projects/${project.value}/testruns?${params}`, `testruns-${project.value}.csv`)
     toast.success('CSV download started')
   } catch (err) {
@@ -189,9 +220,120 @@ async function exportCsv() {
 const groupOptions = computed(() => {
   const builtin = ['branch', 'lifecycle', 'verdict', 'build_name']
   const propNames = propKeys.value.map((p) => p.key)
-  const all = [...new Set([...builtin, ...propNames])]
-  return [{ label: 'No grouping', value: '' }, ...all.map((k) => ({ label: k, value: k }))]
+  const labelKinds = labelKindRows.value.map((k) => `label.${k.kind}`)
+  const all = [...new Set([...builtin, ...labelKinds, ...propNames])]
+  return [
+    { label: 'No grouping', value: '' },
+    ...all.map((k) => ({ label: k, value: k })),
+  ]
 })
+
+/** non-hidden label kinds (the project registry): group_by over
+ *  label.<kind> — “one row per device serial, per platform” */
+const labelKindRows = ref<{ kind: string; displayName?: string; hidden?: boolean }[]>([])
+
+async function fetchLabelKinds() {
+  try {
+    const env = await api<{ data: typeof labelKindRows.value }>(
+      `/api/v1/projects/${project.value}/settings/label-kinds`,
+    )
+    labelKindRows.value = Array.isArray(env.data) ? env.data.filter((k) => !k.hidden) : []
+  } catch {
+    labelKindRows.value = []
+  }
+}
+
+// --- result grouping v2 (add-query-builder-v2) --------------------------------
+//
+// Single-key group_by renders COLLAPSIBLE group headers (value +
+// per-group count + the aggregate counters) with the group's runs a
+// fetch away: expanding composes the active filter with kind==value
+// (parenthesized so a filter's OR chains keep their grouping) and asks
+// the plain list endpoint. latest_per_group=1 collapses every group to
+// its newest row. Multi-key group_by keeps the aggregate table.
+
+const singleKeyGroup = computed(() => !!groupBy.value && !groupBy.value.includes(','))
+
+const expandedGroups = ref<Set<string>>(new Set())
+const groupRows = ref<Record<string, TestRunItem[]>>({})
+const groupLoading = ref<Record<string, boolean>>({})
+let groupRowsSeq = 0
+
+/** the group's header value for display (missing value reads as no value) */
+function groupValue(g: TestRunGroup): string {
+  return g.group[groupBy.value] ?? ''
+}
+
+function groupKey(g: TestRunGroup): string {
+  return groupValue(g)
+}
+
+/** the composed filter for one group's rows: (active);kind==value — the
+ *  parens keep the active filter's top-level OR chains intact. */
+function groupFilter(g: TestRunGroup): string {
+  const pred = `${groupBy.value}==${quoteValue(groupValue(g))}`
+  return filter.value ? `(${filter.value});${pred}` : pred
+}
+
+async function fetchGroupRows(g: TestRunGroup, latest: boolean) {
+  const key = groupKey(g)
+  const mySeq = groupRowsSeq
+  groupLoading.value = { ...groupLoading.value, [key]: true }
+  try {
+    const params: Record<string, string | number> = latest
+      ? { limit: 1, order: 'created:desc' }
+      : { limit: 50, order: order.value }
+    params.filter = groupFilter(g)
+    if (showHidden.value) params.show = 'hidden'
+    const env = await api<ListEnvelope<TestRunItem>>(
+      `/api/v1/projects/${project.value}/testruns`,
+      { params },
+    )
+    if (mySeq !== groupRowsSeq) return
+    groupRows.value = { ...groupRows.value, [key]: env.data ?? [] }
+  } catch {
+    if (mySeq === groupRowsSeq) groupRows.value = { ...groupRows.value, [key]: [] }
+  } finally {
+    if (mySeq === groupRowsSeq) groupLoading.value = { ...groupLoading.value, [key]: false }
+  }
+}
+
+function toggleGroup(g: TestRunGroup) {
+  const key = groupKey(g)
+  const next = new Set(expandedGroups.value)
+  if (next.has(key)) {
+    next.delete(key)
+  } else {
+    next.add(key)
+    // expanding a latest-mode group swaps its 1-row snapshot for the
+    // full list (latest fetches answer limit=1 — a genuine 1-run group
+    // refetches to the same row)
+    const stale =
+      !groupRows.value[key] || (latestPerGroup.value && (groupRows.value[key]?.length ?? 0) <= 1)
+    if (stale) void fetchGroupRows(g, false)
+  }
+  expandedGroups.value = next
+}
+
+/** rows to render for one group: null = NOT LOADED (groups past the
+ *  eager fetch cap — no empty state, activation loads); latest mode
+ *  keeps exactly the newest row (slice(0, 1)) until the group is
+ *  expanded, whatever the cache holds */
+function visibleGroupRows(g: TestRunGroup): TestRunItem[] | null {
+  const key = groupKey(g)
+  if (!(key in groupRows.value)) return null
+  const rows = groupRows.value[key] ?? []
+  if (latestPerGroup.value && !expandedGroups.value.has(key)) return rows.slice(0, 1)
+  return rows
+}
+
+/** any group state reset when the grouping inputs change */
+function resetGroupState() {
+  groupRowsSeq++
+  expandedGroups.value = new Set()
+  groupRows.value = {}
+  groupLoading.value = {}
+}
 
 // --- live testruns table (add-ui-complete) -----------------------------------
 const live = useLiveStore()
@@ -343,13 +485,15 @@ watch(project, (p, old) => {
 })
 
 watch(
-  () => [project.value, filter.value, order.value, groupBy.value, topN.value, showHidden.value],
+  () => [project.value, filter.value, order.value, groupBy.value, topN.value, showHidden.value, latestPerGroup.value],
   () => {
+    resetGroupState()
     void fetchTestruns()
   },
   { immediate: true },
 )
 watch(project, fetchProps, { immediate: true })
+watch(project, fetchLabelKinds, { immediate: true })
 
 const hasAny = computed(() => total.value > 0)
 const filteredEmpty = computed(() => !loading.value && !error.value && !groupBy.value && items.value.length === 0)
@@ -452,6 +596,22 @@ onBeforeUnmount(() => loadSeq++)
               @update:value="setGroupBy"
             />
           </div>
+          <button
+            v-if="singleKeyGroup"
+            class="live-pill"
+            :class="{ on: latestPerGroup }"
+            type="button"
+            :aria-pressed="latestPerGroup"
+            :title="
+              latestPerGroup
+                ? 'Latest per group on: every group shows only its newest run'
+                : 'Show only the newest run in every group'
+            "
+            data-testid="latest-per-group"
+            @click="setLatestPerGroup(!latestPerGroup)"
+          >
+            Latest per group
+          </button>
         </div>
         <span
           class="cluster-sep"
@@ -519,6 +679,94 @@ onBeforeUnmount(() => loadSeq++)
         Clear the filter
       </button>
     </EmptyState>
+    <!-- result grouping v2: single-key group_by renders collapsible
+         group headers (value, count, aggregate counters) with the
+         group's runs one fetch away; latest-per-group keeps just the
+         newest row of each group open -->
+    <div
+      v-else-if="singleKeyGroup && groups"
+      class="grouplist"
+      data-testid="grouped-runs"
+    >
+      <section
+        v-for="g in groups"
+        :key="groupKey(g) || '(no value)'"
+        class="gsection"
+      >
+        <button
+          class="ghead"
+          type="button"
+          :aria-expanded="expandedGroups.has(groupKey(g))"
+          :data-group="groupKey(g)"
+          @click="toggleGroup(g)"
+        >
+          <TorIcon
+            :name="expandedGroups.has(groupKey(g)) ? 'chevron-down' : 'chevron-right'"
+            :size="13"
+            class="gchev"
+          />
+          <span class="gval tor-mono">{{ groupValue(g) || 'no value' }}</span>
+          <span class="gcount tor-nums">{{ g.testruns }} test run{{ g.testruns === 1 ? '' : 's' }}</span>
+          <CounterBar
+            :counts="g.counters"
+            class="gbar"
+          />
+          <span class="grate tor-nums">{{
+            g.successRatio === null || g.successRatio === undefined ? '—' : `${Math.round(g.successRatio * 100)}%`
+          }}</span>
+        </button>
+        <div
+          v-if="latestPerGroup || expandedGroups.has(groupKey(g))"
+          class="grows"
+        >
+          <p
+            v-if="groupLoading[groupKey(g)]"
+            class="gnote"
+          >loading runs…</p>
+          <!-- not loaded (groups past the eager cap): NOTHING — an empty
+               state here would lie (the header count is the truth);
+               activating the group loads its rows -->
+          <template v-else-if="visibleGroupRows(g) !== null">
+            <p
+              v-if="!visibleGroupRows(g)!.length"
+              class="gnote"
+            >no testruns match in this group</p>
+            <RouterLink
+              v-for="l in visibleGroupRows(g)!"
+              :key="l.id"
+              class="grow"
+              :to="{ name: 'testrun-report', params: { project: project, testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
+            >
+              <StatusLabel :status="l.verdict || 'unknown'" />
+              <span class="grow-ref tor-mono">{{ l.externalRef || l.title || l.id }}</span>
+              <span class="grow-life">{{ l.lifecycle }}</span>
+              <span class="grow-start tor-nums">{{ l.startedAt ? relTime(l.startedAt) : '—' }}</span>
+              <span class="grow-dur tor-nums">{{ l.startedAt ? humanDuration((l.endedAt ?? Date.now()) - l.startedAt) : '—' }}</span>
+              <CounterBar :counts="l.counters" />
+              <span class="grow-rate tor-nums">{{
+                passRatePct(l.counters) === null ? '—' : `${passRatePct(l.counters)}%`
+              }}</span>
+            </RouterLink>
+          </template>
+          <p
+            v-if="latestPerGroup && !expandedGroups.has(groupKey(g)) && g.testruns > 1"
+            class="gnote more"
+          >
+            <button
+              type="button"
+              class="tor-verb"
+              @click="toggleGroup(g)"
+            >Show all {{ g.testruns }} in this group</button>
+          </p>
+        </div>
+      </section>
+      <p
+        v-if="groups.length < total"
+        class="gnote"
+      >
+        Showing the top {{ groups.length }} of {{ total }} groups (raise the ?top= parameter for more).
+      </p>
+    </div>
     <TestRunTable
       v-else
       :project="project"
@@ -537,6 +785,139 @@ onBeforeUnmount(() => loadSeq++)
 </template>
 
 <style scoped>
+/* result grouping v2: one collapsible section per group; the header
+ * carries value, count, the aggregate bar + pass rate (the old
+ * aggregate table row, promoted to a header) */
+.grouplist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+}
+.gsection {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+  background: var(--color-bg-raised);
+  overflow: hidden;
+}
+.ghead {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.ghead:hover {
+  background: var(--color-row-bg-hover);
+}
+.ghead:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.gchev {
+  color: var(--color-text-muted);
+}
+.gval {
+  min-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gcount {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  flex: none;
+}
+.gbar {
+  flex: 1;
+  min-width: 80px;
+  max-width: 260px;
+}
+.grate {
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
+  flex: none;
+  width: 42px;
+  text-align: right;
+}
+.grows {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-border-subtle);
+  animation: grow-in 120ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+@keyframes grow-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grows {
+    animation: none;
+  }
+}
+.grow {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-3);
+  padding: 5px 12px 5px 30px;
+  color: var(--color-text-primary);
+  font-size: var(--tor-text-sm);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.grow:last-of-type {
+  border-bottom: 0;
+}
+.grow:hover {
+  background: var(--color-row-bg-hover);
+}
+.grow:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.grow-ref {
+  flex: 1;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-link-text);
+}
+.grow-life,
+.grow-start,
+.grow-dur {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  flex: none;
+}
+.grow-dur,
+.grow-rate {
+  width: 64px;
+  text-align: right;
+}
+.grow :deep(.counterbar) {
+  max-width: 220px;
+}
+.gnote {
+  margin: 0;
+  padding: 6px 12px 6px 30px;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.gnote.more {
+  padding-bottom: 10px;
+}
+
 .testruns {
   display: flex;
   flex-direction: column;

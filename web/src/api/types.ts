@@ -155,15 +155,26 @@ export interface SavedFilter {
   filter: string
   description?: string
   favorite: boolean
+  /** builder templates (add-query-builder-v2): the group NAME the
+   *  filter belongs to (saved_filters.group_name; '' = ungrouped) */
+  group?: string
+  groupOrder?: number
+  scope?: string
   createdAt: number
   updatedAt: number
 }
+
+// FilterGroup (the named, ordered template buckets) is declared further
+// down in this file with the settings-plane shapes (projectId optional).
 
 export interface Suggestion {
   kind: 'key' | 'operator' | 'value' | 'saved-filter'
   value: string
   label?: string
   count?: number
+  /** saved-filter suggestions carry their group (the builder groups
+   *  templates by it) */
+  group?: string
 }
 
 /** GET /api/v1/projects/{p}/testruns/{l}/results/tree (add-ui-refactor

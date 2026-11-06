@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   fromRsql,
+  fromRsqlChains,
   isChip,
   quoteValue,
   splitTopLevel,
   tailToken,
   toRsql,
+  toRsqlChains,
   unquoteValue,
 } from '@/lib/rsql'
 
@@ -99,3 +101,53 @@ describe('tailToken', () => {
     expect(tailToken('(a==1,b==2')).toBe('(a==1,b==2')
   })
 })
+
+describe('OR-chains (add-query-builder-v2: the chained builder model)', () => {
+  it('parses the target query shape: AND of chips within one chain', () => {
+    const chains = fromRsqlChains('label.serial=in=(SN0030,SN0045);label.platform==elara900')
+    expect(chains).toHaveLength(1)
+    expect(chains[0]).toHaveLength(2)
+    expect(chains[0]![0]).toEqual({ key: 'label.serial', op: '=in=', value: 'SN0030,SN0045' })
+    expect(chains[0]![1]).toEqual({ key: 'label.platform', op: '==', value: 'elara900' })
+  })
+
+  it('top-level , splits OR chains (AND binds tighter — the server grammar)', () => {
+    const chains = fromRsqlChains('a==1;b==2,c==3')
+    expect(chains).toHaveLength(2)
+    expect(chains[0]).toHaveLength(2)
+    expect(chains[1]).toHaveLength(1)
+    expect(isChip(chains[1]![0]!)).toBe(true)
+  })
+
+  it('serializes chains back: ; inside, , between', () => {
+    expect(
+      toRsqlChains([
+        [
+          { key: 'label.serial', op: '=in=', value: 'SN0030,SN0045' },
+          { key: 'label.platform', op: '==', value: 'elara900' },
+        ],
+        [{ key: 'verdict', op: '==', value: 'broken' }],
+      ]),
+    ).toBe('label.serial=in=(SN0030,SN0045);label.platform==elara900,verdict==broken')
+  })
+
+  it('round-trips chip chains through string → chains → string', () => {
+    const src = 'verdict==failed;branch==main,verdict==broken'
+    expect(toRsqlChains(fromRsqlChains(src))).toBe(src)
+  })
+
+  it('keeps parenthesized raw groups verbatim inside a chain', () => {
+    const chains = fromRsqlChains('(verdict==failed,verdict==broken);branch==main')
+    expect(chains).toHaveLength(1)
+    expect(isChip(chains[0]![0]!)).toBe(false)
+    expect((chains[0]![0]! as { raw: string }).raw).toBe('(verdict==failed,verdict==broken)')
+    expect(toRsqlChains(chains)).toBe('(verdict==failed,verdict==broken);branch==main')
+  })
+
+  it('empty filter yields no chains; empty chains drop out', () => {
+    expect(fromRsqlChains('')).toEqual([])
+    expect(toRsqlChains([])).toBe('')
+    expect(toRsqlChains([[], [{ key: 'a', op: '==', value: '1' }], []])).toBe('a==1')
+  })
+})
+

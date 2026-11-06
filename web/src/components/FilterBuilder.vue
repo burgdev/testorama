@@ -19,9 +19,10 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
-import type { SavedFilter, Suggestion } from '@/api/types'
-import { OPS, fromRsql, isChip, toRsql, type Chip, type FilterToken, type Op } from '@/lib/rsql'
-import { CASE_FIELDS } from '@/lib/caseFields'
+import type { FilterGroup, SavedFilter, Suggestion } from '@/api/types'
+import { useToastStore } from '@/stores/toast'
+import { OPS, fromRsqlChains, isChip, toRsqlChains, type Chip, type FilterToken, type Op } from '@/lib/rsql'
+import { CASE_FIELDS, scalarComparable } from '@/lib/caseFields'
 import { useFilterEditStore } from '@/stores/filterEdit'
 import TorIcon from './TorIcon.vue'
 import FilterHelpDialog from './FilterHelpDialog.vue'
@@ -31,12 +32,15 @@ const emit = defineEmits<{ 'update:filter': [value: string] }>()
 
 const editStore = useFilterEditStore()
 const route = useRoute()
+const toast = useToastStore()
 
 function caseFieldDef(key: string) {
   return CASE_FIELDS.find((f) => f.value === key)
 }
 
 const onCases = computed(() => route.name === 'cases')
+/** which field registry gates comparators (testrun vs case kinds) */
+const fieldContext = computed<'testruns' | 'cases'>(() => (onCases.value ? 'cases' : 'testruns'))
 
 const OP_SYMBOL: Record<string, string> = {
   '==': '=',
@@ -60,15 +64,47 @@ const OP_HELP: Record<string, string> = {
 }
 const opOptions = OPS.map((o) => ({ value: o, label: OP_SYMBOL[o] ?? o }))
 
+/** scalar comparators (>, >=, <, <=) read as ranges — they only make
+ *  sense on numeric/date kinds (spec 4: disabled for non-numeric) */
+const SCALAR_OPS = new Set(['=gt=', '=ge=', '=lt=', '=le='])
+
+const condOpOptions = computed(() =>
+  opOptions.map((o) => ({
+    ...o,
+    disabled: SCALAR_OPS.has(o.value) && !scalarComparable(work.value?.key ?? '', fieldContext.value),
+  })),
+)
+
 // --- model ---------------------------------------------------------------------
 //
-// tokens: lib/rsql FilterToken[] straight from the URL filter. Chip
-// tokens render as field+value pairs; anything the parser does not
-// understand renders verbatim as a raw chip (the server stays the parser
-// of record). A chip with an empty scalar value is the "No value"
-// predicate (key==''); an =in=/=out= value is the comma-joined selection.
+// tokens live in OR-CHAINS (add-query-builder-v2): chains join with
+// `,` (top-level OR, the server grammar: expr := andExpr (',' andExpr)*),
+// terms within a chain with `;` (AND, binds tighter). Chips render as
+// field+value pairs; anything the parser does not understand renders
+// verbatim as a raw chip (the server stays the parser of record). A chip
+// with an empty scalar value is the "No value" predicate (key=='');
+// an =in=/=out= value is the comma-joined selection.
 
-const tokens = computed<FilterToken[]>(() => fromRsql(props.filter))
+type Connector = 'and' | 'or'
+
+const chains = computed<FilterToken[][]>(() => fromRsqlChains(props.filter))
+
+/** flattened term list + the connector shown between consecutive terms
+ *  (same chain = and, chain break = or — the pills the user toggles) */
+const flat = computed<{ terms: { t: FilterToken; ci: number; ti: number }[]; gaps: Connector[] }>(() => {
+  const terms: { t: FilterToken; ci: number; ti: number }[] = []
+  const gaps: Connector[] = []
+  chains.value.forEach((chain, ci) => {
+    chain.forEach((t, ti) => {
+      if (terms.length) gaps.push(ti === 0 ? 'or' : 'and')
+      terms.push({ t, ci, ti })
+    })
+  })
+  return { terms, gaps }
+})
+
+/** the connector the NEXT added term attaches with (pill before the +) */
+const nextConn = ref<Connector>('and')
 
 /** values of one chip token (multi-select for in/out, single otherwise) */
 function valuesOf(t: FilterToken): string[] {
@@ -97,38 +133,80 @@ function chipOf(key: string, op: Op, values: string[], nv: boolean): Chip | null
   return { key, op, value: values[0] }
 }
 
-/** one update:filter per change — re-serialized from the full token list */
-function update(mutate: (list: FilterToken[]) => void) {
-  const list = [...tokens.value]
+/** one update:filter per change — re-serialized from the full chain
+ *  list (single navigation per change holds) */
+function update(mutate: (list: FilterToken[][]) => void) {
+  const list = chains.value.map((c) => [...c])
   mutate(list)
-  emit('update:filter', toRsql(list))
+  emit('update:filter', toRsqlChains(list))
 }
 
-function removeToken(i: number) {
-  update((list) => void list.splice(i, 1))
-}
-
-function removeValue(i: number, v: string) {
+function removeTerm(ci: number, ti: number) {
   update((list) => {
-    const t = list[i]
+    list[ci]?.splice(ti, 1)
+    if (list[ci] && !list[ci].length) list.splice(ci, 1)
+  })
+}
+
+function removeValue(ci: number, ti: number, v: string) {
+  update((list) => {
+    const t = list[ci]?.[ti]
     if (!isChip(t)) return
     const vals = valuesOf(t).filter((x) => x !== v)
     const next = chipOf(t.key, opOf(t), vals, false)
-    if (next) list.splice(i, 1, next)
-    else list.splice(i, 1)
+    if (next) list[ci]!.splice(ti, 1, next)
+    else {
+      list[ci]!.splice(ti, 1)
+      if (!list[ci]!.length) list.splice(ci, 1)
+    }
+  })
+}
+
+/** toggle the connector between flat terms i and i+1: and→or splits the
+ *  chain at that term, or→and merges the following chain in */
+function toggleGap(i: number) {
+  const terms = flat.value.terms
+  if (i < 0 || i >= terms.length - 1) return
+  const gap = flat.value.gaps[i]
+  update((list) => {
+    const a = terms[i]
+    const b = terms[i + 1]
+    if (gap === 'and') {
+      // split a's chain after a: everything after a.ti detaches into a
+      // new chain (b is by construction in that tail)
+      const head = list[a.ci]!.slice(0, a.ti + 1)
+      const tail = list[a.ci]!.slice(a.ti + 1)
+      list.splice(a.ci, 1, head, tail)
+      void b
+    } else {
+      // merge b's chain into a's
+      const merged = [...(list[a.ci] ?? []), ...(list[b.ci] ?? [])]
+      const lo = Math.min(a.ci, b.ci)
+      list.splice(lo, 2, merged)
+    }
+  })
+}
+
+/** append a term: 'and' extends the last chain, 'or' starts a new one */
+function addTerm(token: FilterToken, conn: Connector) {
+  update((list) => {
+    if (conn === 'and' && list.length) list[list.length - 1]!.push(token)
+    else list.push([token])
   })
 }
 
 // --- popovers -------------------------------------------------------------------
 //
-// Two popover surfaces, never both open:
-//   'fields' — the + entry: field picker (search + list)
+// Popover surfaces, never more than one open:
+//   'fields' — the + entry: templates on top + field picker (search + list)
 //   'cond'   — a condition: op submenu + value search/checkboxes + No value
-// 'cond' with condIndex < 0 edits a NEW pending field (not yet committed).
+//   'save'   — save the current query as a named template
+// 'cond' with condAt = null edits a NEW pending field (not yet committed).
 
-type PopKind = null | 'fields' | 'cond'
+type PopKind = null | 'fields' | 'cond' | 'save'
 const popKind = ref<PopKind>(null)
-const condIndex = ref(-1)
+/** chain coordinates of the token being edited (null = pending new) */
+const condAt = ref<{ ci: number; ti: number } | null>(null)
 const rootEl = ref<HTMLElement | null>(null)
 
 const fieldSearch = ref('')
@@ -259,6 +337,8 @@ function openFieldPicker() {
   setEditing(true)
   void loadFields('')
   void loadLabelKinds()
+  void loadSaved()
+  void loadFilterGroups()
   void nextTick(() => document.getElementById('filter-field-search')?.focus())
 }
 
@@ -295,15 +375,15 @@ watch(fieldSearch, () => {
   fieldSearchTimer = setTimeout(() => void loadFields(fieldSearch.value.trim()), 200)
 })
 
-/** open the condition popover for tokens[index], or a new field when -1 */
-function openCondition(index: number, key: string) {
+/** open the condition popover for the term at (ci, ti), or a new field when null */
+function openCondition(at: { ci: number; ti: number } | null, key: string) {
   closePopovers(true)
   popKind.value = 'cond'
-  condIndex.value = index
-  const t = index >= 0 ? tokens.value[index] : null
+  condAt.value = at
+  const t = at ? chains.value[at.ci]?.[at.ti] : null
   work.value = {
     key,
-    op: t ? opOf(t) : '==',
+    op: t && isChip(t) && scalarComparable(key, fieldContext.value) ? t.op : (t ? opOf(t) : '=='),
     values: t ? valuesOf(t) : [],
     noValue: t ? noValue(t) : false,
   }
@@ -338,14 +418,14 @@ function openCondition(index: number, key: string) {
 
 function closePopovers(keepEditing = false) {
   popKind.value = null
-  condIndex.value = -1
+  condAt.value = null
   work.value = null
   suggestions.value = []
   if (!keepEditing && !inputFocused.value) setEditing(false)
 }
 
 function chooseField(f: Suggestion) {
-  openCondition(-1, f.value)
+  openCondition(null, f.value)
 }
 
 /** checkbox toggle inside the condition popover — commits immediately;
@@ -374,20 +454,33 @@ function setOp(op: string) {
   commitWork()
 }
 
-/** push the working condition into the token list (single event) */
+/** push the working condition into the chain list (single event) */
 function commitWork() {
   const w = work.value
   if (!w) return
   const chip = chipOf(w.key, w.op, w.values, w.noValue)
-  const i = condIndex.value
+  const at = condAt.value
   if (!chip) {
-    if (i >= 0) update((list) => void list.splice(i, 1))
+    if (at) {
+      const ci = at.ci
+      update((list) => {
+        list[ci]?.splice(at.ti, 1)
+        if (list[ci] && !list[ci].length) list.splice(ci, 1)
+      })
+    }
     return // pending new condition with nothing chosen yet: stays open
   }
-  if (i >= 0) update((list) => list.splice(i, 1, chip))
+  if (at) update((list) => (list[at.ci] ? list[at.ci]!.splice(at.ti, 1, chip) : undefined))
   else {
-    condIndex.value = tokens.value.length // next commit edits this one
-    update((list) => list.push(chip))
+    // a new condition attaches with the trailing connector's choice.
+    // chains.value is still the pre-emit snapshot here — compute the
+    // landing address from it, then commit (the next render matches).
+    const conn = nextConn.value
+    const landed = conn === 'and' && chains.value.length
+      ? { ci: chains.value.length - 1, ti: chains.value[chains.value.length - 1]!.length }
+      : { ci: chains.value.length, ti: 0 }
+    addTerm(chip, conn)
+    condAt.value = landed
   }
 }
 
@@ -466,9 +559,210 @@ async function loadSaved() {
   if (!project) return
   try {
     const env = await api<{ data: SavedFilter[] }>(`/api/v1/projects/${project}/filters`)
-    savedFilters.value = env.data
+    savedFilters.value = Array.isArray(env.data) ? env.data : []
   } catch {
     savedFilters.value = []
+  }
+}
+
+// --- templates on top (add-query-builder-v2 items 7 + 8) ------------------------
+//
+// Saved filters double as builder TEMPLATES: selectable as a starting
+// point at the top of the field picker, organized into groups. Grouping
+// edits (rename / new group / move) are SESSION-LOCAL by default — an
+// ad-hoc layout for this query session; the explicit Save action writes
+// them through (PATCH group entities, PUT each moved filter's group).
+
+const filterGroups = ref<FilterGroup[]>([])
+/** session-local overlay: original group name → display name */
+const groupRenames = ref<Record<string, string>>({})
+/** session-local groups that exist only in this session */
+const newGroups = ref<string[]>([])
+/** session-local moves: filter id → group name ('' = ungrouped) */
+const filterMoves = ref<Record<string, string>>({})
+const templatesOpen = ref(true)
+const newGroupOpen = ref(false)
+const renamingGroup = ref<string | null>(null)
+const renameGroupValue = ref('')
+const movingFilter = ref<SavedFilter | null>(null)
+const newGroupName = ref('')
+const savingTemplate = ref(false)
+let tplSeq = 0
+
+async function loadFilterGroups() {
+  const project = projectForSuggest()
+  if (!project) return
+  const mySeq = ++tplSeq
+  try {
+    const env = await api<{ data: FilterGroup[] }>(`/api/v1/projects/${project}/settings/filter-groups`)
+    if (mySeq === tplSeq) filterGroups.value = Array.isArray(env.data) ? env.data : []
+  } catch {
+    if (mySeq === tplSeq) filterGroups.value = [] // registry unreadable: flat list
+  }
+}
+
+/** display name for a group (session rename applied) */
+function groupLabel(name: string): string {
+  return groupRenames.value[name] ?? name
+}
+
+/** groups in display order: named entities (position), then ad-hoc new
+ *  groups (empty ones render too — the user just made them), then any
+ *  stored group name without an entity, then Ungrouped last; every
+ *  saved filter lands in exactly one (moves override the stored group) */
+const templateGroups = computed<{ name: string; label: string; filters: SavedFilter[] }[]>(() => {
+  const buckets = new Map<string, SavedFilter[]>()
+  for (const f of savedFilters.value) {
+    const g = f.id in filterMoves.value ? filterMoves.value[f.id]! : (f.group ?? '')
+    const arr = buckets.get(g) ?? []
+    arr.push(f)
+    buckets.set(g, arr)
+  }
+  const entityNames = filterGroups.value.map((g) => g.name)
+  const orderedNames = [
+    ...entityNames,
+    ...newGroups.value,
+    ...[...buckets.keys()].filter(
+      (n) => !entityNames.includes(n) && !newGroups.value.includes(n) && n !== '',
+    ),
+  ]
+  const seen = new Set<string>()
+  const out: { name: string; label: string; filters: SavedFilter[] }[] = []
+  for (const name of orderedNames) {
+    if (seen.has(name)) continue
+    seen.add(name)
+    out.push({ name, label: groupLabel(name), filters: buckets.get(name) ?? [] })
+  }
+  if (buckets.has('')) out.push({ name: '', label: 'Ungrouped', filters: buckets.get('')! })
+  return out
+})
+
+const templateEditsDirty = computed(
+  () => Object.keys(groupRenames.value).length > 0 || newGroups.value.length > 0 || Object.keys(filterMoves.value).length > 0,
+)
+
+/** apply a template: whole-expression replace, ONE update event (the
+ *  single-navigation contract) — same as the type-in saved suggestion */
+function applyTemplate(f: SavedFilter) {
+  closePopovers()
+  emit('update:filter', f.filter)
+}
+
+function startRenameGroup(name: string) {
+  renamingGroup.value = name
+  renameGroupValue.value = groupLabel(name)
+}
+
+/** rename stays session-local (the overlay), never an API call */
+function commitRenameGroup() {
+  const name = renamingGroup.value
+  renamingGroup.value = null
+  const next = renameGroupValue.value.trim()
+  if (!name || !next || next === groupLabel(name)) return
+  groupRenames.value = { ...groupRenames.value, [name]: next }
+}
+
+function startNewGroup() {
+  newGroupOpen.value = true
+  templatesOpen.value = true
+  void nextTick(() => document.getElementById('template-group-name')?.focus())
+}
+
+function addSessionGroup() {
+  const name = newGroupName.value.trim()
+  newGroupName.value = ''
+  newGroupOpen.value = false
+  if (!name || templateGroups.value.some((g) => g.label === name)) return
+  newGroups.value = [...newGroups.value, name]
+  templatesOpen.value = true
+}
+
+/** move a filter into a group — session-local until persisted */
+function moveFilter(f: SavedFilter, group: string) {
+  movingFilter.value = null
+  filterMoves.value = { ...filterMoves.value, [f.id]: group }
+}
+
+/** the explicit save action: write renames (PATCH the entities whose
+ *  stored name matches — the server follows the filters along), create
+ *  ad-hoc groups as entities, and PUT each moved filter's group. */
+async function persistTemplateEdits() {
+  const project = projectForSuggest()
+  if (!project) return
+  savingTemplate.value = true
+  try {
+    for (const [oldName, newName] of Object.entries(groupRenames.value)) {
+      const entity = filterGroups.value.find((g) => g.name === oldName)
+      if (entity) {
+        await api(`/api/v1/projects/${project}/settings/filter-groups/${entity.id}`, {
+          method: 'PATCH',
+          body: { name: newName },
+        })
+      } else {
+        await api(`/api/v1/projects/${project}/settings/filter-groups`, {
+          method: 'POST',
+          body: { name: newName, position: 0 },
+        })
+      }
+    }
+    for (const name of newGroups.value) {
+      if (name in groupRenames.value) continue // created by the rename pass
+      await api(`/api/v1/projects/${project}/settings/filter-groups`, {
+        method: 'POST',
+        body: { name, position: 0 },
+      })
+    }
+    // moves follow renames: a filter moved into group "A" that this
+    // save renames to "B" must PUT "B" — the PATCH has already retired
+    // the old name (rename-follows-filters makes the entity the source
+    // of truth; the PUT's string must land on the NEW name)
+    for (const [id, group] of Object.entries(filterMoves.value)) {
+      await api(`/api/v1/projects/${project}/filters/${id}`, {
+        method: 'PUT',
+        body: { group: groupRenames.value[group] ?? group },
+      })
+    }
+    groupRenames.value = {}
+    newGroups.value = []
+    filterMoves.value = {}
+    await Promise.all([loadFilterGroups(), loadSaved()])
+  } finally {
+    savingTemplate.value = false
+  }
+}
+
+function openSavePopover() {
+  closePopovers(true)
+  popKind.value = 'save'
+  setEditing(true)
+  void loadFilterGroups()
+  void nextTick(() => document.querySelector<HTMLInputElement>('[data-testid="filter-save-name"]')?.focus())
+}
+
+// --- save the current query as a template ---------------------------------------
+
+const saveName = ref('')
+const saveGroup = ref('')
+
+async function saveCurrentAsTemplate() {
+  const project = projectForSuggest()
+  const name = saveName.value.trim()
+  if (!project || !name || !props.filter.trim()) return
+  savingTemplate.value = true
+  try {
+    await api(`/api/v1/projects/${project}/filters`, {
+      method: 'POST',
+      body: { name, filter: props.filter, favorite: false, group: saveGroup.value },
+    })
+    saveName.value = ''
+    saveGroup.value = ''
+    closePopovers()
+    await loadSaved()
+    toast.success(`Saved filter "${name}"`)
+  } catch (err) {
+    toast.error(`Save failed: ${(err as Error).message}`)
+  } finally {
+    savingTemplate.value = false
   }
 }
 
@@ -480,15 +774,28 @@ function pickSuggestion(s: Suggestion) {
     if (f) emit('update:filter', f.filter) // whole-expression replace, one event
     return
   }
-  if (s.kind === 'key') openCondition(-1, s.value)
+  if (s.kind === 'key') openCondition(null, s.value)
 }
 
+/** typed RSQL joins the current expression: with the trailing connector
+ *  on 'and' a single parsed chain extends the last chain; every other
+ *  parsed chain starts its own (top-level OR — the server grammar). */
 function commitRaw() {
   const v = input.value.trim()
   input.value = ''
   suggestions.value = []
   if (!v) return
-  update((list) => list.push(...fromRsql(v)))
+  const parsed = fromRsqlChains(v)
+  if (!parsed.length) return
+  update((list) => {
+    for (const chain of parsed) {
+      if (nextConn.value === 'and' && chain.length === 1 && list.length) {
+        list[list.length - 1]!.push(...chain)
+      } else {
+        list.push([...chain])
+      }
+    }
+  })
 }
 
 /** blur hides suggestions a beat late: a mousedown on one lands first */
@@ -528,8 +835,9 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Enter') {
     e.preventDefault()
     commitRaw()
-  } else if (e.key === 'Backspace' && !input.value && tokens.value.length) {
-    removeToken(tokens.value.length - 1)
+  } else if (e.key === 'Backspace' && !input.value && flat.value.terms.length) {
+    const last = flat.value.terms[flat.value.terms.length - 1]!
+    removeTerm(last.ci, last.ti)
   }
 }
 
@@ -647,20 +955,20 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
       @click.prevent="inputEl?.focus()"
     >
       <template
-        v-for="(t, i) in tokens"
-        :key="i"
+        v-for="(term, i) in flat.terms"
+        :key="`${term.ci}:${term.ti}`"
       >
         <!-- raw token: kept verbatim (server is the parser of record) -->
         <span
-          v-if="!isChip(t)"
+          v-if="!isChip(term.t)"
           class="chip raw"
         >
-          <span class="chip-text tor-mono">{{ t.raw }}</span>
+          <span class="chip-text tor-mono">{{ term.t.raw }}</span>
           <button
             class="chip-x"
             type="button"
-            :aria-label="`Remove filter ${t.raw}`"
-            @click.stop="removeToken(i)"
+            :aria-label="`Remove filter ${term.t.raw}`"
+            @click.stop="removeTerm(term.ci, term.ti)"
           >
             <TorIcon
               name="x"
@@ -673,27 +981,27 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
           <button
             class="chip field"
             type="button"
-            :aria-label="`Edit condition ${t.key} ${OP_SYMBOL[t.op] ?? t.op}`"
-            :aria-expanded="popKind === 'cond' && condIndex === i"
+            :aria-label="`Edit condition ${term.t.key} ${OP_SYMBOL[term.t.op] ?? term.t.op}`"
+            :aria-expanded="popKind === 'cond' && condAt?.ci === term.ci && condAt?.ti === term.ti"
             aria-haspopup="dialog"
-            @click.stop="openCondition(i, t.key)"
+            @click.stop="openCondition({ ci: term.ci, ti: term.ti }, term.t.key)"
           >
-            <span class="chip-text">{{ t.key }}</span>
-            <span class="chip-op">{{ OP_SYMBOL[t.op] ?? t.op }}</span>
+            <span class="chip-text">{{ term.t.key }}</span>
+            <span class="chip-op">{{ OP_SYMBOL[term.t.op] ?? term.t.op }}</span>
           </button>
           <span
-            v-if="noValue(t)"
+            v-if="noValue(term.t)"
             class="chip value"
           >no value
             <button
               class="chip-x"
               type="button"
-              :aria-label="`Remove ${t.key} no-value`"
-              @click.stop="removeValue(i, '')"
+              :aria-label="`Remove ${term.t.key} no-value`"
+              @click.stop="removeValue(term.ci, term.ti, '')"
             >×</button>
           </span>
           <span
-            v-for="v in valuesOf(t)"
+            v-for="v in valuesOf(term.t)"
             :key="v"
             class="chip value"
           >
@@ -701,8 +1009,8 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
             <button
               class="chip-x"
               type="button"
-              :aria-label="`Remove value ${v} from ${t.key}`"
-              @click.stop="removeValue(i, v)"
+              :aria-label="`Remove value ${v} from ${term.t.key}`"
+              @click.stop="removeValue(term.ci, term.ti, v)"
             >
               <TorIcon
                 name="x"
@@ -711,23 +1019,51 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
             </button>
           </span>
           <span
-            v-if="!valuesOf(t).length && !noValue(t)"
+            v-if="!valuesOf(term.t).length && !noValue(term.t)"
             class="chip value empty"
           >any value
             <button
               class="chip-x"
               type="button"
-              :aria-label="`Remove condition ${t.key}`"
-              @click.stop="removeToken(i)"
+              :aria-label="`Remove condition ${term.t.key}`"
+              @click.stop="removeTerm(term.ci, term.ti)"
             >×</button>
           </span>
         </template>
-        <span
-          v-if="i < tokens.length - 1"
-          class="and-sep"
-          aria-hidden="true"
-        >and</span>
+        <!-- the chained builder's connector: and keeps the term in this
+             chain, or breaks to a new one (the pill toggles; serialized
+             as ; / , per the server grammar) -->
+        <button
+          v-if="i < flat.terms.length - 1"
+          class="conn"
+          type="button"
+          :data-testid="`filter-conn-${i}`"
+          :aria-label="
+            flat.gaps[i] === 'and'
+              ? `Combine with the next condition using AND (activate for OR)`
+              : `Combine with the next condition using OR (activate for AND)`
+          "
+          :title="flat.gaps[i] === 'and' ? 'AND. Activate to switch to OR' : 'OR. Activate to switch to AND'"
+          @click.stop="toggleGap(i)"
+        >{{ flat.gaps[i] }}</button>
       </template>
+
+      <!-- after a term, pick the connector, start again: this pill sets
+           how the NEXT added term attaches (and extends the chain, or
+           starts a new one) -->
+      <button
+        v-if="flat.terms.length"
+        class="conn next"
+        type="button"
+        data-testid="filter-next-conn"
+        :aria-label="
+          nextConn === 'and'
+            ? 'Next condition combines with AND (activate for OR)'
+            : 'Next condition combines with OR (activate for AND)'
+        "
+        :title="nextConn === 'and' ? 'Next: AND. Activate for OR' : 'Next: OR. Activate for AND'"
+        @click.stop="nextConn = nextConn === 'and' ? 'or' : 'and'"
+      >{{ nextConn }}</button>
 
       <button
         class="add-btn"
@@ -755,7 +1091,7 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
           :aria-expanded="suggestions.length > 0"
           aria-controls="fb-suggest"
           aria-autocomplete="list"
-          :placeholder="tokens.length ? 'Add field or saved filter…' : 'Filter: field, saved filter, or RSQL'"
+          :placeholder="flat.terms.length ? 'Add field or saved filter…' : 'Filter: field, saved filter, or RSQL'"
           spellcheck="false"
           data-testid="filter-input"
           @keydown="onKeydown"
@@ -793,6 +1129,21 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
         <button
           class="bar-btn"
           type="button"
+          :class="{ on: popKind === 'save' }"
+          :disabled="!filter.trim()"
+          :title="filter.trim() ? 'Save this query as a named filter' : 'Nothing to save yet — build a query first'"
+          aria-label="Save this query as a named filter"
+          data-testid="filter-save"
+          @click.stop="popKind === 'save' ? closePopovers() : openSavePopover()"
+        >
+          <TorIcon
+            name="save"
+            :size="12"
+          />
+        </button>
+        <button
+          class="bar-btn"
+          type="button"
           :class="{ on: power }"
           title="Power mode: raw RSQL text"
           aria-label="Toggle raw RSQL mode"
@@ -817,6 +1168,66 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
           />
         </button>
       </span>
+    </div>
+
+    <!-- save-current popover: name the query, file it in a group -->
+    <div
+      v-if="popKind === 'save'"
+      class="popover save-pop"
+      role="dialog"
+      aria-label="Save this query as a filter"
+      data-testid="filter-save-popover"
+      @keydown.esc="closePopovers()"
+    >
+      <div class="pop-head">
+        <p class="pop-title">
+          Save this query
+        </p>
+        <button
+          class="pop-x"
+          type="button"
+          aria-label="Close save dialog"
+          @click="closePopovers()"
+        >
+          <TorIcon
+            name="x"
+            :size="13"
+          />
+        </button>
+      </div>
+      <p class="pop-note tor-mono save-preview">{{ filter || '(empty)' }}</p>
+      <input
+        v-model="saveName"
+        class="pop-search"
+        type="text"
+        placeholder="Filter name…"
+        spellcheck="false"
+        data-testid="filter-save-name"
+        @keydown.enter.prevent="saveCurrentAsTemplate"
+      >
+      <div class="cond-op">
+        <span class="cond-op-label">Group</span>
+        <NSelect
+          v-model:value="saveGroup"
+          :options="[
+            { label: 'No group', value: '' },
+            ...templateGroups.filter((g) => g.name !== '').map((g) => ({ label: g.label, value: g.label })),
+          ]"
+          size="small"
+          :consistent-menu-width="false"
+          style="width: 168px"
+          aria-label="Group for the saved filter"
+        />
+      </div>
+      <button
+        class="tpl-save-btn"
+        type="button"
+        :disabled="!saveName.trim() || !filter.trim() || savingTemplate"
+        data-testid="filter-save-commit"
+        @click="saveCurrentAsTemplate"
+      >
+        Save filter
+      </button>
     </div>
 
     <!-- + field picker popover -->
@@ -853,6 +1264,177 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
         spellcheck="false"
         @keydown.esc="pickStep === 1 && !fieldSearch ? (pickStep = 0) : closePopovers()"
       >
+
+      <!-- TEMPLATES ON TOP (item 7): saved filters as starting points,
+           grouped; ad-hoc regrouping/rename is session-local (item 8)
+           until the explicit save. Hidden while searching fields. -->
+      <div
+        v-if="!fieldSearch.trim() && pickStep === 0"
+        class="tpl"
+        data-testid="filter-templates"
+      >
+        <div class="tpl-head">
+          <button
+            class="tpl-toggle"
+            type="button"
+            :aria-expanded="templatesOpen"
+            @click="templatesOpen = !templatesOpen"
+          >
+            <TorIcon
+              :name="templatesOpen ? 'chevron-down' : 'chevron-right'"
+              :size="12"
+            />
+            Templates
+            <span class="tpl-count tor-nums">{{ savedFilters.length }}</span>
+          </button>
+          <span class="tpl-actions">
+            <button
+              v-if="templateEditsDirty"
+              class="tpl-chip-btn persist"
+              type="button"
+              data-testid="template-persist"
+              :disabled="savingTemplate"
+              title="Write the session's grouping changes to the server"
+              @click="persistTemplateEdits"
+            >Save changes</button>
+            <span
+              v-else-if="Object.keys(groupRenames).length || newGroups.length || Object.keys(filterMoves).length"
+              class="tpl-saved-note"
+            >saved</span>
+            <button
+              class="tpl-chip-btn"
+              type="button"
+              title="New template group (this session until saved)"
+              data-testid="template-new-group"
+              @click="startNewGroup"
+            >
+              <TorIcon
+                name="plus"
+                :size="11"
+              />
+              group
+            </button>
+          </span>
+        </div>
+        <div
+          v-if="newGroupOpen"
+          class="tpl-newgroup"
+        >
+          <input
+            v-model="newGroupName"
+            class="pop-search"
+            type="text"
+            placeholder="Group name…"
+            spellcheck="false"
+            data-testid="template-group-name"
+            @keydown.enter.prevent="addSessionGroup"
+            @keydown.esc="newGroupOpen = false"
+          >
+          <button
+            class="tpl-chip-btn"
+            type="button"
+            @click="addSessionGroup"
+          >Add</button>
+        </div>
+        <template v-if="templatesOpen">
+          <div
+            v-for="g in templateGroups"
+            :key="g.name"
+            class="tpl-group"
+            data-testid="template-group"
+          >
+            <div class="tpl-group-head">
+              <template v-if="renamingGroup === g.name">
+                <input
+                  v-model="renameGroupValue"
+                  class="pop-search tpl-rename"
+                  type="text"
+                  aria-label="Rename group"
+                  spellcheck="false"
+                  @keydown.enter.prevent="commitRenameGroup"
+                  @keydown.esc="renamingGroup = null"
+                >
+                <button
+                  class="tpl-chip-btn"
+                  type="button"
+                  @click="commitRenameGroup"
+                >Rename</button>
+              </template>
+              <template v-else>
+                <span class="tpl-group-name">{{ g.label }}</span>
+                <span class="tpl-count tor-nums">{{ g.filters.length }}</span>
+                <button
+                  v-if="g.name !== ''"
+                  class="tpl-icon-btn"
+                  type="button"
+                  :aria-label="`Rename group ${g.label}`"
+                  title="Rename this group (this session until saved)"
+                  @click="startRenameGroup(g.name)"
+                >
+                  <TorIcon
+                    name="pencil"
+                    :size="11"
+                  />
+                </button>
+              </template>
+            </div>
+            <div
+              v-for="f in g.filters"
+              :key="f.id"
+              class="tpl-row"
+              :data-template="f.name"
+            >
+              <button
+                class="tpl-apply"
+                type="button"
+                :title="`Apply “${f.name}” — ${f.filter}`"
+                @click="applyTemplate(f)"
+              >
+                <TorIcon
+                  :name="f.favorite ? 'star' : 'play'"
+                  :size="11"
+                  class="tpl-row-icon"
+                />
+                <span class="tpl-row-name">{{ f.name }}</span>
+                <span class="tpl-row-filter tor-mono">{{ f.filter }}</span>
+              </button>
+              <span
+                v-if="movingFilter?.id === f.id"
+                class="tpl-move"
+              >
+                <button
+                  v-for="opt in templateGroups"
+                  :key="`mv-${opt.name}`"
+                  class="tpl-chip-btn"
+                  type="button"
+                  :title="opt.name === '' ? 'Move out of any group' : `Move to ${opt.label}`"
+                  @click="moveFilter(f, opt.name)"
+                >{{ opt.label }}</button>
+              </span>
+              <button
+                v-else
+                class="tpl-icon-btn"
+                type="button"
+                :aria-label="`Move ${f.name} to another group`"
+                title="Move to another group (this session until saved)"
+                @click="movingFilter = f"
+              >
+                <TorIcon
+                  name="tag"
+                  :size="11"
+                />
+              </button>
+            </div>
+          </div>
+          <p
+            v-if="!savedFilters.length"
+            class="pop-note"
+          >
+            No saved filters yet. Build a query, then save it with the save icon.
+          </p>
+        </template>
+      </div>
+
       <p
         v-if="fieldsLoading"
         class="pop-note"
@@ -965,7 +1547,9 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
         </button>
       </div>
 
-      <!-- Filter conditions submenu: the operator + what it means -->
+      <!-- Filter conditions submenu: the operator + what it means.
+           Scalar comparators are disabled for categorical kinds (labels,
+           vocabularies, plain text) — the dropdown answers per kind. -->
       <div class="cond-op">
         <span
           id="fb-op-label"
@@ -973,7 +1557,7 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
         >Filter conditions</span>
         <NSelect
           :value="work.op"
-          :options="opOptions"
+          :options="condOpOptions"
           size="small"
           :consistent-menu-width="false"
           style="width: 108px"
@@ -982,7 +1566,11 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
         />
       </div>
       <p class="pop-note">
-        {{ OP_HELP[work.op] ?? work.op }}
+        {{
+          SCALAR_OPS.has(work.op) && !scalarComparable(work.key, fieldContext)
+            ? `${work.key} is categorical: switch the operator or pick values`
+            : (OP_HELP[work.op] ?? work.op)
+        }}
       </p>
 
       <input
@@ -1212,11 +1800,35 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
   opacity: 1;
   background: var(--color-control-bg-hover);
 }
-.and-sep {
-  font-size: 11px;
+/* connector pills: and keeps a term in the chain, or breaks to a new
+ * one — serialized as ; / , (the server's AND/OR) */
+.conn {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
   color: var(--color-text-muted);
+  font-size: 11px;
   font-style: italic;
+  cursor: pointer;
   flex: none;
+}
+.conn:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.conn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -1px;
+}
+.conn.next {
+  border: 1px dashed var(--color-border-default);
+}
+.conn.next:hover {
+  border-color: var(--color-border-strong);
+  border-style: solid;
 }
 
 /* power mode */
@@ -1466,6 +2078,223 @@ defineExpose({ focus: () => (power.value ? powerEl.value?.focus() : inputEl.valu
 .cond-op :deep(.n-base-selection) {
   --n-height: 28px !important;
   border-radius: var(--tor-radius-control);
+}
+
+/* templates on top (the field picker's leading section) */
+.tpl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+  margin-bottom: var(--tor-space-1);
+}
+.tpl-head {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+}
+.tpl-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.tpl-toggle:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.tpl-count {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 999px;
+  line-height: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.tpl-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tpl-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.tpl-chip-btn:hover:not(:disabled) {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.tpl-chip-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.tpl-chip-btn.persist {
+  border-color: var(--color-accent-border);
+  color: var(--color-intent-primary-text);
+}
+.tpl-saved-note {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+.tpl-newgroup {
+  display: flex;
+  gap: var(--tor-space-2);
+  align-items: center;
+}
+.tpl-newgroup .pop-search {
+  flex: 1;
+}
+.tpl-group {
+  display: flex;
+  flex-direction: column;
+}
+.tpl-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+}
+.tpl-group-name {
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  font-weight: 500;
+}
+.tpl-rename {
+  flex: 1;
+  height: 24px;
+}
+.tpl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  padding: 3px;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-icon-muted);
+  cursor: pointer;
+  visibility: hidden;
+}
+.tpl-row:hover .tpl-icon-btn,
+.tpl-group-head:hover .tpl-icon-btn,
+.tpl-icon-btn:focus-visible {
+  visibility: visible;
+}
+.tpl-icon-btn:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.tpl-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  border-radius: var(--tor-radius-control);
+}
+.tpl-row:hover {
+  background: var(--color-control-bg-hover);
+}
+.tpl-apply {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+  text-align: left;
+}
+.tpl-apply:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.tpl-row-icon {
+  color: var(--color-text-muted);
+}
+.tpl-row-name {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tpl-row-filter {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tpl-move {
+  display: inline-flex;
+  gap: 4px;
+  padding: 2px 8px 2px 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.tpl-list {
+  max-height: 200px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+/* save-current popover */
+.save-pop {
+  width: 300px;
+}
+.save-preview {
+  margin: 0;
+  max-height: 60px;
+  overflow: hidden;
+  font-size: var(--tor-text-xs);
+}
+.tpl-save-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.tpl-save-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 /* No value row: quiet, separated — the last word on the condition */
 .pop-check.novalue {

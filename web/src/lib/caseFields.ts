@@ -38,3 +38,44 @@ export const CASE_FIELDS: CaseFieldDef[] = [
   { value: 'stable_key', label: 'stable key' },
   { value: 'watcher', label: 'case watcher (user id)' },
 ]
+
+// --- comparator gating (add-query-builder-v2) ---------------------------------
+//
+// Spec 4: scalar-only comparators (>, <, ranges) are disabled for
+// non-numeric kinds. Classification mirrors the server registry kinds
+// (internal/query/fields.go: kNumber/kDateMs are scalar; kVocab/kBool and
+// label values are categorical; kProp discovers numeric-ness per literal,
+// so UNKNOWN keys stay scalar-eligible). `flaky` is context-dependent:
+// a count on testruns, a boolean on cases.
+
+export type FieldContext = 'testruns' | 'cases'
+
+/** testrun fields whose values order numerically or by date */
+const SCALAR_TESTRUN = new Set([
+  'build_order', 'created', 'start', 'finished',
+  'passed', 'failed', 'broken', 'skipped', 'unknown', 'total',
+  'flaky', 'known_fails', 'new_fails', 'success_ratio',
+])
+
+/** case fields whose values order numerically or by date */
+const SCALAR_CASE = new Set(['runs', 'first_seen', 'last_seen'])
+
+/** categorical kinds: equality and list comparisons only */
+const CATEGORICAL = new Set([
+  'verdict', 'lifecycle', 'current_status', 'key_kind', 'flaky', 'muted',
+])
+
+/** known free-text kinds where a range never reads as one */
+const PLAIN_TEXT = new Set([
+  'id', 'external_ref', 'build_name', 'group', 'title',
+  'name', 'full_name', 'stable_key', 'comment',
+  'owner', 'reviewer', 'watcher', 'member',
+])
+
+/** May this kind take scalar comparators (=gt= =ge= =lt= =le=)? */
+export function scalarComparable(key: string, context: FieldContext): boolean {
+  if (key.startsWith('label.')) return false // label values are categorical strings
+  if (context === 'cases') return SCALAR_CASE.has(key)
+  if (SCALAR_TESTRUN.has(key)) return true
+  return !(CATEGORICAL.has(key) || PLAIN_TEXT.has(key))
+}

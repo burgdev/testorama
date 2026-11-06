@@ -417,3 +417,269 @@ describe('FilterBuilder power mode + saved filters', () => {
     wrapper.unmount()
   })
 })
+
+// --- add-query-builder-v2: chained builder, comparator gating, templates ---
+
+describe('FilterBuilder chained AND/OR (v2)', () => {
+  it('the connector pill between terms toggles and → or and re-serializes (chain split)', async () => {
+    const wrapper = await mountBuilder('verdict==failed;branch==main')
+    const conn = wrapper.find('[data-testid="filter-conn-0"]')
+    expect(conn.text()).toBe('and')
+    await conn.trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('update:filter')?.at(-1)).toEqual(['verdict==failed,branch==main'])
+    wrapper.unmount()
+  })
+
+  it('toggling or → and merges the chains back', async () => {
+    const wrapper = await mountBuilder('verdict==failed,branch==main')
+    await wrapper.find('[data-testid="filter-conn-0"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('update:filter')?.at(-1)).toEqual(['verdict==failed;branch==main'])
+    wrapper.unmount()
+  })
+
+  it('the trailing connector picks how the NEXT term attaches (or = a new chain)', async () => {
+    const wrapper = await mountBuilder('verdict==failed')
+    await wrapper.find('[data-testid="filter-next-conn"]').trigger('click') // and → or
+    // add a second term through the + flow (grouped picker path)
+    await wrapper.find('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+    const group = wrapper.findAll('[data-testid="filter-type-list"] .pop-row').find((b) => b.text().includes('Status'))
+    await group!.trigger('click')
+    await flushPromises()
+    const fieldBtn = wrapper.findAll('.pop-row').find((b) => b.text().includes('verdict'))
+    await fieldBtn!.trigger('click')
+    await flushPromises()
+    const checks = wrapper.findAll('.pop-check input[type="checkbox"]')
+    await checks[1].setValue(true) // broken
+    await flushPromises()
+    expect(wrapper.emitted('update:filter')?.at(-1)).toEqual(['verdict==failed,verdict==broken'])
+    wrapper.unmount()
+  })
+
+  it('clicking into an empty filter opens the first list immediately (no plus-first)', async () => {
+    const wrapper = await mountBuilder()
+    expect(wrapper.find('[data-testid="filter-popover"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="filter-input"]').trigger('focus')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="filter-popover"]').exists()).toBe(true)
+    // the first list is the GROUPED one (label registry + property kinds)
+    expect(wrapper.find('[data-testid="filter-type-list"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('FilterBuilder comparator gating (v2: scalar comparators per kind)', () => {
+  it('scalarComparable: numeric/date kinds yes; labels, vocab, plain text no; unknown properties yes', async () => {
+    const { scalarComparable } = await import('@/lib/caseFields')
+    expect(scalarComparable('total', 'testruns')).toBe(true)
+    expect(scalarComparable('start', 'testruns')).toBe(true)
+    expect(scalarComparable('flaky', 'testruns')).toBe(true) // a count here
+    expect(scalarComparable('flaky', 'cases')).toBe(false) // a boolean there
+    expect(scalarComparable('label.serial', 'testruns')).toBe(false)
+    expect(scalarComparable('verdict', 'testruns')).toBe(false)
+    expect(scalarComparable('external_ref', 'testruns')).toBe(false)
+    expect(scalarComparable('runs', 'cases')).toBe(true)
+    expect(scalarComparable('current_status', 'cases')).toBe(false)
+    expect(scalarComparable('env.build_flavor', 'testruns')).toBe(true) // property: per-literal discovery
+  })
+
+  it('the > option is inert on a categorical field (verdict) but commits on a numeric one (total)', async () => {
+    // categorical: verdict=gt=… is not offered
+    const wrapper = await mountBuilder('verdict==failed')
+    await wrapper.find('.chip.field').trigger('click')
+    await flushPromises()
+    await wrapper.find('.n-base-selection').trigger('click')
+    await flushPromises()
+    const menu = document.querySelector('.n-base-select-menu')!
+    expect(menu).toBeTruthy()
+    const gt = Array.from(menu.querySelectorAll<HTMLElement>('.n-base-select-option')).find((o) => (o.textContent ?? '').includes('>'))
+    expect(gt).toBeTruthy()
+    const eventsBefore = wrapper.emitted('update:filter')?.length ?? 0
+    gt!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    gt!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    gt!.click()
+    await flushPromises()
+    expect(wrapper.emitted('update:filter')?.length ?? 0).toBe(eventsBefore) // no commit
+    wrapper.unmount()
+
+    // numeric: total=gt= commits
+    const numeric = await mountBuilder('total==2')
+    await numeric.find('.chip.field').trigger('click')
+    await flushPromises()
+    await numeric.find('.n-base-selection').trigger('click')
+    await flushPromises()
+    const menu2 = document.querySelector('.n-base-select-menu')!
+    const gt2 = Array.from(menu2.querySelectorAll<HTMLElement>('.n-base-select-option')).find((o) => (o.textContent ?? '').includes('>'))
+    expect(gt2).toBeTruthy()
+    gt2!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    gt2!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    gt2!.click()
+    await flushPromises()
+    expect(numeric.emitted('update:filter')?.at(-1)).toEqual(['total=gt=2'])
+    numeric.unmount()
+  })
+})
+
+describe('FilterBuilder templates on top (v2: saved filters as starting points)', () => {
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/projects/p1/testruns')
+    apiMock.mockImplementation((path: string, opts?: { params?: { q?: string } }) => {
+      const p = String(path)
+      if (p.endsWith('/filters') && p.includes('/projects/'))
+        return Promise.resolve({ data: [
+          { id: 'f1', projectId: 'p1', name: 'nightly broken', filter: 'branch==main;verdict==broken', favorite: false, group: 'Nightly', createdAt: 0, updatedAt: 0 },
+          { id: 'f2', projectId: 'p1', name: 'adhoc look', filter: 'env==qa', favorite: false, group: '', createdAt: 0, updatedAt: 0 },
+        ] })
+      if (p.includes('/settings/filter-groups'))
+        return Promise.resolve({ data: [{ id: 'g1', projectId: 'p1', name: 'Nightly', position: 0, createdAt: 0, updatedAt: 0 }] })
+      const q = opts?.params?.q ?? ''
+      if (q === '') return Promise.resolve(suggestResponse([{ kind: 'key', value: 'verdict' }]))
+      return Promise.resolve(suggestResponse([]))
+    })
+  })
+
+  it('the picker leads with grouped templates; a click applies the whole filter in ONE event', async () => {
+    const wrapper = await mountBuilder()
+    await wrapper.find('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+    const tpl = wrapper.find('[data-testid="filter-templates"]')
+    expect(tpl.exists()).toBe(true)
+    const text = tpl.text()
+    expect(text).toContain('Nightly')
+    expect(text).toContain('nightly broken')
+    expect(text).toContain('Ungrouped')
+    expect(text).toContain('adhoc look')
+    const row = wrapper.findAll('[data-template]').find((b) => b.text().includes('nightly broken'))!
+    await row.find('.tpl-apply').trigger('click')
+    await flushPromises()
+    const events = wrapper.emitted('update:filter')
+    expect(events!.length).toBe(1) // whole-expression replace, single navigation
+    expect(events![0]).toEqual(['branch==main;verdict==broken'])
+    wrapper.unmount()
+  })
+
+  it('ad-hoc groups are session-local: rename + move issue NO API calls until Save changes', async () => {
+    const wrapper = await mountBuilder()
+    await wrapper.find('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+    apiMock.mockClear()
+
+    // session rename: pencil → input → commit
+    const pencil = wrapper.findAll('[data-testid="template-group"] .tpl-icon-btn')[0]
+    await pencil.trigger('click')
+    await flushPromises()
+    const renameInput = wrapper.find('.tpl-rename')
+    expect(renameInput.exists()).toBe(true)
+    await renameInput.setValue('Nightlies')
+    await wrapper.find('[data-testid="template-group"] .tpl-chip-btn').trigger('click') // Rename
+    await flushPromises()
+    expect(wrapper.find('[data-testid="filter-templates"]').text()).toContain('Nightlies')
+    expect(apiMock).not.toHaveBeenCalled() // session-local: zero writes
+
+    // Save changes: PATCH the renamed group entity, nothing else
+    await wrapper.find('[data-testid="template-persist"]').trigger('click')
+    await flushPromises()
+    const calls = apiMock.mock.calls.map((c) => String(c[0]))
+    expect(calls).toContain('/api/v1/projects/p1/settings/filter-groups/g1')
+    const patch = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/g1'))
+    expect(patch![1]).toMatchObject({ method: 'PATCH', body: { name: 'Nightlies' } })
+    wrapper.unmount()
+  })
+
+  it('a new session group + a filter move persist on the explicit save (POST + PUT)', async () => {
+    const wrapper = await mountBuilder()
+    await wrapper.find('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+    apiMock.mockClear()
+
+    // new group (session-local)
+    await wrapper.find('[data-testid="template-new-group"]').trigger('click')
+    await wrapper.find('[data-testid="template-group-name"]').setValue('Regressions')
+    await wrapper.find('[data-testid="template-group-name"]').trigger('keydown.enter')
+    await flushPromises()
+
+    // move 'adhoc look' into Regressions (session-local)
+    const row = wrapper.findAll('[data-template]').find((b) => b.text().includes('adhoc look'))!
+    const moveBtn = row.find('.tpl-icon-btn')
+    await moveBtn.trigger('click')
+    await flushPromises()
+    const target = wrapper.findAll('.tpl-move .tpl-chip-btn').find((b) => b.text().includes('Regressions'))!
+    await target.trigger('click')
+    await flushPromises()
+    expect(apiMock).not.toHaveBeenCalled() // still session-local
+
+    await wrapper.find('[data-testid="template-persist"]').trigger('click')
+    await flushPromises()
+    const calls = apiMock.mock.calls.map((c) => [String(c[0]), (c[1] as { method?: string; body?: unknown })?.method])
+    expect(calls).toContainEqual(['/api/v1/projects/p1/settings/filter-groups', 'POST'])
+    expect(calls).toContainEqual(['/api/v1/projects/p1/filters/f2', 'PUT'])
+    const put = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/filters/f2'))
+    expect(put![1]).toMatchObject({ method: 'PUT', body: { group: 'Regressions' } })
+    wrapper.unmount()
+  })
+
+  it('saving the current query from the builder posts name + filter + group', async () => {
+    const wrapper = await mountBuilder('verdict==failed;branch==main')
+    await wrapper.find('[data-testid="filter-save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="filter-save-popover"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="filter-save-name"]').setValue('friday gate')
+    await wrapper.find('[data-testid="filter-save-commit"]').trigger('click')
+    await flushPromises()
+    const post = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/filters') && (c[1] as { method?: string })?.method === 'POST')
+    expect(post).toBeTruthy()
+    expect(post![1]).toMatchObject({ method: 'POST', body: { name: 'friday gate', filter: 'verdict==failed;branch==main', favorite: false, group: '' } })
+    wrapper.unmount()
+  })
+})
+
+describe('FilterBuilder templates: renames follow moves (review fix)', () => {
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/projects/p1/testruns')
+    apiMock.mockImplementation((path: string, opts?: { params?: { q?: string } }) => {
+      const p = String(path)
+      if (p.endsWith('/filters') && p.includes('/projects/'))
+        return Promise.resolve({ data: [
+          { id: 'f1', projectId: 'p1', name: 'nightly broken', filter: 'branch==main;verdict==broken', favorite: false, group: 'Nightly', createdAt: 0, updatedAt: 0 },
+          { id: 'f2', projectId: 'p1', name: 'adhoc look', filter: 'env==qa', favorite: false, group: '', createdAt: 0, updatedAt: 0 },
+        ] })
+      if (p.includes('/settings/filter-groups'))
+        return Promise.resolve({ data: [{ id: 'g1', projectId: 'p1', name: 'Nightly', position: 0, createdAt: 0, updatedAt: 0 }] })
+      const q = opts?.params?.q ?? ''
+      if (q === '') return Promise.resolve(suggestResponse([{ kind: 'key', value: 'verdict' }]))
+      return Promise.resolve(suggestResponse([]))
+    })
+  })
+
+  it('a filter moved into a group this session RENAMES persists under the NEW name', async () => {
+    const wrapper = await mountBuilder()
+    await wrapper.find('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+
+    // rename Nightly → Nightlies (session-local)
+    await wrapper.findAll('[data-testid="template-group"] .tpl-icon-btn')[0].trigger('click')
+    await wrapper.find('.tpl-rename').setValue('Nightlies')
+    await wrapper.find('[data-testid="template-group"] .tpl-chip-btn').trigger('click')
+    await flushPromises()
+
+    // move f2 (Ungrouped) into the renamed group — the target renders
+    // the NEW label but stores the ORIGINAL name; the persist must
+    // translate (the PATCH retired the old name already)
+    const row = wrapper.findAll('[data-template]').find((b) => b.text().includes('adhoc look'))!
+    await row.find('.tpl-icon-btn').trigger('click')
+    await flushPromises()
+    const target = wrapper.findAll('.tpl-move .tpl-chip-btn').find((b) => b.text().includes('Nightlies'))!
+    await target.trigger('click')
+    await flushPromises()
+
+    apiMock.mockClear()
+    await wrapper.find('[data-testid="template-persist"]').trigger('click')
+    await flushPromises()
+    const put = apiMock.mock.calls.find((c) => String(c[0]).endsWith('/filters/f2'))
+    expect(put).toBeTruthy()
+    expect(put![1]).toMatchObject({ method: 'PUT', body: { group: 'Nightlies' } }) // NOT 'Nightly'
+    wrapper.unmount()
+  })
+})
