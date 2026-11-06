@@ -190,10 +190,12 @@ type historyListDoc struct {
 	} `json:"page"`
 }
 
-// --- result detail (the report mount's synthesized per-result data
-// file — GET /testruns/{run}/report/awesome/data/test-results/{result}.json;
-// the same document the embedded viewer renders, fetched by the TUI with its
-// bearer key via the mount's viewerGuard) -------------------------------
+// --- result detail (the canonical per-result document API — GET
+// /api/v1/projects/{p}/testruns/{run}/results/{rid}/document; the same
+// bytes the report mount serves at data/test-results/{rid}.json and the
+// embedded viewer renders, fetched by the TUI through the API plane
+// with its bearer key — add-offline-report task 2; the parser does NOT
+// reshape) -------------------------------
 
 type paramPair struct {
 	Name  string `json:"name"`

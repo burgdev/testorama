@@ -1,16 +1,21 @@
 /**
- * Synthesized per-result doc (openspec add-ui-refactor, web slice 2): the
- * ONE fetch the composed detail pane makes per selection — the same
- * dataset the vendored viewer renders, straight from the per-result
- * viewer mount (internal/reports/synthesize_result.go is the shape's
- * source of truth; verified against a live doc).
+ * Synthesized per-result doc (openspec add-ui-refactor, web slice 2;
+ * re-pointed at the canonical v1 document endpoint by add-offline-report
+ * task 3): the ONE fetch the composed detail pane makes per selection
+ * — the same dataset the vendored viewer renders (internal/reports/
+ * synthesize_result.go is the shape's source of truth; verified against
+ * a live doc; the API route serves those bytes byte-identically).
  *
- * URL choice: the PER-RESULT mount (`/testruns/{l}/results/{r}/report/`),
- * never the run mount (`/testruns/{l}/report/`) — the run mount is
- * NEGOTIATED (D8: a `report_snapshot` artifact takes it over and its
- * data paths 404), while the per-result mount always synthesizes. The
- * mount's viewerGuard accepts Bearer auth, so the shared api() client
- * works keyed or anonymous.
+ * URL choice (add-offline-report task 3): the public v1 API route
+ * /api/v1/projects/{p}/testruns/{run}/results/{rid}/document — OUR
+ * canonical surface (scope results:read, project isolation), which
+ * also carries the synthesis ETag + Cache-Control: a revisit within the
+ * cache window is served from the browser HTTP cache, and after it the
+ * revalidation is a free 304 (If-None-Match) — the lazy-fetch gain. The
+ * shared api() client works keyed or anonymous exactly like every
+ * other v1 call. The per-result MOUNT routes below stay for ELEMENT
+ * urls (img src, download href) and the vendored shell — additive, not
+ * replaced.
  *
  * The doc carries (JSON keys as synthesized):
  *   status/name/fullName/start/stop/duration, labels[] + groupedLabels{},
@@ -24,9 +29,12 @@ import { api } from '@/api/client'
 import { reportBase } from '@/lib/runtimeEnv'
 import type { ResultDetail } from '@/api/types'
 
-/** the RELATIVE per-result mount path — the fetch-path core. api() and
- *  apiBlob() prepend their own base, so these MUST stay relative (a
- *  reportBase()-prefixed string would double-prefix through them). */
+/** the RELATIVE per-result mount path — the ELEMENT-url core (img src,
+ *  download href). api() and apiBlob() prepend their own base, so these
+ *  MUST stay relative (a reportBase()-prefixed string would
+ *  double-prefix through them). The doc FETCH no longer rides this
+ *  mount (the v1 document endpoint above owns it) — it remains the
+ *  byte stream + shell surface the vendored viewer needs. */
 const resultMountPath = (testrunId: string, resultId: string): string =>
   `/testruns/${encodeURIComponent(testrunId)}/results/${encodeURIComponent(resultId)}/report`
 
@@ -39,9 +47,11 @@ const resultMountPath = (testrunId: string, resultId: string): string =>
 export const resultMountBase = (testrunId: string, resultId: string): string =>
   `${reportBase()}${resultMountPath(testrunId, resultId)}`
 
-/** the ONE doc fetch URL: the synthesized single-result dataset */
-export const resultDocUrl = (testrunId: string, resultId: string): string =>
-  `${resultMountPath(testrunId, resultId)}/data/test-results/${encodeURIComponent(resultId)}.json`
+/** the ONE doc fetch URL: the canonical v1 per-result document endpoint
+ *  — byte-identical to the mount's data/test-results/{rid}.json, with
+ *  the synthesis ETag (If-None-Match 304 on revisit) */
+export const resultDocUrl = (project: string, testrunId: string, resultId: string): string =>
+  `/api/v1/projects/${encodeURIComponent(project)}/testruns/${encodeURIComponent(testrunId)}/results/${encodeURIComponent(resultId)}/document`
 
 /**
  * Attachment bytes URL: bare blob hash under the per-result mount (the
@@ -55,6 +65,6 @@ export const attachmentUrl = (testrunId: string, resultId: string, hash: string)
   `${resultMountPath(testrunId, resultId)}/data/attachments/${encodeURIComponent(hash)}`
 
 /** fetch the doc (throws ApiError — the pane renders error/retry states) */
-export function fetchResultDoc(testrunId: string, resultId: string): Promise<ResultDetail> {
-  return api<ResultDetail>(resultDocUrl(testrunId, resultId))
+export function fetchResultDoc(project: string, testrunId: string, resultId: string): Promise<ResultDetail> {
+  return api<ResultDetail>(resultDocUrl(project, testrunId, resultId))
 }

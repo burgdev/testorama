@@ -165,7 +165,7 @@ beforeEach(() => {
   apiBlobMock.mockReset()
   apiMock.mockImplementation(async (url: string | URL) => {
     const u = typeof url === 'string' ? url : url.toString()
-    if (u.includes('/data/test-results/')) return doc
+    if (u.includes('/document')) return doc
     if (u.includes('/metrics/series')) return seriesEnv
     if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
     return { data: {} }
@@ -181,9 +181,9 @@ afterEach(() => {
 describe('ComposedResultDetail — the one-fetch contract', () => {
   it('fetches the synthesized per-result doc exactly once per selection', async () => {
     const w = await mountDetail()
-    const docCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/data/test-results/'))
+    const docCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/document'))
     expect(docCalls).toHaveLength(1)
-    expect(String(docCalls[0][0])).toBe(resultDocUrl('l1', result.id))
+    expect(String(docCalls[0][0])).toBe(resultDocUrl('demo', 'l1', result.id))
     w.unmount()
   })
 
@@ -191,9 +191,9 @@ describe('ComposedResultDetail — the one-fetch contract', () => {
     const w = await mountDetail()
     await w.setProps({ result: { ...result, id: 'rNEXT' } } as never)
     await flushPromises()
-    const calls = apiMock.mock.calls.filter(([u]) => String(u).includes('/data/test-results/'))
+    const calls = apiMock.mock.calls.filter(([u]) => String(u).includes('/document'))
     expect(calls).toHaveLength(2)
-    expect(String(calls[1][0])).toBe(resultDocUrl('l1', 'rNEXT'))
+    expect(String(calls[1][0])).toBe(resultDocUrl('demo', 'l1', 'rNEXT'))
     w.unmount()
   })
 })
@@ -249,7 +249,7 @@ describe('ComposedResultDetail — composed sections', () => {
     }
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return many
+      if (u.includes('/document')) return many
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
@@ -275,7 +275,7 @@ describe('ComposedResultDetail — composed sections', () => {
   it('v3 item 1: non-empty-only — a doc without parameters/links/environment renders NEITHER section', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/'))
+      if (u.includes('/document'))
         return { ...doc, parameters: [], links: [], environment: undefined }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
@@ -311,7 +311,7 @@ describe('ComposedResultDetail — composed sections', () => {
     }))
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return { ...doc, links: manyLinks }
+      if (u.includes('/document')) return { ...doc, links: manyLinks }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
@@ -412,7 +412,7 @@ describe('ComposedResultDetail — composed sections', () => {
   it('item 12 regression: a stepless failed test numbers the error row 1 and counts it ("Test body 1")', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return { ...doc, steps: [] }
+      if (u.includes('/document')) return { ...doc, steps: [] }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/')) return historyEnv
       return { data: {} }
@@ -436,7 +436,7 @@ describe('ComposedResultDetail — composed sections', () => {
     // and Labels carry content
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/'))
+      if (u.includes('/document'))
         return {
           ...doc,
           // strip EVERY attachment source: result-level + step-nested
@@ -492,7 +492,7 @@ describe('ComposedResultDetail — composed sections', () => {
 
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return doc
+      if (u.includes('/document')) return doc
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/')) return historyEnv
       if (u.includes('/results')) return { data: [] } // the matrix fetch: no siblings
@@ -533,7 +533,7 @@ describe('ComposedResultDetail — composed sections', () => {
   it('v3 item 1: the Environment section renders the doc environment inline; absent environment renders no section', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return { ...doc, environment: 'staging' }
+      if (u.includes('/document')) return { ...doc, environment: 'staging' }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/')) return historyEnv
       return { data: {} }
@@ -547,7 +547,7 @@ describe('ComposedResultDetail — composed sections', () => {
   it('tags: the tag-kind labels render as chips near the title, NOT in the Labels section (slice 4)', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/'))
+      if (u.includes('/document'))
         return { ...doc, groupedLabels: { ...(doc.groupedLabels ?? {}), tag: ['smoke', 'regression'], suite: ['checkout'] } }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
@@ -572,7 +572,7 @@ describe('ComposedResultDetail — composed sections', () => {
     // SHORT: renders inline, no clamp affordances
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return { ...doc, description: 'Verifies the **cart total** math.' }
+      if (u.includes('/document')) return { ...doc, description: 'Verifies the **cart total** math.' }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
@@ -588,7 +588,7 @@ describe('ComposedResultDetail — composed sections', () => {
     const longDesc = ('A long description.\n\nIt has many paragraphs about the scenario.\n\n' + 'Details accumulate here. '.repeat(60))
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return { ...doc, description: longDesc }
+      if (u.includes('/document')) return { ...doc, description: longDesc }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
@@ -619,7 +619,7 @@ describe('ComposedResultDetail — composed sections', () => {
     sa0.start = 2000; sa0.stop = 2200 // teardown 0.2s
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return timedDoc
+      if (u.includes('/document')) return timedDoc
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
@@ -642,7 +642,7 @@ describe('ComposedResultDetail — composed sections', () => {
     s11.steps = [{ stepId: 's1-1-1', name: 'inner leaf', status: 'passed', type: 'step', parameters: [], steps: [] }]
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return deepDoc
+      if (u.includes('/document')) return deepDoc
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
@@ -733,7 +733,7 @@ describe('ComposedResultDetail — composed sections', () => {
   it('a doc without stages renders no setup/teardown sections', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return { ...doc, setup: undefined, teardown: undefined }
+      if (u.includes('/document')) return { ...doc, setup: undefined, teardown: undefined }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/')) return historyEnv
       return { data: {} }
@@ -856,7 +856,7 @@ describe('ComposedResultDetail — composed sections', () => {
   it('a history DOT deep-links the exact attempt in the prior run (the doc history carries RUN ids — one bounded fetch resolves the result)', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) {
+      if (u.includes('/document')) {
         return { ...doc, history: [
           { id: 'lprior', status: 'passed', timestamp: 1793590000000 },
           { id: 'l1', status: 'failed', timestamp: 1793600000000 },
@@ -1070,7 +1070,7 @@ describe('ComposedResultDetail — composed sections', () => {
   it('a passed doc renders no error block', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) {
+      if (u.includes('/document')) {
         return { ...doc, status: 'passed', error: {} }
       }
       return { data: { series: [] } }
@@ -1235,7 +1235,7 @@ describe('ComposedResultDetail — report-v3 item 4: the label popup against the
   it('the popup sweep: every meta section that SHOULD filter does (Labels yes; Parameters + Environment stay Copy-only — not in the label-token vocabulary)', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return { ...doc, environment: 'staging' }
+      if (u.includes('/document')) return { ...doc, environment: 'staging' }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
@@ -1284,7 +1284,7 @@ describe('ComposedResultDetail — report-v3 item 3: the error-block title owns 
   function longDoc(): void {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/data/test-results/')) return { ...doc, error: { message: 'AssertionError: boom at the end', trace: LONG_TRACE } }
+      if (u.includes('/document')) return { ...doc, error: { message: 'AssertionError: boom at the end', trace: LONG_TRACE } }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }

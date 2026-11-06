@@ -176,46 +176,47 @@ func (f *fetcher) caseHistory(ctx context.Context, caseID string) ([]HistoryRow,
 	return doc.Data, doc.Page.Total, nil
 }
 
-// reportDataPrefix is the report mount's data namespace under the
-// awesome style: synthesized per-result documents + attachment bytes
-// live below a STYLE segment since 5c5fe63 (/report/{style}/data/…),
-// and a bare /report/data/… path now reads 'data' as an unknown style
-// name → 404 on every fetch. Both TUI fetches share this ONE constant
-// so a future style move is a one-line fix; 'awesome' is the
-// Allure-native contract the steps tree already parses (testorama
-// serves the same data files, but awesome is the stable vendored
-// surface — an artifact takeover never hides it).
-const reportDataPrefix = "/report/awesome/data/"
-
-// resultDetailPath is the report mount's synthesized per-result data
-// file path — the same document the embedded viewer renders (steps
-// tree, stage groups, parameters, error block, history strip). Not
-// under /api/v1, but the mount's viewerGuard accepts the same bearer
-// key; the path stays RELATIVE so the shared client prefixes the base.
-func resultDetailPath(runID, resultID string) string {
-	return "/testruns/" + url.PathEscape(runID) + reportDataPrefix +
-		"test-results/" + url.PathEscape(resultID) + ".json"
+// resultDetailPath is the canonical per-result document endpoint
+// under the public v1 API (add-offline-report task 1):
+// /api/v1/projects/{p}/testruns/{run}/results/{rid}/document, with
+// …/attachments/{hash} its sibling (attachmentPath below). The
+// document is byte-identical to the
+// report mount's data/test-results/{rid}.json (the parser does NOT
+// reshape), but the API plane is OUR surface — the TUI stops borrowing
+// the viewer mount (the user's law: no awesome dependency), rides the
+// middleware's scope/project checks, and gains the shared ETag →
+// If-None-Match 304. The attachments route is RESULT-scoped: the
+// server enforces the (result, hash) pairing, so every path needs the
+// result id, not just the run. Both are fetcher methods because they
+// prefix the project (f.path).
+func (f *fetcher) resultDetailPath(runID, resultID string) string {
+	return f.path("/testruns/"+url.PathEscape(runID)+"/results/"+
+		url.PathEscape(resultID)+"/document", nil)
 }
 
-// resultDetail fetches the synthesized per-result document.
+// attachmentPath is the result-scoped attachment stream path — the
+// API sibling of the mount's data/attachments/{hash} (same bytes, same
+// content-type allowlist; the pairing check lives server-side).
+func (f *fetcher) attachmentPath(runID, resultID, hash string) string {
+	return f.path("/testruns/"+url.PathEscape(runID)+"/results/"+
+		url.PathEscape(resultID)+"/attachments/"+url.PathEscape(hash), nil)
+}
+
+// resultDetail fetches the synthesized per-result document (byte-
+// identical to what the embedded viewer renders: steps tree, stage
+// groups, parameters, error block, history strip).
 func (f *fetcher) resultDetail(ctx context.Context, runID, resultID string) (resultDetailDoc, error) {
 	var doc resultDetailDoc
-	if err := f.cl.Call(ctx, "GET", resultDetailPath(runID, resultID), "", nil, &doc, nil); err != nil {
+	if err := f.cl.Call(ctx, "GET", f.resultDetailPath(runID, resultID), "", nil, &doc, nil); err != nil {
 		return resultDetailDoc{}, err
 	}
 	return doc, nil
 }
 
-// attachmentPath is the mount's attachment stream path for one blob hash
-// (same style-namespaced data tree as the per-result document).
-func attachmentPath(runID, hash string) string {
-	return "/testruns/" + url.PathEscape(runID) + reportDataPrefix +
-		"attachments/" + url.PathEscape(hash)
-}
-
-// downloadAttachment fetches one attachment's bytes.
-func (f *fetcher) downloadAttachment(ctx context.Context, runID, hash string) ([]byte, error) {
-	return f.cl.CallBytesRaw(ctx, "GET", attachmentPath(runID, hash), "", nil, nil, true, nil)
+// downloadAttachment fetches one attachment's bytes (the result-scoped
+// API route: hash must be linked to resultID).
+func (f *fetcher) downloadAttachment(ctx context.Context, runID, resultID, hash string) ([]byte, error) {
+	return f.cl.CallBytesRaw(ctx, "GET", f.attachmentPath(runID, resultID, hash), "", nil, nil, true, nil)
 }
 
 // --- small human formatting helpers (local twins of the CLI's

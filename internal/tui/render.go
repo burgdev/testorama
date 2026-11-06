@@ -261,7 +261,7 @@ func (m *Model) attViewerPane() string {
 		})
 	}
 	// the direct web link: EVERY attachment always carries it (4.2)
-	link := m.attWebURL(v.runID, v.att)
+	link := m.attWebURL(v.runID, v.resultID, v.att)
 	// images: inline on kitty-capable terminals; the honest fallback
 	// otherwise (sixel detected-but-unrendered says so)
 	if isImage(v.att) {
@@ -1756,13 +1756,15 @@ func isImage(att attMeta) bool {
 	return strings.HasPrefix(strings.ToLower(att.ContentType), "image/")
 }
 
-// attWebURL is the attachment's DIRECT web link (4.2): the report
-// mount's byte stream — the same URL the web viewer loads, always
-// present on every attachment pane.
-func (m *Model) attWebURL(runID string, att attMeta) string {
+// attWebURL is the attachment's DIRECT web link (4.2): the canonical
+// result-scoped attachment endpoint on the API plane — the same URL
+// the bytes stream from, always present on every attachment pane. A
+// logged-in browser session (or anonymous-read server) serves it just
+// like the SPA's own fetches; the link carries no key material.
+func (m *Model) attWebURL(runID, resultID string, att attMeta) string {
 	base := strings.TrimRight(m.cfg.Base, "/")
-	if base == "" || att.ID == "" {
+	if base == "" || att.ID == "" || m.fetch == nil {
 		return ""
 	}
-	return base + attachmentPath(runID, att.ID)
+	return base + m.fetch.attachmentPath(runID, resultID, att.ID)
 }

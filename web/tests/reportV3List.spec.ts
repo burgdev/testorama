@@ -131,8 +131,8 @@ function mockApi() {
     const rid = (u.match(/\/testruns\/([^/?]+)/) ?? [])[1] ?? TESTRUN
     if (u.includes('/hide') || u.includes('/unhide')) return { data: {} }
     if (u.includes('/props')) return { data: [] }
-    if (u.includes('/data/test-results/')) {
-      const did = decodeURIComponent(u.split('/data/test-results/')[1]!.replace(/\.json$/, ''))
+    if (u.includes('/document')) {
+      const did = decodeURIComponent((u.match(/\/results\/([^/]+)\/document/) ?? [])[1] ?? '')
       return { id: did, name: rows.find((r) => r.id === did)?.name ?? '', status: 'passed', labels: [], groupedLabels: {}, parameters: [], links: [] }
     }
     if (u.includes('/results/tree') && eff.searchParams.get('node')) {

@@ -1,9 +1,9 @@
 // exec.go — attachments: `o`/enter downloads the blob under the cursor
-// (the report mount's attachment stream — the existing API) to a temp
-// file and opens it OUTSIDE the TUI with the terminal suspended
-// (tea.Exec): $EDITOR for text, $PAGER fallback, xdg-open for
-// images/binaries, and when no opener exists the path prints in the
-// status bar (never a dead end).
+// (the result-scoped document API's attachment stream — add-offline-
+// report task 2) to a temp file and opens it OUTSIDE the TUI with the
+// terminal suspended (tea.Exec): $EDITOR for text, $PAGER fallback,
+// xdg-open for images/binaries, and when no opener exists the path
+// prints in the status bar (never a dead end).
 package tui
 
 import (
@@ -36,9 +36,11 @@ type downloadDoneMsg struct {
 }
 
 // openAttachmentCmd downloads att to a temp file (named by its extension)
-// and returns the open command. The download runs in the command
+// and returns the open command. resultID scopes the API's attachment
+// route (the server pairs the hash with the result — add-offline-report
+// task 2). The download runs in the command
 // goroutine — the TUI stays live (a status toast says what's happening).
-func (m *Model) openAttachmentCmd(runID string, att attMeta) tea.Cmd {
+func (m *Model) openAttachmentCmd(runID, resultID string, att attMeta) tea.Cmd {
 	f := m.fetch
 	base := m.cfg.Base
 	return func() tea.Msg {
@@ -47,7 +49,7 @@ func (m *Model) openAttachmentCmd(runID string, att attMeta) tea.Cmd {
 		if att.Missed || att.ID == "" {
 			return downloadDoneMsg{att: att, err: fmt.Errorf("the attachment blob is pruned or missing from storage")}
 		}
-		data, err := f.downloadAttachment(ctx, runID, att.ID)
+		data, err := f.downloadAttachment(ctx, runID, resultID, att.ID)
 		if err != nil {
 			return downloadDoneMsg{att: att, err: err}
 		}
@@ -69,7 +71,7 @@ func (m *Model) openAttachmentCmd(runID string, att attMeta) tea.Cmd {
 		}
 		tmp.Close()
 		_ = base
-		return downloadDoneMsg{att: att, path: tmp.Name(), runID: runID}
+		return downloadDoneMsg{att: att, path: tmp.Name(), runID: runID, resultID: resultID}
 	}
 }
 

@@ -228,7 +228,8 @@ export interface AttachmentInfo {
   url: string
 }
 
-/** the synthesized per-result viewer detail (testruns/…/report/data/test-results/{id}.json)
+/** the synthesized per-result viewer detail (GET /api/v1/projects/…/testruns/…/results/{id}/document
+ *  — byte-identical to the report mount's data/test-results/{id}.json)
  *  — the dataset the single-test pane renders (add-ui-complete review). */
 export interface ViewerAttachmentLink {
   id: string

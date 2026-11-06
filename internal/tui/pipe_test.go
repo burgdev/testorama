@@ -31,7 +31,7 @@ func pipeServer(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/api/v1/projects/acme/testruns/l1/results", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"data":[{"id":"r1","fullName":"acme.Login","status":"failed","duration":10,"message":"boom"}],"page":{"total":1}}`))
 	})
-	mux.HandleFunc("/testruns/l1/report/awesome/data/test-results/r1.json", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/projects/acme/testruns/l1/results/r1/document", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"id":"r1","name":"Login","status":"failed","steps":[{"name":"submit","status":"failed","steps":[]}]}`))
 	})
 	return httptest.NewServer(mux)

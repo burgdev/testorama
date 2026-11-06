@@ -122,7 +122,7 @@ async function load() {
   error.value = ''
   doc.value = null
   try {
-    const data = await fetchResultDoc(props.testrunId, props.result.id)
+    const data = await fetchResultDoc(props.project, props.testrunId, props.result.id)
     if (mySeq !== seq) return
     doc.value = data
     void loadMetrics(data.testorama)

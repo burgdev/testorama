@@ -506,9 +506,10 @@ func TestWebURLDeepLinks(t *testing.T) {
 	}
 	// the attachment viewer → the attachment's DIRECT link (4.2) —
 	// exactly the line the pane renders, what its `web [O]` promises
+	// (the canonical result-scoped API route — add-offline-report task 2)
 	m3.view = viewAttachment
-	m3.att = &attViewerState{runID: "l1", att: attMeta{ID: "h1", OriginalName: "trace.zip"}}
-	if got := m3.webURL(); got != "http://srv:8080/testruns/l1/report/awesome/data/attachments/h1" {
+	m3.att = &attViewerState{runID: "l1", resultID: "r1", att: attMeta{ID: "h1", OriginalName: "trace.zip"}}
+	if got := m3.webURL(); got != "http://srv:8080/api/v1/projects/acme/testruns/l1/results/r1/attachments/h1" {
 		t.Fatalf("attachment link: %q", got)
 	}
 }

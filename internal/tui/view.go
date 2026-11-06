@@ -474,11 +474,11 @@ func (m *Model) handleAttKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 		return m, m.startAttEdit()
 	case "x":
 		if len(v.raw) == 0 {
-			return m, m.openAttachmentCmd(v.runID, v.att)
+			return m, m.openAttachmentCmd(v.runID, v.resultID, v.att)
 		}
 		// re-download through the temp-file ladder (the viewer keeps raw
 		// in memory only)
-		return m, m.openAttachmentCmd(v.runID, v.att)
+		return m, m.openAttachmentCmd(v.runID, v.resultID, v.att)
 	}
 	if mv := resolveMove(s); mv != moveNone {
 		v.scroll = applyMove(v.scroll, maxInt(len(v.lines)-h, 0), h, mv)
@@ -571,7 +571,7 @@ func (m *Model) webURL() string {
 		// the viewer's own direct link (4.2) — exactly the line the pane
 		// renders: every attachment always carries it
 		if v := m.att; v != nil {
-			return m.attWebURL(v.runID, v.att)
+			return m.attWebURL(v.runID, v.resultID, v.att)
 		}
 	case viewSettings:
 		return base + "/settings"
@@ -953,7 +953,7 @@ func (m *Model) handleSideKey(s string) (tea.Model, tea.Cmd) {
 	case "o":
 		if r != nil && r.tree != nil {
 			if att := r.tree.selectedAttachment(); att != nil {
-				return m, m.openAttViewer(r.runID, *att)
+				return m, m.openAttViewer(r.runID, r.row.ID, *att)
 			}
 		}
 		return m, nil
@@ -962,7 +962,7 @@ func (m *Model) handleSideKey(s string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if att := r.tree.selectedAttachment(); att != nil {
-			return m, m.openAttViewer(r.runID, *att)
+			return m, m.openAttViewer(r.runID, r.row.ID, *att)
 		}
 		r.tree.toggle()
 		r.ensureVisible(m.sideTreeHeight())
@@ -1125,7 +1125,7 @@ func (m *Model) handleResultKey(k tea.KeyMsg, s string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if att := r.tree.selectedAttachment(); att != nil {
-			return m, m.openAttViewer(r.runID, *att)
+			return m, m.openAttViewer(r.runID, r.row.ID, *att)
 		}
 		if s == "o" {
 			return m, nil
@@ -1463,7 +1463,7 @@ func (m *Model) click(x, y int) (tea.Model, tea.Cmd) {
 		r.tree.cursor = idx
 		if was == idx {
 			if att := r.tree.selectedAttachment(); att != nil {
-				return m, m.openAttViewer(r.runID, *att)
+				return m, m.openAttViewer(r.runID, r.row.ID, *att)
 			}
 			r.tree.toggle()
 			r.ensureVisible(m.sideTreeHeight())
@@ -1482,7 +1482,7 @@ func (m *Model) click(x, y int) (tea.Model, tea.Cmd) {
 		m.result.tree.cursor = idx
 		if was == idx {
 			if att := m.result.tree.selectedAttachment(); att != nil {
-				return m, m.openAttViewer(m.result.runID, *att)
+				return m, m.openAttViewer(m.result.runID, m.result.row.ID, *att)
 			}
 			m.result.tree.toggle()
 			m.result.ensureVisible(m.resultPaneHeight())

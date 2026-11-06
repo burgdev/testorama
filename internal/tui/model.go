@@ -254,6 +254,7 @@ type storageState struct {
 // mutates); every pane carries the attachment's direct web link.
 type attViewerState struct {
 	runID    string
+	resultID string   // the API route's scope: the hash pairs with THIS result
 	from     viewKind // the view that opened it (esc returns there)
 	att      attMeta
 	kind     hlKind
@@ -1300,8 +1301,10 @@ func (m *Model) pickProject(id string) tea.Cmd {
 // openAttViewer opens the inline attachment viewer (4.1): text kinds
 // highlight in place; images carry the web link (4.2 renders inline on
 // capable terminals); the old download+exec ladder stays one key away.
-func (m *Model) openAttViewer(runID string, att attMeta) tea.Cmd {
-	m.att = &attViewerState{runID: runID, att: att, from: m.view}
+// resultID scopes the API's attachment stream (the server pairs the
+// hash with the result — add-offline-report task 2).
+func (m *Model) openAttViewer(runID, resultID string, att attMeta) tea.Cmd {
+	m.att = &attViewerState{runID: runID, resultID: resultID, att: att, from: m.view}
 	m.view = viewAttachment
 	m.loading = true
 	f := m.fetch
@@ -1312,7 +1315,7 @@ func (m *Model) openAttViewer(runID string, att attMeta) tea.Cmd {
 		if att.Missed || id == "" {
 			return attViewMsg{runID: runID, attID: id, err: fmt.Errorf("the attachment blob is pruned or missing from storage")}
 		}
-		raw, err := f.downloadAttachment(ctx, runID, id)
+		raw, err := f.downloadAttachment(ctx, runID, resultID, id)
 		return attViewMsg{runID: runID, attID: id, raw: raw, err: err}
 	}
 }

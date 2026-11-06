@@ -1040,7 +1040,7 @@ func TestSettingsDefaultGroupingWrite(t *testing.T) {
 func TestAttViewerOpensHighlightsAndLinks(t *testing.T) {
 	m := wideDetailModel(t)
 	att := attMeta{ID: "h1", OriginalName: "conf.json", ContentType: "application/json", ContentLength: 20}
-	m = driveCmd(m, m.openAttViewer("l1", att))
+	m = driveCmd(m, m.openAttViewer("l1", "r1", att))
 	if m.view != viewAttachment || m.att == nil {
 		t.Fatalf("viewer open: %d %+v", m.view, m.att)
 	}
@@ -1052,8 +1052,9 @@ func TestAttViewerOpensHighlightsAndLinks(t *testing.T) {
 	if !strings.Contains(v, "conf.json") || !strings.Contains(v, "json") {
 		t.Fatalf("viewer pane missing identity:\n%s", v)
 	}
-	// the DIRECT web link always rides the pane (4.2's law)
-	if !strings.Contains(v, "/testruns/l1/report/awesome/data/attachments/h1") {
+	// the DIRECT web link always rides the pane (4.2's law) — the
+	// canonical result-scoped API route (no awesome mount dependency)
+	if !strings.Contains(v, "/api/v1/projects/acme/testruns/l1/results/r1/attachments/h1") {
 		t.Fatal("the attachment's direct web link must always show")
 	}
 	// scrolling stays in range
@@ -1087,7 +1088,7 @@ func TestAttEditRoundTripSavesNewVersion(t *testing.T) {
 	m := wideDetailModel(t)
 	m.fetch = newFetcher(newTestClient(srv.URL), "acme", 50)
 	att := attMeta{ID: "h1", OriginalName: "note.txt", ContentType: "text/plain", ContentLength: 3}
-	m = driveCmd(m, m.openAttViewer("l1", att))
+	m = driveCmd(m, m.openAttViewer("l1", "r1", att))
 	m = update(m, attViewMsg{runID: "l1", attID: "h1", raw: []byte("v1\n")})
 
 	// [e] arms the round-trip: temp file + $EDITOR (true exits 0 at once)

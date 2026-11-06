@@ -83,16 +83,17 @@ async function load() {
   loading.value = true
   try {
     const [left, right] = await Promise.all([
-      fetchResultDoc(resolved.leftRun, resolved.left),
-      fetchResultDoc(resolved.rightRun, resolved.right),
+      fetchResultDoc(project.value, resolved.leftRun, resolved.left),
+      fetchResultDoc(project.value, resolved.rightRun, resolved.right),
     ])
     if (my !== loadSeq) return
     leftDoc.value = left
     rightDoc.value = right
   } catch (err) {
     if (my !== loadSeq) return
-    // the per-result mount 404s a result that is not in this project /
-    // run — surface it verbatim (the cross-project 404 stays honest)
+    // the v1 document endpoint 404s a result that is not in this
+    // project / run — surface it verbatim (the cross-project 404 stays
+    // honest)
     error.value = (err as Error).message
   } finally {
     if (my === loadSeq) loading.value = false

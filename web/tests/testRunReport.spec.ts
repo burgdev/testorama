@@ -135,10 +135,10 @@ function mockApi() {
       }
     }
     const u = eff.toString()
-    if (u.includes('/data/test-results/')) {
+    if (u.includes('/document')) {
       // per-result: only ra carries the tag (the popup wiring test);
       // every other result gets its own name (the pager/name tests)
-      const rid = decodeURIComponent(u.split('/data/test-results/')[1]!.replace(/\.json$/, ''))
+      const rid = decodeURIComponent((u.match(/\/results\/([^/]+)\/document/) ?? [])[1] ?? '')
       if (rid === 'ra') return detailDoc
       const row = rows.find((r) => r.id === rid)
       return { ...detailDoc, id: rid, name: row?.name ?? '', labels: [], groupedLabels: {} }

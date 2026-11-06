@@ -1,14 +1,15 @@
 package tui
 
-// api_realroute_test.go — the report-data fetches against ACTUAL server
-// routes (the add-tui-v2 P0 regression): 5c5fe63 moved the report data
-// tree under a style segment, the TUI kept fetching the bare
-// /report/data/… path, and every mocked test still passed while the
-// terminal 404'd on every result open. Here a real SQLite-backed server
-// is booted (the internal/server integration harness pattern), the
-// committed allure2 fixture is uploaded through the public API, and the
-// fetcher's resultDetail + downloadAttachment run over the real report
-// mount — a route move now breaks the build, not a user session.
+// api_realroute_test.go — the result-data fetches against ACTUAL server
+// routes (the add-tui-v2 P0 regression, re-pinned to the API plane by
+// add-offline-report task 2): 5c5fe63 moved the report data tree under
+// a style segment, the TUI kept fetching the bare /report/data/… path,
+// and every mocked test still passed while the terminal 404'd on every
+// result open. Here a real SQLite-backed server is booted (the
+// internal/server integration harness pattern), the committed allure2
+// fixture is uploaded through the public API, and the fetcher's
+// resultDetail + downloadAttachment run over the real document API —
+// a route move now breaks the build, not a user session.
 
 import (
 	"bytes"
@@ -143,8 +144,8 @@ func uploadFixture(t *testing.T, base, project string) string {
 }
 
 // TestReportDataRealRoute drives resultDetail + downloadAttachment over
-// the REAL report mount routes: a style-segment move (or any route
-// change) fails HERE, not in a terminal session.
+// the REAL document-API routes: a route move (or any wire change) fails
+// HERE, not in a terminal session.
 func TestReportDataRealRoute(t *testing.T) {
 	ts := bootRealServer(t)
 	const project = "demo"
@@ -160,23 +161,25 @@ func TestReportDataRealRoute(t *testing.T) {
 	if total < 3 || len(rows) < 3 {
 		t.Fatalf("fixture must seed 3 attempts, got %d rows (total %d)", len(rows), total)
 	}
-	var failed, passed ResultRow
+	var failed, passed, retry ResultRow
 	for _, r := range rows {
 		switch {
 		case r.FullName == "ShopTests.guest can check out" && r.Status == "failed":
 			failed = r
 		case r.FullName == "AuthTests.user can log in" && r.Status == "passed":
 			passed = r
+		case r.FullName == "ShopTests.guest can check out" && r.Status == "passed":
+			retry = r
 		}
 	}
-	if failed.ID == "" || passed.ID == "" {
+	if failed.ID == "" || passed.ID == "" || retry.ID == "" {
 		t.Fatalf("fixture rows not found: %+v", rows)
 	}
 
-	// the synthesized per-result document over the real mount
+	// the synthesized per-result document over the real API
 	doc, err := f.resultDetail(ctx, runID, failed.ID)
 	if err != nil {
-		t.Fatalf("resultDetail over the real report mount: %v — route moved?", err)
+		t.Fatalf("resultDetail over the real document API: %v — route moved?", err)
 	}
 	if doc.ID != failed.ID || doc.Status != "failed" {
 		t.Fatalf("doc identity: %+v", doc)
@@ -188,7 +191,8 @@ func TestReportDataRealRoute(t *testing.T) {
 		t.Fatalf("steps must render the fixture body: %+v", doc.Steps)
 	}
 
-	// the attachment bytes over the real mount (hash-keyed)
+	// the attachment bytes over the real API (the result-scoped route:
+	// the hash must pair with THIS result)
 	pdoc, err := f.resultDetail(ctx, runID, passed.ID)
 	if err != nil {
 		t.Fatalf("resultDetail (passed attempt): %v", err)
@@ -196,9 +200,9 @@ func TestReportDataRealRoute(t *testing.T) {
 	if len(pdoc.Attachments) == 0 || pdoc.Attachments[0].Link.ID == "" {
 		t.Fatalf("passed attempt must carry the screenshot link: %+v", pdoc.Attachments)
 	}
-	got, err := f.downloadAttachment(ctx, runID, pdoc.Attachments[0].Link.ID)
+	got, err := f.downloadAttachment(ctx, runID, passed.ID, pdoc.Attachments[0].Link.ID)
 	if err != nil {
-		t.Fatalf("downloadAttachment over the real report mount: %v — route moved?", err)
+		t.Fatalf("downloadAttachment over the real document API: %v — route moved?", err)
 	}
 	want, err := os.ReadFile(filepath.Join("..", "ingest", "testdata", "allure2", "screenshot-1-attachment.png"))
 	if err != nil {
@@ -207,11 +211,23 @@ func TestReportDataRealRoute(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("attachment bytes: got %d bytes, want the fixture png (%d)", len(got), len(want))
 	}
+	// the pairing boundary on the real route: the same hash under a
+	// result it is NOT linked to (the retry attempt carries no
+	// attachments) must 404 — the route is result-scoped, not
+	// run-scoped; a silent hit here would mean the server stopped
+	// enforcing the (result, hash) pair
+	if _, err := f.downloadAttachment(ctx, runID, retry.ID, pdoc.Attachments[0].Link.ID); err == nil {
+		t.Fatal("a hash linked to another result must 404 on the document API")
+	}
 
 	// pin the path shape too (belt + suspenders with the mocked
-	// TestResultDetailPaths): the fetcher must target a STYLE segment
-	if !strings.HasPrefix(resultDetailPath(runID, "x"), "/testruns/"+runID+"/report/") ||
-		strings.Contains(resultDetailPath(runID, "x"), "/report/data/") {
-		t.Fatalf("resultDetailPath must live under a report style segment: %s", resultDetailPath(runID, "x"))
+	// TestResultDetailPaths): the fetcher must target the API plane
+	if !strings.HasPrefix(f.resultDetailPath(runID, "x"), "/api/v1/projects/demo/testruns/"+runID+"/results/") ||
+		!strings.HasSuffix(f.resultDetailPath(runID, "x"), "/document") ||
+		strings.Contains(f.resultDetailPath(runID, "x"), "/report/") {
+		t.Fatalf("resultDetailPath must live on the document API: %s", f.resultDetailPath(runID, "x"))
+	}
+	if !strings.HasSuffix(f.attachmentPath(runID, "x", "h"), "/results/x/attachments/h") {
+		t.Fatalf("attachmentPath must be result-scoped: %s", f.attachmentPath(runID, "x", "h"))
 	}
 }

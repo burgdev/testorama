@@ -72,7 +72,7 @@ describe('ComposedResultDetail — Matrix tab (same-run param siblings)', () => 
         if (v !== undefined) eff.searchParams.set(k, String(v))
       }
       const u = eff.toString()
-      if (u.includes('/data/test-results/')) return doc
+      if (u.includes('/document')) return doc
       if (u.includes('/testruns/l1/results')) {
         // the matrix fetch: same fullName inside the run
         expect(u).toContain('filter=full_name%3D%3D%27test_demo%23test_login_matrix%27')

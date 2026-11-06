@@ -22,10 +22,12 @@
  * RANGE. A token the parser does not understand becomes a raw token:
  * here (we ARE the evaluator) it reads as a case-insensitive substring
  * over name/fullName/status/run title — the quick-search path.
-  *
+ *
  * DIVERGENCE (documented, review follow-up): day literals resolve to LOCAL
  * midnight (matching the displayed absTime); the server parseDateLiteral is
  * UTC — the same filter can differ near day edges.
+ */
+
 import { fromRsql, isChip, type Chip } from '@/lib/rsql'
 import type { HistoryItem } from '@/api/types'
 
