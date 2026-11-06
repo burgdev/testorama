@@ -7,18 +7,19 @@ import "time"
 
 // Audit actions. One audit row per lifecycle transition.
 const (
-	AuditDiscovered    = "plugin.discovered"   // manifest found on disk
-	AuditLoaded        = "plugin.loaded"       // manifest validated + version negotiated
-	AuditRejected      = "plugin.rejected"     // refused at load or first start (permanent)
-	AuditStarted       = "plugin.started"      // process up, handshake complete
-	AuditRestarted     = "plugin.restarted"    // crash → backoff → up again
-	AuditCrashed       = "plugin.crashed"      // process exited on its own
-	AuditTimedOut      = "plugin.timed_out"    // a hook call exceeded its budget
-	AuditCircuitOpened = "plugin.circuit_open" // auto-disabled after N consecutive failures
-	AuditStopped       = "plugin.stopped"      // host unload (graceful or forced)
-	AuditHeartbeat     = "plugin.heartbeat"    // periodic health.check fan-out (slice 2a)
-	AuditAPIDisabled   = "plugin.api_disabled" // operator stop via the admin API (slice 2b)
-	AuditAPIEnabled    = "plugin.api_enabled"  // operator re-arm via the admin API (slice 2b)
+	AuditDiscovered     = "plugin.discovered"      // manifest found on disk
+	AuditLoaded         = "plugin.loaded"          // manifest validated + version negotiated
+	AuditRejected       = "plugin.rejected"        // refused at load or first start (permanent)
+	AuditStarted        = "plugin.started"         // process up, handshake complete
+	AuditRestarted      = "plugin.restarted"       // crash → backoff → up again
+	AuditCrashed        = "plugin.crashed"         // process exited on its own
+	AuditTimedOut       = "plugin.timed_out"       // a hook call exceeded its budget
+	AuditCircuitOpened  = "plugin.circuit_open"    // auto-disabled after N consecutive failures
+	AuditStopped        = "plugin.stopped"         // host unload (graceful or forced)
+	AuditHeartbeat      = "plugin.heartbeat"       // periodic health.check fan-out (slice 2a)
+	AuditFormatRejected = "plugin.format_rejected" // scratch output failed validation (add-plugin-platform)
+	AuditAPIDisabled    = "plugin.api_disabled"    // operator stop via the admin API (slice 2b)
+	AuditAPIEnabled     = "plugin.api_enabled"     // operator re-arm via the admin API (slice 2b)
 )
 
 // AuditEvent is one lifecycle audit row.

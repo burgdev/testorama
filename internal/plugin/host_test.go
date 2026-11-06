@@ -69,6 +69,7 @@ version: 1.0.0
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./testplugin
 capabilities: ` + testCaps + `
+formats: [testplugin.fmt]
 transforms:
   - hook: transform_results
     fail: fail-open

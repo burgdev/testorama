@@ -30,9 +30,12 @@ import (
 var (
 	id      = "testorama.hello"
 	name    = "Hello plugin"
-	version = "1.0.0"
-	api     = "1.0.0" // MUST echo the api the host sent in initialize
-	caps    = []string{"transform", "import-format", "issue-template", "request-event"}
+	version = "1.1.0"
+	// The highest plugin API this plugin implements; initialize clamps
+	// it to what the host proposed (the version law: answer the version
+	// you WILL speak, within both ranges).
+	apiMax = "1.1.0"
+	caps   = []string{"transform", "import-format", "issue-template", "request-event"}
 )
 
 func main() {
@@ -62,7 +65,14 @@ func main() {
 			}
 			continue
 		}
-		result, err := handle(req.Method, req.Params)
+		// Extract the host's proposed api for the version negotiation.
+		var init struct {
+			API string `json:"api"`
+		}
+		if req.Method == "initialize" {
+			_ = json.Unmarshal(req.Params, &init)
+		}
+		result, err := handle(req.Method, req.Params, init.API)
 		if err != nil {
 			write(out, frame{
 				ID:    *req.ID,
@@ -77,11 +87,16 @@ func main() {
 
 // handle dispatches one request. Errors become JSON-RPC error responses;
 // the fail policy for transform errors lives in the manifest, not here.
-func handle(method string, params json.RawMessage) (any, error) {
+func handle(method string, params json.RawMessage, hostAPI string) (any, error) {
 	switch method {
 	case "initialize":
-		// The contract: echo identity, the api version the host proposed,
-		// and exactly the capabilities declared in plugin.yaml.
+		// The version law (1.1.0): answer the highest version we
+		// implement within the host's proposal (a 1.0.0 host gets the
+		// 1.0.0 exact echo; apiRange-aware hosts get 1.1.0).
+		api := "1.0.0"
+		if hostAPI != "" && hostAPI >= "1.1.0" {
+			api = apiMax
+		}
 		return map[string]any{
 			"plugin":       map[string]any{"id": id, "name": name, "version": version},
 			"api":          api,
@@ -99,7 +114,7 @@ func handle(method string, params json.RawMessage) (any, error) {
 			Results []map[string]any `json:"results"`
 		}
 		if err := json.Unmarshal(params, &p); err != nil {
-			return nil, fmt.Errorf("transform.apply: bad params: %v", err)
+			return nil, fmt.Errorf("transform.apply: bad params: %w", err)
 		}
 		for _, r := range p.Results {
 			labels, _ := r["labels"].([]any)
@@ -111,9 +126,18 @@ func handle(method string, params json.RawMessage) (any, error) {
 		return map[string]any{"results": p.Results}, nil
 
 	case "importFormats.list":
+		// Deprecated since 1.1.0 (served for 1.0.x hosts one cycle).
 		return map[string]any{
 			"formats": []map[string]any{
 				{"id": "hello.fmt", "name": "Hello example format"},
+			},
+		}, nil
+
+	case "format.describe":
+		// The 1.1.0 registration surface (replaces importFormats.list).
+		return map[string]any{
+			"formats": []map[string]any{
+				{"id": "hello.fmt", "name": "Hello example format", "priority": 10, "hints": []string{"example"}},
 			},
 		}, nil
 

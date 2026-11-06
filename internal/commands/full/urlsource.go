@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -116,6 +117,26 @@ func StreamURLSource(ctx context.Context, rawURL string, o commands.URLStreamOpt
 	rec := importfmt.NewRecorder()
 	rec.Attach(loc)
 	reg := importfmt.NewRegistry()
+	// The CLI spawns the same format plugins the server runs (no frozen
+	// converter copy): discovery under <exe>/plugins or
+	// TESTORAMA_PLUGIN_DIR, stop when the import finishes.
+	pluginRoot := o.PluginDir
+	if pluginRoot == "" {
+		pluginRoot = os.Getenv("TESTORAMA_PLUGIN_DIR")
+		if pluginRoot == "" {
+			if exe, err := os.Executable(); err == nil {
+				pluginRoot = filepath.Join(filepath.Dir(exe), "plugins")
+			}
+		}
+	}
+	phost, perr := importfmt.SpawnCLIPlugins(ctx, reg, pluginRoot, importfmt.PluginFormatOptions{})
+	if perr != nil {
+		loc.Close()
+		return nil, perr
+	}
+	if phost != nil {
+		defer phost.Stop(ctx)
+	}
 	var format importfmt.Format
 	if o.FormatID != "" {
 		f, ok := reg.Get(o.FormatID)

@@ -76,6 +76,20 @@ type Options struct {
 	MaxConsecutiveFailures int
 	// Plugins holds per-id overrides.
 	Plugins map[string]PluginOptions
+	// RequiredIDs names plugins that MUST reach running at Start (the
+	// bundled first-party plugins — junit/OTR are required functionality;
+	// a missing/broken one fails startup loudly instead of degrading).
+	RequiredIDs []string
+	// ConvertTimeout is the format.convert budget (0 → default). NOT the
+	// generic call budget: a slow healthy convert must not trip the hang
+	// breaker; progress notifications reset this deadline.
+	ConvertTimeout time.Duration
+	// DetectTimeout is the format.detect budget (0 → default).
+	DetectTimeout time.Duration
+	// Scratch caps for format.convert output validation (0 → defaults).
+	ScratchMaxFiles      int
+	ScratchMaxFileBytes  int64
+	ScratchMaxTotalBytes int64
 	// Credential resolves a plugin's named credential (plugins.yaml
 	// `credential: <name>` — the imports.yaml pattern). Called at spawn;
 	// the values ride the private stdio wire via config.deliver, never
@@ -127,6 +141,21 @@ func NewHost(opts Options, log *slog.Logger, audit AuditFunc) *Host {
 	if opts.Timeout <= 0 {
 		opts.Timeout = DefaultCallTimeout
 	}
+	if opts.ConvertTimeout <= 0 {
+		opts.ConvertTimeout = DefaultConvertTimeout
+	}
+	if opts.DetectTimeout <= 0 {
+		opts.DetectTimeout = DefaultDetectTimeout
+	}
+	if opts.ScratchMaxFiles <= 0 {
+		opts.ScratchMaxFiles = DefaultScratchMaxFiles
+	}
+	if opts.ScratchMaxFileBytes <= 0 {
+		opts.ScratchMaxFileBytes = DefaultScratchMaxFileBytes
+	}
+	if opts.ScratchMaxTotalBytes <= 0 {
+		opts.ScratchMaxTotalBytes = DefaultScratchMaxTotalBytes
+	}
 	if opts.Fail == "" {
 		opts.Fail = FailOpen
 	}
@@ -164,6 +193,13 @@ type pluginState struct {
 	proc     *proc
 	upSince  time.Time // when the current process came up (streak reset)
 	formats  []ImportFormat
+	// descriptors are the format.describe answers (plugin API ≥ 1.1);
+	// for 1.0.x plugins they stay nil and `formats` carries the legacy
+	// importFormats.list shapes instead (one-cycle compat adapter).
+	descriptors []FormatDescriptor
+	// negotiated is the plugin API version agreed at handshake ("" =
+	// 1.0.0-era / not yet handshaken).
+	negotiated string
 	// Dispatch accounting (slice 2a): pending = transform jobs admitted
 	// but not completed; dropped = dead-lettered at admission. Surfaced
 	// in Statuses — the operator-visible DLQ signal.
@@ -195,10 +231,8 @@ func (h *Host) Load(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("plugin: read dir: %w", err)
 	}
-	hostAPI, _ := parseSemver(PluginAPI)
 
 	var loaded []*pluginState
-	names := make([]string, 0, len(ents))
 	for _, e := range ents {
 		if !e.IsDir() {
 			continue // READMEs, dot-dirs, stray files are not plugins
@@ -218,7 +252,12 @@ func (h *Host) Load(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("plugin manifest %s: api: %w", mf, err)
 		}
-		if !rng.matches(hostAPI) {
+		// Load gate (1.1.0 law): the manifest range must INTERSECT the
+		// host range — the exact common version is pinned at handshake
+		// (a "=1.0.0" plugin runs against a 1.1.0 host speaking 1.0.0;
+		// both directions of the compat gate ride this).
+		hostRange, _ := parseSemRange(PluginAPIRange)
+		if !rng.intersects(hostRange) {
 			inc := &IncompatibleError{
 				PluginID: m.ID, PluginName: m.Name, PluginVersion: m.Version,
 				PluginRange: rng.String(), HostAPI: PluginAPI, HostRange: PluginAPIRange,
@@ -232,7 +271,6 @@ func (h *Host) Load(ctx context.Context) error {
 			h.audit(AuditRejected, m.ID, string(StateLoaded), string(StateDisabled), err.Error())
 			return err
 		}
-		names = append(names, e.Name())
 		loaded = append(loaded, &pluginState{
 			manifest: m,
 			opts:     ov,
@@ -328,6 +366,20 @@ func (h *Host) Start(ctx context.Context) error {
 	for _, p := range ps {
 		if err := p.waitSettled(settleCtx); err != nil {
 			errs = append(errs, err)
+		}
+	}
+	// Required plugins (bundled first-party functionality): anything the
+	// operator marked required that did not reach running fails Start
+	// loudly — a missing/broken bundled plugin is a startup error, never
+	// a silently degraded format set (review round 1).
+	for _, id := range h.opts.RequiredIDs {
+		p := h.find(id)
+		if p == nil {
+			errs = append(errs, &RequiredPluginError{PluginID: id, State: StateLoaded, LastErr: "not discovered in the plugin dir"})
+			continue
+		}
+		if st := p.curState(); st != StateRunning {
+			errs = append(errs, &RequiredPluginError{PluginID: id, State: st, LastErr: p.errDetail()})
 		}
 	}
 	if len(errs) > 0 {
@@ -504,17 +556,55 @@ func (p *pluginState) spawnAndHandshake() (*proc, error) {
 	if err := pr.handshake(ctx, p.manifest, HostInfo{Name: "testorama", Version: version.String()}); err != nil {
 		return fail(err)
 	}
+	p.setNegotiated(pr.NegotiatedAPI())
 	// Registration hooks: import formats are collected once at start.
-	if p.manifest.HasCapability(CapImportFormat) {
-		raw, err := pr.call(ctx, MethodImportFormatsList, map[string]any{})
-		if err != nil {
-			return fail(fmt.Errorf("plugin %s: %s: %w", p.manifest.ID, MethodImportFormatsList, err))
+	// Plugin API ≥ 1.1 speaks format.describe (the descriptor surface:
+	// id, name, priority, hints); 1.0.x plugins keep the deprecated
+	// importFormats.list (one-cycle adapter, removed at 1.3.0).
+	if p.manifest.HasCapability(CapResultsFormat) {
+		if pr.NegotiatedAPI() != "" && NegotiatedAtLeast(pr.NegotiatedAPI(), "1.1.0") {
+			raw, err := pr.call(ctx, MethodFormatDescribe, map[string]any{})
+			if err != nil {
+				return fail(fmt.Errorf("plugin %s: %s: %w", p.manifest.ID, MethodFormatDescribe, err))
+			}
+			var out formatDescribeResult
+			if err := json.Unmarshal(raw, &out); err != nil {
+				return fail(&ProtocolError{PluginID: p.manifest.ID, Detail: fmt.Sprintf("%s result is not valid JSON: %v", MethodFormatDescribe, err), Stderr: pr.StderrTail()})
+			}
+			if len(out.Formats) == 0 {
+				return fail(&ProtocolError{PluginID: p.manifest.ID, Detail: fmt.Sprintf("%s returned no formats — a provider:results.format plugin must serve at least one", MethodFormatDescribe), Stderr: pr.StderrTail()})
+			}
+			seen := map[string]bool{}
+			legacy := make([]ImportFormat, 0, len(out.Formats))
+			for _, d := range out.Formats {
+				if d.ID == "" || d.Name == "" {
+					return fail(&ProtocolError{PluginID: p.manifest.ID, Detail: fmt.Sprintf("%s returned a format with an empty id or name", MethodFormatDescribe), Stderr: pr.StderrTail()})
+				}
+				if seen[d.ID] {
+					return fail(&ProtocolError{PluginID: p.manifest.ID, Detail: fmt.Sprintf("%s returned format %q twice", MethodFormatDescribe, d.ID), Stderr: pr.StderrTail()})
+				}
+				// The manifest is the load-time declaration (formats:): the
+				// runtime descriptor set must stay WITHIN it — a plugin may
+				// not invent formats the operator never approved at load.
+				if len(p.manifest.Formats) > 0 && !p.manifest.DeclaresFormat(d.ID) {
+					return fail(&ProtocolError{PluginID: p.manifest.ID, Detail: fmt.Sprintf("%s returned format %q which the manifest does not declare (formats: %v)", MethodFormatDescribe, d.ID, p.manifest.Formats), Stderr: pr.StderrTail()})
+				}
+				seen[d.ID] = true
+				legacy = append(legacy, ImportFormat{ID: d.ID, Name: d.Name})
+			}
+			p.setDescriptors(out.Formats)
+			p.setFormats(legacy)
+		} else {
+			raw, err := pr.call(ctx, MethodImportFormatsList, map[string]any{})
+			if err != nil {
+				return fail(fmt.Errorf("plugin %s: %s: %w", p.manifest.ID, MethodImportFormatsList, err))
+			}
+			var out importFormatsResult
+			if err := json.Unmarshal(raw, &out); err != nil {
+				return fail(&ProtocolError{PluginID: p.manifest.ID, Detail: fmt.Sprintf("%s result is not valid JSON: %v", MethodImportFormatsList, err), Stderr: pr.StderrTail()})
+			}
+			p.setFormats(out.Formats)
 		}
-		var out importFormatsResult
-		if err := json.Unmarshal(raw, &out); err != nil {
-			return fail(&ProtocolError{PluginID: p.manifest.ID, Detail: fmt.Sprintf("%s result is not valid JSON: %v", MethodImportFormatsList, err), Stderr: pr.StderrTail()})
-		}
-		p.setFormats(out.Formats)
 	}
 	// Named credential (add-notifications): resolve and push over the wire.
 	// A missing named credential is load-fatal-equivalent at spawn: the
@@ -569,26 +659,36 @@ func (p *pluginState) callHook(ctx context.Context, method string, params any) (
 		return nil, fmt.Errorf("plugin %s: %w", p.manifest.ID, ErrPluginDead)
 	}
 	timeout := p.callTimeout()
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	raw, err := pr.call(ctx, method, params)
+	raw, err := pr.call(callCtx, method, params)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
+		if isOwnDeadline(err, ctx, callCtx) {
 			te := &TimeoutError{PluginID: p.manifest.ID, Method: method, Timeout: timeout}
-			p.noteTimeoutFailure()
-			p.host.audit(AuditTimedOut, p.manifest.ID, string(StateRunning), string(StateRunning), te.Error())
-			if p.failuresReachedLimit() {
-				p.host.audit(AuditCircuitOpened, p.manifest.ID, string(StateRunning), string(StateDisabled),
-					p.streakDetail("timeout"))
-				p.disable(te)
-				pr.kill(te)
-			}
+			p.breakOnTimeout(pr, te)
 			return nil, te
 		}
 		return nil, err
 	}
 	p.resetTimeoutStreak() // a healthy call clears the hang streak only
 	return raw, nil
+}
+
+// breakOnTimeout records one timed-out call (hook, detect or convert)
+// on the hang streak, audits it, and opens the circuit breaker —
+// disable + process kill — when the streak trips the threshold. Every
+// call surface feeds this (format.convert included: a silent plugin is
+// disabled exactly like a hook-hanger; only caller cancellations do
+// not reach here).
+func (p *pluginState) breakOnTimeout(pr *proc, te *TimeoutError) {
+	p.noteTimeoutFailure()
+	p.host.audit(AuditTimedOut, p.manifest.ID, string(StateRunning), string(StateRunning), te.Error())
+	if p.failuresReachedLimit() {
+		p.host.audit(AuditCircuitOpened, p.manifest.ID, string(StateRunning), string(StateDisabled),
+			p.streakDetail("timeout"))
+		p.disable(te)
+		pr.kill(te)
+	}
 }
 
 // --- pluginState accessors ------------------------------------------------------
@@ -652,15 +752,6 @@ func (p *pluginState) errDetail() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.lastErr
-}
-
-func (p *pluginState) errIfUnhealthy() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.state == StateDisabled && p.lastErr != "" {
-		return fmt.Errorf("plugin %s disabled: %s", p.manifest.ID, p.lastErr)
-	}
-	return nil
 }
 
 // waitSettled blocks until the plugin reaches a settled state or ctx ends.

@@ -896,6 +896,13 @@ type URLStreamOptions struct {
 	// the API — the server lane's guard answers to server config only
 	// (the ref-less lane refuses the flag outright in Upload).
 	AllowPrivateHosts bool
+	// PluginDir is where the CLI finds format plugins (openspec
+	// add-plugin-platform: the CLI spawns the SAME protocol plugins the
+	// server runs — no frozen converter copy). "" = auto-discover
+	// <exe-dir>/plugins; TESTORAMA_PLUGIN_DIR overrides. A missing dir
+	// degrades to core formats (plugin formats then answer the
+	// distinct unavailable error, never a silent skip).
+	PluginDir string
 }
 
 // URLStreamBatch is one landed batch: the staging directory (removed

@@ -66,6 +66,7 @@ nav = [
     { "Track requirements and coverage" = "how-to/requirements.md" },
     { "Connect issue trackers" = "how-to/trackers.md" },
     { "Manage plugins" = "how-to/plugins.md" },
+    { "Write a plugin" = "how-to/write-a-plugin.md" },
     { "Choose and manage dependencies" = "how-to/dependencies.md" },
     { "Add analytics and error tracking" = "how-to/analytics.md" },
     { "Publish from CI" = "how-to/ci-upload.md" },
@@ -82,6 +83,7 @@ nav = [
   { "Reference" = [
     { "Overview" = "reference/index.md" },
     { "Result formats" = "reference/formats.md" },
+    { "Plugin protocol" = "reference/plugin-protocol.md" },
   ] },
   { "Changelog" = [
     # Main changelog stays on GitHub (not embedded): one file, all surfaces.

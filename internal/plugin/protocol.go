@@ -26,15 +26,28 @@ import (
 	"github.com/burgdev/testorama/internal/model"
 )
 
+// go:generate renders the protocol reference artifacts from
+// ProtocolDocument() (protodoc.go): schemas/plugin-protocol.v1.json and
+// docs/reference/plugin-protocol.md. The drift test fails the lane gate
+// when the artifacts are stale.
+//go:generate go run ./gendocs -root ../..
+
 // Host-side plugin API version (the wire contract's own semver). A plugin
 // declares the range of these it supports via manifest `api:`; the host
 // refuses incompatible plugins naming both sides (IncompatibleError).
 //
 //	v1.0.0 — slice 1: initialize/health/transform/importFormats/
 //	         issueTemplate/requestEvent + shutdown.
+//	v1.1.0 — add-plugin-platform: capability grammar + resource
+//	         registry; format.describe/detect/convert (claim-check:
+//	         data rides the scratch dir, small JSON on the wire);
+//	         analytics.describe/forwardEvent; progress/cancel
+//	         notifications; api-field version negotiation (plugin
+//	         returns what it will speak within both ranges; host sends
+//	         its own range in apiRange).
 const (
 	// PluginAPI is the host's CURRENT plugin API version.
-	PluginAPI = "1.0.0"
+	PluginAPI = "1.1.0"
 	// PluginAPIRange is the range of plugin API versions this host can
 	// speak (major-pinned).
 	PluginAPIRange = ">=1.0.0 <2.0.0"
@@ -42,11 +55,15 @@ const (
 
 // Wire method names.
 const (
-	MethodInitialize        = "initialize"            // request
-	NotifInitialized        = "initialized"           // notification
-	MethodHealthCheck       = "health.check"          // request
-	MethodTransformApply    = "transform.apply"       // request
-	MethodImportFormatsList = "importFormats.list"    // request
+	MethodInitialize     = "initialize"      // request
+	NotifInitialized     = "initialized"     // notification
+	MethodHealthCheck    = "health.check"    // request
+	MethodTransformApply = "transform.apply" // request
+	// MethodImportFormatsList is DEPRECATED (add-plugin-platform):
+	// replaced by format.describe. The host calls it only on plugins
+	// negotiated at 1.0.x (the one-cycle compat adapter); it is removed
+	// on the standard schedule (two protocol minors: 1.3.0).
+	MethodImportFormatsList = "importFormats.list"    // request (deprecated)
 	MethodIssuePrefill      = "issueTemplate.prefill" // request
 	MethodRequestEvent      = "requestEvent.handle"   // request
 	// MethodEventDeliver pushes one routed event to a subscribed plugin
@@ -62,6 +79,26 @@ const (
 	// never through the subprocess environment (which stays non-secret by
 	// construction) and never through the manifest.
 	NotifConfigDeliver = "config.deliver" // notification (host→plugin)
+
+	// Format conversion (add-plugin-platform; gated by the
+	// provider:results.format capability). Control plane only: bulk data
+	// rides the host-created scratch directory (claim check).
+	MethodFormatDescribe = "format.describe" // request → []FormatDescriptor
+	MethodFormatDetect   = "format.detect"   // request → verdict + confidence
+	MethodFormatConvert  = "format.convert"  // request → small summary JSON
+
+	// Analytics provider (gated by provider:analytics.collector).
+	MethodAnalyticsDescribe     = "analytics.describe"     // request
+	MethodAnalyticsForwardEvent = "analytics.forwardEvent" // request
+
+	// NotifProgress (plugin→host, during format.convert): resets the
+	// convert's deadline. A healthy long convert must never trip the
+	// hang breaker — periodic progress proves liveness.
+	NotifProgress = "progress" // notification (plugin→host)
+	// NotifCancel (host→plugin, during format.convert): abort the call.
+	// Sent when the host's caller context ends; the plugin should stop
+	// and ignore the pending request id.
+	NotifCancel = "cancel" // notification (host→plugin)
 )
 
 // Standard JSON-RPC error codes the host itself produces. Plugins may use
@@ -142,10 +179,22 @@ type HostInfo struct {
 }
 
 // InitializeParams is the host→plugin initialize request params.
+//
+// Version negotiation (api law, 1.1.0): the host proposes its CURRENT
+// version in `api` and declares its FULL supported range in `apiRange`
+// (new in 1.1.0; absent from 1.0.0 hosts — a 1.0.0 plugin ignores it).
+// The plugin answers with the version it WILL speak; the host accepts
+// any answer inside both ranges (host range ∩ manifest range) and then
+// speaks exactly that version. 1.0.0's exact-echo rule survives as a
+// special case: a plugin that knows only 1.0.0 answers 1.0.0.
 type InitializeParams struct {
 	Host         HostInfo `json:"host"`
-	API          string   `json:"api"`          // the host plugin API version to speak
+	API          string   `json:"api"`          // the host's current plugin API version
 	Capabilities []string `json:"capabilities"` // capabilities the host offers
+	// APIRange is the host's full supported range (">=1.0.0 <2.0.0").
+	// Optional for 1.0.0-era wire tolerance: unknown fields are ignored
+	// by 1.0.0 plugins, and 1.0.0 hosts never send it.
+	APIRange string `json:"apiRange,omitempty"`
 }
 
 // PluginInfo identifies the plugin process.
@@ -155,8 +204,10 @@ type PluginInfo struct {
 	Version string `json:"version"`
 }
 
-// InitializeResult is the plugin's answer: identity, the API version it
-// will actually speak (v1: MUST echo the host's), and its capabilities.
+// InitializeResult is the plugin's answer: identity, the API version
+// it will actually speak (within both ranges; 1.0.0 plugins echo the
+// host's proposed version), and its capabilities (canonical grammar
+// names; bare 1.0.0 names accepted below 1.3.0).
 type InitializeResult struct {
 	Plugin       PluginInfo `json:"plugin"`
 	API          string     `json:"api"`
@@ -195,9 +246,139 @@ type ImportFormat struct {
 	Name string `json:"name"`
 }
 
-// importFormatsResult answers importFormats.list.
+// importFormatsResult answers importFormats.list (DEPRECATED: kept
+// one protocol cycle for 1.0.x plugins; format.describe replaces it).
 type importFormatsResult struct {
 	Formats []ImportFormat `json:"formats"`
+}
+
+// --- format conversion (add-plugin-platform; provider:results.format) ------------
+//
+// Control plane / data plane split: the wire carries only small JSON;
+// the converted batch rides the FILESYSTEM. The host creates a scratch
+// directory per convert call, the plugin writes a NATIVE allure-results
+// layout into it (flat: *-result.json, attachments, executor.json,
+// environment.properties, categories.json), and the host validates the
+// layout (no symlinks, no subdirectories, size + file-count caps,
+// allure2 result JSON schema) before ingesting through the Emitter/
+// batch pipeline. scratchDir is host-created and host-cleaned.
+
+// FormatDescriptor is one format a provider plugin serves (replaces
+// the id/name pair importFormats.list returned). Priority orders
+// DETECTION: plugins are consulted after every core format, higher
+// priority first; equal priority resolves by plugin id (deterministic).
+type FormatDescriptor struct {
+	ID       string   `json:"id"`                 // registry key + --format value (e.g. "junit")
+	Name     string   `json:"name"`               // display name
+	Priority int      `json:"priority,omitempty"` // higher = earlier in plugin detection order
+	Hints    []string `json:"hints,omitempty"`    // detection hints for humans/docs (e.g. "*.xml testsuites root")
+}
+
+// formatDescribeResult answers format.describe: the formats this
+// plugin serves (one call per plugin at registration; a plugin may
+// serve several formats — detect/convert name the format explicitly).
+type formatDescribeResult struct {
+	Formats []FormatDescriptor `json:"formats"`
+}
+
+// FormatDetectParams asks a plugin to classify one local path (file or
+// directory). The plugin reads AT MOST MaxReadBytes per probed file
+// and must answer within the detect budget (bounded: size AND time).
+type FormatDetectParams struct {
+	Format       string `json:"format"`
+	Path         string `json:"path"`                   // local path (v1: shared filesystem)
+	MaxReadBytes int64  `json:"maxReadBytes,omitempty"` // per-file read cap for the probe (default 64 KiB)
+}
+
+// FormatDetectResult is the verdict. Confidence ∈ [0,1]; when several
+// plugins claim a source the HIGHEST confidence wins and a confidence
+// TIE is an error (never silent first-wins).
+type FormatDetectResult struct {
+	Detected   bool    `json:"detected"`
+	Confidence float64 `json:"confidence"` // meaningful only when Detected
+	Detail     string  `json:"detail,omitempty"`
+}
+
+// FormatConvertParams asks the plugin to convert one local path and
+// write the native allure-results layout into scratchDir (host-created,
+// host-cleaned; the plugin must not create or escape it).
+type FormatConvertParams struct {
+	Format     string `json:"format"`
+	Path       string `json:"path"`
+	ScratchDir string `json:"scratchDir"`
+}
+
+// FormatConvertResult is the SMALL wire summary of a convert (counts,
+// warnings, checksums — the data itself is on the filesystem).
+type FormatConvertResult struct {
+	Results  int      `json:"results"`            // *-result.json files written
+	Files    int      `json:"files"`              // every file written
+	Warnings []string `json:"warnings,omitempty"` // non-fatal degradations
+	// Checksums maps each written file name to its sha256 hex — the host
+	// verifies integrity before ingest.
+	Checksums map[string]string `json:"checksums,omitempty"`
+}
+
+// ProgressParams is the plugin→host progress notification during a
+// long format.convert: it RESETS the convert's deadline (a slow but
+// healthy convert must never trip the hang breaker). ID is the request
+// id the progress belongs to; unknown ids are ignored.
+type ProgressParams struct {
+	ID      int64  `json:"id"`
+	Message string `json:"message,omitempty"`
+	Percent int    `json:"percent,omitempty"` // 0-100, optional
+}
+
+// CancelParams is the host→plugin cancel notification: abort the
+// in-flight request id (the host's caller gave up; stop work, drop the
+// pending response).
+type CancelParams struct {
+	ID int64 `json:"id"`
+}
+
+// --- analytics provider (add-plugin-platform; provider:analytics.collector) -------
+//
+// The shapes match internal/plugins/analytics 1:1 (the migration lifted
+// that package onto this capability; the host owns the security
+// surface — CSP origins are validated against an operator allowlist
+// before anything joins the policy).
+
+// AnalyticsEvent is one analytics event (analytics.forwardEvent).
+type AnalyticsEvent struct {
+	Name  string            `json:"name"`
+	URL   string            `json:"url,omitempty"` // route name, never a resolved path
+	Props map[string]string `json:"props,omitempty"`
+}
+
+// AnalyticsDescribeInput is the resolved provider configuration.
+type AnalyticsDescribeInput struct {
+	ScriptURL string `json:"scriptUrl"`
+	SiteID    string `json:"siteId"`
+}
+
+// AnalyticsDescribeResult is the analytics.describe payload: the
+// plugin's PROPOSAL — the host validates CSP origins against the
+// operator allowlist before extending the policy.
+type AnalyticsDescribeResult struct {
+	Name         string         `json:"name"`
+	ScriptTag    string         `json:"scriptTag"`              // complete <script> element; must disable auto-pageview tracking
+	CSPScript    []string       `json:"cspScript,omitempty"`    // proposed script-src origins
+	CSPConnect   []string       `json:"cspConnect,omitempty"`   // proposed connect-src origins
+	ConfigSchema map[string]any `json:"configSchema,omitempty"` // the provider's config fragment
+}
+
+// analyticsForwardEventParams carries one event plus the resolved
+// configuration the forward targets.
+type analyticsForwardEventParams struct {
+	ScriptURL string         `json:"scriptUrl"`
+	SiteID    string         `json:"siteId"`
+	Event     AnalyticsEvent `json:"event"`
+}
+
+// analyticsForwardEventResult is the ack (fire-and-forget semantics:
+// errors drop-and-count at the host, never retried, never surfaced).
+type analyticsForwardEventResult struct {
+	Accepted bool `json:"accepted"`
 }
 
 // --- issue template / prefill ------------------------------------------------------

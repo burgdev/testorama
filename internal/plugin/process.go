@@ -49,6 +49,14 @@ type proc struct {
 	deadCh   chan struct{}
 	deathErr error
 	onNotif  func(method string, params json.RawMessage)
+
+	// negotiated is the plugin API version agreed at handshake (0 = not
+	// handshaken yet). Guarded by mu.
+	negotiated semver
+	// longResets maps request ids of in-flight long calls (format.convert)
+	// to their deadline-reset funcs — a progress notification for that id
+	// resets the deadline. Guarded by mu.
+	longResets map[int64]func()
 }
 
 // envForPlugin builds the clean subprocess environment: identity vars
@@ -70,11 +78,12 @@ func envForPlugin(id, dir string, extra map[string]string) []string {
 // spawnProcess starts the plugin executable and wires its stdio.
 func spawnProcess(pluginID, exe string, args []string, env []string, log *slog.Logger, onNotif func(string, json.RawMessage)) (*proc, error) {
 	p := &proc{
-		pluginID: pluginID,
-		log:      log,
-		pending:  map[int64]chan *rpcResponse{},
-		deadCh:   make(chan struct{}),
-		onNotif:  onNotif,
+		pluginID:   pluginID,
+		log:        log,
+		pending:    map[int64]chan *rpcResponse{},
+		longResets: map[int64]func(){},
+		deadCh:     make(chan struct{}),
+		onNotif:    onNotif,
 	}
 	p.cmd = exec.Command(exe, args...)
 	p.cmd.Env = env           // clean env: no os.Environ() anywhere
@@ -105,10 +114,10 @@ func spawnProcess(pluginID, exe string, args []string, env []string, log *slog.L
 	return p, nil
 }
 
-// readLoop pumps stdout lines into pending calls. Notifications from the
-// plugin (only "log" exists in v1) go to onNotif; unknown notifications
-// are logged at debug. A scan error (oversized line, I/O) kills the
-// process: framing cannot recover.
+// readLoop pumps stdout lines into pending calls. Notifications from
+// the plugin ("log" and "progress") go to onNotif / the long-call
+// deadline reset; unknown notifications are logged at debug. A scan
+// error (oversized line, I/O) kills the process: framing cannot recover.
 func (p *proc) readLoop(r io.Reader) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 256<<10), maxWireLine)
@@ -131,6 +140,10 @@ func (p *proc) readLoop(r io.Reader) {
 			return
 		}
 		if msg.Method != "" && msg.ID == nil { // notification
+			if msg.Method == NotifProgress {
+				p.resetProgressDeadline(msg.Params)
+				continue
+			}
 			if p.onNotif != nil {
 				p.onNotif(msg.Method, msg.Params)
 			}
@@ -150,6 +163,35 @@ func (p *proc) readLoop(r io.Reader) {
 	if err := sc.Err(); err != nil {
 		p.kill(fmt.Errorf("stdout framing failed: %w", err))
 	}
+}
+
+// resetProgressDeadline handles one plugin→host progress notification:
+// the in-flight long call with the matching id gets its deadline pushed
+// out (a healthy long convert must never trip the hang breaker).
+// Unknown ids and malformed params are ignored — progress is best-effort
+// liveness, not protocol.
+func (p *proc) resetProgressDeadline(params json.RawMessage) {
+	var pp ProgressParams
+	if err := json.Unmarshal(params, &pp); err != nil || pp.ID == 0 {
+		return
+	}
+	p.mu.Lock()
+	reset := p.longResets[pp.ID]
+	p.mu.Unlock()
+	if reset != nil {
+		reset()
+	}
+}
+
+// NegotiatedAPI returns the plugin API version negotiated at handshake
+// ("" before the handshake completes).
+func (p *proc) NegotiatedAPI() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.negotiated == (semver{}) {
+		return ""
+	}
+	return p.negotiated.String()
 }
 
 // writeLine frames nothing — it writes one marshaled line (already
@@ -238,6 +280,103 @@ func (p *proc) notify(ctx context.Context, method string, params any) error {
 	return nil
 }
 
+// longCall sends one request whose deadline can be RESET by plugin
+// progress notifications (format.convert's large budget) and can be
+// CANCELED from the host side. Semantics:
+//
+//   - budget is the per-method timeout (NOT DefaultCallTimeout — a slow
+//     healthy convert must not trip the hang breaker and disable the
+//     plugin).
+//   - every NotifProgress for this call's id pushes the deadline out
+//     to now+budget again (liveness proof).
+//   - when ctx ends (caller gave up or the outer deadline hit), the
+//     host sends NotifCancel{ID} so a well-behaved plugin aborts, and
+//     returns ctx.Err() without waiting for the (canceled) response.
+func (p *proc) longCall(ctx context.Context, method string, params any, budget time.Duration) (json.RawMessage, error) {
+	if budget <= 0 {
+		budget = DefaultCallTimeout
+	}
+	p.mu.Lock()
+	if p.deathErr != nil {
+		dead := p.deathErr
+		p.mu.Unlock()
+		return nil, fmt.Errorf("plugin %s: %w (last exit: %v)", p.pluginID, ErrPluginDead, dead)
+	}
+	p.nextID++
+	id := p.nextID
+	ch := make(chan *rpcResponse, 1)
+	p.pending[id] = ch
+	// Deadline machinery: a fresh timer per window; progress resets it.
+	timer := time.NewTimer(budget)
+	reset := func() {
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(budget)
+	}
+	p.longResets[id] = reset
+	p.mu.Unlock()
+	unregister := func() {
+		p.mu.Lock()
+		delete(p.pending, id)
+		delete(p.longResets, id)
+		p.mu.Unlock()
+		timer.Stop()
+	}
+	defer unregister()
+
+	line, err := json.Marshal(rpcRequest{JSONRPC: "2.0", ID: id, Method: method, Params: params})
+	if err != nil {
+		return nil, fmt.Errorf("plugin %s: encode %s: %w", p.pluginID, method, err)
+	}
+	wctx, wcancel := context.WithTimeout(ctx, minDuration(budget, DefaultCallTimeout))
+	werr := p.writeLine(wctx, append(line, '\n'))
+	wcancel()
+	if werr != nil {
+		if errors.Is(werr, context.DeadlineExceeded) || errors.Is(werr, context.Canceled) {
+			return nil, werr
+		}
+		p.kill(fmt.Errorf("stdin write failed: %w", werr))
+		return nil, fmt.Errorf("plugin %s: %w: sending %s: %v", p.pluginID, ErrPluginDead, method, werr)
+	}
+
+	select {
+	case resp := <-ch:
+		if resp.Error != nil {
+			return nil, fmt.Errorf("plugin %s: %s failed: %s", p.pluginID, method, resp.Error.Error())
+		}
+		return resp.Result, nil
+	case <-timer.C:
+		// No progress within the window: genuinely hung (or a plugin that
+		// never sends progress on a very long convert — the budget is the
+		// contract; send cancel so the plugin can stop).
+		unregister()
+		p.notifyCancel(id) //nolint:contextcheck // cancel rides its own bounded deadline; the caller's ctx is done or expired here
+		return nil, &TimeoutError{PluginID: p.pluginID, Method: method, Timeout: budget}
+	case <-ctx.Done():
+		unregister()
+		p.notifyCancel(id) //nolint:contextcheck // cancel rides its own bounded deadline; this ctx is done by definition
+		return nil, ctx.Err()
+	case <-p.deadCh:
+		return nil, fmt.Errorf("plugin %s: %w: waiting for %s", p.pluginID, ErrPluginDead, method)
+	}
+}
+
+// notifyCancel best-effort sends the cancel notification for one call
+// id (bounded: a deaf plugin must not wedge the cancel path — the
+// process kill / breaker remains the hard stop).
+func (p *proc) notifyCancel(id int64) {
+	// Deliberately DETACHED: the caller's context is already done when
+	// a cancel fires (that is WHY it fires) — a fresh bounded context
+	// is the only one that could ever carry the write.
+	cctx, cancel := context.WithTimeout(context.Background(), DefaultShutdownGrace)
+	defer cancel()
+	_ = p.notify(cctx, NotifCancel, CancelParams{ID: id})
+}
+
 func (p *proc) unpend(id int64) {
 	p.mu.Lock()
 	delete(p.pending, id)
@@ -318,12 +457,27 @@ func handshakeDeadline(ctx context.Context) time.Duration {
 // handshake performs the initialize/initialized exchange and validates
 // the plugin's answer against the manifest (version + identity + caps).
 // All mismatches return errors naming both sides.
+//
+// Version law (api field, 1.1.0): the plugin returns the version it
+// will speak; the host accepts any answer inside BOTH ranges (the
+// host's supported range ∩ the manifest's declared range) and records
+// the negotiated version — 1.0.0's exact-echo requirement is gone. A
+// 1.0.0-era plugin naturally answers "1.0.0" (it only knows that),
+// which is inside both ranges: both directions of the compat gate
+// ride this rule.
+//
+// Capability law: capabilities normalize (bare 1.0.0 aliases → canonical
+// grammar names) on BOTH sides. The process must implement at least
+// what the manifest declares; EXTRA capabilities in the handshake are
+// tolerated with a warning (wire-tolerant) while the manifest itself
+// stays strict (unknown names there fail at load).
 func (p *proc) handshake(ctx context.Context, m Manifest, host HostInfo) error {
 	res := InitializeResult{}
 	raw, err := p.call(ctx, MethodInitialize, InitializeParams{
 		Host:         host,
 		API:          PluginAPI,
-		Capabilities: []string{CapTransform, CapImportFormat, CapIssueTemplate, CapRequestEvent},
+		Capabilities: []string{CapResultsFormat, CapDefectsTemplate, CapResultsTransform, CapRequestsGate},
+		APIRange:     PluginAPIRange,
 	})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -338,47 +492,70 @@ func (p *proc) handshake(ctx context.Context, m Manifest, host HostInfo) error {
 	if res.Plugin.ID != m.ID {
 		return &ProtocolError{PluginID: m.ID, Detail: fmt.Sprintf("manifest id %q but process reports %q — wrong entrypoint?", m.ID, res.Plugin.ID), Stderr: p.StderrTail()}
 	}
-	// Version: v1 requires an exact echo of the host's API version, and
-	// the echoed version must sit inside the manifest's declared range.
+	// Version: the answer must parse and sit inside BOTH ranges (the
+	// manifest's declared range and the host's supported range).
 	got, perr := parseSemver(res.API)
 	if perr != nil {
 		return &ProtocolError{PluginID: m.ID, Detail: fmt.Sprintf("initialize result api %q: %v", res.API, perr), Stderr: p.StderrTail()}
 	}
 	hostRange, _ := parseSemRange(PluginAPIRange)
 	manifestRange, _ := parseSemRange(m.API)
-	if !hostRange.matches(got) || !manifestRange.matches(got) || res.API != PluginAPI {
+	if !hostRange.matches(got) || !manifestRange.matches(got) {
 		return &IncompatibleError{
 			PluginID: m.ID, PluginName: m.Name, PluginVersion: m.Version,
 			PluginRange: manifestRange.String(), GotVersion: got.String(),
 			HostAPI: PluginAPI, HostRange: PluginAPIRange,
 		}
 	}
-	// Capabilities: the process must implement exactly what the manifest
-	// declares (sorted comparison — declaration order is not semantic).
-	if !sameSet(res.Capabilities, m.Capabilities) {
-		return &ProtocolError{PluginID: m.ID, Detail: fmt.Sprintf(
-			"manifest declares capabilities %v but process reports %v — they must match",
-			m.Capabilities, res.Capabilities), Stderr: p.StderrTail()}
+	p.mu.Lock()
+	p.negotiated = got
+	p.mu.Unlock()
+	// Capabilities: normalize both sides (aliases below 1.3.0). The
+	// process must implement everything the manifest declares; extras
+	// are tolerated (warning) — unknown future capabilities ride the
+	// wire-tolerant side of the strictness split.
+	declared := normalizedCapabilities(m.Capabilities, got.String())
+	reported := normalizedCapabilities(res.Capabilities, got.String())
+	for _, want := range declared {
+		if !containsStr(reported, want) {
+			return &ProtocolError{PluginID: m.ID, Detail: fmt.Sprintf(
+				"manifest declares capability %q but the process does not report it (reports %v)",
+				want, res.Capabilities), Stderr: p.StderrTail()}
+		}
+	}
+	for _, got0 := range reported {
+		if _, known := capabilityByGrammar(got0); !known && !containsStr(declared, got0) {
+			p.log.Warn("plugin: handshake reports unknown capability (tolerated; declare it in a future manifest)",
+				"plugin", m.ID, "capability", got0)
+		}
 	}
 	return p.notify(ctx, NotifInitialized, map[string]any{})
 }
 
-// sameSet compares two string slices ignoring order and duplicates.
-func sameSet(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	seen := map[string]int{}
-	for _, s := range a {
-		seen[s]++
-	}
-	for _, s := range b {
-		seen[s]--
-		if seen[s] < 0 {
-			return false
+// normalizedCapabilities canonicalizes one capability list against the
+// negotiated plugin API version: bare 1.0.0 aliases resolve to grammar
+// names, unknown names pass through unchanged (the caller decides
+// tolerance — manifest declarations were already validated at load).
+func normalizedCapabilities(caps []string, api string) []string {
+	out := make([]string, 0, len(caps))
+	for _, c := range caps {
+		if canonical, ok := CanonicalCapability(c, api); ok {
+			c = canonical
+		}
+		if !containsStr(out, c) {
+			out = append(out, c)
 		}
 	}
-	return true
+	return out
+}
+
+func containsStr(s []string, v string) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }
 
 // waitGone waits until the process exited or the grace period elapses.

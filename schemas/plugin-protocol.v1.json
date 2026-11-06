@@ -1,0 +1,305 @@
+{
+  "api": "1.1.0",
+  "apiRange": "\u003e=1.0.0 \u003c2.0.0",
+  "transport": "JSON-RPC 2.0 over the plugin process's stdin/stdout, one JSON message per line (newline-delimited, same framing family as MCP stdio). stderr is host-captured diagnostics, never protocol. Host→plugin carries requests and notifications; plugin→host carries responses and only the log and progress notifications (plugin→host REQUESTS do not exist in v1 — the scoped API client is the named slice-2 extension).",
+  "maxWireLine": "64 MiB",
+  "capabilities": [
+    {
+      "Role": "provider",
+      "Resource": "results",
+      "Qualifier": "format",
+      "Methods": [
+        "format.describe",
+        "format.detect",
+        "format.convert"
+      ],
+      "Since": "1.1.0",
+      "Description": "Supplies result import formats: describe (id, display name, detection hints, priority), detect (verdict + confidence, bounded), convert (path + host-created scratch dir → native allure-results layout written to disk; small JSON summary on the wire). Replaces importFormats.list (deprecated)."
+    },
+    {
+      "Role": "provider",
+      "Resource": "defects",
+      "Qualifier": "template",
+      "Methods": [
+        "issueTemplate.prefill"
+      ],
+      "Since": "1.0.0",
+      "Description": "Advisory issue prefill (title/body/labels) for a result. Bare alias since 1.0.0: issue-template."
+    },
+    {
+      "Role": "provider",
+      "Resource": "analytics",
+      "Qualifier": "collector",
+      "Methods": [
+        "analytics.describe",
+        "analytics.forwardEvent"
+      ],
+      "Since": "1.1.0",
+      "Description": "Analytics collector: describe proposes script tag + CSP origins (the host validates against the operator allowlist before widening CSP — a plugin can never widen CSP by itself); forwardEvent sends one server-side event. Bare alias since 1.1.0: analytics-provider."
+    },
+    {
+      "Role": "hook",
+      "Resource": "results",
+      "Qualifier": "transform",
+      "Methods": [
+        "transform.apply"
+      ],
+      "Since": "1.0.0",
+      "Description": "In-line ingest transform over the normalized batch (labels/metrics enrichment; may mutate, never add or drop). Carries a fail policy. Bare alias since 1.0.0: transform."
+    },
+    {
+      "Role": "hook",
+      "Resource": "requests",
+      "Qualifier": "gate",
+      "Methods": [
+        "requestEvent.handle"
+      ],
+      "Since": "1.0.0",
+      "Description": "In-flight mutation gate: allow, deny (with reason) or suggest mutations the caller applies through the recorded pipeline. Bare alias since 1.0.0: request-event."
+    },
+    {
+      "Role": "observer",
+      "Resource": "events",
+      "Qualifier": "",
+      "Methods": [
+        "event.deliver"
+      ],
+      "Since": "1.0.0",
+      "Description": "Event consumer: one routed event per request; the ack is load-bearing (the router audits terminal refusals). Bare alias since 1.0.0: events."
+    }
+  ],
+  "resources": [
+    {
+      "Name": "results",
+      "Description": "Test results: import formats that convert to native allure-results (provider), ingest-batch transforms (hook)."
+    },
+    {
+      "Name": "defects",
+      "Description": "Defects: advisory issue templates (provider); tracker adapters are a future slice-2 capability."
+    },
+    {
+      "Name": "analytics",
+      "Description": "Product analytics collectors (provider): script injection proposals and server-side event forwarding."
+    },
+    {
+      "Name": "requests",
+      "Description": "In-flight mutation gates (hook): allow/deny/suggest verdicts on triage operations."
+    },
+    {
+      "Name": "events",
+      "Description": "Server events (observer): fire-and-forget delivery with an ack (notification channels)."
+    }
+  ],
+  "bareAliases": {
+    "analytics-provider": "provider:analytics.collector",
+    "events": "observer:events",
+    "import-format": "provider:results.format",
+    "issue-template": "provider:defects.template",
+    "request-event": "hook:requests.gate",
+    "transform": "hook:results.transform"
+  },
+  "bareAliasRemovedIn": "1.3.0",
+  "timeouts": [
+    {
+      "name": "handshake",
+      "default": "10s",
+      "description": "initialize exchange, per attempt"
+    },
+    {
+      "name": "call (default)",
+      "default": "5s",
+      "description": "health.check, transform.apply, issueTemplate.prefill, requestEvent.handle, event.deliver, format.describe, analytics.*"
+    },
+    {
+      "name": "format.detect",
+      "default": "10s",
+      "description": "bounded detection: per-file read capped at 64 KiB, whole call capped in time"
+    },
+    {
+      "name": "format.convert",
+      "default": "15m0s",
+      "description": "large budget: a slow healthy convert must not trip the hang breaker. Every progress notification resets the deadline; cancel aborts."
+    }
+  ],
+  "methods": [
+    {
+      "name": "initialize",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"host\": {\"name\", \"version\"}, \"api\": \"1.1.0\", \"apiRange\": \"\u003e=1.0.0 \u003c2.0.0\", \"capabilities\": [\"provider:results.format\", …]}",
+      "result": "{\"plugin\": {\"id\", \"name\", \"version\"}, \"api\": \"1.1.0\", \"capabilities\": [\"provider:results.format\", …]}",
+      "description": "Handshake. Version law (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 law). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities normalize: bare 1.0.0 names alias canonical grammar forms (removed at 1.3.0). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict.",
+      "since": "1.0.0"
+    },
+    {
+      "name": "initialized",
+      "kind": "notification",
+      "direction": "host→plugin",
+      "params": "{}",
+      "description": "Handshake acceptance; normal hook traffic may begin.",
+      "since": "1.0.0"
+    },
+    {
+      "name": "config.deliver",
+      "kind": "notification",
+      "direction": "host→plugin",
+      "params": "{\"name\": \"\u003ccredential-name\u003e\", \"values\": {…}}",
+      "description": "Pushes the plugin's named credential right after initialized — never through the environment, never through the manifest.",
+      "since": "1.0.0"
+    },
+    {
+      "name": "health.check",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{}",
+      "result": "{\"status\": \"ok\"|\"degraded\", \"detail?\": \"…\"}",
+      "description": "Liveness/health probe; timeouts count toward the circuit breaker.",
+      "since": "1.0.0",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "transform.apply",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"results\": [/* full normalized batch */]}",
+      "result": "{\"results\": [/* FULL mutated batch, same length */]}",
+      "description": "In-line ingest transform. Plugins may add labels/properties, never rewrite identities, never add or drop results. Declared in the manifest transforms[] with a fail policy.",
+      "since": "1.0.0",
+      "capability": "hook:results.transform",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "importFormats.list",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{}",
+      "result": "{\"formats\": [{\"id\", \"name\"}]}",
+      "description": "DEPRECATED (removed at 1.3.0): id/name-only format registration. The host calls it only on plugins negotiated at 1.0.x (the one-cycle compat adapter); format.describe replaces it.",
+      "since": "1.0.0",
+      "status": "deprecated",
+      "capability": "provider:results.format",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "format.describe",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{}",
+      "result": "{\"formats\": [{\"id\", \"name\", \"priority?\", \"hints?\": [\"…\"]}]}",
+      "description": "Registration-time descriptor list. Priority orders plugin detection (higher first; ties by plugin id). One call per plugin at start.",
+      "since": "1.1.0",
+      "capability": "provider:results.format",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "format.detect",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"format\": \"junit\", \"path\": \"/local/path\", \"maxReadBytes\": 65536}",
+      "result": "{\"detected\": true, \"confidence\": 0.9, \"detail?\": \"…\"}",
+      "description": "Classify one local path (file or directory). BOUNDED: read at most maxReadBytes per probed file; answer within the detect budget. Highest confidence wins when several plugins claim a source; a confidence TIE is an error. A down plugin is never silently skipped (distinct unavailable error).",
+      "since": "1.1.0",
+      "capability": "provider:results.format",
+      "timeout": "format.detect"
+    },
+    {
+      "name": "format.convert",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"format\": \"junit\", \"path\": \"/local/path\", \"scratchDir\": \"/host/created/scratch\"}",
+      "result": "{\"results\": 12, \"files\": 14, \"warnings?\": [\"…\"], \"checksums?\": {\"file-name\": \"sha256-hex\"}}",
+      "description": "Claim-check convert: the wire result is a SMALL summary; the batch rides the filesystem as a native allure-results layout written into the host-created scratch dir. The host validates layout (flat, regular files), rejects symlinks, enforces size + file-count caps, schema-validates every *-result.json and verifies reported checksums, then ingests through the existing Emitter/batch pipeline. Send progress notifications (with the request id) to keep the deadline alive; honor cancel.",
+      "since": "1.1.0",
+      "capability": "provider:results.format",
+      "timeout": "format.convert"
+    },
+    {
+      "name": "issueTemplate.prefill",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"project\", \"testrun_ref?\", \"result?\"}",
+      "result": "{\"title\", \"body\", \"labels?\": [\"…\"]}",
+      "description": "Advisory issue-template prefill for a result (title/body/labels seeds).",
+      "since": "1.0.0",
+      "capability": "provider:defects.template",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "requestEvent.handle",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"type\", \"actor\", \"project\", \"subject\": {\"kind\", \"id\"}, \"op?\", \"payload?\", \"occurred_at\"}",
+      "result": "{\"action\": \"allow\"|\"deny\"|\"suggest\", \"mutations?\": [{\"op\", \"path?\", \"value?\"}], \"reason?\"}",
+      "description": "In-flight mutation gate. ADVICE ONLY in v1: suggested mutations are applied by the caller through the recorded pipeline.",
+      "since": "1.0.0",
+      "capability": "hook:requests.gate",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "event.deliver",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"event\": {\"id\", \"type\", \"project\", \"testrun\", \"actor\", \"occurred_at\", \"payload\"}, \"notification\": {\"subscription_id\", \"audience\", \"recipient\", \"digest\", \"batch_count\", \"reason?\"}}",
+      "result": "{\"accepted\": true, \"detail?\": \"…\"}",
+      "description": "One routed event pushed to a subscribed plugin. The ack is load-bearing: accepted=false with a detail is a terminal channel refusal the router audits as failed.",
+      "since": "1.0.0",
+      "capability": "observer:events",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "analytics.describe",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"scriptUrl\", \"siteId\"}",
+      "result": "{\"name\", \"scriptTag\", \"cspScript?\": [\"https://…\"], \"cspConnect?\": [\"https://…\"], \"configSchema?\": {…}}",
+      "description": "PROPOSES script tag + CSP origins for one resolved configuration. The host validates origins against the OPERATOR ALLOWLIST before extending CSP — a plugin can never widen the CSP by itself. The script tag must disable auto-pageview tracking (route names, never resolved paths).",
+      "since": "1.1.0",
+      "capability": "provider:analytics.collector",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "analytics.forwardEvent",
+      "kind": "request",
+      "direction": "host→plugin",
+      "params": "{\"scriptUrl\", \"siteId\", \"event\": {\"name\", \"url?\", \"props?\"}}",
+      "result": "{\"accepted\": true}",
+      "description": "One server-side analytics event (fire-and-forget: the host drops-and-counts transport errors, never retries).",
+      "since": "1.1.0",
+      "capability": "provider:analytics.collector",
+      "timeout": "call (default)"
+    },
+    {
+      "name": "progress",
+      "kind": "notification",
+      "direction": "plugin→host",
+      "params": "{\"id\": \u003crequest id\u003e, \"message?\": \"…\", \"percent?\": 0-100}",
+      "description": "Resets the format.convert deadline for the named request id (proof of liveness; a slow healthy convert must never trip the hang breaker). Unknown ids are ignored.",
+      "since": "1.1.0"
+    },
+    {
+      "name": "cancel",
+      "kind": "notification",
+      "direction": "host→plugin",
+      "params": "{\"id\": \u003crequest id\u003e}",
+      "description": "Aborts the in-flight request id: the host's caller gave up (context ended or the convert window elapsed without progress). Stop work; drop the pending response.",
+      "since": "1.1.0"
+    },
+    {
+      "name": "log",
+      "kind": "notification",
+      "direction": "plugin→host",
+      "params": "{\"level\": \"debug\"|\"info\"|\"warn\"|\"error\", \"message\": \"…\"}",
+      "description": "Structured plugin log line (host re-logs with the plugin id).",
+      "since": "1.0.0"
+    },
+    {
+      "name": "shutdown",
+      "kind": "notification",
+      "direction": "host→plugin",
+      "params": "{}",
+      "description": "Host unload: exit 0 promptly (grace period, then process-group kill).",
+      "since": "1.0.0"
+    }
+  ],
+  "scratch": "Scratch dirs are per-call, host-created, host-cleaned, mode 0700. The plugin writes a FLAT native allure-results layout: *-result.json (allure2 result schema: name and status required), attachment files (referenced by the results' attachments[].source), executor.json, environment.properties, categories.json. The host rejects: symlinks and any non-regular file, subdirectories, separator-carrying names, per-file/total/file-count overflows, *-result.json that is not valid JSON or lacks name or status, and checksum mismatches. The summary's files and results counts must match what the scratch dir actually holds, and every later read rechecks file regularity and size — output swapped after validation never reaches ingest."
+}

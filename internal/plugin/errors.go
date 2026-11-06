@@ -24,7 +24,58 @@ var (
 	ErrNotFound = errors.New("plugin not found")
 	// ErrHostDisabled: the plugin host itself is disabled by config.
 	ErrHostDisabled = errors.New("plugin host disabled by config")
+	// ErrFormatUnavailable: a format's provider plugin is down (disabled,
+	// crashed or still starting). NEVER a generic unknown-format, never
+	// fallthrough to another format, never a silent detection skip —
+	// callers surface it as a distinct 503 (review round 1).
+	ErrFormatUnavailable = errors.New("format plugin unavailable")
 )
+
+// FormatUnavailableError names the format whose plugin cannot serve it.
+// Type + state ride along so the API layer can answer 503 with the
+// exact reason instead of a misleading 422.
+type FormatUnavailableError struct {
+	FormatID string
+	PluginID string
+	State    State
+	LastErr  string
+}
+
+// Error implements error (the message is the contract: "format plugin X
+// unavailable" + why).
+func (e *FormatUnavailableError) Error() string {
+	var msg string
+	if e.FormatID != "" {
+		msg = fmt.Sprintf("format %s unavailable: format plugin %s is %s", e.FormatID, e.PluginID, e.State)
+	} else {
+		msg = fmt.Sprintf("format plugin %s unavailable: %s", e.PluginID, e.State)
+	}
+	if e.LastErr != "" {
+		msg += " (" + e.LastErr + ")"
+	}
+	return msg
+}
+
+// Unwrap exposes the sentinel for errors.Is.
+func (e *FormatUnavailableError) Unwrap() error { return ErrFormatUnavailable }
+
+// RequiredPluginError: a plugin the operator marked REQUIRED (bundled
+// first-party plugins — junit/OTR are required functionality) failed to
+// reach running at startup. The host fails loudly instead of serving a
+// degraded format set.
+type RequiredPluginError struct {
+	PluginID string
+	State    State
+	LastErr  string
+}
+
+func (e *RequiredPluginError) Error() string {
+	msg := fmt.Sprintf("required plugin %s is %s at startup", e.PluginID, e.State)
+	if e.LastErr != "" {
+		msg += ": " + e.LastErr
+	}
+	return msg
+}
 
 // IncompatibleError is a version-negotiation refusal. It always names the
 // plugin (id + its declared range) and the host (current API + supported

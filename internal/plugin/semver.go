@@ -272,6 +272,75 @@ func (r semRange) matches(v semver) bool {
 // String re-renders the original expression (used in refusal errors).
 func (r semRange) String() string { return r.raw }
 
+// intersects reports whether some version satisfies BOTH ranges (the
+// load-time gate: a plugin whose range merely OVERLAPS the host range
+// loads; the handshake then pins the exact common version — a "=1.0.0"
+// plugin runs against a 1.1.0 host speaking 1.0.0).
+// Candidate-driven: every comparator bound of both ranges (plus a
+// patch-step on each side of every bound) is tested against the MERGED
+// comparator set. For this grammar's closed comparator form this is
+// exact: a non-empty intersection must contain a bound-adjacent
+// version (only = creates isolated points, and those are bounds).
+func (r semRange) intersects(o semRange) bool {
+	if len(r.cons) == 0 || len(o.cons) == 0 {
+		return true // "*" matches everything
+	}
+	merged := append(append([]comparator(nil), r.cons...), o.cons...)
+	var cands []semver
+	addCand := func(v semver) {
+		cands = append(cands, v)
+		cands = append(cands, semver{major: v.major, minor: v.minor, patch: v.patch + 1, pre: v.pre})
+		if v.patch > 0 || v.pre != "" {
+			cands = append(cands, semver{major: v.major, minor: v.minor, patch: v.patch - 1})
+		} else {
+			cands = append(cands, semver{major: v.major, minor: v.minor - 1, patch: 0})
+			if v.minor > 0 {
+				cands = append(cands, semver{major: v.major, minor: v.minor - 1, patch: maxUint64Patch})
+			}
+		}
+	}
+	for _, c := range merged {
+		if c.op == "=" {
+			addCand(c.ver)
+		}
+	}
+	for _, c := range merged {
+		addCand(semver{major: c.ver.major, minor: c.ver.minor, patch: c.ver.patch})
+	}
+	for _, v := range cands {
+		ok := true
+		for _, c := range merged {
+			if !satisfies(v, c) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+const maxUint64Patch = ^uint64(0)
+
+// satisfies checks one comparator.
+func satisfies(v semver, c comparator) bool {
+	switch c.op {
+	case "=":
+		return v.compare(c.ver) == 0
+	case ">=":
+		return v.compare(c.ver) >= 0
+	case ">":
+		return v.compare(c.ver) > 0
+	case "<=":
+		return v.compare(c.ver) <= 0
+	case "<":
+		return v.compare(c.ver) < 0
+	}
+	return false
+}
+
 func cutUint(s, sep string) (uint64, string, bool) {
 	i := strings.Index(s, sep)
 	if i < 0 {

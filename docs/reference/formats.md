@@ -75,6 +75,20 @@ test run the run belongs to, so the upload must carry `X-Testrun-Ref` (or the
 test run must exist) — the executor.json fallback does not exist for this
 format.
 
+## Import-only formats (plugin platform)
+
+Everything above is what a plain UPLOAD may contain. The IMPORT lanes
+(remote import, `testo` CLI) additionally classify and convert through
+the plugin platform ([the plugin protocol](plugin-protocol.md)): JUnit
+XML and Open Test Reporting (OTR, schema 0.2.0 — both event-based and
+hierarchical XML) arrive as first-party format plugins
+(`testorama.junit`, `testorama.otr`) speaking the public protocol, and
+third-party formats plug into the same seam. Plugin converts write the
+native allure-results layout (including `environment.properties` from
+suite-level properties; Surefire rerun dialects land as passed + a
+`flaky` label — the allure2 schema has no flaky field) and the host
+validates that output adversarially before it ingests.
+
 ## Shared behavior
 
 - Filenames drive detection: `*-result.json` = Allure2 result, `*.xml` =

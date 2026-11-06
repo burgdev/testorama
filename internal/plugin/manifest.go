@@ -31,21 +31,11 @@ import (
 // ManifestFile is the manifest file name inside a plugin directory.
 const ManifestFile = "plugin.yaml"
 
-// Capability vocabulary (spec 07 hooks, slice-1 subset). `events` may be
-// declared already — event webhook delivery itself is slice 2.
-const (
-	CapTransform     = "transform"
-	CapImportFormat  = "import-format"
-	CapIssueTemplate = "issue-template"
-	CapRequestEvent  = "request-event"
-	CapEvents        = "events"
-)
-
-// knownCapabilities is the closed set a manifest may declare.
-var knownCapabilities = map[string]bool{
-	CapTransform: true, CapImportFormat: true, CapIssueTemplate: true,
-	CapRequestEvent: true, CapEvents: true,
-}
+// The capability vocabulary lives in resources.go: the registry (role:
+// resource[.qualifier]) plus the bare 1.0.0 aliases (transform,
+// import-format, …), accepted below BareAliasRemovedIn. The manifest
+// stays STRICT: unknown capabilities are rejected at load (the wire is
+// the tolerant side — see protocol.go).
 
 // SubscribableEvents is the closed set of event types a manifest may
 // subscribe to (add-notifications). The names come from the canonical
@@ -103,8 +93,19 @@ type Manifest struct {
 	// the events capability (add-notifications). Requires `events` in
 	// capabilities; every entry must be in SubscribableEvents.
 	Subscriptions []string `yaml:"subscriptions"`
+	// Formats declares the result-format ids this plugin serves
+	// (add-plugin-platform): the load-time half of the
+	// provider:results.format contract. The host needs the ids BEFORE a
+	// process ever speaks (a down plugin's formats stay discoverable for
+	// the distinct unavailable error); the registration-time
+	// format.describe must stay within this set. Min-protocol gate:
+	// required when the manifest's api range includes 1.1.0 and the
+	// capability is declared (a 1.0.0-only plugin registers through the
+	// deprecated importFormats.list instead — no key needed).
+	Formats []string `yaml:"formats"`
 	// Scopes declares the Testorama API scopes the plugin will need once
-	// tokens exist (slice 2); validated for shape only.
+	// tokens exist (slice 2); registry-checked (each scope's resource
+	// half must be a resource registry name).
 	Scopes []string `yaml:"scopes"`
 
 	// dir is the plugin root directory (set by the loader, not YAML).
@@ -136,6 +137,11 @@ func LoadManifest(dir string) (Manifest, error) {
 
 // Validate checks every manifest field (fail-loud at load, never at call
 // time). Errors name the field and the offending value.
+//
+// Capabilities normalize to canonical grammar forms in place: a
+// manifest may declare bare 1.0.0 names (aliases, removed at plugin API
+// 1.3.0) or canonical role:resource[.qualifier] names; after Validate,
+// m.Capabilities holds the canonical set (HasCapability accepts both).
 func (m Manifest) Validate() error {
 	if !idPattern.MatchString(m.ID) {
 		return fmt.Errorf("id %q must match %s (e.g. testorama.hello)", m.ID, idPattern.String())
@@ -156,14 +162,16 @@ func (m Manifest) Validate() error {
 		return err
 	}
 	seen := map[string]bool{}
-	for _, c := range m.Capabilities {
-		if !knownCapabilities[c] {
-			return fmt.Errorf("capabilities: %q is not a known capability (known: transform, import-format, issue-template, request-event, events)", c)
+	for i, c := range m.Capabilities {
+		canonical, err := ValidateCapabilityString(c, PluginAPI)
+		if err != nil {
+			return err
 		}
-		if seen[c] {
+		if seen[canonical] {
 			return fmt.Errorf("capabilities: %q declared twice", c)
 		}
-		seen[c] = true
+		seen[canonical] = true
+		m.Capabilities[i] = canonical
 	}
 	for i, t := range m.Transforms {
 		if t.Hook == "" {
@@ -176,8 +184,8 @@ func (m Manifest) Validate() error {
 			return fmt.Errorf("transforms[%d]: fail must be fail-open or fail-closed, got %q", i, t.Fail)
 		}
 	}
-	if len(m.Subscriptions) > 0 && !m.HasCapability(CapEvents) {
-		return fmt.Errorf("subscriptions: declared without the %q capability — event delivery requires it", CapEvents)
+	if len(m.Subscriptions) > 0 && !m.HasCapability(CapEventsObserve) {
+		return fmt.Errorf("subscriptions: declared without the %q capability — event delivery requires it", CapEventsObserve)
 	}
 	seenSubs := map[string]bool{}
 	for i, s := range m.Subscriptions {
@@ -191,8 +199,32 @@ func (m Manifest) Validate() error {
 		seenSubs[s] = true
 	}
 	for _, s := range m.Scopes {
-		if s == "" || strings.ContainsAny(s, " \t") {
-			return fmt.Errorf("scopes: %q must be non-empty and space-free (e.g. %q)", s, "defects:write")
+		if err := ValidateScopeString(s); err != nil {
+			return err
+		}
+	}
+	// provider:results.format carries a load-time format declaration
+	// when the manifest speaks 1.1.0+ (the min-protocol gate — see the
+	// Formats field). Every id must be registry-key-shaped (non-empty,
+	// lowercase, dash/dot-free after the first char… actually keep it
+	// simple: non-empty, no spaces, no path separators).
+	if m.HasCapability(CapResultsFormat) {
+		rng, rerr := parseSemRange(m.API)
+		if rerr == nil {
+			speaks11, _ := parseSemver("1.1.0")
+			if rng.matches(speaks11) && len(m.Formats) == 0 {
+				return fmt.Errorf("formats: required when capabilities declare %q and api includes 1.1.0 (list every result-format id the plugin serves)", CapResultsFormat)
+			}
+		}
+		seenFmt := map[string]bool{}
+		for i, fid := range m.Formats {
+			if fid == "" || strings.ContainsAny(fid, " /\\") {
+				return fmt.Errorf("formats[%d]: %q must be a non-empty format id without separators (e.g. \"junit\")", i, fid)
+			}
+			if seenFmt[fid] {
+				return fmt.Errorf("formats[%d]: %q declared twice", i, fid)
+			}
+			seenFmt[fid] = true
 		}
 	}
 	return nil
@@ -223,10 +255,17 @@ func (m Manifest) EntrypointPath() string {
 	return filepath.Join(m.dir, filepath.Clean(m.Entrypoint))
 }
 
-// HasCapability reports a declared capability.
+// HasCapability reports a declared capability. Both the canonical
+// grammar form and (below the alias removal minor) the bare 1.0.0 name
+// match: post-Validate manifests hold canonical forms, and callers
+// may pass either spelling.
 func (m Manifest) HasCapability(cap string) bool {
+	canonical, ok := CanonicalCapability(cap, PluginAPI)
+	if !ok {
+		return false
+	}
 	for _, c := range m.Capabilities {
-		if c == cap {
+		if c == canonical || c == cap {
 			return true
 		}
 	}
@@ -237,6 +276,17 @@ func (m Manifest) HasCapability(cap string) bool {
 func (m Manifest) SubscribesTo(eventType string) bool {
 	for _, s := range m.Subscriptions {
 		if s == eventType {
+			return true
+		}
+	}
+	return false
+}
+
+// DeclaresFormat reports whether the manifest declares format id (the
+// load-time half of provider:results.format).
+func (m Manifest) DeclaresFormat(formatID string) bool {
+	for _, f := range m.Formats {
+		if f == formatID {
 			return true
 		}
 	}

@@ -28,7 +28,10 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 )
 
-// Format IDs registered by core.
+// Format IDs registered by core. IDJUnit stays as the SHARED
+// vocabulary token (the --format value and report format name) even
+// though the implementation now lives in plugins/junit — the format id
+// namespace is the registry's, whichever side implements it.
 const (
 	IDAllureResults = "allure-results"
 	IDAllure2Report = "allure2-report"
@@ -192,26 +195,39 @@ type Format interface {
 }
 
 // Registry holds formats keyed by ID (registration order = sniff order).
+// Plugin formats (AttachPluginFormats) ride a SECOND phase: the core
+// formats classify first (first-match, unchanged semantics); the plugin
+// phase then runs its own rules (priority order, confidence wins,
+// confidence ties error, down plugins abort with the distinct
+// unavailable error — pluginadapt.go).
 type Registry struct {
 	byID  map[string]Format
 	order []string
+	// pluginClassify runs after the core formats did not match.
+	pluginClassify func(ctx context.Context, loc *Location, opts Options) (Format, error)
+}
+
+// setPluginClassify installs the plugin detection phase (the adapter's
+// seam; nil = no plugin formats attached).
+func (r *Registry) setPluginClassify(fn func(ctx context.Context, loc *Location, opts Options) (Format, error)) {
+	r.pluginClassify = fn
 }
 
 // NewRegistry returns a registry with the core formats registered
 // (sniff order: the report formats first — a report root also lists
 // widget and data files that could look like loose entries; report
-// checks are more specific than the results walk; junit last — *.xml is
-// the broadest pattern, and an allure tree can legally contain xml
-// attachments that are not JUnit).
+// checks are more specific than the results walk). JUnit XML is NO
+// LONGER core (openspec add-plugin-platform): the format moved to the
+// first-party plugins/junit protocol plugin and registers through
+// AttachPluginFormats when the plugin host is enabled.
 func NewRegistry() *Registry {
 	return &Registry{
 		byID: map[string]Format{
 			IDAllure2Report: &Allure2ReportFormat{},
 			IDAllure3Report: &Allure3ReportFormat{},
 			IDAllureResults: &AllureResultsFormat{},
-			IDJUnit:         &JUnitFormat{},
 		},
-		order: []string{IDAllure2Report, IDAllure3Report, IDAllureResults, IDJUnit},
+		order: []string{IDAllure2Report, IDAllure3Report, IDAllureResults},
 	}
 }
 
@@ -236,6 +252,21 @@ func (r *Registry) Get(id string) (Format, bool) {
 	return f, ok
 }
 
+// registerPlugin adds a plugin format to the LOOKUP namespace WITHOUT
+// joining the core sniff order — plugin formats classify as a phase
+// (priority/confidence rules), never one-by-one in registration order.
+func (r *Registry) registerPlugin(f Format) error {
+	id := f.ID()
+	if id == "" {
+		return fmt.Errorf("importfmt: format ID must not be empty")
+	}
+	if _, dup := r.byID[id]; dup {
+		return fmt.Errorf("importfmt: format %q already registered", id)
+	}
+	r.byID[id] = f
+	return nil
+}
+
 // IDs lists registered format IDs in sniff order.
 func (r *Registry) IDs() []string {
 	out := make([]string, len(r.order))
@@ -243,8 +274,11 @@ func (r *Registry) IDs() []string {
 	return out
 }
 
-// Classify sniffs the location against every format in order and returns
-// the first match. No match is a *ClassifyError naming every probe.
+// Classify sniffs the location against every CORE format in order
+// (first match wins), then — when plugin formats are attached — runs
+// the plugin phase (all plugins asked, highest confidence wins, ties
+// error, down plugins abort with the distinct unavailable error).
+// No match is a *ClassifyError naming every probe.
 func (r *Registry) Classify(ctx context.Context, loc *Location) (Format, error) {
 	var tried []string
 	for _, id := range r.order {
@@ -258,6 +292,12 @@ func (r *Registry) Classify(ctx context.Context, loc *Location) (Format, error) 
 			return f, nil
 		}
 		tried = append(tried, id+": no")
+	}
+	if r.pluginClassify != nil {
+		// Plugin-phase refusals (down plugin, tie, detection failure)
+		// surface VERBATIM — never wrapped in ClassifyError, never
+		// swallowed (the 503 law).
+		return r.pluginClassify(ctx, loc, loc.opts)
 	}
 	return nil, &ClassifyError{
 		URL: loc.URL.String(), Probes: loc.Probes,

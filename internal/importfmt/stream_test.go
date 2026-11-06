@@ -105,7 +105,9 @@ func TestStreamBatchesMatchWholeImport(t *testing.T) {
 		{"allure-results", "results"},
 		{"allure2-report", "report"},
 		{"allure3-report", "allure3-report"},
-		{"junit", "junit"},
+		// junit moved out of core (add-plugin-platform): its streaming
+		// equivalence is covered by plugins/junit + pluginadapt_test's
+		// real-plugin round-trips.
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -391,10 +393,18 @@ func TestStreamResumeRepublishedSourceNewAttachments(t *testing.T) {
 	}
 }
 
-// TestStreamJunitFullResumeNewReport is the junit twin: a fully
-// journaled JUnit source re-published with one new report file must
-// resume (the walk's no-reports refusal counts journal skips too).
+// TestStreamJunitFullResumeNewReport is the junit twin of the resume
+// law, now driving the REAL junit plugin (openspec add-plugin-platform:
+// the format moved out of core): a fully journaled JUnit source
+// re-published with one new report file must resume — the plugin's
+// DETERMINISTIC uuids (sha256 of the source-relative path) make the
+// scratch file names stable across runs, so the journal skips the
+// landed ones.
 func TestStreamJunitFullResumeNewReport(t *testing.T) {
+	reg := NewRegistry()
+	if err := AttachPluginFormats(context.Background(), reg, startJunitOnlyHost(t), PluginFormatOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	xml := `<?xml version="1.0"?><testsuites><testsuite name="s" tests="1"><testcase name="t" classname="c"/></testsuite></testsuites>`
 	if err := os.WriteFile(filepath.Join(dir, "TEST-a.xml"), []byte(xml), 0o644); err != nil {
@@ -409,7 +419,7 @@ func TestStreamJunitFullResumeNewReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec1 := &batchRecorder{}
-	if _, err := NewRegistry().StreamURL(context.Background(), url, "junit",
+	if _, err := reg.StreamURL(context.Background(), url, "junit",
 		Options{}, StreamConfig{BatchFiles: 2}, j1, rec1.sink); err != nil {
 		t.Fatalf("first run: %v", err)
 	}
@@ -425,7 +435,7 @@ func TestStreamJunitFullResumeNewReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec2 := &batchRecorder{}
-	out, err := NewRegistry().StreamURL(context.Background(), url, "junit",
+	out, err := reg.StreamURL(context.Background(), url, "junit",
 		Options{}, StreamConfig{BatchFiles: 2}, j2, rec2.sink)
 	if err != nil {
 		t.Fatalf("re-published resume run: %v", err)

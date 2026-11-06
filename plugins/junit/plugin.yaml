@@ -1,0 +1,13 @@
+id: testorama.junit
+name: Testorama JUnit XML format
+description: >
+  First-party provider:results.format plugin (openspec:
+  add-plugin-platform). Converts JUnit XML reports (Ant/JUnit4/5,
+  Surefire/Failsafe, pytest, Jest, Cypress dialects) into the native
+  allure-results layout in the host-created scratch dir. Speaks the
+  public stdio JSON-RPC wire contract (docs/reference/plugin-protocol.md).
+version: 1.0.0
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./junit
+capabilities: [provider:results.format]
+formats: [junit]

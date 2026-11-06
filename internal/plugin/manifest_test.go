@@ -15,6 +15,7 @@ version: 1.2.3
 api: ">=1.0.0 <2.0.0"
 entrypoint: ./good
 capabilities: [transform, import-format]
+formats: [good.fmt]
 transforms:
   - hook: transform_results
     fail: fail-closed

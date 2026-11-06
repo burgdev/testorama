@@ -1,0 +1,14 @@
+id: testorama.otr
+name: Testorama Open Test Reporting format
+description: >
+  First-party provider:results.format plugin (openspec:
+  add-plugin-platform). Converts Open Test Reporting XML (schema 0.2.0,
+  both flavors — event-based and hierarchical; namespace-based
+  recognition, any producer) into the native allure-results layout.
+  Oracle: Allure 3's open-test-reporting reader (PR #1117). Speaks the
+  public stdio JSON-RPC wire contract (docs/reference/plugin-protocol.md).
+version: 1.0.0
+api: ">=1.0.0 <2.0.0"
+entrypoint: ./otr
+capabilities: [provider:results.format]
+formats: [otr]

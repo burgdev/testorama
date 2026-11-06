@@ -1,0 +1,164 @@
+package plugin
+
+// protodoc.go — the single source of truth for the GENERATED protocol
+// docs (openspec: add-plugin-platform, user ruling: "plugin interfaces
+// must be documented properly — auto-generated wherever possible").
+//
+// ProtocolDocument() describes the wire contract from the same Go
+// source that implements it; internal/plugin/gendocs renders it into
+//   - schemas/plugin-protocol.v1.json   (machine-readable method table)
+//   - docs/reference/plugin-protocol.md (the human reference)
+// and a drift test fails the lane gate when either artifact goes stale
+// (docs_drift_test.go). Hand-edits to those files are forbidden — edit
+// this file and run go generate.
+
+import "time"
+
+// DocMethod is one wire method (request) or notification.
+type DocMethod struct {
+	Name        string `json:"name"`
+	Kind        string `json:"kind"` // request | notification
+	Direction   string `json:"direction"`
+	Params      string `json:"params,omitempty"` // shape summary (wire JSON)
+	Result      string `json:"result,omitempty"` // shape summary (wire JSON)
+	Description string `json:"description"`
+	Since       string `json:"since,omitempty"`      // plugin API the method appeared in
+	Status      string `json:"status,omitempty"`     // "" | deprecated
+	Capability  string `json:"capability,omitempty"` // grammar capability gating it
+	Timeout     string `json:"timeout,omitempty"`    // budget rule
+}
+
+// DocTimeout documents a named budget.
+type DocTimeout struct {
+	Name        string `json:"name"`
+	Default     string `json:"default"`
+	Description string `json:"description"`
+}
+
+// DocDocument is the whole rendered contract.
+type DocDocument struct {
+	API                string            `json:"api"`
+	APIRange           string            `json:"apiRange"`
+	Transport          string            `json:"transport"`
+	MaxWireLine        string            `json:"maxWireLine"`
+	Capabilities       []CapabilitySpec  `json:"capabilities"`
+	Resources          []Resource        `json:"resources"`
+	BareAliases        map[string]string `json:"bareAliases"`
+	BareAliasRemovedIn string            `json:"bareAliasRemovedIn"`
+	Timeouts           []DocTimeout      `json:"timeouts"`
+	Methods            []DocMethod       `json:"methods"`
+	Scratch            string            `json:"scratch"`
+}
+
+// ProtocolDocument builds the contract description (the generator and
+// the drift test both call THIS — one source, two consumers).
+func ProtocolDocument() DocDocument {
+	return DocDocument{
+		API:          PluginAPI,
+		APIRange:     PluginAPIRange,
+		Transport:    "JSON-RPC 2.0 over the plugin process's stdin/stdout, one JSON message per line (newline-delimited, same framing family as MCP stdio). stderr is host-captured diagnostics, never protocol. Host→plugin carries requests and notifications; plugin→host carries responses and only the log and progress notifications (plugin→host REQUESTS do not exist in v1 — the scoped API client is the named slice-2 extension).",
+		MaxWireLine:  "64 MiB",
+		Capabilities: Capabilities(),
+		Resources:    Resources(),
+		BareAliases: map[string]string{
+			CapTransform:     CapResultsTransform,
+			CapImportFormat:  CapResultsFormat,
+			CapIssueTemplate: CapDefectsTemplate,
+			CapRequestEvent:  CapRequestsGate,
+			CapEvents:        CapEventsObserve,
+			CapAnalyticsBare: CapAnalyticsCollector,
+		},
+		BareAliasRemovedIn: BareAliasRemovedIn,
+		Timeouts: []DocTimeout{
+			{Name: "handshake", Default: DefaultHandshakeTO.String(), Description: "initialize exchange, per attempt"},
+			{Name: "call (default)", Default: DefaultCallTimeout.String(), Description: "health.check, transform.apply, issueTemplate.prefill, requestEvent.handle, event.deliver, format.describe, analytics.*"},
+			{Name: "format.detect", Default: DefaultDetectTimeout.String(), Description: "bounded detection: per-file read capped at " + itoa64(DefaultDetectReadBytes>>10) + " KiB, whole call capped in time"},
+			{Name: "format.convert", Default: DefaultConvertTimeout.String(), Description: "large budget: a slow healthy convert must not trip the hang breaker. Every progress notification resets the deadline; cancel aborts."},
+		},
+		Methods: []DocMethod{
+			{Name: MethodInitialize, Kind: "request", Direction: "host→plugin", Since: "1.0.0",
+				Params:      `{"host": {"name", "version"}, "api": "1.1.0", "apiRange": ">=1.0.0 <2.0.0", "capabilities": ["provider:results.format", …]}`,
+				Result:      `{"plugin": {"id", "name", "version"}, "api": "1.1.0", "capabilities": ["provider:results.format", …]}`,
+				Description: "Handshake. Version law (1.1.0): the plugin returns the version it WILL speak, within BOTH ranges (host range ∩ manifest range); the host picks the highest common version and speaks exactly it. 1.0.0 plugins answer 1.0.0 (exact echo of the 1.0.0 law). apiRange is new in 1.1.0; 1.0.0 hosts never send it and 1.0.0 plugins ignore it. Capabilities normalize: bare 1.0.0 names alias canonical grammar forms (removed at " + BareAliasRemovedIn + "). The process must implement at least what the manifest declares; extra handshake capabilities are tolerated with a warning (wire-tolerant) while the manifest itself stays strict."},
+			{Name: NotifInitialized, Kind: "notification", Direction: "host→plugin", Since: "1.0.0", Params: "{}",
+				Description: "Handshake acceptance; normal hook traffic may begin."},
+			{Name: NotifConfigDeliver, Kind: "notification", Direction: "host→plugin", Since: "1.0.0",
+				Params:      `{"name": "<credential-name>", "values": {…}}`,
+				Description: "Pushes the plugin's named credential right after initialized — never through the environment, never through the manifest."},
+			{Name: MethodHealthCheck, Kind: "request", Direction: "host→plugin", Since: "1.0.0", Params: "{}", Result: `{"status": "ok"|"degraded", "detail?": "…"}`,
+				Description: "Liveness/health probe; timeouts count toward the circuit breaker.", Timeout: "call (default)"},
+			{Name: MethodTransformApply, Kind: "request", Direction: "host→plugin", Since: "1.0.0", Capability: CapResultsTransform, Timeout: "call (default)",
+				Params:      `{"results": [/* full normalized batch */]}`,
+				Result:      `{"results": [/* FULL mutated batch, same length */]}`,
+				Description: "In-line ingest transform. Plugins may add labels/properties, never rewrite identities, never add or drop results. Declared in the manifest transforms[] with a fail policy."},
+			{Name: MethodImportFormatsList, Kind: "request", Direction: "host→plugin", Since: "1.0.0", Status: "deprecated", Capability: CapResultsFormat, Timeout: "call (default)",
+				Params: `{}`, Result: `{"formats": [{"id", "name"}]}`,
+				Description: "DEPRECATED (removed at " + BareAliasRemovedIn + "): id/name-only format registration. The host calls it only on plugins negotiated at 1.0.x (the one-cycle compat adapter); format.describe replaces it."},
+			{Name: MethodFormatDescribe, Kind: "request", Direction: "host→plugin", Since: "1.1.0", Capability: CapResultsFormat, Timeout: "call (default)",
+				Params: `{}`, Result: `{"formats": [{"id", "name", "priority?", "hints?": ["…"]}]}`,
+				Description: "Registration-time descriptor list. Priority orders plugin detection (higher first; ties by plugin id). One call per plugin at start."},
+			{Name: MethodFormatDetect, Kind: "request", Direction: "host→plugin", Since: "1.1.0", Capability: CapResultsFormat, Timeout: "format.detect",
+				Params: `{"format": "junit", "path": "/local/path", "maxReadBytes": 65536}`, Result: `{"detected": true, "confidence": 0.9, "detail?": "…"}`,
+				Description: "Classify one local path (file or directory). BOUNDED: read at most maxReadBytes per probed file; answer within the detect budget. Highest confidence wins when several plugins claim a source; a confidence TIE is an error. A down plugin is never silently skipped (distinct unavailable error)."},
+			{Name: MethodFormatConvert, Kind: "request", Direction: "host→plugin", Since: "1.1.0", Capability: CapResultsFormat, Timeout: "format.convert",
+				Params:      `{"format": "junit", "path": "/local/path", "scratchDir": "/host/created/scratch"}`,
+				Result:      `{"results": 12, "files": 14, "warnings?": ["…"], "checksums?": {"file-name": "sha256-hex"}}`,
+				Description: "Claim-check convert: the wire result is a SMALL summary; the batch rides the filesystem as a native allure-results layout written into the host-created scratch dir. The host validates layout (flat, regular files), rejects symlinks, enforces size + file-count caps, schema-validates every *-result.json and verifies reported checksums, then ingests through the existing Emitter/batch pipeline. Send progress notifications (with the request id) to keep the deadline alive; honor cancel."},
+			{Name: MethodIssuePrefill, Kind: "request", Direction: "host→plugin", Since: "1.0.0", Capability: CapDefectsTemplate, Timeout: "call (default)",
+				Params: `{"project", "testrun_ref?", "result?"}`, Result: `{"title", "body", "labels?": ["…"]}`,
+				Description: "Advisory issue-template prefill for a result (title/body/labels seeds)."},
+			{Name: MethodRequestEvent, Kind: "request", Direction: "host→plugin", Since: "1.0.0", Capability: CapRequestsGate, Timeout: "call (default)",
+				Params:      `{"type", "actor", "project", "subject": {"kind", "id"}, "op?", "payload?", "occurred_at"}`,
+				Result:      `{"action": "allow"|"deny"|"suggest", "mutations?": [{"op", "path?", "value?"}], "reason?"}`,
+				Description: "In-flight mutation gate. ADVICE ONLY in v1: suggested mutations are applied by the caller through the recorded pipeline."},
+			{Name: MethodEventDeliver, Kind: "request", Direction: "host→plugin", Since: "1.0.0", Capability: CapEventsObserve, Timeout: "call (default)",
+				Params:      `{"event": {"id", "type", "project", "testrun", "actor", "occurred_at", "payload"}, "notification": {"subscription_id", "audience", "recipient", "digest", "batch_count", "reason?"}}`,
+				Result:      `{"accepted": true, "detail?": "…"}`,
+				Description: "One routed event pushed to a subscribed plugin. The ack is load-bearing: accepted=false with a detail is a terminal channel refusal the router audits as failed."},
+			{Name: MethodAnalyticsDescribe, Kind: "request", Direction: "host→plugin", Since: "1.1.0", Capability: CapAnalyticsCollector, Timeout: "call (default)",
+				Params:      `{"scriptUrl", "siteId"}`,
+				Result:      `{"name", "scriptTag", "cspScript?": ["https://…"], "cspConnect?": ["https://…"], "configSchema?": {…}}`,
+				Description: "PROPOSES script tag + CSP origins for one resolved configuration. The host validates origins against the OPERATOR ALLOWLIST before extending CSP — a plugin can never widen the CSP by itself. The script tag must disable auto-pageview tracking (route names, never resolved paths)."},
+			{Name: MethodAnalyticsForwardEvent, Kind: "request", Direction: "host→plugin", Since: "1.1.0", Capability: CapAnalyticsCollector, Timeout: "call (default)",
+				Params: `{"scriptUrl", "siteId", "event": {"name", "url?", "props?"}}`, Result: `{"accepted": true}`,
+				Description: "One server-side analytics event (fire-and-forget: the host drops-and-counts transport errors, never retries)."},
+			{Name: NotifProgress, Kind: "notification", Direction: "plugin→host", Since: "1.1.0",
+				Params:      `{"id": <request id>, "message?": "…", "percent?": 0-100}`,
+				Description: "Resets the format.convert deadline for the named request id (proof of liveness; a slow healthy convert must never trip the hang breaker). Unknown ids are ignored."},
+			{Name: NotifCancel, Kind: "notification", Direction: "host→plugin", Since: "1.1.0",
+				Params:      `{"id": <request id>}`,
+				Description: "Aborts the in-flight request id: the host's caller gave up (context ended or the convert window elapsed without progress). Stop work; drop the pending response."},
+			{Name: NotifLog, Kind: "notification", Direction: "plugin→host", Since: "1.0.0",
+				Params:      `{"level": "debug"|"info"|"warn"|"error", "message": "…"}`,
+				Description: "Structured plugin log line (host re-logs with the plugin id)."},
+			{Name: NotifShutdown, Kind: "notification", Direction: "host→plugin", Since: "1.0.0", Params: "{}",
+				Description: "Host unload: exit 0 promptly (grace period, then process-group kill)."},
+		},
+		Scratch: "Scratch dirs are per-call, host-created, host-cleaned, mode 0700. The plugin writes a FLAT native allure-results layout: *-result.json (allure2 result schema: name and status required), attachment files (referenced by the results' attachments[].source), executor.json, environment.properties, categories.json. The host rejects: symlinks and any non-regular file, subdirectories, separator-carrying names, per-file/total/file-count overflows, *-result.json that is not valid JSON or lacks name or status, and checksum mismatches. The summary's files and results counts must match what the scratch dir actually holds, and every later read rechecks file regularity and size — output swapped after validation never reaches ingest.",
+	}
+}
+
+func itoa64(n int64) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var b [24]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + byte(n%10))
+		n /= 10
+	}
+	if neg {
+		i--
+		b[i] = '-'
+	}
+	return string(b[i:])
+}
+
+// renderTimeoutLabels is used by tests to keep the budget table honest.
+var _ = time.Second

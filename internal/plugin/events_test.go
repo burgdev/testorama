@@ -25,6 +25,7 @@ func eventManifest(id string, subs ...string) string {
 	fmt.Fprintf(&b, "\nid: %s\nname: Testplugin\nversion: 1.0.0\n"+
 		"api: \">=1.0.0 <2.0.0\"\nentrypoint: ./testplugin\n"+
 		"capabilities: [transform, import-format, issue-template, request-event, events]\n"+
+		"formats: [testplugin.fmt]\n"+
 		"transforms:\n  - hook: transform_results\n    fail: fail-open\n"+
 		"subscriptions:\n", id)
 	for _, s := range subs {
