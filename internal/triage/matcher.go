@@ -202,6 +202,8 @@ func (m overrideMatcher) matches(message, trace string) bool {
 // overriddenDefectsTx loads a project's active override-matched defects
 // with their override regexes compiled once at load.
 func (s *Service) overriddenDefectsTx(ctx context.Context, tx *sql.Tx, project string) ([]overrideCandidate, error) {
+	// compile-time constant column/state lists; values parameterized (?)
+	// nosemgrep: go-sql-string-concat
 	rows, err := tx.QueryContext(ctx,
 		`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND match_source = 'override' AND state IN `+activeDefectStates+`
@@ -228,6 +230,8 @@ func (s *Service) overriddenDefectsTx(ctx context.Context, tx *sql.Tx, project s
 // full tier, handled before — and an overridden defect never appears
 // here: its abandoned shape must stay unclaimed).
 func (s *Service) activeDefectByMessageKeyTx(ctx context.Context, tx *sql.Tx, project, messageKey, fp string) (*Defect, error) {
+	// compile-time constant column/state lists; values parameterized (?)
+	// nosemgrep: go-sql-string-concat
 	row := tx.QueryRowContext(ctx,
 		`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND message_key = ? AND fingerprint <> ? AND match_source = 'computed'

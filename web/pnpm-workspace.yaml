@@ -1,0 +1,24 @@
+# pnpm settings for the web workspace (openspec: add-security-gates SG-1).
+# pnpm 10+ reads its project settings from pnpm-workspace.yaml - the
+# presence of this file does NOT add workspace members (no `packages:`
+# field); it only carries configuration.
+#
+# onlyBuiltDependencies (the curated lifecycle-script allowlist, esbuild
+# being the one legitimate entry) stays in package.json under `pnpm` until
+# that file's next owner consolidates settings here - one home per
+# setting, never duplicated in both.
+
+# Supply-chain install hardening (USER RULING, openspec
+# add-security-gates: "48h is good"): a package must have been published
+# at least this many minutes before pnpm will resolve to it. Most
+# malicious versions are yanked within hours; 2880 min = 48h. Applies to
+# fresh resolutions only - `pnpm install --frozen-lockfile` (CI, lanes)
+# is unaffected.
+minimumReleaseAge: 2880
+
+# Exclusions need a named package and a written reason
+# (docs/how-to/dependencies.md > cooldown exclusions). Keep EMPTY unless
+# an urgent security fix is newer than 48h; each entry is reviewed when
+# it lands and expires with the next dependency review.
+# minimumReleaseAgeExclude:
+#   - <package-name>

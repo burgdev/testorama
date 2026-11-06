@@ -164,6 +164,10 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// is already revoked server-side, but a lingering cookie would keep
 	// sending a dead credential (and the /mcp cookie lane would keep
 	// re-resolving it to 401s) until its MaxAge lapsed.
+	// DELETION cookie (MaxAge: -1, empty value): the Secure-parity
+	// follow-up for clears is tracked in add-security-gates; HttpOnly
+	// is set, the value carries nothing (semgrep triage).
+	// nosemgrep: go-http-cookie-flags
 	http.SetCookie(w, &http.Cookie{
 		Name: auth.SessionCookieName, Value: "", Path: "/",
 		MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode,

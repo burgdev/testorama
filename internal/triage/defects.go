@@ -343,6 +343,8 @@ func (s *Service) listDefectMutes(ctx context.Context, project, defectID string)
 
 // defectTx loads one defect inside a transaction.
 func (s *Service) defectTx(ctx context.Context, tx *sql.Tx, project, id string) (*Defect, error) {
+	// compile-time constant column list; values parameterized (?)
+	// nosemgrep: go-sql-string-concat
 	row := tx.QueryRowContext(ctx,
 		`SELECT `+defectCols+` FROM defects WHERE project_id = ? AND id = ?`, project, id)
 	d, err := scanDefect(row)
@@ -362,6 +364,8 @@ func (s *Service) defectTx(ctx context.Context, tx *sql.Tx, project, id string) 
 // abandoned, not claimed — failures of that shape fall through to
 // suggestions (the no-resurrection rule).
 func (s *Service) activeDefectByFingerprintTx(ctx context.Context, tx *sql.Tx, project, fingerprint string) (*Defect, error) {
+	// compile-time constant column/state lists; values parameterized (?)
+	// nosemgrep: go-sql-string-concat
 	row := tx.QueryRowContext(ctx,
 		`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND fingerprint = ? AND state IN `+activeDefectStates+`

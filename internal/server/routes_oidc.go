@@ -207,6 +207,10 @@ func (s *Server) oidcFinish(w http.ResponseWriter, r *http.Request, outcome stri
 		}
 	}
 	// The state cookie is single-use and the flow is over either way.
+	// DELETION cookie (MaxAge: -1, empty value): the Secure-parity
+	// follow-up for clears is tracked in add-security-gates; HttpOnly
+	// is set, the value carries nothing (semgrep triage).
+	// nosemgrep: go-http-cookie-flags
 	http.SetCookie(w, &http.Cookie{
 		Name: auth.OIDCStateCookie, Value: "", Path: "/api/v1/auth/oidc",
 		MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode,

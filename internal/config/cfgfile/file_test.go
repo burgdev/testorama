@@ -361,3 +361,53 @@ func TestConfigFileRejectsDottedEmptyBootValue(t *testing.T) {
 // TestExportTOMLRoundTrip: export → file → FromEnv reproduces the
 // effective config (secrets elided as commented placeholders), and the
 // result feeds a clean Manager boot.
+
+// TestHostShapeGuard (fix-round finding 3): url.Parse accepts hosts
+// like "a.com;script-src" verbatim; a host carrying `;`, `,`, `'` or
+// whitespace splices a NEW DIRECTIVE into the CSP when joined into
+// script-src/connect-src. Both config surfaces (analytics script_url,
+// errors DSN) refuse such hosts in file AND env spellings.
+func TestHostShapeGuard(t *testing.T) {
+	badHosts := []string{
+		"a.com;script-src",  // the PROVEN directive splice
+		"a.com,connect-src", // comma variant
+		"a.com'",            // quote breaks out of the CSP token
+		"a .com",            // whitespace
+		"a.com\nscript-src", // newline
+	}
+	// Raw-host defense-in-depth shapes url.Parse never emits from a
+	// well-formed absolute URL (parse splits them into path/query) but
+	// a direct caller could pass.
+	rawOnlyBad := []string{"a.com/oops", "a.com?x=1"}
+	for _, host := range append(append([]string{}, badHosts...), rawOnlyBad...) {
+		if ValidHostShape(host) {
+			t.Errorf("ValidHostShape(%q) = true, want false", host)
+		}
+	}
+	for _, host := range badHosts {
+		script := "https://" + host + "/script.js"
+		if err := ValidateAnalyticsScriptURL(script); err == nil {
+			t.Errorf("ValidateAnalyticsScriptURL(%q) accepted a URL-unsafe host", script)
+		}
+		dsn := "https://key@" + host + "/1"
+		if err := ValidateErrorDSN(dsn); err == nil {
+			t.Errorf("ValidateErrorDSN(%q) accepted a URL-unsafe host", dsn)
+		}
+	}
+	goodHosts := []string{
+		"umami.example.com", "a.com:3000", "127.0.0.1", "[::1]:9000",
+		"umami-2.example.co.uk:8443",
+	}
+	for _, host := range goodHosts {
+		if !ValidHostShape(host) {
+			t.Errorf("ValidHostShape(%q) = false, want true", host)
+		}
+	}
+	// The proven injection does not round-trip through file loading.
+	path := writeConfigFile(t, "testorama.toml",
+		"[analytics]\nprovider = \"umami\"\nscript_url = \"https://a.com;script-src/x.js\"\nsite_id = \"w\"\n")
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "script_url") {
+		t.Fatalf("file-sourced injection host not refused: %v", err)
+	}
+}

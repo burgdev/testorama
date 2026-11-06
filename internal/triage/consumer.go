@@ -319,6 +319,9 @@ type scopedDefect struct {
 // scopedDefectsTx loads new/known defects that carry at least one scope
 // (inside the matcher transaction — same connection, same snapshot).
 func (s *Service) scopedDefectsTx(ctx context.Context, tx *sql.Tx, project string) ([]scopedDefect, error) {
+	// defectCols is a compile-time constant column list; every VALUE
+	// stays parameterized (?) — no injection surface (semgrep triage).
+	// nosemgrep: go-sql-string-concat
 	rows, err := tx.QueryContext(ctx,
 		`SELECT `+defectCols+` FROM defects
 		 WHERE project_id = ? AND state IN ('new','known') AND fingerprint = ''
