@@ -45,8 +45,8 @@ func TestPrefillTestRunParamProjectBound(t *testing.T) {
 		VALUES ('case-a', 'proj-a', 'sk-a', 'history-id', 'OwnCase', 'pkg.OwnCase', ?)`, now)
 	must(`INSERT INTO testruns (id, project_id, external_ref, title, lifecycle, created_at)
 		VALUES ('run-a1', 'proj-a', 'OWN-REF-1', 'OWN-TITLE-1', 'finished', ?)`, now)
-	must(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, is_latest, created_at)
-		VALUES ('res-a', 'run-a1', 'proj-a', 'case-a', 'x.json', 1, 'failed', 1, ?)`, now)
+	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, is_latest, created_at)
+		VALUES (abs(random()), 'res-a', 'run-a1', 'proj-a', 'case-a', 'x.json', 1, 'failed', 1, ?)`, now)
 	must(`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES ('run-a1', 'secret', 'OWN-PROP', 'api')`)
 	// The foreign run in proj-b carrying the secrets the caller must never see.
 	must(`INSERT INTO testruns (id, project_id, external_ref, title, lifecycle, created_at)

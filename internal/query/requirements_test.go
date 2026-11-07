@@ -242,8 +242,8 @@ func TestRequirementMatrix(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := s.db.Write.ExecContext(ctx,
-			`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, is_latest, created_at)
-			 VALUES (?, ?, 'proj', ?, ?, 1, ?, 1, ?)`,
+			`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, is_latest, created_at)
+			 VALUES (abs(random()), ?, ?, 'proj', ?, ?, 1, ?, 1, ?)`,
 			"r-"+run.id, run.id, caseID, "f.json", run.status, run.created); err != nil {
 			t.Fatal(err)
 		}
@@ -298,8 +298,8 @@ func TestRequirementMatrixBoundedCells(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := s.db.Write.ExecContext(ctx,
-			`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, is_latest, created_at)
-			 VALUES (?, ?, 'proj', ?, ?, 1, 'passed', 1, ?)`,
+			`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, is_latest, created_at)
+			 VALUES (abs(random()), ?, ?, 'proj', ?, ?, 1, 'passed', 1, ?)`,
 			"r-"+runID, runID, caseID, "f.json", int64(i+1)); err != nil {
 			t.Fatal(err)
 		}

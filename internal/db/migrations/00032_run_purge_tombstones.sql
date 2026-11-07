@@ -14,6 +14,8 @@
 -- read-surface evidence, never a GC input or a resurrection guard.
 CREATE TABLE run_purge_tombstones (
     run_id     TEXT PRIMARY KEY,
+    org_id       VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+           REFERENCES orgs(id),
     project_id TEXT NOT NULL,
     purged_at  BIGINT NOT NULL
 );

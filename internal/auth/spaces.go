@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // Spaces (openspec add-spaces): single-level shared containers for
@@ -76,12 +76,16 @@ func (s *UserStore) CreateSpace(ctx context.Context, name, description string, p
 	if position < 0 || position > 100000 {
 		return nil, fmt.Errorf("auth: position must be 0..100000")
 	}
-	rec := &SpaceRecord{ID: ids.New(), Name: strings.TrimSpace(name),
+	// spc_-grammar id + slug (rule 1/6b: spaces carry slugs; slice 1
+	// derives the slug from the name — slice 3 owns the slug rules and
+	// the rename forwarding). org_id: the slice-1 default-org stamp.
+	rec := &SpaceRecord{ID: model.NewID(model.PrefixSpace), Name: strings.TrimSpace(name),
 		Description: strings.TrimSpace(description), Position: position,
 		CreatedAt: s.now().UnixMilli()}
 	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
-		`INSERT INTO spaces (id, name, description, position, created_at) VALUES (?, ?, ?, ?, ?)`),
-		rec.ID, rec.Name, rec.Description, rec.Position, rec.CreatedAt)
+		`INSERT INTO spaces (id, org_id, slug, name, description, position, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		rec.ID, model.DefaultOrgID, rec.Name, rec.Name, rec.Description, rec.Position, rec.CreatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrSpaceNameTaken
@@ -169,8 +173,8 @@ func (s *UserStore) UpdateSpace(ctx context.Context, id string, name, descriptio
 		if err := validateSpaceName(*name); err != nil {
 			return nil, err
 		}
-		sets = append(sets, "name = ?")
-		args = append(args, strings.TrimSpace(*name))
+		sets = append(sets, "name = ?", "slug = ?")
+		args = append(args, strings.TrimSpace(*name), strings.TrimSpace(*name))
 	}
 	if description != nil {
 		sets = append(sets, "description = ?")

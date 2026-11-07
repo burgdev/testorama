@@ -2,13 +2,15 @@
 -- Storage analytics (openspec add-storage-analytics-retention): daily
 -- usage snapshots + the retention pin rung.
 --
--- usage_snapshots is a TIME SERIES of the EXISTING blobs-ledger usage
--- (migration 00008 + the quota job's computation) — it never computes
--- anything itself and never touches the storage backend: the quota job
--- writes one row per project per UTC day (last write of the day wins,
--- upserted each run) plus the org-total row. Per design B5 the org_id
--- column exists from day one and stays NULL until add-orgs-tenancy
--- backfills it (self-host is one invisible org).
+-- ALPHA FRESH-SCHEMA POLICY: the testruns.pinned column lives on the 00001
+-- CREATE; this file owns usage_snapshots and the pinned-set index.
+--
+-- usage_snapshots is a TIME SERIES of the blobs-ledger usage (migration
+-- 00008 + the quota job's computation) — it never computes anything itself
+-- and never touches the storage backend: the quota job writes one row per
+-- project per UTC day (last write of the day wins, upserted each run)
+-- plus the org-total row. org_id is REAL from day one (add-orgs-tenancy
+-- task 1.8: NOT NULL, default org until slice 2 threads the caller's).
 --
 -- The org-total row uses project_id = '' (the sentinel): PRIMARY KEY
 -- columns cannot be NULL on Postgres, and a sentinel keeps the table
@@ -36,7 +38,8 @@
 CREATE TABLE usage_snapshots (
     bucket_day       TEXT NOT NULL,     -- UTC day, YYYY-MM-DD (sorts lexically)
     project_id       TEXT NOT NULL DEFAULT '',  -- '' = the org-total row
-    org_id           TEXT,              -- NULL until add-orgs-tenancy backfills
+    org_id           VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                     REFERENCES orgs(id),
     blob_bytes       BIGINT NOT NULL DEFAULT 0,
     db_bytes         BIGINT NOT NULL DEFAULT 0,
     result_rows      BIGINT NOT NULL DEFAULT 0,
@@ -52,8 +55,6 @@ CREATE TABLE usage_snapshots (
 -- visibility (hidden stays hidden), never resurrects tombstoned layers,
 -- and pinned bytes keep counting toward quota (A5). DECISION state, not
 -- derived data — plain 0/1 INTEGER per the portability rules.
-ALTER TABLE testruns ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
-
 -- The purge walks read "which runs of this project are pinned" once per
 -- sweep; a partial index keeps that set cheap while the unpinned majority
 -- never pays for the flag.
@@ -61,5 +62,4 @@ CREATE INDEX ix_testruns_pinned ON testruns(project_id) WHERE pinned = 1;
 
 -- +goose Down
 DROP INDEX ix_testruns_pinned;
-ALTER TABLE testruns DROP COLUMN pinned;
 DROP TABLE usage_snapshots;

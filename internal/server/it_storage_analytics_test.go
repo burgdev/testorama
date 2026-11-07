@@ -47,15 +47,15 @@ func seedUsageWorld(t *testing.T, e *obsEnv) {
 		      VALUES (?, ?, 'k', 'full-name-hash', 's.t', 't', ?)`, "c-"+p, p, now)
 		exec(`INSERT INTO testruns (id, project_id, title, lifecycle, created_at) VALUES (?, ?, 'l', 'finished', ?)`,
 			"L-"+p, p, now)
-		exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
-		      VALUES (?, ?, ?, ?, 'f.json', 1, 'passed', ?)`, "r-"+p, "L-"+p, p, "c-"+p, now)
+		exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at)
+		      VALUES (abs(random()), ?, ?, ?, ?, 'f.json', 1, 'passed', ?)`, "r-"+p, "L-"+p, p, "c-"+p, now)
 	}
 	// A3's pinned scenario: ONE shared blob referenced by both projects.
 	exec(`INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at) VALUES ('shared', 400, 400, 2, ?)`, now)
-	exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-	      VALUES ('a1', 'pa', 'L-pa', 'r-pa', 'shot.png', 'image/png', 400, 'shared', 'blobs/shared', ?)`, now)
-	exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-	      VALUES ('a2', 'pb', 'L-pb', 'r-pb', 'shot.png', 'image/png', 400, 'shared', 'blobs/shared', ?)`, now)
+	exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	      VALUES (abs(random()), 'a1', 'pa', 'L-pa', 'r-pa', 'shot.png', 'image/png', 400, 'shared', 'blobs/shared', ?)`, now)
+	exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	      VALUES (abs(random()), 'a2', 'pb', 'L-pb', 'r-pb', 'shot.png', 'image/png', 400, 'shared', 'blobs/shared', ?)`, now)
 }
 
 func TestUsageAPIAdminBoundaryAndAudit(t *testing.T) {

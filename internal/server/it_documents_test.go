@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -257,10 +258,19 @@ func TestResultDocumentWireGolden(t *testing.T) {
 	}
 }
 
+// docIDRe scrubs grammar-conforming entity ids from golden values: the
+// deterministic run_/res_ mints embed the mint-time timestamp
+// (add-orgs-tenancy rule 2), so ids are volatile between runs. The id
+// SHAPE is pinned by the model grammar tests; this golden pins the wire
+// shape around it.
+var docIDRe = regexp.MustCompile(`\b(org|spc|pro|run|res|usr|grp|dfc|dsh)_[0-9A-HJKMNP-TVWXYZ]{26}\b`)
+
 // canonicalJSON re-renders a JSON body deterministically (object keys
-// sorted, numbers preserved verbatim) so goldens compare bytes.
+// sorted, numbers preserved verbatim, id tokens scrubbed) so goldens
+// compare bytes.
 func canonicalJSON(t *testing.T, raw []byte) []byte {
 	t.Helper()
+	raw = docIDRe.ReplaceAll(raw, []byte("<scrubbed:id>"))
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any

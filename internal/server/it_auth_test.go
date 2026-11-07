@@ -23,6 +23,7 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/storage"
@@ -707,5 +708,49 @@ func TestQueryStringKeyRejectedIntegration(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("query-string key = %d, want 400", resp.StatusCode)
+	}
+}
+
+// TestStorageMoveRefusedWithBlobs (openspec add-orgs-tenancy task 1.6 /
+// proposal B2): changing the storage backend via the settings plane is
+// REFUSED while blobs exist — copy-then-cutover is a v1 non-goal, and a
+// pointer switch would orphan every blob under the old backend's keys.
+// With an EMPTY ledger the change lands (fresh installs may move freely).
+func TestStorageMoveRefusedWithBlobs(t *testing.T) {
+	e := newAuthEnv(t, nil)
+
+	// Seed one ledger row + a live ref so the org "has blobs".
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(q), args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	mustExec(`INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
+		VALUES (?, 'deadbeef', 1, 1, 1, 1)`, model.DefaultOrgID)
+
+	status, _, body := e.admin("PUT", "/api/v1/settings",
+		strings.NewReader(`{"name":"storage.url","value":"fs://moved-elsewhere"}`))
+	if status != http.StatusConflict || body["error"] != "storage-move-refused" {
+		t.Fatalf("move with blobs = %d %v, want 409 storage-move-refused", status, body)
+	}
+	if g, _ := body["guidance"].(string); !strings.Contains(g, "retention") {
+		t.Fatalf("guidance should name the drain path: %v", body)
+	}
+
+	// Empty ledger → the change is allowed (and audited like any set).
+	mustExec(`DELETE FROM blobs`)
+	status, _, body = e.admin("PUT", "/api/v1/settings",
+		strings.NewReader(`{"name":"storage.url","value":"fs://moved-elsewhere"}`))
+	if status != http.StatusOK {
+		t.Fatalf("move with empty ledger = %d %v, want 200", status, body)
+	}
+	// Same-value re-set stays allowed even after blobs return (no-op).
+	mustExec(`INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
+		VALUES (?, 'deadbeef', 1, 1, 1, 1)`, model.DefaultOrgID)
+	status, _, _ = e.admin("PUT", "/api/v1/settings",
+		strings.NewReader(`{"name":"storage.url","value":"fs://moved-elsewhere"}`))
+	if status != http.StatusOK {
+		t.Fatalf("same-value re-set with blobs = %d, want 200 (no-op)", status)
 	}
 }

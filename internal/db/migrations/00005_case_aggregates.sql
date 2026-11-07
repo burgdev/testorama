@@ -4,6 +4,8 @@
 -- status-change history feeding case.status_changed events, per-project flaky
 -- window config, and the report-only reconcile run log (drift guard).
 --
+-- ALPHA FRESH-SCHEMA POLICY: final orgs-tenancy shape from day one.
+--
 -- Portability rules (architecture §3.1): TEXT ids, BIGINT unix-ms, INTEGER
 -- 0/1 booleans, TEXT JSON; DOUBLE PRECISION for the derived flaky ratio and
 -- the reconcile tolerances — float64 on BOTH dialects (PG float8; SQLite
@@ -15,13 +17,15 @@
 
 CREATE TABLE case_aggregates (
     case_id        TEXT PRIMARY KEY REFERENCES test_cases(id) ON DELETE CASCADE,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                   REFERENCES orgs(id),
     project_id     TEXT NOT NULL,
     -- Status of the case's most recently ingested latest result ('' never
     -- occurs for maintained rows; a missing row means "not maintained yet",
     -- which queries COALESCE over).
     current_status TEXT NOT NULL DEFAULT '',
     last_seen      BIGINT NOT NULL DEFAULT 0,  -- max result created_at (unix ms)
-    last_testrun_id TEXT NOT NULL DEFAULT '',
+    last_testrun_id VARCHAR(30) NOT NULL DEFAULT '',
     runs           BIGINT NOT NULL DEFAULT 0,  -- testruns with >=1 remaining result
     -- All-time testruns whose retries disagreed in status (the boolean
     -- cases ?flaky semantics; flaky_hint is NOT part of this counter).
@@ -51,10 +55,12 @@ CREATE INDEX ix_case_aggregates_project ON case_aggregates(project_id);
 -- canonical order: regression|new_failure|recovered|flaky).
 CREATE TABLE case_status_history (
     id          TEXT PRIMARY KEY,
+    org_id      VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                REFERENCES orgs(id),
     case_id     TEXT NOT NULL REFERENCES test_cases(id) ON DELETE CASCADE,
     project_id  TEXT NOT NULL,
-    testrun_id   TEXT NOT NULL,
-    result_id   TEXT NOT NULL DEFAULT '', -- the case's new latest result
+    testrun_id  VARCHAR(30) NOT NULL,
+    result_id   VARCHAR(30) NOT NULL DEFAULT '', -- the case's new latest result
     kind        TEXT NOT NULL
                 CHECK (kind IN ('regression', 'new_failure', 'recovered', 'flaky')),
     from_status TEXT NOT NULL DEFAULT '',
@@ -73,6 +79,8 @@ CREATE UNIQUE INDEX uq_case_status_flaky_per_testrun
 -- of silently switching the project to suite defaults).
 CREATE TABLE case_window_config (
     project_id      TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    org_id          VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                    REFERENCES orgs(id),
     window_testruns INTEGER NOT NULL CHECK (window_testruns >= 0),
     window_days     INTEGER NOT NULL CHECK (window_days >= 0)
 );
@@ -82,8 +90,10 @@ CREATE TABLE case_window_config (
 -- obs package ships its own change.
 CREATE TABLE case_reconcile_runs (
     id                  TEXT PRIMARY KEY,
+    org_id              VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                        REFERENCES orgs(id),
     started_at          BIGINT NOT NULL,
-    finished_at         BIGINT NOT NULL,
+    finished_at          BIGINT NOT NULL,
     cases_checked       BIGINT NOT NULL,
     cases_drifted       BIGINT NOT NULL,
     max_flaky_pct_delta DOUBLE PRECISION NOT NULL DEFAULT 0,

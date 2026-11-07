@@ -10,6 +10,8 @@
 -- user:<actor>) or admin-managed (any audience).
 CREATE TABLE notify_subscription (
     id           TEXT PRIMARY KEY,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
     audience     TEXT NOT NULL,                         -- user:<id> | group:<name> | project:<id>
     project_id   TEXT NOT NULL DEFAULT '',              -- '' = all projects; else scope filter
     event_type   TEXT NOT NULL,                         -- a subscribable event type, or '*'
@@ -33,6 +35,8 @@ CREATE INDEX ix_notify_sub_audience ON notify_subscription(audience);
 -- terminal delivery outcome for the event.
 CREATE TABLE notify_consumer (
     id            INTEGER PRIMARY KEY CHECK (id = 1),
+    org_id          VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+              REFERENCES orgs(id),
     last_event_id TEXT NOT NULL DEFAULT '',
     updated_at    BIGINT NOT NULL
 );
@@ -47,6 +51,8 @@ INSERT INTO notify_consumer (id, last_event_id, updated_at) VALUES (1, '', 0);
 -- no-ops (at-least-once tail, idempotent buffer — counts stay honest).
 CREATE TABLE notify_digest (
     id              TEXT PRIMARY KEY,
+    org_id          VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+              REFERENCES orgs(id),
     subscription_id TEXT NOT NULL,
     digest          TEXT NOT NULL,                      -- per-run | daily (buffer bucket)
     event_id        TEXT NOT NULL,

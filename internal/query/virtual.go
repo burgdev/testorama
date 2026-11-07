@@ -27,15 +27,9 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
-	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 )
-
-// VirtualIDPrefix namespaces virtual project ids: caller-chosen real
-// project ids can never collide with a minted virtual id, so every
-// consumer (middleware, resolvers, SSE fan) can recognize the shape
-// without a lookup, and no real project can shadow a virtual view.
-const VirtualIDPrefix = "vp_"
 
 // VirtualMember is one member project inside a resolved virtual scope,
 // with the CALLER's standing boundary for that member (nil/empty =
@@ -288,7 +282,10 @@ func (sc *pscope) scopePredicates() []StandingPredicate {
 // --- store -----------------------------------------------------------------------
 
 // VirtualProject is one stored virtual project (members in display
-// order). IDs are minted with the vp_ prefix; name is unique.
+// order). A virtual project IS a projects row (kind='virtual',
+// add-orgs-tenancy rule 6): ids are pro_-prefixed like every project,
+// the predicate + position live in the virtual_project_defs side table,
+// and the slug namespace is shared with real projects per space.
 type VirtualProject struct {
 	ID        string
 	Name      string
@@ -300,9 +297,11 @@ type VirtualProject struct {
 	CreatedBy string
 }
 
-// VirtualStore is the admin CRUD + resolution store over migration
-// 00021. Validation fails with *ingest.APIError (400/404/409); store
-// failures fail with the plain error (callers refuse fail-closed).
+// VirtualStore is the admin CRUD + resolution store over the
+// projects(kind='virtual') + virtual_project_defs shape (add-orgs-tenancy
+// rule 6, replacing the 00021 virtual_projects table). Validation fails
+// with *ingest.APIError (400/404/409); store failures fail with the plain
+// error (callers refuse fail-closed).
 type VirtualStore struct {
 	db *db.DB
 }
@@ -354,19 +353,19 @@ func (v *VirtualStore) validateMembers(ctx context.Context, members []string) ([
 			continue // deduplicated, first occurrence wins
 		}
 		seen[m] = true
-		var one int
+		var kind string
 		err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
-			`SELECT 1 FROM projects WHERE id = ?`), m).Scan(&one)
+			`SELECT kind FROM projects WHERE id = ?`), m).Scan(&kind)
 		if errors.Is(err, sql.ErrNoRows) {
-			if strings.HasPrefix(m, VirtualIDPrefix) {
-				return nil, virtualErr(400, "bad-members", "member "+m+" is a virtual project — virtual-of-virtual is refused (cycle)",
-					"list only REAL projects as members")
-			}
 			return nil, virtualErr(400, "bad-members", "member project "+m+" does not exist",
 				"create the project first, or check the id")
 		}
 		if err != nil {
 			return nil, virtualErr(500, "internal", "member check failed: "+err.Error(), "")
+		}
+		if kind == "virtual" {
+			return nil, virtualErr(400, "bad-members", "member "+m+" is a virtual project — virtual-of-virtual is refused (cycle)",
+				"list only REAL projects as members")
 		}
 		out = append(out, m)
 	}
@@ -388,7 +387,7 @@ func (v *VirtualStore) Create(ctx context.Context, name string, members []string
 		return nil, aerr
 	}
 	now := time.Now().UnixMilli()
-	vp := &VirtualProject{ID: VirtualIDPrefix + ids.New()[:12], Name: name,
+	vp := &VirtualProject{ID: model.NewID(model.PrefixProject), Name: name,
 		Predicate: predicate, Position: position, Members: members,
 		CreatedAt: now, UpdatedAt: now, CreatedBy: actor}
 	tx, err := v.db.Write.BeginTx(ctx, nil)
@@ -397,12 +396,18 @@ func (v *VirtualStore) Create(ctx context.Context, name string, members []string
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, v.db.Rebind(
-		`INSERT INTO virtual_projects (id, name, predicate, position, created_at, updated_at, created_by)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		vp.ID, vp.Name, vp.Predicate, vp.Position, vp.CreatedAt, vp.UpdatedAt, vp.CreatedBy); err != nil {
+		`INSERT INTO projects (id, org_id, slug, kind, name, created_at)
+		 VALUES (?, ?, ?, 'virtual', ?, ?)`),
+		vp.ID, model.DefaultOrgID, vp.Name, vp.Name, vp.CreatedAt); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return nil, virtualErr(409, "name-taken", "a virtual project named "+name+" already exists", "")
 		}
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, v.db.Rebind(
+		`INSERT INTO virtual_project_defs (project_id, org_id, predicate, position, created_by, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		vp.ID, model.DefaultOrgID, vp.Predicate, vp.Position, vp.CreatedBy, vp.CreatedAt, vp.UpdatedAt); err != nil {
 		return nil, err
 	}
 	for i, m := range members {
@@ -458,11 +463,16 @@ func (v *VirtualStore) Update(ctx context.Context, id string, name *string, memb
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, v.db.Rebind(
-		`UPDATE virtual_projects SET name = ?, predicate = ?, position = ?, updated_at = ? WHERE id = ?`),
-		cur.Name, cur.Predicate, cur.Position, cur.UpdatedAt, id); err != nil {
+		`UPDATE projects SET name = ?, slug = ? WHERE id = ? AND kind = 'virtual'`),
+		cur.Name, cur.Name, id); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return nil, virtualErr(409, "name-taken", "a virtual project named "+cur.Name+" already exists", "")
 		}
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, v.db.Rebind(
+		`UPDATE virtual_project_defs SET predicate = ?, position = ?, updated_at = ? WHERE project_id = ?`),
+		cur.Predicate, cur.Position, cur.UpdatedAt, id); err != nil {
 		return nil, err
 	}
 	if replaceMembers {
@@ -487,7 +497,7 @@ func (v *VirtualStore) Update(ctx context.Context, id string, name *string, memb
 // Delete removes a virtual project (members cascade). False = no such id.
 func (v *VirtualStore) Delete(ctx context.Context, id string) (bool, error) {
 	res, err := v.db.Write.ExecContext(ctx, v.db.Rebind(
-		`DELETE FROM virtual_projects WHERE id = ?`), id)
+		`DELETE FROM projects WHERE id = ? AND kind = 'virtual'`), id)
 	if err != nil {
 		return false, err
 	}
@@ -505,8 +515,9 @@ var ErrVirtualNotFound = errors.New("virtual project not found")
 func (v *VirtualStore) Get(ctx context.Context, id string) (*VirtualProject, error) {
 	vp := &VirtualProject{}
 	err := v.db.Read.QueryRowContext(ctx, v.db.Rebind(
-		`SELECT id, name, predicate, position, created_at, updated_at, created_by
-		 FROM virtual_projects WHERE id = ?`), id).
+		`SELECT p.id, p.name, d.predicate, d.position, d.created_at, d.updated_at, d.created_by
+		 FROM projects p JOIN virtual_project_defs d ON d.project_id = p.id
+		 WHERE p.id = ? AND p.kind = 'virtual'`), id).
 		Scan(&vp.ID, &vp.Name, &vp.Predicate, &vp.Position, &vp.CreatedAt, &vp.UpdatedAt, &vp.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, virtualErr(404, "virtual-project-not-found",
@@ -542,13 +553,14 @@ func (v *VirtualStore) members(ctx context.Context, id string) ([]string, error)
 
 // List loads all virtual projects (substring search over id+name).
 func (v *VirtualStore) List(ctx context.Context, q string) ([]*VirtualProject, error) {
-	sqlStr := `SELECT id FROM virtual_projects`
+	sqlStr := `SELECT p.id FROM projects p JOIN virtual_project_defs d ON d.project_id = p.id
+		WHERE p.kind = 'virtual'`
 	var args []any
 	if q != "" {
-		sqlStr += ` WHERE id LIKE ? OR name LIKE ?`
+		sqlStr += ` AND (p.id LIKE ? OR p.name LIKE ?)`
 		args = append(args, "%"+q+"%", "%"+q+"%")
 	}
-	sqlStr += ` ORDER BY position, name`
+	sqlStr += ` ORDER BY d.position, p.name`
 	rows, err := v.db.Read.QueryContext(ctx, v.db.Rebind(sqlStr), args...)
 	if err != nil {
 		return nil, err

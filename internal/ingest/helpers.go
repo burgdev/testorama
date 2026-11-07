@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,23 +30,26 @@ func quarantineKey(projectID, testRunID, name string) string {
 	return fmt.Sprintf("p/%s/l/%s/quarantine/%s", projectID, testRunID, name)
 }
 
-func blobKey(hash string) string { return "blobs/" + hash }
+func blobKey(orgID, hash string) string { return orgID + "/blobs/" + hash }
 
-// Deterministic ids: testRuns derive from (project, external_ref), cases from
-// (project, stable key), results from (testRun, filename, occurrence) — so a
-// future rebuild of the index from raw storage lands on identical ids
-// (spec 03 rebuild parity).
+// Deterministic id minting (openspec add-orgs-tenancy rules 1-2, via
+// internal/model): the 48-bit ms timestamp prefix keeps inserts
+// time-sortable, the 80-bit sha over the identity inputs keeps re-ingest
+// and rebuild idempotent. testRuns derive from (org, project,
+// external_ref); results from (testRun, filename, occurrence) — cases
+// keep their c-hash24 stable-key shape (no registered prefix yet).
 
-func testRunIDFor(projectID, externalRef string) string {
-	return "l" + hash24(projectID+"\x00"+externalRef)
+func testRunIDFor(orgID, projectID, externalRef string, now int64) string {
+	return model.DeterministicID(model.PrefixRun, now, orgID, projectID, externalRef)
 }
 
 func caseIDFor(projectID, stableKey string) string {
 	return "c" + hash24(projectID+"\x00"+stableKey)
 }
 
-func resultIDFor(testRunID, filename string, occurrence int) string {
-	return "r" + hash24(fmt.Sprintf("%s\x00%s\x00%d", testRunID, filename, occurrence))
+func resultIDFor(testRunID, filename string, occurrence int, now int64) string {
+	return model.DeterministicID(model.PrefixResult, now,
+		testRunID, filename, strconv.Itoa(occurrence))
 }
 
 func hash24(s string) string {

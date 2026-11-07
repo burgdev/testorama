@@ -21,10 +21,10 @@ func hidSeed(t *testing.T, d *db.DB, project string) (runID, caseID, r1, r2 stri
 	seedProject(t, d, project)
 	exec(t, d, `INSERT INTO testruns (id, project_id, external_ref, lifecycle, verdict, created_at,
 		cnt_passed, cnt_failed, cnt_total) VALUES ('l1', ?, 'ref-1', 'finished', 'failed', 1000, 1, 1, 2)`, project)
-	exec(t, d, `INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
-		VALUES ('r1', 'l1', ?, 'case-1', 'a.json', 1, 'passed', 1000)`, project)
-	exec(t, d, `INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
-		VALUES ('r2', 'l1', ?, 'case-1', 'b.json', 2, 'failed', 1100)`, project)
+	exec(t, d, `INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at)
+		VALUES (abs(random()), 'r1', 'l1', ?, 'case-1', 'a.json', 1, 'passed', 1000)`, project)
+	exec(t, d, `INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at)
+		VALUES (abs(random()), 'r2', 'l1', ?, 'case-1', 'b.json', 2, 'failed', 1100)`, project)
 	return "l1", "case-1", "r1", "r2"
 }
 

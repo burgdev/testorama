@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
-	"github.com/burgdev/testorama/internal/ids"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // User management (openspec add-user-management): users (login + bcrypt
@@ -274,7 +274,7 @@ func (s *UserStore) CreateUser(ctx context.Context, nu NewUser) (*UserRecord, er
 		}
 		hash = h
 	}
-	rec := &UserRecord{ID: ids.New(), Login: login,
+	rec := &UserRecord{ID: model.NewID(model.PrefixUser), Login: login,
 		DisplayName: strings.TrimSpace(nu.DisplayName), Email: canonicalEmail(nu.Email),
 		IsAdmin: nu.IsAdmin, CreatedAt: s.now().UnixMilli()}
 	admin := 0
@@ -560,7 +560,7 @@ func (s *UserStore) CreateGroup(ctx context.Context, name, description string) (
 	if name == "" || len(name) > 128 {
 		return nil, fmt.Errorf("auth: group name must be 1-128 characters")
 	}
-	rec := &GroupRecord{ID: ids.New(), Name: name,
+	rec := &GroupRecord{ID: model.NewID(model.PrefixGroup), Name: name,
 		Description: strings.TrimSpace(description), CreatedAt: s.now().UnixMilli()}
 	_, err := s.d.Write.ExecContext(ctx, s.d.Rebind(
 		`INSERT INTO groups (id, name, description, created_at) VALUES (?, ?, ?, ?)`),

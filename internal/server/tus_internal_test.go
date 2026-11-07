@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
@@ -225,10 +226,11 @@ func TestTusStagingDirReservedNames(t *testing.T) {
 }
 
 // TestTusBlobKeyShape pins the logical blob key to the ingest lane's
-// content-addressed shape (the integration parity test pins behavior).
+// ORG-SCOPED content-addressed shape (the integration parity test pins
+// behavior): {org}/blobs/{hash} — add-orgs-tenancy rule 7b.
 func TestTusBlobKeyShape(t *testing.T) {
 	h := strings.Repeat("ab", 32)
-	if got := blobKeyTus(h); got != "blobs/"+h {
+	if got := blobKeyTus(model.DefaultOrgID, h); got != model.DefaultOrgID+"/blobs/"+h {
 		t.Fatalf("blobKeyTus = %q", got)
 	}
 }

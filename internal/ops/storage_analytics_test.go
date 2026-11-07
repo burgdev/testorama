@@ -13,6 +13,8 @@ import (
 
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/storage"
 )
 
 // --- A1: shorten-only project overrides ------------------------------------------
@@ -360,8 +362,8 @@ func TestProjectDBBytesEstimate(t *testing.T) {
 	exec(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_at) VALUES ('c1', 'pa', 'k', 'full-name-hash', 's.t', 't', ?)`, now)
 	// A owns 3 of the 4 counted rows → ~3/4 of the whole DB.
 	exec(`INSERT INTO testruns (id, project_id, title, lifecycle, created_at) VALUES ('l1', 'pa', 'x', 'finished', ?)`, now)
-	exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES ('r1', 'l1', 'pa', 'c1', 'f', 1, 'passed', ?)`, now)
-	exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES ('r2', 'l1', 'pa', 'c1', 'f', 2, 'passed', ?)`, now)
+	exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES (abs(random()), 'r1', 'l1', 'pa', 'c1', 'f', 1, 'passed', ?)`, now)
+	exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES (abs(random()), 'r2', 'l1', 'pa', 'c1', 'f', 2, 'passed', ?)`, now)
 	exec(`INSERT INTO testruns (id, project_id, title, lifecycle, created_at) VALUES ('l2', 'pb', 'x', 'finished', ?)`, now)
 	per, err := ProjectDBBytes(context.Background(), d)
 	if err != nil {
@@ -401,15 +403,15 @@ func TestUsageSnapshotsOrgUnionAndTrend(t *testing.T) {
 		      VALUES (?, ?, 'k', 'full-name-hash', 's.t', 't', ?)`, "c-"+p, p, now.UnixMilli())
 		exec(`INSERT INTO testruns (id, project_id, title, lifecycle, created_at) VALUES (?, ?, 'x', 'finished', ?)`,
 			"L"+p, p, now.UnixMilli())
-		exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES (?, ?, ?, ?, 'f', 1, 'passed', ?)`,
+		exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES (abs(random()), ?, ?, ?, ?, 'f', 1, 'passed', ?)`,
 			"r"+p, "L"+p, p, "c-"+p, now.UnixMilli())
 	}
 	const size = 1000
 	exec(`INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at) VALUES ('shared', ?, 0, 2, ?)`, size, now.UnixMilli())
-	exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-	      VALUES ('a1', 'pa', 'Lpa', 'rpa', 'shot.png', 'image/png', ?, 'shared', 'blobs/shared', ?)`, size, now.UnixMilli())
-	exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-	      VALUES ('a2', 'pb', 'Lpb', 'rpb', 'shot.png', 'image/png', ?, 'shared', 'blobs/shared', ?)`, size, now.UnixMilli())
+	exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	      VALUES (abs(random()), 'a1', 'pa', 'Lpa', 'rpa', 'shot.png', 'image/png', ?, 'shared', 'blobs/shared', ?)`, size, now.UnixMilli())
+	exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	      VALUES (abs(random()), 'a2', 'pb', 'Lpb', 'rpb', 'shot.png', 'image/png', ?, 'shared', 'blobs/shared', ?)`, size, now.UnixMilli())
 
 	per, err := ProjectUsageAll(ctx, d)
 	if err != nil {
@@ -465,14 +467,14 @@ func TestPinnedUsageAll(t *testing.T) {
 	exec(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_at) VALUES ('c1', 'pa', 'k', 'full-name-hash', 's.t', 't', ?)`, now)
 	exec(`INSERT INTO testruns (id, project_id, title, lifecycle, created_at, pinned) VALUES ('l1', 'pa', 'x', 'finished', ?, 1)`, now)
 	exec(`INSERT INTO testruns (id, project_id, title, lifecycle, created_at, pinned) VALUES ('l2', 'pa', 'x', 'finished', ?, 0)`, now)
-	exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES ('r1', 'l1', 'pa', 'c1', 'f', 1, 'passed', ?)`, now)
-	exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES ('r2', 'l2', 'pa', 'c1', 'f', 1, 'passed', ?)`, now)
+	exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES (abs(random()), 'r1', 'l1', 'pa', 'c1', 'f', 1, 'passed', ?)`, now)
+	exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at) VALUES (abs(random()), 'r2', 'l2', 'pa', 'c1', 'f', 1, 'passed', ?)`, now)
 	exec(`INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at) VALUES ('h1', 100, 0, 1, ?)`, now)
 	exec(`INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at) VALUES ('h2', 50, 0, 1, ?)`, now)
-	exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-	      VALUES ('a1', 'pa', 'l1', 'r1', 'p.png', 'image/png', 100, 'h1', 'blobs/h1', ?)`, now)
-	exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-	      VALUES ('a2', 'pa', 'l2', 'r2', 'u.png', 'image/png', 50, 'h2', 'blobs/h2', ?)`, now)
+	exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	      VALUES (abs(random()), 'a1', 'pa', 'l1', 'r1', 'p.png', 'image/png', 100, 'h1', 'blobs/h1', ?)`, now)
+	exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	      VALUES (abs(random()), 'a2', 'pa', 'l2', 'r2', 'u.png', 'image/png', 50, 'h2', 'blobs/h2', ?)`, now)
 	got, err := PinnedUsageAll(ctx, d)
 	if err != nil {
 		t.Fatal(err)
@@ -688,12 +690,12 @@ func TestSweepTombstonesThenReImport(t *testing.T) {
 	now := e.opts.Now().UnixMilli()
 	e.exec(`INSERT INTO testruns (id, project_id, external_ref, title, lifecycle, finish_reason, finished_at, created_at)
 	        VALUES ('NEW1', 'p1', 'ci#1', 'l', 'finished', 'explicit', ?, ?)`, now, now)
-	e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
-	        VALUES ('r9', 'NEW1', 'p1', 'c1', 'res.json', 9, 'passed', ?)`, now)
-	e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-	        VALUES ('a9', 'p1', 'NEW1', 'r9', 'big.bin', 'application/octet-stream', ?, ?, 'blobs/'+?, ?)`,
+	e.exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at)
+	        VALUES (abs(random()), 'r9', 'NEW1', 'p1', 'c1', 'res.json', 9, 'passed', ?)`, now)
+	e.exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	        VALUES (abs(random()), 'a9', 'p1', 'NEW1', 'r9', 'big.bin', 'application/octet-stream', ?, ?, 'blobs/'+?, ?)`,
 		len(b), hash, hash, now)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+hash, bytesReader(b)); err != nil {
+	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(b)); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L1'`); n != 0 {

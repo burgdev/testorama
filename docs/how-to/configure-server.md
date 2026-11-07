@@ -129,6 +129,26 @@ To make that ahead-of-deploy step the *default posture* for a fleet — so
 replicas never migrate at all — see [controlled migrations](#controlled-migrations)
 below.
 
+### Create the Postgres database with the C collation (recommended)
+
+Testorama's entity ids (`run_…`, `res_…`) are Crockford base32 strings
+that sort correctly **byte-wise**. A locale-aware collation is slower on
+id comparisons AND breaks that ordering. Create the database with the `C`
+collation (and `template0`, so the choice is always honored):
+
+```console
+$ psql -c "CREATE DATABASE testorama LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0" \
+    -d postgres
+```
+
+On boot the server checks `lc_collate` and warns when the database does
+not use `C`: ids keep working, only ordering and comparison cost degrade.
+UTF-8 encoding is untouched — all languages store and search exactly as
+before (the `C` collation only governs sort/compare semantics; `ILIKE`
+folding is ASCII-only, which the query plane already matches on SQLite).
+SQLite needs nothing: its text comparison is byte-wise (`BINARY`) by
+default.
+
 ## Controlled migrations
 
 By default every `serve` boot migrates its own database — the zero-ops

@@ -1328,9 +1328,9 @@ func TestCasePercentilesBatchEquivalence(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := e.dbh.Write.ExecContext(context.Background(),
-				`INSERT INTO test_results (id, case_id, testrun_id, project_id, stable_key, status, duration_ms,
+				`INSERT INTO test_results (rid, id, case_id, testrun_id, project_id, stable_key, status, duration_ms,
 				 start_ms, is_latest, flaky, seq, filename, created_at)
-				 VALUES (?, ?, ?, 'pct', ?, 'passed', ?, ?, 1, 0, ?, 'seed.json', ?)`,
+				 VALUES (abs(random()), ?, ?, ?, 'pct', ?, 'passed', ?, ?, 1, 0, ?, 'seed.json', ?)`,
 				resID, caseID, resTestRun, "sk-"+name, d, now+int64(j), 1, now+int64(i)+int64(j)); err != nil {
 				t.Fatal(err)
 			}

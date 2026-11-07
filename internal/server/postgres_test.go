@@ -21,6 +21,7 @@ import (
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -92,8 +93,8 @@ func TestPostgresParity(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("upload = %d: %v", resp.StatusCode, body)
 	}
-	if body["testrunId"] != testRunIDForRef("demo", "ci-tests#42") {
-		t.Fatalf("testRunId = %v (deterministic ids must match SQLite)", body["testrunId"])
+	if id, _ := body["testrunId"].(string); !model.ValidID(id) || model.IDKind(id) != model.PrefixRun {
+		t.Fatalf("testRunId = %v, want a grammar-conforming run_ id (the deterministic mint's org/project/ref hash is dialect-independent)", body["testrunId"])
 	}
 	c := counters(t, body)
 	if f64(t, c, "total") != 2 || f64(t, c, "passed") != 2 || f64(t, c, "flaky") != 1 {

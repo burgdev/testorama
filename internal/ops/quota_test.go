@@ -12,13 +12,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -102,9 +100,10 @@ func (e *quotaEnv) seedProject(p string, atts []qAtt) {
 	e.exec(`INSERT INTO case_aggregates (case_id, project_id, current_status, last_seen, runs, updated_at)
 	        VALUES (?, ?, 'passed', ?, 1, ?)`, "c-"+p, p, e.ago(5), e.ago(5))
 	for i, f := range []string{"f1.json", "f2.json"} {
-		e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
-		        VALUES (?, ?, ?, ?, ?, ?, 'passed', 'suite.login', ?)`,
-			fmt.Sprintf("r%d-%s", i+1, p), "L-"+p, p, "c-"+p, f, i+1, e.ago(30))
+		rid := fmt.Sprintf("r%d-%s", i+1, p)
+		e.exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
+		        VALUES (?, ?, ?, ?, ?, ?, ?, 'passed', 'suite.login', ?)`,
+			model.InternalRid(rid), rid, "L-"+p, p, "c-"+p, f, i+1, e.ago(30))
 	}
 	for i, a := range atts {
 		content := a.content
@@ -112,16 +111,18 @@ func (e *quotaEnv) seedProject(p string, atts []qAtt) {
 			content = namedBytes(a.name, a.size)
 		}
 		hash := attachmentHash(e.t, content)
-		if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+hash, bytesReader(content)); err != nil {
+		if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
 			e.t.Fatal(err)
 		}
 		size := a.size
 		if a.sizeZero {
 			size = 0
 		}
-		e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			fmt.Sprintf("a-%s-%d", p, i), p, "L-"+p, "r1-"+p, a.name, a.mime, size, hash, "blobs/"+hash, e.ago(a.ageDays))
+		attID := fmt.Sprintf("a-%s-%d", p, i)
+		e.exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+		        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			model.InternalRid(attID, a.name, hash), attID, p, "L-"+p, "r1-"+p, a.name, a.mime, size, hash,
+			storage.BlobKey(model.DefaultOrgID, hash), e.ago(a.ageDays))
 	}
 }
 
@@ -216,43 +217,6 @@ func gauge(t *testing.T, m *obs.Metrics, name string, want map[string]string) fl
 
 // --- migration backfill (the real 00008 SQL) ------------------------------------
 
-// applyMigration00008 executes the committed migration's Down then Up
-// sections against d (the backfill path only runs when attachment rows
-// predate the migration — this replays it over a seeded world).
-func applyMigration00008(t *testing.T, d *db.DB) {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "db", "migrations", "00008_storage_quotas.sql"))
-	if err != nil {
-		t.Fatalf("read migration: %v", err)
-	}
-	run := func(section string) {
-		// Strip full-line comments first: the header block carries
-		// semicolons inside prose, and a naive ";" split would shatter it.
-		var sb strings.Builder
-		for _, line := range strings.Split(section, "\n") {
-			if strings.HasPrefix(strings.TrimSpace(line), "--") {
-				continue
-			}
-			sb.WriteString(line)
-			sb.WriteString("\n")
-		}
-		for _, stmt := range strings.Split(sb.String(), ";") {
-			if !strings.ContainsAny(stmt, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") {
-				continue // whitespace-only segment
-			}
-			if _, err := d.Write.ExecContext(context.Background(), d.Rebind(stmt)); err != nil {
-				t.Fatalf("migration stmt %.60q…: %v", stmt, err)
-			}
-		}
-	}
-	upDown := strings.SplitN(string(raw), "-- +goose Down", 2)
-	if len(upDown) != 2 {
-		t.Fatal("migration missing -- +goose Down")
-	}
-	run(upDown[1])                                       // Down (drop table + indexes)
-	run(strings.SplitN(upDown[0], "-- +goose Up", 2)[1]) // Up (recreate + backfill)
-}
-
 func TestQuotaLedgerBackfill(t *testing.T) {
 	e := newQuotaEnv(t)
 	shared := namedBytes("shared", 100)
@@ -269,11 +233,15 @@ func TestQuotaLedgerBackfill(t *testing.T) {
 	e.seedProject("p2", []qAtt{
 		{name: "shared-c", mime: "text/plain", size: 100, ageDays: 5, content: shared},
 	})
-	// Tombstone p1's "tomb" ref BEFORE the ledger exists (pre-migration
-	// world: the backfill must not count it).
+	// Tombstone p1's "tomb" ref BEFORE the ledger exists (pre-backfill
+	// world: the reconcile insert must not count it).
 	e.exec(`UPDATE attachments SET deleted_at = ? WHERE name = 'tomb'`, e.ago(1))
 
-	applyMigration00008(t, e.d)
+	// The tenancy schema has no migration backfill (the base chain
+	// creates the ledger empty in its final org-keyed shape — 00008;
+	// alpha drop-DB); the reconcile sub-pass IS the backfill — replaying
+	// dead 00008 would drop the org-keyed table.
+	e.bootstrapLedger()
 
 	// Shared blob: refcount 3 (two p1 refs + one p2 ref), real size wins,
 	// stored_at = oldest ref.
@@ -474,7 +442,7 @@ func TestQuotaKeepRuleConflictUnreachable(t *testing.T) {
 	// Blob objects untouched (enforcement tombstones; the sweep owns bytes).
 	for _, id := range []string{"keep-a.log", "keep-b.log", "free.bin"} {
 		h := attachmentHash(e.t, namedBytes(id, map[string]int{"keep-a.log": 200, "keep-b.log": 200, "free.bin": 50}[id]))
-		ok, err := e.store.Exists(context.Background(), "blobs/"+h)
+		ok, err := e.store.Exists(context.Background(), storage.BlobKey(model.DefaultOrgID, h))
 		if err != nil || !ok {
 			t.Errorf("blob for %s must still exist in storage (err=%v)", id, err)
 		}
@@ -640,7 +608,7 @@ func TestQuotaLedgerMaintainedByGC(t *testing.T) {
 	if _, rc, _ := e.ledger(hShared); rc != 0 {
 		t.Errorf("refcount after gc tombstones = %d, want 0", rc)
 	}
-	if ok, _ := e.store.Exists(context.Background(), "blobs/"+hShared); ok {
+	if ok, _ := e.store.Exists(context.Background(), storage.BlobKey(model.DefaultOrgID, hShared)); ok {
 		t.Error("blob object must be swept")
 	}
 	if _, _, ok := e.ledger(hShared); ok {
@@ -657,9 +625,9 @@ func TestQuotaLedgerMaintainedByGC(t *testing.T) {
 // for the ladder tests); attachments land on it via seedAttOn.
 func (e *quotaEnv) seedResult(p, id, file, status string, ageDays int) string {
 	e.t.Helper()
-	e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
-	        VALUES (?, ?, ?, ?, ?, 99, ?, 'suite.login', ?)`,
-		id, "L-"+p, p, "c-"+p, file, status, e.ago(ageDays))
+	e.exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
+	        VALUES (?, ?, ?, ?, ?, ?, 99, ?, 'suite.login', ?)`,
+		model.InternalRid(id), id, "L-"+p, p, "c-"+p, file, status, e.ago(ageDays))
 	return id
 }
 
@@ -672,17 +640,17 @@ func (e *quotaEnv) seedAttOn(p, resultID string, a qAtt) {
 		content = namedBytes(a.name, a.size)
 	}
 	hash := attachmentHash(e.t, content)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+hash, bytesReader(content)); err != nil {
+	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
 		e.t.Fatal(err)
 	}
 	size := a.size
 	if a.sizeZero {
 		size = 0
 	}
-	e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-	        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		"a-"+resultID+"-"+a.name, p, "L-"+p, resultID,
-		a.name, a.mime, size, hash, "blobs/"+hash, e.ago(a.ageDays))
+	e.exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		model.InternalRid(resultID, a.name, hash), "a-"+resultID+"-"+a.name, p, "L-"+p, resultID,
+		a.name, a.mime, size, hash, storage.BlobKey(model.DefaultOrgID, hash), e.ago(a.ageDays))
 }
 
 // rawPruned reports the result's raw_deleted_at state.

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/obs"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -114,20 +115,20 @@ func (e *gcEnv) seed(s seedSpec) (testRunID string, resultIDs map[string]string)
 		e.exec(`INSERT INTO upload_files (id, batch_id, testrun_id, project_id, filename, version, content_hash, size, storage_key, status, created_at)
 		        VALUES (?, 'b1', ?, 'p1', ?, 1, 'h', ?, ?, 'stored', ?)`,
 			"f"+rid, testRunID, r.file, len(content), key, e.ago(r.age))
-		e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
-		        VALUES (?, ?, 'p1', 'c1', ?, ?, ?, 'suite.login', ?)`,
+		e.exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, full_name, created_at)
+		        VALUES (abs(random()), ?, ?, 'p1', 'c1', ?, ?, ?, 'suite.login', ?)`,
 			rid, testRunID, r.file, i+1, r.status, e.ago(r.age))
 	}
 	for i, a := range s.attachments {
 		content := namedBytes(a.name, a.size)
 		sum := sha256.Sum256(content)
 		hash := hex.EncodeToString(sum[:])
-		if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+hash, bytesReader(content)); err != nil {
+		if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
 			e.t.Fatal(err)
 		}
-		e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		        VALUES (?, 'p1', ?, ?, ?, ?, ?, ?, ?, ?)`,
-			fmt.Sprintf("a%d", i+1), testRunID, resultIDs[a.onFile], a.name, a.mime, a.size, hash, "blobs/"+hash, e.ago(a.age))
+		e.exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+		        VALUES (abs(random()), ?, 'p1', ?, ?, ?, ?, ?, ?, ?, ?)`,
+			fmt.Sprintf("a%d", i+1), testRunID, resultIDs[a.onFile], a.name, a.mime, a.size, hash, storage.BlobKey(model.DefaultOrgID, hash), e.ago(a.age))
 	}
 	return testRunID, resultIDs
 }
@@ -142,7 +143,7 @@ func (e *gcEnv) runGC() *GCSummary {
 }
 
 func (e *gcEnv) blobExists(hash string) bool {
-	ok, err := e.store.Exists(context.Background(), "blobs/"+hash)
+	ok, err := e.store.Exists(context.Background(), storage.BlobKey(model.DefaultOrgID, hash))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -448,7 +449,7 @@ func TestGCBlobSweepOrphansAndGrace(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
 	// orphan blob, no attachment row at all.
 	orphan := bytesOf(30)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+attachmentHash(t, orphan), bytesReader(orphan)); err != nil {
+	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, attachmentHash(t, orphan)), bytesReader(orphan)); err != nil {
 		t.Fatal(err)
 	}
 	e.seed(seedSpec{testRunAgeDays: 1,
@@ -497,11 +498,11 @@ func TestGCBlobMaxRetentionOverReferrers(t *testing.T) {
 	})
 	// Same blob referenced by a young attachment (second testRun).
 	e.exec(`INSERT INTO testruns (id, project_id, lifecycle, created_at) VALUES ('L2', 'p1', 'finished', ?)`, e.ago(2))
-	e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
-	        VALUES ('r9', 'L2', 'p1', 'c1', 'young.json', 9, 'failed', ?)`, e.ago(2))
-	e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-	        VALUES ('a9', 'p1', 'L2', 'r9', 'young.bin', 'application/octet-stream', ?, ?, ?, ?)`,
-		len(shared), hash, "blobs/"+hash, e.ago(2))
+	e.exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at)
+	        VALUES (abs(random()), 'r9', 'L2', 'p1', 'c1', 'young.json', 9, 'failed', ?)`, e.ago(2))
+	e.exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+	        VALUES (abs(random()), 'a9', 'p1', 'L2', 'r9', 'young.bin', 'application/octet-stream', ?, ?, ?, ?)`,
+		len(shared), hash, storage.BlobKey(model.DefaultOrgID, hash), e.ago(2))
 
 	s := e.runGC()
 	if s.AttachmentsTombstoned != 1 {
@@ -522,7 +523,7 @@ func TestGCNoLiveBlobDeletion(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)
 	content := bytesOf(30)
 	hash := attachmentHash(t, content)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+hash, bytesReader(content)); err != nil {
+	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, hash), bytesReader(content)); err != nil {
 		t.Fatal(err)
 	}
 	// The concurrent upload: result + ref row appear during GC's storage
@@ -535,11 +536,11 @@ func TestGCNoLiveBlobDeletion(t *testing.T) {
 		}{{"res.json", "passed", 1}}})
 	racing := &listHook{inner: e.store, onList: func() {
 		e.exec(`INSERT INTO testruns (id, project_id, lifecycle, created_at) VALUES ('L2', 'p1', 'finished', ?)`, e.ago(0))
-		e.exec(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
-		        VALUES ('r9', 'L2', 'p1', 'c1', 'late.json', 1, 'failed', ?)`, e.ago(0))
-		e.exec(`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		        VALUES ('a9', 'p1', 'L2', 'r9', 'late.bin', 'application/octet-stream', ?, ?, ?, ?)`,
-			len(content), hash, "blobs/"+hash, e.ago(0))
+		e.exec(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at)
+		        VALUES (abs(random()), 'r9', 'L2', 'p1', 'c1', 'late.json', 1, 'failed', ?)`, e.ago(0))
+		e.exec(`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+		        VALUES (abs(random()), 'a9', 'p1', 'L2', 'r9', 'late.bin', 'application/octet-stream', ?, ?, ?, ?)`,
+			len(content), hash, storage.BlobKey(model.DefaultOrgID, hash), e.ago(0))
 	}}
 	s, err := RunGC(context.Background(), e.d, racing, e.view, e.opts)
 	if err != nil {
@@ -768,7 +769,7 @@ func TestGCMetricsCounter(t *testing.T) {
 	m := obs.NewMetrics(nil, 0)
 	e.opts.Metrics = m
 	orphan := bytesOf(10)
-	if _, _, err := e.store.PutIfAbsent(context.Background(), "blobs/"+attachmentHash(t, orphan), bytesReader(orphan)); err != nil {
+	if _, _, err := e.store.PutIfAbsent(context.Background(), storage.BlobKey(model.DefaultOrgID, attachmentHash(t, orphan)), bytesReader(orphan)); err != nil {
 		t.Fatal(err)
 	}
 	e.seed(seedSpec{testRunAgeDays: 1,

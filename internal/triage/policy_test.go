@@ -43,8 +43,8 @@ func seedCase(t *testing.T, e *consumerEnv, id string) {
 func seedResultOf(t *testing.T, e *consumerEnv, id, run, caseID, status string, seq int, at int64) {
 	t.Helper()
 	if _, err := e.d.Write.ExecContext(context.Background(),
-		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, created_at)
-		 VALUES (?, ?, 'p1', ?, 'r.json', ?, ?, ?)`, id, run, caseID, seq, status, at); err != nil {
+		`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, created_at)
+		 VALUES (abs(random()), ?, ?, 'p1', ?, 'r.json', ?, ?, ?)`, id, run, caseID, seq, status, at); err != nil {
 		t.Fatalf("seed result %s: %v", id, err)
 	}
 }

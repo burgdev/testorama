@@ -479,8 +479,8 @@ func TestSerializeBoundaryGatesSections(t *testing.T) {
 	for _, pair := range []struct{ run, caseID string }{{"run-vis", "case-vis"}, {"run-inv", "case-inv"}} {
 		exec(t, d, `INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
 			VALUES (?, 'p', ?, 'full-name-hash', ?, ?, ?, 1000)`, pair.caseID, "sk-"+pair.caseID, pair.caseID, pair.caseID, pair.run)
-		exec(t, d, `INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
-			VALUES (?, ?, 'p', ?, 'f.json', 1, 'failed', ?, ?, 1000)`,
+		exec(t, d, `INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
+			VALUES (abs(random()), ?, ?, 'p', ?, 'f.json', 1, 'failed', ?, ?, 1000)`,
 			"res-"+pair.caseID, pair.run, pair.caseID, pair.caseID, pair.caseID)
 	}
 	// Defects: tied to visible case / invisible case / untied.

@@ -38,6 +38,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // Series scopes: a row anchors to a result's case ('case') or to the
@@ -263,12 +265,13 @@ func (x *Extractor) ExtractPerf(ctx context.Context, projectID, testRunID string
 		}
 		for idx, m := range b.ms {
 			identity := perfIdentity(m.ID)
+			rowId := rowID(testRunID, "", b.source, m.Key, m.StartMs, idx)
 			if _, err := tx.ExecContext(ctx, q(`
-				INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+				INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 					name, unit, type, value_num, value_str, captured_at, dims_json, identity_json,
 					dense, quarantine, created_at, scope, stop_at)
-				VALUES (?, ?, ?, '', '', ?, ?, '', 'number', ?, '', ?, ?, ?, 0, 0, ?, 'run', ?)`),
-				rowID(testRunID, "", b.source, m.Key, m.StartMs, idx),
+				VALUES (?, ?, ?, ?, '', '', ?, ?, '', 'number', ?, '', ?, ?, ?, 0, 0, ?, 'run', ?)`),
+				model.InternalRid(rowId), rowId,
 				projectID, testRunID, b.source,
 				m.Key, m.Value, m.StartMs, identity, identity, now, m.StopMs); err != nil {
 				x.log.Error("metrics: insert perf row", "err", err.Error())

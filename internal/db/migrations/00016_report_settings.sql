@@ -6,6 +6,8 @@
 
 CREATE TABLE report_settings (
     project_id       TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
     default_group_by TEXT NOT NULL DEFAULT 'suite'
                      CHECK (default_group_by IN ('suite', 'behaviors', 'package', 'file')),
     updated_at       BIGINT NOT NULL,

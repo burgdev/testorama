@@ -17,9 +17,9 @@ number below cites it; nothing here relitigates.
        idempotency + time-sortable inserts (rule 2)
 - [x] 1.3 The migration (plain DDL, alpha drop-DB, next free number):
        orgs table; org_id NOT NULL + FK on EVERY table; PKs ->
-       TEXT(30) prefixed; hot-plane dual keys (bigint GENERATED
-       ALWAYS AS IDENTITY PK, never exposed + public id UNIQUE -
-       rule 4); partition-shaped composite PKs (created_at, bigint)
+       TEXT(30) prefixed; hot-plane dual keys (hash-based bigint PK,
+       never exposed + public id UNIQUE - rule 4, slice-1 review
+       ruling 2); partition-shaped composite PKs (created_at, bigint)
        from day one (rule 11); old l/r 24-hex ids replaced outright
        + golden re-pin
 - [x] 1.4 Slugs: ONLY orgs/spaces/projects carry them (rule 6b);

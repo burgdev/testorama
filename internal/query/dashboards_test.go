@@ -66,10 +66,10 @@ func dashResult(t *testing.T, s *Service, id, run, status, labelKind, labelValue
 	}
 	must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
 		VALUES (?, 'proj', ?, 'full-name-hash', ?, ?, ?, 1)`, "case-"+id, "sk-"+id, "fn-"+id, "n-"+id, run)
-	must(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, is_latest, name, full_name, created_at)
-		VALUES (?, ?, 'proj', ?, 'f.json', 1, ?, 1, ?, ?, 1)`, id, run, "case-"+id, status, "n-"+id, "fn-"+id)
+	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, is_latest, name, full_name, created_at)
+		VALUES (abs(random()), ?, ?, 'proj', ?, 'f.json', 1, ?, 1, ?, ?, 1)`, id, run, "case-"+id, status, "n-"+id, "fn-"+id)
 	if labelKind != "" {
-		must(`INSERT INTO test_labels (result_id, name, value) VALUES (?, ?, ?)`, id, labelKind, labelValue)
+		must(`INSERT INTO test_labels (lid, result_id, name, value, created_at) VALUES (abs(random()), ?, ?, ?, 0)`, id, labelKind, labelValue)
 	}
 }
 
@@ -494,9 +494,9 @@ func TestWidgetDataMetricLine(t *testing.T) {
 	ctx := context.Background()
 	seed := func(id, run string, val float64, at int64) {
 		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-			`INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+			`INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 				name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at, scope)
-			VALUES (?, 'proj', ?, 'r', 'c', '', 'duration', 'ms', 'number', ?, '', ?, '{}', '{}', 0, 0, 1, 'case')`),
+			VALUES (abs(random()), ?, 'proj', ?, 'r', 'c', '', 'duration', 'ms', 'number', ?, '', ?, '{}', '{}', 0, 0, 1, 'case')`),
 			id, run, val, at); err != nil {
 			t.Fatalf("seed metric %s: %v", id, err)
 		}
@@ -591,9 +591,9 @@ func TestWidgetDataVisibility(t *testing.T) {
 
 	// metric-line rides the boundary through the run gate
 	if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-		`INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+		`INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 			name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at, scope)
-		VALUES ('m-elara', 'proj', 'r-new', 'r', 'c', '', 'duration', 'ms', 'number', 99, '', 2500, '{}', '{}', 0, 0, 1, 'case')`)); err != nil {
+		VALUES (abs(random()), 'm-elara', 'proj', 'r-new', 'r', 'c', '', 'duration', 'ms', 'number', 99, '', 2500, '{}', '{}', 0, 0, 1, 'case')`)); err != nil {
 		t.Fatal(err)
 	}
 	res, aerr = s.WidgetData(ctx, "proj", []WidgetDataQuery{

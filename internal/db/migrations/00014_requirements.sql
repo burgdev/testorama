@@ -13,6 +13,8 @@
 
 CREATE TABLE requirements (
     id           TEXT PRIMARY KEY,
+    org_id       VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+           REFERENCES orgs(id),
     project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     key          TEXT NOT NULL,           -- free-form: REQ-42 / S001 / PROJ-123
     title        TEXT NOT NULL DEFAULT '',
@@ -37,6 +39,8 @@ CREATE INDEX ix_requirements_project ON requirements(project_id, status, key);
 CREATE TABLE requirement_links (
     requirement_id TEXT NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
     case_id        TEXT NOT NULL REFERENCES test_cases(id) ON DELETE CASCADE,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
     project_id     TEXT NOT NULL,
     source         TEXT NOT NULL CHECK (source IN ('code', 'manual', 'import')),
     created_at    BIGINT NOT NULL,        -- unix ms
@@ -51,16 +55,6 @@ CREATE INDEX ix_requirement_links_project ON requirement_links(project_id);
 -- 'requirement', no pattern, no url template). label_name and link_type
 -- are INDEPENDENT toggles — an empty value disables that source; both
 -- empty = extraction off (existing source='code' links reconcile away).
-CREATE TABLE requirement_config (
-    project_id   TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
-    label_name   TEXT NOT NULL DEFAULT 'requirement', -- '' = label source off
-    link_type    TEXT NOT NULL DEFAULT 'requirement', -- '' = link source off
-    key_pattern  TEXT NOT NULL DEFAULT '',            -- regex; g1 if groups else whole match
-    url_template TEXT NOT NULL DEFAULT '',            -- renders external_url; {g1..} = capture groups
-    updated_at   BIGINT NOT NULL DEFAULT 0,
-    updated_by   TEXT NOT NULL DEFAULT ''
-);
-
 -- Values seen at extraction that did NOT match the key pattern (or were
 -- otherwise ignored): recorded for the operator, never fatal for the
 -- batch. One row per (project, source-kind, value); last_result_id makes
@@ -68,6 +62,8 @@ CREATE TABLE requirement_config (
 -- pattern — a replay of the same result does not re-count).
 CREATE TABLE requirement_scan_notes (
     project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    org_id        VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+            REFERENCES orgs(id),
     source        TEXT NOT NULL CHECK (source IN ('label', 'link')),
     value         TEXT NOT NULL,
     occurrences  BIGINT NOT NULL DEFAULT 1,
@@ -80,6 +76,5 @@ CREATE TABLE requirement_scan_notes (
 
 -- +goose Down
 DROP TABLE requirement_scan_notes;
-DROP TABLE requirement_config;
 DROP TABLE requirement_links;
 DROP TABLE requirements;

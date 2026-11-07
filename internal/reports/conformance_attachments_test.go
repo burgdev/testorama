@@ -28,6 +28,8 @@ import (
 	"testing"
 
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/storage"
 )
 
 // attConsFixture builds the two-result batch: the classic carrier (a
@@ -278,7 +280,7 @@ func TestAttachmentConservationEveryFieldClass(t *testing.T) {
 				t.Errorf("%q surfaces link %q with id %s — NOT an ingested blob (fabricated or drifted hash)", resultName, l.name, l.id)
 				continue
 			}
-			rc, gerr := e.st.Get(e.ctx, "blobs/"+l.id)
+			rc, gerr := e.st.Get(e.ctx, storage.BlobKey(model.DefaultOrgID, l.id))
 			if gerr != nil {
 				t.Errorf("%q link %q: blob %s unreadable: %v", resultName, l.name, l.id, gerr)
 				continue
@@ -325,13 +327,16 @@ func TestAttachmentConservationEveryFieldClass(t *testing.T) {
 		sum := sha256.Sum256(content)
 		distinct[hex.EncodeToString(sum[:])] = true
 	}
-	objs, lerr := e.st.List(e.ctx, "blobs/")
+	objs, lerr := e.st.List(e.ctx, model.DefaultOrgID+"/blobs/")
 	if lerr != nil {
-		t.Fatalf("list blobs/: %v", lerr)
+		t.Fatalf("list %s/blobs/: %v", model.DefaultOrgID, lerr)
 	}
 	stored := map[string]bool{}
 	for _, o := range objs {
-		hash := strings.TrimPrefix(o.Key, "blobs/")
+		_, hash, bok := storage.BlobKeyParts(o.Key)
+		if !bok {
+			continue
+		}
 		stored[hash] = true
 		if !distinct[hash] {
 			t.Errorf("store carries blob %s — NOT one of the %d distinct ingested contents (fabricated or drifted hash)", o.Key, len(distinct))

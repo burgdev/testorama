@@ -315,14 +315,15 @@ func outboxEvents(t *testing.T, e *env, testRunID string) []string {
 		`SELECT event_type FROM event_outbox WHERE testrun_id = ? ORDER BY id`, testRunID)
 }
 
-// testRunIDForRef resolves the deterministic testRun id for (project, ref).
-func testRunIDForRef(project, ref string) string {
-	return "l" + hash24Hex(project+"\x00"+ref)
-}
-
-func hash24Hex(s string) string {
-	sum := sha256.Sum256([]byte(s))
-	return fmt.Sprintf("%x", sum[:12])
+// wantRunID asserts the run_ id grammar (add-orgs-tenancy rule 1/2: the
+// deterministic mint is run_ + 26-char Crockford ULID body — the mint-time
+// timestamp inside it is internal to ingest, so tests assert the grammar
+// plus the cross-response equality that IS the idempotency property).
+func wantRunID(t *testing.T, id string) {
+	t.Helper()
+	if !model.ValidID(id) || model.IDKind(id) != model.PrefixRun {
+		t.Fatalf("testRunId = %q, want a grammar-conforming run_ id", id)
+	}
 }
 
 // --- Scenario: Re-upload identical batch (spec delta, ingest) -----------
@@ -341,9 +342,10 @@ func TestBatchUploadIdempotencyAndImplicitFinish(t *testing.T) {
 		t.Fatalf("lifecycle = %v, want finished (implicit batch finish)", body["lifecycle"])
 	}
 	testRunID, _ := body["testrunId"].(string)
-	if testRunID == "" || testRunID != testRunIDForRef("demo", "ci-tests#42") {
-		t.Fatalf("testRunId = %q, want deterministic id for demo/ci-tests#42", testRunID)
+	if testRunID == "" {
+		t.Fatal("testRunId missing from the upload response")
 	}
+	wantRunID(t, testRunID)
 	c1 := counters(t, body)
 	if f64(t, c1, "total") != 2 || f64(t, c1, "passed") != 2 || f64(t, c1, "flaky") != 1 {
 		t.Fatalf("counters after first upload = %v (want 2 dedup'd cases: 2 passed, 1 flaky)", c1)
@@ -705,7 +707,7 @@ func TestAttachmentContentAddressingAndDedup(t *testing.T) {
 		t.Fatalf("upload failed: %v", body)
 	}
 	// Exactly one blob object exists (two results referenced the same png).
-	blobs, err := e.store.List(context.Background(), "blobs/")
+	blobs, err := e.store.List(context.Background(), model.DefaultOrgID+"/blobs/")
 	if err != nil {
 		t.Fatalf("list blobs: %v", err)
 	}
@@ -879,7 +881,7 @@ func TestFilesServingDisposition(t *testing.T) {
 		t.Errorf("json disposition = %q, want attachment", cd)
 	}
 
-	blobs, err := e.store.List(context.Background(), "blobs/")
+	blobs, err := e.store.List(context.Background(), model.DefaultOrgID+"/blobs/")
 	if err != nil || len(blobs) != 1 {
 		t.Fatalf("blobs = %v", blobs)
 	}
@@ -1004,10 +1006,18 @@ func TestConcurrentIdenticalUploadsIdempotent(t *testing.T) {
 		statusCodes[r.i], bodies[r.i] = r.code, r.body
 	}
 
-	testRunID := testRunIDForRef("race1", "same#1")
+	// Determinism under concurrency: every racer lands on the SAME run id
+	// (the deterministic mint's whole point — first body wins the compare).
+	var testRunID any
 	for i := 0; i < racers; i++ {
 		if statusCodes[i] != http.StatusOK {
 			t.Fatalf("racer %d = %d: %v", i, statusCodes[i], bodies[i])
+		}
+		if testRunID == nil {
+			testRunID = bodies[i]["testrunId"]
+			if s, ok := testRunID.(string); ok {
+				wantRunID(t, s)
+			}
 		}
 		if got := bodies[i]["testrunId"]; got != testRunID {
 			t.Errorf("racer %d testRunId = %v, want %s", i, got, testRunID)
@@ -1035,12 +1045,13 @@ func TestConcurrentIdenticalUploadsIdempotent(t *testing.T) {
 	if len(versions) != 1 || versions[0] != "1" {
 		t.Fatalf("distinct versions = %v, want [1] only (no second version)", versions)
 	}
+	runID, _ := testRunID.(string)
 	suffixed := queryStrings(t, e,
-		`SELECT storage_key FROM upload_files WHERE testrun_id = ? AND storage_key LIKE '%-v2'`, testRunID)
+		`SELECT storage_key FROM upload_files WHERE testrun_id = ? AND storage_key LIKE '%-v2'`, runID)
 	if len(suffixed) != 0 {
 		t.Fatalf("versioned keys appeared for identical uploads: %v", suffixed)
 	}
-	assertRegistryBytesMatch(t, e, testRunID)
+	assertRegistryBytesMatch(t, e, runID)
 }
 
 // TestConcurrentChangedContentUploadsVersioned races two uploads of the SAME
@@ -1222,14 +1233,14 @@ func TestLateAttachmentBatchLinkedAndEventEmitted(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("attachment rows = %v, want one link to the result", rows)
 	}
-	want := "log|text/plain; charset=utf-8|blobs/" + sha256Hex(content)
+	want := "log|text/plain; charset=utf-8|" + model.DefaultOrgID + "/blobs/" + sha256Hex(content)
 	if rows[0] != want {
 		t.Fatalf("attachment row = %q, want %q (sniffed mime, content-addressed ref)", rows[0], want)
 	}
 	if evs := outboxEvents(t, e, testRunID); !containsStr(evs, "attachment.stored") {
 		t.Fatalf("attachment.stored event missing: %v", evs)
 	}
-	if ok, err := e.store.Exists(context.Background(), "blobs/"+sha256Hex(content)); err != nil || !ok {
+	if ok, err := e.store.Exists(context.Background(), model.DefaultOrgID+"/blobs/"+sha256Hex(content)); err != nil || !ok {
 		t.Fatalf("blob object exists = %v err=%v", ok, err)
 	}
 
@@ -1495,18 +1506,28 @@ func TestTransformFailClosedAbortsIndexing(t *testing.T) {
 	if body["error"] != "transform-fail-closed" {
 		t.Fatalf("error code = %v", body["error"])
 	}
-	// Nothing indexed: no testRun/batch/registry/result rows survive.
-	testRunID := testRunIDForRef("tf2", "tf#2")
-	if n := queryStrings(t, e, `SELECT id FROM testruns WHERE id = ?`, testRunID); len(n) != 0 {
+	// Nothing indexed: no testRun/batch/registry/result rows survive (the
+	// mint-time id is internal to ingest — assert the project lane is empty).
+	if n := queryStrings(t, e, `SELECT id FROM testruns WHERE project_id = 'tf2'`); len(n) != 0 {
 		t.Fatalf("testRun row indexed despite fail-closed abort")
 	}
-	if n := queryStrings(t, e, `SELECT id FROM upload_batches WHERE testrun_id = ?`, testRunID); len(n) != 0 {
+	if n := queryStrings(t, e, `SELECT id FROM upload_batches WHERE project_id = 'tf2'`); len(n) != 0 {
 		t.Fatalf("batch rows indexed despite fail-closed abort")
 	}
-	// Raw storage stays (append-only): the retried unit's bytes are parked.
-	if ok, err := e.store.Exists(context.Background(),
-		fmt.Sprintf("p/tf2/l/%s/raw/junit-basic.xml", testRunID)); err != nil || !ok {
-		t.Fatalf("raw bytes missing after fail-closed abort (append-only): exists=%v err=%v", ok, err)
+	// Raw storage stays (append-only): the retried unit's bytes are parked
+	// (the mint-time run id lives inside the key — assert by prefix).
+	objs, lerr := e.store.List(context.Background(), "p/tf2/l/")
+	if lerr != nil {
+		t.Fatalf("list raw: %v", lerr)
+	}
+	parked := false
+	for _, o := range objs {
+		if strings.HasSuffix(o.Key, "/raw/junit-basic.xml") {
+			parked = true
+		}
+	}
+	if !parked {
+		t.Fatalf("raw bytes missing after fail-closed abort (append-only): %v", objs)
 	}
 }
 

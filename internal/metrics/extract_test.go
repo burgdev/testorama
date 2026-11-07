@@ -28,10 +28,10 @@ func testDB(t *testing.T) *db.DB {
 		`INSERT INTO projects (id, name, created_at) VALUES ('p1', 'p1', 1000)`,
 		`INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at) VALUES ('l1', 'p1', 'ci#1', 'live', 1000)`,
 		`INSERT INTO test_cases (id, project_id, stable_key, key_kind, first_seen_at) VALUES ('c1', 'p1', 'k1', 'full-name-hash', 1000)`,
-		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, stop_ms, created_at)
-		 VALUES ('r1', 'l1', 'p1', 'c1', 'res-0.json', 1, 'passed', 1700000000000, 1700000001500, 1000)`,
-		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, stop_ms, created_at)
-		 VALUES ('r2', 'l1', 'p1', 'c1', 'res-0.json', 2, 'passed', 1700000100000, 1700000101500, 1000)`,
+		`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, start_ms, stop_ms, created_at)
+		 VALUES (abs(random()), 'r1', 'l1', 'p1', 'c1', 'res-0.json', 1, 'passed', 1700000000000, 1700000001500, 1000)`,
+		`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, start_ms, stop_ms, created_at)
+		 VALUES (abs(random()), 'r2', 'l1', 'p1', 'c1', 'res-0.json', 2, 'passed', 1700000100000, 1700000101500, 1000)`,
 	}
 	for _, q := range seed {
 		if _, err := d.Write.ExecContext(ctx, q); err != nil {
@@ -281,12 +281,12 @@ func TestExtractAnchorDeterministic(t *testing.T) {
 	setMode(t, d, ModeAuto)
 	x := NewExtractor(d, nil)
 	seed := []string{
-		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
-		 VALUES ('ra', 'l1', 'p1', 'c1', 'late.json', 5, 'passed', 1700000900000, 1000)`,
-		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
-		 VALUES ('rb', 'l1', 'p1', 'c1', 'early.json', 6, 'passed', 1700000500000, 1000)`,
-		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
-		 VALUES ('rc', 'l1', 'p1', 'c1', 'nostamp.json', 7, 'passed', 0, 1000)`,
+		`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		 VALUES (abs(random()), 'ra', 'l1', 'p1', 'c1', 'late.json', 5, 'passed', 1700000900000, 1000)`,
+		`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		 VALUES (abs(random()), 'rb', 'l1', 'p1', 'c1', 'early.json', 6, 'passed', 1700000500000, 1000)`,
+		`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		 VALUES (abs(random()), 'rc', 'l1', 'p1', 'c1', 'nostamp.json', 7, 'passed', 0, 1000)`,
 	}
 	for _, q := range seed {
 		if _, err := d.Write.ExecContext(context.Background(), q); err != nil {
@@ -384,9 +384,9 @@ func TestExtractCardinalityCapExcludesRequirementSnapshots(t *testing.T) {
 	}
 	for _, s := range snapshots {
 		if _, err := d.Write.ExecContext(context.Background(), d.Rebind(`
-			INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+			INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 				name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at, scope, stop_at)
-			VALUES (?, 'p1', 'l1', '', '', '', 'requirement_coverage_pct', '%', 'number', 100, '', 1, ?, ?, 0, 0, 1, 'run', 0)`),
+			VALUES (abs(random()), ?, 'p1', 'l1', '', '', '', 'requirement_coverage_pct', '%', 'number', 100, '', 1, ?, ?, 0, 0, 1, 'run', 0)`),
 			s.id, s.identity, s.identity); err != nil {
 			t.Fatal(err)
 		}
@@ -441,8 +441,8 @@ func TestExtractOrphanSweepReplacementConverges(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := d.Write.ExecContext(context.Background(),
-		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
-		 VALUES ('r2', 'l1', 'p1', 'c1', 'res-0.json', 3, 'passed', 1700000200000, 1000)`); err != nil {
+		`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		 VALUES (abs(random()), 'r2', 'l1', 'p1', 'c1', 'res-0.json', 3, 'passed', 1700000200000, 1000)`); err != nil {
 		t.Fatal(err)
 	}
 	x.Extract(context.Background(), "p1", "l1", []Attachment{longCSVAtt()})
@@ -486,8 +486,8 @@ func TestExtractOrphanSweepSurvivesPurge(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := d.Write.ExecContext(context.Background(),
-		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
-		 VALUES ('r3', 'l1', 'p1', 'c1', 'res-1.json', 1, 'passed', 1700000300000, 1000)`); err != nil {
+		`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, start_ms, created_at)
+		 VALUES (abs(random()), 'r3', 'l1', 'p1', 'c1', 'res-1.json', 1, 'passed', 1700000300000, 1000)`); err != nil {
 		t.Fatal(err)
 	}
 	fresh := Attachment{ResultFile: "res-1.json", Name: "fresh", Source: "att-heap.csv",

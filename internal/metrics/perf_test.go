@@ -695,10 +695,10 @@ func TestAdmitSeriesCoverageSnapshotCarveOutTight(t *testing.T) {
 	}
 	for _, s := range snapshots {
 		if _, err := d.Write.ExecContext(ctx, d.Rebind(`
-			INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+			INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 				name, unit, type, value_num, value_str, captured_at, dims_json, identity_json,
 				dense, quarantine, created_at, scope, stop_at)
-			VALUES (?, 'p1', 'l0', '', '', '', 'requirement_coverage_pct', '%', 'number', 50, '', 1, ?, ?, 0, 0, 1, 'run', 0)`),
+			VALUES (abs(random()), ?, 'p1', 'l0', '', '', '', 'requirement_coverage_pct', '%', 'number', 50, '', 1, ?, ?, 0, 0, 1, 'run', 0)`),
 			s.id, s.identity, s.identity); err != nil {
 			t.Fatal(err)
 		}

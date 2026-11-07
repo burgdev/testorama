@@ -9,6 +9,8 @@
 
 CREATE TABLE schedules (
     id          TEXT PRIMARY KEY,
+    org_id        VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+            REFERENCES orgs(id),
     project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     name        TEXT NOT NULL,
     cron        TEXT NOT NULL DEFAULT '',   -- 5-field cron ('*/30 9-17 * * 1-5'); '' when every_ms > 0

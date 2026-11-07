@@ -19,6 +19,8 @@
 -- Per-project settings KV (the project plane; absent row = code default).
 CREATE TABLE project_settings (
     project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    org_id        VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+            REFERENCES orgs(id),
     key         TEXT NOT NULL,
     value       TEXT NOT NULL,            -- JSON value
     updated_at  BIGINT NOT NULL,
@@ -29,6 +31,8 @@ CREATE TABLE project_settings (
 -- Per-project template vars ({var.*} project scope).
 CREATE TABLE project_vars (
     project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
     name         TEXT NOT NULL,
     value        TEXT NOT NULL DEFAULT '',
     description  TEXT NOT NULL DEFAULT '',
@@ -45,6 +49,8 @@ CREATE TABLE project_vars (
 -- ingest — discovery only ever inserts drafts.
 CREATE TABLE label_kinds (
     project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
     kind         TEXT NOT NULL,
     display_name TEXT NOT NULL DEFAULT '',
     position     INTEGER NOT NULL DEFAULT 0,
@@ -65,6 +71,8 @@ CREATE TABLE label_kinds (
 -- exist without a row here, the row is the persisted, ordered surface).
 CREATE TABLE filter_groups (
     id         TEXT PRIMARY KEY,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     name       TEXT NOT NULL,
     position   INTEGER NOT NULL DEFAULT 0,
@@ -73,14 +81,16 @@ CREATE TABLE filter_groups (
     UNIQUE (project_id, name)
 );
 
--- Saved filters: group assignment + ordering within the group.
-ALTER TABLE saved_filters ADD COLUMN group_name TEXT NOT NULL DEFAULT '';
-ALTER TABLE saved_filters ADD COLUMN group_order INTEGER NOT NULL DEFAULT 0;
+-- (Saved-filter group assignment + ordering live on the 00003 CREATE —
+-- fresh-schema policy; the scope/owner/group_id columns from
+-- add-user-management are folded there too.)
 
 -- User plane: per-principal prefs (principal = the audit actor string:
 -- "admin" | "key:<id>" | "anonymous"). Values are JSON.
 CREATE TABLE user_prefs (
     principal  TEXT NOT NULL,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
     key        TEXT NOT NULL,
     value      TEXT NOT NULL,             -- JSON value
     updated_at BIGINT NOT NULL,
@@ -90,8 +100,6 @@ CREATE TABLE user_prefs (
 
 -- +goose Down
 DROP TABLE user_prefs;
-ALTER TABLE saved_filters DROP COLUMN group_order;
-ALTER TABLE saved_filters DROP COLUMN group_name;
 DROP TABLE filter_groups;
 DROP TABLE label_kinds;
 DROP TABLE project_vars;

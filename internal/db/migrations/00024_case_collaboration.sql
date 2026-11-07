@@ -19,6 +19,8 @@
 -- comment cannot pin storage forever.
 CREATE TABLE case_comments (
     id          TEXT PRIMARY KEY,
+    org_id        VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+            REFERENCES orgs(id),
     project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     case_id     TEXT NOT NULL REFERENCES test_cases(id) ON DELETE CASCADE,
     author      TEXT NOT NULL,             -- actor string: user:<id> | key:<id> | admin | system
@@ -40,6 +42,8 @@ CREATE INDEX ix_case_comments_project ON case_comments(project_id, created_at);
 -- what the ledger reconcile counts as live refs (internal/ops/quota.go).
 CREATE TABLE case_comment_attachments (
     comment_id TEXT NOT NULL REFERENCES case_comments(id) ON DELETE CASCADE,
+    org_id       VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+           REFERENCES orgs(id),
     name       TEXT NOT NULL,
     mime       TEXT NOT NULL DEFAULT '',
     size       BIGINT NOT NULL DEFAULT 0,
@@ -57,6 +61,8 @@ CREATE INDEX ix_case_comment_attachments_hash ON case_comment_attachments(hash);
 CREATE TABLE case_members (
     case_id      TEXT NOT NULL REFERENCES test_cases(id) ON DELETE CASCADE,
     user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
     role         TEXT NOT NULL
                  CHECK (role IN ('owner', 'reviewer', 'watcher')),
     display_name TEXT NOT NULL DEFAULT '',

@@ -26,6 +26,7 @@ import (
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/storage"
 )
 
 // --- wire shapes ------------------------------------------------------------------
@@ -194,19 +195,20 @@ func (s *Service) CreateComment(ctx context.Context, project, caseID, actor, aut
 			INSERT INTO case_comment_attachments (comment_id, name, mime, size, hash, ref)
 			VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT (comment_id, name, hash) DO NOTHING`),
-			id, a.Name, a.Mime, a.Size, a.Hash, "blobs/"+a.Hash)
+			id, a.Name, a.Mime, a.Size, a.Hash, storage.BlobKey(model.DefaultOrgID, a.Hash))
 		if err != nil {
 			return nil, s.internalQ(err)
 		}
 		if n, rerr := res.RowsAffected(); rerr == nil && n == 1 {
-			// Ledger: one live ref gained (the tus/ingest discipline).
+			// Ledger: one live ref gained (the tus/ingest discipline), keyed
+			// (org_id, hash) — cross-org dedupe forbidden (rule 7b).
 			if _, err := tx.ExecContext(ctx, s.db.Rebind(`
-				INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at)
-				VALUES (?, ?, 0, 1, ?)
-				ON CONFLICT (hash) DO UPDATE SET
+				INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
+				VALUES (?, ?, ?, 0, 1, ?)
+				ON CONFLICT (org_id, hash) DO UPDATE SET
 					refcount = blobs.refcount + 1,
 					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END`),
-				a.Hash, a.Size, now); err != nil {
+				model.DefaultOrgID, a.Hash, a.Size, now); err != nil {
 				return nil, s.internalQ(err)
 			}
 		}
@@ -315,7 +317,8 @@ func (s *Service) commentAttachments(ctx context.Context, commentIDs []string, i
 			hph[i] = "?"
 			hargs[i] = h
 		}
-		hq := `SELECT hash FROM blobs WHERE hash IN (` + strings.Join(hph, ", ") + `)`
+		hq := `SELECT hash FROM blobs WHERE org_id = ? AND hash IN (` + strings.Join(hph, ", ") + `)`
+		hargs = append([]any{model.DefaultOrgID}, hargs...)
 		hrows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(hq), hargs...)
 		if err != nil {
 			return nil, s.internalQ(err)
@@ -337,7 +340,7 @@ func (s *Service) commentAttachments(ctx context.Context, commentIDs []string, i
 		list := make([]CommentAttachment, 0, len(refs))
 		for _, a := range refs {
 			if live[a.Hash] {
-				a.Ref = "blobs/" + a.Hash
+				a.Ref = storage.BlobKey(model.DefaultOrgID, a.Hash)
 			} else {
 				a.Missing = true
 			}
@@ -529,7 +532,8 @@ func (s *Service) DeleteComment(ctx context.Context, project, caseID, commentID,
 		}
 		for _, h := range hashes {
 			if _, err := tx.ExecContext(ctx, s.db.Rebind(
-				`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE hash = ?`), h); err != nil {
+				`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE org_id = ? AND hash = ?`),
+				model.DefaultOrgID, h); err != nil {
 				return s.internalQ(err)
 			}
 		}

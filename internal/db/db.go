@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -146,7 +147,28 @@ func openPostgres(ctx context.Context, raw string) (*DB, error) {
 			return nil, fmt.Errorf("db: ping postgres: %w", perr)
 		}
 	}
+	warnNonCCollation(pingCtx, write)
 	return &DB{Read: read, Write: write, Dialect: DialectPostgres}, nil
+}
+
+// warnNonCCollation implements the COLLATE "C" ruling (add-orgs-tenancy
+// design rule 10): byte-wise comparison on TEXT id columns — locale-aware
+// collation is slower AND sorts ULID/base32 correctly only under C. The
+// collation is a DATABASE-level property (created with LC_COLLATE='C'
+// LC_CTYPE='C' TEMPLATE template0 — see the deploy how-to), so db.Open()
+// only WARNS when SHOW lc_collate reports a non-C locale: byte-wise order
+// is then not guaranteed; ids still function, only ordering/compare cost
+// degrades. SQLite TEXT is BINARY by default — nothing to do there.
+// Encoding (UTF8) is untouched: human-language storage is unaffected.
+func warnNonCCollation(ctx context.Context, pool *sql.DB) {
+	var coll string
+	if err := pool.QueryRowContext(ctx, `SHOW lc_collate`).Scan(&coll); err != nil {
+		return // never block boot on the probe
+	}
+	if !strings.EqualFold(coll, "C") {
+		slog.Warn("postgres lc_collate is not \"C\": id ordering/compare degrades (byte-wise order not guaranteed); recreate the database with LC_COLLATE='C' LC_CTYPE='C' TEMPLATE template0 (see the deploy how-to)",
+			"lc_collate", coll)
+	}
 }
 
 // Migrate applies all embedded goose migrations (idempotent).

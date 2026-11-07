@@ -278,37 +278,27 @@ func TestIngestFilePropsReuploadUpdates(t *testing.T) {
 	}
 }
 
-// TestReservedProjectPrefixRefused: the implicit project-create paths
-// (batch upload + live testRun create on an unknown project id) refuse
-// ids in the vp_ namespace — a caller-chosen vp_-prefixed id could
-// otherwise become a REAL project shadowing the virtual-view namespace
-// (writes to a STORED virtual id are already refused 400 by the auth
-// middleware; this closes the vp_-shaped-but-unknown gap).
-func TestReservedProjectPrefixRefused(t *testing.T) {
+// TestVirtualPrefixNoLongerReserved: the vp_ reserved-id guard RETIRED
+// with the orgs-tenancy schema (design rule 6: virtual projects are
+// projects rows with kind='virtual' — kind is the discriminator, not an
+// id shape). A vp_-named id is now an ordinary (if awkward) project id;
+// writes to STORED virtual projects are refused by the kind check on the
+// query/auth plane, which is where the guard always belonged.
+func TestVirtualPrefixNoLongerReserved(t *testing.T) {
 	s := newBareService(t)
 	ctx := context.Background()
-	for _, tc := range []struct {
-		name string
-		call func() *APIError
-	}{
-		{"batch", func() *APIError {
-			_, aerr := s.IngestBatch(ctx, BatchRequest{
-				Project: "vp_shadow", ExternalRef: "ci#1", Files: fixtureFiles(t),
-			})
-			return aerr
-		}},
-		{"live create", func() *APIError {
-			_, _, aerr := s.CreateTestRun(ctx, "vp_shadow", "ci#1", "", nil)
-			return aerr
-		}},
-	} {
-		aerr := tc.call()
-		if aerr == nil || aerr.Status != 400 || aerr.Code != "bad-project-id" {
-			t.Fatalf("%s: %v", tc.name, aerr)
-		}
+	_, aerr := s.IngestBatch(ctx, BatchRequest{
+		Project: "vp_shadow", ExternalRef: "ci#1", Files: fixtureFiles(t),
+	})
+	if aerr != nil {
+		t.Fatalf("vp_-shaped ids are ordinary project ids now: %v", aerr)
 	}
-	// An ordinary new project still auto-creates (the guard is prefix-only).
-	if _, _, aerr := s.CreateTestRun(ctx, "fresh-proj", "ci#1", "", nil); aerr != nil {
-		t.Fatalf("ordinary auto-create: %v", aerr)
+	var kind string
+	if err := s.db.Read.QueryRowContext(ctx,
+		`SELECT kind FROM projects WHERE id = 'vp_shadow'`).Scan(&kind); err != nil {
+		t.Fatalf("read project kind: %v", err)
+	}
+	if kind != "real" {
+		t.Fatalf("kind = %q, want real", kind)
 	}
 }

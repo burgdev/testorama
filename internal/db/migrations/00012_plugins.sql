@@ -1,4 +1,6 @@
 -- +goose Up
+-- (orgs-tenancy: org_id stamped; shape otherwise unchanged under the
+-- alpha fresh-schema policy.)
 -- Plugin registration tokens (openspec add-plugin-system, slice 2b):
 -- the DB-backed persistence for the slice-2a token primitives
 -- (internal/plugin/token.go). One LIVE token per plugin id (plugin_id is
@@ -24,6 +26,8 @@
 
 CREATE TABLE plugin_tokens (
     plugin_id    TEXT PRIMARY KEY,   -- manifest id (reverse-DNS grammar)
+    org_id       VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                 REFERENCES orgs(id),
     token_digest TEXT NOT NULL UNIQUE, -- sha256(pepper||token), hex
     scopes       TEXT NOT NULL,      -- JSON array, e.g. ["results:read"]
     issued_at    BIGINT NOT NULL,    -- epoch ms

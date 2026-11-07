@@ -104,56 +104,79 @@ func isLowerHex(s string) bool {
 	return true
 }
 
-// blobKeyHash returns the sha256 hex of a content-addressed blob key
-// (blobs/{hash}), or "" for every other key. Only exact system-generated
-// blob keys fan out; anything else maps 1:1.
-func blobKeyHash(key string) string {
-	h, ok := strings.CutPrefix(key, blobsPrefix)
-	if !ok || len(h) != sha256HexLen || !isLowerHex(h) {
-		return ""
+// blobKeyHash returns the sha256 hex of a content-addressed blob key,
+// or "" for every other key. Two shapes fan out (add-orgs-tenancy
+// rule 7b): the ORG-SCOPED {org}/blobs/{hash} (the tenancy layout —
+// cross-org dedupe forbidden, each org owns its objects) and the legacy
+// blobs/{hash} (pre-tenancy roots; alpha regenerates, recognition kept
+// so old dev roots still read). Anything else maps 1:1.
+func blobKeyHash(key string) (hash string, orgPrefix string) {
+	if h, ok := strings.CutPrefix(key, blobsPrefix); ok {
+		if len(h) == sha256HexLen && isLowerHex(h) {
+			return h, ""
+		}
+		return "", ""
 	}
-	return h
+	segs := strings.Split(key, "/")
+	if len(segs) == 3 && segs[1] == "blobs" &&
+		len(segs[2]) == sha256HexLen && isLowerHex(segs[2]) && segs[0] != "" {
+		return segs[2], segs[0] + "/"
+	}
+	return "", ""
 }
 
-// path maps a logical key to its on-disk path. Blob keys fan out one level
-// (blobs/{hash[:2]}/{hash}); all other keys map 1:1. ValidateKey runs first,
-// so traversal can never reach the fanout rewrite.
+// path maps a logical key to its on-disk path. Blob keys fan out one
+// level ({org}/blobs/{hash[:2]}/{hash}); all other keys map 1:1.
+// ValidateKey runs first, so traversal can never reach the fanout rewrite.
 func (f *FS) path(key string) (string, error) {
 	if err := ValidateKey(key); err != nil {
 		return "", err
 	}
-	if h := blobKeyHash(key); h != "" {
-		return filepath.Join(f.root, blobsPrefix, h[:2], h), nil
+	if h, orgPrefix := blobKeyHash(key); h != "" {
+		return filepath.Join(f.root, orgPrefix+blobsPrefix, h[:2], h), nil
 	}
 	return filepath.Join(f.root, filepath.FromSlash(key)), nil
 }
 
 // unshardKey maps an on-disk relative path (slash form, root-relative) back
-// to its logical key. Sharded blobs (blobs/{xy}/{hash}) collapse to
-// blobs/{hash}; note the shard prefix is the hash's first two chars, so a
-// flattened key still has every prefix of its hash — List's prefix
-// containment holds for blob prefixes ("blobs/", "blobs/ab", …).
+// to its logical key. Sharded blobs ({org}/blobs/{xy}/{hash} and the legacy
+// blobs/{xy}/{hash}) collapse to their flat logical key; note the shard
+// prefix is the hash's first two chars, so a flattened key still has every
+// prefix of its hash — List's prefix containment holds for blob prefixes.
 //
 // A 64-hex file sitting FLAT under blobs/ is a pre-fanout stray (alpha:
 // no migration — dev storage roots regenerate). Reporting it would be a
 // lie: Get/Delete resolve it to the sharded path. It is invisible; delete
 // the storage root to reclaim it.
 func unshardKey(rel string) (key string, visible bool) {
-	rest, ok := strings.CutPrefix(rel, blobsPrefix)
-	if !ok {
-		return rel, true
+	var blobRest string
+	if r, ok := strings.CutPrefix(rel, blobsPrefix); ok {
+		blobRest = r
+	} else if i := strings.Index(rel, "/"+blobsPrefix); i > 0 {
+		// {org}/blobs/… — keep the org prefix on the logical key.
+		return unshardBlob(rel[:i+1], rel[i+1+len(blobsPrefix):])
+	} else {
+		return rel, true // every other key maps 1:1
 	}
+	k, vis := unshardBlob("", blobRest)
+	return k, vis
+}
+
+// unshardBlob collapses the blobs/-relative remainder of a sharded blob
+// path back to its flat form; orgPrefix carries "{org}/" for the
+// org-scoped layout ("" for the legacy root layout).
+func unshardBlob(orgPrefix, rest string) (key string, visible bool) {
 	if shard, h, slash := strings.Cut(rest, "/"); slash {
 		if len(shard) == 2 && isLowerHex(shard) &&
 			len(h) == sha256HexLen && isLowerHex(h) && strings.HasPrefix(h, shard) {
-			return blobsPrefix + h, true
+			return orgPrefix + blobsPrefix + h, true
 		}
-		return rel, true // not a shard pair (e.g. blobs/readme.txt/inner) — 1:1
+		return orgPrefix + blobsPrefix + rest, true // not a shard pair — 1:1
 	}
 	if len(rest) == sha256HexLen && isLowerHex(rest) {
 		return "", false // legacy flat blob: unreachable by design
 	}
-	return rel, true // stray non-blob file directly under blobs/ — 1:1
+	return orgPrefix + blobsPrefix + rest, true // stray non-blob file — 1:1
 }
 
 // Put stores content at key via tmp+rename and returns its sha256.

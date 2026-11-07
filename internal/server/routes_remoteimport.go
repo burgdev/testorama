@@ -63,9 +63,11 @@ import (
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/importfmt"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/netguard"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/reports"
+	"github.com/burgdev/testorama/internal/storage"
 	"github.com/burgdev/testorama/internal/units"
 )
 
@@ -1613,7 +1615,7 @@ func (s *Server) registerReportSnapshot(ctx context.Context, body io.Reader, pro
 		return "", "", 0, serr
 	}
 	hash = hex.EncodeToString(h.Sum(nil))
-	key = "blobs/" + hash
+	key = storage.BlobKey(model.DefaultOrgID, hash)
 	obj, _, perr := s.store.PutIfAbsent(ctx, key, tmp)
 	if perr != nil {
 		return "", "", 0, perr

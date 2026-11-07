@@ -82,8 +82,8 @@ func TestVirtualStoreValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if !strings.HasPrefix(vp.ID, VirtualIDPrefix) {
-		t.Fatalf("id %q lacks the vp_ prefix", vp.ID)
+	if !strings.HasPrefix(vp.ID, "pro_") || len(vp.ID) != 30 {
+		t.Fatalf("id %q lacks the pro_ grammar shape (add-orgs-tenancy rule 6)", vp.ID)
 	}
 	got, err := vs.Get(ctx, vp.ID)
 	if err != nil {

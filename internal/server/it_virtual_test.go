@@ -37,8 +37,8 @@ func vtRun(t *testing.T, e *authEnv, project, id, platform string, created int64
 	}
 	must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
 		VALUES (?, ?, ?, 'full-name-hash', ?, ?, ?, 1000)`, "case-"+id, project, "sk-"+id, "fn-"+id, "n-"+id, id)
-	must(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
-		VALUES (?, ?, ?, ?, 'f.json', 1, 'passed', ?, ?, 1000)`, "res-"+id, id, project, "case-"+id, "n-"+id, "fn-"+id)
+	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
+		VALUES (abs(random()), ?, ?, ?, ?, 'f.json', 1, 'passed', ?, ?, 1000)`, "res-"+id, id, project, "case-"+id, "n-"+id, "fn-"+id)
 	return id
 }
 
@@ -76,8 +76,8 @@ func vtCreate(t *testing.T, e *authEnv, body string) string {
 	}
 	data, _ := parsed["data"].(map[string]any)
 	id, _ := data["id"].(string)
-	if id == "" || !strings.HasPrefix(id, "vp_") {
-		t.Fatalf("create response id: %v", parsed)
+	if id == "" || !strings.HasPrefix(id, "pro_") {
+		t.Fatalf("create response id (pro_ grammar, add-orgs-tenancy rule 6): %v", parsed)
 	}
 	return id
 }

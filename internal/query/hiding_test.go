@@ -26,8 +26,8 @@ func hidEnv(t *testing.T) *Service {
 	}
 	must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
 		VALUES ('case-c2', 'hp', 'sk-c2', 'full-name-hash', 'fn-c2', 'n-c2', 'run-b', 1000)`)
-	must(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
-		VALUES ('res-c2', 'run-b', 'hp', 'case-c2', 'g.json', 2, 'failed', 'n-c2', 'fn-c2', 1000)`)
+	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
+		VALUES (abs(random()), 'res-c2', 'run-b', 'hp', 'case-c2', 'g.json', 2, 'failed', 'n-c2', 'fn-c2', 1000)`)
 	return s
 }
 

@@ -91,12 +91,14 @@ func (s *Server) invalidateVirtual(id string) { s.vcache.invalidate(id) }
 
 // resolveVirtualMembers is the auth middleware hook: the RAW member
 // list for the access check (≥1 member), the read-only surface table
-// and events admission. Non-vp_-prefixed ids never hit the store (the
-// prefix is structural — caller-chosen project ids cannot collide); a
-// store error answers "real project" so the ordinary project check
-// fails closed with the same no-leak 404.
+// and events admission. Virtual projects are projects rows
+// (kind='virtual', add-orgs-tenancy rule 6) — the old vp_ prefix test
+// retired; the kind lookup rides the TTL cache (real projects are
+// memoized misses, so the hot path stays one cache read). A store error
+// answers "real project" so the ordinary project check fails closed
+// with the same no-leak 404.
 func (s *Server) resolveVirtualMembers(ctx context.Context, id string) ([]string, bool) {
-	if s.vstore == nil || !strings.HasPrefix(id, query.VirtualIDPrefix) {
+	if s.vstore == nil {
 		return nil, false
 	}
 	vp, err := s.virtualProject(ctx, id)
@@ -171,15 +173,16 @@ func (s *Server) expandVirtualTopics(ctx context.Context, topics []string) []str
 	p := auth.PrincipalFromContext(ctx)
 	for _, t := range topics {
 		id, ok := strings.CutPrefix(t, "project.")
-		if !ok || !strings.HasPrefix(id, query.VirtualIDPrefix) {
+		if !ok {
 			add(t)
 			continue
 		}
-		fanned = true
-		vp, err := s.virtualProject(ctx, id)
-		if err != nil || vp == nil {
-			continue // mid-stream delete: the topic simply delivers nothing
+		vp, verr := s.virtualProject(ctx, id)
+		if verr != nil || vp == nil {
+			add(t) // a real project (or a store error): the topic is literal
+			continue
 		}
+		fanned = true
 		for _, m := range vp.Members {
 			if memberAllowed(p, m) {
 				add("project." + m)

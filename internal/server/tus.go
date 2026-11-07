@@ -98,6 +98,7 @@ import (
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/storage"
 )
@@ -625,7 +626,7 @@ func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
 		log.Error("tus: staged file vanished before promote", "id", id, "err", err.Error())
 		return
 	}
-	obj, existed, err := p.srv.store.PutIfAbsent(ctx, blobKeyTus(hash), f)
+	obj, existed, err := p.srv.store.PutIfAbsent(ctx, blobKeyTus(model.DefaultOrgID, hash), f)
 	f.Close()
 	if err != nil {
 		log.Error("tus: blob promote failed (staged file kept until TTL sweep)", "id", id, "err", err.Error())
@@ -656,7 +657,7 @@ func (p *tusPlane) finish(log *slog.Logger, ev tusd.HookEvent) {
 		return
 	}
 	p.srv.audit.Record(ctx, auth.AuditEntry{
-		Actor: "system", Action: "tus.upload_stored", Target: blobKeyTus(hash),
+		Actor: "system", Action: "tus.upload_stored", Target: blobKeyTus(model.DefaultOrgID, hash),
 		After: map[string]any{"id": id, "name": base, "size": size, "testRun": testRun, "project": project},
 	})
 	log.Info("tus: upload stored", "id", id, "name", base, "size", size,
@@ -744,21 +745,21 @@ func (p *tusPlane) insertAttachment(ctx context.Context, project, testRun, resul
 	}
 	q := func(s string) string { return p.srv.db.Rebind(s) }
 	res, ierr := tx.ExecContext(ctx, q(`
-		INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (result_id, name, hash) DO NOTHING`),
-		ids.New(), project, testRun, resultID, name, mime,
-		size, hash, blobKeyTus(hash), now)
+		model.InternalRid(resultID, name, hash), ids.New(), project, testRun, resultID, name, mime,
+		size, hash, blobKeyTus(model.DefaultOrgID, hash), now)
 	if ierr == nil {
 		if n, _ := res.RowsAffected(); n > 0 {
 			_, ierr = tx.ExecContext(ctx, q(`
-				INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at)
-				VALUES (?, ?, ?, 1, ?)
-				ON CONFLICT (hash) DO UPDATE SET
+				INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
+				VALUES (?, ?, ?, ?, 1, ?)
+				ON CONFLICT (org_id, hash) DO UPDATE SET
 					refcount = blobs.refcount + 1,
 					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
 					compressed_size = CASE WHEN blobs.compressed_size = 0 THEN excluded.compressed_size ELSE blobs.compressed_size END`),
-				hash, size, storedSize, now)
+				model.DefaultOrgID, hash, size, storedSize, now)
 		}
 	}
 	if ierr != nil {
@@ -769,7 +770,7 @@ func (p *tusPlane) insertAttachment(ctx context.Context, project, testRun, resul
 		return false
 	}
 	p.emit(ctx, events.AttachmentStored, project, testRun,
-		map[string]any{"name": name, "hash": hash, "ref": blobKeyTus(hash),
+		map[string]any{"name": name, "hash": hash, "ref": blobKeyTus(model.DefaultOrgID, hash),
 			"dedup": dedup, "resultId": resultID, "via": "tus"})
 	return true
 }
@@ -930,10 +931,12 @@ func (s *Server) registerTusJanitor(ctx context.Context) {
 	}
 }
 
-// blobKeyTus mirrors the ingest lane's content-addressed key (blobs/{sha256}
-// — the logical key; the fs backend fans it out on disk). Pinned to the
-// ingest constant by test (it lives in an unexported helper there).
-func blobKeyTus(hash string) string { return "blobs/" + hash }
+// blobKeyTus mirrors the ingest lane's ORG-SCOPED content-addressed key
+// ({org}/blobs/{sha256} — add-orgs-tenancy rule 7b; the fs backend fans it
+// out on disk). Slice 1 stamps the default org; slice 2 threads the
+// caller's. Pinned to the ingest constant by test (it lives in an
+// unexported helper there).
+func blobKeyTus(orgID, hash string) string { return orgID + "/blobs/" + hash }
 
 // --- tusd logger adapter ----------------------------------------------------------
 

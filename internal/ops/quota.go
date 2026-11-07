@@ -147,8 +147,8 @@ func ProjectUsage(ctx context.Context, d *db.DB, project string) (int64, error) 
 	var n int64
 	if err := d.Read.QueryRowContext(ctx, d.Rebind(`
 		SELECT COALESCE(SUM(b.size), 0)
-		FROM (SELECT DISTINCT hash FROM attachments WHERE project_id = ? AND deleted_at IS NULL) live
-		JOIN blobs b ON b.hash = live.hash`),
+		FROM (SELECT DISTINCT org_id, hash FROM attachments WHERE project_id = ? AND deleted_at IS NULL) live
+		JOIN blobs b ON b.hash = live.hash AND b.org_id = live.org_id`),
 		project).Scan(&n); err != nil {
 		return 0, fmt.Errorf("quota: project usage: %w", err)
 	}
@@ -160,8 +160,8 @@ func ProjectUsage(ctx context.Context, d *db.DB, project string) (int64, error) 
 func ProjectUsageAll(ctx context.Context, d *db.DB) (map[string]int64, error) {
 	rows, err := d.Read.QueryContext(ctx, `
 		SELECT live.project_id, COALESCE(SUM(b.size), 0)
-		FROM (SELECT DISTINCT project_id, hash FROM attachments WHERE deleted_at IS NULL) live
-		JOIN blobs b ON b.hash = live.hash
+		FROM (SELECT DISTINCT project_id, org_id, hash FROM attachments WHERE deleted_at IS NULL) live
+		JOIN blobs b ON b.hash = live.hash AND b.org_id = live.org_id
 		GROUP BY live.project_id`)
 	if err != nil {
 		return nil, fmt.Errorf("quota: project usage map: %w", err)
@@ -250,12 +250,12 @@ func ReconcileLedger(ctx context.Context, d *db.DB, log *slog.Logger) (fixes, dr
 	rows, qerr := d.Read.QueryContext(ctx, `
 		SELECT b.hash, b.refcount, COALESCE(live.n, 0)
 		FROM blobs b
-		LEFT JOIN (SELECT hash, SUM(n) n FROM (
-			SELECT hash, COUNT(*) n FROM attachments WHERE deleted_at IS NULL GROUP BY hash
+		LEFT JOIN (SELECT org_id, hash, SUM(n) n FROM (
+			SELECT org_id, hash, COUNT(*) n FROM attachments WHERE deleted_at IS NULL GROUP BY org_id, hash
 			UNION ALL
-			SELECT hash, COUNT(*) n FROM case_comment_attachments GROUP BY hash
-		) u GROUP BY hash) live
-			ON live.hash = b.hash
+			SELECT org_id, hash, COUNT(*) n FROM case_comment_attachments GROUP BY org_id, hash
+		) u GROUP BY org_id, hash) live
+			ON live.hash = b.hash AND live.org_id = b.org_id
 		WHERE b.refcount <> COALESCE(live.n, 0)`)
 	if qerr != nil {
 		return 0, 0, fmt.Errorf("quota: reconcile drift scan: %w", qerr)
@@ -293,24 +293,28 @@ func ReconcileLedger(ctx context.Context, d *db.DB, log *slog.Logger) (fixes, dr
 	// corrected.
 	if _, err := d.Write.ExecContext(ctx, `
 		UPDATE blobs SET refcount =
-			(SELECT COUNT(*) FROM attachments a WHERE a.hash = blobs.hash AND a.deleted_at IS NULL)
-			+ (SELECT COUNT(*) FROM case_comment_attachments c WHERE c.hash = blobs.hash)
+			(SELECT COUNT(*) FROM attachments a WHERE a.hash = blobs.hash AND a.org_id = blobs.org_id AND a.deleted_at IS NULL)
+			+ (SELECT COUNT(*) FROM case_comment_attachments c WHERE c.hash = blobs.hash AND c.org_id = blobs.org_id)
 		WHERE refcount <>
-			(SELECT COUNT(*) FROM attachments a WHERE a.hash = blobs.hash AND a.deleted_at IS NULL)
-			+ (SELECT COUNT(*) FROM case_comment_attachments c WHERE c.hash = blobs.hash)`); err != nil {
+			(SELECT COUNT(*) FROM attachments a WHERE a.hash = blobs.hash AND a.org_id = blobs.org_id AND a.deleted_at IS NULL)
+			+ (SELECT COUNT(*) FROM case_comment_attachments c WHERE c.hash = blobs.hash AND c.org_id = blobs.org_id)`); err != nil {
 		return fixes, drifted, fmt.Errorf("quota: reconcile refcounts: %w", err)
 	}
 	// (2) missing rows for live hashes (legacy puts, crashed writes).
 	res, err := d.Write.ExecContext(ctx, `
-		INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at)
-		SELECT hash, MAX(size), 0, SUM(n), MIN(stored_at) FROM (
-			SELECT hash, size, stored_at, COUNT(*) n FROM attachments
-			WHERE deleted_at IS NULL AND hash NOT IN (SELECT hash FROM blobs) GROUP BY hash, size, stored_at
+		INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
+		SELECT org_id, hash, MAX(size), 0, SUM(n), MIN(stored_at) FROM (
+			SELECT org_id, hash, size, stored_at, COUNT(*) n FROM attachments
+			WHERE deleted_at IS NULL AND NOT EXISTS
+				(SELECT 1 FROM blobs b WHERE b.org_id = attachments.org_id AND b.hash = attachments.hash)
+			GROUP BY org_id, hash, size, stored_at
 			UNION ALL
-			SELECT c.hash, c.size, cc.created_at, COUNT(*) n FROM case_comment_attachments c
+			SELECT c.org_id, c.hash, c.size, cc.created_at, COUNT(*) n FROM case_comment_attachments c
 			JOIN case_comments cc ON cc.id = c.comment_id
-			WHERE c.hash NOT IN (SELECT hash FROM blobs) GROUP BY c.hash, c.size, cc.created_at
-		) live GROUP BY hash`)
+			WHERE NOT EXISTS
+				(SELECT 1 FROM blobs b WHERE b.org_id = c.org_id AND b.hash = c.hash)
+			GROUP BY c.org_id, c.hash, c.size, cc.created_at
+		) live GROUP BY org_id, hash`)
 	if err != nil {
 		return fixes, drifted, fmt.Errorf("quota: reconcile inserts: %w", err)
 	}
@@ -324,9 +328,9 @@ func ReconcileLedger(ctx context.Context, d *db.DB, log *slog.Logger) (fixes, dr
 	// Comment attachment refs count as live referrers too.
 	res, err = d.Write.ExecContext(ctx, `
 		DELETE FROM blobs WHERE NOT EXISTS
-			(SELECT 1 FROM attachments a WHERE a.hash = blobs.hash)
+			(SELECT 1 FROM attachments a WHERE a.hash = blobs.hash AND a.org_id = blobs.org_id)
 			AND NOT EXISTS
-			(SELECT 1 FROM case_comment_attachments c WHERE c.hash = blobs.hash)`)
+			(SELECT 1 FROM case_comment_attachments c WHERE c.hash = blobs.hash AND c.org_id = blobs.org_id)`)
 	if err != nil {
 		return fixes, drifted, fmt.Errorf("quota: reconcile deletes: %w", err)
 	}
@@ -817,7 +821,8 @@ func quotaWalkAttachments(ctx context.Context, d *db.DB, view RetentionView, opt
 			if uerr == nil {
 				if n, _ := res.RowsAffected(); n > 0 {
 					_, uerr = tx.ExecContext(ctx, d.Rebind(
-						`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE hash = ?`), c.hash)
+						`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END
+						WHERE (org_id, hash) = (SELECT org_id, hash FROM attachments WHERE id = ?)`), c.id)
 				}
 			}
 			if uerr != nil {
@@ -962,15 +967,15 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 		for _, c := range cands {
 			// The row's live refs decide eligibility + ledger work.
 			attRows, aerr := d.Read.QueryContext(ctx, d.Rebind(
-				`SELECT a.name, a.mime, a.hash FROM attachments a WHERE a.result_id = ? AND a.deleted_at IS NULL`), c.id)
+				`SELECT a.name, a.mime, a.org_id, a.hash FROM attachments a WHERE a.result_id = ? AND a.deleted_at IS NULL`), c.id)
 			if aerr != nil {
 				return false, fmt.Errorf("quota: rows-tier ref scan: %w", aerr)
 			}
-			type attRef struct{ name, mime, hash string }
+			type attRef struct{ name, mime, orgID, hash string }
 			var atts []attRef
 			for attRows.Next() {
 				var a attRef
-				if serr := attRows.Scan(&a.name, &a.mime, &a.hash); serr != nil {
+				if serr := attRows.Scan(&a.name, &a.mime, &a.orgID, &a.hash); serr != nil {
 					attRows.Close()
 					return false, serr
 				}
@@ -1013,7 +1018,7 @@ func quotaWalkRowsTier(ctx context.Context, d *db.DB, view RetentionView, opts Q
 			if uerr == nil {
 				for _, a := range atts {
 					_, uerr = tx.ExecContext(ctx, d.Rebind(
-						`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE hash = ?`), a.hash)
+						`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE org_id = ? AND hash = ?`), a.orgID, a.hash)
 					if uerr != nil {
 						break
 					}

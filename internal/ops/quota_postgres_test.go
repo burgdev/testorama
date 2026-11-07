@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/storage"
 )
 
@@ -38,10 +39,12 @@ func TestQuotaOnPostgres(t *testing.T) {
 	})
 	e.exec(`UPDATE attachments SET deleted_at = ? WHERE project_id = 'p1' AND name = 'shared-b'`, e.ago(1))
 
-	// Backfill over a pre-ledger world: the committed 00008 SQL, replayed
-	// Down→Up against the seeded rows (PG dialect parity of the
-	// INSERT..SELECT..GROUP BY + partial index DDL).
-	applyMigration00008(t, e.d)
+	// Backfill over a pre-ledger world: the reconcile sub-pass (the
+	// tenancy schema has no migration backfill — the base chain creates
+	// the ledger empty in its final org-keyed shape (00008; alpha
+	// drop-DB) and the reconcile insert IS the backfill; replaying dead
+	// 00008 would drop the org-keyed table).
+	e.bootstrapLedger()
 	// shared-b is tombstoned pre-backfill: live refs = shared-a (p1) +
 	// shared-c (p2) = 2; the tombstone must not count.
 	if _, rc, ok := e.ledger(hShared); !ok || rc != 2 {
@@ -112,9 +115,9 @@ func TestQuotaReconcileVsConcurrentPutOnPostgres(t *testing.T) {
 				id := fmt.Sprintf("race-%d-%d", w, i)
 				name := fmt.Sprintf("r-%d-%d", w, i)
 				_, ierr := tx.ExecContext(ctx, d.Rebind(
-					`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-					 VALUES (?, 'p1', 'L-p1', 'r1-p1', ?, 'text/plain', 100, ?, ?, ?)`),
-					id, name, hShared, ref, e.ago(1))
+					`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+					 VALUES (?, ?, 'p1', 'L-p1', 'r1-p1', ?, 'text/plain', 100, ?, ?, ?)`),
+					model.InternalRid(id, name, hShared), id, name, hShared, ref, e.ago(1))
 				if ierr == nil {
 					_, ierr = tx.ExecContext(ctx, d.Rebind(
 						`UPDATE blobs SET refcount = refcount + 1 WHERE hash = ?`), hShared)

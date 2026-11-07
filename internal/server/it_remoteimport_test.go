@@ -267,8 +267,8 @@ func TestRemoteImportJobE2E(t *testing.T) {
 		t.Fatalf("no imported files: %v", data)
 	}
 	snapshot, _ := data["snapshot"].(string)
-	if !strings.HasPrefix(snapshot, "blobs/") {
-		t.Fatalf("no snapshot key: %v", data)
+	if _, _, isBlob := storage.BlobKeyParts(snapshot); !isBlob {
+		t.Fatalf("no snapshot key (org-scoped blob): %v", data)
 	}
 	// Round-trip: the run's report URL serves the snapshot zip as-is.
 	status, _, raw := getRaw(t, e, "/testruns/"+runID+"/report/")

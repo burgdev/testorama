@@ -80,6 +80,22 @@ func ValidateKey(key string) error {
 	return nil
 }
 
+// BlobKey builds the ORG-SCOPED content-addressed blob key
+// {org}/blobs/{sha256} (add-orgs-tenancy rule 7b: the ledger is keyed
+// (org_id, hash) and cross-org dedupe is FORBIDDEN — the org prefix in
+// the key makes two tenants' identical content two distinct objects).
+func BlobKey(orgID, hash string) string { return orgID + "/blobs/" + hash }
+
+// BlobKeyParts parses a blob key into (orgID, hash); ok=false for every
+// other key shape.
+func BlobKeyParts(key string) (orgID, hash string, ok bool) {
+	segs := strings.Split(key, "/")
+	if len(segs) != 3 || segs[1] != "blobs" {
+		return "", "", false
+	}
+	return segs[0], segs[2], true
+}
+
 // AsFS resolves the *FS root behind any wrappers (compression, metering)
 // — nil when the root backend is not fs (disk-cap checks and manual-delete
 // paths must survive the default-on compression wrapper).

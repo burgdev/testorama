@@ -60,9 +60,9 @@ func seedCase(t *testing.T, d *db.DB, project, caseID, key string, created int64
 func seedResult(t *testing.T, d *db.DB, project, testRunID, caseID, resultID, status string,
 	seq int, dur, created int64) {
 	t.Helper()
-	exec(t, d, `INSERT INTO test_results (id, testrun_id, project_id, case_id, filename,
+	exec(t, d, `INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename,
 		seq, status, duration_ms, is_latest, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+		VALUES (abs(random()), ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
 		resultID, testRunID, project, caseID, fmt.Sprintf("f%s-%d", caseID, seq),
 		seq, status, dur, created)
 }

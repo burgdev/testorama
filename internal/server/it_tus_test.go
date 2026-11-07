@@ -32,6 +32,7 @@ import (
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/events"
 	"github.com/burgdev/testorama/internal/ingest"
+	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/ops"
 	"github.com/burgdev/testorama/internal/server"
 	"github.com/burgdev/testorama/internal/storage"
@@ -284,8 +285,9 @@ func TestTusRoundTrip(t *testing.T) {
 		t.Fatalf("attachment.stored not marked via tus: %s", frame.data)
 	}
 
-	// Sharded blob layout: blobs/{hash[:2]}/{hash} under the fs root.
-	blobPath := filepath.Join(e.store.Root(), "blobs", hashHex[:2], hashHex)
+	// Sharded blob layout: {org}/blobs/{hash[:2]}/{hash} under the fs root
+	// (add-orgs-tenancy rule 7b — the org owns its objects).
+	blobPath := filepath.Join(e.store.Root(), model.DefaultOrgID, "blobs", hashHex[:2], hashHex)
 	got, err := os.ReadFile(blobPath)
 	if err != nil {
 		t.Fatalf("sharded blob: %v", err)
@@ -296,18 +298,18 @@ func TestTusRoundTrip(t *testing.T) {
 
 	// Attachment row linkage: result declared source → same run.
 	name, ref, resultID, ok := attachmentRow(t, e, hashHex)
-	if !ok || name != "video-1-attachment.mp4" || ref != "blobs/"+hashHex || resultID == "" {
+	if !ok || name != "video-1-attachment.mp4" || ref != model.DefaultOrgID+"/blobs/"+hashHex || resultID == "" {
 		t.Fatalf("attachment row = (%q %q %q)", name, ref, resultID)
 	}
 
-	// /files serves the blob (content-addressed capability URL).
-	resp, err := e.client.Get(e.ts.URL + "/files/blobs/" + hashHex)
+	// /files serves the blob (content-addressed capability URL, org-scoped).
+	resp, err := e.client.Get(e.ts.URL + "/files/" + model.DefaultOrgID + "/blobs/" + hashHex)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET /files/blobs/{hash} = %d", resp.StatusCode)
+		t.Fatalf("GET /files/{org}/blobs/{hash} = %d", resp.StatusCode)
 	}
 	if !bytes.Equal(readAll(t, resp.Body), content) {
 		t.Fatal("/files blob content differs")
@@ -370,7 +372,7 @@ func TestTusResumeAfterKill(t *testing.T) {
 		_, _, _, ok := attachmentRow(t, e, hashHex)
 		return ok
 	})
-	blobPath := filepath.Join(e.store.Root(), "blobs", hashHex[:2], hashHex)
+	blobPath := filepath.Join(e.store.Root(), model.DefaultOrgID, "blobs", hashHex[:2], hashHex)
 	got, err := os.ReadFile(blobPath)
 	if err != nil {
 		t.Fatalf("resumed blob: %v", err)
@@ -422,7 +424,7 @@ func TestTusChecksumMismatchRejected(t *testing.T) {
 	if !strings.Contains(frame.data, "video-3-attachment.mp4") {
 		t.Fatalf("rejection event missing name: %s", frame.data)
 	}
-	if _, err := os.Stat(filepath.Join(e.store.Root(), "blobs", realHex[:2], realHex)); err == nil {
+	if _, err := os.Stat(filepath.Join(e.store.Root(), model.DefaultOrgID, "blobs", realHex[:2], realHex)); err == nil {
 		t.Fatal("blob written despite checksum mismatch")
 	}
 	if _, _, _, ok := attachmentRow(t, e, realHex); ok {
@@ -488,7 +490,7 @@ func TestTusBatchLaneParity(t *testing.T) {
 		_, _, _, ok := attachmentRow(t, e, hashHex)
 		return ok
 	})
-	blobPath := filepath.Join(e.store.Root(), "blobs", hashHex[:2], hashHex)
+	blobPath := filepath.Join(e.store.Root(), model.DefaultOrgID, "blobs", hashHex[:2], hashHex)
 	if _, err := os.Stat(blobPath); err != nil {
 		t.Fatalf("shared blob: %v", err)
 	}
@@ -676,7 +678,7 @@ func TestTusPromoteFailureKeepsStagedAndEmits(t *testing.T) {
 	}
 
 	// PutIfAbsent already landed the blob: the bytes are in the store.
-	if _, err := os.Stat(filepath.Join(e.store.Root(), "blobs", hashHex[:2], hashHex)); err != nil {
+	if _, err := os.Stat(filepath.Join(e.store.Root(), model.DefaultOrgID, "blobs", hashHex[:2], hashHex)); err != nil {
 		t.Fatalf("blob missing after row-insert failure: %v", err)
 	}
 
@@ -907,7 +909,7 @@ func TestTusResumeAcrossServerRestart(t *testing.T) {
 		_, _, _, ok := attachmentRow(t, e2, hashHex)
 		return ok
 	})
-	blobPath := filepath.Join(e2.store.Root(), "blobs", hashHex[:2], hashHex)
+	blobPath := filepath.Join(e2.store.Root(), model.DefaultOrgID, "blobs", hashHex[:2], hashHex)
 	got, err := os.ReadFile(blobPath)
 	if err != nil {
 		t.Fatalf("resumed blob: %v", err)

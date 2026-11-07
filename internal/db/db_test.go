@@ -30,10 +30,13 @@ func TestMigrateSQLite(t *testing.T) {
 	core := []string{"projects", "testruns", "testrun_properties", "test_cases",
 		"test_results", "test_labels", "attachments", "upload_batches",
 		"upload_files", "event_outbox"}
-	// Schema-only (owned by later changes, added here).
-	schemaOnly := []string{"users", "sessions", "identities", "defects",
+	// Schema-only (owned by later changes, added here). The unused 00002
+	// identities table was retired by the orgs-tenancy base-migration
+	// refresh (oidc_identities is the live identity binding);
+	// virtual_projects became projects rows (kind).
+	schemaOnly := []string{"users", "sessions", "orgs", "spaces", "defects",
 		"defect_links", "defect_scopes", "triage", "mutes", "plugin_state",
-		"plugin_registrations"}
+		"plugin_registrations", "virtual_project_defs"}
 	for _, table := range append(append([]string{}, core...), schemaOnly...) {
 		var one int
 		q := RebindForTest(d, `SELECT COUNT(*) FROM `+table)

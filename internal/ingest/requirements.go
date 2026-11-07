@@ -532,12 +532,12 @@ func (s *Service) SnapshotRequirementCoverage(ctx context.Context, projectID, te
 	defer func() { _ = tx.Rollback() }()
 	writePoint := func(id, dims string, pct float64) error {
 		_, err := tx.ExecContext(ctx, s.db.Rebind(`
-			INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+			INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 				name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at, scope)
-			VALUES (?, ?, ?, '', '', '', 'requirement_coverage_pct', '%', 'number', ?, '', ?, ?, ?, 0, 0, ?, 'run')
+			VALUES (?, ?, ?, ?, '', '', '', 'requirement_coverage_pct', '%', 'number', ?, '', ?, ?, ?, 0, 0, ?, 'run')
 			ON CONFLICT (id) DO UPDATE SET value_num = excluded.value_num,
 				captured_at = excluded.captured_at, created_at = excluded.created_at`),
-			id, projectID, testRunID, pct, now, dims, dims, now)
+			model.InternalRid(id), id, projectID, testRunID, pct, now, dims, dims, now)
 		return err
 	}
 	for _, c := range covs {

@@ -20,9 +20,9 @@ func seedSeries(t *testing.T, d *db.DB, name string, n int) {
 		if i%2 == 1 {
 			device = "SN-2"
 		}
-		q := `INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+		q := `INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 			name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at)
-			VALUES (?, 'p1', 'l1', 'r1', 'c1', 'a.csv', ?, '', 'number', ?, '', ?, ?, '{}', 0, 0, 1)`
+			VALUES (abs(random()), ?, 'p1', 'l1', 'r1', 'c1', 'a.csv', ?, '', 'number', ?, '', ?, ?, '{}', 0, 0, 1)`
 		id := fmt.Sprintf("q-%s-%d", name, i)
 		dims := fmt.Sprintf(`{"device":%q}`, device)
 		// Static literal query; every varying value (id, name, value,
@@ -89,9 +89,9 @@ func TestSeriesDimsFilterExactValues(t *testing.T) {
 	ctx := context.Background()
 	ins := func(id, name, dims string, captured int64) {
 		t.Helper()
-		q := d.Rebind(`INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+		q := d.Rebind(`INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 			name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at)
-			VALUES (?, 'p1', 'l1', 'r1', 'c1', 'a.csv', ?, '', 'number', 1, '', ?, ?, '{}', 0, 0, 1)`)
+			VALUES (abs(random()), ?, 'p1', 'l1', 'r1', 'c1', 'a.csv', ?, '', 'number', 1, '', ?, ?, '{}', 0, 0, 1)`)
 		if _, err := d.Write.ExecContext(ctx, q, id, name, captured, dims); err != nil {
 			t.Fatalf("seed %s: %v", id, err)
 		}
@@ -200,9 +200,9 @@ func seedSeriesOn(t *testing.T, d *db.DB, name string, n int, run string) {
 	for i := 0; i < n; i++ {
 		id := fmt.Sprintf("q-%s-%s-%d", name, run, i)
 		if _, err := d.Write.ExecContext(ctx, d.Rebind(
-			`INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+			`INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 			name, unit, type, value_num, value_str, captured_at, dims_json, identity_json, dense, quarantine, created_at)
-			VALUES (?, 'p1', ?, 'r1', 'c1', 'a.csv', ?, '', 'number', ?, '', ?, '{}', '{}', 0, 0, 1)`),
+			VALUES (abs(random()), ?, 'p1', ?, 'r1', 'c1', 'a.csv', ?, '', 'number', ?, '', ?, '{}', '{}', 0, 0, 1)`),
 			id, run, name, float64(i), int64(1700000000000+i*1000)); err != nil {
 			t.Fatalf("seed %s[%d] on %s: %v", name, i, run, err)
 		}

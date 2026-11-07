@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/burgdev/testorama/internal/model"
+
 	"github.com/burgdev/testorama/internal/db"
 )
 
@@ -264,12 +266,13 @@ func (x *Extractor) Extract(ctx context.Context, projectID, testRunID string, at
 			}
 			captured := base + int64(math.Round(p.OffsetSec*1000))
 			identity := identityJSON(p.Dims, identityKeys)
+			rowId := rowID(testRunID, b.rc.resultID, b.att.Source, p.Name, captured, idx)
 			if _, err := tx.ExecContext(ctx, q(`
-				INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, attachment,
+				INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, attachment,
 					name, unit, type, value_num, value_str, captured_at, dims_json, identity_json,
 					dense, quarantine, created_at, scope, stop_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'case', 0)`),
-				rowID(testRunID, b.rc.resultID, b.att.Source, p.Name, captured, idx),
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'case', 0)`),
+				model.InternalRid(rowId), rowId,
 				projectID, testRunID, b.rc.resultID, b.rc.caseID, b.att.Source,
 				p.Name, p.Unit, string(p.Type), nullableFloat(p), p.ValueStr,
 				captured, dimsJSONOf(p.Dims), identity,

@@ -355,13 +355,13 @@ func seedDashHTTPRuns(t *testing.T, d *db.DB) {
 			rid := r.id + "-res-" + string(rune('0'+i))
 			must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
 				VALUES (?, 'alpha', ?, 'full-name-hash', ?, ?, ?, 1)`, "case-"+rid, "sk-"+rid, "fn-"+rid, "n-"+rid, r.id)
-			must(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, is_latest, name, full_name, created_at)
-				VALUES (?, ?, 'alpha', ?, 'f.json', 1, ?, 1, ?, ?, 1)`, rid, r.id, "case-"+rid, status, "n-"+rid, "fn-"+rid)
+			must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, is_latest, name, full_name, created_at)
+				VALUES (abs(random()), ?, ?, 'alpha', ?, 'f.json', 1, ?, 1, ?, ?, 1)`, rid, r.id, "case-"+rid, status, "n-"+rid, "fn-"+rid)
 			sev := "minor"
 			if status == "failed" {
 				sev = "critical"
 			}
-			must(`INSERT INTO test_labels (result_id, name, value) VALUES (?, 'severity', ?)`, rid, sev)
+			must(`INSERT INTO test_labels (lid, result_id, name, value, created_at) VALUES (abs(random()), ?, 'severity', ?, 0)`, rid, sev)
 		}
 	}
 }

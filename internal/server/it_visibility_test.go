@@ -43,8 +43,8 @@ func itVisRun(t *testing.T, e *authEnv, id, platform, lifecycle string) string {
 	}
 	must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
 		VALUES (?, 'alpha', ?, 'full-name-hash', ?, ?, ?, 1000)`, "case-"+id, "sk-"+id, "fn-"+id, "n-"+id, id)
-	must(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
-		VALUES (?, ?, 'alpha', ?, 'f.json', 1, 'failed', ?, ?, 1000)`, "res-"+id, id, "case-"+id, "n-"+id, "fn-"+id)
+	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
+		VALUES (abs(random()), ?, ?, 'alpha', ?, 'f.json', 1, 'failed', ?, ?, 1000)`, "res-"+id, id, "case-"+id, "n-"+id, "fn-"+id)
 	return id
 }
 
@@ -766,9 +766,9 @@ func TestVisibilityMetricsIT(t *testing.T) {
 	ctx := context.Background()
 	seed := func(id, run, name string, val float64) {
 		if _, err := e.dbh.Write.ExecContext(ctx, e.dbh.Rebind(
-			`INSERT INTO metric_rows (id, project_id, testrun_id, result_id, case_id, name, unit, type,
+			`INSERT INTO metric_rows (rid, id, project_id, testrun_id, result_id, case_id, name, unit, type,
 			   value_num, captured_at, dims_json, identity_json, dense, quarantine, created_at)
-			 VALUES (?, 'alpha', ?, ?, ?, ?, 'ms', 'number', ?, 1000, '{}', '{}', 0, 0, 1)`),
+			 VALUES (abs(random()), ?, 'alpha', ?, ?, ?, ?, 'ms', 'number', ?, 1000, '{}', '{}', 0, 0, 1)`),
 			id, run, "res-"+run, "case-"+run, name, val); err != nil {
 			t.Fatal(err)
 		}

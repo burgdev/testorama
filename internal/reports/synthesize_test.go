@@ -8,6 +8,7 @@ package reports_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -295,7 +296,7 @@ func TestGoldenFetchContract(t *testing.T) {
 
 	// Contract gaps stay honest: an unrecorded/unknown path is the explicit
 	// ErrUnavailable, not a fabricated file.
-	if _, err := snap.Data("widgets/not-in-contract.json"); err != reports.ErrUnavailable {
+	if _, err := snap.Data("widgets/not-in-contract.json"); !errors.Is(err, reports.ErrUnavailable) {
 		t.Errorf("unknown widget path: err = %v, want ErrUnavailable", err)
 	}
 }
@@ -826,11 +827,12 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 
 	// Retention prunes the blob: explicit placeholders, never fabricated.
 	// The fs blob store fans content-addressed keys out one level
-	// (blobs/{hash[:2]}/{hash} — add-fs-sharding), so the on-disk path of
-	// the blobs/{hash} ref is the sharded one.
+	// ({org}/blobs/{hash[:2]}/{hash} — add-fs-sharding + the org-scoped
+	// ledger, add-orgs-tenancy rule 7b), so the on-disk path of the
+	// {org}/blobs/{hash} ref is the sharded one.
 	onDisk := filepath.FromSlash(ref)
-	if rest, ok := strings.CutPrefix(onDisk, "blobs/"); ok && len(rest) == 64 {
-		onDisk = filepath.Join("blobs", rest[:2], rest)
+	if orgID, hash64, ok := storage.BlobKeyParts(ref); ok && len(hash64) == 64 {
+		onDisk = filepath.Join(orgID, "blobs", hash64[:2], hash64)
 	}
 	if err := os.Remove(filepath.Join(e.st.Root(), onDisk)); err != nil {
 		t.Fatalf("prune blob: %v", err)
@@ -874,7 +876,7 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 func TestSnapshotTestRunNotFound(t *testing.T) {
 	e := newReportEnv(t)
 	syn := reports.NewSynthesizer(e.db, e.st)
-	if _, err := syn.Build(e.ctx, "", "lc_missing"); err != reports.ErrTestRunNotFound {
+	if _, err := syn.Build(e.ctx, "", "lc_missing"); !errors.Is(err, reports.ErrTestRunNotFound) {
 		t.Errorf("missing testRun err = %v, want ErrTestRunNotFound", err)
 	}
 }

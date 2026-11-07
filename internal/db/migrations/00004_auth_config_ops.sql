@@ -3,9 +3,13 @@
 -- resource:action scopes, pinned API version — spec 10's key-pin carrier),
 -- runtime settings (secret-typed values are write-only, never rendered or
 -- exported), and the append-only audit log (DB-only, own retention).
+--
+-- ALPHA FRESH-SCHEMA POLICY: final orgs-tenancy shape from day one.
 
 CREATE TABLE api_keys (
     id          TEXT PRIMARY KEY,
+    org_id      VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                REFERENCES orgs(id),
     name        TEXT NOT NULL,
     key_hash    TEXT NOT NULL UNIQUE,      -- sha256(pepper || token), hex
     prefix      TEXT NOT NULL DEFAULT '',  -- display hint: tor_ + first chars
@@ -24,6 +28,8 @@ CREATE INDEX ix_api_keys_revoked ON api_keys(revoked, id);
 
 CREATE TABLE settings (
     name       TEXT PRIMARY KEY,
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+               REFERENCES orgs(id),
     value      TEXT NOT NULL,
     secret     INTEGER NOT NULL DEFAULT 0, -- write-only: never rendered back, never exported
     updated_at BIGINT NOT NULL,
@@ -32,6 +38,8 @@ CREATE TABLE settings (
 
 CREATE TABLE audit_log (
     id         TEXT PRIMARY KEY,
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+               REFERENCES orgs(id),
     actor      TEXT NOT NULL DEFAULT '',   -- admin | key:<id> | user:<id> | system
     action     TEXT NOT NULL,              -- key.create, key.revoke, config.reload, settings.set, …
     target     TEXT NOT NULL DEFAULT '',

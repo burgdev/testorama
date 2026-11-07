@@ -404,8 +404,8 @@ func TestAttachmentParityViewerMount(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := e.dbh.Write.ExecContext(t.Context(),
-		`INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		 VALUES ('parity-1', 'cache', ?, ?, 'diagram.svg', 'image/svg+xml', ?, ?, ?, 0)`,
+		`INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+		 VALUES (abs(random()), 'parity-1', 'cache', ?, ?, 'diagram.svg', 'image/svg+xml', ?, ?, ?, 0)`,
 		id, resultID, len(raw), hash, "blobs/"+hash); err != nil {
 		t.Fatal(err)
 	}

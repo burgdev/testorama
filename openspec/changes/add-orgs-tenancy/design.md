@@ -7,11 +7,16 @@
    URL-safe. Prefix registry: `org_ spc_ pro_ run_ res_ usr_ grp_ dfc_
    dsh_`. One validation regex at the API boundary; type confusion
    caught at parse.
-2. **Two minting modes**: RANDOM (standard ULID) for interactive
-   entities; DETERMINISTIC (timestamp + 80-bit sha of identity inputs)
-   where idempotency is the point — `run_` = H(org, project, ref),
-   `res_` = H(run, file, occurrence) — ingest idempotency AND
-   time-sortable inserts.
+2. **Two minting modes** (slice-1 review ruling 1): RANDOM (standard
+   ULID) for interactive entities; DETERMINISTIC = 48-bit ULID
+   timestamp + 80-bit sha of identity inputs where time-sortable
+   inserts are the point — `run_` = T(org, project, ref), `res_` =
+   T(run, file, occurrence). The id is NOT itself the idempotency
+   contract (the same identity at a different millisecond mints a
+   different id): re-upload dedupe rides the natural-key unique
+   indexes — uq_testruns_project_ref(project_id, external_ref), the
+   upload-file version registry, labels (result_id, name, value) —
+   and rebuild parity rides the deterministic 80-bit half.
 3. **Storage**: TEXT(30) prefixed, both dialects, ONE DDL. REJECTED:
    uuid-on-PG and BLOB-on-SQLite (per-dialect native types) — the
    prefix cannot live in a uuid/blob (boundary-only prefix = lost
@@ -22,13 +27,21 @@
    bigint internals (rule 4). Surgical escape hatch if UNIQUE(rid)
    ever measurably matters at 10^9+ rows: a PG-only column ALTER for
    that one column + one custom Scanner — contained, not wholesale.
-4. **Hot-plane dual keys**: test_results, result_labels, attachment
-   refs, metrics rows → `bigint GENERATED ALWAYS AS IDENTITY` PK
-   (storage-tier, NEVER exposed — no API/URL/event/export/log) +
-   public id as a UNIQUE column (idempotent ON CONFLICT unchanged;
-   offline parity unchanged). PG heap carries the PK inside every
-   secondary index entry — int8 pointers are ~3x smaller than TEXT on
-   the hottest indexes. Cold/small tables keep the single public PK.
+4. **Hot-plane dual keys** (slice-1 review ruling 2): test_results,
+   test_labels, attachments, metric_rows — the ONLY 4 — carry a
+   hash-based bigint (storage-tier, NEVER exposed — no API/URL/event/
+   export/log) inside the composite PK, derived app-side as a
+   deterministic positive 63-bit sha (model.InternalRid). NOT
+   `bigint GENERATED ALWAYS AS IDENTITY`: SQLite cannot express it in
+   the ONE shared DDL (rule 3 bans dialect forks) — the Go-side hash
+   IS the portable interpretation ("it should work for millions of
+   entries. It is only 4 tables."). Public id / natural key stays a
+   UNIQUE column (idempotent ON CONFLICT unchanged; offline parity
+   unchanged). PG heap carries the PK inside every secondary index
+   entry — int8 pointers are ~3x smaller than TEXT on the hottest
+   indexes. The dual-key pattern lives in the BASE MIGRATION CHAIN
+   only (00001); future cold tables use the TEXT(30) public PK alone.
+   Cold/small tables keep the single public PK.
 5. **Slugs as columns — NEVER as FKs (user-ruled uniqueness: per
    SPACE, not per org)**: "Slugs need only to be unique inside
    org/space, I can have the same slug in different spaces."
@@ -126,7 +139,7 @@
    plan for that now")**: the hot-plane tables are CREATED with the
    composite PK (created_at, bigint_id) instead of bare bigint — zero
    cost today, and the later ALTER never rebuilds the table. At
-   partition day the UNIQUE(rid) idempotency index yields to a
+   partition day the UNIQUE(id) idempotency index yields to a
    lookup-then-insert upsert whose partition resolves FREE from the
    res_ id's embedded timestamp prefix (the deterministic minting pays
    off twice).

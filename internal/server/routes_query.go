@@ -258,14 +258,6 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 			Guidance: "project ids are lowercase letters, digits and dashes - the name derives the id"})
 		return
 	}
-	// Defense in depth for the virtual-view namespace: a derived slug can
-	// never contain "_" so this is unreachable today, but an explicit id
-	// field would reopen it silently (query.VirtualIDPrefix).
-	if strings.HasPrefix(id, query.VirtualIDPrefix) {
-		s.writeJSON(w, 400, &ingest.APIError{Status: 400, Code: "bad-name",
-			Message: "ids starting with " + query.VirtualIDPrefix + " are reserved for virtual projects"})
-		return
-	}
 	// Collision: the derived id OR the exact name (either means "this
 	// project already exists" - the id is the identity, a duplicate name
 	// would be two rows answering one label in every picker).
@@ -288,8 +280,8 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	createdAt := time.Now().UnixMilli()
 	if _, ierr := s.db.Write.ExecContext(r.Context(), s.db.Rebind(
-		`INSERT INTO projects (id, name, description, created_at) VALUES (?, ?, ?, ?)`),
-		id, name, description, createdAt); ierr != nil {
+		`INSERT INTO projects (id, slug, name, description, created_at) VALUES (?, ?, ?, ?, ?)`),
+		id, id, name, description, createdAt); ierr != nil {
 		// A concurrent create won the row between check and insert (the
 		// projects table has no name UNIQUE index - the id PK is the race
 		// surface): the same honest 409, never a 500.

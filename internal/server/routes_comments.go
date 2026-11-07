@@ -28,6 +28,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/query"
+	"github.com/burgdev/testorama/internal/storage"
 )
 
 func (s *Server) routesComments(m *http.ServeMux) {
@@ -144,7 +145,8 @@ func (s *Server) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		sum := sha256.Sum256(raw)
 		hash := hex.EncodeToString(sum[:])
-		if _, _, err := s.store.PutIfAbsent(r.Context(), "blobs/"+hash, strings.NewReader(string(raw))); err != nil {
+		if _, _, err := s.store.PutIfAbsent(r.Context(),
+			storage.BlobKey(model.DefaultOrgID, hash), strings.NewReader(string(raw))); err != nil {
 			s.writeErr(w, err)
 			return
 		}
@@ -222,7 +224,7 @@ func (s *Server) handleCommentAttachment(w http.ResponseWriter, r *http.Request)
 		s.writeErr(w, aerr)
 		return
 	}
-	rc, err := s.store.Get(r.Context(), "blobs/"+hash)
+	rc, err := s.store.Get(r.Context(), storage.BlobKey(model.DefaultOrgID, hash))
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

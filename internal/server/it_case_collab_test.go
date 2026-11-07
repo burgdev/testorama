@@ -16,6 +16,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"github.com/burgdev/testorama/internal/model"
+	"github.com/burgdev/testorama/internal/storage"
 	"io"
 	"net/http"
 	"net/url"
@@ -200,7 +202,7 @@ func TestCaseCommentAttachmentsIT(t *testing.T) {
 	if _, err := e.dbh.Write.ExecContext(context.Background(), `DELETE FROM blobs WHERE hash = ?`, wantHash); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.store.Delete(context.Background(), "blobs/"+wantHash); err != nil {
+	if err := e.store.Delete(context.Background(), storage.BlobKey(model.DefaultOrgID, wantHash)); err != nil {
 		t.Fatal(err)
 	}
 	status, list := reqGet(t, e, "/api/v1/projects/acme/testcases/"+caseID+"/comments")
@@ -736,8 +738,8 @@ func collabSeedAuthCase(t *testing.T, e *authEnv, project, runID, name string) s
 	must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
 		VALUES (?, ?, ?, 'full-name-hash', ?, ?, ?, 1000)`,
 		"case-"+runID, project, "sk-"+runID, "fn-"+name, name, runID)
-	must(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
-		VALUES (?, ?, ?, ?, 'f.json', 1, 'passed', ?, ?, 1000)`,
+	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
+		VALUES (abs(random()), ?, ?, ?, ?, 'f.json', 1, 'passed', ?, ?, 1000)`,
 		"res-"+runID, runID, project, "case-"+runID, name, "fn-"+name)
 	return "case-" + runID
 }

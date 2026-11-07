@@ -25,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -274,6 +275,11 @@ func TestAPIVersionUnknownHeaderBody(t *testing.T) {
 // stay in the golden to keep the gate sharp.
 var gateScrub = map[string]bool{
 	"id": true, "testrunId": true, "batchId": true, "caseId": true, "firstSeenTestRunId": true,
+	// retryOf names another result id: the deterministic res_ mint embeds
+	// the mint-time timestamp (add-orgs-tenancy rule 2), so it is volatile
+	// between runs exactly like id (the pre-tenancy pure-hash ids were
+	// time-independent, which is why this was not scrubbed before).
+	"retryOf":   true,
 	"createdAt": true, "updatedAt": true, "finishedAt": true, "heartbeatAt": true,
 	"lastSeen": true, "firstSeen": true,
 	"lastTestRunAt": true, // projects list embeds the newest testRun timestamp
@@ -397,9 +403,18 @@ func gateScenario() []gateStep {
 	}
 }
 
-// gateBody canonicalizes one response body: scrub volatile fields, normalize
-// numbers, re-key through the canonical pipeline so goldens round-trip.
+// gateIDRe matches grammar-conforming entity ids (add-orgs-tenancy rule 1)
+// ANYWHERE in a value — error prose embeds run ids ("testRun run_… is
+// closed"), and the deterministic mint's embedded timestamp makes every id
+// volatile between runs. The pre-tenancy pure-hash ids were time-independent,
+// which is why value-level scrubbing did not exist.
+var gateIDRe = regexp.MustCompile(`\b(org|spc|pro|run|res|usr|grp|dfc|dsh)_[0-9A-HJKMNP-TVWXYZ]{26}\b`)
+
+// gateBody canonicalizes one response body: scrub volatile fields (and
+// id-shaped tokens inside values), normalize numbers, re-key through the
+// canonical pipeline so goldens round-trip.
 func gateBody(raw []byte) (any, error) {
+	raw = gateIDRe.ReplaceAll(raw, []byte("<scrubbed:id>"))
 	canonical, err := apiversion.CanonicalJSON(raw, gateScrub)
 	if err != nil {
 		return nil, err

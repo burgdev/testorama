@@ -198,8 +198,8 @@ func TestCompareDefaultBaseIT(t *testing.T) {
 	// Branch labels on every result (the resolver's majority fallback).
 	for id, br := range map[string]string{main1: "main", dev: "develop", main2: "main", cur: "main"} {
 		if _, err := e.dbh.Write.ExecContext(t.Context(), e.dbh.Rebind(
-			`INSERT INTO test_labels (result_id, name, value)
-			 SELECT id, 'branch', ? FROM test_results WHERE testrun_id = ? AND is_latest = 1`), br, id); err != nil {
+			`INSERT INTO test_labels (lid, result_id, name, value, created_at)
+			 SELECT abs(random()), id, 'branch', ?, 1 FROM test_results WHERE testrun_id = ? AND is_latest = 1`), br, id); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -238,9 +238,9 @@ func (im *Importer) importSections(ctx context.Context, tx *sql.Tx, project stri
 	// (fresh DB, import-first) create it so section upserts pass.
 	if im.allowCreate {
 		if _, err := tx.ExecContext(ctx, im.d.Rebind(`
-			INSERT INTO projects (id, name, description, created_at)
-			VALUES (?, ?, '', ?) ON CONFLICT (id) DO NOTHING`),
-			project, project, im.now().UnixMilli()); err != nil {
+			INSERT INTO projects (id, slug, name, description, created_at)
+			VALUES (?, ?, ?, '', ?) ON CONFLICT (id) DO NOTHING`),
+			project, project, project, im.now().UnixMilli()); err != nil {
 			return fmt.Errorf("snapshot: ensure project: %w", err)
 		}
 	}

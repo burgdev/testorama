@@ -318,10 +318,15 @@ func validateFileRef(ref string) error {
 }
 
 // filesRefRe is the /files namespace allowlist: ONLY project-scoped
-// p/{project}/… refs and content-addressed blobs/{64 lowercase hex} refs
-// match. Everything else — meta/, tus-staging/, and any future prefix —
-// is refused by handleFiles with the storage-miss 404.
-var filesRefRe = regexp.MustCompile(`^p/[^/]+(?:/.+)?$|^blobs/[0-9a-f]{64}$`)
+// p/{project}/… refs and content-addressed blob refs match — the
+// org-scoped {org}/blobs/{64 lowercase hex} tenancy layout
+// (add-orgs-tenancy rule 7b; the org segment is pinned to the org_
+// grammar, so the pattern widens nothing) and the legacy flat
+// blobs/{hash} shape (pre-tenancy dev roots). Everything else — meta/,
+// tus-staging/, and any future prefix — is refused by handleFiles with
+// the storage-miss 404.
+var filesRefRe = regexp.MustCompile(
+	`^p/[^/]+(?:/.+)?$|^org_[0-9A-HJKMNP-TVWXYZ]{26}/blobs/[0-9a-f]{64}$|^blobs/[0-9a-f]{64}$`)
 
 // filesRefAllowed reports whether ref is in a servable namespace.
 func filesRefAllowed(ref string) bool { return filesRefRe.MatchString(ref) }

@@ -1,4 +1,6 @@
 -- +goose Up
+-- (orgs-tenancy: org_id stamped on every table; shapes otherwise unchanged
+-- under the alpha fresh-schema policy.)
 -- Tracker integrations (openspec add-tracker-integrations): API-managed
 -- tracker definitions, the defect↔issue mapping (link-back), the outbound
 -- job queue (failures never break triage), webhook replay dedupe, and the
@@ -12,6 +14,8 @@
 
 CREATE TABLE trackers (
     name         TEXT PRIMARY KEY,
+    org_id       VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                REFERENCES orgs(id),
     type         TEXT NOT NULL CHECK (type IN ('github', 'jira')),
     enabled      INTEGER NOT NULL DEFAULT 1,
     base_url     TEXT NOT NULL DEFAULT '',  -- api base; "" = type default
@@ -33,6 +37,8 @@ CREATE TABLE trackers (
 
 CREATE TABLE tracker_issues (
     id         TEXT PRIMARY KEY,
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+               REFERENCES orgs(id),
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     tracker    TEXT NOT NULL,
     defect_id  TEXT NOT NULL REFERENCES defects(id) ON DELETE CASCADE,
@@ -53,6 +59,8 @@ CREATE INDEX ix_tracker_issues_defect ON tracker_issues(defect_id);
 -- event; create jobs dedupe through the mapping + the pending-guard index.
 CREATE TABLE tracker_jobs (
     id         TEXT PRIMARY KEY,
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+               REFERENCES orgs(id),
     project_id TEXT NOT NULL,
     tracker    TEXT NOT NULL,
     defect_id  TEXT NOT NULL DEFAULT '',
@@ -81,6 +89,8 @@ CREATE UNIQUE INDEX uq_tracker_jobs_dedupe ON tracker_jobs(tracker, defect_id, d
 CREATE TABLE tracker_webhook_events (
     tracker     TEXT NOT NULL,
     event_id    TEXT NOT NULL,
+    org_id     VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                REFERENCES orgs(id),
     received_at BIGINT NOT NULL,
     PRIMARY KEY (tracker, event_id)
 );
@@ -89,6 +99,8 @@ CREATE INDEX ix_tracker_webhook_events_time ON tracker_webhook_events(received_a
 -- Outbox-tailer cursor for tracker ops (single row, triage_consumer shape).
 CREATE TABLE tracker_consumer (
     id            INTEGER PRIMARY KEY CHECK (id = 1),
+    org_id        VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                  REFERENCES orgs(id),
     last_event_id TEXT NOT NULL DEFAULT '',
     updated_at    BIGINT NOT NULL
 );

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/db"
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // DB-bytes method labels (A7): surfaces MUST show which probe produced a
@@ -227,10 +228,13 @@ func WriteUsageSnapshots(ctx context.Context, d *db.DB, now time.Time, per map[s
 		return dberr
 	}
 	upsert := func(projectID string, blob, projDB, results, atts, pinnedBytes int64) error {
+		// org_id went REAL with the tenancy migration (task 1.8: the
+		// NULL-pending column from 00030 is now NOT NULL; slice 1 stamps
+		// the default org, slice 2 threads the caller's).
 		_, err := d.Write.ExecContext(ctx, d.Rebind(`
 			INSERT INTO usage_snapshots (bucket_day, project_id, org_id, blob_bytes, db_bytes,
 				result_rows, attachment_count, pinned_blob_bytes, created_at)
-			VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (bucket_day, project_id) DO UPDATE SET
 				blob_bytes = excluded.blob_bytes,
 				db_bytes = excluded.db_bytes,
@@ -238,7 +242,7 @@ func WriteUsageSnapshots(ctx context.Context, d *db.DB, now time.Time, per map[s
 				attachment_count = excluded.attachment_count,
 				pinned_blob_bytes = excluded.pinned_blob_bytes,
 				created_at = excluded.created_at`),
-			day, projectID, blob, projDB, results, atts, pinnedBytes, now.UnixMilli())
+			day, projectID, model.DefaultOrgID, blob, projDB, results, atts, pinnedBytes, now.UnixMilli())
 		if err != nil {
 			return fmt.Errorf("usage: snapshot upsert %s/%s: %w", day, projectID, err)
 		}

@@ -199,6 +199,21 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusOK, map[string]any{"data": view})
 		return
 	}
+	// Mid-life storage moves are REFUSED while blobs exist (openspec
+	// add-orgs-tenancy rule 7b context + proposal B2: copy-then-cutover is
+	// a v1 NON-GOAL — existing content lives under the OLD backend's keys;
+	// switching the pointer would orphan every blob). A same-value re-set
+	// is a no-op and stays allowed.
+	if body.Name == "storage.url" && body.Value != s.effectiveStorageURL(r) {
+		var blobs int64
+		if err := s.db.Read.QueryRowContext(r.Context(),
+			`SELECT COUNT(*) FROM blobs`).Scan(&blobs); err == nil && blobs > 0 {
+			s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "storage-move-refused",
+				Message:  fmt.Sprintf("cannot change the storage backend while %d blob(s) exist", blobs),
+				Guidance: "mid-life storage moves are not supported in v1 (copy-then-cutover is a non-goal): drain storage via retention/GC first, or keep the current backend"})
+			return
+		}
+	}
 	view, err := s.settings.Set(r.Context(), body.Name, body.Value, body.Secret,
 		p.Actor(), s.clientIP(r))
 	if errors.Is(err, config.ErrLockedEnv) {
@@ -226,6 +241,15 @@ func (s *Server) handleSettingsDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"name": name, "deleted": true}})
+}
+
+// effectiveStorageURL resolves the storage backend the server is CURRENTLY
+// serving from: the DB settings row when set, else the boot config.
+func (s *Server) effectiveStorageURL(r *http.Request) string {
+	if v, ok, err := s.settings.Get(r.Context(), "storage.url"); err == nil && ok {
+		return v.Value
+	}
+	return s.cfg.StorageURL
 }
 
 // --- audit ---------------------------------------------------------------------

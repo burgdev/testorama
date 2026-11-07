@@ -17,6 +17,8 @@
 package reports
 
 import (
+	"github.com/burgdev/testorama/internal/storage"
+
 	"context"
 	"database/sql"
 	"errors"
@@ -84,9 +86,15 @@ func (s *Synthesizer) ArtifactStream(ctx context.Context, art *ReportArtifact) (
 	return s.blobs.Get(ctx, art.Ref)
 }
 
-// ArtifactHash extracts the content hash from a blobs/<sha256> key (""
-// for foreign key shapes — no ETag then, just no-store).
+// ArtifactHash extracts the content hash from a {org}/blobs/<sha256>
+// key ("" for foreign key shapes — no ETag then, just no-store). Both
+// the org-scoped tenancy layout and the legacy blobs/<sha256> shape
+// parse (dev roots regenerate; old exports still read).
 func ArtifactHash(ref string) string {
+	if orgID, hash, ok := storage.BlobKeyParts(ref); ok {
+		_ = orgID
+		return hash
+	}
 	const prefix = "blobs/"
 	if len(ref) == len(prefix)+64 && ref[:len(prefix)] == prefix {
 		return ref[len(prefix):]

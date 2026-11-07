@@ -405,7 +405,8 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 			if n, _ := res.RowsAffected(); n > 0 {
 				// Clamp at 0: drift can only overcount, never below.
 				_, err = tx.ExecContext(ctx, d.Rebind(
-					`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END WHERE hash = ?`), c.hash)
+					`UPDATE blobs SET refcount = CASE WHEN refcount > 0 THEN refcount - 1 ELSE 0 END
+					WHERE (org_id, hash) = (SELECT org_id, hash FROM attachments WHERE id = ?)`), c.id)
 			}
 		}
 		if err != nil {
@@ -781,22 +782,26 @@ func purgeCases(ctx context.Context, d *db.DB, project string, opts GCOptions, s
 // put-if-absent-rewrote an old blob and just inserted its ref row keeps
 // the blob alive; spec 03 "No live blob deletion").
 func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOptions, s *GCSummary) error {
+	// Marks are (org, hash) pairs — the ledger and the blob keys are
+	// org-scoped (add-orgs-tenancy rule 7b: cross-org dedupe forbidden,
+	// so the sweep must never confuse two tenants' identical content).
 	mark := map[string]bool{}
+	markKey := func(org, hash string) string { return org + "\x00" + hash }
 	for _, markQ := range []string{
-		`SELECT DISTINCT hash FROM attachments WHERE deleted_at IS NULL`,
-		`SELECT DISTINCT hash FROM case_comment_attachments`,
+		`SELECT DISTINCT org_id, hash FROM attachments WHERE deleted_at IS NULL`,
+		`SELECT DISTINCT org_id, hash FROM case_comment_attachments`,
 	} {
 		rows, err := d.Read.QueryContext(ctx, markQ)
 		if err != nil {
 			return fmt.Errorf("gc: mark scan: %w", err)
 		}
 		for rows.Next() {
-			var h string
-			if err := rows.Scan(&h); err != nil {
+			var org, h string
+			if err := rows.Scan(&org, &h); err != nil {
 				rows.Close()
 				return err
 			}
-			mark[h] = true
+			mark[markKey(org, h)] = true
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
@@ -805,9 +810,35 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		rows.Close()
 	}
 
-	objs, err := store.List(ctx, "blobs/")
+	// List per org: the blob keys live under {org}/blobs/. Orgs come from
+	// the orgs TABLE, not the ledger — an orphan blob (crashed ingest, no
+	// ledger row) still belongs to a real org and must be swept.
+	orgRows, err := d.Read.QueryContext(ctx, `SELECT id FROM orgs`)
 	if err != nil {
-		return fmt.Errorf("gc: blob list: %w", err)
+		return fmt.Errorf("gc: org scan: %w", err)
+	}
+	var orgs []string
+	for orgRows.Next() {
+		var org string
+		if err := orgRows.Scan(&org); err != nil {
+			orgRows.Close()
+			return err
+		}
+		orgs = append(orgs, org)
+	}
+	if err := orgRows.Err(); err != nil {
+		orgRows.Close()
+		return err
+	}
+	orgRows.Close()
+
+	var objs []storage.Object
+	for _, org := range orgs {
+		o, lerr := store.List(ctx, org+"/blobs/")
+		if lerr != nil {
+			return fmt.Errorf("gc: blob list: %w", lerr)
+		}
+		objs = append(objs, o...)
 	}
 	now := opts.Now()
 	throttle := time.Duration(0)
@@ -815,29 +846,35 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		throttle = time.Second / time.Duration(opts.MaxDeletesPerSec)
 	}
 	for _, o := range objs {
-		hash := strings.TrimPrefix(o.Key, "blobs/")
+		orgID, hash, ok := storage.BlobKeyParts(o.Key)
+		if !ok {
+			continue // not a blob key (fan-out residue, staging strays)
+		}
 		s.BlobsScanned++
-		if hash == "" || mark[hash] {
+		if mark[markKey(orgID, hash)] {
 			continue
 		}
 		if o.ModTime.IsZero() || now.Sub(o.ModTime) < time.Duration(opts.GraceDays)*24*time.Hour {
 			continue // fresh (or age unknown): inside the grace window
 		}
 		// Pre-delete re-check: the mark set is stale by design — the
-		// reference may have appeared since (concurrent upload).
+		// reference may have appeared since (concurrent upload). The
+		// check is org-scoped: another org's copy of the same hash is a
+		// DIFFERENT blob (rule 7b) and never keeps this one alive.
 		var live int
 		if err := d.Read.QueryRowContext(ctx, d.Rebind(`
-			SELECT (SELECT COUNT(*) FROM attachments WHERE hash = ? AND deleted_at IS NULL)
-			     + (SELECT COUNT(*) FROM case_comment_attachments WHERE hash = ?)`), hash, hash).Scan(&live); err != nil {
+			SELECT (SELECT COUNT(*) FROM attachments WHERE org_id = ? AND hash = ? AND deleted_at IS NULL)
+			     + (SELECT COUNT(*) FROM case_comment_attachments WHERE org_id = ? AND hash = ?)`),
+			orgID, hash, orgID, hash).Scan(&live); err != nil {
 			s.Errors++
-			opts.Log.Warn("gc: recheck failed", "hash", hash, "err", err.Error())
+			opts.Log.Warn("gc: recheck failed", "org", orgID, "hash", hash, "err", err.Error())
 			continue
 		}
 		if live > 0 {
 			continue
 		}
 		if opts.DryRun {
-			if orphaned(ctx, d, hash) {
+			if orphaned(ctx, d, orgID, hash) {
 				s.BlobsOrphanDeleted++
 			}
 			s.BlobsDeleted++
@@ -851,16 +888,16 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		}
 		s.BlobsDeleted++
 		s.BytesFreed += o.Size
-		if orphaned(ctx, d, hash) {
+		if orphaned(ctx, d, orgID, hash) {
 			s.BlobsOrphanDeleted++
 		}
 		// The blob object is gone: drop its ledger row too (guarded on
 		// refcount = 0 — a concurrent put-if-absent re-write that already
 		// acquired a new live ref keeps its row; spec 03 quota ledger).
 		if _, err := d.Write.ExecContext(ctx, d.Rebind(
-			`DELETE FROM blobs WHERE hash = ? AND refcount = 0`), hash); err != nil {
+			`DELETE FROM blobs WHERE org_id = ? AND hash = ? AND refcount = 0`), orgID, hash); err != nil {
 			s.Errors++
-			opts.Log.Warn("gc: ledger row drop failed", "hash", hash, "err", err.Error())
+			opts.Log.Warn("gc: ledger row drop failed", "org", orgID, "hash", hash, "err", err.Error())
 		}
 		if opts.Metrics != nil {
 			opts.Metrics.GCBlobs.Inc()
@@ -878,12 +915,15 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 
 // orphaned reports whether no referrer of any kind — result attachment
 // rows (live or tombstoned) or comment attachment refs — exists for the
-// hash: a blob stranded by a crashed ingest.
-func orphaned(ctx context.Context, d *db.DB, hash string) bool {
+// (org, hash) blob: a blob stranded by a crashed ingest. Org-scoped per
+// the ledger law (rule 7b): another org's identical content is not this
+// blob's referrer.
+func orphaned(ctx context.Context, d *db.DB, orgID, hash string) bool {
 	var n int
 	if err := d.Read.QueryRowContext(ctx, d.Rebind(`
-		SELECT (SELECT COUNT(*) FROM attachments WHERE hash = ?)
-		     + (SELECT COUNT(*) FROM case_comment_attachments WHERE hash = ?)`), hash, hash).Scan(&n); err != nil {
+		SELECT (SELECT COUNT(*) FROM attachments WHERE org_id = ? AND hash = ?)
+		     + (SELECT COUNT(*) FROM case_comment_attachments WHERE org_id = ? AND hash = ?)`),
+		orgID, hash, orgID, hash).Scan(&n); err != nil {
 		return false
 	}
 	return n == 0

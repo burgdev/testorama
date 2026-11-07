@@ -307,25 +307,10 @@ type parsedFile struct {
 // span (spec 11 self plane) wraps the whole call; ingest counters and the
 // batch-duration histogram land here — one place, every entry path
 // (testRun-scoped, project-level, per-result lane all funnel through).
-// reservedProjectPrefix namespaces virtual-project ids (the query
-// package's VirtualIDPrefix, spelled here literally — ingest cannot
-// import query without an import cycle). No REAL project may be
-// created inside it: a caller-chosen vp_-prefixed id could otherwise
-// shadow the virtual-view namespace.
-const reservedProjectPrefix = "vp_"
-
-// refuseReservedProjectID guards the implicit project-create paths: an
-// id with the reserved prefix refuses 400 (writes to a STORED virtual
-// id are already refused 400 virtual-project-readonly by the auth
-// middleware — this closes the vp_-shaped-but-unknown gap).
-func refuseReservedProjectID(project string) *APIError {
-	if strings.HasPrefix(project, reservedProjectPrefix) {
-		return apiErr(400, "bad-project-id",
-			fmt.Sprintf("project ids starting with %q are reserved for virtual projects", reservedProjectPrefix),
-			"upload to a real project id; virtual projects are views created on the admin plane")
-	}
-	return nil
-}
+// Virtual projects are projects rows now (kind='virtual',
+// add-orgs-tenancy rule 6): the old vp_ reserved-id-prefix guard RETIRED
+// — kind is the discriminator; writes to virtual projects are refused
+// by the kind check, not by an id-shape reservation.
 
 func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (res *BatchResult, aerr *APIError) {
 	start := time.Now()
@@ -386,9 +371,6 @@ func (s *Service) IngestBatch(ctx context.Context, req BatchRequest) (res *Batch
 				fmt.Sprintf("project %q does not exist", req.Project),
 				"create it first or enable TESTORAMA_AUTO_CREATE_PROJECTS")
 		}
-		if aerr := refuseReservedProjectID(req.Project); aerr != nil {
-			return nil, aerr
-		}
 		projectNew = true
 	}
 
@@ -445,6 +427,14 @@ type processParams struct {
 // 400 with guidance.
 func (s *Service) resolveTestRun(ctx context.Context, projectID string, req BatchRequest) (testRunRow, bool, *APIError) {
 	if req.TestRunID != "" {
+		// Boundary id validation (add-orgs-tenancy rule 1): ONE grammar,
+		// type confusion caught at parse — an id that is not a run_-shape
+		// never reaches a query. Well-formed-but-unknown stays 404 below.
+		if model.IDKind(req.TestRunID) != model.PrefixRun {
+			return testRunRow{}, false, apiErr(400, "bad-testrun-id",
+				fmt.Sprintf("testRun id %q is not a run_ id", req.TestRunID),
+				"testRun ids use the run_ grammar (30 chars); check the id from the create/upload response")
+		}
 		l, err := s.loadTestRun(ctx, req.TestRunID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return testRunRow{}, false, apiErr(404, "testrun-not-found",
@@ -481,7 +471,7 @@ func (s *Service) resolveTestRun(ctx context.Context, projectID string, req Batc
 	l, err := s.loadTestRunByRef(ctx, projectID, ref)
 	if errors.Is(err, sql.ErrNoRows) {
 		return testRunRow{
-			ID: testRunIDFor(projectID, ref), ProjectID: projectID,
+			ID: testRunIDFor(model.DefaultOrgID, projectID, ref, nowMillis()), ProjectID: projectID,
 			ExternalRef: ref, Lifecycle: string(model.LifecycleLive),
 			Title: firstNonEmpty(req.Title, ref),
 		}, true, nil
@@ -882,8 +872,8 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 	// bytes are staged (no orphan storage writes for the loser).
 	if p.projectNew {
 		if _, err := tx.ExecContext(ctx, q(
-			`INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)`),
-			p.projectID, p.projectID, p.now); err != nil {
+			`INSERT INTO projects (id, slug, name, created_at) VALUES (?, ?, ?, ?)`),
+			p.projectID, p.projectID, p.projectID, p.now); err != nil {
 			if isUniqueViolation(err) {
 				return out, fmt.Errorf("insert project: %w", errConcurrentCreate)
 			}
@@ -985,7 +975,7 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			src := p.parsed[i].results[j].Source
 			occurrence[src]++
 			out.results = append(out.results, p.parsed[i].results[j])
-			resultIDs = append(resultIDs, resultIDFor(p.testRun.ID, src, occurrence[src]))
+			resultIDs = append(resultIDs, resultIDFor(p.testRun.ID, src, occurrence[src], p.now))
 		}
 		testRunProps = append(testRunProps, p.parsed[i].props...)
 	}
@@ -1188,12 +1178,12 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 			dur = r.StopMs - r.StartMs
 		}
 		if _, err := tx.ExecContext(ctx, q(`
-			INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status,
+			INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status,
 				name, full_name, stage, message, trace, start_ms, stop_ms, duration_ms,
 				retry_of, is_latest, flaky, flaky_hint, history_id, test_case_id, stable_key,
 				parameters_json, steps_json, links_json, attachments_json, normalizer, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			resultID, p.testRun.ID, p.projectID, caseID, r.Source, seq, string(r.Status),
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			model.InternalRid(resultID), resultID, p.testRun.ID, p.projectID, caseID, r.Source, seq, string(r.Status),
 			r.Name, r.FullName, r.Stage, r.Message, r.Trace, r.StartMs, r.StopMs, dur,
 			prevLatest[caseID], boolInt(r.FlakyHint), r.HistoryID, r.TestCaseID, key,
 			paramsJSON(r.Parameters), stepsJSON(r.Steps), linksJSON(r.Links),
@@ -1212,9 +1202,9 @@ func (s *Service) commitBatch(ctx context.Context, p commitParams) (batchCommit,
 		for _, lb := range r.Labels {
 			labelNames[lb.Name] = true
 			if _, err := tx.ExecContext(ctx, q(`
-				INSERT INTO test_labels (result_id, name, value) VALUES (?, ?, ?)
+				INSERT INTO test_labels (lid, result_id, name, value, created_at) VALUES (?, ?, ?, ?, ?)
 				ON CONFLICT (result_id, name, value) DO NOTHING`),
-				resultID, lb.Name, lb.Value); err != nil {
+				model.InternalRid(resultID, lb.Name, lb.Value), resultID, lb.Name, lb.Value, p.now); err != nil {
 				return out, fmt.Errorf("insert label: %w", err)
 			}
 		}
@@ -1676,7 +1666,8 @@ func (s *Service) storeAttachments(ctx context.Context, projectID, testRunID str
 // a conflict means no new ref, no increment).
 func (s *Service) storeAttachmentBlob(ctx context.Context, projectID, testRunID string,
 	content []byte, hash, name, declaredMime, resultID, resultFile string, now int64) {
-	obj, existed, err := s.st.PutIfAbsent(ctx, blobKey(hash), strings.NewReader(string(content)))
+	orgID := model.DefaultOrgID // slice 1 stamp; slice 2 threads the caller's org
+	obj, existed, err := s.st.PutIfAbsent(ctx, blobKey(orgID, hash), strings.NewReader(string(content)))
 	if err != nil {
 		return
 	}
@@ -1687,25 +1678,25 @@ func (s *Service) storeAttachmentBlob(ctx context.Context, projectID, testRunID 
 	}
 	q := func(sqlStr string) string { return s.db.Rebind(sqlStr) }
 	res, ierr := tx.ExecContext(ctx, q(`
-		INSERT INTO attachments (id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO attachments (rid, id, project_id, testrun_id, result_id, name, mime, size, hash, ref, stored_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (result_id, name, hash) DO NOTHING`),
-		ids.New(), projectID, testRunID, resultID, name, mime,
-		len(content), hash, blobKey(hash), now)
+		model.InternalRid(resultID, name, hash), ids.New(), projectID, testRunID, resultID, name, mime,
+		len(content), hash, blobKey(orgID, hash), now)
 	if ierr == nil {
 		if n, _ := res.RowsAffected(); n > 0 {
 			// size = uncompressed bytes (usage truth); compressed_size =
-			// stored bytes where the storage layer reports them (obj.Size
-			// is the encoded size through the zstd wrapper). Legacy rows
-			// with size 0 are healed by a real size on the next re-put.
+			// stored bytes where the storage layer reports them. The ledger
+			// is keyed (org_id, hash) — cross-org dedupe FORBIDDEN (rule 7b:
+			// a shared hash across tenants is an existence oracle).
 			_, ierr = tx.ExecContext(ctx, q(`
-				INSERT INTO blobs (hash, size, compressed_size, refcount, stored_at)
-				VALUES (?, ?, ?, 1, ?)
-				ON CONFLICT (hash) DO UPDATE SET
+				INSERT INTO blobs (org_id, hash, size, compressed_size, refcount, stored_at)
+				VALUES (?, ?, ?, ?, 1, ?)
+				ON CONFLICT (org_id, hash) DO UPDATE SET
 					refcount = blobs.refcount + 1,
 					size = CASE WHEN blobs.size = 0 THEN excluded.size ELSE blobs.size END,
 					compressed_size = CASE WHEN blobs.compressed_size = 0 THEN excluded.compressed_size ELSE blobs.compressed_size END`),
-				hash, len(content), obj.Size, now)
+				orgID, hash, len(content), obj.Size, now)
 		}
 	}
 	if ierr != nil {
@@ -1717,7 +1708,7 @@ func (s *Service) storeAttachmentBlob(ctx context.Context, projectID, testRunID 
 	}
 	s.emitStandalone(ctx, events.New(events.AttachmentStored, projectID, testRunID,
 		map[string]any{"name": name, "hash": hash,
-			"ref": blobKey(hash), "dedup": existed, "resultFile": resultFile}))
+			"ref": blobKey(orgID, hash), "dedup": existed, "resultFile": resultFile}))
 }
 
 // resultIDForFile resolves the latest result row for a source filename.
@@ -1971,12 +1962,12 @@ func (s *Service) CreateTestRun(ctx context.Context, projectID, externalRef, tit
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, false, s.internalErr(err)
 	}
+	now := nowMillis()
 	l := testRunRow{
-		ID: testRunIDFor(projectID, externalRef), ProjectID: projectID,
+		ID: testRunIDFor(model.DefaultOrgID, projectID, externalRef, now), ProjectID: projectID,
 		ExternalRef: externalRef, Lifecycle: string(model.LifecycleLive),
 		Title: firstNonEmpty(title, externalRef),
 	}
-	now := nowMillis()
 	tx, err := s.db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, s.internalErr(err)
@@ -1991,12 +1982,9 @@ func (s *Service) CreateTestRun(ctx context.Context, projectID, externalRef, tit
 		return s.emit(ctx, tx, e)
 	}
 	if exists, _ := s.projectExists(ctx, projectID); !exists {
-		if aerr := refuseReservedProjectID(projectID); aerr != nil {
-			return nil, false, aerr
-		}
 		if _, err := tx.ExecContext(ctx, q(
-			`INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)`),
-			projectID, projectID, now); err != nil {
+			`INSERT INTO projects (id, slug, name, created_at) VALUES (?, ?, ?, ?)`),
+			projectID, projectID, projectID, now); err != nil {
 			if isUniqueViolation(err) {
 				// Concurrent create won the project row; ours is the same.
 				_ = tx.Rollback()

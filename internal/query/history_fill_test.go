@@ -39,10 +39,10 @@ func seedHistRun(t *testing.T, s *Service, project, id string, props [][2]string
 	must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
 		VALUES ('case-h', ?, 'sk-h', 'full-name-hash', 'fn-h', 'n-h', ?, 1000)
 		ON CONFLICT(id) DO NOTHING`, project, id)
-	must(`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
-		VALUES (?, ?, ?, 'case-h', 'f.json', 1, 'passed', 'n-h', 'fn-h', 1000)`, "res-"+id, id, project)
+	must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
+		VALUES (abs(random()), ?, ?, ?, 'case-h', 'f.json', 1, 'passed', 'n-h', 'fn-h', 1000)`, "res-"+id, id, project)
 	for _, kv := range labels {
-		must(`INSERT INTO test_labels (result_id, name, value) VALUES (?, ?, ?)`, "res-"+id, kv[0], kv[1])
+		must(`INSERT INTO test_labels (lid, result_id, name, value, created_at) VALUES (abs(random()), ?, ?, ?, 0)`, "res-"+id, kv[0], kv[1])
 	}
 }
 

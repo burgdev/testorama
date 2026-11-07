@@ -65,9 +65,9 @@ func cmpRes(t *testing.T, s *Service, rid, run, caseID string, seq int64, status
 		li = 1
 	}
 	if _, err := s.db.Write.ExecContext(context.Background(), s.db.Rebind(
-		`INSERT INTO test_results (id, testrun_id, project_id, case_id, filename, seq, status, name, full_name,
+		`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name,
 		 message, parameters_json, steps_json, is_latest, duration_ms, created_at)
-		 VALUES (?, ?, 'cp', ?, 'f.json', ?, ?, ?, ?, ?, '[]', '[]', ?, 7, 1)`),
+		 VALUES (abs(random()), ?, ?, 'cp', ?, 'f.json', ?, ?, ?, ?, ?, '[]', '[]', ?, 7, 1)`),
 		rid, run, caseID, seq, status, body, body, body, li); err != nil {
 		t.Fatal(err)
 	}
@@ -294,11 +294,11 @@ func TestCompareDefaultBaseResolver(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := s.db.Write.ExecContext(context.Background(), s.db.Rebind(
-		`INSERT INTO test_labels (result_id, name, value) VALUES ('res-cur', 'branch', 'main')`)); err != nil {
+		`INSERT INTO test_labels (lid, result_id, name, value, created_at) VALUES (abs(random()), 'res-cur', 'branch', 'main', 0)`)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.Write.ExecContext(context.Background(), s.db.Rebind(
-		`INSERT INTO test_labels (result_id, name, value) VALUES ('res-r-main-1', 'branch', 'main')`)); err != nil {
+		`INSERT INTO test_labels (lid, result_id, name, value, created_at) VALUES (abs(random()), 'res-r-main-1', 'branch', 'main', 0)`)); err != nil {
 		t.Fatal(err)
 	}
 	res, aerr = cmpGet(t, s, "cp", "cur", CompareOpts{Limit: 10})
@@ -452,7 +452,7 @@ func TestCompareDefaultBaseBeyondScanWindow(t *testing.T) {
 	label := func(resultID, value string) {
 		t.Helper()
 		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(
-			`INSERT INTO test_labels (result_id, name, value) VALUES (?, 'branch', ?)`), resultID, value); err != nil {
+			`INSERT INTO test_labels (lid, result_id, name, value, created_at) VALUES (abs(random()), ?, 'branch', ?, 0)`), resultID, value); err != nil {
 			t.Fatal(err)
 		}
 	}

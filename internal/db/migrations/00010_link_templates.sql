@@ -1,4 +1,6 @@
 -- +goose Up
+-- (orgs-tenancy: org_id stamped on every table; shapes otherwise unchanged
+-- under the alpha fresh-schema policy.)
 -- Link templates change (openspec add-link-templates): template
 -- variables and run link templates.
 --
@@ -13,6 +15,8 @@
 
 CREATE TABLE template_vars (
     name        TEXT PRIMARY KEY,
+    org_id      VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                REFERENCES orgs(id),
     value       TEXT NOT NULL DEFAULT '',
     description TEXT,
     updated_at  BIGINT NOT NULL,
@@ -21,6 +25,8 @@ CREATE TABLE template_vars (
 
 CREATE TABLE link_templates (
     name         TEXT PRIMARY KEY,
+    org_id       VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+                 REFERENCES orgs(id),
     scope        TEXT NOT NULL DEFAULT 'run',
     label        TEXT,
     icon         TEXT,

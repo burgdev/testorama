@@ -20,16 +20,12 @@
 
 CREATE TABLE gate_policies (
     project_id  TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    org_id        VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+            REFERENCES orgs(id),
     policy_json TEXT NOT NULL,
     updated_at  BIGINT NOT NULL,
     updated_by  TEXT NOT NULL DEFAULT ''
 );
 
-ALTER TABLE testruns ADD COLUMN gate_outcome TEXT NOT NULL DEFAULT ''
-    CHECK (gate_outcome IN ('', 'passed', 'violated'));
-ALTER TABLE testruns ADD COLUMN gate_json TEXT NOT NULL DEFAULT '';
-
 -- +goose Down
-ALTER TABLE testruns DROP COLUMN gate_json;
-ALTER TABLE testruns DROP COLUMN gate_outcome;
 DROP TABLE gate_policies;

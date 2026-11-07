@@ -603,7 +603,7 @@
             "id": "<scrubbed:id>",
             "isLatest": true,
             "name": "guest can check out",
-            "retryOf": "ra980ad1ce47e5656c0795327",
+            "retryOf": "<scrubbed:retryOf>",
             "seq": 3,
             "stableKey": "tc:77",
             "stage": "finished",
@@ -778,7 +778,7 @@
         "batchId": "<scrubbed:batchId>",
         "error": "testrun-closed",
         "guidance": "files were quarantined under the testRun prefix; create a new testRun",
-        "message": "testRun l747d558ad6f5583a8cb4f3dd is closed; results are rejected",
+        "message": "testRun <scrubbed:id> is closed; results are rejected",
         "status": 409
       }
     },

@@ -16,6 +16,8 @@
 
 CREATE TABLE dashboards (
     id         TEXT PRIMARY KEY,
+    org_id         VARCHAR(30) NOT NULL DEFAULT 'org_00000000000000000000000001'
+             REFERENCES orgs(id),
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     scope      TEXT NOT NULL DEFAULT 'personal'
                CHECK (scope IN ('project', 'personal')),
