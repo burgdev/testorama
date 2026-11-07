@@ -902,18 +902,11 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 			// The bare report/attachment mounts (run-keyed, no project
 			// segment — handler-level isolation via viewerGuard).
 			//
-			// INV-1B (found by this sweep): the mounts distinguish a
-			// FOREIGN-EXISTING run from a nonexistent one for BOTH legs:
-			// unauthenticated gets 401-vs-404 (run resolution precedes the
-			// auth demand) and an authenticated foreign-project principal
-			// gets project-not-found NAMING THE RUN'S PROJECT vs the miss's
-			// report-unavailable. With deterministically-minted run ids
-			// (H(org, project, ref)) that is an existence + membership
-			// oracle — the run-4 prefill finding's class on a sibling
-			// surface. Ledgered: assert today's EXACT split so any drift
-			// (in either direction) is loud; the fix routes to the normal
-			// lane pipeline (resolve AFTER the auth demand, one shared
-			// refusal body).
+			// INV-1B RESOLVED (orgs slice 2, commit 6fc7110): the viewer
+			// tree now answers foreign-existing and miss runs IDENTICALLY
+			// for both legs (the unified run-miss refusal; run resolution
+			// after the auth demand). This branch is the regression guard:
+			// any split — in either direction — is loud again.
 			fPath := expandBareRun(pattern, s.run, s.attHash)
 			mPath := expandBareRun(pattern, "run-sw-miss", "ab"+strings.Repeat("0", 60)+"cd")
 			t.Run("bare "+pattern, func(t *testing.T) {
@@ -921,14 +914,25 @@ func TestSecuritySweepForeignProjectIsolation(t *testing.T) {
 					fs, fb := e.raw(method, fPath, tok, "", nil)
 					ms, mb := e.raw(method, mPath, tok, "", nil)
 					fb, mb = normIds(fb, allIds...), normIds(mb, allIds...)
-					if tok == "" && fs == http.StatusUnauthorized && (ms == http.StatusNotFound || ms == http.StatusMovedPermanently) {
-						t.Logf("INV-1B (unauth leg, ledgered finding): foreign=%d miss=%d — the mount distinguishes existing runs pre-auth", fs, ms)
-					} else if tok != "" && strings.Contains(fb, "project-not-found") && strings.Contains(mb, "report-unavailable") {
-						t.Logf("INV-1B (auth leg, ledgered finding): foreign names the run's project, miss says report-unavailable")
+					if tok == "" {
+						// INV-1B unauth leg (STILL LEDGERED, orgs slice 2 closed
+						// the AUTH legs only): anonymous foreign=401 vs miss=404
+						// — run resolution precedes the auth demand for the miss;
+						// a weak existence oracle. The fix (resolve after the auth
+						// demand for BOTH) routes to the next lane pipeline.
+						if fs == http.StatusUnauthorized && (ms == http.StatusNotFound || ms == http.StatusMovedPermanently) {
+							t.Logf("INV-1B (unauth leg, ledgered): foreign=%d miss=%d — anonymous existence oracle", fs, ms)
+						} else if fs == ms && fb == mb {
+							// fully unified (both legs): the ledger entry closes
+						} else {
+							t.Errorf("INV-1B unauth drift: foreign=(%d,%s) miss=(%d,%s)", fs, truncateForSweep(fb, 120), ms, truncateForSweep(mb, 120))
+						}
 					} else if fs == ms && fb == mb {
-						t.Errorf("INV-1B RESOLVED: bare mounts now answer foreign and miss identically — drop the ledger entry")
+						// INV-1B RESOLVED (auth legs, orgs slice 2, 6fc7110):
+						// foreign-existing and miss answer identically (the
+						// unified run-miss refusal) — regression guard
 					} else {
-						t.Errorf("BARE-MOUNT DRIFT beyond the INV-1B ledger: foreign=(%d,%s) miss=(%d,%s)",
+						t.Errorf("INV-1B REGRESSED (auth leg): bare mounts must answer foreign and miss identically; foreign=(%d,%s) miss=(%d,%s)",
 							fs, truncateForSweep(fb, 160), ms, truncateForSweep(mb, 160))
 					}
 					if strings.Contains(fb, "SWBM") {

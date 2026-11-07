@@ -621,10 +621,13 @@ func TestReportViewerGuard(t *testing.T) {
 	}
 
 	// A key from another project must not even learn the testRun exists.
+	// (orgs slice 2, 6fc7110): the viewer tree's refusals are the UNIFIED
+	// run-miss shape — a foreign project gets the same bytes as a
+	// nonexistent run (INV-1B closed on this surface)
 	_, foreign := e.createKey(keyBody("other-key", []string{"other"}, []string{"testRuns:read"}, ""))
 	status, _, body = e.call("GET", viewer, foreign, nil, nil)
-	if status != 404 || body["error"] != "project-not-found" {
-		t.Errorf("foreign-project viewer = %d %v, want 404 project-not-found", status, body)
+	if status != 404 || body["error"] != "report-unavailable" {
+		t.Errorf("foreign-project viewer = %d %v, want 404 report-unavailable (the unified run-miss shape)", status, body)
 	}
 
 	// Right project, wrong scope: names the missing scope.
