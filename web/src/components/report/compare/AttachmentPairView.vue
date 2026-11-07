@@ -1,55 +1,66 @@
 <script setup lang="ts">
 /**
- * AttachmentPairView (openspec add-report-v3, C1): ONE paired row of
- * the attachment compare — the header (kind icon, name, side flags)
- * plus the family view:
+ * AttachmentPairView (openspec add-report-v3, C1; add-compare-refinements
+ * tasks 1+2 and the Opus review §3): ONE paired row of the attachment
+ * compare — COLLAPSED by default to its row (icon, name, flag). The row
+ * is a real disclosure in the house C2 grammar (chevron + fold:
+ * visibility+inert law, the delayed flip), and what a collapsed row
+ * still shows follows the same-vs-different rule (sameness quiet,
+ * difference loud):
  *
- *   image  ImageCompare (Allure's ImageDiff reused; upstream's own tab
- *          row is the mode selector) + the OnionSkin toggle — the one
- *          custom mode. Tab clicks inside the island are observed by
- *          delegation so the chosen mode persists per kind.
- *   text   the synced CodeViewer pair by default (Allure's CodeViewer
- *          x2, scroll-synced) or the TextCompare diff view, chosen by
- *          OUR segmented control (there is no upstream toolbar for a
- *          text pair to reuse) — persisted per kind.
- *   other  honest side-by-side through the natural per-kind element:
- *          video players, sandboxed html frames, download rows.
- *          (The attachment chip stays the rich per-kind renderer for
- *          single attachments; C2's restyle may lift its previews into
- *          this slot once the compare section re-composes.)
+ *   identical      muted "= identical", NO body and NO byte fetch —
+ *                  equal blob hashes already prove the bytes; the
+ *                  loads kick only if the user expands to inspect
+ *   differs, text  the first diff hunk as an inline teaser (one context
+ *                  line + a few changed lines, the textTeaser derivation)
+ *                  with a quiet "Show the full diff"
+ *   differs, image a small thumbnail pair + "Open compare"
+ *   one-sided      its flag, collapsed; expand renders the natural
+ *                  per-kind element
  *
- * One-sided pairs (base only / current only) render the single side
- * with its side label — no compare chrome.
+ * The opened bodies (S5): image pairs keep ImageCompare (Allure's
+ * ImageDiff reused) + the OnionSkin toggle; TEXT pairs render through
+ * TextCompare alone — the old `pair | diff` segment and the synced
+ * CodeViewer columns are gone (one control, one view; this also
+ * retires the dead synced-scroll binding and its role=tab mismatch,
+ * the reviewer's D7/S5).
  */
-import { computed, onMounted, reactive, ref } from 'vue'
-import { h as ph } from 'preact'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import {
   allureIcons,
   SvgIcon,
 } from '@allurereport/web-components/core'
-import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import type { AttachmentPair } from './attachmentPairing'
 import { attachmentChipKind } from './attachmentPairing'
-import {
-  loadImageMode,
-  loadTextMode,
-  saveImageMode,
-  saveTextMode,
-  type ImageCompareMode,
-  type TextCompareMode,
-} from './compareModePrefs'
+import { loadImageMode, saveImageMode, type ImageCompareMode } from './compareModePrefs'
 import { useSideObjectUrl, useSideText } from './attachmentLoaders'
 import { attachmentUrl } from '../resultDoc'
 import { downloadUrl } from '@/api/client'
 import { humanBytes } from '@/lib/format'
 import { PreactIsland } from '@/lib/preactIsland'
+import { diffTeaser } from './textTeaser'
 import ImageCompare from './ImageCompare.vue'
 import OnionSkin from './OnionSkin.vue'
 import TextCompare from './TextCompare.vue'
 
 const props = defineProps<{ pair: AttachmentPair }>()
 
-// --- header ------------------------------------------------------------
+// --- the disclosure: collapsed by default (the owner's ask) ----------------------
+
+const open = ref(false)
+// Vue 3.5's useId() returns a STRING (not a ref)
+const bodyId = useId()
+/** the fold is ALWAYS the aria-controls target (id + role + label never
+ *  unbind); closed folds go INERT + visibility:hidden — out of the tab
+ *  order AND the a11y tree while the geometry animates (the C2 law) */
+const foldProps = computed(() => ({
+  id: bodyId,
+  role: 'region',
+  'aria-label': `${props.pair.name} compare body`,
+  inert: !open.value || undefined,
+}))
+
+// --- header ----------------------------------------------------------------
 
 const KIND_ICON: Record<string, string> = {
   image: allureIcons.lineImagesImage,
@@ -68,19 +79,20 @@ const iconIslandProps = computed(() => ({
   size: 'xs',
 }))
 
+/** the row flag: a difference carries the hue; sameness is the muted
+ *  "= identical" mark (never green — green reads as a passed status) */
 const flag = computed(() => {
   const p = props.pair
-  if (p.identical) return 'identical'
+  if (p.identical) return '= identical'
   if (p.onlyBase) return 'base only'
   if (p.onlyCurrent) return 'current only'
   if (p.contentChanged) return 'content differs'
   return ''
 })
 
-// --- mode state (persisted per kind) ----------------------------------
+// --- mode state (image only; S5 retired the text pair's own mode) ---------------
 
 const imageMode = ref<ImageCompareMode>(loadImageMode())
-const textMode = ref<TextCompareMode>(loadTextMode())
 
 /** upstream tab testid → our mode (the delegation map) */
 const MODE_BY_TAB: Record<string, ImageCompareMode> = {
@@ -114,12 +126,7 @@ const islandMode = computed<Exclude<ImageCompareMode, 'onion'>>(() =>
   imageMode.value === 'onion' ? 'side-by-side' : imageMode.value,
 )
 
-function setTextMode(m: TextCompareMode) {
-  textMode.value = m
-  saveTextMode(m)
-}
-
-// --- text pair: both sides' text + the synced CodeViewer columns ------
+// --- loads: previews fetch, inspection fetches on demand -------------------------
 
 const baseText = useSideText(() => props.pair.base)
 const currentText = useSideText(() => props.pair.current)
@@ -128,26 +135,53 @@ const textBlocked = computed(
   () => baseText.capped.value || currentText.capped.value || !!baseText.error.value || !!currentText.error.value,
 )
 
-/** two panes, one vertical scrollbar position — the default text mode */
-const paneEls = reactive<{ base: HTMLElement | null; current: HTMLElement | null }>({ base: null, current: null })
-let syncing = false
-function syncScroll(from: 'base' | 'current') {
-  if (syncing) return
-  const src = paneEls[from]
-  const dst = paneEls[from === 'base' ? 'current' : 'base']
-  if (!src || !dst) return
-  syncing = true
-  dst.scrollTop = src.scrollTop
-  syncing = false
-}
-
-const baseCodeProps = computed(() => ({ children: ph('code', { class: 'language-text' }, baseText.text.value) }))
-const currentCodeProps = computed(() => ({ children: ph('code', { class: 'language-text' }, currentText.text.value) }))
-
-// --- other family / one-sided: object URLs + natural elements ---------
-
 const baseObj = useSideObjectUrl(() => props.pair.base)
 const currentObj = useSideObjectUrl(() => props.pair.current)
+
+/** a collapsed row previews its DIFFERENCE (the teaser needs both
+ *  texts, the thumbnail pair needs both screenshots); identical and
+ *  one-sided rows fetch NOTHING until expanded (the review's "no byte
+ *  fetch for identical pairs") */
+const previewsDifference = computed(
+  () => props.pair.contentChanged && (props.pair.family === 'text' || props.pair.family === 'image'),
+)
+
+let kicked = false
+function kickLoads() {
+  if (props.pair.family === 'text') {
+    void baseText.load()
+    void currentText.load()
+  } else {
+    void baseObj.load()
+    void currentObj.load()
+  }
+}
+
+onMounted(() => {
+  if (previewsDifference.value) {
+    kicked = true
+    kickLoads()
+  }
+})
+watch(open, (o) => {
+  if (o && !kicked) {
+    kicked = true
+    kickLoads()
+  }
+})
+
+// --- the teaser (first diff hunk, while collapsed) -------------------------------
+
+const teaser = computed(() => {
+  if (open.value) return null
+  if (!props.pair.contentChanged || props.pair.family !== 'text') return null
+  if (textBlocked.value || !textReady.value) return null
+  return diffTeaser(baseText.text.value, currentText.text.value)
+})
+
+const GLYPH: Record<'ctx' | 'add' | 'del', string> = { ctx: ' ', add: '+', del: '-' }
+
+// --- other family / one-sided: object URLs + natural elements ---------------------
 
 const sideKind = computed< 'image' | 'video' | 'html' | 'missed' | 'file' >(() => {
   // reachable for one-sided rows and the other family: a single-side
@@ -160,18 +194,6 @@ const sideKind = computed< 'image' | 'video' | 'html' | 'missed' | 'file' >(() =
   return 'file'
 })
 
-onMounted(() => {
-  if (props.pair.family === 'text') {
-    void baseText.load()
-    void currentText.load()
-  } else {
-    // image (incl. the onion mode), other families and one-sided
-    // rows all ride the pair-level object URLs — one fetch per side
-    void baseObj.load()
-    void currentObj.load()
-  }
-})
-
 function dl(side: 'base' | 'current') {
   const s = side === 'base' ? props.pair.base : props.pair.current
   if (!s) return
@@ -182,221 +204,256 @@ function dl(side: 'base' | 'current') {
 <template>
   <section
     class="pair"
+    :class="{ open, same: pair.identical }"
     :data-testid="`att-pair-${pair.key}`"
     :data-family="pair.family"
   >
     <header class="pair-head">
-      <PreactIsland
-        class="pair-icon"
-        :comp="SvgIcon"
-        :island-props="iconIslandProps"
-      />
-      <span class="pair-name tor-mono">{{ pair.name }}</span>
-      <span
-        v-if="flag"
-        class="pair-flag"
-        :class="{ same: flag === 'identical' }"
-      >{{ flag }}</span>
-
-      <!-- image: the ONE custom mode toggle (upstream tabs carry the rest) -->
       <button
-        v-if="pair.family === 'image' && pair.base && pair.current"
         type="button"
         class="pair-toggle"
+        :aria-expanded="open"
+        :aria-controls="bodyId"
+        :data-testid="`att-toggle-${pair.key}`"
+        @click="open = !open"
+      >
+        <span
+          class="pair-chev"
+          aria-hidden="true"
+        ><PreactIsland
+          :comp="SvgIcon"
+          :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+        /></span>
+        <PreactIsland
+          class="pair-icon"
+          :comp="SvgIcon"
+          :island-props="iconIslandProps"
+        />
+        <span class="pair-name tor-mono">{{ pair.name }}</span>
+        <span
+          v-if="flag"
+          class="pair-flag"
+          :class="{ same: pair.identical }"
+        >{{ flag }}</span>
+      </button>
+
+      <!-- image: the ONE custom mode toggle (upstream tabs carry the
+           rest) — a sibling action, never nested in the disclosure -->
+      <button
+        v-if="open && pair.family === 'image' && pair.base && pair.current"
+        type="button"
+        class="pair-togglebtn"
         :aria-pressed="imageMode === 'onion'"
         data-testid="pair-onion-toggle"
         @click="toggleOnion"
       >
         Onion skin
       </button>
-
-      <!-- text: our segmented control (no upstream toolbar exists) -->
-      <div
-        v-else-if="pair.family === 'text' && pair.base && pair.current"
-        class="pair-seg"
-        role="group"
-        aria-label="Text compare mode"
-      >
-        <button
-          v-for="m in ['pair', 'diff'] as const"
-          :key="m"
-          type="button"
-          class="pair-seg-btn"
-          role="tab"
-          :aria-selected="textMode === m"
-          :data-testid="`pair-text-${m}`"
-          @click="setTextMode(m)"
-        >
-          {{ m === 'pair' ? 'Side by side' : 'Diff' }}
-        </button>
-      </div>
     </header>
 
-    <div class="pair-body">
-      <!-- IMAGE pair -->
-      <template v-if="pair.family === 'image' && pair.base && pair.current">
-        <OnionSkin
-          v-if="imageMode === 'onion'"
-          :base-url="baseObj.url.value"
-          :current-url="currentObj.url.value"
-        />
-        <p
-          v-else-if="!baseObj.url.value || !currentObj.url.value"
-          class="pair-note"
+    <!-- the collapsed DIFFERENCE previews (task 1): the text teaser /
+         the image thumbnail pair — quiet chrome, the diff content up
+         front -->
+    <div
+      v-if="teaser"
+      class="pair-teaser"
+      data-testid="att-teaser"
+    >
+      <p
+        v-for="(l, i) in teaser.lines"
+        :key="i"
+        class="pair-teaser-line"
+        :class="l.kind"
+        data-testid="att-teaser-line"
+      >
+        <span
+          class="pair-teaser-glyph tor-mono"
+          aria-hidden="true"
+        >{{ GLYPH[l.kind] }}</span><span class="pair-teaser-text tor-mono">{{ l.text }}</span>
+      </p>
+      <button
+        type="button"
+        class="pair-openhint"
+        data-testid="att-teaser-open"
+        @click="open = true"
+      >
+        {{ teaser.more > 0 ? `Show the full diff (${teaser.more} more changed lines)` : 'Show the full diff' }}
+      </button>
+    </div>
+    <div
+      v-else-if="!open && pair.family === 'image' && pair.contentChanged && pair.base && pair.current"
+      class="pair-thumbs"
+      data-testid="att-thumbs"
+    >
+      <template v-if="baseObj.url.value && currentObj.url.value">
+        <figure class="pair-thumb">
+          <img
+            :src="baseObj.url.value"
+            alt="Base screenshot"
+          >
+          <figcaption>Base</figcaption>
+        </figure>
+        <figure class="pair-thumb">
+          <img
+            :src="currentObj.url.value"
+            alt="Current screenshot"
+          >
+          <figcaption>Current</figcaption>
+        </figure>
+        <button
+          type="button"
+          class="pair-openhint"
+          data-testid="att-thumbs-open"
+          @click="open = true"
         >
-          {{ baseObj.error.value || currentObj.error.value ? 'One screenshot failed to load.' : 'Loading screenshots…' }}
-        </p>
-        <div
-          v-else
-          @click.capture="onIslandClick"
-        >
-          <ImageCompare
-            :key="pair.key + ':' + baseObj.url.value + ':' + currentObj.url.value"
+          Open compare
+        </button>
+      </template>
+      <p
+        v-else-if="baseObj.error.value || currentObj.error.value"
+        class="pair-note"
+      >
+        One screenshot failed to load.
+      </p>
+      <p
+        v-else
+        class="pair-note"
+      >
+        Loading screenshots…
+      </p>
+    </div>
+
+    <div
+      class="pair-fold"
+      :class="{ open }"
+      v-bind="foldProps"
+    >
+      <div class="pair-body">
+        <!-- IMAGE pair -->
+        <template v-if="pair.family === 'image' && pair.base && pair.current">
+          <OnionSkin
+            v-if="imageMode === 'onion'"
             :base-url="baseObj.url.value"
             :current-url="currentObj.url.value"
-            :name="pair.name"
-            :mode="islandMode"
           />
-        </div>
-      </template>
-
-      <!-- TEXT pair -->
-      <template v-else-if="pair.family === 'text' && pair.base && pair.current">
-        <p
-          v-if="textBlocked"
-          class="pair-note"
-          role="note"
-        >
-          {{ baseText.capped.value || currentText.capped.value ? 'One side is too large for an inline compare (over 512 KB).' : 'One side failed to load.' }}
-          <button
-            type="button"
-            class="pair-dl"
-            @click="dl('base')"
+          <p
+            v-else-if="!baseObj.url.value || !currentObj.url.value"
+            class="pair-note"
           >
-            Download base
-          </button>
-          <button
-            type="button"
-            class="pair-dl"
-            @click="dl('current')"
-          >
-            Download current
-          </button>
-        </p>
-        <TextCompare
-          v-else-if="textMode === 'diff' && textReady"
-          :base="baseText.text.value!"
-          :current="currentText.text.value!"
-        />
-        <div
-          v-else-if="textReady"
-          class="pair-cols"
-          data-testid="text-pair-synced"
-        >
+            {{ baseObj.error.value || currentObj.error.value ? 'One screenshot failed to load.' : 'Loading screenshots…' }}
+          </p>
           <div
-            class="pair-col"
-            @scroll.passive="syncScroll('base')"
+            v-else
+            @click.capture="onIslandClick"
           >
-            <p class="pair-col-label">
-              Base
-            </p>
-            <div
-              :ref="(el) => (paneEls.base = el as HTMLElement)"
-              class="pair-scroll"
-            >
-              <PreactIsland
-                :comp="CodeViewer"
-                :island-props="baseCodeProps"
-              />
-            </div>
+            <ImageCompare
+              :key="pair.key + ':' + baseObj.url.value + ':' + currentObj.url.value"
+              :base-url="baseObj.url.value"
+              :current-url="currentObj.url.value"
+              :name="pair.name"
+              :mode="islandMode"
+            />
           </div>
-          <div
-            class="pair-col"
-            @scroll.passive="syncScroll('current')"
-          >
-            <p class="pair-col-label">
-              Current
-            </p>
-            <div
-              :ref="(el) => (paneEls.current = el as HTMLElement)"
-              class="pair-scroll"
-            >
-              <PreactIsland
-                :comp="CodeViewer"
-                :island-props="currentCodeProps"
-              />
-            </div>
-          </div>
-        </div>
-        <p
-          v-else
-          class="pair-note"
-        >
-          Loading text…
-        </p>
-      </template>
+        </template>
 
-      <!-- OTHER family / one-sided rows: the honest natural elements -->
-      <template v-else>
-        <div class="pair-cols other">
-          <div
-            v-for="side in ['base', 'current'] as const"
-            :key="side"
-            class="pair-col"
+        <!-- TEXT pair: TextCompare alone (S5) -->
+        <template v-else-if="pair.family === 'text' && pair.base && pair.current">
+          <p
+            v-if="textBlocked"
+            class="pair-note"
+            role="note"
           >
-            <p class="pair-col-label">
-              {{ side === 'base' ? 'Base' : 'Current' }}
-            </p>
-            <template v-if="side === 'base' ? pair.base : pair.current">
-              <p
-                v-if="(side === 'base' ? baseObj.error.value : currentObj.error.value)"
-                class="pair-note"
-              >
-                failed to load
+            {{ baseText.capped.value || currentText.capped.value ? 'One side is too large for an inline compare (over 512 KB).' : 'One side failed to load.' }}
+            <button
+              type="button"
+              class="pair-dl"
+              @click="dl('base')"
+            >
+              Download base
+            </button>
+            <button
+              type="button"
+              class="pair-dl"
+              @click="dl('current')"
+            >
+              Download current
+            </button>
+          </p>
+          <TextCompare
+            v-else-if="textReady"
+            :base="baseText.text.value!"
+            :current="currentText.text.value!"
+          />
+          <p
+            v-else
+            class="pair-note"
+          >
+            Loading text…
+          </p>
+        </template>
+
+        <!-- OTHER family / one-sided rows: the honest natural elements -->
+        <template v-else>
+          <div class="pair-cols other">
+            <div
+              v-for="side in ['base', 'current'] as const"
+              :key="side"
+              class="pair-col"
+            >
+              <p class="pair-col-label">
+                {{ side === 'base' ? 'Base' : 'Current' }}
               </p>
-              <img
-                v-else-if="sideKind === 'image' && (side === 'base' ? baseObj.url.value : currentObj.url.value)"
-                class="pair-media"
-                :src="side === 'base' ? baseObj.url.value : currentObj.url.value"
-                :alt="`${side} attachment ${pair.name}`"
-              >
-              <video
-                v-else-if="sideKind === 'video' && (side === 'base' ? baseObj.url.value : currentObj.url.value)"
-                class="pair-media"
-                :src="side === 'base' ? baseObj.url.value : currentObj.url.value"
-                controls
-              />
-              <iframe
-                v-else-if="sideKind === 'html' && (side === 'base' ? baseObj.url.value : currentObj.url.value)"
-                class="pair-frame"
-                :src="side === 'base' ? baseObj.url.value : currentObj.url.value"
-                sandbox=""
-                :title="`${side} html preview (${pair.name})`"
-              />
+              <template v-if="side === 'base' ? pair.base : pair.current">
+                <p
+                  v-if="(side === 'base' ? baseObj.error.value : currentObj.error.value)"
+                  class="pair-note"
+                >
+                  failed to load
+                </p>
+                <img
+                  v-else-if="sideKind === 'image' && (side === 'base' ? baseObj.url.value : currentObj.url.value)"
+                  class="pair-media"
+                  :src="side === 'base' ? baseObj.url.value : currentObj.url.value"
+                  :alt="`${side} attachment ${pair.name}`"
+                >
+                <video
+                  v-else-if="sideKind === 'video' && (side === 'base' ? baseObj.url.value : currentObj.url.value)"
+                  class="pair-media"
+                  :src="side === 'base' ? baseObj.url.value : currentObj.url.value"
+                  controls
+                />
+                <iframe
+                  v-else-if="sideKind === 'html' && (side === 'base' ? baseObj.url.value : currentObj.url.value)"
+                  class="pair-frame"
+                  :src="side === 'base' ? baseObj.url.value : currentObj.url.value"
+                  sandbox=""
+                  :title="`${side} html preview (${pair.name})`"
+                />
+                <p
+                  v-else-if="sideKind === 'missed'"
+                  class="pair-note"
+                >
+                  Missed attachment: the bytes never arrived with the results.
+                </p>
+                <button
+                  v-else
+                  type="button"
+                  class="pair-dl"
+                  @click="dl(side)"
+                >
+                  Download ({{ humanBytes((side === 'base' ? pair.base!.link.contentLength : pair.current!.link.contentLength) ?? 0) }})
+                </button>
+              </template>
               <p
-                v-else-if="sideKind === 'missed'"
-                class="pair-note"
-              >
-                Missed attachment: the bytes never arrived with the results.
-              </p>
-              <button
                 v-else
-                type="button"
-                class="pair-dl"
-                @click="dl(side)"
+                class="pair-note"
               >
-                Download ({{ humanBytes((side === 'base' ? pair.base!.link.contentLength : pair.current!.link.contentLength) ?? 0) }})
-              </button>
-            </template>
-            <p
-              v-else
-              class="pair-note"
-            >
-              Not on this side
-            </p>
+                Not on this side
+              </p>
+            </div>
           </div>
-        </div>
-      </template>
+        </template>
+      </div>
     </div>
   </section>
 </template>
@@ -405,18 +462,56 @@ function dl(side: 'base' | 'current') {
 .pair {
   display: flex;
   flex-direction: column;
-  gap: var(--tor-space-2);
   min-width: 0;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
-  padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-3);
+  padding: var(--tor-space-1) var(--tor-space-3);
 }
 .pair-head {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);
   min-width: 0;
+}
+.pair-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  padding: 1px 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pair-toggle:hover {
+  background: var(--color-row-bg-hover);
+  border-radius: var(--tor-radius-control);
+}
+.pair-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--tor-radius-control);
+}
+.pair-chev {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--color-text-muted);
+}
+.pair-chev :deep(.preact-island),
+.pair-chev :deep(svg) {
+  display: inline-flex;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.pair:not(.open) .pair-chev :deep(svg) {
+  transform: rotate(-90deg);
 }
 .pair-icon {
   flex: none;
@@ -431,6 +526,14 @@ function dl(side: 'base' | 'current') {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the identical row reads QUIET (task 2): the difference rows carry
+ * the hue and the space; sameness steps back */
+.pair.same .pair-name {
+  color: var(--color-text-secondary);
+}
+.pair.same .pair-icon {
+  opacity: 0.6;
+}
 .pair-flag {
   flex: none;
   display: inline-flex;
@@ -443,11 +546,12 @@ function dl(side: 'base' | 'current') {
   border-radius: var(--tor-radius-control);
   padding: 1px 8px;
 }
+/* sameness is a muted text mark, never a hue (green reads "passed") */
 .pair-flag.same {
-  color: var(--color-status-passed-text);
-  background: transparent;
+  color: var(--color-text-muted);
+  background: none;
 }
-.pair-toggle {
+.pair-togglebtn {
   flex: none;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
@@ -459,61 +563,142 @@ function dl(side: 'base' | 'current') {
   color: var(--color-text-secondary);
   cursor: pointer;
 }
-.pair-toggle:hover {
+.pair-togglebtn:hover {
   background: var(--tor-chip-bg);
   color: var(--color-text-primary);
 }
-.pair-toggle[aria-pressed='true'] {
+.pair-togglebtn[aria-pressed='true'] {
   background: var(--color-accent-bg-subtle);
   color: var(--color-text-primary);
   font-weight: 600;
 }
-.pair-toggle:focus-visible,
-.pair-seg-btn:focus-visible,
+.pair-togglebtn:focus-visible,
+.pair-openhint:focus-visible,
 .pair-dl:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-.pair-seg {
-  flex: none;
-  display: inline-flex;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  overflow: hidden;
+
+/* the collapsed previews */
+.pair-teaser {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0 2px 22px;
+  padding: var(--tor-space-1) var(--tor-space-2);
+  border-left: 2px solid var(--color-border-subtle);
+  max-width: 72ch;
 }
-.pair-seg-btn {
+.pair-teaser-line {
+  margin: 0;
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.pair-teaser-glyph {
+  flex: none;
+  width: 10px;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.pair-teaser-line.add .pair-teaser-glyph {
+  color: var(--color-status-passed-text);
+}
+.pair-teaser-line.del .pair-teaser-glyph {
+  color: var(--color-status-failed-text);
+}
+.pair-teaser-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--color-text-secondary);
+}
+.pair-teaser-line.add .pair-teaser-text {
+  color: var(--color-text-primary);
+}
+.pair-teaser-line.del .pair-teaser-text {
+  color: var(--color-text-secondary);
+}
+.pair-teaser-line.ctx {
+  opacity: 0.75;
+}
+.pair-openhint {
+  align-self: flex-start;
+  margin-top: 2px;
   border: 0;
   background: none;
-  padding: 2px 10px;
-  min-height: 24px;
+  padding: 1px 2px;
   font-family: inherit;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-secondary);
+  font-size: 11px;
+  color: var(--color-link-text);
   cursor: pointer;
 }
-.pair-seg-btn + .pair-seg-btn {
-  border-left: 1px solid var(--color-border-default);
+.pair-openhint:hover {
+  color: var(--color-link-text-hover);
+  text-decoration: underline;
 }
-.pair-seg-btn:hover {
-  background: var(--tor-chip-bg);
-  color: var(--color-text-primary);
+.pair-thumbs {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--tor-space-3);
+  margin: 2px 0 2px 22px;
 }
-.pair-seg-btn[aria-selected='true'] {
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-.pair-body {
+.pair-thumb {
+  margin: 0;
   min-width: 0;
 }
+.pair-thumb img {
+  display: block;
+  max-height: 72px;
+  max-width: 100%;
+  width: auto;
+  border-radius: var(--tor-radius-control);
+  border: 1px solid var(--color-border-subtle);
+  object-fit: contain;
+}
+.pair-thumb figcaption {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* the fold: the house C2 disclosure law (grid-rows 0fr→1fr + opacity,
+ * visibility delayed until the close finishes, inert while closed,
+ * instant under reduced motion) */
+.pair-fold {
+  visibility: hidden;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    visibility 0s linear var(--tor-motion-base);
+}
+.pair-fold.open {
+  visibility: visible;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    visibility 0s;
+}
+.pair-body {
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+  padding-top: 2px;
+}
+
 .pair-cols {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--tor-space-2);
-  min-width: 0;
-}
-.pair-cols.other {
   gap: var(--tor-space-3);
+  min-width: 0;
 }
 .pair-col {
   min-width: 0;
@@ -521,21 +706,12 @@ function dl(side: 'base' | 'current') {
   flex-direction: column;
   gap: 4px;
 }
-.pair-cols:not(.other) .pair-col + .pair-col {
-  padding-left: var(--tor-space-2);
-  border-left: 1px solid var(--color-border-subtle);
-}
 .pair-col-label {
   margin: 0;
   font-size: 10px;
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.06em;
-}
-.pair-scroll {
-  overflow: auto;
-  max-height: 70vh;
-  min-width: 0;
 }
 .pair-media {
   max-width: 100%;
@@ -572,5 +748,12 @@ function dl(side: 'base' | 'current') {
 .pair-dl:hover {
   color: var(--color-link-text-hover);
   background: var(--tor-chip-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pair-fold,
+  .pair-fold.open,
+  .pair-chev :deep(svg) {
+    transition: none;
+  }
 }
 </style>

@@ -23,12 +23,9 @@ import {
 } from '@/components/report/compare/attachmentPairing'
 import {
   DEFAULT_IMAGE_MODE,
-  DEFAULT_TEXT_MODE,
   loadImageMode,
-  loadTextMode,
   resetCompareModes,
   saveImageMode,
-  saveTextMode,
 } from '@/components/report/compare/compareModePrefs'
 import {
   diffPixelBuffers,
@@ -147,29 +144,22 @@ describe('compareFamily — comparison by kind', () => {
   })
 })
 
-describe('compareModePrefs — the mode persists per kind', () => {
+describe('compareModePrefs — the image mode persists per kind (S5 retired the text pair\'s own mode)', () => {
   it('defaults to next-to-each-other (the spec default)', () => {
     expect(loadImageMode()).toBe(DEFAULT_IMAGE_MODE)
     expect(DEFAULT_IMAGE_MODE).toBe('side-by-side')
-    expect(loadTextMode()).toBe(DEFAULT_TEXT_MODE)
-    expect(DEFAULT_TEXT_MODE).toBe('pair')
   })
 
-  it('round-trips per kind without crosstalk', () => {
+  it('round-trips without crosstalk', () => {
     saveImageMode('onion')
-    saveTextMode('diff')
     expect(loadImageMode()).toBe('onion')
-    expect(loadTextMode()).toBe('diff')
     saveImageMode('overlay')
     expect(loadImageMode()).toBe('overlay')
-    expect(loadTextMode()).toBe('diff')
   })
 
   it('garbage storage falls back to the default (never breaks the toolbar)', () => {
     localStorage.setItem('tor.compare-mode.image', 'sideways')
-    localStorage.setItem('tor.compare-mode.text', '42')
     expect(loadImageMode()).toBe(DEFAULT_IMAGE_MODE)
-    expect(loadTextMode()).toBe(DEFAULT_TEXT_MODE)
   })
 })
 

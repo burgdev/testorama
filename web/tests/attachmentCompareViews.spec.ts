@@ -1,19 +1,23 @@
 /**
- * The compare primitive's VIEW spec (openspec add-report-v3, C1):
+ * The compare primitive's VIEW spec (openspec add-report-v3, C1;
+ * add-compare-refinements tasks 1+2 and the Opus review §3):
  *
  *   TextCompare   Allure's TestResultDiff anatomy rebuilt on jsdiff —
- *                 unified default + lines default, the exact toolbar
- *                 (View mode / Compare by: chars words lines), tinted
- *                 chunks with +/- glyphs, side-by-side columns
+ *                 unified default + lines default, the exact toolbar,
+ *                 tinted chunks with +/- glyphs, side-by-side columns
  *   OnionSkin     the blend slider (the ONE custom image mode)
- *   PairView      image pairs reuse the upstream ImageDiff island
- *                 (its tabs relabeled Base/Current, the pin lands on
- *                 side-by-side, tab clicks persist per kind); text
- *                 pairs default to the synced CodeViewer pair and
- *                 switch to the diff view (persisted); the 512KB cap
- *                 degrades to downloads; other kinds render their
- *                 natural elements side-by-side
- *   AttachmentCompare  the list primitive: pairs in, rows out
+ *   PairView      rows COLLAPSE by default (the C2 disclosure grammar);
+ *                 identical pairs fetch no bytes and read the muted
+ *                 "= identical" mark; different-textual pairs preview
+ *                 the first diff hunk inline (context + changed lines,
+ *                 the quiet "Show the full diff"); different-image
+ *                 pairs preview a thumbnail pair with "Open compare";
+ *                 image bodies reuse the upstream ImageDiff island
+ *                 (tab clicks persist per kind); text bodies render
+ *                 TextCompare alone (S5: no second mode, no segment)
+ *   AttachmentCompare  the list primitive: pairs in, differences-first
+ *                 rows out, identical rows folded into one collapsed
+ *                 quiet group
  *
  * jsdom has no canvas: imagePixelDiffUrl is mocked for the diff-image
  * test and its honest null path (no diff tab + the degradation note)
@@ -21,7 +25,7 @@
  * internal loads resolve and its tab row renders.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
 vi.mock('@/composables/useTheme', async () => {
@@ -50,6 +54,7 @@ import { apiBlob } from '@/api/client'
 import { imagePixelDiffUrl } from '@/components/report/compare/imagePixelDiff'
 import { pairAttachments, type AttachmentPair, type AttachmentSide } from '@/components/report/compare/attachmentPairing'
 import { resetCompareModes, saveImageMode } from '@/components/report/compare/compareModePrefs'
+import { diffTeaser } from '@/components/report/compare/textTeaser'
 import TextCompare from '@/components/report/compare/TextCompare.vue'
 import OnionSkin from '@/components/report/compare/OnionSkin.vue'
 import AttachmentPairView from '@/components/report/compare/AttachmentPairView.vue'
@@ -120,6 +125,12 @@ function mockBlobs(map: Record<string, string>) {
   })
 }
 
+/** expand a collapsed pair row (the disclosure toggle is the row) */
+const openPair = async (w: VueWrapper) => {
+  await w.find('[data-testid^="att-toggle-"]').trigger('click')
+  await flushPromises()
+}
+
 beforeEach(() => {
   vi.stubGlobal('Image', StubImage)
   createObjectURL.mockClear()
@@ -132,6 +143,31 @@ afterEach(() => {
   vi.unstubAllGlobals()
   resetCompareModes()
   document.body.innerHTML = ''
+})
+
+describe('diffTeaser — the pure first-hunk preview', () => {
+  it('reads one context line + the first hunk, counts the rest honestly', () => {
+    const t = diffTeaser('line one\nline two\nline three\nline four\n', 'line one\nline TWO\nline three\nline four\nline five\n')
+    expect(t).not.toBeNull()
+    expect(t!.lines.map((l) => [l.kind, l.text])).toEqual([
+      ['ctx', 'line one'],
+      ['del', 'line two'],
+      ['add', 'line TWO'],
+    ])
+    expect(t!.more).toBe(1) // "line five" is a later hunk
+  })
+
+  it('caps the changed lines and truncates huge lines; identical text previews nothing', () => {
+    const many = diffTeaser(
+      'a\n' + Array.from({ length: 8 }, (_, i) => `old ${i}`).join('\n'),
+      'a\n' + Array.from({ length: 8 }, (_, i) => `new ${i}`).join('\n'),
+    )
+    expect(many!.lines.filter((l) => l.kind !== 'ctx')).toHaveLength(4)
+    expect(many!.more).toBe(12) // 16 changed lines total, 4 previewed
+    const huge = diffTeaser('x'.repeat(300), 'y'.repeat(300))
+    expect(huge!.lines[0]!.text.length).toBeLessThanOrEqual(160)
+    expect(diffTeaser('same', 'same')).toBeNull()
+  })
 })
 
 describe('TextCompare — Allure TestResultDiff anatomy on jsdiff', () => {
@@ -174,10 +210,12 @@ describe('TextCompare — Allure TestResultDiff anatomy on jsdiff', () => {
     expect(w.findAll('.tc-added').length).toBe(1)
   })
 
-  it('identical texts say identical and tint nothing', async () => {
+  it('identical texts say the muted identical mark and tint nothing', async () => {
     const w = mount(TextCompare, { props: { base: 'same', current: 'same' } })
     await flushPromises()
-    expect(w.text()).toContain('identical')
+    expect(w.find('.tc-same').text()).toBe('= identical')
+    // the muted mark is quiet by law: never the passed-green hue
+    expect(getComputedStyle(w.find('.tc-same').element).color).not.toBe('rgb(28, 152, 88)')
     expect(w.findAll('.tc-added, .tc-removed').length).toBe(0)
   })
 })
@@ -203,11 +241,97 @@ describe('OnionSkin — the one custom image mode', () => {
   })
 })
 
+describe('AttachmentPairView — collapsed by default, previews inline', () => {
+  it('every pair renders COLLAPSED: the fold is inert, the row is the disclosure', async () => {
+    mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
+    const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
+    const toggle = w.find('[data-testid="att-toggle-checkout.png#0"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    const fold = w.find('.pair-fold')
+    expect(fold.attributes('id')).toBe(toggle.attributes('aria-controls'))
+    expect(fold.element.hasAttribute('inert')).toBe(true)
+    await openPair(w)
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(w.find('.pair-fold').element.hasAttribute('inert')).toBe(false)
+    w.unmount()
+  })
+
+  it('an identical pair fetches NO bytes while collapsed and reads the quiet mark', async () => {
+    const pair = pairAttachments(
+      [side(link({ id: 'same-h', name: 'log.txt', contentType: 'text/plain' }), 'base')],
+      [side(link({ id: 'same-h', name: 'log.txt', contentType: 'text/plain' }), 'current')],
+    )[0]!
+    mockBlobs({})
+    const w = mount(AttachmentPairView, { props: { pair } })
+    await flushPromises()
+    expect(w.find('.pair-flag').text()).toBe('= identical')
+    expect(w.find('.pair-flag').classes()).toContain('same')
+    // sameness is quiet: the row itself steps back
+    expect(w.find('.pair').classes()).toContain('same')
+    expect(apiBlobMock).not.toHaveBeenCalled()
+    // inspection on demand: expanding kicks the lazy loads
+    await openPair(w)
+    expect(apiBlobMock).toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('a different-textual pair previews the first diff hunk while collapsed', async () => {
+    mockBlobs({
+      't-base': 'line one\nline two\nline three\nline four\n',
+      't-cur': 'line one\nline TWO\nline three\nline four\nline five\n',
+    })
+    const w = mount(AttachmentPairView, { props: { pair: textPair() } })
+    await flushPromises()
+    const teaser = w.find('[data-testid="att-teaser"]')
+    expect(teaser.exists()).toBe(true)
+    const kinds = w.findAll('[data-testid="att-teaser-line"]').map((l) => l.element.className)
+    expect(kinds).toEqual(['pair-teaser-line ctx', 'pair-teaser-line del', 'pair-teaser-line add'])
+    expect(w.find('[data-testid="att-teaser-open"]').text()).toContain('Show the full diff')
+    expect(w.find('[data-testid="att-teaser-open"]').text()).toContain('1 more changed lines')
+    // the quiet affordance opens the full diff; the teaser retires
+    await w.find('[data-testid="att-teaser-open"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="att-teaser"]').exists()).toBe(false)
+    expect(w.find('[data-testid="text-compare"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('an identical textual pair shows NO teaser (sameness is a mark, not a preview)', async () => {
+    const pair = pairAttachments(
+      [side(link({ id: 'same-h', name: 'trace.log', contentType: 'text/plain' }), 'base')],
+      [side(link({ id: 'same-h', name: 'trace.log', contentType: 'text/plain' }), 'current')],
+    )[0]!
+    mockBlobs({ 'same-h': 'same body\n' })
+    const w = mount(AttachmentPairView, { props: { pair } })
+    await flushPromises()
+    expect(w.find('[data-testid="att-teaser"]').exists()).toBe(false)
+    expect(w.find('[data-testid="att-thumbs"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a different-image pair previews a thumbnail pair with Open compare', async () => {
+    mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
+    const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
+    await flushPromises()
+    const thumbs = w.find('[data-testid="att-thumbs"]')
+    expect(thumbs.exists()).toBe(true)
+    const caps = thumbs.findAll('figcaption').map((c) => c.text())
+    expect(caps).toEqual(['Base', 'Current'])
+    expect(thumbs.findAll('img')).toHaveLength(2)
+    await w.find('[data-testid="att-thumbs-open"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="att-thumbs"]').exists()).toBe(false)
+    expect(w.find('[data-testid="image-compare"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
 describe('AttachmentPairView — image pairs (the upstream island reused)', () => {
   it('pairs by name, flags content-differs, and relabels the sides Base/Current', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
-    await flushPromises()
+    await openPair(w)
     await nextTick()
     expect(w.find('.pair-name').text()).toBe('checkout.png')
     expect(w.find('.pair-flag').text()).toBe('content differs')
@@ -222,8 +346,7 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
   it('pins side-by-side by default (upstream lacks initialMode)', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
-    await flushPromises()
-    await nextTick()
+    await openPair(w)
     await flushPromises()
     expect(w.find('[data-testid="tab-side-by-side"]').attributes('aria-current')).toBe('true')
     expect(w.find('[data-testid="tab-actual"]').attributes('aria-current')).toBeUndefined()
@@ -233,8 +356,7 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     saveImageMode('overlay')
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
-    await flushPromises()
-    await nextTick()
+    await openPair(w)
     await flushPromises()
     expect(w.find('[data-testid="tab-overlay"]').attributes('aria-current')).toBe('true')
   })
@@ -242,8 +364,7 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
   it('clicking an upstream tab persists the mode for the next pair', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
-    await flushPromises()
-    await nextTick()
+    await openPair(w)
     await flushPromises()
     await w.find('[data-testid="tab-diff"]').trigger('click')
     await nextTick()
@@ -252,8 +373,7 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     w.unmount()
     // the NEXT pair opens on the persisted mode
     const w2 = mount(AttachmentPairView, { props: { pair: imgPair() } })
-    await flushPromises()
-    await nextTick()
+    await openPair(w2)
     await flushPromises()
     expect(w2.find('[data-testid="tab-diff"]').attributes('aria-current')).toBe('true')
     w2.unmount()
@@ -263,8 +383,7 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     pixelDiffMock.mockResolvedValue({ url: 'blob:diff', changed: 0 })
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
-    await flushPromises()
-    await nextTick()
+    await openPair(w)
     await flushPromises()
     expect(pixelDiffMock).toHaveBeenCalledWith('blob:mock-1', 'blob:mock-2')
     expect(w.text()).toContain('Pixels identical under tolerance')
@@ -274,8 +393,7 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     pixelDiffMock.mockResolvedValue(null)
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
-    await flushPromises()
-    await nextTick()
+    await openPair(w)
     await flushPromises()
     expect(w.find('[data-testid="tab-diff"]').exists()).toBe(false)
     expect(w.text()).toContain('Diff image unavailable')
@@ -284,7 +402,7 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
   it('the onion toggle swaps the island for the blend view (and back)', async () => {
     mockBlobs({ 'h-base': 'x', 'h-cur': 'y' })
     const w = mount(AttachmentPairView, { props: { pair: imgPair() } })
-    await flushPromises()
+    await openPair(w)
     const toggle = w.find('[data-testid="pair-onion-toggle"]')
     expect(toggle.attributes('aria-pressed')).toBe('false')
     await toggle.trigger('click')
@@ -297,48 +415,25 @@ describe('AttachmentPairView — image pairs (the upstream island reused)', () =
     await toggle.trigger('click')
     await flushPromises()
     await nextTick()
-    await flushPromises()
     expect(w.find('[data-testid="image-compare"]').exists()).toBe(true)
     expect(w.find('[data-testid="tab-side-by-side"]').attributes('aria-current')).toBe('true')
   })
-
-  it('an identical pair (same blob hash) flags identical', () => {
-    const pair = pairAttachments(
-      [side(link({ id: 'same', name: 'shot.png', contentType: 'image/png' }), 'base')],
-      [side(link({ id: 'same', name: 'shot.png', contentType: 'image/png' }), 'current')],
-    )[0]!
-    const w = mount(AttachmentPairView, { props: { pair } })
-    expect(w.find('.pair-flag').text()).toBe('identical')
-    w.unmount()
-  })
 })
 
-describe('AttachmentPairView — text pairs', () => {
-  it('defaults to the synced CodeViewer pair with both sides loaded', async () => {
+describe('AttachmentPairView — text pairs render TextCompare alone (S5)', () => {
+  it('expanding mounts the unified diff view with both sides loaded', async () => {
     mockBlobs({ 't-base': 'line A\nline B', 't-cur': 'line A\nline B2' })
     const w = mount(AttachmentPairView, { props: { pair: textPair() } })
-    await flushPromises()
-    const synced = w.find('[data-testid="text-pair-synced"]')
-    expect(synced.exists()).toBe(true)
-    expect(synced.text()).toContain('line A')
-    expect(synced.text()).toContain('line B2')
-    expect(w.findAll('.pair-col-label').map((l) => l.text())).toEqual(['Base', 'Current'])
-  })
-
-  it('switching to Diff mounts TextCompare and persists the choice', async () => {
-    mockBlobs({ 't-base': 'a', 't-cur': 'b' })
-    const w = mount(AttachmentPairView, { props: { pair: textPair() } })
-    await flushPromises()
-    await w.find('[data-testid="pair-text-diff"]').trigger('click')
-    await nextTick()
-    expect(w.find('[data-testid="text-compare"]').exists()).toBe(true)
-    expect(localStorage.getItem('tor.compare-mode.text')).toBe('diff')
-    w.unmount()
-    // the next text pair opens in diff mode (per-kind persistence)
-    const w2 = mount(AttachmentPairView, { props: { pair: textPair() } })
-    await flushPromises()
-    expect(w2.find('[data-testid="text-compare"]').exists()).toBe(true)
-    w2.unmount()
+    await openPair(w)
+    const diff = w.find('[data-testid="text-compare"]')
+    expect(diff.exists()).toBe(true)
+    expect(diff.text()).toContain('line A')
+    expect(w.findAll('.tc-removed').map((r) => r.text())).toEqual(['- line B'])
+    expect(w.findAll('.tc-added').map((r) => r.text())).toEqual(['+ line B2'])
+    // the old pair|diff segment and the synced CodeViewer columns are gone
+    expect(w.find('[data-testid="pair-text-diff"]').exists()).toBe(false)
+    expect(w.find('[data-testid="pair-text-pair"]').exists()).toBe(false)
+    expect(w.find('[data-testid="text-pair-synced"]').exists()).toBe(false)
   })
 
   it('a side over the 512KB cap degrades to the download note (no silent truncation)', async () => {
@@ -348,15 +443,15 @@ describe('AttachmentPairView — text pairs', () => {
     )[0]!
     mockBlobs({ 't-cur': 'small' })
     const w = mount(AttachmentPairView, { props: { pair } })
-    await flushPromises()
+    await openPair(w)
     expect(w.text()).toContain('too large')
-    expect(w.find('[data-testid="text-pair-synced"]').exists()).toBe(false)
+    expect(w.find('[data-testid="text-compare"]').exists()).toBe(false)
     expect(w.text()).toContain('Download base')
   })
 })
 
 describe('AttachmentPairView — other families and one-sided rows', () => {
-  it('a video pair renders both players side-by-side', async () => {
+  it('a video pair renders both players side-by-side (after the expand)', async () => {
     const pair = pairAttachments(
       [side(link({ id: 'v1', name: 'cast.mp4', contentType: 'video/mp4' }), 'base')],
       [side(link({ id: 'v2', name: 'cast.mp4', contentType: 'video/mp4' }), 'current')],
@@ -364,7 +459,7 @@ describe('AttachmentPairView — other families and one-sided rows', () => {
     expect(pair.family).toBe('other')
     mockBlobs({ v1: 'v', v2: 'v' })
     const w = mount(AttachmentPairView, { props: { pair } })
-    await flushPromises()
+    await openPair(w)
     const vids = w.findAll('video')
     expect(vids).toHaveLength(2)
     expect(vids.every((v) => v.attributes('controls') !== undefined)).toBe(true)
@@ -380,6 +475,7 @@ describe('AttachmentPairView — other families and one-sided rows', () => {
     const w = mount(AttachmentPairView, { props: { pair } })
     await flushPromises()
     expect(w.find('.pair-flag').text()).toBe('base only')
+    await openPair(w)
     expect(w.text()).toContain('Download (2.0 KiB)')
     expect(w.text()).toContain('Not on this side')
   })
@@ -391,7 +487,7 @@ describe('AttachmentPairView — other families and one-sided rows', () => {
     )[0]!
     mockBlobs({})
     const w = mount(AttachmentPairView, { props: { pair } })
-    await flushPromises()
+    await openPair(w)
     expect(w.text()).toContain('Missed attachment')
     expect(w.find('img').exists()).toBe(false)
     // the missed side never fetched (no bytes exist to fetch)
@@ -399,15 +495,38 @@ describe('AttachmentPairView — other families and one-sided rows', () => {
   })
 })
 
-describe('AttachmentCompare — the list primitive', () => {
-  it('renders the paired rows and the empty state', () => {
+describe('AttachmentCompare — differences first, identical grouped last', () => {
+  it('orders content-differs and one-sided rows before the collapsed identical group', async () => {
     const pairs = pairAttachments(
-      [side(link({ id: 'h1', name: 'a.png', contentType: 'image/png' }), 'base')],
-      [side(link({ id: 'h2', name: 'a.png', contentType: 'image/png' }), 'current')],
+      [
+        side(link({ id: 'h-same', name: 'same.png', contentType: 'image/png' }), 'base'),
+        side(link({ id: 'h-a', name: 'a.png', contentType: 'image/png' }), 'base'),
+      ],
+      [
+        side(link({ id: 'h-same', name: 'same.png', contentType: 'image/png' }), 'current'),
+        side(link({ id: 'h-b', name: 'a.png', contentType: 'image/png' }), 'current'),
+        side(link({ id: 'h-new', name: 'new.png', contentType: 'image/png' }), 'current'),
+      ],
     )
+    mockBlobs({})
     const w = mount(AttachmentCompare, { props: { pairs } })
-    expect(w.findAll('[data-testid^="att-pair-"]')).toHaveLength(1)
+    const rows = w.findAll('[data-testid^="att-pair-"]')
+    expect(rows).toHaveLength(3) // two differing rows + the identical one (in the group)
+    // differences first in the pairing's document order: content-differs,
+    // then the one-sided; the identical row sits inside the group's fold
+    expect(rows[0]!.attributes('data-testid')).toBe('att-pair-a.png#0')
+    expect(rows[1]!.attributes('data-testid')).toBe('att-pair-new.png#0')
+    const group = w.find('[data-testid="att-same-toggle"]')
+    expect(group.text()).toContain('1 identical attachments')
+    expect(group.attributes('aria-expanded')).toBe('false')
+    expect(rows[2]!.attributes('data-testid')).toBe('att-pair-same.png#0')
+    await group.trigger('click')
+    await flushPromises()
+    expect(group.attributes('aria-expanded')).toBe('true')
     w.unmount()
+  })
+
+  it('renders the empty state', () => {
     const empty = mount(AttachmentCompare, { props: { pairs: [] } })
     expect(empty.text()).toContain('No attachments on either side.')
   })

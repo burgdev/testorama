@@ -57,8 +57,8 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 import type { CompareEnvelope, ComparePairW } from '@/components/report/compare/comparePage'
 import {
   buildNameIndex,
+  durationDeltaText,
   pairKey,
-  sectionsIdentical,
   signedDuration,
   tabClasses,
   tabCount,
@@ -346,11 +346,17 @@ describe('comparePage helpers', () => {
     expect(tabCount('added', DELTA, 8)).toBe(1)
   })
 
-  it('signed durations: true minus, tabular units, honest zero', () => {
+  it('duration deltas: signed truth, tiny moves hidden (S2: sameness is not a signal)', () => {
     expect(signedDuration(0)).toBe('0ms')
     expect(signedDuration(400)).toBe('+400ms')
     expect(signedDuration(-1500)).toBe('\u22121.5s')
     expect(signedDuration(7200)).toBe('+7.2s')
+    // 0ms and tiny moves (<50ms or <10% of base) hide in the UI
+    expect(durationDeltaText(400, 400)).toBe('')
+    expect(durationDeltaText(500, 520)).toBe('')
+    expect(durationDeltaText(1000, 1080)).toBe('')
+    expect(durationDeltaText(400, 900)).toBe('+500ms')
+    expect(durationDeltaText(undefined, 100)).toBe('')
   })
 
   it('the name index keeps the FINAL attempt per case (highest seq)', () => {
@@ -363,27 +369,13 @@ describe('comparePage helpers', () => {
     expect(pairKey(pair('case-9', 'added', undefined, side('r', 'passed', 1)))).toBe('case-9')
     expect(pairKey({ ...pair('', 'added', undefined, side('r', 'passed', 1)), stableKey: 'sk-x' })).toBe('sk-x')
   })
-
-  it('section signatures: identical content reads identical, a moved step does not', () => {
-    const a = docOf('b-uc1')
-    const b = docOf('c-uc1')
-    const same = sectionsIdentical(a, { ...b, id: 'c-uc1' })
-    expect(same.properties).toBe(true)
-    expect(same.steps).toBe(true)
-    expect(same.error).toBe(true)
-    const moved = sectionsIdentical(a, { ...b, steps: [{ name: 'step one', status: 'failed' }] })
-    expect(moved.steps).toBe(false)
-    // section presence itself is CompareSection's own hasContent gate
-    // (the non-empty-only law) — covered in compareSection.spec; the
-    // pane-level helper was dead production code and is gone
-  })
 })
 
 // --- the header --------------------------------------------------------------------
 
 describe('C4 — the page header: selectors, swap, delta strip', () => {
   it('boots on the pairing API (no base param), renders both switchers + the resolved-base chip', async () => {
-    const { w } = await mountView()
+    const { w, router } = await mountView()
     const calls = compareCalls()
     expect(calls.length).toBeGreaterThanOrEqual(1)
     expect(String(calls[0]![0])).toContain(`/testruns/${CUR}/compare`)
@@ -391,13 +383,17 @@ describe('C4 — the page header: selectors, swap, delta strip', () => {
     // both selectors are the item-6 switcher with their roles
     const switches = w.findAllComponents({ name: 'RunSwitcher' })
     expect(switches.length).toBe(2)
-    expect(w.find('[data-testid="compare-base-resolved"]').text()).toContain('default base · branch')
+    // D5: the default-base mark lives on the switcher alone (the old
+    // duplicate chip beside it is gone)
+    expect(w.find('[data-testid="compare-base-resolved"]').exists()).toBe(false)
     // the delta strip: every class count, the whole-pairing hint
     expect(w.find('[data-testid="cmp-delta-newly-failing"]').text()).toContain('1')
     expect(w.find('[data-testid="cmp-delta-unchanged"]').text()).toContain('2')
     expect(w.find('[data-testid="compare-strip-hint"]').text()).toBe('4 changed of 8 pairs')
     // a zero-count class is disabled, never a dead filter
     expect(w.find('[data-testid="cmp-delta-fixed"]').attributes('disabled')).toBeUndefined()
+    // friction 1: the first pair auto-selected (no empty right pane)
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-nf')
     w.unmount()
   })
 
@@ -473,6 +469,9 @@ describe('C4 — the change list: tabs, groups, rows, the cursor walk', () => {
     expect(row.find('.clist-name').text()).toBe('test case-nf')
     expect(row.find('.clist-sub').text()).toBe('demo#case-nf')
     expect(row.find('.clist-delta').text()).toBe('+500ms')
+    // S2: tiny deltas (under 50ms / 10%) hide in rows too — case-cc's
+    // +20ms is noise, not a signal
+    expect(w.find('[data-testid="cmp-pair-case-cc"]').find('.clist-delta').exists()).toBe(false)
     // one-sided rows keep an honest ABSENT icon, never a fake status
     await w.find('[data-testid="cmp-tab-added"]').trigger('click')
     await flushPromises()
@@ -566,15 +565,18 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     const { w } = await mountView()
     await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
     await flushPromises()
-    const docCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/document'))
-    expect(docCalls.length).toBe(2)
-    expect(String(docCalls[0]![0])).toContain(`/testruns/${BASE}/results/b-cc/document`)
-    expect(String(docCalls[1]![0])).toContain(`/testruns/${CUR}/results/c-cc/document`)
-    const pane = w.find('[data-testid="pair-diff-pane"]')
-    expect(pane.text()).toContain('test case-cc')
-    expect(pane.text()).toContain('demo#case-cc')
-    expect(pane.text()).toContain('Content changed')
-    expect(pane.find('.pdp-dur').text()).toContain('+20ms')
+    const docUrls = apiMock.mock.calls
+      .filter(([u]) => String(u).includes('/document'))
+      .map(([u]) => String(u))
+    expect(docUrls.some((u) => u.includes(`/testruns/${BASE}/results/b-cc/document`))).toBe(true)
+    expect(docUrls.some((u) => u.includes(`/testruns/${CUR}/results/c-cc/document`))).toBe(true)
+    const head = w.find('[data-testid="pair-header"]')
+    expect(head.exists()).toBe(true)
+    expect(head.text()).toContain('test case-cc')
+    expect(head.text()).toContain('Content changed')
+    // S2: the +20ms delta is tiny and hides (the raw numbers ride the tooltip)
+    expect(head.text()).not.toContain('+20ms')
+    expect(head.find('.ph-dur').exists()).toBe(false)
     w.unmount()
   })
 
@@ -627,17 +629,34 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     expect(src).toMatch(/\.pdp-body > \*\s*\{[\s\S]*?flex-shrink:\s*0/)
   })
 
-  it('attachments compose C1 primitives: pair rows with identical / content-differs flags', async () => {
+  it('attachments: the section COLLAPSES by default; rows are differences-first with the identical group', async () => {
     const { w } = await mountView()
     await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
     await flushPromises()
     await flushPromises()
+    // the section is a real disclosure, COLLAPSED per default (the
+    // owner's ask): the header carries the changed chip, the fold is
+    // inert, the rows still render inside it (hidden, not absent)
+    const toggle = w.find('[data-testid="cmp-att-toggle"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.text()).toContain('1 changed')
+    expect(w.find('.pdp-attsec-fold').element.hasAttribute('inert')).toBe(true)
     const cmp = w.find('[data-testid="attachment-compare"]')
     expect(cmp.exists()).toBe(true)
-    const pairs = w.findAll('[data-testid^="att-pair-"]')
-    expect(pairs.length).toBe(2)
-    expect(w.find('[data-testid="att-pair-log.txt#0"]').text()).toContain('identical')
-    expect(w.find('[data-testid="att-pair-shot.png#0"]').text()).toContain('content differs')
+    // differences first: the differing screenshot row precedes the
+    // identical log, which lives in the quiet identical group
+    const rows = w.findAll('[data-testid^="att-pair-"]')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.attributes('data-testid')).toBe('att-pair-shot.png#0')
+    expect(rows[0]!.text()).toContain('content differs')
+    expect(rows[1]!.attributes('data-testid')).toBe('att-pair-log.txt#0')
+    expect(rows[1]!.text()).toContain('= identical')
+    expect(w.find('[data-testid="att-same-toggle"]').text()).toContain('1 identical attachments')
+    // expanding the section opens the fold (one control, C2 grammar)
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(w.find('.pdp-attsec-fold').element.hasAttribute('inert')).toBe(false)
     w.unmount()
   })
 
@@ -645,11 +664,41 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     const { w } = await mountView()
     await w.find('[data-testid="cmp-pair-case-nf"]').trigger('click')
     await flushPromises()
-    expect(w.find('.pdp-pager-pos').text()).toBe('1 / 4')
+    expect(w.find('[data-testid="cmp-pair-pos"]').text()).toBe('1 / 4')
     await w.find('[data-testid="cmp-pair-next"]').trigger('click')
     await flushPromises()
-    expect(w.find('.pdp-pager-pos').text()).toBe('2 / 4')
-    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-fx')
+    expect(w.find('[data-testid="cmp-pair-pos"]').text()).toBe('2 / 4')
+    expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-fx')
+    w.unmount()
+  })
+
+  it('keyboard walk in Diff mode: j/k on the list, ←/→ in the pair header (friction 3)', async () => {
+    const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-nf`)
+    await flushPromises()
+    // j from inside the list steps to the next visible pair
+    w.find('[data-testid="compare-change-list"] .clist-body').element.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'j', bubbles: true }),
+    )
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-fx')
+    // k steps back
+    w.find('[data-testid="compare-change-list"] .clist-body').element.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'k', bubbles: true }),
+    )
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-nf')
+    // ←/→ walk from the shared pair header
+    w.find('[data-testid="pair-header"]').element.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    )
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-fx')
     w.unmount()
   })
 
@@ -660,7 +709,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     await w.find('[data-testid="cmp-pair-case-add"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="cmp-pair-counterpart"]').text()).toContain('not in the base run')
-    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-add')
+    expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-add')
     w.unmount()
   })
 
@@ -670,7 +719,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     const { w, router } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-fx`)
     await flushPromises()
     expect(w.find('[data-testid="cmp-pair-case-fx"]').classes()).toContain('selected')
-    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-fx')
+    expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-fx')
     // a click mirrors the deep link through the ROUTER (replace, not
     // history spam)
     await w.find('[data-testid="cmp-pair-case-nf"]').trigger('click')
@@ -767,34 +816,35 @@ describe('C4 review round — concurrency, staleness, honesty', () => {
   })
 
   it('no stale-doc flash: the previous pair never shows while the next fetch is in flight', async () => {
-    let docGate: { resolve: (d: ResultDetail) => void } | null = null
+    const pending: { rid: string; resolve: (d: ResultDetail) => void }[] = []
     const baseImpl = apiMock.getMockImplementation()!
     apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | (string | number)[] | undefined> }) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/document')) {
+        const rid = (u.match(/\/results\/([^/]+)\/document/) ?? [])[1] ?? ''
         return new Promise<ResultDetail>((resolve) => {
-          docGate = { resolve }
+          pending.push({ rid, resolve })
         })
       }
       return baseImpl(url as string, opts)
     })
-    const { w } = await mountView()
-    await w.find('[data-testid="cmp-pair-case-cc"]').trigger('click')
-    // release pair A's docs
-    expect(docGate).toBeTruthy()
-    docGate!.resolve(docOf('b-cc'))
-    await flushPromises()
-    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-cc')
+    const release = async () => {
+      for (const p of pending.splice(0)) p.resolve(docOf(p.rid))
+      await flushPromises()
+    }
+    const { w } = await mountView(`/projects/${PROJECT}/testruns/${CUR}/compare#case-cc`)
+    // release pair A's docs (both sides)
+    await release()
+    expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-cc')
     // select pair B with its docs HELD: the pane shows the loading
     // state, never pair A's stale title or sections
     await w.find('[data-testid="cmp-pair-case-nf"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="cmp-pair-loading"]').exists()).toBe(true)
-    expect(w.find('[data-testid="pair-diff-pane"]').text()).not.toContain('test case-cc')
+    expect(w.find('[data-testid="pair-header"]').text()).not.toContain('test case-cc')
     expect(w.findAll('.pdp-body .sec').length).toBe(0)
-    docGate!.resolve(docOf('b-nf'))
-    await flushPromises()
-    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-nf')
+    await release()
+    expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-nf')
     w.unmount()
   })
 
@@ -839,8 +889,8 @@ describe('C4 review round — concurrency, staleness, honesty', () => {
     expect(w.find('[data-testid="cmp-tab-all"]').attributes('aria-selected')).toBe('true')
     expect(w.find('[data-testid="cmp-group-unchanged"]').attributes('aria-expanded')).toBe('true')
     expect(w.find('[data-testid="cmp-pair-case-uc1"]').classes()).toContain('selected')
-    expect(w.find('.pdp-pager-pos').text()).toBe('7 / 8')
-    expect(w.find('[data-testid="pair-diff-pane"]').text()).toContain('test case-uc1')
+    expect(w.find('[data-testid="cmp-pair-pos"]').text()).toBe('7 / 8')
+    expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-uc1')
     w.unmount()
   })
 

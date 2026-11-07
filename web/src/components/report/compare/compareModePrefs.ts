@@ -1,9 +1,15 @@
 /**
- * compareModePrefs (openspec add-report-v3, C1): the compare MODE a
- * user picked for an attachment KIND persists per kind — image picks
- * remember "overlay", text picks remember "diff view", and the next
- * pair opens where the user left off (specs/compare: "the mode
- * persists per kind").
+ * compareModePrefs (openspec add-report-v3, C1; add-compare-refinements
+ * S5): the compare MODE a user picked for an attachment KIND persists
+ * per kind — an image pick remembers "overlay" and the next pair opens
+ * where the user left off (specs/compare: "the mode persists per
+ * kind").
+ *
+ * The text pair's own `pair | diff` preference is GONE (S5): text
+ * compares render through TextCompare alone (unified by default), so
+ * there is no second mode left to persist — one control, one view
+ * (this also retires the dead synced-scroll path and its ARIA
+ * mismatch; the reviewer's D7/S5).
  *
  * Storage: localStorage (the DashboardView view-mode precedent — a
  * viewport preference, not data; the server-side user-pref plane is
@@ -15,18 +21,12 @@
 /** the image pair modes: Allure ImageDiff's five + our custom onion */
 export type ImageCompareMode = 'side-by-side' | 'overlay' | 'diff' | 'base' | 'current' | 'onion'
 
-/** the text pair modes: the synced CodeViewer pair (default) or the
- *  jsdiff view (TextCompare) */
-export type TextCompareMode = 'pair' | 'diff'
-
 export type CompareFamily = 'image' | 'text' | 'other'
 
 export const IMAGE_MODES: readonly ImageCompareMode[] = ['side-by-side', 'overlay', 'diff', 'base', 'current', 'onion']
-export const TEXT_MODES: readonly TextCompareMode[] = ['pair', 'diff']
 
 /** the spec's default: next-to-each-other (side by side) */
 export const DEFAULT_IMAGE_MODE: ImageCompareMode = 'side-by-side'
-export const DEFAULT_TEXT_MODE: TextCompareMode = 'pair'
 
 const KEY_PREFIX = 'tor.compare-mode.'
 
@@ -51,17 +51,8 @@ export function loadImageMode(): ImageCompareMode {
   return IMAGE_MODES.includes(v as ImageCompareMode) ? (v as ImageCompareMode) : DEFAULT_IMAGE_MODE
 }
 
-export function loadTextMode(): TextCompareMode {
-  const v = readRaw('text')
-  return TEXT_MODES.includes(v as TextCompareMode) ? (v as TextCompareMode) : DEFAULT_TEXT_MODE
-}
-
 export function saveImageMode(mode: ImageCompareMode): void {
   writeRaw('image', mode)
-}
-
-export function saveTextMode(mode: TextCompareMode): void {
-  writeRaw('text', mode)
 }
 
 /** test hook: clear the persisted picks */

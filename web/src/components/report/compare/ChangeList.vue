@@ -21,15 +21,14 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon, SvgIcon, allureIcons } from '@allurereport/web-components/core'
-import TorIcon from '@/components/TorIcon.vue'
 import {
   COMPARE_TABS,
   TRANSITIONS,
   TRANSITION_ORDER,
+  durationDeltaText,
   pairKey,
   pairName,
   pairSubtitle,
-  signedDuration,
   tabClasses,
   tabCount,
   type CompareDeltaW,
@@ -164,9 +163,28 @@ watch(
 
 const rowsVisible = computed(() => groups.value.flatMap((g) => (collapsed.value.has(g.key) ? [] : g.pairs)))
 
+/** the walk order for the keyboard: the flat filtered order — a pair
+ *  inside a collapsed group still selects (the selectedKey watch
+ *  opens its group), so j/k never dead-ends at a fold */
+const flatPairs = computed(() => groups.value.flatMap((g) => g.pairs))
+
+/** j/k or ↑/↓ walk the list from anywhere inside it (the friction-3
+ *  ask; the report reader's own law) */
+function onBodyKeydown(e: KeyboardEvent) {
+  const fwd = e.key === 'j' || e.key === 'ArrowDown'
+  const back = e.key === 'k' || e.key === 'ArrowUp'
+  if (!fwd && !back) return
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+  const list = flatPairs.value
+  if (!list.length) return
+  e.preventDefault()
+  const idx = list.findIndex((p) => pairKey(p) === props.selectedKey)
+  const next = fwd ? (idx < 0 ? 0 : Math.min(idx + 1, list.length - 1)) : idx < 0 ? list.length - 1 : Math.max(idx - 1, 0)
+  if (next !== idx) emit('select', list[next]!)
+}
+
 function durationDelta(p: ComparePairW): string {
-  if (!p.base || !p.current) return ''
-  return signedDuration(p.current.duration - p.base.duration)
+  return durationDeltaText(p.base?.duration, p.current?.duration)
 }
 
 function durationTitle(p: ComparePairW): string {
@@ -224,6 +242,7 @@ function select(p: ComparePairW) {
       class="clist-body"
       role="tabpanel"
       :aria-labelledby="`cmp-tab-${tab}`"
+      @keydown="onBodyKeydown"
     >
       <p
         v-if="!groups.length"
@@ -250,9 +269,9 @@ function select(p: ComparePairW) {
           :data-testid="`cmp-group-${g.key}`"
           @click="toggleGroup(g.key)"
         >
-          <span class="clist-gchev"><TorIcon
-            name="chevron-right"
-            :size="12"
+          <span class="clist-gchev"><PreactIsland
+            :comp="SvgIcon"
+            :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
           /></span>
           <span class="clist-glabel">{{ g.label }}</span>
           <span class="clist-gcount tor-nums">{{ g.pairs.length }}</span>
@@ -456,13 +475,20 @@ function select(p: ComparePairW) {
 }
 .clist-gchev {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+}
+.clist-gchev :deep(.preact-island),
+.clist-gchev :deep(svg) {
+  display: inline-flex;
   transition: transform var(--tor-motion-fast) var(--tor-ease-out);
 }
-.clist-ghead[aria-expanded='true'] .clist-gchev {
-  transform: rotate(90deg);
+.clist-ghead[aria-expanded='false'] .clist-gchev :deep(svg) {
+  transform: rotate(-90deg);
 }
 @media (prefers-reduced-motion: reduce) {
-  .clist-gchev {
+  .clist-gchev :deep(svg) {
     transition: none;
   }
 }

@@ -132,7 +132,7 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
       <span
         v-if="identical"
         class="tc-same"
-      >identical</span>
+      >= identical</span>
       <span
         v-else-if="changedCount"
         class="tc-changed tor-nums"
@@ -234,10 +234,13 @@ const streamIslandProps = computed(() => ({ children: chunkChildren.value }))
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
+/* sameness is a muted text mark (never green — that hue is a status) */
 .tc-same {
   margin-left: auto;
-  font-size: var(--tor-text-xs);
-  color: var(--color-status-passed-text);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
 }
 .tc-changed {
   margin-left: auto;

@@ -21,32 +21,88 @@ Owner affirmation: "In general I like the view a lot, it is unique"
 1. **Collapsible sections, attachments collapsed by default**: the
    compare detail's sections (especially attachments) become
    collapsible; attachments COLLAPSED per default. When an
-   attachment pair is DIFFERENT and textual, show a few preview
-   lines inline (a teaser of the diff, not the full body); identical
-   attachments stay collapsed to their row.
-2. **Same-vs-different marking**: identical units (steps,
-   attachments, sections) get a clear "same" treatment; differences
-   stay visually dominant. The goal: scan a pair and instantly see
-   WHAT differs - sameness is quiet, difference is loud.
-3. **Side-by-side report mode focus**: the ReportPane/Dual mode
-   shows ONLY the test detail (no embedded test list); the test
-   list stays where compare mode already has it (one list, one
-   place - kill the duplication).
-4. **Opus UX review of the full compare surface** (claude-opus-5-5,
-   read-only): simplification, duplicated affordances, ease-of-use.
-   Its findings fold into this change (or a follow-up slice if
-   structural).
+   attachment pair is DIFFERENT and textual, a teaser of the first
+   diff hunk shows inline (one context line + a few changed lines,
+   never the full body) with a quiet "show full diff" affordance;
+   identical attachment pairs stay collapsed to their row and fetch
+   NO bytes until inspected. Different-image pairs preview a small
+   thumbnail pair with "Open compare"; differences order first,
+   identical attachments group last in one quiet collapsible group.
+2. **Same-vs-different marking** (rule: identical = a count or one
+   quiet muted mark; a difference gets the hue, the space and the
+   first position): identical sections collapse to a muted "=
+   identical" line (never green); identical steps render one muted
+   dot, fully identical subtrees auto-collapse behind "N identical
+   steps"; one-sided rows carry the FULL tint plus a gutter glyph
+   (the old 50% dimming reversed); identical errors render once
+   with "same on both sides"; sections open changed-first with an
+   "N identical · show" summary row; ONE chevron glyph across the
+   compare surface.
+3. **Side-by-side report mode focus (the review's S3)**: the
+   side-by-side mode shows ONLY the test details
+   (ComposedResultDetail x2 under a shared compact pair header that
+   carries the pager); the compare-mode change list stays mounted
+   in BOTH modes — the ONE list. The pane-embedded lists and their
+   machinery (chain toggle, shared browser states, scroll sync,
+   rail; ~190 lines in DualReport) plus ReportPane/reportPane are
+   deleted.
+4. **Opus UX review of the full compare surface** (task 4, landed:
+   opus-review.md): its fold-in verdicts are items 1-3 plus the
+   simplifications below; the structural leftovers are specced as
+   the follow-up slice.
 5. **Impeccable discipline**: DESIGN.md tokens, the house patterns
    (C2 disclosure grammar for folds - CollapsibleSection's
-   visibility+inert law), the WAI-ARIA combobox/tabs patterns
-   already in the compare work.
+   visibility+inert law), the WAI-ARIA patterns already in the
+   compare work.
+
+### Fold-in simplifications (the review's verdict)
+
+- S2: one compact 3-line pair header shared by both modes; tiny
+  duration deltas (0ms, under 50ms, under 10% of base) hide in the
+  header and the list rows.
+- S5: text pairs render through TextCompare alone (unified
+  default) — the pair|diff segment, its persisted preference, the
+  dead synced scroll and the ARIA mismatch all go.
+- D3: the duplicate "Open report" link drops (the run crumb
+  stays).
+- D5: the default-base chip drops (the RunSwitcher mark carries
+  it).
+- D10: dead code deleted (PairDiffPane's unread identical.*
+  fields, docTitle, sectionsIdentical + its signatures, duplicate
+  CSS).
+- Friction 1: the first pair of the active view auto-selects on
+  landing (the hash pinned through the router's replace channel).
+- Friction 3: keyboard walk in Diff mode (j/k or arrows on the
+  list, arrows in the shared pair header).
+
+## Known gap recorded (the review's finding, deferred)
+
+`comparePage.stepSignature` included step parameters while
+`CompareSection`'s step diff ignored them — a pair the API flags
+"Content changed" could show every section as identical. The
+signature helper is deleted with D10; the underlying gap
+(per-step parameter changes are not diffed) is recorded here for
+the follow-up slice, never silently dropped.
 
 ## Sequencing
 
-Opus review dispatches FIRST (read-only, parallel); the
-implementation lane starts on items 1-3 immediately and folds the
-Opus findings into its run (structural simplifications may land as
-a second slice if the review says so).
+Opus review dispatched FIRST (read-only, parallel); the
+implementation lane started on items 1-3 immediately and folded
+the Opus findings into its run (fold-ins landed with this change;
+the structural rest is the follow-up slice below).
+
+## Follow-up slice (deferred, NOT dropped - specced separately)
+
+- S1: strip/tab merge (one filter row; changes the filtering
+  model, deep links, many specs).
+- D4: the shell breadcrumb hiding (app shell zone).
+- Fuzzy step pairing (volatile tokens in names split one step into
+  removed+added), the per-step parameter diff (the known gap
+  above), a volatile-label list (thread/host noise).
+- The dedicated diff-hue token (a DESIGN.md change first;
+  "changed" chips keep status-broken tints for now).
+- `#stableKey` deep-link alias; unifying/retiring the legacy
+  CompareResultsView surface.
 
 ## Zone
 

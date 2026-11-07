@@ -1,41 +1,32 @@
 <script setup lang="ts">
 /**
- * PairDiffPane (openspec add-report-v3, C4): the compare page's RIGHT
- * pane — ONE selected pair's content diff. The header carries the
- * two-status cell (StatusLabel pair: hue + word, never hue alone),
- * name + full-ID subtitle, the per-side durations with the delta, the
- * counterpart notes for one-sided pairs, and the prev/next pager that
- * STEPS THE CHANGE LIST (arrows walk the filtered rows, the same
- * grammar as the report's detail pager).
+ * PairDiffPane (openspec add-report-v3, C4; add-compare-refinements):
+ * the compare page's selected-pair CONTENT stack — the pair-level
+ * header lives in PairHeader (S2: one compact header shared by both
+ * presentations); this pane is the body only.
  *
- * The body is "CompareResultsView's body in the item-1 anatomy":
  * Properties / Steps / Error compose the shared CompareSection (C2's
- * restyle carries through — sideLabels Base/Current, the identical
- * state is the section's own collapsed one-line disclosure, and the
- * line EXPANDS to inspect both sides); Attachments compose C1's
- * AttachmentCompare over pairAttachments (the pairing law's own
- * primitive). Sections with nothing on either side render not at all
- * (non-empty-only).
+ * grammar: identical sections collapse to their one-line disclosure,
+ * differing ones open changed-first with the "N identical — show"
+ * summary). Attachments is its OWN disclosure here — collapsible and
+ * COLLAPSED per default (the owner's ask): the header row carries the
+ * "N changed" chip or the muted "= identical" mark, and the fold opens
+ * onto C1's AttachmentCompare (rows differences-first, identical rows
+ * grouped, collapsed). Sections with nothing on either side render
+ * not at all (the non-empty-only law).
  *
  * One-sided pairs (Added/Removed): the missing side arrives as an
  * EMPTY synthesized doc, so every section reads honestly one-sided
  * ("base only" / "current only" rows) instead of a broken compare.
  */
-import { computed } from 'vue'
-import { PreactIsland } from '@/lib/preactIsland'
-import { StatusLabel, SvgIcon, allureIcons } from '@allurereport/web-components/core'
+import { computed, ref, useId } from 'vue'
 import CompareSection from '@/components/report/CompareSection.vue'
-import type { ResultDetail, ResultItem } from '@/api/types'
-import {
-  TRANSITIONS,
-  pairName,
-  pairSubtitle,
-  sectionsIdentical,
-  signedDuration,
-  type ComparePairW,
-} from './comparePage'
+import type { ResultDetail } from '@/api/types'
+import type { ComparePairW } from './comparePage'
 import { pairAttachments, type AttachmentSide } from './attachmentPairing'
 import AttachmentCompare from './AttachmentCompare.vue'
+import { PreactIsland } from '@/lib/preactIsland'
+import { SvgIcon, allureIcons } from '@allurereport/web-components/core'
 
 const props = defineProps<{
   pair: ComparePairW
@@ -43,52 +34,17 @@ const props = defineProps<{
   currentDoc: ResultDetail | null
   loading: boolean
   error: string
-  names: Map<string, ResultItem>
   /** the two runs' ids: attachment byte URLs are per-side mounts */
   baseRunId: string
   currentRunId: string
-  neighbors?: { prev?: ComparePairW; next?: ComparePairW; index: number; total: number }
 }>()
 
-const emit = defineEmits<{
-  step: [dir: -1 | 1]
-}>()
-
-// --- header -----------------------------------------------------------------------
-
-const title = computed(() => {
-  const doc = props.currentDoc ?? props.baseDoc
-  return doc?.name || doc?.fullName || pairName(props.pair, props.names)
-})
-const subtitle = computed(() => {
-  const doc = props.currentDoc ?? props.baseDoc
-  return doc?.fullName || pairSubtitle(props.pair, props.names)
-})
-
-function capStatus(s: string | undefined): string {
-  if (!s) return ''
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
-const durationDelta = computed(() =>
-  props.pair.base && props.pair.current
-    ? signedDuration(props.pair.current.duration - props.pair.base.duration)
-    : '',
-)
-
-const counterpart = computed(() => {
-  if (!props.pair.base) return { side: 'base', note: 'not in the base run' }
-  if (!props.pair.current) return { side: 'current', note: 'not in the current run' }
-  return null
-})
-
-// --- sections: presence + identical-collapse --------------------------------------
+// --- sections ----------------------------------------------------------------------
 
 const SECTIONS = [
   { key: 'properties', title: 'Properties' },
   { key: 'steps', title: 'Steps' },
   { key: 'error', title: 'Error' },
-  { key: 'attachments', title: 'Attachments' },
 ] as const
 
 /** C1 pairing over the two docs' attachments — the SAME law the
@@ -97,29 +53,40 @@ const attachmentPairs = computed(() => {
   const b = props.baseDoc
   const c = props.currentDoc
   if (!b || !c) return []
-  const sides = (doc: ResultDetail | null, testrunId: string, resultId: string): AttachmentSide[] =>
+  const sides = (doc: ResultDetail, testrunId: string, resultId: string): AttachmentSide[] =>
     (doc?.attachments ?? []).map((a) => ({ testrunId, resultId, link: a.link }))
   return pairAttachments(sides(b, props.baseRunId, props.pair.base?.rid ?? ''), sides(c, props.currentRunId, props.pair.current?.rid ?? ''))
 })
 
-const identical = computed(() => {
-  const b = props.baseDoc
-  const c = props.currentDoc
-  if (!b || !c) return null
-  const base = sectionsIdentical(b, c)
-  return {
-    ...base,
-    attachments: attachmentPairs.value.length > 0 && attachmentPairs.value.every((p) => p.identical),
-  }
-})
-
-
-/** attachments is C1's territory (AttachmentCompare over the pairing
- *  law) — the CompareSection loop skips it, this count feeds its own
- *  section header (the same "N changed" vocabulary) */
+/** identical attachments: every pair identical (the C1 pairing law) */
+const attachmentsIdentical = computed(
+  () => attachmentPairs.value.length > 0 && attachmentPairs.value.every((p) => p.identical),
+)
+/** the changed count in the section header's vocabulary: content
+ *  differs + one-sided rows are the differences */
 const attachmentsChanged = computed(
   () => attachmentPairs.value.filter((p) => p.onlyBase || p.onlyCurrent || p.contentChanged).length,
 )
+
+// --- the attachments disclosure: collapsed per default ------------------------------
+
+const attOpen = ref(false)
+const attBodyId = useId()
+/** the C2 fold law: the fold is ALWAYS the aria-controls target; a
+ *  closed fold is inert + visibility:hidden (out of the tab order and
+ *  the a11y tree while the geometry animates) */
+const attFoldProps = computed(() => ({
+  id: attBodyId,
+  role: 'region',
+  'aria-label': 'Attachments comparison body',
+  inert: !attOpen.value || undefined,
+}))
+
+const counterpart = computed(() => {
+  if (!props.pair.base) return { side: 'base', note: 'not in the base run' }
+  if (!props.pair.current) return { side: 'current', note: 'not in the current run' }
+  return null
+})
 </script>
 
 <template>
@@ -127,114 +94,6 @@ const attachmentsChanged = computed(
     class="pdp"
     data-testid="pair-diff-pane"
   >
-    <!-- the pair header: a left stack (statuses, name, subtitle,
-         durations) + ONE right rail (transition chip over the pager) so
-         the header's right edge is a single anchored column, not two
-         ragged right-aligned rows (the C2 vision round) -->
-    <header class="pdp-head">
-      <div class="pdp-head-main">
-        <div class="pdp-statuses">
-          <span class="pdp-side">
-            <span class="pdp-side-label">Base</span>
-            <PreactIsland
-              v-if="pair.base"
-              class="pdp-status"
-              :comp="StatusLabel"
-              :island-props="{ status: pair.base.status, children: capStatus(pair.base.status) }"
-            />
-            <span
-              v-else
-              class="pdp-absent"
-            >not in the base run</span>
-          </span>
-          <span
-            class="pdp-arrow"
-            aria-hidden="true"
-          >→</span>
-          <span class="pdp-side">
-            <span class="pdp-side-label">Current</span>
-            <PreactIsland
-              v-if="pair.current"
-              class="pdp-status"
-              :comp="StatusLabel"
-              :island-props="{ status: pair.current.status, children: capStatus(pair.current.status) }"
-            />
-            <span
-              v-else
-              class="pdp-absent"
-            >not in the current run</span>
-          </span>
-        </div>
-
-        <h2
-          class="pdp-title"
-          :title="title"
-        >
-          {{ title }}
-        </h2>
-        <p
-          v-if="subtitle"
-          class="pdp-sub tor-mono"
-          :title="subtitle"
-        >
-          {{ subtitle }}
-        </p>
-
-        <p
-          v-if="pair.base || pair.current"
-          class="pdp-dur tor-nums"
-        >
-          <template v-if="pair.base">
-            base {{ signedDuration(pair.base.duration).replace('+', '') }}
-          </template>
-          <template v-if="pair.base && pair.current">
-            →
-          </template>
-          <template v-if="pair.current">
-            current {{ signedDuration(pair.current.duration).replace('+', '') }}
-          </template>
-          <span
-            v-if="durationDelta"
-            class="pdp-dur-delta"
-            :class="{ moved: durationDelta !== '0ms' }"
-            :title="'duration moved between the runs'"
-          >{{ durationDelta }}</span>
-        </p>
-      </div>
-
-      <div class="pdp-head-side">
-        <span
-          class="pdp-class"
-          :title="`transition: ${TRANSITIONS[pair.transition].label}`"
-        >{{ TRANSITIONS[pair.transition].label }}</span>
-        <span
-          v-if="neighbors"
-          class="pdp-pager tor-nums"
-        >
-          <button
-            type="button"
-            class="pdp-pager-btn"
-            :disabled="!neighbors.prev"
-            title="Previous pair"
-            aria-label="Previous pair"
-            data-testid="cmp-pair-prev"
-            @click="emit('step', -1)"
-          >‹</button>
-          <span class="pdp-pager-pos">{{ neighbors.index }} / {{ neighbors.total }}</span>
-          <button
-            type="button"
-            class="pdp-pager-btn"
-            :disabled="!neighbors.next"
-            title="Next pair"
-            aria-label="Next pair"
-            data-testid="cmp-pair-next"
-            @click="emit('step', 1)"
-          >›</button>
-        </span>
-      </div>
-    </header>
-
-    <!-- the body -->
     <div class="pdp-body">
       <p
         v-if="loading"
@@ -264,13 +123,9 @@ const attachmentsChanged = computed(
            pair swap must never flash the previous pair's sections
            (the review's fix 3; the view also nulls both docs at swap) -->
       <template v-if="baseDoc && currentDoc && !loading && !error">
-        <!-- Properties / Steps / Error ride the C2 CompareSection: an
-             identical section is the section's own COLLAPSED disclosure
-             (check + "identical", expandable to both sides), a differing
-             one opens with its changed-count chip — one grammar, driven
-             by the section itself, not per-caller branches -->
+        <!-- Properties / Steps / Error ride the C2 CompareSection -->
         <CompareSection
-          v-for="s in SECTIONS.filter((x) => x.key !== 'attachments')"
+          v-for="s in SECTIONS"
           :key="s.key"
           :title="s.title"
           :left="baseDoc"
@@ -281,25 +136,45 @@ const attachmentsChanged = computed(
         <section
           v-if="attachmentPairs.length > 0"
           class="pdp-attsec"
+          :class="{ open: attOpen }"
           aria-label="Attachments comparison"
         >
           <div class="pdp-attsec-head">
-            <span class="pdp-attsec-title">Attachments</span>
-            <span
-              v-if="identical?.attachments"
-              class="pdp-attsec-same"
+            <button
+              type="button"
+              class="pdp-attsec-toggle"
+              :aria-expanded="attOpen"
+              :aria-controls="attBodyId"
+              data-testid="cmp-att-toggle"
+              @click="attOpen = !attOpen"
             >
-              <PreactIsland
-                class="pdp-id-check"
+              <span
+                class="pdp-attsec-chev"
+                aria-hidden="true"
+              ><PreactIsland
                 :comp="SvgIcon"
-                :island-props="{ id: allureIcons.lineGeneralCheck, size: 'xs' }"
-              />identical</span>
-            <span
-              v-else
-              class="pdp-attsec-changed tor-nums"
-            >{{ attachmentsChanged }} changed</span>
+                :island-props="{ id: allureIcons.lineArrowsChevronDown, size: 'xs' }"
+              /></span>
+              <span class="pdp-attsec-title">Attachments</span>
+              <span
+                v-if="attachmentsIdentical"
+                class="pdp-attsec-same"
+              >= identical</span>
+              <span
+                v-else
+                class="pdp-attsec-changed tor-nums"
+              >{{ attachmentsChanged }} changed</span>
+            </button>
           </div>
-          <AttachmentCompare :pairs="attachmentPairs" />
+          <div
+            class="pdp-attsec-fold"
+            :class="{ open: attOpen }"
+            v-bind="attFoldProps"
+          >
+            <div class="pdp-attsec-body">
+              <AttachmentCompare :pairs="attachmentPairs" />
+            </div>
+          </div>
         </section>
       </template>
     </div>
@@ -312,140 +187,8 @@ const attachmentsChanged = computed(
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  height: 100%;
-}
-.pdp-head {
-  flex: none;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--tor-space-3);
-  padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-3) var(--tor-space-4);
-  border-bottom: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-raised);
-}
-.pdp-head-main {
   flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
-/* the right rail: transition chip over the pager — ONE anchored
-   column instead of two ragged right-aligned rows */
-.pdp-head-side {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--tor-space-2);
-  padding-top: 2px;
-}
-.pdp-statuses {
-  display: flex;
-  align-items: center;
-  gap: var(--tor-space-2);
-  flex-wrap: wrap;
-}
-.pdp-side {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.pdp-side-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--color-text-muted);
-}
-.pdp-status {
-  font-size: var(--tor-text-xs);
-}
-.pdp-absent {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-.pdp-arrow {
-  color: var(--color-text-muted);
-}
-.pdp-class {
-  padding: 0 8px;
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-xs);
-  line-height: 18px;
-  white-space: nowrap;
-}
-.pdp-title {
-  margin: var(--tor-space-1) 0 0;
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  overflow-wrap: anywhere;
-}
-.pdp-sub {
-  margin: 0;
-  font-size: 11px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pdp-dur {
-  margin: 2px 0 0;
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-}
-.pdp-dur-delta {
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: var(--tor-radius-control);
-}
-.pdp-dur-delta.moved {
-  background: var(--color-accent-bg-subtle);
-  color: var(--color-text-secondary);
-}
-.pdp-pager {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.pdp-pager-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-}
-.pdp-pager-btn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.pdp-pager-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.pdp-pager-btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.pdp-pager-pos {
-  min-width: 56px;
-  text-align: center;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-}
-
 .pdp-body {
   flex: 1;
   min-height: 0;
@@ -477,47 +220,69 @@ const attachmentsChanged = computed(
   color: var(--color-status-failed-text);
 }
 
-/* the identical check (attachments head) */
-.pdp-id-check {
-  display: inline-flex;
-  color: var(--color-status-passed-text);
-}
-.pdp-id-check :deep(.preact-island),
-.pdp-id-check :deep(svg) {
-  display: inline-flex;
-}
-.pdp-atts {
-  min-width: 0;
-}
+/* the attachments section: the C2 CompareSection grammar (toggle +
+ * fold), collapsed per default — attachments are the heaviest bodies */
 .pdp-attsec {
   min-width: 0;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
-  padding: var(--tor-space-2) var(--tor-space-3) var(--tor-space-3);
+  overflow: hidden;
 }
-/* the attachments head mirrors the C2 CompareSection header grammar
-   (title + count chip + identical check) minus the disclosure — the
-   pairs themselves are the body */
 .pdp-attsec-head {
   display: flex;
   align-items: center;
-  gap: var(--tor-space-2);
   min-height: 34px;
-  padding: var(--tor-space-1) var(--tor-space-1) var(--tor-space-1) var(--tor-space-2);
-  margin: calc(-1 * var(--tor-space-2)) calc(-1 * var(--tor-space-3)) var(--tor-space-2);
+  padding-right: var(--tor-space-2);
+}
+.pdp-attsec-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--tor-space-2);
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-1) var(--tor-space-1);
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pdp-attsec-toggle:hover {
+  background: var(--color-row-bg-hover);
+}
+.pdp-attsec-toggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.pdp-attsec-chev {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--color-text-muted);
+}
+.pdp-attsec-chev :deep(.preact-island),
+.pdp-attsec-chev :deep(svg) {
+  display: inline-flex;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.pdp-attsec:not(.open) .pdp-attsec-chev :deep(svg) {
+  transform: rotate(-90deg);
 }
 .pdp-attsec-title {
   font-size: var(--tor-text-sm);
   font-weight: 600;
   color: var(--color-text-primary);
 }
+/* sameness is a muted text mark (never green — that reads "passed") */
 .pdp-attsec-same {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--tor-text-xs);
-  color: var(--color-status-passed-text);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
 }
 .pdp-attsec-changed {
   font-size: 10px;
@@ -528,8 +293,37 @@ const attachmentsChanged = computed(
   border-radius: 8px;
   padding: 1px 8px;
 }
-.pdp-attsec-same {
-  font-size: 10px;
-  color: var(--color-status-passed-text);
+/* the fold: the house C2 disclosure law */
+.pdp-attsec-fold {
+  visibility: hidden;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    visibility 0s linear var(--tor-motion-base);
+}
+.pdp-attsec-fold.open {
+  visibility: visible;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--tor-motion-base) var(--tor-ease-out),
+    opacity var(--tor-motion-base) var(--tor-ease-out),
+    visibility 0s;
+}
+.pdp-attsec-body {
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 var(--tor-space-3) var(--tor-space-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdp-attsec-fold,
+  .pdp-attsec-fold.open,
+  .pdp-attsec-chev :deep(svg) {
+    transition: none;
+  }
 }
 </style>

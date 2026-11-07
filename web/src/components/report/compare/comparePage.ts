@@ -3,12 +3,11 @@
  * compare PAGE — wire types for C3's pairing envelope, the transition
  * metadata (display order, labels, which coarse tab owns which class),
  * and the small pure derivations the page and its panes share
- * (pair keys, signed duration deltas, the name join, the
- * section-identical checks behind "identical sections collapse to one
- * line"). No fetching, no routing — those live in the view; this
- * module stays trivially testable.
+ * (pair keys, signed + visible duration deltas, the name join). No
+ * fetching, no routing — those live in the view; this module stays
+ * trivially testable.
  */
-import type { ResultDetail, ResultItem, ViewerStep } from '@/api/types'
+import type { ResultItem } from '@/api/types'
 
 // --- the C3 wire (internal/query compare.go — camelCase JSON) ------------------
 
@@ -151,11 +150,6 @@ export function pairSubtitle(p: ComparePairW, names: Map<string, ResultItem>): s
   return hit?.fullName || p.stableKey || ''
 }
 
-/** a one-word, glanceable pair title for the diff pane header */
-export function docTitle(doc: ResultDetail | null, fallback = ''): string {
-  return doc?.name || doc?.fullName || fallback
-}
-
 /**
  * Duration delta (current minus base, ms): '' when a side is missing
  * (nothing to subtract), 0 rendered as '0ms' (the honest "did not
@@ -165,6 +159,21 @@ export function signedDuration(ms: number): string {
   if (ms === 0) return '0ms'
   const sign = ms > 0 ? '+' : '\u2212' // true minus sign, matches tabular figures
   return sign + humanUnsigned(Math.abs(ms))
+}
+
+/**
+ * The VISIBLE duration delta (the Opus review S2): 0ms and tiny moves
+ * (under 50ms, or under 10% of the base) read as noise, so the pair
+ * header and the list rows hide them — sameness is not a signal. The
+ * raw numbers stay in tooltips.
+ */
+export function durationDeltaText(baseMs: number | undefined, currentMs: number | undefined): string {
+  if (baseMs === undefined || currentMs === undefined) return ''
+  const d = currentMs - baseMs
+  if (d === 0) return ''
+  if (Math.abs(d) < 50) return ''
+  if (baseMs > 0 && Math.abs(d) / baseMs < 0.1) return ''
+  return signedDuration(d)
 }
 
 function humanUnsigned(ms: number): string {
@@ -200,54 +209,4 @@ export function buildNameIndex(rows: ResultItem[]): Map<string, ResultItem> {
   return out
 }
 
-// --- "identical sections collapse to one line" -----------------------------------
-
-/**
- * Section signatures: fold one doc's section payload into a comparable
- * string. Identical signatures both sides = the collapsed one-line
- * state. The signature keeps exactly what the diff reads (names,
- * statuses, parameter values, nesting); volatile per-attempt fields
- * (ids, timestamps, durations) never join it, so a re-run of the same
- * content stays "identical" the way the API's body digest rules it.
- */
-
-function labelSignature(doc: ResultDetail): string {
-  const labels = (doc.labels ?? []).map((l) => `${l.name}=${l.value}`).sort((a, b) => a.localeCompare(b))
-  const params = (doc.parameters ?? []).map((p) => `${p.name}=${JSON.stringify(p.value) ?? ''}`).sort((a, b) => a.localeCompare(b))
-  return JSON.stringify([labels, params])
-}
-
-function stepSignature(steps: ViewerStep[] | undefined, depth: number, out: string[]): void {
-  for (const s of steps ?? []) {
-    if (s.type === 'attachment') continue
-    out.push(`${depth}:${s.name}:${s.status ?? ''}:${JSON.stringify(s.parameters ?? [])}`)
-    stepSignature(s.steps, depth + 1, out)
-  }
-}
-
-function stageSignature(doc: ResultDetail, stage: 'setup' | 'steps' | 'teardown'): string {
-  const out: string[] = []
-  stepSignature(doc[stage], 0, out)
-  return JSON.stringify(out)
-}
-
-export interface SectionIdentical {
-  properties: boolean
-  steps: boolean
-  error: boolean
-  attachments: boolean
-}
-
-export function sectionsIdentical(base: ResultDetail, cur: ResultDetail): SectionIdentical {
-  const stepsAll = (d: ResultDetail) =>
-    ['setup', 'steps', 'teardown'].map((s) => stageSignature(d, s as 'setup' | 'steps' | 'teardown')).join('|')
-  return {
-    properties: labelSignature(base) === labelSignature(cur),
-    steps: stepsAll(base) === stepsAll(cur),
-    error: (base.error?.message ?? '') === (cur.error?.message ?? '') &&
-      (base.error?.trace ?? '') === (cur.error?.trace ?? ''),
-    // attachments fold through the C1 pairing law (name#seq, blob-hash
-    // identity) at the pane: identical = every pair identical
-    attachments: false,
-  }
-}
+// --- the name join ---------------------------------------------------------------

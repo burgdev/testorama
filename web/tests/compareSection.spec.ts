@@ -126,12 +126,12 @@ describe('CompareSection — the C2 disclosure anatomy', () => {
         diffType: 'properties',
       },
     })
-    // open + filterable (1 changed of 2 rows) → the filter shows; a
-    // CLOSED section with the same content hides it (never a dead
-    // control over a hidden body)
-    expect(w2.find('.sec-filter').exists()).toBe(true)
+    // open + filterable (1 changed of 2 rows) → the S4 summary row
+    // shows; a CLOSED section with the same content unmounts it (never
+    // a dead control over a hidden body)
+    expect(w2.find('[data-testid="sec-summary"]').exists()).toBe(true)
     await w2.find('[data-testid="sec-toggle-properties"]').trigger('click')
-    expect(w2.find('.sec-filter').exists()).toBe(false)
+    expect(w2.find('[data-testid="sec-summary"]').exists()).toBe(false)
     w2.unmount()
   })
 
@@ -220,7 +220,7 @@ describe('CompareSection — steps diff', () => {
     w.unmount()
   })
 
-  it('pairs duplicate step names by ordered occurrence, not last-wins', () => {
+  it('pairs duplicate step names by ordered occurrence, not last-wins', async () => {
     const left = baseDoc({
       steps: [step('open', 'passed'), step('open', 'passed'), step('close', 'passed')],
     })
@@ -231,6 +231,8 @@ describe('CompareSection — steps diff', () => {
     const w = mount(CompareSection, {
       props: { title: 'Steps', left, right, diffType: 'steps' },
     })
+    // sections open changed-first: show the identical rows first
+    await w.find('[data-testid="sec-summary"]').trigger('click')
     const first = rowByKey(w, 'steps/open#0')
     const second = rowByKey(w, 'steps/open#1')
     expect(first).toBeTruthy()
@@ -292,7 +294,7 @@ describe('CompareSection — steps diff', () => {
     w.unmount()
   })
 
-  it('changed-only filter keeps the ancestor chain (parent context)', async () => {
+  it('S4: sections open CHANGED-FIRST; the summary row shows/hides the identical rows', async () => {
     const left = baseDoc({
       steps: [
         step('outer', 'passed', [
@@ -314,16 +316,84 @@ describe('CompareSection — steps diff', () => {
     const w = mount(CompareSection, {
       props: { title: 'Steps', left, right, diffType: 'steps' },
     })
-    await w.find('.sec-filter').trigger('click')
-    await flushPromises()
-    // the changed row survives
+    // the changed row and its ancestor survive by DEFAULT (changed-first)
     expect(rowByKey(w, 'steps/outer#0/inner-b#0')).toBeTruthy()
-    // its parent survives FOR CONTEXT (has-changed-child rail)
     const outer = rowByKey(w, 'steps/outer#0')
     expect(outer).toBeTruthy()
     expect(outer!.classes()).toContain('has-changed-child')
-    // the untouched sibling subtree is filtered out
+    // the identical siblings wait behind the summary row (2 hidden)
     expect(rowByKey(w, 'steps/unrelated#0')).toBeUndefined()
+    const summary = w.find('[data-testid="sec-summary"]')
+    expect(summary.text()).toBe('2 identical steps · show')
+    await summary.trigger('click')
+    await flushPromises()
+    expect(rowByKey(w, 'steps/unrelated#0')).toBeTruthy()
+    expect(w.find('[data-testid="sec-summary"]').text()).toBe('2 identical steps · hide')
+    w.unmount()
+  })
+
+  it('identical step rows render ONE muted dot, never two status pills', async () => {
+    const left = baseDoc({ steps: [step('open cart', 'passed'), step('close cart', 'passed')] })
+    const right = baseDoc({ steps: [step('open cart', 'passed'), step('close cart', 'failed')] })
+    const w = mount(CompareSection, {
+      props: { title: 'Steps', left, right, diffType: 'steps' },
+    })
+    // show all first (changed-first is the default view)
+    await w.find('[data-testid="sec-summary"]').trigger('click')
+    const sameRow = rowByKey(w, 'steps/open cart#0')
+    expect(sameRow!.classes()).toContain('same')
+    expect(sameRow!.findAll('.step-dot')).toHaveLength(1)
+    expect(sameRow!.findAll('.step-status')).toHaveLength(0)
+    // the changed row keeps BOTH labels
+    const changedRow = rowByKey(w, 'steps/close cart#0')
+    expect(changedRow!.findAll('.step-status')).toHaveLength(2)
+    w.unmount()
+  })
+
+  it('a one-sided step row carries the full tint + the gap glyph (never the em dash alone)', () => {
+    const left = baseDoc({ steps: [step('only here', 'passed'), step('shared', 'passed')] })
+    const right = baseDoc({ steps: [step('shared', 'passed')] })
+    const w = mount(CompareSection, {
+      props: { title: 'Steps', left, right, diffType: 'steps' },
+    })
+    const row = rowByKey(w, 'steps/only here#0')
+    expect(row!.classes()).toContain('only-left')
+    expect(row!.find('.step-gap').text()).toBe('−')
+    expect(getComputedStyle(row!.element).opacity).toBe('') // never the old 50% dim
+    w.unmount()
+  })
+
+  it('a fully identical subtree auto-collapses behind its quiet count', async () => {
+    const mkSteps = () => [
+      step('outer', 'passed', [step('inner-a', 'passed'), step('inner-b', 'passed')]),
+      step('the change', 'passed'),
+    ]
+    const w = mount(CompareSection, {
+      props: {
+        title: 'Steps',
+        left: baseDoc({ steps: mkSteps() }),
+        right: baseDoc({ steps: [mkSteps()[0]!, { ...mkSteps()[1]!, status: 'failed' }] }),
+        diffType: 'steps',
+      },
+    })
+    // the auto-collapse lives in the show-all view
+    await w.find('[data-testid="sec-summary"]').trigger('click')
+    const caret = w.find('[data-testid="step-caret-steps/outer#0"]')
+    expect(caret.attributes('aria-expanded')).toBe('false')
+    expect(rowByKey(w, 'steps/outer#0/inner-a#0')).toBeUndefined()
+    const row = rowByKey(w, 'steps/outer#0')
+    expect(row!.find('.step-samecount').text()).toBe('2 identical steps')
+    w.unmount()
+  })
+
+  it('an unchanged stage group carries the quiet identical mark', () => {
+    const left = baseDoc({ setup: [step('dashboard_session', 'passed')], steps: [step('open cart', 'passed')] })
+    const right = baseDoc({ setup: [step('dashboard_session', 'passed')], steps: [step('open cart', 'failed')] })
+    const w = mount(CompareSection, {
+      props: { title: 'Steps', left, right, diffType: 'steps' },
+    })
+    expect(w.find('[data-testid="stage-head-setup"]').text()).toContain('= identical')
+    expect(w.find('[data-testid="stage-head-steps"]').text()).not.toContain('= identical')
     w.unmount()
   })
 })
@@ -344,8 +414,13 @@ describe('CompareSection — error diff', () => {
     const w2 = mount(CompareSection, {
       props: { title: 'Error', left: same, right: baseDoc({ error: { message: 'boom', trace: 'trace' } }), diffType: 'error' },
     })
-    expect(w2.find('.sec-same').text()).toBe('identical')
-    expect(w2.text()).toContain('(identical)')
+    expect(w2.find('.sec-same').text()).toBe('= identical')
+    // identical content renders ONCE: "same on both sides", a single
+    // traceback spanning both columns (never the same text twice)
+    expect(w2.text()).toContain('same on both sides')
+    expect(w2.find('[data-testid="cmp-err-both"]').exists()).toBe(true)
+    expect(w2.find('[data-testid="cmp-err-left"]').exists()).toBe(false)
+    expect(w2.find('[data-testid="cmp-err-right"]').exists()).toBe(false)
     w2.unmount()
   })
 
@@ -364,7 +439,7 @@ describe('CompareSection — error diff', () => {
 })
 
 describe('CompareSection — properties diff', () => {
-  it('flags changed values and one-sided keys', () => {
+  it('flags changed values and one-sided keys (one-sided keeps the tint + glyph)', () => {
     const w = mount(CompareSection, {
       props: {
         title: 'Properties',
@@ -378,5 +453,21 @@ describe('CompareSection — properties diff', () => {
     expect(w.text()).toContain('staging')
     expect(w.text()).toContain('prod')
     w.unmount()
+
+    // one-sided: the present cell keeps the tint and carries the +/−
+    // gutter glyph; a difference is never dimmed (the old .dim died)
+    const w2 = mount(CompareSection, {
+      props: {
+        title: 'Properties',
+        left: baseDoc({ labels: [{ name: 'thread', value: 'pid-1' }] }),
+        right: baseDoc({}),
+        diffType: 'properties',
+      },
+    })
+    const cell = w2.find('.prop-val.left')
+    expect(cell.classes()).toContain('changed')
+    expect(cell.classes()).not.toContain('dim')
+    expect(cell.find('.prop-mark').text()).toBe('−')
+    w2.unmount()
   })
 })
