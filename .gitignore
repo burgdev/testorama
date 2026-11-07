@@ -38,6 +38,7 @@ examples/python/.ruff_cache/
 # journey suite scratch state (just journey — add-test-strategy)
 /.journey/
 web/tests/journey/.artifacts/
+web/tests/security/.artifacts/
 
 # editors/os
 .idea/

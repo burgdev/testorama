@@ -1326,3 +1326,23 @@ _sec-licenses:
         sys.exit(1)
     print("security: web dependency licenses within the allowlist")
     PY
+
+### web-security ### — the browser-driven security regressions (openspec
+# add-security-invariants layer 6, the run-6 lift; harness docs:
+# web/tests/security/README.md). CHROMIUM-ONLY per the run's CSP
+# analysis. The suite manages its own transform server (serve-src.mjs,
+# one per CSP variant: go / nginx / none) against the REAL web/src tree
+# — no vite build needed; the standing CSP assertion reads the SHIPPED
+# policies from internal/server/routes_ui.go + docker/nginx-default.conf
+# so it can never drift from them.
+
+# The whole security browser suite (all CSP variants). Browsers:
+# `cd web && pnpm exec playwright install chromium` once, or a system
+# chromium at /usr/bin/chromium is used automatically.
+[group('verify')]
+security-browser:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$TMPDIR"
+    cd web && pnpm install --frozen-lockfile
+    TOR_SEC_PORT=8897 pnpm exec playwright test -c tests/security/playwright.config.ts
