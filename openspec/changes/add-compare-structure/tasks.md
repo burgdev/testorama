@@ -12,3 +12,7 @@
 - [ ] 6. #stableKey deep-link alias + the show-all-pairs miss action
 - [ ] 7. CompareResultsView: unify or retire
 - [ ] 8. Review (sonnet-5-5), fix round, commit, archive
+- [ ] 9. (from the implementation review) nits: singular/plural on
+       the identical-attachments label + its spec; dead @step
+       listener on PairDiffPane; the teaser-fetch-while-closed
+       comment (or gate on section-open)
