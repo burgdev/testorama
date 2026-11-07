@@ -1,0 +1,49 @@
+# Defect view refactoring (Opus-designed)
+
+Status: Proposed (user 2026-11-07). UX design by claude-opus-5-5 (plan
+mode) BEFORE implementation; implementation by the pi glm worker lanes.
+
+## Motivation (user, verbatim)
+
+"Do a defect view refactoring as well. Opus UX designer should define
+the ui and workflows (how to split, merge, confirm, mute, and so on).
+It should be easy and quick to go from defect to test run test detail
+or test cases and then to the defects again. See different defects,
+compare time (base and a list of all other tests with the same defect
+(use compare view, but based on defects) .. And whatever opus advisor
+finds useful. Implementation is done by pi glm (worker)."
+
+## Inputs the design builds on
+
+- The delivered defect-pattern-ui primitives (signature popover,
+  editable-regex pattern editor, merge/split affordances — landing in
+  parallel as add-defect-pattern-ui; the design ABSORBS them, never
+  re-invents)
+- The archived 2026-11-04 triage-signature-ux workshop (the model:
+  fingerprints, overrides, no-resurrection, suggestion confidence
+  tiers)
+- The three-lane DefectsView (queue/defects/cases) it refactors
+- The compare view machinery (TestRunCompareView + the pairing API)
+  as the basis for the defect-based compare (base occurrence + all
+  other occurrences of the same defect, over time)
+
+## The asks the design must cover (each restated in the design doc)
+
+1. **Workflows defined by Opus**: split, merge, confirm, mute (and
+   whatever else the workshop model implies: resolve, reopen, link,
+   unlink, pattern override) — states, confirmations, consequences
+   visible BEFORE acting.
+2. **The navigation loop**: defect → test-run test detail → test
+   case → back to defects — fast, preserving context (the return
+   lands where you left).
+3. **Defect-based compare**: pick a base occurrence, see all other
+   tests with the same defect over time (the compare view reused,
+   keyed by defect not run-pair) — compare time, diffs, trends.
+4. **Opus's own finds**: whatever the design study surfaces.
+
+## Process law
+
+Opus (plan mode, read-only) produces design.md first; implementation
+lanes (pi glm) build from it in slices. impeccable + DESIGN.md +
+PRODUCT.md are law. The Allure-parity skill applies where report
+surfaces are touched.

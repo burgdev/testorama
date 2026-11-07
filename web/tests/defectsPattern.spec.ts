@@ -396,6 +396,21 @@ describe('merge affordances', () => {
     wrapper.unmount()
   })
 
+  it('the consequence strip focuses its CONTAINER when the verb is disabled (review fix: no target yet)', async () => {
+    const wrapper = await mountDefects()
+    await wrapper.find('[data-defect="d1"] .dopen').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-testid="merge-open"]').trigger('click')
+    await flushPromises()
+    // the strip is open but NO target is picked: the verb is disabled,
+    // so focus lands on the strip container (tabindex=-1) - not the
+    // disabled button (focus() on disabled is a no-op) and not nowhere
+    const strip = wrapper.find('[data-testid="merge-defects"] .cstrip')
+    expect(strip.exists()).toBe(true)
+    expect(document.activeElement).toBe(strip.element)
+    wrapper.unmount()
+  })
+
   it('merge-two-defects: target broadened first, then the source voided, optional retire', async () => {
     const wrapper = await mountDefects()
     await wrapper.find('[data-defect="d1"] .dopen').trigger('click')

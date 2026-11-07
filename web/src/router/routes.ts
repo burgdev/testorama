@@ -22,6 +22,8 @@
  *                                 THE two-panel report, the run-open target)
  *   /projects/{name}/testcases    Test cases
  *   /projects/{name}/defects      Defects (?tab=defects|queue|mutes)
+ *   /projects/{name}/defects/{id}         the same shell, detail filled
+ *   /projects/{name}/defects/{id}/compare defect-based compare (S4)
  *   /settings                     key + theme + connection
  * The report's SERVER mounts live under /testruns/{id}/report…
  * (routes_reports.go — the vendored awesome viewer, its data files, and
@@ -227,6 +229,29 @@ export const routes: RouteRecordRaw[] = [
     path: '/projects/:project/defects',
     name: 'defects',
     component: () => import('@/views/DefectsView.vue'),
+  },
+  // THE DEFECT DETAIL (openspec add-defect-view-refactoring §2.2): the
+  // SAME shell component as the defects route with the detail pane
+  // filled — the same resolved component means the router reuses the
+  // instance, so lane state survives the push. Opening a defect PUSHES
+  // (Back closes the detail); switching defects inside REPLACES (a
+  // selection change — useDefectsRoute carries the URL law). Query is
+  // the defects query plus occ=<resultId> (the selected occurrence)
+  // and sec=<section> (the scroll target).
+  {
+    path: '/projects/:project/defects/:defectId',
+    name: 'defect-detail',
+    component: () => import('@/views/DefectsView.vue'),
+  },
+  // THE DEFECT COMPARE (§2.2 + §4): S4's surface — the star pairing of
+  // one base occurrence against every other occurrence of the defect
+  // over time. S1 registers the route with the placeholder view that
+  // redirects to the defect detail (query + hash preserved); S4
+  // replaces the placeholder with the real compare.
+  {
+    path: '/projects/:project/defects/:defectId/compare',
+    name: 'defect-compare',
+    component: () => import('@/views/DefectCompareView.vue'),
   },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
   // storage analytics (add-storage-analytics-retention): the org-wide

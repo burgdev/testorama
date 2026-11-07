@@ -40,6 +40,12 @@ const DETAIL_SECTIONS: Record<string, string> = {
   'testrun-compare': 'testruns',
   'case-detail': 'cases',
   'case-metrics': 'cases',
+  // defect detail + defect compare (add-defect-view-refactoring §2.2):
+  // both live inside the defects section — switching projects lands on
+  // the new project's defect registry (the stale defectId is not the
+  // new project's)
+  'defect-detail': 'defects',
+  'defect-compare': 'defects',
   ...DASH_SECTIONS,
 }
 

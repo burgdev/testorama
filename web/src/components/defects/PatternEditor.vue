@@ -18,6 +18,7 @@ import type { DefectOccurrence } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import StatusChip from '@/components/StatusChip.vue'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import {
   compileClient,
   effectivePattern,
@@ -470,75 +471,33 @@ async function clearOverride() {
     </template>
 
     <!-- inline confirms (never a modal): outside the branches so the quiet
-         view's Clear arms the strip too -->
-    <div
+         view's Clear arms the strip too. The shared ConsequenceStrip
+         (add-defect-view-refactoring §1.2) carries the frame; the copy
+         here is the editor's own, unchanged -->
+    <ConsequenceStrip
       v-if="saveArmed"
-      class="pat-confirm"
-      data-testid="pattern-save-confirm"
-      role="group"
-      aria-label="Confirm the pattern override"
-    >
-      <p
-        class="pat-confirm-copy"
-        role="alert"
-      >
-        {{ consequence }}
-      </p>
-      <div class="pated-actions">
-        <button
-          class="btn primary"
-          type="button"
-          :disabled="saving || !canSave"
-          data-testid="pattern-save-confirm-ok"
-          @click="save"
-        >
-          Save override
-        </button>
-        <button
-          class="btn ghost"
-          type="button"
-          :disabled="saving"
-          @click="saveArmed = false"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
-    <div
+      label="Confirm the pattern override"
+      testid="pattern-save-confirm"
+      :copy="consequence"
+      verb="Save override"
+      verb-testid="pattern-save-confirm-ok"
+      primary
+      :busy="saving"
+      :verb-disabled="!canSave"
+      @confirm="save"
+      @cancel="saveArmed = false"
+    />
+    <ConsequenceStrip
       v-if="clearArmed"
-      class="pat-confirm"
-      data-testid="pattern-clear-confirm"
-      role="group"
-      aria-label="Confirm clearing the pattern override"
-    >
-      <p
-        class="pat-confirm-copy"
-        role="alert"
-      >
-        Clearing returns this defect to computed fingerprint matching.
-        Occurrences the override split off are not merged back automatically;
-        future failures of the computed shape attach again.
-      </p>
-      <div class="pated-actions">
-        <button
-          class="btn"
-          type="button"
-          :disabled="saving"
-          data-testid="pattern-clear-confirm-ok"
-          @click="clearOverride"
-        >
-          Clear override
-        </button>
-        <button
-          class="btn ghost"
-          type="button"
-          :disabled="saving"
-          @click="clearArmed = false"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
+      label="Confirm clearing the pattern override"
+      testid="pattern-clear-confirm"
+      copy="Clearing returns this defect to computed fingerprint matching. Occurrences the override split off are not merged back automatically; future failures of the computed shape attach again."
+      verb="Clear override"
+      verb-testid="pattern-clear-confirm-ok"
+      :busy="saving"
+      @confirm="clearOverride"
+      @cancel="clearArmed = false"
+    />
   </div>
 </template>
 
@@ -711,20 +670,5 @@ async function clearOverride() {
 .pat-row-meta {
   color: var(--color-text-muted);
   white-space: nowrap;
-}
-.pat-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: var(--tor-space-2) var(--tor-space-3);
-  border: 1px solid var(--color-accent-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-accent-bg-subtle);
-}
-.pat-confirm-copy {
-  margin: 0;
-  color: var(--color-intent-primary-text);
-  font-size: var(--tor-text-xs);
-  line-height: var(--tor-lh-body);
 }
 </style>

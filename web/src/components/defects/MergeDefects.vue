@@ -22,6 +22,7 @@ import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import TorIcon from '@/components/TorIcon.vue'
+import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import {
   effectivePattern,
   mergeOutcome,
@@ -44,6 +45,9 @@ const retire = ref(true)
 const merging = ref(false)
 
 const target = computed(() => props.candidates.find((c) => c.id === targetId.value) ?? null)
+const mergeVerb = computed(() =>
+  target.value ? `Merge into "${target.value.title}"` : 'Merge',
+)
 const targetOptions = computed(() =>
   props.candidates.map((c) => ({
     label: `${c.title} (${c.state}, ${c.occurrences}×)`,
@@ -178,62 +182,63 @@ async function merge() {
             @update:value="(v: string | null) => (targetId = v)"
           />
         </div>
-        <ol class="dmerge-plan">
-          <li>
-            If the two shapes combine, the target's pattern is broadened into an
-            override that also claims this defect's shape; alternated sides also
-            claim cross combinations of the two shapes' message and trace parts
-            that neither defect had on its own. A computed target stops
-            fingerprint-matching: from then on the override is authoritative
-            and the target's old fingerprint is unclaimed.
-          </li>
-          <li>
-            This defect's pattern is voided: its occurrences re-match, attaching
-            to the target where its pattern claims them; any it cannot claim
-            re-enter the matching order (another defect may claim them, or they
-            open as suggestions).
-          </li>
-          <li>
-            This defect's computed fingerprint stays unclaimed: failures of the
-            abandoned shape open fresh suggestions, they never re-attach (no
-            resurrection).
-          </li>
-        </ol>
-        <p class="dmerge-warn">
-          Two separate saves, not one: if the second fails, the target stays
-          broadened (retry the merge or clear the target's override). And when a
-          wildcard sits on opposite sides of the two shapes (for example a
-          trace-only target and a message-only source), no single pattern pair
-          can claim both: the merge then only voids this defect, and its
-          occurrences re-enter triage.
-        </p>
-        <label class="dmerge-retire">
-          <input
-            v-model="retire"
-            type="checkbox"
-            data-testid="merge-retire"
-          >
-          Close the emptied defect as invalid
-        </label>
-        <div class="dmerge-actions">
-          <button
-            class="btn primary"
-            type="button"
-            :disabled="merging || !target"
-            data-testid="merge-confirm"
-            @click="merge"
-          >
-            {{ target ? `Merge into "${target.title}"` : 'Merge' }}
-          </button>
-          <button
-            class="btn ghost"
-            type="button"
-            :disabled="merging"
-            @click="open = false"
-          >
-            Cancel
-          </button>
-        </div>
+        <!-- the shared ConsequenceStrip (add-defect-view-refactoring §1.2):
+             the frame + confirm/cancel interaction are the component's;
+             the plan, the warn note and the retire checkbox are this
+             flow's own copy, unchanged (the workflow redesign is S2) -->
+        <ConsequenceStrip
+          label="Confirm the merge"
+          testid="merge-strip"
+          primary
+          :verb="mergeVerb"
+          verb-testid="merge-confirm"
+          :busy="merging"
+          :verb-disabled="!target"
+          @confirm="merge"
+          @cancel="open = false"
+        >
+          <template #consequence>
+            <ol class="dmerge-plan">
+              <li>
+                If the two shapes combine, the target's pattern is broadened into an
+                override that also claims this defect's shape; alternated sides also
+                claim cross combinations of the two shapes' message and trace parts
+                that neither defect had on its own. A computed target stops
+                fingerprint-matching: from then on the override is authoritative
+                and the target's old fingerprint is unclaimed.
+              </li>
+              <li>
+                This defect's pattern is voided: its occurrences re-match, attaching
+                to the target where its pattern claims them; any it cannot claim
+                re-enter the matching order (another defect may claim them, or they
+                open as suggestions).
+              </li>
+              <li>
+                This defect's computed fingerprint stays unclaimed: failures of the
+                abandoned shape open fresh suggestions, they never re-attach (no
+                resurrection).
+              </li>
+            </ol>
+            <p class="dmerge-warn">
+              Two separate saves, not one: if the second fails, the target stays
+              broadened (retry the merge or clear the target's override). And when a
+              wildcard sits on opposite sides of the two shapes (for example a
+              trace-only target and a message-only source), no single pattern pair
+              can claim both: the merge then only voids this defect, and its
+              occurrences re-enter triage.
+            </p>
+          </template>
+          <template #fields>
+            <label class="dmerge-retire">
+              <input
+                v-model="retire"
+                type="checkbox"
+                data-testid="merge-retire"
+              >
+              Close the emptied defect as invalid
+            </label>
+          </template>
+        </ConsequenceStrip>
       </template>
     </template>
   </div>
@@ -289,50 +294,5 @@ async function merge() {
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
   cursor: pointer;
-}
-.dmerge-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.btn:hover:not(:disabled) {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.btn:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 1px;
-}
-.btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.btn.primary {
-  background: var(--color-intent-primary-bg);
-  border-color: transparent;
-  color: var(--color-intent-primary-on-bg);
-}
-.btn.primary:hover:not(:disabled) {
-  background: var(--color-intent-primary-bg-hover);
-  color: var(--color-intent-primary-on-bg);
-}
-.btn.ghost {
-  background: none;
 }
 </style>

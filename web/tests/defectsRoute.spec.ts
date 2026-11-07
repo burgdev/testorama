@@ -1,0 +1,225 @@
+/**
+ * The defects routes + the URL law (openspec add-defect-view-refactoring
+ * §2.2, slice S1) against the REAL route table (memory history, the
+ * same routes array the app installs):
+ *
+ *   /projects/:project/defects              the shell (name 'defects')
+ *   /projects/:project/defects/:defectId    the SAME shell, detail filled
+ *                                           (name 'defect-detail')
+ *   /projects/:project/defects/:defectId/compare   S4's route — the S1
+ *                                           placeholder redirects to the
+ *                                           detail, query preserved
+ *
+ * The URL law (useDefectsRoute): opening a defect from the registry
+ * PUSHES (Back closes the detail); tab/lifecycle/filter changes REPLACE
+ * (Back skips them, never history spam); nav keeps the Defects section
+ * lit on the detail routes.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { defineComponent, nextTick } from 'vue'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
+
+// real vue-router (createRouter/createMemoryHistory pass through; the
+// shell's useDefectsRoute reads the actual instance via the plugin)
+const { routes } = await import('@/router/routes')
+// WARM the lazy route components up front: the first navigation awaits
+// the dynamic import (a real module transform, not a microtask)
+await Promise.all([import('@/views/DefectsView.vue'), import('@/views/DefectCompareView.vue')])
+const { sectionRouteOf } = await import('@/lib/nav')
+import type { Defect, Mute, TriageSuggestion } from '@/api/types'
+
+const now = Date.now()
+
+const suggestions: TriageSuggestion[] = [
+  {
+    id: 'sug-1',
+    projectId: 'p1',
+    kind: 'fingerprint',
+    caseId: 'case-1',
+    resultId: 'res-1',
+    category: 'assert',
+    state: 'open',
+    sampleStatus: 'failed',
+    sampleMessage: 'expected 200, got 500',
+    occurrences: 3,
+    firstSeenAt: now - 3600_000,
+    lastSeenAt: now - 60_000,
+  },
+]
+
+function defect(id: string, title: string, state: string): Defect {
+  return {
+    id,
+    projectId: 'p1',
+    title,
+    state,
+    category: 'assert',
+    createdBy: 'tester',
+    createdAt: now - 100_000,
+    updatedAt: now - 10_000,
+    occurrences: 4,
+    lastOccurrenceAt: now - 20_000,
+    caseCount: 2,
+  }
+}
+
+const openDefects = [defect('d1', 'login 500s', 'new'), defect('d2', 'checkout flake', 'known')]
+
+function env<T>(data: T[], total = data.length) {
+  return { data, page: { limit: data.length, offset: 0, total } }
+}
+
+function detailBody(d: Defect) {
+  return {
+    data: {
+      defect: d,
+      links: [{ caseId: 'case-1', fullName: 'Login flow', createdAt: now }],
+      occurrences: [
+        { resultId: 'r1', caseId: 'case-1', testrunId: 'run-1', status: 'failed', createdAt: now - 50_000 },
+      ],
+    },
+  }
+}
+
+beforeEach(() => {
+  Element.prototype.scrollTo = () => {}
+  apiMock.mockReset()
+  apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
+    const method = opts?.method ?? 'GET'
+    const state = opts?.params?.state
+    if (path.endsWith('/triage/queue') && method === 'GET') return Promise.resolve(env(suggestions))
+    if (path.endsWith('/defects') && method === 'GET') {
+      if (state === 'closed') return Promise.resolve(env([] as Defect[]))
+      return Promise.resolve(env(openDefects))
+    }
+    if (path.endsWith('/mutes') && method === 'GET') return Promise.resolve(env([] as Mute[]))
+    if (path.includes('/testcases/') && path.endsWith('/results')) return Promise.resolve(env([]))
+    if (/\/defects\/d\d+$/.test(path) && method === 'GET') {
+      const d = openDefects.find((x) => x.id === path.split('/').pop())!
+      return Promise.resolve(detailBody(d))
+    }
+    if (/\/testruns\/run-\d$/.test(path) && method === 'GET')
+      return Promise.resolve({ data: { id: 'run-1', counters: { passed: 7, failed: 2, broken: 0, skipped: 0, unknown: 0, total: 9, flaky: 0 } } })
+    return Promise.reject(new Error(`unmocked ${method} ${path}`))
+  })
+})
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  localStorage.clear()
+})
+
+/** boot the real router at `at` with the router-view harness (the App.vue
+ *  pattern — the route record's component renders at depth 0) */
+async function boot(at: string) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(at)
+  await router.isReady()
+  const harness = defineComponent({ template: '<router-view />' })
+  const w = mount(harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  await flushPromises()
+  await nextTick()
+  await nextTick()
+  await flushPromises()
+  return { router, w }
+}
+
+describe('the defects routes (§2.2, S1)', () => {
+  it('a deep link to defect-detail mounts the SAME shell with the detail filled', async () => {
+    const { router, w } = await boot('/projects/p1/defects/d1')
+    expect(router.currentRoute.value.name).toBe('defect-detail')
+    expect(router.currentRoute.value.params).toMatchObject({ project: 'p1', defectId: 'd1' })
+    // the registry lane AND the filled detail pane render together
+    expect(w.find('[data-testid="defect-list"]').exists()).toBe(true)
+    const detail = w.find('[data-testid="defect-detail"]')
+    expect(detail.exists()).toBe(true)
+    expect(detail.text()).toContain('login 500s')
+    w.unmount()
+  })
+
+  it('opening a defect from the registry PUSHES: Back returns to the bare registry AND CLOSES the detail pane (review fix)', async () => {
+    const { router, w } = await boot('/projects/p1/defects')
+    await w.find('[data-defect="d2"] .dopen').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('defect-detail')
+    expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d2')
+    // the pane is open
+    expect(w.find('[data-testid="defect-detail"]').exists()).toBe(true)
+    // the push carried no stray keys (the queue-tab key would have
+    // leaked had the URL law not dropped it on open)
+    expect(router.currentRoute.value.query.tab).toBeUndefined()
+    await router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('defects')
+    expect(router.currentRoute.value.path).toBe('/projects/p1/defects')
+    // the pane CLOSED (review fix): the selection cleared and the
+    // detail renders its empty state (the URL is the truth - the old
+    // ignore-empty watcher left the stale defect loaded)
+    const empty = w.find('[data-testid="defect-detail"]').text()
+    expect(empty).toContain('Nothing selected')
+    w.unmount()
+  })
+
+  it('switching defects INSIDE the detail REPLACES (Back from d2 lands on the registry, not d1)', async () => {
+    // entry1 = the registry (explicit push creates the Back target)
+    const { router, w } = await boot('/projects/p1/defects')
+    await w.find('[data-defect="d1"] .dopen').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d1')
+    // now switch INSIDE the detail: d2 must REPLACE the d1 entry
+    await w.find('[data-defect="d2"] .dopen').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d2')
+    await router.back()
+    await flushPromises()
+    // REPLACE semantics: the d2 entry mutated the d1 entry, so Back
+    // skips d1 and lands on the registry
+    expect(router.currentRoute.value.path).toBe('/projects/p1/defects')
+    w.unmount()
+  })
+
+  it('tab and lifecycle changes REPLACE (Back skips them, never history spam)', async () => {
+    const { router, w } = await boot('/projects/p1/defects/d1')
+    // an explicit push creates the entry Back must land on
+    await router.push('/projects/p1/defects')
+    await flushPromises()
+    // lifecycle switch: a filter change — replace, so the entry above
+    // stays the return target
+    await w.find('[data-testid="lifecycle-closed"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.life).toBe('closed')
+    expect(router.currentRoute.value.path).toBe('/projects/p1/defects')
+    // tab switch: same replace law, on the same route
+    await w.find('[data-testid="triage-tab-queue"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.tab).toBe('queue')
+    expect(router.currentRoute.value.query.life).toBe('closed') // other keys kept
+    // Back lands on the deep link, skipping BOTH replace changes
+    await router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('defect-detail')
+    expect(router.currentRoute.value.path).toBe('/projects/p1/defects/d1')
+    w.unmount()
+  })
+
+  it('defect-compare (S4) is registered: the S1 placeholder redirects to the detail, query preserved', async () => {
+    const { router, w } = await boot('/projects/p1/defects/d1/compare?base=r1')
+    expect(router.currentRoute.value.name).toBe('defect-detail')
+    expect(router.currentRoute.value.params).toMatchObject({ defectId: 'd1' })
+    expect(router.currentRoute.value.query.base).toBe('r1')
+    w.unmount()
+  })
+
+  it('nav DETAIL_SECTIONS: the detail routes keep the Defects section lit', () => {
+    expect(sectionRouteOf('defects')).toBe('defects')
+    expect(sectionRouteOf('defect-detail')).toBe('defects')
+    expect(sectionRouteOf('defect-compare')).toBe('defects')
+  })
+})
