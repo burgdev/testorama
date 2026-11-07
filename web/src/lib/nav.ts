@@ -23,10 +23,15 @@ export interface NavItem {
 /** detail views belong to one project: switching projects maps them to
  *  their section LIST (the stale testrunId/caseId is not the new
  *  project's). Section routes pass through unchanged. */
-/** project-scoped dashboards (M5): the detail-map sends dashboard → its
- *  section list; the nav carries the section after Defects — the M5
- *  builder shipped unreachable (no nav entry): this restores reachability */
-const DASH_SECTIONS: Record<string, string> = { board: 'dashboards' }
+/** project-scoped dashboards (M5 → add-dashboard-refactoring §2.1): the
+ * shell's children all map to the dashboards section — a board (view),
+ * board-edit, and the manage list; switching projects from any of them
+ * lands on the new project's dashboards shell (its default board) */
+const DASH_SECTIONS: Record<string, string> = {
+  board: 'dashboards',
+  'board-edit': 'dashboards',
+  'dashboards-manage': 'dashboards',
+}
 
 const DETAIL_SECTIONS: Record<string, string> = {
   // testrun-detail retired (add-report-ux-refinements 2.3): the report

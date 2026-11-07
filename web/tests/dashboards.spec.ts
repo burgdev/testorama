@@ -30,6 +30,7 @@ const pushMock = vi.fn()
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { project: 'demo' }, query: {} }),
   useRouter: () => ({ replace: replaceMock, push: pushMock, resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
+  onBeforeRouteLeave: () => {},
 }))
 
 vi.mock('@/composables/useTheme', async () => {
@@ -39,7 +40,8 @@ vi.mock('@/composables/useTheme', async () => {
 
 const DashboardRuntime = (await import('@/components/dashboards/DashboardRuntime.vue')).default
 const DashboardBuilder = (await import('@/components/dashboards/DashboardBuilder.vue')).default
-const DashboardsView = (await import('@/views/DashboardsView.vue')).default
+const DashboardsManage = (await import('@/views/DashboardsManage.vue')).default
+const DashboardNewPopover = (await import('@/components/dashboards/DashboardNewPopover.vue')).default
 const WidgetRenderer = (await import('@/components/dashboards/WidgetRenderer.vue')).default
 const { verdictTrendOption, verdictPieOption, qualityStackOption, kpiDisplay } = await import('@/lib/dashboardCharts')
 import type { DashboardDoc, Widget, WidgetDataResult } from '@/api/types'
@@ -179,7 +181,7 @@ describe('DashboardBuilder — the grid builder', () => {
   })
 })
 
-describe('DashboardsView — the top menu', () => {
+describe('DashboardsManage — the full list (the old DashboardsView, now the manage child)', () => {
   it('EMPTY state lands on the template picker (never a blank page)', async () => {
     apiMock.mockImplementation((p: string) => {
       if (p.endsWith('/dashboards/templates'))
@@ -190,7 +192,7 @@ describe('DashboardsView — the top menu', () => {
         ] })
       return Promise.resolve({ data: [] }) // no stored dashboards
     })
-    const w = mount(DashboardsView, { attachTo: document.body })
+    const w = mount(DashboardsManage, { attachTo: document.body })
     await flushPromises()
     expect(w.text()).toContain('No dashboards yet')
     expect(w.findAll('.tpl')).toHaveLength(3)
@@ -198,14 +200,21 @@ describe('DashboardsView — the top menu', () => {
   })
 
   it('create-from-template POSTs the template doc as a personal dashboard', async () => {
-    apiMock.mockImplementation((p: string) => {
+    // (the list GET answers [] so the EMPTY STATE owns the picker; the
+    // POST answers the created board — the store auto-pins it after)
+    apiMock.mockImplementation((p: string, o?: { method?: string }) => {
       if (p.endsWith('/dashboards/templates'))
         return Promise.resolve({ data: [{ key: 'trends', name: 'Trends', description: '', doc: DOC }] })
-      if (p.endsWith('/dashboards') && !p.includes('templates') && !p.includes('data'))
-        return Promise.resolve({ data: { id: 'd1', name: 'Trends', scope: 'personal', position: 0, doc: DOC, createdAt: 1, updatedAt: 1 } })
+      // the LIST GET answers an array (the empty state owns the picker);
+      // the POST answers the created board
+      if (p.endsWith('/dashboards') && !p.includes('templates') && !p.includes('data')) {
+        if (o?.method === 'POST')
+          return Promise.resolve({ data: { id: 'd1', name: 'Trends', scope: 'personal', position: 0, doc: DOC, createdAt: 1, updatedAt: 1 } })
+        return Promise.resolve({ data: [] })
+      }
       return Promise.resolve({ data: [] })
     })
-    const w = mount(DashboardsView, { attachTo: document.body })
+    const w = mount(DashboardsManage, { attachTo: document.body })
     await flushPromises()
     await w.find('[data-testid="template-trends"]').trigger('click')
     await flushPromises()
@@ -215,15 +224,24 @@ describe('DashboardsView — the top menu', () => {
     w.unmount()
   })
 
-  it('set-default writes the project-plane KV row', async () => {
-    window.confirm = vi.fn(() => true)
+  it('set-default writes the project-plane KV row (a maintainer action)', async () => {
+    // the store gates project-default writes on the maintainer mirror
+    // of SharedWrite (canMaintainProject): patch a maintainer profile
+    const auth = useAuthStore()
+    auth.$patch({
+      status: 'user',
+      profile: {
+        user: { id: 'u1', login: 'maint', display_name: 'Maint', is_admin: false },
+        projects: [{ project: 'demo', roles: ['maintainer'], scopes: ['read:*', 'project-settings:write'], bypasses_standing_filters: false }],
+      } as never,
+    })
     apiMock.mockImplementation((p: string) => {
       if (p.endsWith('/dashboards/templates')) return Promise.resolve({ data: [] })
       if (p.endsWith('/dashboards') && !p.includes('templates') && !p.includes('data'))
         return Promise.resolve({ data: [{ id: 'd1', name: 'Board', scope: 'project', position: 0, doc: DOC, createdAt: 1, updatedAt: 1 }] })
       return Promise.resolve({ data: [] })
     })
-    const w = mount(DashboardsView, { attachTo: document.body })
+    const w = mount(DashboardsManage, { attachTo: document.body })
     await flushPromises()
     // Set default lives in the row's ⋯ menu (§2.5 scope actions) — the
     // NDropdown portals its options, so drive the handler (the
@@ -252,7 +270,7 @@ describe('DashboardsView — the top menu', () => {
       if (p.endsWith('/dashboards') && !p.includes('templates')) return Promise.resolve({ data: [] })
       return Promise.resolve({ data: [] })
     })
-    const w = mount(DashboardsView, { attachTo: document.body })
+    const w = mount(DashboardsManage, { attachTo: document.body })
     await flushPromises()
     const view = w.vm as unknown as { canMaintain: boolean }
     expect(view.canMaintain).toBe(false)
@@ -278,19 +296,22 @@ describe('DashboardsView — the top menu', () => {
         return Promise.resolve({ data: { id: 'd9', name: 'Nightly health', scope: 'project', position: 0, doc: DOC, createdAt: 1, updatedAt: 1 } })
       return Promise.resolve({ data: [] })
     })
-    const w = mount(DashboardsView, { attachTo: document.body })
+    const w = mount(DashboardsManage, { attachTo: document.body })
     await flushPromises()
     await w.find('[data-testid="new-dashboard"]').trigger('click')
     await flushPromises()
-    const view = w.vm as unknown as { canMaintain: boolean; newForm: { scope: string; name: string; start: string }; createNew: () => Promise<void> }
+    // the popover is its own component now (shared with the tabs More
+    // menu): drive its exposed form (the portaled fields are body nodes)
+    const pop = w.findComponent(DashboardNewPopover)
+    expect(pop.exists()).toBe(true)
+    const popVm = pop.vm as unknown as { canMaintain: boolean; newForm: { scope: string; name: string; start: string }; create: () => Promise<void> }
     // §2.5 default: maintainer + no project boards yet → project scope
-    expect(view.canMaintain).toBe(true)
-    expect(view.newForm.scope).toBe('project')
+    expect((w.vm as unknown as { canMaintain: boolean }).canMaintain).toBe(true)
+    expect(popVm.canMaintain).toBe(true)
+    expect(popVm.newForm.scope).toBe('project')
     expect(document.body.textContent).not.toContain('curated by maintainers')
-    // create through the exposed handler (the portaled popover's button
-    // is a body node — the onMenu pattern)
-    view.newForm.name = 'Nightly health'
-    await view.createNew()
+    popVm.newForm.name = 'Nightly health'
+    await popVm.create()
     await flushPromises()
     const post = apiMock.mock.calls.find(([p, o]) => String(p).endsWith('/dashboards') && (o as { method?: string })?.method === 'POST')
     expect(post?.[1]).toEqual(expect.objectContaining({ body: expect.objectContaining({ scope: 'project', name: 'Nightly health' }) }))

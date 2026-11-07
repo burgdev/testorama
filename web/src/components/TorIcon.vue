@@ -63,6 +63,9 @@ import {
   Database,
   Copy,
   Users,
+  House,
+  Pin,
+  PinOff,
 } from 'lucide-vue-next'
 
 const REGISTRY: Record<string, Component> = {
@@ -120,6 +123,9 @@ const REGISTRY: Record<string, Component> = {
   database: Database,
   copy: Copy,
   users: Users,
+  home: House,
+  pin: Pin,
+  'pin-off': PinOff,
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })

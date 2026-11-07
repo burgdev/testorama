@@ -34,8 +34,13 @@ import type { DashboardDoc, Widget, WidgetDataResult, WidgetType } from '@/api/t
 const props = defineProps<{ project: string; doc: DashboardDoc }>()
 const emit = defineEmits<{ save: [doc: DashboardDoc]; cancel: [] }>()
 
-/** the working copy — edits never touch the stored doc until Save */
+/** the working copy — edits never touch the stored doc until Save.
+ *  dirty (exposed for the board-edit ROUTE guard, §2.1): the draft
+ *  diverges from the stored doc; JSON compare catches every mutation
+ *  (grid moves, config v-models, the name) without per-field wiring */
 const draft = ref<DashboardDoc>(JSON.parse(JSON.stringify(props.doc)))
+const original = JSON.stringify(props.doc)
+const dirty = computed(() => JSON.stringify(draft.value) !== original)
 const selectedId = ref<string | null>(null)
 const savingHint = ref('')
 const results = ref(new Map<string, WidgetDataResult>())
@@ -120,7 +125,7 @@ async function preview() {
   savingHint.value = ''
 }
 
-function save() {
+function save(): DashboardDoc {
   // normalize: trim titles, drop empties (the server re-validates the doc)
   draft.value.name = draft.value.name.trim()
   for (const w of draft.value.widgets) {
@@ -128,7 +133,9 @@ function save() {
     w.query.filters = (w.query.filters ?? '').trim() || undefined
     w.query.groupBy = (w.query.groupBy ?? '').trim() || undefined
   }
-  emit('save', JSON.parse(JSON.stringify(draft.value)))
+  const out = JSON.parse(JSON.stringify(draft.value)) as DashboardDoc
+  emit('save', out)
+  return out
 }
 
 // ── the visible grid (§3.2): lattice geometry from the live width ─────────
@@ -200,6 +207,12 @@ const badgeStyle = computed(() => {
 const RESIZE_EDGES = {
   edges: { right: '.tor-rz-r', bottom: '.tor-rz-b' },
 } as const
+
+// the board-edit route's leave guard reads the live draft state
+// (unsaved changes → the inline confirm bar, never window.confirm); the
+// guard's Save button calls the SAME normalized save the toolbar runs
+// (save() emits 'save' AND returns the normalized doc)
+defineExpose({ dirty, save })
 </script>
 
 <template>

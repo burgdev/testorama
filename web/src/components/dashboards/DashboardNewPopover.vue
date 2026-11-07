@@ -1,0 +1,260 @@
+<script setup lang="ts">
+/**
+ * DashboardNewPopover (add-dashboard-refactoring §2.5, slice B): the
+ * shared New-dashboard trigger + inline popover (never a modal) with
+ * name / start-from / visible-to. Slice A shipped it inside the
+ * dashboards list view; slice B extracts it so the tabs More menu
+ * footer offers the same create flow. On create: the chosen scope POSTs
+ * through the dashboards store (which auto-pins the board to the
+ * caller's tabs) and navigation lands on board-edit.
+ */
+import { computed, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { NPopover, NRadioGroup, NRadioButton, NSelect } from 'naive-ui'
+import { useDashboardsStore } from '@/stores/dashboards'
+import { useToastStore } from '@/stores/toast'
+import type { Dashboard, DashboardTemplate } from '@/api/types'
+
+const props = defineProps<{ project: string }>()
+const emit = defineEmits<{ created: [d: Dashboard] }>()
+const router = useRouter()
+const store = useDashboardsStore()
+const toast = useToastStore()
+
+const show = ref(false)
+const creating = ref(false)
+const newForm = reactive({ name: '', start: 'blank', scope: 'personal' as 'project' | 'personal' })
+
+const projectBoards = computed(() => (store.projects[props.project]?.list ?? []).filter((d) => d.scope === 'project'))
+const templates = computed<DashboardTemplate[]>(() => store.projects[props.project]?.templates ?? [])
+const canMaintain = computed(() => store.canMaintain(props.project))
+
+/** start-from: Blank · copy of the default board · each template */
+const startOptions = computed(() => {
+  const opts: { label: string; value: string }[] = [{ label: 'Blank dashboard', value: 'blank' }]
+  const def = store.board(props.project, store.defaultId(props.project) ?? '')
+  if (def) opts.push({ label: `Copy of ${def.doc?.name ?? def.name}`, value: `copy:${def.id}` })
+  for (const t of templates.value) opts.push({ label: `Template: ${t.name}`, value: `tpl:${t.key}` })
+  return opts
+})
+
+function open() {
+  newForm.name = ''
+  newForm.start = 'blank'
+  // §2.5: the default choice is project for a maintainer on a project
+  // with no project boards yet; otherwise personal
+  newForm.scope = canMaintain.value && projectBoards.value.length === 0 ? 'project' : 'personal'
+  show.value = true
+}
+
+async function create() {
+  const name = newForm.name.trim()
+  if (!name || creating.value) return
+  creating.value = true
+  try {
+    let doc: Dashboard['doc'] | undefined
+    if (newForm.start === 'blank') {
+      doc = { version: 1, name, widgets: [] }
+    } else if (newForm.start.startsWith('copy:')) {
+      const src = store.board(props.project, newForm.start.slice(5))
+      doc = src?.doc ? JSON.parse(JSON.stringify(src.doc)) : undefined
+      if (doc) doc.name = name
+    } else if (newForm.start.startsWith('tpl:')) {
+      const t = templates.value.find((x) => x.key === newForm.start.slice(4))
+      if (t) doc = t.doc
+    }
+    const d = await store.create(props.project, { name, scope: newForm.scope, doc })
+    if (d) {
+      toast.success(newForm.scope === 'project' ? `"${name}" is shared with the project` : `"${name}" created (yours)`)
+      show.value = false
+      emit('created', d)
+      router.push({ name: 'board-edit', params: { project: props.project, dashboardId: d.id } })
+    }
+  } catch (err) {
+    toast.error(`Not created: ${(err as Error).message}`)
+  } finally {
+    creating.value = false
+  }
+}
+
+defineExpose({ open, create, newForm, canMaintain, show })
+</script>
+
+<template>
+  <NPopover
+    v-model:show="show"
+    trigger="click"
+    placement="bottom-end"
+    :show-arrow="false"
+  >
+    <template #trigger>
+      <button
+        class="primary"
+        type="button"
+        data-testid="new-dashboard"
+        @click="open"
+      >
+        + New dashboard
+      </button>
+    </template>
+    <!-- the §2.5 popover: an inline panel, never a modal -->
+    <form
+      class="new-pop"
+      data-testid="new-dashboard-popover"
+      @submit.prevent="create"
+    >
+      <h2 class="new-h">
+        New dashboard
+      </h2>
+      <label class="nf">
+        <span>Name</span>
+        <input
+          v-model="newForm.name"
+          type="text"
+          maxlength="80"
+          placeholder="Nightly health"
+          data-testid="new-dashboard-name"
+          required
+        >
+      </label>
+      <label class="nf">
+        <span>Start from</span>
+        <NSelect
+          v-model:value="newForm.start"
+          :options="startOptions"
+          size="small"
+          data-testid="new-dashboard-start"
+        />
+      </label>
+      <div class="nf">
+        <span>Visible to</span>
+        <NRadioGroup
+          v-model:value="newForm.scope"
+          name="new-dashboard-scope"
+          data-testid="new-dashboard-scope"
+        >
+          <NRadioButton value="personal">
+            Only me
+          </NRadioButton>
+          <NRadioButton
+            value="project"
+            :disabled="!canMaintain"
+          >
+            Everyone in {{ props.project }}
+          </NRadioButton>
+        </NRadioGroup>
+      </div>
+      <p
+        v-if="!canMaintain"
+        class="nf-hint"
+      >
+        Project dashboards are curated by maintainers. Create it as yours,
+        then ask a maintainer to publish it.
+      </p>
+      <div class="nf-actions">
+        <button
+          class="ghost"
+          type="button"
+          @click="show = false"
+        >
+          Cancel
+        </button>
+        <button
+          class="primary"
+          type="submit"
+          :disabled="!newForm.name.trim() || creating"
+          data-testid="new-dashboard-create"
+        >
+          {{ creating ? 'creating…' : 'Create' }}
+        </button>
+      </div>
+    </form>
+  </NPopover>
+</template>
+
+<style>
+/* UNSCOPED: NPopover portals to body (the slice A pattern) */
+.new-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-3);
+  width: 300px;
+  padding: var(--tor-space-3);
+}
+.new-pop .new-h {
+  margin: 0;
+  font-size: var(--tor-text-base);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.new-pop .nf {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.new-pop .nf > span {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.new-pop .nf input {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+}
+.new-pop .nf input:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+.new-pop .nf-hint {
+  margin: 0;
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+  line-height: var(--tor-lh-body);
+}
+.new-pop .nf-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--tor-space-2);
+}
+.new-pop .primary,
+.new-pop .ghost {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--tor-radius-control);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.new-pop .primary {
+  border: 1px solid var(--color-intent-primary-bg);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-weight: 500;
+}
+.new-pop .primary:hover:not(:disabled) {
+  background: var(--color-intent-primary-bg-hover);
+}
+.new-pop .primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.new-pop .ghost {
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+}
+.new-pop .ghost:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.new-pop .primary:focus-visible,
+.new-pop .ghost:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+</style>

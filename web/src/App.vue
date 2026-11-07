@@ -163,7 +163,10 @@ function isActive(name?: string): boolean {
     return route.name === 'testrun-report' || route.name === 'testrun-compare'
   }
   if (name === 'cases') return route.name === 'case-detail'
-  if (name === 'dashboards') return route.name === 'board'
+  // the dashboards shell's children (board view, board-edit, manage) all
+  // highlight the section (§2.1: they share the always-mounted tab strip)
+  if (name === 'dashboards')
+    return ['board', 'board-edit', 'dashboards-manage'].includes(String(route.name))
   return false
 }
 

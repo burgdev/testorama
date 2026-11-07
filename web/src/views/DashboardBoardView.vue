@@ -1,147 +1,169 @@
 <script setup lang="ts">
 /**
- * DashboardBoardView (M5, slice 3): ONE custom dashboard — the read-only
- * runtime by default; Edit re-enters the builder (the API enforces scope
- * rights). Deep-linkable at /projects/{p}/dashboards/{id}. Named
- * BoardView to never collide with the promoted projects-overview
- * DashboardView (the app landing).
+ * DashboardBoardView (M5 → add-dashboard-refactoring §2.1, slice B): ONE
+ * custom dashboard under the shell — the same component serves both
+ * nested children: `board` (view) and `board-edit` (the builder). Edit
+ * is a ROUTE now (shareable URL, Back exits, and the leave guard owns
+ * unsaved drafts: onBeforeRouteLeave raises the INLINE confirm bar,
+ * never window.confirm). All data flows through the dashboards store
+ * (the list is visibility-scoped and carries docs, so no per-board
+ * fetch); the old ?edit=1 query (slice A's create flow) redirects onto
+ * the edit route once, so old links keep working.
  */
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import { NDropdown } from 'naive-ui'
-import { api } from '@/api/client'
+import { useDashboardsStore } from '@/stores/dashboards'
 import { useToastStore } from '@/stores/toast'
-import { useAuthStore } from '@/stores/auth'
 import { relTime } from '@/lib/format'
 import TorIcon from '@/components/TorIcon.vue'
 import DashboardRuntime from '@/components/dashboards/DashboardRuntime.vue'
 import DashboardBuilder from '@/components/dashboards/DashboardBuilder.vue'
 import type { Dashboard } from '@/api/types'
-import { canMaintainProject } from '@/lib/collab'
 
 const route = useRoute()
 const router = useRouter()
+const store = useDashboardsStore()
 const toast = useToastStore()
-const auth = useAuthStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const dashboardId = computed(() => (route.params.dashboardId as string) ?? '')
+/** edit mode IS the route (§2.1) */
+const editing = computed(() => route.name === 'board-edit')
 
-const dashboard = ref<Dashboard | null>(null)
-const loading = ref(true)
-const editing = ref(false)
+const loading = computed(() => store.projects[project.value]?.loading ?? false)
+const dashboard = computed<Dashboard | null>(() => store.board(project.value, dashboardId.value))
 const saving = ref(false)
 
-/** can the caller edit THIS project board in place? Mirrors the
- *  server's SharedWrite gate (§2.5): a non-maintainer gets "Edit a
- *  copy" instead of a 403 on save. */
-const canMaintain = computed(() => canMaintainProject(auth.profile, project.value))
+const canMaintain = computed(() => store.canMaintain(project.value))
 
 /** editing a project board the caller cannot maintain forks it (§2.5):
  *  "Edit a copy" POSTs a personal copy and opens edit on THAT — the
  *  "editor saves personal, not project" scenario made visible. */
 const editIsCopy = computed(() => dashboard.value?.scope === 'project' && !canMaintain.value)
 
+async function load() {
+  // HOT BUG GUARD: empty params never load (the URL would 404 on a
+  // collapsed double-slash; better to show the honest not-found state)
+  if (!project.value || !dashboardId.value) return
+  await store.load(project.value)
+}
+
+onMounted(load)
+watch([project, dashboardId], load)
+
+/** the /edit ROUTE entry gate: a URL-visited edit of a project board
+ *  the caller cannot maintain never mounts the builder (startEdit's
+ *  fork is the UI gate, but the route itself must hold it too) — the
+ *  visitor lands on the view, whose Edit button offers the fork */
+watch(
+  () => [editing.value, dashboard.value?.id, editIsCopy.value] as const,
+  ([edits, , isCopy]) => {
+    if (edits && isCopy && dashboard.value) {
+      router.replace({ name: 'board', params: { project: project.value, dashboardId: dashboardId.value } })
+    }
+  },
+  { immediate: true },
+)
+
+/** the slice A create flow pushed ?edit=1 — redirect onto the edit route
+ *  once so old links keep working (consumed: a refresh opens view mode) */
+onMounted(() => {
+  if (route.name === 'board' && route.query.edit === '1') {
+    router.replace({ name: 'board-edit', params: { project: project.value, dashboardId: dashboardId.value }, query: {} })
+  }
+})
+
 async function startEdit() {
   if (!dashboard.value) return
   if (editIsCopy.value) {
     try {
-      const res = await api<{ data?: Dashboard }>(`/api/v1/projects/${encodeURIComponent(project.value)}/dashboards`, {
-        method: 'POST',
-        body: { name: `${dashboard.value.name} (my copy)`, scope: 'personal', doc: dashboard.value.doc },
-      })
-      toast.success('Your copy was created. Edits save there, the project board stays put')
-      const boardId = res.data?.id ?? ''
-      if (boardId) {
-        router.push({ name: 'board', params: { project: project.value, dashboardId: boardId }, query: { edit: '1' } })
+      const copy = await store.makePersonalCopy(project.value, dashboard.value.id)
+      if (copy) {
+        toast.success('Your copy was created. Edits save there, the project board stays put')
+        router.push({ name: 'board-edit', params: { project: project.value, dashboardId: copy.id } })
       }
     } catch (err) {
       toast.error(`Copy not created: ${(err as Error).message}`)
     }
     return
   }
-  editing.value = true
+  router.push({ name: 'board-edit', params: { project: project.value, dashboardId: dashboard.value.id } })
 }
 
-async function load() {
-  // HOT BUG GUARD: empty params never fetch (the URL would 404 on a
-  // collapsed double-slash; better to show the honest not-found state)
-  if (!project.value || !dashboardId.value) {
-    dashboard.value = null
-    loading.value = false
-    return
-  }
-  loading.value = true
-  try {
-    const res = await api<{ data?: Dashboard }>(`/api/v1/projects/${encodeURIComponent(project.value)}/dashboards/${encodeURIComponent(dashboardId.value)}`)
-    dashboard.value = res.data ?? null
-  } catch (err) {
-    toast.error(`Dashboard not loaded: ${(err as Error).message}`)
-    dashboard.value = null
-  } finally {
-    loading.value = false
-  }
-}
-onMounted(load)
-watch(dashboardId, load)
-
-/** ?edit=1 opens the builder (the create + edit-a-copy flows land
- *  here); consumed once so a refresh opens view mode */
-onMounted(() => {
-  if (route.query.edit === '1') editing.value = true
-})
-
-async function saveDoc(doc: Dashboard['doc']) {
+/** save the doc, then leave to the view route (or the guard's
+ *  original target when the leave-confirm bar initiated the save) */
+async function saveDoc(doc: Dashboard['doc'], target?: RouteLocationNormalized | null) {
   if (!dashboard.value || !doc) return
   saving.value = true
   try {
-    const res = await api<{ data?: Dashboard }>(`/api/v1/projects/${encodeURIComponent(project.value)}/dashboards/${encodeURIComponent(dashboard.value.id)}`, {
-      method: 'PUT',
-      body: { name: doc.name, scope: dashboard.value.scope, position: dashboard.value.position, doc },
-    })
-    dashboard.value = res.data ?? { ...dashboard.value, doc }
-    editing.value = false
-    if (route.query.edit === '1') router.replace({ query: {} })
+    await store.saveDoc(project.value, dashboard.value.id, doc)
     toast.success('Dashboard saved')
+    leaveBypass = true
+    if (target) await router.push(target)
+    else await router.push({ name: 'board', params: { project: project.value, dashboardId: dashboard.value.id } })
   } catch (err) {
     toast.error(`Not saved: ${(err as Error).message}`)
   } finally {
     saving.value = false
+    leaveBypass = false
   }
 }
 
-// ── the header menu: the scope moves (§2.5) ────────────────────────────────
+// ── the unsaved-draft leave guard (§2.1): inline confirm, never modal ──
 
-async function publishToProject() {
-  const d = dashboard.value
-  if (!d) return
+const builder = ref<InstanceType<typeof DashboardBuilder> | null>(null)
+const confirmLeave = ref(false)
+let leaveBypass = false
+let pendingTo: RouteLocationNormalized | null = null
+
+onBeforeRouteLeave((to) => {
+  if (leaveBypass || !editing.value) return true
+  if (!builder.value?.dirty) return true
+  // block and raise the inline confirm bar (never window.confirm)
+  pendingTo = to
+  confirmLeave.value = true
+  return false
+})
+
+function keepEditing() {
+  confirmLeave.value = false
+  pendingTo = null
+}
+
+async function discardAndLeave() {
+  const to = pendingTo
+  pendingTo = null
+  confirmLeave.value = false
+  leaveBypass = true
   try {
-    await api(`/api/v1/projects/${encodeURIComponent(project.value)}/dashboards/${encodeURIComponent(d.id)}`, {
-      method: 'PUT',
-      body: { name: d.name, scope: 'project', position: d.position, doc: d.doc },
-    })
-    toast.success(`"${d.name}" is now shared with the project`)
-    void load()
-  } catch (err) {
-    toast.error(`Not published: ${(err as Error).message}`)
+    if (to) await router.push(to)
+    else await router.push({ name: 'board', params: { project: project.value, dashboardId: dashboardId.value } })
+  } finally {
+    leaveBypass = false
   }
 }
 
-async function makePersonalCopy() {
-  const d = dashboard.value
-  if (!d) return
-  try {
-    const res = await api<{ data?: Dashboard }>(`/api/v1/projects/${encodeURIComponent(project.value)}/dashboards`, {
-      method: 'POST',
-      body: { name: `${d.name} (copy)`, scope: 'personal', doc: d.doc },
-    })
-    toast.success(`Your copy of "${d.name}" was created`)
-    const boardId = res.data?.id ?? ''
-    if (boardId) router.push({ name: 'board', params: { project: project.value, dashboardId: boardId } })
-  } catch (err) {
-    toast.error(`Not copied: ${(err as Error).message}`)
+async function saveAndLeave() {
+  // the guard's Save runs the SAME normalized save the toolbar Save runs
+  const doc = builder.value?.save()
+  if (!doc) {
+    void discardAndLeave()
+    return
   }
+  confirmLeave.value = false
+  const to = pendingTo
+  pendingTo = null
+  await saveDoc(doc, to)
 }
+
+/** the builder's Cancel is an explicit discard: leave immediately */
+function cancelEdit() {
+  leaveBypass = true
+  router.push({ name: 'board', params: { project: project.value, dashboardId: dashboardId.value } })
+}
+
+// ── the header menu: the scope moves (§2.5) ────────────────────────────
 
 const boardMenu = computed(() => {
   const items: { key: string; label: string; disabled?: boolean }[] = []
@@ -155,13 +177,67 @@ const boardMenu = computed(() => {
 })
 
 async function onBoardMenu(key: string) {
-  if (key === 'publish') void publishToProject()
-  if (key === 'copy') void makePersonalCopy()
+  const d = dashboard.value
+  if (!d) return
+  try {
+    if (key === 'publish') {
+      await store.publishToProject(project.value, d.id)
+      toast.success(`"${d.doc?.name ?? d.name}" is now shared with the project`)
+    } else if (key === 'copy') {
+      const copy = await store.makePersonalCopy(project.value, d.id)
+      if (copy) {
+        toast.success(`Your copy of "${d.doc?.name ?? d.name}" was created`)
+        router.push({ name: 'board', params: { project: project.value, dashboardId: copy.id } })
+      }
+    }
+  } catch (err) {
+    toast.error(`Not done: ${(err as Error).message}`)
+  }
 }
+
+defineExpose({ startEdit, onBoardMenu, saveDoc, cancelEdit, editing })
 </script>
 
 <template>
   <section class="view">
+    <!-- the inline unsaved-changes confirm bar (replaces window.confirm) -->
+    <div
+      v-if="confirmLeave"
+      class="leave-bar"
+      data-testid="unsaved-confirm"
+      role="alertdialog"
+      aria-label="Unsaved changes"
+    >
+      <span class="leave-text">Unsaved changes on "{{ dashboard?.doc?.name ?? dashboard?.name }}"</span>
+      <span class="leave-actions">
+        <button
+          class="ghost"
+          type="button"
+          data-testid="unsaved-keep"
+          @click="keepEditing"
+        >
+          Keep editing
+        </button>
+        <button
+          class="ghost"
+          type="button"
+          data-testid="unsaved-discard"
+          @click="discardAndLeave"
+        >
+          Discard
+        </button>
+        <button
+          class="primary"
+          type="button"
+          data-testid="unsaved-save"
+          :disabled="saving"
+          @click="saveAndLeave"
+        >
+          {{ saving ? 'saving…' : 'Save' }}
+        </button>
+      </span>
+    </div>
+
     <header
       v-if="dashboard"
       class="head"
@@ -227,7 +303,7 @@ async function onBoardMenu(key: string) {
       class="state bad"
     >
       Dashboard not found.
-      <router-link :to="{ name: 'dashboards', params: { project: project } }">
+      <router-link :to="{ name: 'dashboards', params: { project } }">
         Back to dashboards
       </router-link>
     </p>
@@ -240,15 +316,19 @@ async function onBoardMenu(key: string) {
         :doc="dashboard.doc"
       />
       <DashboardBuilder
-        v-else
+        v-else-if="!editIsCopy"
+        ref="builder"
         :project="project"
         :doc="dashboard.doc"
-        @save="saveDoc"
-        @cancel="editing = false"
+        @save="(doc: Dashboard['doc']) => saveDoc(doc)"
+        @cancel="cancelEdit"
       />
     </template>
-    <p class="foot-meta">
-      {{ dashboard?.doc?.widgets.length ?? 0 }} widgets · updated {{ relTime(dashboard?.updatedAt) }}
+    <p
+      v-if="dashboard && !editing"
+      class="foot-meta"
+    >
+      {{ dashboard.doc?.widgets.length ?? 0 }} widgets · updated {{ relTime(dashboard.updatedAt) }}
     </p>
   </section>
 </template>
@@ -259,6 +339,63 @@ async function onBoardMenu(key: string) {
   flex-direction: column;
   gap: var(--tor-space-4);
   min-width: 0;
+}
+/* the inline leave-confirm bar: part of the surface, never a modal */
+.leave-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tor-space-3);
+  flex-wrap: wrap;
+  padding: var(--tor-space-2) var(--tor-space-3);
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+}
+.leave-text {
+  font-size: var(--tor-text-sm);
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+.leave-actions {
+  display: flex;
+  gap: var(--tor-space-2);
+}
+.leave-actions .ghost,
+.leave-actions .primary {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--tor-radius-control);
+  font: inherit;
+  font-size: var(--tor-text-sm);
+  cursor: pointer;
+}
+.leave-actions .primary {
+  border: 1px solid var(--color-intent-primary-bg);
+  background: var(--color-intent-primary-bg);
+  color: var(--color-intent-primary-on-bg);
+  font-weight: 500;
+}
+.leave-actions .primary:hover:not(:disabled) {
+  background: var(--color-intent-primary-bg-hover);
+}
+.leave-actions .primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.leave-actions .ghost {
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+}
+.leave-actions .ghost:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
+.leave-actions .primary:focus-visible,
+.leave-actions .ghost:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .head {
   display: flex;
@@ -337,6 +474,10 @@ async function onBoardMenu(key: string) {
 }
 .primary:hover {
   background: var(--color-intent-primary-bg-hover);
+}
+.primary:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 .foot-meta {
   margin: 0;

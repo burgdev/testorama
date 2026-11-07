@@ -1,51 +1,27 @@
 <script setup lang="ts">
 /**
- * ProjectHomeRedirect (M5, bug-3 fix): the project home — when the
- * project's settings carry a `default_dashboard` id, the home lands
- * there; otherwise the dashboards LIST (which carries the template
- * picker — never a dead error page). The default board is VERIFIED
- * before the redirect: a stale id (deleted/foreign board) falls back
- * to the list AND clears the stale KV row so the next visit is clean.
+ * ProjectHomeRedirect (M5 → add-dashboard-refactoring §2.1/§2.4, slice
+ * B): the project home now collapses to a plain replace onto the
+ * dashboards shell — the DEFAULT-board resolution moved into the store
+ * and the shell's '' landing child (one home; it was duplicated in two
+ * views). The store's resolution skips stale ids at read (and prunes
+ * them on the next write), which replaces this view's old verify-then-
+ * DELETE dance (a DELETE a non-maintainer could never perform anyway).
  */
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '@/api/client'
 
 const route = useRoute()
 const router = useRouter()
-const failed = ref(false)
 
-onMounted(async () => {
+onMounted(() => {
   const project = String(route.params.project ?? '')
-  // HOT BUG GUARD: an empty project param (a stale link, a redirect from
-  // a page that lost its project, a trailing-slash route match) must
-  // never build a board/dashboard URL — it collapses to
-  // /projects//dashboards which the router mis-parses as
-  // {project:'dashboards'}. Land on the overview instead.
+  // HOT BUG GUARD: an empty project param (a stale link, a trailing-slash
+  // route match) must never build a board/dashboard URL — /projects//dashboards
+  // collapses and the router reads it as {project:'dashboards'}. The overview.
   if (!project) {
     router.replace({ name: 'dashboard' })
     return
-  }
-  try {
-    const res = await api<{ data?: { key: string; value?: unknown }[] }>(
-      `/api/v1/projects/${encodeURIComponent(project)}/settings`,
-    )
-    const row = (res.data ?? []).find((e) => e.key === 'default_dashboard')
-    const boardId = typeof row?.value === 'string' ? row.value : ''
-    if (boardId) {
-      try {
-        // VERIFY the board exists before redirecting (a stale id must
-        // never land on "not found")
-        await api(`/api/v1/projects/${encodeURIComponent(project)}/dashboards/${encodeURIComponent(boardId)}`)
-        router.replace({ name: 'board', params: { project, dashboardId: boardId } })
-        return
-      } catch {
-        // stale default: clear the KV row, land on the dashboards list
-        void api(`/api/v1/projects/${encodeURIComponent(project)}/settings/default_dashboard`, { method: 'DELETE' }).catch(() => {})
-      }
-    }
-  } catch {
-    /* settings unreadable — the dashboards list still lands helpfully */
   }
   router.replace({ name: 'dashboards', params: { project } })
 })
@@ -53,7 +29,7 @@ onMounted(async () => {
 
 <template>
   <p class="pending">
-    {{ failed ? 'Project not found.' : 'Opening…' }}
+    Opening…
   </p>
 </template>
 

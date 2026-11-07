@@ -146,6 +146,63 @@ before it is code).
   `--tor-grid-target-border` (`accent-border`) for the drag/resize drop target. Neutral
   or accent, never status hue; the lattice fades in over 200ms (opacity only).
 
+## Dashboards: quick-access tabs, defaults, preferences
+
+Source of truth: `openspec/changes/add-dashboard-refactoring` (design §2,
+slices A–B delivered). The dashboards section is ONE shell
+(`/projects/{p}/dashboards`) whose tab strip stays mounted across board
+switches; the board area swaps in a nested router-view with a 120ms
+opacity crossfade (edit is a ROUTE, `:id/edit`, with an inline
+leave-confirm for unsaved drafts — never `window.confirm`).
+
+**The tabs law** (the strip = quick access):
+
+* A11y contract: `role=tablist`/`role=tab`, `aria-selected` on the active
+  board only, a roving tabindex; arrows move focus, Enter opens (plain
+  anchors with real hrefs, so middle-click and open-in-new-tab work);
+  Alt+←/→ REORDERS the focused tab (drag reorder is the pointer twin).
+* Active tab: `--color-nav-item-text-active` text, weight 600, and a 2px
+  FULL underline in `--color-intent-primary-bg` — a full underline,
+  never a side stripe (the ban). Inactive: `--color-text-secondary`,
+  hover `--color-text-primary` over `--color-control-bg-hover`.
+* Marks are glyphs, never hue: the DEFAULT board carries a muted home
+glyph
+  and always leads; personal boards carry a muted "me" person glyph.
+* Overflow: tabs beyond the measured strip width collapse into a More
+  popover (searchable; sections Pinned/Project/Personal; name + widget
+  count + pin toggle per row; footer = + New dashboard + Manage). The
+  More trigger always exists and its count shows the TOTAL boards.
+* Context menu vocabulary (right-click or the ⋯ on the active tab):
+  Set as my default · Set as project default (maintainers, project
+  boards) · Unpin · Duplicate · Publish to project · Make a personal
+  copy · Open fullscreen (disabled until slice D) · Copy link.
+
+**Resolution rules** (`stores/dashboards.ts`, verbatim law):
+
+* tabs = `user.tabs ?? project.dashboard_tabs ?? [project boards by
+  position, then the caller's personal boards by position]`, filtered to
+  visible ids; the default board always leads.
+* defaultId = `user.default ?? project.default_dashboard ?? tabs[0]`.
+* The LANDING (`''` child) is always defaultId on a fresh session; the
+  session's last-viewed board (sessionStorage) restores only when
+  returning to the section within the same tab session — never across
+  sessions, so "default" means what it says.
+
+**Preference shapes** (both planes ride the existing KV seams; the
+server accepts them today as open-KV JSON ≤ 4 KiB, shape validation is
+a noted server follow-up):
+
+| Data | Plane | Key / location | Shape |
+|---|---|---|---|
+| Project default board | project settings | `default_dashboard` | dashboard id |
+| Project tab order | project settings | `dashboard_tabs` | JSON `string[]` ≤ 20 ids (≤ 64 chars) |
+| User default + tab order | user prefs | `dashboards` | `{ [projectId]: { default?: id, tabs?: id[] } }`, LRU-evicted under 4 KiB |
+| Session restore | local | `sessionStorage testorama.dash.<p>.last` | board id |
+| Offline/anonymous fallback | local | `localStorage testorama.dash.<p>.prefs` | the per-project entry |
+
+Stale ids (deleted, invisible) are skipped at read and pruned on the
+next write — nothing ever needs a DELETE to self-heal.
+
 ## Fonts
 
 **One pairing everywhere — IBM Plex Sans (UI) + JetBrains Mono (code, ids, hashes) —

@@ -11,8 +11,12 @@
  *                                 — health + recent runs; NO nav item
  *                                 anymore: the breadcrumb root and the
  *                                 switcher footer keep it reachable)
- *   /projects/{name}              project home → default board / dashboards
- *   /projects/{name}/dashboards   Dashboards (the landing section)
+ *   /projects/{name}              project home → the dashboards shell
+ *   /projects/{name}/dashboards   DashboardsShell: '' resolves the landing
+ *                                 board (nested: manage, board, board/edit)
+ *   /projects/{name}/dashboards/{id}        one board (view)
+ *   /projects/{name}/dashboards/{id}/edit   the builder (a route, §2.1)
+ *   /projects/{name}/dashboards/manage      the full dashboards list
  *   /projects/{name}/testruns     Test runs (+ /{testrunId} detail — the
  *                                 run overview — and /{testrunId}/report —
  *                                 THE two-panel report, the run-open target)
@@ -63,15 +67,41 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/SpaceView.vue'),
   },
   {
+    // THE DASHBOARDS SHELL (add-dashboard-refactoring §2.1, slice B): the
+    // dashboards IA lives under ONE parent so the tab strip stays mounted
+    // across board switches (no remount flash); the board area swaps in a
+    // nested <router-view> with a 120ms opacity crossfade. Children:
+    //   ''                name 'dashboards'         resolves the landing
+    //                                                board (defaultId, or
+    //                                                the session's
+    //                                                last-viewed) and
+    //                                                replace()s to :id;
+    //                                                no boards → the
+    //                                                template-picker
+    //                                                empty state
+    //   ':dashboardId'   name 'board'               view mode (the name
+    //                                                is UNCHANGED: every
+    //                                                existing board link
+    //                                                keeps working)
+    //   ':dashboardId/edit' name 'board-edit'       edit mode IS A ROUTE
+    //                                                (shareable, Back
+    //                                                exits, and the
+    //                                                onBeforeRouteLeave
+    //                                                guard owns unsaved
+    //                                                drafts)
+    //   'manage'         name 'dashboards-manage'   the full list (the
+    //                                                old DashboardsView)
+    // The parent record is deliberately UNNAMED: the name 'dashboards'
+    // lives on the '' child so resolve({name:'dashboards'}) keeps
+    // yielding /projects/{p}/dashboards (FIRST_SECTION, nav, switcher).
     path: '/projects/:project/dashboards',
-    name: 'dashboards',
-    component: () => import('@/views/DashboardsView.vue'),
-    meta: { filterable: false },
-  },
-  {
-    path: '/projects/:project/dashboards/:dashboardId',
-    name: 'board',
-    component: () => import('@/views/DashboardBoardView.vue'),
+    component: () => import('@/views/DashboardsShell.vue'),
+    children: [
+      { path: '', name: 'dashboards', component: () => import('@/views/DashboardsLanding.vue') },
+      { path: 'manage', name: 'dashboards-manage', component: () => import('@/views/DashboardsManage.vue') },
+      { path: ':dashboardId/edit', name: 'board-edit', component: () => import('@/views/DashboardBoardView.vue') },
+      { path: ':dashboardId', name: 'board', component: () => import('@/views/DashboardBoardView.vue') },
+    ],
   },
   {
     path: '/projects/:project/testcases',

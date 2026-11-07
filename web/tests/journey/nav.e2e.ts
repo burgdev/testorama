@@ -1,12 +1,17 @@
 /**
- * Journeys: navigation reachability (openspec add-test-strategy,
- * layer 1).
+ * Journeys: navigation reachability (openspec add-test-strategy, layer 1).
  *
  * The regression that shipped: the Dashboards section existed but no
  * nav item reached it — every gate was green because every gate was
  * targeted. These journeys walk the sidenav as a user: every NAV_ITEM
  * lands on a live section, the project switcher rescopes, and the login
  * door renders — with zero failed fetches on every page.
+ *
+ * add-dashboard-refactoring (slices A+B): Projects is GONE from the
+ * sidenav (navbar-only: breadcrumb root + switcher footer); Dashboards
+ * leads; the dashboards section is the SHELL (tabs + nested routes —
+ * /projects/demo/dashboards resolves the landing board, or the
+ * template-picker empty state on a project without boards).
  */
 import { test, expect, appReady } from './helpers'
 
@@ -28,14 +33,23 @@ test('landing: /projects renders the projects overview in CARDS by default; the 
   clean('projects landing')
 })
 
-test('nav: Projects leads the nav (formerly Dashboard), Dashboards is 2nd (item 1)', async ({ page, clean }) => {
+test('nav: Dashboards leads the sidenav; Projects lives in the navbar only (slice A §1.1)', async ({ page, clean }) => {
   const items = page.locator('nav.sidenav a.nav-item')
-  // the first two items are Projects then Dashboards (the user's order)
-  await expect(items.nth(0)).toContainText('Projects')
-  await expect(items.nth(1)).toContainText('Dashboards')
-  await page.locator('nav.sidenav a.nav-item', { hasText: /^Projects$/ }).click()
+  // Dashboards is FIRST (the user order: "drop Projects, open with dashboards")
+  await expect(items.nth(0)).toContainText('Dashboards')
+  // Projects has NO nav item: the breadcrumb root + the switcher footer
+  // are the doors (journey-checked below)
+  await expect(items.filter({ hasText: /^Projects$/ })).toHaveCount(0)
+  await page.locator('nav.crumbs a.crumb.root', { hasText: 'Projects' }).click()
   await expect(page).toHaveURL(/\/projects$/)
-  clean('nav Projects')
+  clean('nav breadcrumb root')
+})
+
+test('nav: the project switcher footer keeps All projects reachable', async ({ page, clean }) => {
+  await page.getByTestId('project-switcher').click()
+  await page.getByTestId('switcher-all-projects').click()
+  await expect(page).toHaveURL(/\/projects$/)
+  clean('switcher All projects')
 })
 
 test('nav: Test runs lists the seeded runs', async ({ page, clean }) => {
@@ -63,13 +77,18 @@ test('nav: Defects renders the triage surface', async ({ page, clean }) => {
   clean('nav Defects')
 })
 
-test('nav: Dashboards is reachable (the section that once shipped unreachable)', async ({ page, clean }) => {
+test('nav: Dashboards opens the shell (the section that once shipped unreachable)', async ({ page, clean }) => {
   await page.locator('nav.sidenav a.nav-item', { hasText: 'Dashboards' }).click()
-  await expect(page).toHaveURL(/\/projects\/demo\/dashboards$/)
-  await expect(page.getByRole('heading', { name: 'Dashboards', exact: true })).toBeVisible()
-  // empty state or list — both are reachable; the templates are always offered
+  await expect(page).toHaveURL(/\/projects\/demo\/dashboards/)
+  // slice B: the section is the SHELL — the tab strip is always mounted;
+  // the URL resolves the landing board (a redirect leaves /dashboards/)
+  await expect(page.getByTestId('dashboard-tabs')).toBeVisible()
+  // empty project or populated — both are reachable; the tabs (or the
+  // picker) prove the render. .or().first(): during the landing's
+  // redirect both the leaving picker and the arriving tab can be in the
+  // DOM under the crossfade — strict mode would count 2 matches
   await expect(
-    page.getByRole('button', { name: /Last test runs|Trends|Quality/ }).first(),
+    page.getByRole('tab').or(page.getByTestId('dashboard-template-picker').getByRole('button')).first(),
   ).toBeVisible()
   clean('nav Dashboards')
 })

@@ -4,6 +4,10 @@
  * which vue-router parses as {project: 'dashboards', dashboardId: id} —
  * the fetch then 404s on /api/v1/projects/dashboards/. Every builder must
  * guard: empty project or dashboardId → no navigation, graceful fallback.
+ *
+ * add-dashboard-refactoring §2.4 (slice B): ProjectHomeRedirect COLLAPSED —
+ * the default-board resolution moved into the dashboards shell's ''
+ * child (the store's landingId); the project home is a plain replace.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -22,6 +26,7 @@ const routeParams: Record<string, string> = {}
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: routeParams, query: {} }),
   useRouter: () => ({ replace: replaceMock, push: pushMock, resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
+  onBeforeRouteLeave: () => {},
 }))
 
 vi.mock('@/composables/useTheme', async () => {
@@ -52,20 +57,14 @@ describe('board-route empty-project guards (HOT BUG)', () => {
     expect(replaceMock).not.toHaveBeenCalledWith(expect.objectContaining({ name: 'board' }))
   })
 
-  it('ProjectHomeRedirect with a VALID project + default board navigates to board', async () => {
+  it('ProjectHomeRedirect replaces onto the dashboards shell WITHOUT fetching (§2.4: resolution moved into the shell)', async () => {
     routeParams.project = 'demo'
-    apiMock.mockImplementation((p: string) => {
-      if (p.includes('/settings') && !p.includes('/settings/'))
-        return Promise.resolve({ data: [{ key: 'default_dashboard', value: 'd1' }] })
-      if (p.includes('/dashboards/'))
-        return Promise.resolve({ data: { id: 'd1', name: 'Board', scope: 'project', position: 0, createdAt: 1, updatedAt: 1 } })
-      return Promise.resolve({ data: [] })
-    })
+    apiMock.mockResolvedValue({ data: [] })
     mount(ProjectHomeRedirect, { attachTo: document.body })
     await flushPromises()
-    expect(replaceMock).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'board', params: { project: 'demo', dashboardId: 'd1' } }),
-    )
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'dashboards', params: { project: 'demo' } })
+    // the redirect itself resolves nothing — the shell's '' child does
+    expect(apiMock).not.toHaveBeenCalled()
   })
 
   it('DashboardBoardView with an EMPTY project renders not-found without fetching', async () => {
@@ -73,7 +72,6 @@ describe('board-route empty-project guards (HOT BUG)', () => {
     mount(DashboardBoardView, { attachTo: document.body })
     await flushPromises()
     expect(apiMock).not.toHaveBeenCalled()
-    // the view shows the not-found state
     // (mount succeeded without crashing — the guard works)
   })
 })

@@ -59,12 +59,76 @@ lanes (tasks appended as they start).
 
 ## Slice B — IA (store, shell + nested routes, tabs, prefs)
 
-- [ ] 8. stores/dashboards.ts (list/defaults/tabs/canShare + resolution
-      rules per design 2.4) — the 2.x lane
-- [ ] 9. DashboardsShell + nested routes (board, board-edit,
-      dashboards-manage) + DashboardTabs (design 2.1–2.3)
-- [ ] 10. prefs: user `dashboards` key + project `dashboard_tabs` +
-      server shape validation (design 2.3)
+- [x] 8. stores/dashboards.ts (list/defaults/tabs/canShare + resolution
+      rules per design 2.4) — the 2.x lane. Delivered: per-project
+      list/templates/projectDefault/projectTabs + the `dashboards` user
+      pref and the maintainer gate; the resolution getters EXACTLY per
+      design (tabs = user ?? project ?? position-fallback, filtered to
+      visible, default first; defaultId = user ?? project ?? tabs[0];
+      landing = session-restored else defaultId); stale ids skipped at
+      read + pruned on write; single-flight loads; LRU eviction under
+      the server's 4 KiB KV value cap; localStorage mirror fallback
+      when /me/prefs is refused. VERIFIED server state: both keys pass
+      as open-KV JSON ≤ 4096 bytes today (internal/query/settings.go
+      validateSettingValue — unknown keys pass); the value-shape
+      validation is the NOTED orgs-slice-2 follow-up (internal/* is
+      their zone)
+- [x] 9. DashboardsShell + nested routes (board, board-edit,
+      dashboards-manage) + DashboardTabs (design 2.1–2.3). Delivered:
+      the shell with the always-mounted tab strip + 120ms opacity
+      crossfade; '' = the landing resolver (session restore else
+      defaultId, template-picker empty state when no boards); manage =
+      the old list view (inline delete confirm, never window.confirm);
+      edit IS a route with the onBeforeRouteLeave inline confirm bar;
+      ProjectHomeRedirect collapsed to a plain replace (resolution
+      moved into the shell); DashboardTabs with the full tablist a11y
+      contract, home/me glyphs, More popover (Pinned/Project/Personal,
+      pin toggles, + New + Manage footer), the context menu (Set as my
+      default / Set as project default (maintainers) / Unpin /
+      Duplicate / Publish to project / Make a personal copy / Copy
+      link), drag + Alt+Arrow reorder persisting to user tabs, and the
+      2px FULL underline active law. Open fullscreen renders DISABLED
+      in the context menu (slice D ships the standalone view); the ⟳
+      refresh and ⛶ controls are slice D
+- [x] 10. prefs: user `dashboards` key + project `dashboard_tabs` +
+      server shape validation (design 2.3). Client side DELIVERED (see
+      8): both keys against the existing prefs/settings APIs, shapes
+      enforced client-side (≤ 20 ids ≤ 64 chars; the user map LRU under
+      4 KiB). SERVER shape validation NOT done — internal/query/
+      settings.go is orgs-slice-2's zone (follow-up noted there: reject
+      `dashboard_tabs` non-arrays > 20 and `dashboards` values over
+      4 KiB or off-shape; the planes currently accept any JSON ≤ 4 KiB)
+- [x] 10b. scope moves ride the new shell (design 2.5): Publish to
+      project / Make a personal copy / Edit-a-copy wired through the
+      tab context menu, the tab strip's Edit cluster, the board header
+      menu, and the manage row menu (all through the store, the
+      canMaintainProject gate). The full edit-mode settings panel
+      (visibility field inside the builder) rides slice C's builder
+      split
+- [x] 10c. specs: dashboardsStore.spec (18→23: resolution + prefs +
+      gates + the fix-round plane-policy/LRU-order/local-hydration
+      suites), dashboardTabs.spec (18→19: the a11y contract + menus +
+      reorder + the overflowed-tab index test), dashboardShellRoutes.spec
+      (11→13: nesting, landing, session restore, the unsaved-draft
+      guard, the /edit non-maintainer route gate + maintainer keep);
+      dashboards.spec / boardRouteGuard.spec / journey nav+dashboards
+      updated to the new IA (nav.e2e also fixed the stale slice-A
+      Projects-first assertion)
+- [x] 10d. FIX-FIRST review round (5 defects + smaller): plane switch
+      ONLY on 401/403 (ApiError.status; a 500 keeps the server plane and
+      surfaces false — callers toast); the local plane is reactive +
+      hydrated (prefsFor reads the state map; loadPrefs folds every
+      mirror in, so a reload never wipes saved tabs); TRUE LRU (the
+      touched project re-inserts after the build loop — touch A,B,A,C
+      now evicts B); reorder maps through FULL-list indexes (an
+      overflowed/appended tab moves the right board, boundaries clamp);
+      drag gains draggable=false + post-drag click suppression;
+      NDropdown separators are type:divider; the roving tabindex keeps
+      a tab stop when the active board is not in the strip; the /edit
+      route itself gates non-maintainer project-board edits (redirects
+      to the view; the Edit-a-copy button owns the fork); one prefs
+      GET per pinia (single-flight promise) instead of one per racing
+      project load
 
 ## Slice C — doc v2, filters, config panel, keyboard, undo
 

@@ -1,0 +1,94 @@
+<script setup lang="ts">
+/**
+ * DashboardsShell (add-dashboard-refactoring §2.1, slice B): the ONE
+ * parent under the whole dashboards IA. The tab strip (DashboardTabs)
+ * stays MOUNTED across board switches (no remount flash); the board
+ * area swaps inside a nested <router-view> with a 120ms opacity
+ * crossfade (--tor-motion-fast; opacity only, never layout properties,
+ * and 0ms under prefers-reduced-motion through the tokens).
+ *
+ * The shell also owns the SESSION last-viewed mirror (§2.4): watching
+ * the active board route writes sessionStorage
+ * 'testorama.dash.<project>.last' so returning to the section within
+ * the same session restores the tab (the '' landing child reads it).
+ */
+import { computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import DashboardTabs from '@/components/dashboards/DashboardTabs.vue'
+import { useDashboardsStore, lastViewedKey } from '@/stores/dashboards'
+
+const route = useRoute()
+const store = useDashboardsStore()
+
+const project = computed(() => (route.params.project as string) ?? '')
+
+// the slice loads through the store (the ONE data home now; the
+// scattered api() calls in the old views are gone)
+watch(
+  project,
+  (p) => {
+    if (p) void store.load(p)
+  },
+  { immediate: true },
+)
+
+// the session restore mirror: whichever board the route shows is the
+// last-viewed one (view or edit mode both count)
+watch(
+  () => [route.name, route.params.dashboardId, project.value] as const,
+  ([name, id, p]) => {
+    if ((name === 'board' || name === 'board-edit') && p && typeof id === 'string' && id) {
+      try {
+        sessionStorage.setItem(lastViewedKey(p), id)
+      } catch {
+        /* storage blocked: fresh landings only */
+      }
+    }
+  },
+  { immediate: true },
+)
+
+/** the tab strip stays MOUNTED and visible on every child (boards,
+ *  edit, manage): one consistent section chrome, zero remount flashes */
+</script>
+
+<template>
+  <section class="dash-shell">
+    <DashboardTabs :project="project" />
+    <div class="board-area">
+      <router-view v-slot="{ Component, route: r }">
+        <Transition
+          name="board-x"
+          mode="out-in"
+        >
+          <component
+            :is="Component"
+            :key="r.path"
+          />
+        </Transition>
+      </router-view>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.dash-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-4);
+  min-width: 0;
+}
+.board-area {
+  min-width: 0;
+}
+/* the 120ms opacity crossfade: opacity only (the motion law), 0ms under
+ * prefers-reduced-motion through the token */
+.board-x-enter-active,
+.board-x-leave-active {
+  transition: opacity var(--tor-motion-fast) var(--tor-ease-out);
+}
+.board-x-enter-from,
+.board-x-leave-to {
+  opacity: 0;
+}
+</style>

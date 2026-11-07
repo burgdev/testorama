@@ -1,8 +1,9 @@
 # add-dashboard-refactoring: slice A (quick wins) — spec deltas
 
-Status: implementing (slice A). Sources: proposal.md (user, verbatim),
-design.md (claude-opus-5-5). This delta covers the slice A surfaces only;
-slices B–E extend it as they land.
+Status: implementing (slice B). Sources: proposal.md (user, verbatim),
+design.md (claude-opus-5-5). Slice A shipped the theme/type/nav/scope/
+edit-visibility deltas below; slice B extends with the IA requirements
+(store resolution, shell + nested routes, tabs, preferences).
 
 ## ADDED Requirements
 
@@ -68,6 +69,100 @@ grid units.
 - **THEN** the lattice, per-widget chrome, and resize grips are visible
   without hover, the drop target is styled with the target tokens, and a
   size badge tracks the gesture in grid units (e.g. 8 × 5)
+
+### Requirement: The dashboards shell owns the section IA
+
+The dashboards section SHALL live under one parent shell so the tab
+strip stays mounted across board switches; its nested routes SHALL be
+`''` (name `dashboards`, resolving the landing board), `:dashboardId`
+(name `board`, view), `:dashboardId/edit` (name `board-edit`) and
+`manage` (name `dashboards-manage`), with the `board` route name kept
+stable so existing links keep working. Edit mode SHALL be a route with
+an `onBeforeRouteLeave` guard that raises an INLINE confirm bar (never
+`window.confirm`) when the draft is unsaved, offering Keep editing /
+Discard / Save.
+
+#### Scenario: The section landing resolves the default board
+- **WHEN** a caller opens `/projects/{p}/dashboards` in a fresh session
+- **THEN** the '' child resolves defaultId (user.default ??
+  project.default_dashboard ?? tabs[0]) and replaces onto the board
+  route; a project with no visible boards renders the template-picker
+  empty state instead of redirecting
+
+#### Scenario: The session restores the last-viewed board
+- **WHEN** the caller returns to the dashboards section from another
+  section within the same tab session
+- **THEN** the '' child lands on the session's last-viewed board when
+  still visible (sessionStorage mirror); a stale mirror id never
+  restores and a fresh session always lands on defaultId
+
+#### Scenario: An unsaved draft blocks leaving edit mode
+- **WHEN** the caller navigates away from `:id/edit` with a dirty draft
+- **THEN** the navigation is blocked and the inline confirm bar offers
+  Keep editing / Discard / Save; a clean draft leaves without a prompt
+
+### Requirement: The dashboards store resolves tabs and defaults
+
+One Pinia store SHALL hold, per project, the board list, the project
+default, the project tab order, the caller's `dashboards` user pref,
+and the maintainer gate, replacing the per-view API calls. The
+resolution SHALL be: tabs = `user.tabs ?? project.dashboard_tabs ??
+[project boards by position, then the caller's personal boards by
+position]`, filtered to visible ids with the default board first;
+defaultId = `user.default ?? project.default_dashboard ?? tabs[0] ??
+null`. Stale ids SHALL be skipped at read and pruned on the next write.
+
+#### Scenario: The resolution precedence
+- **WHEN** the caller has explicit tabs (user pref), the project pins a
+  tab order, or neither
+- **THEN** the user tabs win, else the project order, else the position
+  fallback (project boards first, then personal), and the default board
+  always leads the strip regardless of source
+
+#### Scenario: Stale references self-heal
+- **WHEN** a default or tab id references a deleted or invisible board
+- **THEN** it is skipped at read (falling through the precedence) and
+  the next preference write prunes it; no DELETE is ever required
+
+### Requirement: Quick access is a tab strip
+
+The quick-access set SHALL render as tabs (router-driven anchors with
+real hrefs) under a `role=tablist` contract: `aria-selected` on the
+active board only, a roving tabindex, arrow keys moving focus and Enter
+opening; Alt+ArrowLeft/Right and pointer drag SHALL reorder and persist
+to the caller's tab list. The default board SHALL carry a muted home
+glyph and lead; personal boards SHALL carry a muted person glyph (a
+glyph, never a hue). The active tab SHALL use the nav-active text color,
+weight 600, and a 2px FULL underline in the intent color (never a side
+stripe). Tabs beyond the measured width SHALL collapse into a More
+popover (always present, its count the total boards) with a search
+input, Pinned/Project/Personal sections (name, widget count, pin
+toggle), and a footer of + New dashboard and Manage dashboards.
+
+#### Scenario: The tab context menu
+- **WHEN** the caller right-clicks a tab (or opens the ⋯ on the active
+  tab)
+- **THEN** the menu offers Set as my default, Set as project default
+  (maintainers, project boards), Unpin, Duplicate, Publish to project
+  (maintainers, personal), Make a personal copy (project boards), Open
+  fullscreen (disabled until slice D), and Copy link
+
+### Requirement: Dashboard preferences ride the KV planes
+
+The user default and tab order SHALL persist under the `dashboards`
+user-pref key (`{ [projectId]: { default?, tabs? } }`, self plane) and
+the `dashboard_tabs` project settings key (JSON string[] ≤ 20 ids,
+maintainers). The client SHALL enforce the shapes (ids ≤ 64 chars, the
+user map LRU-evicted under the 4 KiB server value cap) and SHALL fall
+back to `localStorage testorama.dash.<project>.prefs` when /me/prefs
+is refused (401/403). Server-side value-shape validation for both keys
+is a NOTED follow-up (orgs-slice-2 owns internal/*).
+
+#### Scenario: A principal that cannot write prefs
+- **WHEN** /me/prefs refuses reads or writes
+- **THEN** the preference plane moves local: reads consult the
+  per-project mirror and writes persist there, with the session state
+  standing in the UI
 
 ## MODIFIED Requirements
 
