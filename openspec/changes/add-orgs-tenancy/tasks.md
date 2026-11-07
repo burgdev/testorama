@@ -8,35 +8,35 @@ number below cites it; nothing here relitigates.
 
 ## Slice 1 — Identity + schema foundation (FINAL PK DESIGN, rules 1-11)
 
-- [ ] 1.1 The ID grammar: prefix registry (org_ spc_ pro_ run_ res_
+- [x] 1.1 The ID grammar: prefix registry (org_ spc_ pro_ run_ res_
        usr_ grp_ dfc_ dsh_), 26-char Crockford base32 ULID-format,
        ONE validation regex at the API boundary; type confusion
        caught at parse (rule 1)
-- [ ] 1.2 Minting: RANDOM for interactive entities; DETERMINISTIC
+- [x] 1.2 Minting: RANDOM for interactive entities; DETERMINISTIC
        run_ = H(org, project, ref), res_ = H(run, file, occurrence) -
        idempotency + time-sortable inserts (rule 2)
-- [ ] 1.3 The migration (plain DDL, alpha drop-DB, next free number):
+- [x] 1.3 The migration (plain DDL, alpha drop-DB, next free number):
        orgs table; org_id NOT NULL + FK on EVERY table; PKs ->
        TEXT(30) prefixed; hot-plane dual keys (bigint GENERATED
        ALWAYS AS IDENTITY PK, never exposed + public id UNIQUE -
        rule 4); partition-shaped composite PKs (created_at, bigint)
        from day one (rule 11); old l/r 24-hex ids replaced outright
        + golden re-pin
-- [ ] 1.4 Slugs: ONLY orgs/spaces/projects carry them (rule 6b);
+- [x] 1.4 Slugs: ONLY orgs/spaces/projects carry them (rule 6b);
        project.slug UNIQUE per space - the TWO partial unique
        indexes (space_id,slug WHERE grouped; org_id,slug WHERE
        ungrouped); nothing joins on slugs
-- [ ] 1.5 Virtual projects -> projects rows (kind='virtual',
+- [x] 1.5 Virtual projects -> projects rows (kind='virtual',
        predicate+members side tables keyed by project id); the vp_
        guard RETIRES (rule 6)
-- [ ] 1.6 Blob ledger: {org}/blobs/{hash}, keyed (org_id, hash);
+- [x] 1.6 Blob ledger: {org}/blobs/{hash}, keyed (org_id, hash);
        cross-org dedupe FORBIDDEN (rule 7b) + the storage-config
        refusal with blobs present
-- [ ] 1.7 COLLATE C: db.Open() WARNs when PG lc_collate != C;
+- [x] 1.7 COLLATE C: db.Open() WARNs when PG lc_collate != C;
        SQLite BINARY default verified; deploy how-to note (rule 10)
-- [ ] 1.8 Parity + discipline gates: sqlite/pg parity tests, the
+- [x] 1.8 Parity + discipline gates: sqlite/pg parity tests, the
        NOT-NULL/FK stamp checks, usage_snapshots org_id goes real
-- [ ] 1.9 Secrets class law pinned as tests: every bearer secret
+- [x] 1.9 Secrets class law pinned as tests: every bearer secret
        prefix + 32+ random bytes, hash-only at rest, never
        ULID-shaped (rule 9 - already implemented, now test-pinned)
 
